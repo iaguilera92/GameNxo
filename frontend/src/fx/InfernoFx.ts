@@ -603,11 +603,15 @@ export class GhostTrail {
     }
   }
 
-  /** Fin del desplazamiento: se quedan donde estaban y se desvanecen suavemente. */
-  end() {
+  /**
+   * Fin del desplazamiento: se quedan donde estaban y se desvanecen suavemente. (29-11-2026, usuario: "antes de impactar se pierde el efecto")
+   * `holdMs`: se quedan ENTERAS ese tiempo (hasta el impacto) y recién después se desvanecen; antes empezaban a apagarse al llegar, ~120 ms
+   * antes del golpe, y en el impacto ya casi no se veían.
+   */
+  end(holdMs = 0) {
     if (!this.active) return;
     this.active = false;
-    this.fadeFrom = performance.now();
+    this.fadeFrom = performance.now() + Math.max(0, holdMs);
     this.imgs.forEach((o) => o.setData('a0', o.alpha));
   }
 
@@ -624,6 +628,7 @@ export class GhostTrail {
   private tick() {
     if (!this.fadeFrom) return;
     const q = (performance.now() - this.fadeFrom) / GHOST_FADE_MS;
+    if (q < 0) return; // aún enteras (hasta el impacto)
     if (q >= 1) {
       this.fadeFrom = 0;
       this.imgs.forEach((o) => o.setVisible(false));

@@ -19,6 +19,7 @@ export const CATALOG: SkinDef[] = [
   { id: 'mat', name: 'Mat', sex: 'm', sheets: { back: 'mat', front: 'mat-front' } },
   { id: 'isa', name: 'Isa', sex: 'f', sheets: { back: 'isa', front: 'isa-front' } },
   { id: 'jun', name: 'Jun', sex: 'm', sheets: { back: 'jun', front: 'jun-front' } },
+  { id: 'net', name: 'Net', sex: 'f', sheets: { back: 'net', front: 'net-front' } },
 ];
 
 export function skinById(id: SkinId): SkinDef {

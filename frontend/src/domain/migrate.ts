@@ -9,6 +9,7 @@ import { type ItemId, type ItemKind, type PlayerState, type StarterSkin, type St
 import { SHOP_ITEMS } from './shopCatalog';
 import { sanitizeWheel } from './dailyWheel';
 import { bpGrantClaimedItemsInPlace, sanitizeBattlePass } from './battlePass';
+import { bpBackfillInPlace } from './battlePassConfig';
 import { EMOTES } from './emotes';
 import { sanitizeRanked } from './ranked';
 import { sanitizeLogin } from './dailyLogin';
@@ -87,6 +88,7 @@ export function migratePlayer(raw: unknown, starter: StarterSkin = 'nxo'): Playe
   s.name = str(r.name, s.name);
   s.level = Math.min(MAX_LEVEL, Math.max(1, Math.floor(num(r.level, 1))));
   s.xp = Math.max(0, Math.floor(num(r.xp, 0)));
+  bpBackfillInPlace(s); // (29-11-2026, usuario) el pase con la EXP de los niveles ya ganados
 
   if (isV2) {
     s.coins = Math.max(0, Math.floor(num(r.coins, s.coins)));

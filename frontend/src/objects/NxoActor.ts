@@ -52,6 +52,16 @@ import junFrontSpecial from '../characters/jun-front-special.json';
 import junFrontMove from '../characters/jun-front-move.json';
 import junFrontExtra from '../characters/jun-front-extra.json';
 import junFrontInferno from '../characters/jun-front-inferno.json';
+import netHits from '../characters/net-hits.json';
+import netSpecial from '../characters/net-special.json';
+import netMove from '../characters/net-move.json';
+import netExtra from '../characters/net-extra.json';
+import netInferno from '../characters/net-inferno.json';
+import netFrontHits from '../characters/net-front-hits.json';
+import netFrontSpecial from '../characters/net-front-special.json';
+import netFrontMove from '../characters/net-front-move.json';
+import netFrontExtra from '../characters/net-front-extra.json';
+import netFrontInferno from '../characters/net-front-inferno.json';
 import { runAnimRate } from '../logic/PlayerMotion';
 
 /**
@@ -74,7 +84,7 @@ const DIVE_CUT = 5;
 /** cuadro (índice) de la recuperación desde el que se sigue: de rodillas con la mano en el suelo (sin el de tumbado) */
 const RECOVER_FROM = 1;
 /** clips de estirada que ya terminan de pie (se ven enteros, sin recover-*): ver NxoActor.diveSelfRecover */
-const DIVE_SELF_RECOVER = new Set(['nxo', 'mai', 'maif', 'nxof', 'mat', 'matf', 'isa', 'isaf', 'jun', 'junf']);
+const DIVE_SELF_RECOVER = new Set(['nxo', 'mai', 'maif', 'nxof', 'mat', 'matf', 'isa', 'isaf', 'jun', 'junf', 'net', 'netf']);
 
 /** Raqueta suelta (sale volando al recibir el INFERNO): imagen generada por cÃ³digo. */
 const LOOSE_RACKET_PALETTES = {
@@ -82,6 +92,7 @@ const LOOSE_RACKET_PALETTES = {
   mat: { neck: 0x4b9915, outline: 0x20541c, rim: 0x83d323 },
   isa: { neck: 0xd80d7c, outline: 0x5b1239, rim: 0xff3ca1 },
   jun: { neck: 0xd35b0e, outline: 0x562309, rim: 0xff841b },
+  net: { neck: 0xc01894, outline: 0x51133c, rim: 0xff41cf },
 };
 
 /**
@@ -354,8 +365,19 @@ const PACKS: Record<SheetId, Pack> = {
     move: junFrontMove, extra: junFrontExtra, bounce: null, ownToss: false,
     inf: junFrontInferno, infDir: 'jun-front-inferno',
   },
+  net: {
+    dir: 'net-v2', key: 'net', hits: netHits, special: netSpecial, move: netMove, extra: netExtra,
+    bounce: null, ownToss: false, inf: netInferno, infDir: 'net-inferno',
+  },
+  'net-front': {
+    dir: 'net-front-v2', key: 'netf', hits: netFrontHits, special: netFrontSpecial,
+    move: netFrontMove, extra: netFrontExtra, bounce: null, ownToss: false,
+    inf: netFrontInferno, infDir: 'net-front-inferno',
+  },
 };
 const PACK_LIST = Object.values(PACKS) as Pack[];
+/** (25-11-2026, usuario) retoque de tamaño de TODO un personaje (por la clave de su pack): ISA de frente (rival) se veía algo más chica */
+const PACK_SIZE: Record<string, number> = { isaf: 1.14 }; // (25-11-2026, usuario) 1,08 → 1,14: un poco más
 /** frame (0 = el primero) en que se CONGELA la celebración de victoria de cada personaje de espaldas (la mano / raqueta arriba) */
 const VICTORY_HOLD: Record<string, number> = { nxo: 3 };
 /**
@@ -442,7 +464,7 @@ export function releaseCharacterSprites(scene: Phaser.Scene, keep: SheetId[]) {
 
 /** Raqueta suelta con la paleta del personaje, cordaje claro y mango negro. */
 export function ensureLooseRacket(scene: Phaser.Scene, skin?: string): string {
-  const paletteId = skin === 'mat' || skin === 'isa' || skin === 'jun' ? skin : 'nxo';
+  const paletteId = skin === 'mat' || skin === 'isa' || skin === 'jun' || skin === 'net' ? skin : 'nxo';
   const key = `${paletteId}-loose-racket`;
   if (scene.textures.exists(key)) return key;
   const colors = LOOSE_RACKET_PALETTES[paletteId];
@@ -710,7 +732,7 @@ export class NxoActor {
     this.sprite.setOrigin(o.x, o.y);
     // retoque por animaciÃ³n (p. ej. smash potenciado dibujado mÃ¡s chico: `scale` en su JSON)
     const k = key === this.sk('smash-power') ? (this.P.special.animations['smash-power'].scale ?? 1) : (SCALE_OF.get(key) ?? 1);
-    this.sprite.setScale((CHAR_UNITS_H / g.standHeight) * k);
+    this.sprite.setScale((CHAR_UNITS_H / g.standHeight) * k * (PACK_SIZE[this.P.key] ?? 1));
   }
   /** reproduce un clip ajustando el ancla (las hojas tienen celdas distintas) */
   private playClip(key: string, startFrame = 0) {
@@ -925,6 +947,12 @@ export class NxoActor {
     }
     this.refresh();
     if (changed && this.state === 'hold') this.enterHold(); // ya estaba en guardia: pasa de la pose de espera a la de carga (o al reves)
+  }
+
+  /** (25-11-2026, usuario) tutorial: congela la pose actual (sin el temblor de la carga ni avanzar la animación) */
+  freezePose() {
+    this.stopShake();
+    if (this.sprite.anims.isPlaying) this.sprite.anims.pause();
   }
 
   /** La pelota viene hacia el jugador y estÃ¡ cerca: ponerse en guardia con la raqueta atrÃ¡s. */

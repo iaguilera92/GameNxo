@@ -10,6 +10,7 @@ import type { SkinId } from '../characters/skins';
 import { type CharColorId, charColorItem } from './charColors';
 import { newBattlePass } from './battlePassState';
 import { gameClock } from './timeSource';
+import { MAX_LEVEL, xpToNext } from '../config';
 
 export type BpReward =
   | { kind: 'cash'; amount: number }
@@ -148,9 +149,23 @@ export function bpSeasonInfo(now = gameClock.now()) {
   return { over, lastDay, month: m, year: y, daysLeft };
 }
 
+/**
+ * (29-11-2026, usuario) cuentas del tutorial que ya subieron niveles sin que el pase contara su EXP: el pase recibe toda la EXP ganada en la cuenta
+ * (niveles subidos × EXP por nivel + la del nivel actual) si tiene menos. Solo bajo el nivel máximo (la temporada de un jugador nuevo).
+ */
+export function bpBackfillInPlace(n: PlayerState) {
+  if (bpSeasonInfo().over || n.level >= MAX_LEVEL) return;
+  if (n.bp.season !== BP_SEASON.id) n.bp = newBattlePass(BP_SEASON.id);
+  let earned = n.xp;
+  for (let l = 1; l < n.level; l++) earned += xpToNext(l);
+  if (n.bp.xp < earned) n.bp.xp = Math.min(bpMaxXp(), earned);
+}
+
 /** Suma EXP al pase (la llama operations.addXp). Pura: modifica el clon que recibe. Con el Pase terminado no suma. */
 export function bpAddXpInPlace(n: PlayerState, amount: number) {
   if (bpSeasonInfo().over) return;
+  // (29-11-2026, usuario) la EXP cuenta para el pase DESDE EL NIVEL 1 (antes, solo desde que se abre en el nivel 10): al abrirlo ya trae lo ganado.
+  // El menú lo sigue mostrando y animando solo desde UNLOCK_LEVEL.pass
   if (n.bp.season !== BP_SEASON.id) n.bp = newBattlePass(BP_SEASON.id);
   n.bp.xp = Math.min(bpMaxXp(), n.bp.xp + Math.max(0, Math.floor(amount)));
 }

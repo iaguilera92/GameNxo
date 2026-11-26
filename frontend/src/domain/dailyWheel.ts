@@ -19,6 +19,8 @@ import type { OpResult } from './operations';
 import { type ItemId, type PlayerState, clonePlayer, owns } from './player';
 import { COSMETIC_CATALOG, WEIGHT_TOTAL, WHEEL, type WheelSlot } from './wheelConfig';
 import { GUIDE_FIRST_WHEEL } from './tutorial';
+import { SHOP_ITEMS } from './shopCatalog';
+import { COLOR_SKINS, charColorItem, charColorOwned, type CharColorId } from './charColors';
 import { type WheelReward, type WheelSpin, type WheelState, type WheelTier, newWheelState } from './wheelState';
 
 export type { WheelReward, WheelSpin, WheelState, WheelTier } from './wheelState';
@@ -162,6 +164,25 @@ export function bonusSpinIndex(s: PlayerState, id: string): number {
   return s.wheel.bonusSpins.findIndex((sp) => sp.matchId === id);
 }
 
+/**
+ * (25-11-2026, usuario) RULETA DEL TUTORIAL: una por NIVEL subido (giro bonus con id `tutorial-level:N`; el del primer partido, GUIDE_FIRST_WHEEL),
+ * fuera del tope diario (con las ruletas diarias, tras varias partidas en el día no salía ninguna). Índice de la que falta abrir sola, o -1.
+ */
+export function isTutorialSpinId(id: string) {
+  return id === GUIDE_FIRST_WHEEL || id.startsWith('tutorial-level:');
+}
+export function nextTutorialBonus(s: PlayerState): number {
+  return s.wheel.bonusSpins.findIndex((sp) => isTutorialSpinId(sp.matchId) && !sp.presented && !sp.claimed);
+}
+/** Marca un giro bonus como ya presentado (se abre solo una vez). */
+export function markBonusPresented(s: PlayerState, index: number): WheelResult {
+  const n = clonePlayer(s);
+  const sp = n.wheel.bonusSpins[index];
+  if (!sp) return fail('no_spin');
+  sp.presented = true;
+  return { ok: true, state: n };
+}
+
 /** Marca una ruleta como ya presentada (la apertura automática ocurre una sola vez). */
 export function markPresented(s: PlayerState, index: number, now: number): WheelResult {
   const n = clonePlayer(syncCycle(s, now));
@@ -180,11 +201,30 @@ export function resolvePrize(slot: WheelSlot, s: PlayerState, rng: Rng): WheelRe
     const o = pickWeighted(p.options, rng);
     return { kind: o.kind, amount: o.amount };
   }
-  // cosmético: uno que el jugador NO tenga; si no queda ninguno, compensación
-  const pool = COSMETIC_CATALOG.filter((c) => !owns(s, c.id));
+  // cosmético = CAJA DE REGALO: uno que el jugador NO tenga (giftPool); si no queda ninguno, compensación
+  const pool = giftPool(s).filter((c) => !owns(s, c.id));
   if (!pool.length) return { kind: 'coins', amount: WHEEL.duplicateCoins, duplicateOf: null };
   const c = pool[Math.floor(rng() * pool.length)];
   return { kind: 'item', item: c.id, name: c.name };
+}
+
+/** (29-11-2026, usuario) colores de ropa que pueden salir en la caja de regalo (rareza especial) */
+const GIFT_COLORS: CharColorId[] = ['azul', 'verde', 'morado'];
+/**
+ * (29-11-2026, usuario) CAJA DE REGALO de la ruleta: al azar entre artículos de rareza ESPECIAL de EFECTO PELOTA (style:*), CARGANDO GOLPE
+ * (charge:*) y ESTILO DE PERSONAJE (color de ropa para tu personaje equipado). Antes salía siempre un efecto de pelota fijo (Oro, Rojo, Verde).
+ */
+export function giftPool(s: PlayerState): { id: ItemId; name: string }[] {
+  const shop = SHOP_ITEMS.filter((i) => i.available && i.rarity === 'especial' && (i.kind === 'style' || i.kind === 'charge')).map((i) => ({ id: i.id as ItemId, name: i.name }));
+  const skin = s.equipped.skin as string;
+  const colors = (COLOR_SKINS as readonly string[]).includes(skin)
+    ? GIFT_COLORS.filter((c) => !charColorOwned(s.owned, c, skin)).map((c) => ({ id: charColorItem(c, skin) as ItemId, name: c[0].toUpperCase() + c.slice(1) }))
+    : [];
+  return [...shop, ...colors];
+}
+/** ¿Es un artículo que puede dar la caja de regalo (o del catálogo antiguo)? */
+function isGiftItem(id: string) {
+  return COSMETIC_CATALOG.some((c) => c.id === id) || /^(style|charge|color):/.test(id);
 }
 
 /** Premio con el bonus del nivel de la ruleta (monedas, EXP y dinero; el cosmético y la compensación por repetido no cambian). */
@@ -379,7 +419,7 @@ function validReward(v: unknown): WheelReward | null {
   if (r.kind === 'xp' && amt) return { kind: 'xp', amount: amt };
   if (r.kind === 'cash' && amt) return { kind: 'cash', amount: amt };
   if (r.kind === 'coins2v2' && amt) return { kind: 'coins2v2', amount: amt };
-  if (r.kind === 'item' && typeof r.item === 'string' && COSMETIC_CATALOG.some((c) => c.id === r.item))
+  if (r.kind === 'item' && typeof r.item === 'string' && isGiftItem(r.item))
     return { kind: 'item', item: r.item as ItemId, name: typeof r.name === 'string' ? r.name : '' };
   return null;
 }

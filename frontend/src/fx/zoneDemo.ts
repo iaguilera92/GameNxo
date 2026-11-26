@@ -26,10 +26,20 @@ const DEMO_EYE_ADJUST: Record<string, { up: number; dx: number }> = {
  * pose, medido sobre la celda de 212x174 (ojo en x 90, y 76; pies en 106, 170): up sobre los pies y dx respecto a ellos (unidades del personaje, escala 1).
  * Si cambia esa hoja, volver a medir.
  */
-const ULTI_FRAME = 3;
-const ULTI_EYE = { up: 95, dx: -16 };
+/**
+ * (29-11-2026, usuario) TODOS los personajes como NXO: el fotograma de su ULTI de frente (hoja <pj>-front-inferno, raqueta arriba en cuclillas, antes
+ * de las llamas) y el ojo IZQUIERDO de la pantalla en esa pose (unidades del personaje, ya con su escala: 150 / standHeight y PACK_SIZE de Isa 1,14).
+ * Medido sobre cada celda ampliada con la misma referencia que NXO. JUN: su hoja va un fotograma adelantada (frame 2). Si cambia una hoja, volver a medir.
+ */
+const ULTI_POSE: Record<string, { frame: number; eye: { up: number; dx: number } }> = {
+  nxo: { frame: 3, eye: { up: 95, dx: -16 } },
+  mai: { frame: 3, eye: { up: 97, dx: -20 } },
+  mat: { frame: 3, eye: { up: 100, dx: -19 } },
+  isa: { frame: 3, eye: { up: 105, dx: -23 } },
+  jun: { frame: 2, eye: { up: 112, dx: -12 } },
+};
 class ZoneDemo implements PowerDemo {
-  /** true = el personaje se ve con el fotograma de la ULTI (solo NXO) */
+  /** true = el personaje se ve con el fotograma de la ULTI (ULTI_POSE) */
   private ultiPose = false;
   private readonly stage: Phaser.GameObjects.Container;
   private readonly ch: Character;
@@ -71,7 +81,8 @@ class ZoneDemo implements PowerDemo {
     const k = (inner.h * 0.78) / 150;
     this.ch = new Character(scene, inner.x + inner.w / 2, inner.y + inner.h * 0.9, playerLook(skin), 'front').setScale(k);
     stage.add(this.ch);
-    this.ultiPose = skin === 'nxo' && this.ch.showUltiFrame(ULTI_FRAME);
+    const pose = ULTI_POSE[skin];
+    this.ultiPose = !!pose && this.ch.showUltiFrame(pose.frame);
     const color = getProfile().color;
     if (color !== 'classic') applyCharColor(this.ch, color, skin);
     // (16-11-2026) en REPOSO, no en guardia: setReady pone la pose de carga del golpe (agachado) y el rayo, medido en el reposo
@@ -179,7 +190,7 @@ class ZoneDemo implements PowerDemo {
     const o = DEMO_EYE_ADJUST[this.skin] ?? DEMO_EYE_ADJUST.nxo;
     // (21-11-2026, usuario: "los rayos no salen de los ojos") el ojo de la pose congelada de la demo, medido sobre captura ampliada: ZONE_EYES (del partido)
     // + el ajuste propio de la demo por personaje. Antes: up − 4 y dx + 3 para todos, que ya no cuadraban tras remedir los ojos (quedaba en la sien / la mejilla)
-    this.fx.update(dt, head, { x: this.ch.x, y: this.ch.y }, k, this.ch.depth, 1, false, this.ultiPose ? ULTI_EYE : { up: e.up + o.up, dx: -e.dx + o.dx });
+    this.fx.update(dt, head, { x: this.ch.x, y: this.ch.y }, k, this.ch.depth, 1, false, this.ultiPose ? ULTI_POSE[this.skin].eye : { up: e.up + o.up, dx: -e.dx + o.dx });
   }
 }
 

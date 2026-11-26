@@ -17,18 +17,26 @@ import { needsOnboarding } from '../domain/operations';
 
 
 
-/**
- * Pantalla de carga: parte en NEGRO mientras se descargan los recursos y luego aparece
- * escalonado (fondo → logo → barra). La barra termina en una línea vertical de neón.
- */
+/** Arranque con el logo sobre negro, seguido por la ilustración y la barra de carga. */
 export class BootScene extends Phaser.Scene {
+  private splashLogo?: Phaser.GameObjects.Image;
+  private splashShownAt = 0;
+
   constructor() {
     super('Boot');
   }
 
   preload() {
-    // negro desde el primer fotograma (el color del juego en main.ts es azul)
     this.cameras.main.setBackgroundColor('#000000');
+    this.splashLogo = undefined;
+    if (this.textures.exists('nxo-logo')) {
+      this.showSplashLogo();
+    } else {
+      this.load.once('filecomplete-image-nxo-logo', () => this.showSplashLogo());
+      this.load.image('nxo-logo', 'assets/nxo-logo.webp');
+    }
+    this.load.image('loading-bg', 'assets/loading-bg.webp');
+    this.load.image('rackets-fury-title', 'assets/rackets-fury-title.webp');
     // imágenes de personajes (si existen); si faltan, se usan los personajes vectoriales
     queueSkinLoads(this.load);
     queueSfx(this.load); // sonidos de juego en archivo (fx/sfx.ts)
@@ -37,8 +45,6 @@ export class BootScene extends Phaser.Scene {
     queuePortraitLoads(this.load);
     // (25-11-2026) solo TU personaje (de espaldas y de frente): el rival se carga al ir al partido (si falta algo, se usa el dibujo de siempre)
     queueNxoSpriteLoads(this.load, sheetsOf([[getProfile().skin, 'back'], [getProfile().skin, 'front']]));
-    this.load.image('nxo-logo', 'assets/nxo-logo.webp');
-    this.load.image('loading-bg', 'assets/loading-bg.webp');
     // recursos del menú: así el menú aparece al instante detrás del cargando
     this.load.image('menu-bg', 'assets/menu-bg.webp');
     // (17-11-2026) moneda: imagen moneda-1.webp (textura global de la moneda)
@@ -58,32 +64,56 @@ export class BootScene extends Phaser.Scene {
     preloadRankBadges(this.load, [myLeague()]); // solo la del rango actual
   }
 
+  private showSplashLogo() {
+    const { width, height } = this.scale;
+    const logo = this.add.image(width / 2, height / 2, 'nxo-logo');
+    logo.setScale(Math.min(width * 0.72, 620) / logo.width);
+    this.splashLogo = logo;
+    this.splashShownAt = performance.now();
+  }
+
   create() {
     prepareWheelFaces(this);
     bakeSkins(this);
     registerNxoAnims(this);
+
+    const logo = this.splashLogo;
+    if (!logo) {
+      this.showLoadingScreen();
+      return;
+    }
+
+    this.tweens.add({
+      targets: logo,
+      alpha: 0,
+      delay: Math.max(0, 850 - (performance.now() - this.splashShownAt)),
+      duration: 180,
+      onComplete: () => {
+        logo.destroy();
+        this.splashLogo = undefined;
+        this.showLoadingScreen();
+      },
+    });
+  }
+
+  private showLoadingScreen() {
     const W = this.scale.width;
     const H = this.scale.height;
-    const cam = this.cameras.main;
-    cam.setBackgroundColor('#000000');
-    // 1) el fondo sale del negro
-    cam.fadeIn(700, 0, 0, 0);
+    this.cameras.main.fadeIn(350, 0, 0, 0);
 
     if (this.textures.exists('loading-bg')) {
       const bg = this.add.image(W / 2, H / 2, 'loading-bg');
       bg.setScale(Math.max(W / bg.width, H / bg.height));
     }
 
-    // 2) logo Nxo Games
-    const logo = this.add.image(W / 2, H * 0.4, 'nxo-logo').setOrigin(0.5);
-    const logoScale = Math.min(W * 0.72, 620) / logo.width;
-    logo.setScale(logoScale * 0.92).setAlpha(0);
-    this.tweens.add({ targets: logo, alpha: 1, scale: logoScale, delay: 450, duration: 600, ease: 'Quad.easeOut' });
-    this.tweens.add({ targets: logo, scale: logoScale * 1.03, delay: 1050, duration: 1600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    if (this.textures.exists('rackets-fury-title')) {
+      const title = this.add.image(W / 2, H * 0.105, 'rackets-fury-title');
+      title.setScale(Math.min(W * 0.88, 680) / title.width);
+    }
 
-    // 3) "CARGANDO…" + barra
+    // "CARGANDO…" + barra
     const label = this.add
-      .text(W / 2, H * 0.68, 'CARGANDO', { fontFamily: FONT, fontSize: '26px', color: '#dff2ff' })
+      .text(W / 2, H * 0.88, 'CARGANDO', { fontFamily: FONT, fontSize: '26px', color: '#dff2ff' })
       .setOrigin(0.5)
       .setLetterSpacing(6);
     let dots = 0;
@@ -92,7 +122,7 @@ export class BootScene extends Phaser.Scene {
     const bw = Math.min(440, W * 0.66);
     const bh = 26;
     const bx = W / 2 - bw / 2;
-    const by = H * 0.73;
+    const by = H * 0.91;
     const r = bh / 2;
     // riel oscuro con borde cyan
     const rail = this.add.graphics();
@@ -122,17 +152,14 @@ export class BootScene extends Phaser.Scene {
     };
     drawBar();
 
-    const loadUi = [label, rail, bar, tip, pct];
-    loadUi.forEach((o) => o.setAlpha(0));
-    this.tweens.add({ targets: loadUi, alpha: 1, delay: 850, duration: 400, ease: 'Quad.easeOut' });
     // parpadeo sutil del neón
-    this.tweens.add({ targets: tip, alpha: { from: 1, to: 0.7 }, delay: 1250, duration: 110, yoyo: true, repeat: -1, repeatDelay: 900, ease: 'Stepped' });
+    this.tweens.add({ targets: tip, alpha: { from: 1, to: 0.7 }, delay: 400, duration: 110, yoyo: true, repeat: -1, repeatDelay: 900, ease: 'Stepped' });
 
     const fontReady = document.fonts ? document.fonts.load(`40px "Lilita One"`).catch(() => undefined) : Promise.resolve();
     this.tweens.add({
       targets: state,
       p: 1,
-      delay: 1000,
+      delay: 150,
       duration: 1900,
       ease: 'Cubic.easeInOut',
       onUpdate: drawBar,

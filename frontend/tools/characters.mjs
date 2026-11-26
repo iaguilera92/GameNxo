@@ -71,6 +71,8 @@ const MAI_LEGACY_MOVES = {
  * Campos de `ulti` (todos opcionales): greenDetails, hold, preStrike, impact, racketFree, pickupGrab.
  */
 export const CHARACTERS = {
+  net: { view: 'back', dir: 'Net', prefix: 'pj-net' },
+  'net-front': { view: 'front', dir: 'Net/rival', prefix: 'pj-net-rival' },
   jun: { view: 'back', dir: 'Jun', prefix: 'pj-jun' },
   'jun-front': { view: 'front', dir: 'Jun/rival', prefix: 'pj-jun-rival' },
   isa: { view: 'back', dir: 'Isa', prefix: 'pj-isa' },

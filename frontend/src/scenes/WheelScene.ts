@@ -10,6 +10,9 @@ import { boostWheel, claimWheel, claimWheelAdBonus, spinWheel, wheelSpin } from 
 import { wheelClaim, wheelStart, wheelTick, wheelWin } from '../fx/wheelSound';
 import { canShowRewardedAds, showRewarded } from '../ads/ads';
 import { arcadeButton } from '../ui/modeButtons';
+import { tapHint } from '../ui/guideFocus';
+import { clockTimer } from '../ui/TutorialDialog';
+import { GUIDE_FIRST_WHEEL } from '../domain/tutorial';
 
 /**
  * Pantalla de RULETA DIARIA (overlay sobre el menú).
@@ -112,6 +115,7 @@ export class WheelScene extends Phaser.Scene {
     this.taps = 0;
     this.res = null;
     this.canContinue = false;
+    this.giftOpen = null;
     this.bulbs = [];
     this.pips = [];
     this.keep = new Set();
@@ -309,7 +313,7 @@ export class WheelScene extends Phaser.Scene {
       .setShadow(0, 6, '#0a1638', 0, true, true);
     // (18-11-2026, usuario) el "1 / 4 · ¡GANASTE UN GIRO!" un poco más abajo (antes y + 46)
     const sub = this.add
-      .text(W / 2, y + 60, this.test ? 'PRUEBA · LOS PREMIOS SÍ SE ENTREGAN' : `${this.index + 1} / ${WHEEL.perDay}  ·  ¡GANASTE UN GIRO!`, { fontFamily: FONT, fontSize: '22px', color: '#cfe0ff', stroke: '#0a1638', strokeThickness: 5 })
+      .text(W / 2, y + 60, this.test ? 'PRUEBA · LOS PREMIOS SÍ SE ENTREGAN' : `${this.bonus ? '' : `${this.index + 1} / ${WHEEL.perDay}  ·  `}¡GANASTE UN GIRO!`, { fontFamily: FONT, fontSize: '22px', color: '#cfe0ff', stroke: '#0a1638', strokeThickness: 5 })
       .setOrigin(0.5)
       .setLetterSpacing(1);
     t.setScale(0.4).setAlpha(0);
@@ -456,6 +460,7 @@ export class WheelScene extends Phaser.Scene {
   /** Un toque en cualquier parte: gira (1.º), da más potencia (2.º a 4.º) o continúa (con el premio ya a la vista). */
   private onTap(p: Phaser.Input.Pointer) {
     if (this.phase === 'result') {
+      if (this.giftOpen) return this.giftOpen(); // (29-11-2026, usuario) el toque abre la caja de regalo
       if (p.y > this.scale.height * 0.74 && p.y < this.scale.height * 0.86) return; // reserva táctil del botón bonus
       // (18-11-2026, usuario: "al continuar vuelve a salir la ruleta") se cierra al LEVANTAR el dedo: si se cerraba al apoyarlo, el
       // "soltar" caía en el menú de abajo (el botón de la ruleta) y la volvía a abrir
@@ -561,7 +566,7 @@ export class WheelScene extends Phaser.Scene {
       }
     }
     if (sub?.active) {
-      sub.setText(tier === 'normal' ? `${this.index + 1} / ${WHEEL.perDay}  ·  ¡GANASTE UN GIRO!` : `${this.index + 1} / ${WHEEL.perDay}  ·  +${WHEEL.tiers.bonusPct[tier]}% EN LOS PREMIOS`);
+      sub.setText(tier === 'normal' ? `${this.bonus ? '' : `${this.index + 1} / ${WHEEL.perDay}  ·  `}¡GANASTE UN GIRO!` : `${this.bonus ? '' : `${this.index + 1} / ${WHEEL.perDay}  ·  `}+${WHEEL.tiers.bonusPct[tier]}% EN LOS PREMIOS`);
       if (tier !== 'normal') sub.setColor(TIER_LOOK[tier].text);
       if (animate) {
         this.tweens.killTweensOf(sub);
@@ -778,9 +783,11 @@ export class WheelScene extends Phaser.Scene {
     let target = 0;
     // COFRE EVOLUTIVO (domain/chest.ts): nuevo o evolucionado (el cobro ya lo aplicó: se lee su estado)
     const chest = reward.kind === 'chest' ? getPlayer().chest : undefined;
+    // (29-11-2026, usuario) CAJA DE REGALO: primero la caja cerrada ("TOCA PARA ABRIR"); al tocarla se abre y se ve qué tocó
+    const gift = reward.kind === 'item' && !claimed ? { name: `¡${reward.name.toUpperCase()}!`, cat: giftCategory(reward.item) } : null;
     if (reward.kind === 'item') {
-      big = `¡${reward.name.toUpperCase()}!`;
-      small = 'NUEVO COSMÉTICO';
+      big = gift ? '¡REGALO!' : `¡${reward.name.toUpperCase()}!`;
+      small = gift ? 'TOCA PARA ABRIR' : giftCategory(reward.item);
     } else if (reward.kind === 'chest') {
       big = `¡${CHEST.names[chest?.level ?? 0]}!`;
       small = (chest?.level ?? 0) > 0 ? '¡EVOLUCIONÓ!' : 'SE ABRE EN 2 DÍAS';
@@ -815,6 +822,8 @@ export class WheelScene extends Phaser.Scene {
     // si el anuncio falla, avisa y el premio queda igual.
     // Completar el anuncio entrega otra vez el mismo premio (domain/dailyWheel.claimAdBonus).
     const savedSpin = wheelSpin(this.index, this.bonus);
+    /** (25-11-2026, usuario) PRIMERA ruleta (nivel 1, tras ganar el 1.er partido): se explica el x2, como en el PREMIO DIARIO */
+    let explainX2: ((done: () => void) => void) | null = null;
     if (!textOnly && savedSpin?.claimed && !savedSpin.adBonusClaimed && canShowRewardedAds()) {
       const bx = cx;
       const by = label.y + (note ? 118 : 92);
@@ -868,14 +877,55 @@ export class WheelScene extends Phaser.Scene {
       this.tweens.add({ targets: x2, alpha: 1, scale: 1, delay: t0 + 1000, duration: 320, ease: 'Back.easeOut' });
       // invita a pulsarlo: late suave (el rebote al pulsar es del contenido interior: no choca con este latido)
       this.tweens.add({ targets: x2, scale: 1.06, delay: t0 + 1400, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      if (savedSpin.matchId === GUIDE_FIRST_WHEEL && !claimed) { // (solo al cobrarla, no si se vuelve a ver)
+        // la mano en el x2, el aviso y un reloj de 1,5 s; luego se puede continuar
+        explainX2 = (done) => {
+          const hand = tapHint(this, bx, by, 102);
+          const t = this.add.text(cx, by + 78, 'PUEDES DUPLICAR TU PREMIO CON x2\nCUANDO LO NECESITES', { fontFamily: FONT, fontSize: '26px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 7, align: 'center' }).setOrigin(0.5, 0).setDepth(102);
+          if (t.width > W - 40) t.setScale((W - 40) / t.width);
+          const clock = clockTimer(this, cx, t.y + t.displayHeight + 46, 1500).setDepth(102);
+          this.time.delayedCall(1500, () => {
+            [hand, t, clock].forEach((o) => o.destroy());
+            done();
+          });
+        };
+      }
     }
     // 5) tocar para continuar (cualquier parte)
     const cont = this.add.text(cx, H * 0.9, 'TOCA PARA CONTINUAR', { fontFamily: FONT, fontSize: '30px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 7 }).setOrigin(0.5).setAlpha(0).setLetterSpacing(2);
-    this.time.delayedCall(t0 + 1100, () => {
+    const release = () => {
       this.canContinue = true;
       this.tweens.add({ targets: cont, alpha: 1, duration: 300, onComplete: () => this.tweens.add({ targets: cont, alpha: 0.4, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }) });
-    });
+    };
+    if (gift) {
+      // (29-11-2026, usuario) la caja late y espera el toque; al abrirla: sacudida, destello y explosión, y sale lo que tocó
+      this.tweens.add({ targets: label, alpha: 0.45, delay: t0 + 1000, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.time.delayedCall(t0 + 700, () => {
+        if (!this.scene.isActive()) return;
+        this.giftOpen = () => {
+          this.giftOpen = null;
+          this.tweens.killTweensOf(icon);
+          this.tweens.killTweensOf(label);
+          const x0 = icon.x;
+          this.tweens.add({ targets: icon, x: x0 + 10, angle: 8, duration: 60, yoyo: true, repeat: 4, onComplete: () => {
+            icon.setX(x0).setAngle(0);
+            this.cameras.main.flash(260, 255, 240, 200);
+            this.burst(cx, cy, true);
+            wheelWin(this, true);
+            this.tweens.add({ targets: icon, scale: 1.6, alpha: 0, duration: 300, ease: 'Cubic.easeOut' });
+            amount.setText(gift.name).setColor('#ffd23f');
+            if (amount.width > W - 60) amount.setScale((W - 60) / amount.width);
+            const s0 = amount.scale;
+            this.tweens.add({ targets: amount, scale: { from: s0 * 1.5, to: s0 }, duration: 380, ease: 'Back.easeOut' });
+            label.setText(gift.cat).setAlpha(1);
+            this.time.delayedCall(900, release);
+          } });
+        };
+      });
+    } else this.time.delayedCall(t0 + 1100, () => (explainX2 ? explainX2(release) : release()));
   }
+  /** (29-11-2026, usuario) caja de regalo cerrada esperando el toque para abrirse (onTap) */
+  private giftOpen: (() => void) | null = null;
 
   /** (21-11-2026) Apunta lo entregado (monedas / EXP) para que el MENÚ lo muestre llegando a sus cards (registry menu.wheelGain). */
   private noteGain(g: WheelReward | null | undefined) {
@@ -958,6 +1008,11 @@ export function whenWheelReady(scene: Phaser.Scene, cb: (w: WheelScene) => void,
  * arcade azul con "x2" y una pantallita con ▶ a la derecha. `onPress` se llama al soltar. Tocarlo no cuenta como
  * "toca para continuar".
  */
+/** (29-11-2026, usuario) qué es lo que salió en la caja de regalo (texto amarillo bajo el nombre) */
+function giftCategory(item: string) {
+  return item.startsWith('charge:') ? 'CARGANDO GOLPE' : item.startsWith('color:') ? 'ESTILO DE PERSONAJE' : 'EFECTO PELOTA';
+}
+
 function adDoubleButton(scene: Phaser.Scene, x: number, y: number, onPress: () => void) {
   const btn = arcadeButton(scene, x, y, Math.min(300, scene.scale.width - 80), 82, 'x2', onPress, { palette: 'blue' });
   const label = btn.getData('label') as Phaser.GameObjects.Text | undefined;

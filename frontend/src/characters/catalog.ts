@@ -21,6 +21,7 @@ export const CATALOG: SkinDef[] = [
   { id: 'jun', name: 'Jun', sex: 'm', sheets: { back: 'jun', front: 'jun-front' } },
   { id: 'net', name: 'Net', sex: 'f', sheets: { back: 'net', front: 'net-front' } },
   { id: 'zac', name: 'Zac', sex: 'm', sheets: { back: 'zac', front: 'zac-front' } },
+  { id: 'flo', name: 'Flo', sex: 'f', sheets: { back: 'flo' } },
 ];
 
 const RIVALS = CATALOG.filter((skin) => skin.sheets.front);

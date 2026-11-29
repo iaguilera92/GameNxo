@@ -10,7 +10,7 @@ import { SHOP_ITEMS } from './shopCatalog';
 import { sanitizeWheel } from './dailyWheel';
 import { bpGrantClaimedItemsInPlace, sanitizeBattlePass } from './battlePass';
 import { bpBackfillInPlace } from './battlePassConfig';
-import { EMOTES } from './emotes';
+import { EMOTES, isLegendaryEmote, LEGACY_LEGENDARY_EMOTE_ITEMS, LEGENDARY_EMOTE_VARIANTS } from './emotes';
 import { sanitizeRanked } from './ranked';
 import { sanitizeLogin } from './dailyLogin';
 import { sanitizeZoneProgress } from './zoneProgress';
@@ -30,12 +30,12 @@ import { isFrameId } from './profileFrames';
 
 /** Todos los ítems que existen (los demás ids guardados se descartan). */
 // Mai deja de ser inicial (fue el premio del nivel 30 hasta el 21-11-2026, cuando lo reemplazó Jun); se conserva en perfiles antiguos.
-// Los emotes solo se ganan en el Pase de Batalla.
 const KNOWN_ITEMS = new Set<string>([
   ...STARTER_ITEMS,
   ...CATALOG.map(({ id }) => itemId.skin(id)),
   ...SHOP_ITEMS.map((i) => i.id),
-  ...EMOTES.map((k) => itemId.emote(k)),
+  ...EMOTES.filter((kind) => !isLegendaryEmote(kind)).map((kind) => itemId.emote(kind)),
+  ...LEGENDARY_EMOTE_VARIANTS.map(({ item }) => item),
   // estilos de color del personaje (premios del Pase; domain/charColors.ts)
   ...CHAR_COLOR_LIST.filter((c) => c.id !== 'classic').map((c) => itemId.color(c.id)),
   // (19-11-2026) y los de cada personaje: `color:<id>:<skin>`
@@ -96,7 +96,10 @@ export function migratePlayer(raw: unknown, starter: StarterSkin = 'nxo'): Playe
     s.coins = Math.max(0, Math.floor(num(r.coins, s.coins)));
     s.gems = Math.max(0, Math.floor(num(r.gems, 0)));
     // (12-11-2026) el especial ESTRELLA pasó a llamarse LUZ: se conserva lo comprado y lo equipado
-    const renamed = Array.isArray(r.owned) ? r.owned.map((x) => (x === 'smash:star' ? 'smash:light' : x)) : [];
+    const renamed = Array.isArray(r.owned) ? r.owned.map((x: unknown) => {
+      if (x === 'emote:shades' || x === 'emote:treasure') return LEGACY_LEGENDARY_EMOTE_ITEMS[x];
+      return x === 'smash:star' ? 'smash:light' : x;
+    }) : [];
     const owned = renamed.filter((x): x is ItemId => typeof x === 'string' && KNOWN_ITEMS.has(x));
     s.owned = [...new Set<ItemId>([...STARTER_ITEMS, ...owned])];
   }

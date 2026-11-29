@@ -3,6 +3,7 @@ import { Character, playerLook } from '../objects/Character';
 import { HyperAura } from '../objects/HyperAura';
 import { ZoneFx, zoneEyes } from './ZoneFx';
 import { applyCharColor } from './CharColorFx';
+import { sfx } from './sfx';
 import { getProfile } from '../logic/Profile';
 import { ZONE_SKINS, type ZoneSkinDef, isZoneSkin } from '../domain/zoneSkins';
 import type { DemoRect, PowerDemo } from '../ui/PowerDialog';
@@ -44,6 +45,7 @@ class ZoneDemo implements PowerDemo {
   private readonly stage: Phaser.GameObjects.Container;
   private readonly ch: Character;
   private aura: HyperAura;
+  private whiteAura?: HyperAura;
   /** la escena con `add` hacia el escenario (para rehacer el aura al cambiar de estilo) */
   private readonly st: Phaser.Scene;
   private readonly fx: ZoneFx;
@@ -54,7 +56,8 @@ class ZoneDemo implements PowerDemo {
   private on = false;
   private readonly tick = (_t: number, delta: number) => this.frame(Math.min(0.05, delta / 1000));
 
-  constructor(private readonly scene: Phaser.Scene, parent: Phaser.GameObjects.Container, outer: DemoRect, inner: DemoRect, private readonly skin: string, private look: ZoneSkinDef) {
+  /** (29-11-2026, usuario) `intro`: la entrada en ZONA del partido (nivel 8): sin fondo ni destello, empieza en el 1.er fotograma de la ULTI */
+  constructor(private readonly scene: Phaser.Scene, parent: Phaser.GameObjects.Container, outer: DemoRect, inner: DemoRect, private readonly skin: string, private look: ZoneSkinDef, private readonly intro = false) {
     this.stage = scene.add.container(0, 0);
     parent.add(this.stage);
     const stage = this.stage;
@@ -72,7 +75,7 @@ class ZoneDemo implements PowerDemo {
     const st = { add, make: scene.make, tweens: scene.tweens, textures: scene.textures, time: scene.time } as unknown as Phaser.Scene;
     this.st = st;
     // fondo: noche con un suelo de cancha que se pierde
-    const bg = scene.add.graphics();
+    const bg = scene.add.graphics().setVisible(!intro);
     bg.fillStyle(0x070d22, 1).fillRect(outer.x, outer.y, outer.w, outer.h);
     bg.fillStyle(0x12306e, 0.55).fillEllipse(inner.x + inner.w / 2, inner.y + inner.h * 0.9, inner.w * 0.9, inner.h * 0.28);
     bg.lineStyle(3, 0xffffff, 0.12).lineBetween(inner.x + inner.w * 0.1, inner.y + inner.h * 0.82, inner.x + inner.w * 0.9, inner.y + inner.h * 0.82);
@@ -82,12 +85,14 @@ class ZoneDemo implements PowerDemo {
     this.ch = new Character(scene, inner.x + inner.w / 2, inner.y + inner.h * 0.9, playerLook(skin), 'front').setScale(k);
     stage.add(this.ch);
     const pose = ULTI_POSE[skin];
-    this.ultiPose = !!pose && this.ch.showUltiFrame(pose.frame);
+    this.ultiPose = !!pose && this.ch.showUltiFrame(intro ? 0 : pose.frame);
     const color = getProfile().color;
     if (color !== 'classic') applyCharColor(this.ch, color, skin);
     // (16-11-2026) en REPOSO, no en guardia: setReady pone la pose de carga del golpe (agachado) y el rayo, medido en el reposo
     // (ZONE_EYES), quedaba en el pelo
     this.aura = new HyperAura(st, this.ch, look.aura, look.auraPal);
+    // (29-11-2026, usuario) entrada en ZONA del partido: además, un aura BLANCA que irradia (como la de la Zona de Sombra)
+    if (intro) this.whiteAura = new HyperAura(st, this.ch, 'shadow', { col: 0xffffff, hot: 0xffffff, core: 0xffffff });
     this.fx = new ZoneFx(st);
     this.fx.setLook(look);
     this.fx.eyeDot = 2.5; // (usuario 16-11-2026) punto del ojo más chico en la demo
@@ -124,6 +129,7 @@ class ZoneDemo implements PowerDemo {
     this.destroyed = true;
     this.scene.events.off(Phaser.Scenes.Events.UPDATE, this.tick);
     this.aura.destroy();
+    this.whiteAura?.destroy();
     this.fx.destroy();
     const all: Phaser.GameObjects.GameObject[] = [];
     const walk = (o: Phaser.GameObjects.GameObject) => {
@@ -141,12 +147,14 @@ class ZoneDemo implements PowerDemo {
     this.on = on;
     if (on) {
       if (!this.look.noAura) this.aura.start(this.look.aura);
+      this.whiteAura?.start('shadow');
       this.fx.start();
-      this.flash.setAlpha(0.45);
+      this.flash.setAlpha(this.intro ? 0 : 0.45);
       this.scene.tweens.add({ targets: this.flash, alpha: 0, duration: 520 });
       this.scene.tweens.add({ targets: this.ch, scaleX: this.ch.scaleX * 1.05, scaleY: this.ch.scaleY * 1.05, duration: 120, yoyo: true });
     } else {
       this.aura.stop();
+      this.whiteAura?.stop();
       this.fx.stop();
     }
   }
@@ -184,6 +192,7 @@ class ZoneDemo implements PowerDemo {
     this.ch.facing = 1;
     this.freezePose();
     this.aura.update(dt);
+    this.whiteAura?.update(dt);
     const k = this.ch.scaleY;
     const head = { x: this.ch.x, y: this.ch.y - 150 * k };
     const e = zoneEyes(this.skin, 'front');
@@ -192,6 +201,51 @@ class ZoneDemo implements PowerDemo {
     // + el ajuste propio de la demo por personaje. Antes: up − 4 y dx + 3 para todos, que ya no cuadraban tras remedir los ojos (quedaba en la sien / la mejilla)
     this.fx.update(dt, head, { x: this.ch.x, y: this.ch.y }, k, this.ch.depth, 1, false, this.ultiPose ? ULTI_POSE[this.skin].eye : { up: e.up + o.up, dx: -e.dx + o.dx });
   }
+
+  /** (29-11-2026, usuario) fotograma de la ULTI de frente en la entrada en ZONA (los anteriores a la pose de la demo) */
+  showFrame(f: number) {
+    if (this.ultiPose) this.ch.showUltiFrame(f);
+  }
+  get finalFrame() {
+    return this.ultiPose ? ULTI_POSE[this.skin].frame : -1;
+  }
+}
+
+/**
+ * (29-11-2026, usuario) NIVEL 8, P1: "ENTRASTE EN ZONA". Tu personaje (el mismo de la demo EN ACCIÓN de Personalizar) entra desde la DERECHA
+ * hasta el lado derecho a media pantalla con el 1.er fotograma de su ULTI de frente; ya quieto pasa por los siguientes hasta la pose de la demo
+ * (la 4.ª), y ahí se enciende la ZONA (con un golpe de sonido): el rayo del ojo y la energía (aura) alrededor. Dura `onMs` y se va por la derecha. `cx`, `cy` y `h` en pantalla.
+ */
+export function playZoneEntrance(scene: Phaser.Scene, skin: string, look: ZoneSkinDef, o: { cx: number; cy: number; h: number; depth: number; onMs?: number }) {
+  const root = scene.add.container(0, 0).setScrollFactor(0).setDepth(o.depth);
+  const inner = { x: o.cx - o.h / 2, y: o.cy - o.h / 2, w: o.h, h: o.h };
+  const demo = new ZoneDemo(scene, root, inner, inner, skin, look, true);
+  root.x = scene.scale.width - inner.x + 30; // fuera de la pantalla, a la derecha
+  const STEP_MS = 100; // (29-11-2026, usuario) más rápido (antes 140)
+  scene.tweens.add({
+    targets: root,
+    x: 0,
+    duration: 260, // (29-11-2026, usuario) entra más rápido (antes 420)
+    ease: 'Cubic.easeOut',
+    onComplete: () => {
+      const last = demo.finalFrame;
+      for (let f = 1; f <= last; f++) scene.time.delayedCall(f * STEP_MS, () => demo.showFrame(f));
+      const onAt = Math.max(0, last) * STEP_MS + 80;
+      scene.time.delayedCall(onAt, () => {
+        demo.setActive(true); // ZONA: rayo del ojo y aura
+        sfx(scene, 'equipar'); // (29-11-2026, usuario) al encenderse el rayo: el sonido de EQUIPAR (antes golpe-fuerte)
+      });
+      // (29-11-2026, usuario) al terminar se va por la DERECHA (antes se desvanecía)
+      scene.time.delayedCall(onAt + (o.onMs ?? 1800), () => {
+        if (!root.active) return;
+        scene.tweens.add({ targets: root, x: scene.scale.width - inner.x + 30, duration: 240, ease: 'Cubic.easeIn', onComplete: () => {
+          demo.destroy();
+          root.destroy();
+        } });
+      });
+    },
+  });
+  return root;
 }
 
 export function createZoneDemo(scene: Phaser.Scene, parent: Phaser.GameObjects.Container, outer: DemoRect, inner: DemoRect, skin: string, look: ZoneSkinDef): PowerDemo {

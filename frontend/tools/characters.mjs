@@ -81,6 +81,7 @@ export const CHARACTERS = {
   'net-front': { view: 'front', dir: 'Net/rival', prefix: 'pj-net-rival' },
   zac: { view: 'back', dir: 'Zac', prefix: 'pj-zac' },
   'zac-front': { view: 'front', dir: 'Zac/rival', prefix: 'pj-zac-rival' },
+  flo: { view: 'back', dir: 'Flo', prefix: 'pj-flo' },
   mat: {
     view: 'back',
     dir: 'Mat',

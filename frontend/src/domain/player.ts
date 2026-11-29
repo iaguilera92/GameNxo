@@ -18,7 +18,7 @@ import type { InfernoPower } from './infernoPowers';
 import type { ChargeFxId } from './chargeFx';
 import type { SmashPower } from './smashPowers';
 import type { DefensivePower } from './defensivePowers';
-import type { EmoteKind } from './emotes';
+import type { EmoteKind, LegendaryEmoteItem, LegendaryEmoteKind } from './emotes';
 import type { CharColorId, ColorSkin } from './charColors';
 
 /** v3: + ruletas diarias (`wheel`) · v4: + pase de batalla (`bp`) · v5: + Ranked (`ranked`) y premio diario (`login`) */
@@ -42,8 +42,8 @@ export const newLoginState = (): LoginState => ({ last: '', streak: 0, adBonusDa
 /** Efectos de pelota (estelas). `classic` = POR DEFECTO (sin estela). Los ids no se cambian nunca. */
 export type StyleId = 'classic' | 'blue' | 'red' | 'green' | 'gold' | 'pink' | 'rainbow' | 'ember' | 'frost' | 'tulip' | 'hearts' | 'stars' | 'neon' | 'smoke';
 export type ItemKind = 'ability' | 'skin' | 'style' | 'inferno' | 'charge' | 'defensive' | 'smash' | 'emote' | 'color' | 'zone';
-/** Id único de ítem: `<tipo>:<id>` (ej. 'ability:wall', 'skin:mai'). Los `emote:` solo se ganan en el Pase de Batalla. */
-export type ItemId = `ability:${AbilityId}` | `skin:${SkinId}` | 'skin:rin' | 'skin:zac' | 'skin:flo' | `style:${StyleId}` | `inferno:${InfernoPower}` | `charge:${ChargeFxId}` | `defensive:${DefensivePower}` | `smash:${SmashPower}` | `emote:${EmoteKind}` | `color:${CharColorId}` | `color:${CharColorId}:${ColorSkin}` | `zone:${'fire' | 'shadow'}`;
+/** Id único de ítem. Los emotes legendarios también llevan el id del personaje. */
+export type ItemId = `ability:${AbilityId}` | `skin:${SkinId}` | 'skin:rin' | 'skin:zac' | 'skin:flo' | `style:${StyleId}` | `inferno:${InfernoPower}` | `charge:${ChargeFxId}` | `defensive:${DefensivePower}` | `smash:${SmashPower}` | `emote:${Exclude<EmoteKind, LegendaryEmoteKind>}` | LegendaryEmoteItem | `color:${CharColorId}` | `color:${CharColorId}:${ColorSkin}` | `zone:${'fire' | 'shadow'}`;
 
 export interface Loadout {
   skin: SkinId;
@@ -124,7 +124,7 @@ export const itemId = {
   charge: (id: ChargeFxId): ItemId => `charge:${id}`,
   smash: (id: SmashPower): ItemId => `smash:${id}`,
   defensive: (id: DefensivePower): ItemId => `defensive:${id}`,
-  emote: (id: EmoteKind): ItemId => `emote:${id}`,
+  emote: (id: Exclude<EmoteKind, LegendaryEmoteKind>): ItemId => `emote:${id}`,
   color: (id: CharColorId): ItemId => `color:${id}`,
 };
 

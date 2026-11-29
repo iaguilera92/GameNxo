@@ -3,7 +3,7 @@ import { queueUiSounds } from '../fx/uiSound';
 import { queueSfx } from '../fx/sfx';
 import { TORNADO_ART } from '../fx/hurricaneFx';
 import { FONT } from '../ui/theme';
-import { UI } from '../ui/ui';
+import { drawBarrageBall } from '../fx/barrageFx';
 import { prepareWheelFaces, queueWheelFrames } from '../ui/wheelArt';
 import { bakeSkins, queueSkinLoads } from '../characters/skins';
 import { queuePortraitLoads } from '../characters/portrait';
@@ -19,8 +19,7 @@ import { needsOnboarding } from '../domain/operations';
 
 /** Arranque con el logo de Nxo sobre negro, seguido por la pantalla de Rackets Fury. */
 export class BootScene extends Phaser.Scene {
-  private splashLogo?: Phaser.GameObjects.Image;
-  private splashShownAt = 0;
+  private splash?: { logo: Phaser.GameObjects.Image; centeredAt: Promise<number> };
 
   constructor() {
     super('Boot');
@@ -28,7 +27,7 @@ export class BootScene extends Phaser.Scene {
 
   preload() {
     this.cameras.main.setBackgroundColor('#000000');
-    this.splashLogo = undefined;
+    this.splash = undefined;
     if (this.textures.exists('nxo-logo')) {
       this.showSplashLogo();
     } else {
@@ -66,10 +65,20 @@ export class BootScene extends Phaser.Scene {
 
   private showSplashLogo() {
     const { width, height } = this.scale;
-    const logo = this.add.image(width / 2, height / 2, 'nxo-logo');
+    const logo = this.add.image(0, height / 2, 'nxo-logo');
     logo.setScale(Math.min(width * 0.72, 620) / logo.width);
-    this.splashLogo = logo;
-    this.splashShownAt = performance.now();
+    logo.setX(width + logo.displayWidth / 2).setAlpha(0);
+    const centeredAt = new Promise<number>((resolve) => {
+      this.tweens.add({
+        targets: logo,
+        x: width / 2,
+        alpha: 1,
+        duration: 400,
+        ease: 'Cubic.easeOut',
+        onComplete: () => resolve(performance.now()),
+      });
+    });
+    this.splash = { logo, centeredAt };
   }
 
   create() {
@@ -77,22 +86,26 @@ export class BootScene extends Phaser.Scene {
     bakeSkins(this);
     registerNxoAnims(this);
 
-    const logo = this.splashLogo;
-    if (!logo) {
+    if (!this.splash) {
       this.showLoadingScreen();
       return;
     }
 
-    this.tweens.add({
-      targets: logo,
-      alpha: 0,
-      delay: Math.max(0, 850 - (performance.now() - this.splashShownAt)),
-      duration: 180,
-      onComplete: () => {
-        logo.destroy();
-        this.splashLogo = undefined;
-        this.showLoadingScreen();
-      },
+    const { logo, centeredAt } = this.splash;
+    void centeredAt.then((time) => {
+      this.tweens.add({
+        targets: logo,
+        x: -logo.displayWidth / 2,
+        alpha: 0,
+        delay: Math.max(0, 850 - (performance.now() - time)),
+        duration: 350,
+        ease: 'Cubic.easeIn',
+        onComplete: () => {
+          logo.destroy();
+          this.splash = undefined;
+          this.showLoadingScreen();
+        },
+      });
     });
   }
 
@@ -113,47 +126,45 @@ export class BootScene extends Phaser.Scene {
 
     // "CARGANDO…" + barra
     const label = this.add
-      .text(W / 2, H * 0.88, 'CARGANDO', { fontFamily: FONT, fontSize: '26px', color: '#dff2ff' })
+      .text(W / 2, H * 0.877, 'CARGANDO', {
+        fontFamily: FONT, fontSize: '34px', color: '#fff2cb', stroke: '#050d2c', strokeThickness: 5,
+        shadow: { offsetY: 3, color: '#000515', blur: 4, fill: true },
+      })
       .setOrigin(0.5)
-      .setLetterSpacing(6);
+      .setLetterSpacing(4);
     let dots = 0;
     this.time.addEvent({ delay: 350, loop: true, callback: () => { dots = (dots + 1) % 4; label.setText('CARGANDO' + '.'.repeat(dots)); } });
 
     const bw = Math.min(440, W * 0.66);
-    const bh = 26;
+    const bh = 18;
     const bx = W / 2 - bw / 2;
     const by = H * 0.91;
     const r = bh / 2;
-    // riel oscuro con borde cyan
+    // Riel azul noche con borde dorado.
     const rail = this.add.graphics();
-    rail.fillStyle(0x071326, 1).fillRoundedRect(bx - 3, by - 3, bw + 6, bh + 6, r + 3);
-    rail.lineStyle(2, UI.cyan, 0.7).strokeRoundedRect(bx - 3, by - 3, bw + 6, bh + 6, r + 3);
+    rail.fillStyle(0x020721, 0.8).fillRoundedRect(bx - 5, by - 3, bw + 10, bh + 10, r + 5);
+    rail.fillStyle(0x111c46, 1).fillRoundedRect(bx - 3, by - 3, bw + 6, bh + 6, r + 3);
+    rail.lineStyle(2, 0xeeb653, 0.9).strokeRoundedRect(bx - 3, by - 3, bw + 6, bh + 6, r + 3);
 
     const bar = this.add.graphics();
-    // punta: línea vertical de neón (núcleo blanco + halo cyan aditivo)
-    const tip = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
-    const pct = this.add.text(W / 2, by + bh + 26, '0%', { fontFamily: FONT, fontSize: '22px', color: '#dff2ff' }).setOrigin(0.5);
+    const pct = this.add.text(W / 2, by + bh + 30, '0%', {
+      fontFamily: FONT, fontSize: '28px', color: '#ffce62', stroke: '#050d2c', strokeThickness: 4,
+    }).setOrigin(0.5);
     const state = { p: 0 };
     const drawBar = () => {
-      const fw = Math.max(bh, bw * state.p);
+      const fw = bw * state.p;
       bar.clear();
-      // relleno degradado azul→cyan
-      bar.fillStyle(0x1b6ff0, 1).fillRoundedRect(bx, by, fw, bh, r);
-      bar.fillStyle(UI.cyan, 1).fillRoundedRect(bx, by, fw, bh * 0.5, r);
-      bar.fillStyle(0xffffff, 0.85).fillRoundedRect(bx + 4, by + 3, Math.max(0, fw - 8), 4, 2); // brillo superior
-      // línea de neón en el borde del relleno (dentro de la barra, sobresale arriba y abajo)
-      const x = Math.min(bx + fw - 3, bx + bw - 3);
-      tip.clear();
-      tip.fillStyle(UI.cyan, 0.14).fillRoundedRect(x - 9, by - 14, 18, bh + 28, 9);
-      tip.fillStyle(UI.cyan, 0.3).fillRoundedRect(x - 5, by - 11, 10, bh + 22, 5);
-      tip.fillStyle(UI.cyan, 0.75).fillRoundedRect(x - 2.5, by - 9, 5, bh + 18, 2.5);
-      tip.fillStyle(0xffffff, 1).fillRoundedRect(x - 1, by - 7, 2, bh + 14, 1);
+      if (fw > 0) {
+        bar.fillStyle(0xe99520, 1).fillRoundedRect(bx, by, fw, bh, Math.min(r, fw / 2));
+        bar.fillStyle(0xffd66b, 1).fillRoundedRect(bx, by, fw, r, Math.min(r / 2, fw / 2));
+      }
+      const x = bx + fw;
+      const y = by + r;
+      bar.fillStyle(0xf6ff77, 0.19).fillCircle(x, y, 20);
+      drawBarrageBall(bar, x, y, 13, state.p * 4 * Math.PI);
       pct.setText(`${Math.round(state.p * 100)}%`);
     };
     drawBar();
-
-    // parpadeo sutil del neón
-    this.tweens.add({ targets: tip, alpha: { from: 1, to: 0.7 }, delay: 400, duration: 110, yoyo: true, repeat: -1, repeatDelay: 900, ease: 'Stepped' });
 
     const fontReady = document.fonts ? document.fonts.load(`40px "Lilita One"`).catch(() => undefined) : Promise.resolve();
     this.tweens.add({

@@ -15,7 +15,7 @@ import { BP_SEASON, BP_TIERS, type BpReward, type BpTrack, bpBonusSpinIndex, bpB
 import type { PlayerState } from '../domain/player';
 import { type ChargeFxId, chargeFxDef } from '../domain/chargeFx';
 import type { EmoteKind } from '../domain/emotes';
-import { EMOTE_ANIM, EMOTE_TEXTURE, MAI_EMOTE_TEXTURE, ensureEmoteAnims, queueEmoteArt } from '../ui/Emotes';
+import { EMOTE_ANIM, EMOTE_TEXTURE, emoteTexture, ensureEmoteAnims, queueEmoteArt } from '../ui/Emotes';
 import { styleLook } from '../ui/styleLook';
 import { passiveOf } from '../domain/characterPassives';
 import { openPassiveDialog } from '../ui/passiveInfo';
@@ -428,8 +428,8 @@ export class BattlePassScene extends Phaser.Scene {
         c.add(ic);
       }
       if (reward.kind === 'item' && reward.item.startsWith('emote:')) {
-        const kind = reward.item.split(':')[1] as EmoteKind;
-        if (EMOTE_ANIM[kind]) this.legendEmoteArt(c, cx, iy, w, h, kind);
+        const [, kind, skin] = reward.item.split(':') as [string, EmoteKind, string?];
+        if (EMOTE_ANIM[kind]) this.legendEmoteArt(c, cx, iy, w, h, kind, skin);
         else {
           const key = EMOTE_TEXTURE[kind];
           if (key && this.textures.exists(key)) c.add(this.add.image(cx, iy, key).setDisplaySize(76, 76));
@@ -802,7 +802,7 @@ export class BattlePassScene extends Phaser.Scene {
    * (18-11-2026, usuario) Celda de un EMOTE LEGENDARIO (animado): fondo dorado-naranja con rayos de luz que giran, cinta "LEGENDARIO" y el emote
    * ANIMADO en bucle con la cara de MAI (es el Pase de Mai). (cx, iy) = centro del icono; w × h = la celda.
    */
-  private legendEmoteArt(c: Phaser.GameObjects.Container, cx: number, iy: number, w: number, h: number, kind: EmoteKind) {
+  private legendEmoteArt(c: Phaser.GameObjects.Container, cx: number, iy: number, w: number, h: number, kind: EmoteKind, skin?: string) {
     const ADD = Phaser.BlendModes.ADD;
     // (21-11-2026, usuario) sin el marco dorado ni el fondo degradado naranja de la celda: quedan los rayos, el halo, el emote y la cinta
     const bh = h - 20;
@@ -818,10 +818,8 @@ export class BattlePassScene extends Phaser.Scene {
     const halo = this.add.circle(cx, iy, 46, 0xffd23f, 0.35).setBlendMode(ADD);
     c.add(halo);
     this.loop({ targets: halo, scale: { from: 0.9, to: 1.15 }, alpha: { from: 0.45, to: 0.2 }, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    // el emote ANIMADO con la cara de MAI (si no cargó la de Mai, la de NXO)
     ensureEmoteAnims(this);
-    const mai = MAI_EMOTE_TEXTURE[kind];
-    const key = mai && this.textures.exists(mai) ? mai : EMOTE_TEXTURE[kind];
+    const key = emoteTexture(this, kind, skin);
     if (this.textures.exists(key)) {
       const spr = this.add.sprite(cx, iy, key, EMOTE_ANIM[kind]?.still ?? 0).setDisplaySize(96, 96);
       c.add(spr);
@@ -1016,7 +1014,8 @@ export class BattlePassScene extends Phaser.Scene {
     const label = r.kind === 'chest'
       ? { top: r.coins ? `+${r.coins}` : CHEST.names[r.level ?? 0], sub: r.coins ? 'MONEDAS · TU COFRE YA ES ÉPICO' : r.upgraded ? '¡EVOLUCIONÓ!' : 'SE ABRE EN 2 DÍAS' }
       : rewardLabel(r);
-    const emoteKind = r.kind === 'item' && r.item.startsWith('emote:') ? (r.item.split(':')[1] as EmoteKind) : null;
+    const [, emoteKind, emoteSkin] = r.kind === 'item' && r.item.startsWith('emote:')
+      ? r.item.split(':') as [string, EmoteKind, string?] : [];
     const legend = !!(emoteKind && EMOTE_ANIM[emoteKind]);
     const it = r.kind === 'item' ? r.item : '';
     const title = r.kind === 'rays' ? '¡RAYOS!' : r.kind === 'chest' ? (r.coins ? '¡COFRE ÉPICO!' : r.upgraded ? '¡COFRE EVOLUCIONADO!' : '¡COFRE NUEVO!') : emoteKind ? (legend ? '¡EMOTE LEGENDARIO!' : '¡EMOTE NUEVO!') : it.startsWith('charge:') ? '¡CARGANDO GOLPE NUEVO!' : it.startsWith('style:') ? '¡EFECTO DE PELOTA NUEVO!' : it.startsWith('color:') ? '¡COLOR DE ROPA NUEVO!' : '¡NUEVO!';
@@ -1038,8 +1037,7 @@ export class BattlePassScene extends Phaser.Scene {
     let icon: Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Transform;
     if (emoteKind) {
       ensureEmoteAnims(this);
-      const mai = MAI_EMOTE_TEXTURE[emoteKind];
-      const key = legend && mai && this.textures.exists(mai) ? mai : EMOTE_TEXTURE[emoteKind];
+      const key = emoteTexture(this, emoteKind, emoteSkin);
       if (key && this.textures.exists(key)) {
         const spr = this.add.sprite(cx, cy, key, EMOTE_ANIM[emoteKind]?.still ?? 0).setDisplaySize(SZ, SZ);
         if (this.anims.exists(`${key}-loop`)) spr.play(`${key}-loop`);
@@ -1339,6 +1337,6 @@ function rewardLabel(r: BpReward): { top: string; sub: string } {
   if (r.kind === 'rays') return { top: `${r.amount} ${r.amount === 1 ? 'RAYO' : 'RAYOS'}`, sub: 'PARA LA ZONA' };
   if (r.kind === 'chest') return { top: 'COFRE', sub: 'COFRE NORMAL' };
   if (r.kind === 'character') return { top: r.name.toUpperCase(), sub: r.color ? 'PERSONAJE · COLOR DORADO' : r.style ? 'PERSONAJE · ESTILO ORO' : 'PERSONAJE NUEVO' };
-  const sub = r.item.startsWith('emote:') ? (EMOTE_ANIM[r.item.slice(6) as EmoteKind] ? 'EMOTE LEGENDARIO' : 'EMOTE') : r.item.startsWith('charge:') ? 'CARGANDO GOLPE' : r.item.startsWith('style:') ? 'EFECTO PELOTA' : r.item.startsWith('color:') ? 'COLOR DE ROPA' : 'ESTILO';
+  const sub = r.item.startsWith('emote:') ? (EMOTE_ANIM[r.item.split(':')[1] as EmoteKind] ? 'EMOTE LEGENDARIO' : 'EMOTE') : r.item.startsWith('charge:') ? 'CARGANDO GOLPE' : r.item.startsWith('style:') ? 'EFECTO PELOTA' : r.item.startsWith('color:') ? 'COLOR DE ROPA' : 'ESTILO';
   return { top: r.name.replace('Estilo ', '').toUpperCase(), sub };
 }

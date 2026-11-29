@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { C } from './theme';
 import { BUTTON_ART } from './buttonArt';
-import { EMOTES, type EmoteKind } from '../domain/emotes';
+import { EMOTES, LEGENDARY_EMOTE_VARIANTS, type EmoteKind } from '../domain/emotes';
 
 /**
  * EMOTES del partido (estilo Brawl Stars): un botón de charla abre 3 caritas; al elegir una sale un globo con
@@ -122,6 +122,7 @@ const RIN_EMOTE_TEXTURE: Record<EmoteKind, string> = {
 };
 
 const CHARACTER_EMOTES: Record<string, Partial<Record<EmoteKind, string>>> = {
+  nxo: EMOTE_TEXTURE,
   mai: MAI_EMOTE_TEXTURE,
   mat: MAT_EMOTE_TEXTURE,
   isa: ISA_EMOTE_TEXTURE,
@@ -130,7 +131,17 @@ const CHARACTER_EMOTES: Record<string, Partial<Record<EmoteKind, string>>> = {
   zac: ZAC_EMOTE_TEXTURE,
   rin: RIN_EMOTE_TEXTURE,
 };
-const EMOTE_ART = [EMOTE_TEXTURE, ...Object.values(CHARACTER_EMOTES)];
+const EMOTE_ART = Object.values(CHARACTER_EMOTES);
+
+export type LegendaryEmoteArt = (typeof LEGENDARY_EMOTE_VARIANTS)[number] & { key: string };
+
+/** Versiones con arte propio cargado, sin usar la textura de respaldo de otro personaje. */
+export function legendaryEmoteArt(scene: Phaser.Scene): LegendaryEmoteArt[] {
+  return LEGENDARY_EMOTE_VARIANTS.flatMap((variant) => {
+    const key = CHARACTER_EMOTES[variant.skin][variant.kind];
+    return key && scene.textures.exists(key) ? [{ ...variant, key }] : [];
+  });
+}
 
 /** Textura del emote para un personaje, con respaldo de NXO. */
 export function emoteTexture(scene: Phaser.Scene, kind: EmoteKind, skin = 'nxo'): string {

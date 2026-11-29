@@ -850,7 +850,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       { id: 'net', name: 'Net', playable: true },
       { id: 'isa', name: 'Isa', playable: true },
       { id: 'rin', name: 'Rin', playable: false, badge: 'PRONTO' },
-      { id: 'flo', name: 'Flo', playable: false, badge: 'PRONTO' },
+      { id: 'flo', name: 'Flo', playable: true },
     ];
     const slots: (PowerSlot | undefined)[] = ROSTER.map((c) => {
       const pas = passiveOf(c.id);
@@ -860,7 +860,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
         desc: pas ? `PASIVA · ${pas.name}\n${pas.short}${c.playable ? '' : '\nAún no se puede jugar.'}` : c.playable ? 'Personaje jugable.' : 'Personaje nuevo. Aún no se puede jugar.',
         badge: c.badge,
         showLocked: true,
-        lockedNote: c.id === 'zac' ? 'Consíguelo en la Tienda.' : c.id === 'isa' || c.id === 'net' ? 'Consíguela en la Tienda.' : c.id === 'jun' ? 'Desbloquéalo en el nivel 30 del Pase de Batalla.' : undefined,
+        lockedNote: c.id === 'zac' ? 'Consíguelo en la Tienda.' : c.id === 'isa' || c.id === 'net' || c.id === 'flo' ? 'Consíguela en la Tienda.' : c.id === 'jun' ? 'Desbloquéalo en el nivel 30 del Pase de Batalla.' : undefined,
         owned: c.playable && owned.includes(`skin:${c.id}` as never),
         equipped: c.id === skin,
         preview: (x, y, size) => portrait(c.id, x, y, size * 1.15 * 1.2),

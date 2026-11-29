@@ -10,6 +10,7 @@ import type { SkinId } from '../characters/skins';
 import { type CharColorId, charColorItem } from './charColors';
 import { newBattlePass } from './battlePassState';
 import { gameClock } from './timeSource';
+import { LEGACY_LEGENDARY_EMOTE_ITEMS } from './emotes';
 import { MAX_LEVEL, xpToNext } from '../config';
 
 export type BpReward =
@@ -104,7 +105,7 @@ export const BP_SEASON = {
     { free: it('emote:cool', 'Pensando'), prem: $(2) }, // 8
     { free: coins(500), prem: $(2) }, // 9
     { free: $(1), prem: $(2) }, // 10
-    { free: chest, prem: it('emote:shades', 'Lentes') }, // 11 (LENTES: emote LEGENDARIO animado)
+    { free: chest, prem: it(LEGACY_LEGENDARY_EMOTE_ITEMS['emote:shades'], 'Lentes') }, // 11
     { free: $(1), prem: $(2) }, // 12
     { free: $(2), prem: $(2) }, // 13
     { free: it('emote:wow', 'Enojado'), prem: $(2) }, // 14
@@ -120,7 +121,7 @@ export const BP_SEASON = {
     { free: coins(1000), prem: $(3) }, // 24
     { free: $(2), prem: $(3) }, // 25
     { free: rays(1), prem: $(3) }, // 26
-    { free: $(2), prem: it('emote:treasure', 'Tesoro') }, // 27 (TESORO: emote LEGENDARIO animado)
+    { free: $(2), prem: it(LEGACY_LEGENDARY_EMOTE_ITEMS['emote:treasure'], 'Tesoro') }, // 27
     { free: $(3), prem: $(3) }, // 28
     { free: $(3), prem: $(4) }, // 29
     // Jun se desbloquea en el nivel 30. El premio prémium también incluye su color Dorado.

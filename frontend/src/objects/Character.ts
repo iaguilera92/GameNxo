@@ -557,6 +557,11 @@ export class Character extends Phaser.GameObjects.Container {
     this.nxo?.releaseFollowThrough();
   }
 
+  /** (29-11-2026) empujón de la ZONA: frenada arrastrado, sin estrellas (ver NxoActor.zoneShove) */
+  zoneShove(ms: number): boolean {
+    return this.nxo?.zoneShove(ms) ?? false;
+  }
+
   impactStun(kind: 'smash' | 'inferno', ms: number, throwRacket = true): boolean {
     return this.nxo?.impactStun(kind, ms, throwRacket) ?? false;
   }

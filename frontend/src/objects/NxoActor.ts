@@ -72,6 +72,11 @@ import zacFrontSpecial from '../characters/zac-front-special.json';
 import zacFrontMove from '../characters/zac-front-move.json';
 import zacFrontExtra from '../characters/zac-front-extra.json';
 import zacFrontInferno from '../characters/zac-front-inferno.json';
+import floHits from '../characters/flo-hits.json';
+import floSpecial from '../characters/flo-special.json';
+import floMove from '../characters/flo-move.json';
+import floExtra from '../characters/flo-extra.json';
+import floInferno from '../characters/flo-inferno.json';
 import { runAnimRate } from '../logic/PlayerMotion';
 
 /**
@@ -94,7 +99,7 @@ const DIVE_CUT = 5;
 /** cuadro (índice) de la recuperación desde el que se sigue: de rodillas con la mano en el suelo (sin el de tumbado) */
 const RECOVER_FROM = 1;
 /** clips de estirada que ya terminan de pie (se ven enteros, sin recover-*): ver NxoActor.diveSelfRecover */
-const DIVE_SELF_RECOVER = new Set(['nxo', 'mai', 'maif', 'nxof', 'mat', 'matf', 'isa', 'isaf', 'jun', 'junf', 'net', 'netf', 'zac', 'zacf']);
+const DIVE_SELF_RECOVER = new Set(['nxo', 'mai', 'maif', 'nxof', 'mat', 'matf', 'isa', 'isaf', 'jun', 'junf', 'net', 'netf', 'zac', 'zacf', 'flo']);
 
 /** Raqueta suelta (sale volando al recibir el INFERNO): imagen generada por cÃ³digo. */
 const LOOSE_RACKET_PALETTES = {
@@ -104,6 +109,7 @@ const LOOSE_RACKET_PALETTES = {
   jun: { neck: 0xd35b0e, outline: 0x562309, rim: 0xff841b },
   net: { neck: 0xc91278, outline: 0x551132, rim: 0xff45b5 },
   zac: { neck: 0xe7ad14, outline: 0x65400e, rim: 0xffd438 },
+  flo: { neck: 0x11796f, outline: 0x103b3e, rim: 0x46cbb8 },
 };
 
 /**
@@ -395,6 +401,11 @@ const PACKS: Record<SheetId, Pack> = {
     dir: 'zac-front-v2', key: 'zacf', hits: zacFrontHits, special: zacFrontSpecial,
     move: zacFrontMove, extra: zacFrontExtra, bounce: null, ownToss: false,
     inf: zacFrontInferno, infDir: 'zac-front-inferno',
+  },
+  flo: {
+    dir: 'flo-v2', key: 'flo', hits: floHits, special: floSpecial,
+    move: floMove, extra: floExtra, bounce: null, ownToss: false,
+    inf: floInferno, infDir: 'flo-inferno',
   },
 };
 const PACK_LIST = Object.values(PACKS) as Pack[];
@@ -1331,6 +1342,28 @@ export class NxoActor {
    * raqueta saliendo volando (vuelve a la mano al acabar). Dura `ms`. false = sin hoja.
    */
   /** `throwRacket` = false: la mano queda vacía pero la raqueta suelta la dibuja MatchScene (cae en la cancha). */
+  /**
+   * (29-11-2026, usuario) EMPUJÓN DE LA ZONA: los cuadros 5 a 8 de su ESTIRADA A LA IZQUIERDA (hoja <pj>-movimientos-10 / -rival-movimientos-10:
+   * se está LEVANTANDO, con la raqueta y sin las estrellas del aturdido), estirados a `ms`; luego sigue normal. Sin esa hoja: la frenada.
+   */
+  zoneShove(ms: number): boolean {
+    if (!this.v2 || this.state === 'victory' || this.noRacketClips) return false;
+    this.stopShake();
+    this.stopLean();
+    this.sprite.setFlipX(false);
+    this.state = 'stun';
+    if (this.xr('dive-left')) {
+      const fps = this.P.extra.animations['dive-left']?.fps ?? 18;
+      this.sprite.anims.timeScale = Phaser.Math.Clamp(4 / fps / (ms / 1000), 0.2, 2); // 4 cuadros (5 a 8) en `ms`
+      this.playClip(this.xk('dive-left'), 4);
+    } else {
+      this.sprite.anims.timeScale = 0.6;
+      this.playClip(this.k('runstop'));
+    }
+    this.scene.time.delayedCall(ms, () => this.endBusy('stun'));
+    return true;
+  }
+
   impactStun(kind: 'smash' | 'inferno', ms: number, throwRacket = true): boolean {
     if (!this.v2 || this.state === 'victory') return false;
     this.stopShake();
@@ -1457,20 +1490,20 @@ export class NxoActor {
   /**
    * (Claude) Clips DE FRENTE para la pantalla de resultados (MatchEndScene): reposo en bucle, victoria y derrota, con el
    * ancla y el alto de pie de SU hoja, para dibujar a los dos personajes al mismo tamaño. Sin clip de derrota (p. ej. Mai
-   * de frente, hoja antigua) se usa el reposo. null = sin hoja.
+   * de frente, hoja antigua) se usa el reposo. Si solo existe la hoja de jugador, usa esos clips.
    */
   endClips(): { idle: EndClip; victory: EndClip; defeat: EndClip } | null {
-    const frontId = (this.id.endsWith('-front') ? this.id : `${this.id}-front`) as SpriteCharId; // el rival de <id> es <id>-front
-    const frontPack = PACKS[frontId];
-    const cfg = CFGS[frontId];
+    const endId = sheetFor(this.id, 'front') ?? this.id;
+    const endPack = PACKS[endId];
+    const cfg = CFGS[endId];
     const mk = (k: string, g: { origin: { x: number; y: number }; standHeight: number }): EndClip | null => {
       const a = this.scene.anims.get(k);
       return a && this.scene.textures.exists(k) ? { key: k, last: a.frames.length - 1, origin: ORIGIN_OF.get(k) ?? g.origin, standHeight: g.standHeight } : null;
     };
-    const idle = mk(spriteKey(frontId, 'idle'), cfg);
+    const idle = mk(spriteKey(endId, 'idle'), cfg);
     if (!idle) return null;
-    const victory = mk(spriteKey(frontId, 'victory'), cfg) ?? idle;
-    const defeat = (frontPack ? mk(extraKey('defeat', frontPack.key), frontPack.extra) : null) ?? idle;
+    const victory = mk(spriteKey(endId, 'victory'), cfg) ?? idle;
+    const defeat = (endPack ? mk(extraKey('defeat', endPack.key), endPack.extra) : null) ?? idle;
     return { idle, victory, defeat };
   }
 

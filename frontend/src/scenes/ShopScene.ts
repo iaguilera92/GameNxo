@@ -43,8 +43,7 @@ import { DASH_COOLDOWN, SMASH_COOLDOWN } from '../config';
 import { INFERNO } from '../logic/InfernoDrive';
 import { claimShopGift, shopGiftStatus } from '../logic/Ranked';
 import { drawGiftIcon } from '../ui/wheelArt';
-import { EMOTE_ANIM, EMOTE_TEXTURE, ensureEmoteAnims, queueEmoteArt } from '../ui/Emotes';
-import { LEGENDARY_EMOTES, type EmoteKind } from '../domain/emotes';
+import { EMOTE_ANIM, ensureEmoteAnims, legendaryEmoteArt, queueEmoteArt, type LegendaryEmoteArt } from '../ui/Emotes';
 import { shopBlurb } from '../domain/shopBlurbs';
 import { giftReveal } from '../ui/giftReveal';
 
@@ -136,10 +135,9 @@ export class ShopScene extends Phaser.Scene {
   private giftTimer?: Phaser.Time.TimerEvent;
   private rotTimer?: Phaser.Time.TimerEvent;
   private dragMoved = false;
-  /** filas que se deslizan hacia los lados (EFECTO PELOTA): el contenedor con sus tarjetas, su franja vertical y cuánto puede correr a la izquierda */
-  private strips: { c: Phaser.GameObjects.Container; y0: number; y1: number; max: number; bar: Phaser.GameObjects.Graphics }[] = [];
-  /** dónde estaba la fila al reconstruir la Tienda (para que no salte al comprar) */
-  private stripX = 0;
+  private styleIndex = 0;
+  private carousels: { bounds: Phaser.Geom.Rectangle; step: (direction: number) => void }[] = [];
+  private shopEmoteArt: LegendaryEmoteArt[] = [];
   /** cuenta atrás de las categorías que rotan y lo que mostraban al dibujarse (si cambia, se reconstruye) */
   private rotLabels: { t: Phaser.GameObjects.Text; kind: ItemKind }[] = [];
   private rotSig = '';
@@ -159,6 +157,7 @@ export class ShopScene extends Phaser.Scene {
     for (const n of [2, 3, 5]) if (!this.textures.exists(`cash-${n}`)) this.load.image(`cash-${n}`, `assets/dinero-virtual-${n}.webp`);
     // retrato de Mai (premio mayor del Pase, en OFERTAS): ya lo carga BootScene; solo se descarga si falta
     if (!this.textures.exists('oferta-emotes')) this.load.image('oferta-emotes', 'assets/oferta-emotes.webp'); // fondo de la oferta de EMOTES LEGENDARIOS
+    if (!this.textures.exists('oferta-efectos-pelota')) this.load.image('oferta-efectos-pelota', 'assets/oferta-efectos-pelota.webp');
     queueEmoteArt(this.load); // emotes legendarios animados de esa oferta
     queuePassPortraits(this); // retrato del personaje del Pase (tarjeta del Pase)
     if (!this.textures.exists('shop-pj-card')) this.load.image('shop-pj-card', 'assets/tienda-pj.webp'); // (21-11-2026) marco de las tarjetas de PERSONAJES
@@ -208,8 +207,9 @@ export class ShopScene extends Phaser.Scene {
     this.children.list.slice(n0).forEach((o) => (o as Phaser.GameObjects.GameObject & { setDepth(v: number): unknown }).setDepth(11)); // cabecera sobre la cubierta
 
     this.body = this.add.container(0, 0);
-    this.stripX = 0;
-    this.strips = [];
+    this.styleIndex = 0;
+    ensureEmoteAnims(this);
+    this.shopEmoteArt = Phaser.Utils.Array.Shuffle(legendaryEmoteArt(this));
     this.build();
     // cuenta atrás de lo que rota y cambio de selección (3 a la vez; CARGANDO / ESPECIAL / DEFENSIVO cada 12 h, ULTI cada 24 h)
     this.rotTimer = this.time.addEvent({ delay: 1000, loop: true, callback: () => this.tickRotation() });
@@ -238,7 +238,7 @@ export class ShopScene extends Phaser.Scene {
     // lo anterior se va entero: sus tweens también (los de objetos dentro de las tarjetas y los de objetos sueltos)
     this.cardTweens.forEach((t) => t.remove());
     this.cardTweens = [];
-    if (this.strips.length) this.stripX = this.strips[0].c.x; // la fila de EFECTO PELOTA no salta al reconstruir (comprar, cambio de selección)
+    this.carousels = [];
     const dead: Phaser.GameObjects.GameObject[] = [];
     const collect = (o: Phaser.GameObjects.GameObject) => {
       dead.push(o);
@@ -267,7 +267,6 @@ export class ShopScene extends Phaser.Scene {
     const now = Date.now();
     this.rotLabels = [];
     this.rotSig = this.rotationSignature(now);
-    this.strips = [];
     const gap = 14;
     // 3 tarjetas por fila: si hay menos (no hay otros que mostrar), quedan centradas
     const cols3 = (n: number) => {
@@ -292,13 +291,22 @@ export class ShopScene extends Phaser.Scene {
       });
       y += hh + 52;
     }
-    // (21-11-2026, usuario) oferta de EMOTES LEGENDARIOS: arte de fondo y, a la derecha, los emotes que van cambiando
-    ensureEmoteAnims(this);
-    this.sectionTitle(W, y, 'EMOTES LEGENDARIOS');
-    y += titleGap;
-    this.emoteOffer(30, y, W - 60, ch);
-    this.reg(y, ch);
-    y += ch + 52;
+    const player = getPlayer();
+    const availableEmotes = this.shopEmoteArt.filter(({ item }) => !owns(player, item));
+    const emotes: LegendaryEmoteArt[] = [];
+    for (const art of availableEmotes) {
+      if (emotes.some((emote) => emote.skin === art.skin)) continue;
+      emotes.push(art);
+      if (emotes.length === 6) break;
+    }
+    if (emotes.length < 6) emotes.push(...availableEmotes.filter((art) => !emotes.includes(art)).slice(0, 6 - emotes.length));
+    if (emotes.length) {
+      this.sectionTitle(W, y, 'EMOTES LEGENDARIOS');
+      y += titleGap;
+      this.emoteOffer(30, y, W - 60, ch, emotes);
+      this.reg(y, ch);
+      y += ch + 52;
+    }
     // ---------------------------------------------------------------- cargando golpe (aro al cargar)
     this.sectionTitle(W, y, 'CARGANDO GOLPE', INFO.charge, { kind: 'charge', now });
     y += titleGap;
@@ -348,25 +356,11 @@ export class ShopScene extends Phaser.Scene {
     // ---------------------------------------------------------------- efecto pelota (estela de los golpes)
     this.sectionTitle(W, y, 'EFECTO PELOTA', INFO.style);
     y += titleGap;
-    // todos los efectos en UNA fila que se desliza hacia la derecha: 4 a la vista y el siguiente asoma por el borde
     const styles = SHOP_ITEMS.filter((i) => i.kind === 'style');
-    const styleCols = 4;
-    const cw = (W - 60 - gap * (styleCols - 1)) / styleCols;
-    const strip = this.add.container(0, 0);
-    this.body.add(strip);
-    styles.forEach((it, i) => {
-      this.styleCard(30 + i * (cw + gap), y, cw, ch, it);
-      const card = this.body.list[this.body.length - 1]; // styleCard la añadió al contenido: pasa a la fila deslizable
-      this.body.remove(card);
-      strip.add(card);
-    });
-    const stripMax = Math.max(0, styles.length * (cw + gap) - gap - (W - 60));
-    const stripBar = this.add.graphics();
-    this.body.add(stripBar);
-    strip.x = Phaser.Math.Clamp(this.stripX, -stripMax, 0);
-    this.strips.push({ c: strip, y0: y, y1: y + ch, max: stripMax, bar: stripBar });
-    this.cull.push({ c: strip, y0: y, y1: y + ch });
-    this.drawStripBar(this.strips[0], W);
+    if (styles.length) {
+      this.styleOffer(30, y, W - 60, ch, styles);
+      this.reg(y, ch);
+    }
     y += ch + 52;
 
     // ---------------------------------------------------------------- ESTILOS DE ZONA (16-11-2026): Eléctrica (de todos), Fuego (épica), Sombra (legendaria)
@@ -416,7 +410,11 @@ export class ShopScene extends Phaser.Scene {
 
   /** Qué muestra ahora cada categoría que rota (para saber si hay que reconstruir la Tienda al cambiar). */
   private rotationSignature(now: number) {
-    return (['skin', 'charge', 'inferno', 'smash', 'defensive', 'zone'] as ItemKind[]).map((k) => shopOffers(k, now, this.offerView()).map((i) => i.id).join(',')).join('|');
+    const offers = (['skin', 'charge', 'inferno', 'smash', 'defensive', 'zone'] as ItemKind[])
+      .map((k) => shopOffers(k, now, this.offerView()).map((i) => i.id).join(','));
+    const player = getPlayer();
+    const ownedLegendaryEmotes = this.shopEmoteArt.filter(({ item }) => owns(player, item)).map(({ item }) => item);
+    return [...offers, ...ownedLegendaryEmotes].join('|');
   }
 
   /** ancho de la píldora del contador de ofertas (a la derecha del título de las categorías que rotan) */
@@ -479,18 +477,6 @@ export class ShopScene extends Phaser.Scene {
     }
   }
 
-  /** Barrita bajo la fila deslizable: dónde está la parte que se ve (y que hay más a la derecha). */
-  private drawStripBar(s: { c: Phaser.GameObjects.Container; y0: number; y1: number; max: number; bar: Phaser.GameObjects.Graphics }, W: number) {
-    const g = s.bar.clear();
-    if (s.max <= 0) return;
-    const x0 = 30;
-    const w = W - 60;
-    const y = s.y1 + 18;
-    const thumb = w * (w / (w + s.max));
-    const tx = x0 + (w - thumb) * (-s.c.x / s.max);
-    g.fillStyle(0xffffff, 0.12).fillRoundedRect(x0, y, w, 5, 2.5);
-    g.fillStyle(0x6fb2ff, 0.9).fillRoundedRect(tx, y, thumb, 5, 2.5);
-  }
   /** Apunta la última tarjeta creada en el contenido con su franja vertical (para ocultarla fuera de pantalla). */
   private reg(y0: number, h: number) {
     const c = this.body.list[this.body.length - 1];
@@ -660,11 +646,10 @@ export class ShopScene extends Phaser.Scene {
     let startX = 0;
     let startY = 0;
     let startScroll = 0;
-    /** fila deslizable bajo el dedo al empezar y su posición; el eje (horizontal / vertical) se decide al primer movimiento claro */
-    let strip: (typeof this.strips)[number] | null = null;
-    let startStripX = 0;
+    let carousel: (typeof this.carousels)[number] | undefined;
     let axis: 'h' | 'v' | null = null;
     const set = (v: number) => this.setScroll(v);
+    const carouselAt = (p: Phaser.Input.Pointer) => this.carousels.find(({ bounds }) => bounds.contains(p.x, p.y + this.scrollY));
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       this.dragMoved = false;
       down = p.y >= HEADER_H && !this.modal.length;
@@ -672,31 +657,28 @@ export class ShopScene extends Phaser.Scene {
       startY = p.y;
       startScroll = this.scrollY;
       axis = null;
-      // ¿empezó sobre una fila que se desliza? (su franja está en el contenido: se pasa a pantalla con el scroll vertical)
-      strip = down ? this.strips.find((s) => s.max > 0 && p.y >= s.y0 - this.scrollY && p.y <= s.y1 - this.scrollY) ?? null : null;
-      startStripX = strip?.c.x ?? 0;
+      carousel = down ? carouselAt(p) : undefined;
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       if (!down || !p.isDown) return;
       const dx = p.x - startX;
       const dy = p.y - startY;
-      if (axis === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) axis = strip && Math.abs(dx) > Math.abs(dy) ? 'h' : 'v';
-      if (axis === 'h' && strip) {
-        this.dragMoved = true;
-        strip.c.x = Phaser.Math.Clamp(startStripX + dx, -strip.max, 0);
-        this.drawStripBar(strip, this.scale.width);
-      } else if (axis === 'v') {
-        this.dragMoved = true;
-        set(startScroll - dy);
-      }
+      if (axis === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) axis = carousel && Math.abs(dx) > Math.abs(dy) ? 'h' : 'v';
+      if (axis !== null) this.dragMoved = true;
+      if (axis === 'v') set(startScroll - dy);
     });
-    this.input.on('pointerup', () => (down = false));
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
+      const dx = p.x - startX;
+      const horizontal = axis !== 'v' && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(p.y - startY);
+      if (down && horizontal && carousel && this.carousels.includes(carousel)) carousel.step(dx < 0 ? 1 : -1);
+      down = false;
+    });
+    this.input.on('pointerupoutside', () => (down = false));
     this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, dx: number, dy: number) => {
       if (this.modal.length) return;
-      const s = this.strips.find((q) => q.max > 0 && p.y >= q.y0 - this.scrollY && p.y <= q.y1 - this.scrollY);
-      if (s && Math.abs(dx) > Math.abs(dy)) {
-        s.c.x = Phaser.Math.Clamp(s.c.x - dx, -s.max, 0); // rueda horizontal (ratón, trackpad) sobre la fila
-        this.drawStripBar(s, this.scale.width);
+      const target = carouselAt(p);
+      if (target && Math.abs(dx) > Math.abs(dy)) {
+        if (Math.abs(dx) >= 30) target.step(dx > 0 ? 1 : -1);
       } else set(this.scrollY + dy);
     });
   }
@@ -841,11 +823,7 @@ export class ShopScene extends Phaser.Scene {
     c.add(hit);
   }
 
-  /**
-   * OFERTA DE EMOTES LEGENDARIOS: el arte oferta-emotes de fondo (recortado a la tarjeta) y, a la derecha, un panel
-   * translúcido con el emote legendario animado, su nombre y su precio en dinero real; cambia solo cada pocos segundos.
-   */
-  private emoteOffer(x: number, y: number, w: number, h: number) {
+  private offerBackdrop(x: number, y: number, w: number, h: number, texture: string) {
     const c = this.add.container(0, 0);
     this.body.add(c);
     const pad = 8;
@@ -855,15 +833,15 @@ export class ShopScene extends Phaser.Scene {
     sh.fillStyle(0x000000, 0.35).fillRoundedRect(x + 3, y + 6, w, h, 14);
     sh.fillStyle(0x8a5a00, 1).fillRoundedRect(x, y, w, h, 14);
     c.add(sh);
-    if (this.textures.exists('oferta-emotes')) {
+    if (this.textures.exists(texture)) {
       // recorte "cover" centrado: la imagen llena la tarjeta sin deformarse
-      const tex = this.textures.get('oferta-emotes').getSourceImage() as { width: number; height: number };
+      const tex = this.textures.get(texture).getSourceImage() as { width: number; height: number };
       const k = Math.max(iw / tex.width, ih / tex.height);
       const cw = iw / k;
       const chh = ih / k;
       const cx = (tex.width - cw) / 2;
       const cy = (tex.height - chh) / 2;
-      const img = this.add.image(x + pad - cx * k, y + pad - cy * k, 'oferta-emotes').setOrigin(0, 0).setScale(k).setCrop(cx, cy, cw, chh);
+      const img = this.add.image(x + pad - cx * k, y + pad - cy * k, texture).setOrigin(0, 0).setScale(k).setCrop(cx, cy, cw, chh);
       c.add(img);
     }
     // marco dorado (su borde grueso tapa las esquinas del recorte)
@@ -871,7 +849,13 @@ export class ShopScene extends Phaser.Scene {
     fr.lineStyle(8, 0xffc42e, 1).strokeRoundedRect(x + 4, y + 4, w - 8, h - 8, 6);
     fr.lineStyle(3, 0xfff1b8, 1).strokeRoundedRect(x, y, w, h, 14);
     c.add(fr);
+    return c;
+  }
 
+  /** Vista previa y precio de los emotes legendarios en el panel derecho. */
+  private emoteOffer(x: number, y: number, w: number, h: number, emotes: readonly LegendaryEmoteArt[]) {
+    const c = this.offerBackdrop(x, y, w, h, 'oferta-emotes');
+    const pad = 8;
     // panel derecho translúcido
     const pw = Math.min(250, w * 0.36);
     const pxl = x + w - pad - 10 - pw;
@@ -895,8 +879,8 @@ export class ShopScene extends Phaser.Scene {
     bg.fillStyle(0x1a1030, 0.9).fillRoundedRect(px - boxS / 2, by0 - boxS / 2, boxS, boxS, 18);
     bg.lineStyle(5, 0xffc42e, 1).strokeRoundedRect(px - boxS / 2, by0 - boxS / 2, boxS, boxS, 18);
     slide.add(bg);
-    const first = LEGENDARY_EMOTES[0];
-    const sp = this.add.sprite(px, by0, EMOTE_TEXTURE[first], EMOTE_ANIM[first]?.still).setDisplaySize(boxS - 12, boxS - 12);
+    const first = emotes[0];
+    const sp = this.add.sprite(px, by0, first.key, EMOTE_ANIM[first.kind]?.still);
     slide.add(sp);
     // nombre en una barra dorada
     const ny = by0 + boxS / 2 + 28;
@@ -912,97 +896,134 @@ export class ShopScene extends Phaser.Scene {
     const dots = this.add.graphics();
     c.add(dots);
 
-    const NAMES: Partial<Record<EmoteKind, string>> = { shades: 'LENTES', treasure: 'TESORO' };
+    const names = { shades: 'LENTES', treasure: 'TESORO' };
     let idx = 0;
-    const N = LEGENDARY_EMOTES.length;
     const show = (i: number) => {
-      idx = ((i % N) + N) % N;
-      const k = LEGENDARY_EMOTES[idx];
-      const key = EMOTE_TEXTURE[k];
-      nameT.setText(NAMES[k] ?? k.toUpperCase());
+      idx = Phaser.Math.Wrap(i, 0, emotes.length);
+      const { key, skin, kind } = emotes[idx];
+      nameT.setText(`${names[kind]} · ${skin.toUpperCase()}`);
       fitText(nameT, pw - 56);
       priceT.setText(clpLabel(LEGENDARY_EMOTE_CLP));
+      sp.anims.chain();
+      sp.anims.stop();
+      sp.setTexture(key, EMOTE_ANIM[kind]?.still);
       if (this.anims.exists(`${key}-intro`)) {
-        sp.setTexture(key).play(`${key}-intro`);
-        sp.once('animationcomplete', () => {
-          if (sp.active && this.anims.exists(`${key}-loop`) && sp.texture.key === key) sp.play(`${key}-loop`);
-        });
-      } else sp.setTexture(key, EMOTE_ANIM[k]?.still);
+        sp.play(`${key}-intro`);
+        if (this.anims.exists(`${key}-loop`)) sp.chain(`${key}-loop`);
+      }
       sp.setDisplaySize(boxS - 12, boxS - 12);
       dots.clear();
-      LEGENDARY_EMOTES.forEach((_, j) => {
-        dots.fillStyle(j === idx ? 0xffc42e : 0xffffff, j === idx ? 1 : 0.4).fillCircle(px + (j - (LEGENDARY_EMOTES.length - 1) / 2) * 16, pt + ph - 6, 4);
+      emotes.forEach((_, j) => {
+        dots.fillStyle(j === idx ? 0xffc42e : 0xffffff, j === idx ? 1 : 0.4).fillCircle(px + (j - (emotes.length - 1) / 2) * 16, pt + ph - 6, 4);
       });
     };
     show(0);
-    // cambio con deslizamiento: dir 1 = el actual se va a la derecha y el nuevo entra por la izquierda; -1, al revés
     let busy = false;
-    const go = (step: number, dir: 1 | -1) => {
-      if (busy || N < 2) return;
+    const go = (direction: number) => {
+      if (busy || this.modal.length || this.scrollLock) return;
       busy = true;
-      const off = pw * 0.7;
+      const off = pw * 0.2;
       this.tweens.add({
         targets: slide,
-        x: dir * off,
+        x: -direction * off,
         alpha: 0,
         duration: 220,
         ease: 'Cubic.easeIn',
         onComplete: () => {
-          show(idx + step);
-          slide.x = -dir * off;
+          show(idx + direction);
+          slide.x = direction * off;
           this.tweens.add({ targets: slide, x: 0, alpha: 1, duration: 280, ease: 'Cubic.easeOut', onComplete: () => (busy = false) });
         },
       });
     };
-    // el cambio de emote: cada 5 s (solo si la tarjeta est? a la vista)
-    const timer = this.time.addEvent({ delay: 5000, loop: true, callback: () => { if (c.visible) go(1, 1); } });
-    c.once(Phaser.GameObjects.Events.DESTROY, () => timer.remove());
+    if (emotes.length > 1) {
+      const timer = this.time.addEvent({ delay: 3000, loop: true, callback: () => {
+        if (c.visible && !this.input.activePointer.isDown) go(1);
+      } });
+      c.once(Phaser.GameObjects.Events.DESTROY, () => timer.remove());
+      this.carousels.push({
+        bounds: new Phaser.Geom.Rectangle(x, y, w, h),
+        step: (direction) => {
+          go(direction);
+          timer.elapsed = 0;
+        },
+      });
+    }
 
     // toda la tarjeta: el pago con dinero real llega con la pasarela
     const hit = this.add.zone(x + w / 2, y + h / 2, w, h).setInteractive({ useHandCursor: true });
-    // deslizar la tarjeta a los lados cambia de emote (derecha = siguiente, entra por la izquierda; izquierda = volver)
-    const onTap = this.tap(() => {
-      const k = LEGENDARY_EMOTES[idx];
-      this.toast(owns(getPlayer(), `emote:${k}` as ItemId) ? 'Ya tienes este emote' : 'El pago con dinero real (CLP) llega pronto');
-    });
-    hit.on('pointerup', (p: Phaser.Input.Pointer) => {
-      const dx = p.upX - p.downX;
-      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(p.upY - p.downY)) {
-        go(dx > 0 ? 1 : -1, dx > 0 ? 1 : -1);
-        timer.elapsed = 0; // el reloj de los 5 s vuelve a empezar
-        return;
-      }
-      onTap();
-    });
+    hit.on('pointerup', this.tap((p: Phaser.Input.Pointer) => {
+      if (busy || Math.abs(p.upX - p.downX) > 10 || Math.abs(p.upY - p.downY) > 10) return;
+      this.toast('El pago con dinero real (CLP) llega pronto');
+    }));
     c.add(hit);
   }
 
+  private styleOffer(x: number, y: number, w: number, h: number, items: readonly ShopItem[]) {
+    const c = this.offerBackdrop(x, y, w, h, 'oferta-efectos-pelota');
+    const px = x + 18;
+    const pw = Math.min(250, w * 0.36);
+    const dots = this.add.graphics();
+    const dotGap = Math.min(14, (pw - 24) / items.length);
+    const firstDotX = px + (pw - (items.length - 1) * dotGap) / 2;
+    c.add(dots);
+    let card: Phaser.GameObjects.Container | undefined;
+    let fade: Phaser.Tweens.Tween | undefined;
+    const show = (direction: number) => {
+      this.styleIndex = Phaser.Math.Wrap(this.styleIndex + direction, 0, items.length);
+      fade?.remove();
+      card?.destroy();
+      card = this.styleCard(c, px, y + 18, pw, h - 78, items[this.styleIndex]);
+      dots.clear();
+      items.forEach((_, i) => {
+        const active = i === this.styleIndex;
+        dots.fillStyle(active ? GOLD : 0xffffff, active ? 1 : 0.45)
+          .fillCircle(firstDotX + i * dotGap, y + h - 32, active ? 5 : 3.5);
+      });
+      if (direction) fade = this.tweens.add({ targets: card.setAlpha(0), alpha: 1, duration: 180 });
+    };
+    show(0);
+
+    if (items.length > 1) {
+      const timer = this.time.addEvent({ delay: 5000, loop: true, callback: () => {
+        if (c.visible && !this.modal.length && !this.input.activePointer.isDown) show(1);
+      } });
+      c.once(Phaser.GameObjects.Events.DESTROY, () => timer.remove());
+      const step = (direction: number) => {
+        if (this.modal.length || this.scrollLock) return;
+        show(direction);
+        timer.elapsed = 0;
+      };
+      this.carousels.push({ bounds: new Phaser.Geom.Rectangle(x, y, w, h), step });
+    }
+  }
+
   /** Tarjeta de estilo: muestra de color, nombre y botón (precio / nivel / USAR / EN USO). */
-  private styleCard(x: number, y: number, w: number, h: number, it: ShopItem) {
+  private styleCard(parent: Phaser.GameObjects.Container, x: number, y: number, w: number, h: number, it: ShopItem) {
     const s = getPlayer();
     const id = it.id.split(':')[1] as StyleId;
     const has = owns(s, it.id);
-        const lowLevel = s.level < it.minLevel;
+    const lowLevel = s.level < it.minLevel;
     const c = this.add.container(0, 0);
-    this.body.add(c);
+    parent.add(c);
     c.add(this.card(x, y, w, h, { line: has ? NEON : it.id === 'style:gold' ? GOLD : 0x2c3d66, glow: it.id === 'style:gold' ? 0.3 : 0, rarity: it.rarity }));
 
     // vista previa: la pelota con la estela de ese estilo, en movimiento (así se verán tus golpes)
     const sx = x + w / 2;
-    const sy = y + 88;
+    const sy = y + 52;
     this.trailPreview(c, sx, sy, Math.min(w - 28, 150), id);
 
-    c.add(this.add.text(sx, y + 166, it.name.toUpperCase(), { fontFamily: FONT, fontSize: '24px', color: '#ffffff' }).setOrigin(0.5));
-    const perk = this.add.text(sx, y + 194, has ? 'COMPRADO' : lowLevel ? `NIVEL ${it.minLevel}` : styleLook(id).perk.toUpperCase(), { fontFamily: FONT, fontSize: '14px', color: has ? '#9fe8a0' : lowLevel ? '#ff9aa3' : '#9fb4e0', align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5).setLetterSpacing(1);
+    c.add(this.add.text(sx, y + 106, it.name.toUpperCase(), { fontFamily: FONT, fontSize: '24px', color: '#ffffff' }).setOrigin(0.5));
+    const perk = this.add.text(sx, y + 132, has ? 'COMPRADO' : lowLevel ? `NIVEL ${it.minLevel}` : styleLook(id).perk.toUpperCase(), { fontFamily: FONT, fontSize: '14px', color: has ? '#9fe8a0' : lowLevel ? '#ff9aa3' : '#9fb4e0', align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5).setLetterSpacing(1);
     c.add(perk);
 
     // botón inferior (dinero del juego) y, debajo, el precio en dinero real
-    const by = y + h - 64;
+    const by = y + h - 56;
     const bw = w - 24;
     // (16-11-2026) el botón de abajo es VER (EN ACCIÓN): dentro se compra (dinero virtual / real) o se usa. Lo legendario no se muestra: botones de siempre
     // (21-11-2026) lo que ya es tuyo también se VE (dentro se usa): ya no hay botón USAR en la tarjeta
     const canView = has || (it.rarity !== 'legendaria' && it.available);
-    if (!has && it.available && !it.realMoneyOnly) c.add(canView ? [] : this.clpTag(sx, y + h - 22, bw, it.clp));
+    if (!has && it.available && !it.realMoneyOnly && !canView) c.add(this.clpTag(sx, y + h - 17, bw, it.clp));
     if (canView) {
       c.add(this.viewButton(sx, by, bw, () => this.openPreview(it), has));
     } else if (!has && !it.available) {
@@ -1015,6 +1036,7 @@ export class ShopScene extends Phaser.Scene {
       const btn = this.priceButton(sx, by, bw, it.price, lowLevel || s.gems < it.price, this.tap(() => this.confirmBuy(it)));
       c.add(btn);
     }
+    return c;
   }
 
   /** Tarjeta de un poder de la ULTI (INFERNO): su bola animada, nombre, descripción y botón (precio / USAR / EN USO). */
@@ -1375,17 +1397,9 @@ export class ShopScene extends Phaser.Scene {
     c.add(hit);
   }  /** Pelota que cruza la tarjeta dejando la estela del efecto (fx/ballTrailFx.ts: cinta, partículas y chispas del Oro). Se repite sola. */
   private trailPreview(c: Phaser.GameObjects.Container, cx: number, cy: number, span: number, id: StyleId) {
-    // solo se anima mientras se ve: la tarjeta visible, su fila visible y dentro de la pantalla a lo ancho (la fila se desliza)
-    const onScreen = () => {
-      if (!c.visible) return false;
-      const par = c.parentContainer;
-      if (par && !par.visible) return false;
-      const wx = (par?.x ?? 0) + cx;
-      return wx > -span && wx < this.scale.width + span;
-    };
-    const pv = createTrailPreview(this, cx, cy, span, styleLook(id), 1, onScreen, 33); // 30 fps: hay varias a la vez
+    const onScreen = () => c.visible && c.parentContainer.visible;
+    const pv = createTrailPreview(this, cx, cy, span, styleLook(id), 1, onScreen, 33);
     c.add(pv.objects);
-    this.cardTweens.push(pv.tween);
     c.once(Phaser.GameObjects.Events.DESTROY, () => pv.tween.remove());
   }
 

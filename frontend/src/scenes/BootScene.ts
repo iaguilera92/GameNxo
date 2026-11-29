@@ -17,7 +17,7 @@ import { needsOnboarding } from '../domain/operations';
 
 
 
-/** Arranque con el logo sobre negro, seguido por la ilustración y la barra de carga. */
+/** Arranque con el logo de Nxo sobre negro, seguido por la pantalla de Rackets Fury. */
 export class BootScene extends Phaser.Scene {
   private splashLogo?: Phaser.GameObjects.Image;
   private splashShownAt = 0;
@@ -36,7 +36,7 @@ export class BootScene extends Phaser.Scene {
       this.load.image('nxo-logo', 'assets/nxo-logo.webp');
     }
     this.load.image('loading-bg', 'assets/loading-bg.webp');
-    this.load.image('rackets-fury-title', 'assets/rackets-fury-title.webp');
+    this.load.image('rackets-fury-title', 'assets/rackets-fury-title-arcade.webp');
     // imágenes de personajes (si existen); si faltan, se usan los personajes vectoriales
     queueSkinLoads(this.load);
     queueSfx(this.load); // sonidos de juego en archivo (fx/sfx.ts)
@@ -44,7 +44,7 @@ export class BootScene extends Phaser.Scene {
     queueUiSounds(this.load); // sonidos de interfaz en mp3 (solo los de UI_SOUND_FILES; el resto se sintetiza)
     queuePortraitLoads(this.load);
     // (25-11-2026) solo TU personaje (de espaldas y de frente): el rival se carga al ir al partido (si falta algo, se usa el dibujo de siempre)
-    queueNxoSpriteLoads(this.load, sheetsOf([[getProfile().skin, 'back'], [getProfile().skin, 'front']]));
+    queueNxoSpriteLoads(this.load, sheetsOf([[getProfile().skin, 'front']])); // (26-11-2026) solo de frente: el arranque carga la mitad
     // recursos del menú: así el menú aparece al instante detrás del cargando
     this.load.image('menu-bg', 'assets/menu-bg.webp');
     // (17-11-2026) moneda: imagen moneda-1.webp (textura global de la moneda)
@@ -108,7 +108,7 @@ export class BootScene extends Phaser.Scene {
 
     if (this.textures.exists('rackets-fury-title')) {
       const title = this.add.image(W / 2, H * 0.105, 'rackets-fury-title');
-      title.setScale(Math.min(W * 0.88, 680) / title.width);
+      title.setScale(Math.min(W * 0.82 / title.width, H * 0.15 / title.height, 640 / title.width));
     }
 
     // "CARGANDO…" + barra
@@ -176,7 +176,7 @@ export class BootScene extends Phaser.Scene {
   private crossfadeToMenu() {
     const cam = this.cameras.main;
     // (24-11-2026, usuario) cuenta nueva: primero la pantalla de inicio (nombre de usuario y personaje)
-    const first = needsOnboarding(getPlayer(), isDevMode()) ? 'Onboarding' : 'Menu';
+    const first = needsOnboarding(getPlayer(), isDevMode()) ? 'Login' : 'Menu'; // (27-11-2026) cuenta nueva: INICIAR SESIÓN y luego la pantalla de inicio
     const menu = this.scene.get(first);
     menu.events.once(Phaser.Scenes.Events.CREATE, () => {      // el menú hace su propio fadeIn desde negro: se espera a que termine (queda oculto bajo el cargando)
       this.time.delayedCall(300, () => {

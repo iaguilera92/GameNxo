@@ -24,12 +24,19 @@ export const CONFIG = {
    * En producción poner los del juego, p. ej. "https://localhost,capacitor://localhost,https://juego.midominio.com".
    */
   corsOrigins: origins(process.env.CORS_ORIGIN),
+  /**
+   * (28-11-2026) además de la lista, acepta el juego en DESARROLLO desde el propio PC (http://localhost:<puerto> y http://127.0.0.1:<puerto>,
+   * p. ej. Vite en 5173). Solo lo abre quien tiene el juego corriendo en su máquina. CORS_ALLOW_DEV=0 lo apaga.
+   */
+  corsAllowDev: process.env.CORS_ALLOW_DEV !== '0',
   /** detrás de nginx / ALB: confía en X-Forwarded-For para la IP real del jugador (TRUST_PROXY=1) */
   trustProxy: process.env.TRUST_PROXY === '1',
   /** tiempo máximo de búsqueda de rival (lo controla el servidor) */
   searchTimeoutMs: num(process.env.SEARCH_TIMEOUT_MS, 5000),
   /** (20-11-2026, usuario) 2v2: se busca compañero hasta 10 s (mientras, la pantalla va llenando con bots) */
   searchTimeout2v2Ms: num(process.env.SEARCH_TIMEOUT_2V2_MS, 10000),
+  /** (27-11-2026) espera de la sala privada de un duelo entre amigos */
+  searchTimeoutPrivateMs: num(process.env.SEARCH_TIMEOUT_PRIVATE_MS, 20000),
   /** espera máxima a que los dos clientes carguen el partido antes de empezar igualmente */
   readyTimeoutMs: num(process.env.READY_TIMEOUT_MS, 12000),
   /** RECONEXIÓN: tiempo que se guarda el sitio de un jugador que se cortó en pleno partido (0 = pierde al instante) */

@@ -62,6 +62,16 @@ import netFrontSpecial from '../characters/net-front-special.json';
 import netFrontMove from '../characters/net-front-move.json';
 import netFrontExtra from '../characters/net-front-extra.json';
 import netFrontInferno from '../characters/net-front-inferno.json';
+import zacHits from '../characters/zac-hits.json';
+import zacSpecial from '../characters/zac-special.json';
+import zacMove from '../characters/zac-move.json';
+import zacExtra from '../characters/zac-extra.json';
+import zacInferno from '../characters/zac-inferno.json';
+import zacFrontHits from '../characters/zac-front-hits.json';
+import zacFrontSpecial from '../characters/zac-front-special.json';
+import zacFrontMove from '../characters/zac-front-move.json';
+import zacFrontExtra from '../characters/zac-front-extra.json';
+import zacFrontInferno from '../characters/zac-front-inferno.json';
 import { runAnimRate } from '../logic/PlayerMotion';
 
 /**
@@ -84,7 +94,7 @@ const DIVE_CUT = 5;
 /** cuadro (índice) de la recuperación desde el que se sigue: de rodillas con la mano en el suelo (sin el de tumbado) */
 const RECOVER_FROM = 1;
 /** clips de estirada que ya terminan de pie (se ven enteros, sin recover-*): ver NxoActor.diveSelfRecover */
-const DIVE_SELF_RECOVER = new Set(['nxo', 'mai', 'maif', 'nxof', 'mat', 'matf', 'isa', 'isaf', 'jun', 'junf', 'net', 'netf']);
+const DIVE_SELF_RECOVER = new Set(['nxo', 'mai', 'maif', 'nxof', 'mat', 'matf', 'isa', 'isaf', 'jun', 'junf', 'net', 'netf', 'zac', 'zacf']);
 
 /** Raqueta suelta (sale volando al recibir el INFERNO): imagen generada por cÃ³digo. */
 const LOOSE_RACKET_PALETTES = {
@@ -92,7 +102,8 @@ const LOOSE_RACKET_PALETTES = {
   mat: { neck: 0x4b9915, outline: 0x20541c, rim: 0x83d323 },
   isa: { neck: 0xd80d7c, outline: 0x5b1239, rim: 0xff3ca1 },
   jun: { neck: 0xd35b0e, outline: 0x562309, rim: 0xff841b },
-  net: { neck: 0xc01894, outline: 0x51133c, rim: 0xff41cf },
+  net: { neck: 0xc91278, outline: 0x551132, rim: 0xff45b5 },
+  zac: { neck: 0xe7ad14, outline: 0x65400e, rim: 0xffd438 },
 };
 
 /**
@@ -366,13 +377,24 @@ const PACKS: Record<SheetId, Pack> = {
     inf: junFrontInferno, infDir: 'jun-front-inferno',
   },
   net: {
-    dir: 'net-v2', key: 'net', hits: netHits, special: netSpecial, move: netMove, extra: netExtra,
-    bounce: null, ownToss: false, inf: netInferno, infDir: 'net-inferno',
+    dir: 'net-v2', key: 'net', hits: netHits, special: netSpecial,
+    move: netMove, extra: netExtra, bounce: null, ownToss: false,
+    inf: netInferno, infDir: 'net-inferno',
   },
   'net-front': {
     dir: 'net-front-v2', key: 'netf', hits: netFrontHits, special: netFrontSpecial,
     move: netFrontMove, extra: netFrontExtra, bounce: null, ownToss: false,
     inf: netFrontInferno, infDir: 'net-front-inferno',
+  },
+  zac: {
+    dir: 'zac-v2', key: 'zac', hits: zacHits, special: zacSpecial,
+    move: zacMove, extra: zacExtra, bounce: null, ownToss: false,
+    inf: zacInferno, infDir: 'zac-inferno',
+  },
+  'zac-front': {
+    dir: 'zac-front-v2', key: 'zacf', hits: zacFrontHits, special: zacFrontSpecial,
+    move: zacFrontMove, extra: zacFrontExtra, bounce: null, ownToss: false,
+    inf: zacFrontInferno, infDir: 'zac-front-inferno',
   },
 };
 const PACK_LIST = Object.values(PACKS) as Pack[];
@@ -451,6 +473,17 @@ export function queueNxoSpriteLoads(load: Phaser.Loader.LoaderPlugin, ids: Sheet
   }
 }
 
+/**
+ * (26-11-2026) Tu personaje DE ESPALDAS, en segundo plano (llamar en el create): lo usan las demos EN ACCIÓN de PERSONALIZAR y la Tienda.
+ * Antes se cargaba junto con el de frente antes de mostrar la pantalla y frenaba el cambio de personaje (~2-4 s).
+ */
+export function loadBackViewLater(scene: Phaser.Scene, skin: string) {
+  queueNxoSpriteLoads(scene.load, sheetsOf([[skin, 'back']]));
+  if (!scene.load.list.size) return;
+  scene.load.once(Phaser.Loader.Events.COMPLETE, () => scene.sys.isActive() && registerNxoAnims(scene));
+  scene.load.start();
+}
+
 /** (25-11-2026) Libera de la memoria las hojas que NO estén en `keep` (texturas y sus animaciones). Llamar sin ningún partido abierto. */
 export function releaseCharacterSprites(scene: Phaser.Scene, keep: SheetId[]) {
   for (const id of IDS) {
@@ -462,9 +495,17 @@ export function releaseCharacterSprites(scene: Phaser.Scene, keep: SheetId[]) {
   }
 }
 
+/** (27-11-2026) color del aro de la raqueta del personaje (texto ¡RECUPERADA! al recogerla) */
+export function looseRacketColor(skin?: string): number {
+  const id = skin && Object.prototype.hasOwnProperty.call(LOOSE_RACKET_PALETTES, skin) ? (skin as keyof typeof LOOSE_RACKET_PALETTES) : 'nxo';
+  return LOOSE_RACKET_PALETTES[id].rim;
+}
+
 /** Raqueta suelta con la paleta del personaje, cordaje claro y mango negro. */
 export function ensureLooseRacket(scene: Phaser.Scene, skin?: string): string {
-  const paletteId = skin === 'mat' || skin === 'isa' || skin === 'jun' || skin === 'net' ? skin : 'nxo';
+  const paletteId = skin && Object.prototype.hasOwnProperty.call(LOOSE_RACKET_PALETTES, skin)
+    ? skin as keyof typeof LOOSE_RACKET_PALETTES
+    : 'nxo';
   const key = `${paletteId}-loose-racket`;
   if (scene.textures.exists(key)) return key;
   const colors = LOOSE_RACKET_PALETTES[paletteId];
@@ -656,7 +697,7 @@ export class NxoActor {
     this.playClip(ultiKey('ulti-hit', this.P.key), 2);
     return true;
   }
-  /** recogiendo la raqueta (clip pickup): aviso al tomarla (frame pickupGrab) */
+  /** Recogiendo la raqueta: aviso cuando el clip empieza a dibujarla (frame pickupGrab). */
   private onGrab?: () => void;
   /** existe el clip de la ULTI completa `a` en este pack */
   private ur(a: UltiAnim) {
@@ -1275,6 +1316,17 @@ export class NxoActor {
   }
 
   /**
+   * (27-11-2026, usuario) La estirada en curso llega a su cuadro de CONTACTO (DIVE_REACH) justo en `sec` segundos: ajusta la velocidad del clip
+   * (así el desplazamiento del cuerpo termina con el impacto del sprite).
+   */
+  lungeSync(sec: number) {
+    if (this.state !== 'dive' || !(sec > 0)) return;
+    const a = this.P.extra.animations[this.diveSide > 0 ? 'dive-right' : 'dive-left'];
+    const fps = a?.fps ?? 18;
+    this.sprite.anims.timeScale = Phaser.Math.Clamp(DIVE_REACH / fps / sec, 0.5, 3);
+  }
+
+  /**
    * Golpe de un ataque especial recibido: aturdido (`stunned`) o, con el INFERNO, recibir el impacto con la
    * raqueta saliendo volando (vuelve a la mano al acabar). Dura `ms`. false = sin hoja.
    */
@@ -1324,7 +1376,7 @@ export class NxoActor {
   }
 
   /**
-   * Recoge la raqueta del suelo (clip pickup, una vez): en el frame `pickupGrab` la mano la toma (`onGrab`), al terminar
+   * Recoge la raqueta del suelo (clip pickup, una vez): en el frame `pickupGrab` el sprite sustituye a la del suelo (`onGrab`), al terminar
    * vuelve a tener raqueta y pasa al reposo normal. Devuelve la duración en ms, o 0 sin clip (quita el modo sin raqueta).
    */
   pickupRacket(onGrab?: () => void): number {
@@ -1356,8 +1408,14 @@ export class NxoActor {
   }
 
   /** ReacciÃ³n al acabar un punto (ganado / perdido). Se corta sola al empezar el siguiente. */
-  pointEnd(won: boolean, epic = false) {
+  pointEnd(won: boolean, epic = false, force = false) {
     if (!this.v2 || this.state === 'victory') return;
+    // (27-11-2026, usuario) tutorial nivel 6: el rival sin raqueta igual hace su reacción de punto perdido
+    if (force) {
+      if (this.state === 'stun') this.endBusy('stun');
+      this.emote(this.pointAnim(won, epic));
+      return;
+    }
     // (18-11-2026, usuario: "tras el smash el rival no hizo el punto perdido") ATURDIDO por el golpe: la reacción queda pendiente y sale al
     // terminar el aturdimiento (endBusy); antes se perdía
     if (this.state === 'stun') {
@@ -1464,6 +1522,11 @@ export class NxoActor {
     this.state = 'emote';
     this.sprite.anims.timeScale = 1;
     this.playClip(this.xk(a));
+  }
+
+  /** (27-11-2026) termina ya el aturdido (tutorial nivel 6: sale a correr tras la pelota) */
+  endStun() {
+    this.endBusy('stun');
   }
 
   private endBusy(s: State) {
@@ -1851,7 +1914,7 @@ export class NxoActor {
       }
       return;
     }
-    // recogiendo la raqueta: en el frame en que la mano la toma, la del suelo desaparece (la dibuja el clip)
+    // Quita la raqueta del suelo cuando empieza a dibujarla el clip de recogida.
     if (this.state === 'pickup') {
       if (this.onGrab && frame >= (this.P.inf.pickupGrab ?? 3)) {
         const cb = this.onGrab;

@@ -16,11 +16,11 @@
   "serveRacket": {
     "normal": {
       "dx": -3,
-      "z": 153
+      "z": 152
     },
     "spin": {
       "dx": 15,
-      "z": 155
+      "z": 154
     }
   },
   "holdForehand": 1,

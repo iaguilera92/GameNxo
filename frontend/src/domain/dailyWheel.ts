@@ -168,11 +168,17 @@ export function bonusSpinIndex(s: PlayerState, id: string): number {
  * (25-11-2026, usuario) RULETA DEL TUTORIAL: una por NIVEL subido (giro bonus con id `tutorial-level:N`; el del primer partido, GUIDE_FIRST_WHEEL),
  * fuera del tope diario (con las ruletas diarias, tras varias partidas en el día no salía ninguna). Índice de la que falta abrir sola, o -1.
  */
+/** (26-11-2026, usuario) ruleta del tutorial que evoluciona a DORADA sí o sí (la del partido del nivel 3) */
+export const GOLD_TUTORIAL_WHEEL = 'tutorial-level:3';
 export function isTutorialSpinId(id: string) {
   return id === GUIDE_FIRST_WHEEL || id.startsWith('tutorial-level:');
 }
 export function nextTutorialBonus(s: PlayerState): number {
   return s.wheel.bonusSpins.findIndex((sp) => isTutorialSpinId(sp.matchId) && !sp.presented && !sp.claimed);
+}
+/** (26-11-2026, usuario) ruleta del tutorial aún SIN COBRAR (presentada o no): -1 si no hay */
+export function unclaimedTutorialBonus(s: PlayerState): number {
+  return s.wheel.bonusSpins.findIndex((sp) => isTutorialSpinId(sp.matchId) && !sp.claimed);
 }
 /** Marca un giro bonus como ya presentado (se abre solo una vez). */
 export function markBonusPresented(s: PlayerState, index: number): WheelResult {
@@ -260,9 +266,13 @@ export function spin(s: PlayerState, index: number, now: number, rng: Rng = secu
     return { ok: true, state: n, slot, reward: sp.reward, tier: sp.tier ?? 'normal', repeated: true };
   }
   // forceSlot: solo la RULETA TEST (desarrollo) elige el sector para probar cada premio
-  const slot = (sp.matchId === GUIDE_FIRST_WHEEL ? slotById('c100') : forceSlot && slotById(forceSlot)) || pickWeighted(WHEEL.slots, rng);
+  // (26-11-2026, usuario) RULETAS DEL TUTORIAL hasta el nivel 5: monedas y dinero alternados (para llegar al 5 con ~20 de dinero y comprar
+  // un defensivo): 1.er partido 100 monedas, nivel 2 = 5 de dinero, nivel 3 = 150 monedas, nivel 4 = 5 de dinero
+  const TUT_SLOT: Record<string, string> = { [GUIDE_FIRST_WHEEL]: 'c100', 'tutorial-level:2': 'd5', 'tutorial-level:3': 'c150', 'tutorial-level:4': 'd5', 'tutorial-level:7': 'chest' }; // (27-11-2026, usuario) la del partido del nivel 7: COFRE
+  const fixedId = sp.matchId ? TUT_SLOT[sp.matchId] : undefined;
+  const slot = (fixedId ? slotById(fixedId) : forceSlot && slotById(forceSlot)) || pickWeighted(WHEEL.slots, rng);
   const base = resolvePrize(slot, n, rng);
-  const tier = rollTier('normal', rng);
+  const tier = fixedId ? 'normal' : rollTier('normal', rng);
   const reward = scaleReward(base, tier);
   sp.slot = slot.id;
   sp.base = base;
@@ -286,7 +296,9 @@ export function boost(s: PlayerState, index: number, now: number, rng: Rng = sec
   const taps = sp.taps ?? WHEEL.tiers.maxTaps;
   if (sp.claimed || !sp.base || taps >= WHEEL.tiers.maxTaps) return { ok: true, state: n, reward: sp.reward, tier, upgraded: false };
   sp.taps = taps + 1;
-  const next = rollTier(tier, rng);
+  // (26-11-2026, usuario) TUTORIAL: la ruleta del nivel 3 (al pasar al 4) evoluciona a DORADA sí o sí en el primer toque extra, y ahí se queda
+  const goldTut = sp.matchId === GOLD_TUTORIAL_WHEEL;
+  const next = goldTut ? 'gold' : rollTier(tier, rng);
   if (next === tier) return { ok: true, state: n, reward: sp.reward, tier, upgraded: false };
   sp.tier = next;
   sp.reward = scaleReward(sp.base, next);

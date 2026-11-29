@@ -6,7 +6,9 @@ import { GOLD, NAVY, drawWheelFace } from './wheelArt';
 import { WHEEL } from '../domain/wheelConfig';
 import type { WheelStatus } from '../domain/dailyWheel';
 import { msToWheelReset, wheelStatuses } from '../logic/Wheels';
-import { onPlayerChange } from '../domain/playerStore';
+import { getPlayer, onPlayerChange } from '../domain/playerStore';
+import { isDevMode } from '../domain/devMode';
+import { MAX_LEVEL } from '../config';
 
 /**
  * Fila de 4 ruletas pequeñas del menú (encima de JUGAR).
@@ -24,6 +26,11 @@ export interface DailyWheelsOpts {
   fromLoading?: boolean;
   /** RULETA TEST (solo desarrollo, como el DÍA TEST del premio diario): 5.ª ruleta celeste al final de la fila */
   onTest?: () => void;
+  /**
+   * (27-11-2026, usuario) TUTORIAL: sin ruletas diarias. La card solo se ve si quedó una ruleta ganada SIN COBRAR (devuelve true si la hay)
+   * y muestra solo esa (tocarla llama a onOpen); si no hay ninguna, la card queda invisible.
+   */
+  tutorialPending?: () => boolean;
 }
 
 const MINI_R = 34;
@@ -49,7 +56,7 @@ export class DailyWheels extends Phaser.GameObjects.Container {
     this.setDepth(50);
     this.panel();
     this.refresh();
-    if (import.meta.env.DEV && opts.onTest) this.testWheel();
+    if (this.showTest()) this.testWheel();
     const off = onPlayerChange(() => this.refresh());
     const tick = scene.time.addEvent({ delay: 1000, loop: true, callback: () => this.tickTimer() });
     this.once('destroy', () => {
@@ -78,7 +85,7 @@ export class DailyWheels extends Phaser.GameObjects.Container {
     tag.fillStyle(NAVY, 1).fillRoundedRect(tx, ty - 15, 196, 30, 15);
     tag.lineStyle(2, GOLD, 1).strokeRoundedRect(tx, ty - 15, 196, 30, 15);
     this.add(tag);
-    this.add(this.scene.add.text(tx + 98, ty, 'RULETAS DIARIAS', { fontFamily: FONT, fontSize: '17px', color: '#ffd23f' }).setOrigin(0.5).setLetterSpacing(1));
+    this.add(this.scene.add.text(tx + 98, ty, this.opts.tutorialPending ? 'RULETA GANADA' : 'RULETAS DIARIAS', { fontFamily: FONT, fontSize: '17px', color: '#ffd23f' }).setOrigin(0.5).setLetterSpacing(1));
     this.info = this.scene.add.text(w / 2 - 22, -h / 2 + 24, '', { fontFamily: FONT, fontSize: '18px', color: '#cfe0ff' }).setOrigin(1, 0.5);
     this.timer = this.scene.add.text(w / 2 - k - 16, h / 2 - 20, '', { fontFamily: FONT, fontSize: '14px', color: '#7f93bf' }).setOrigin(1, 0.5);
     this.add([this.info, this.timer]);
@@ -86,6 +93,20 @@ export class DailyWheels extends Phaser.GameObjects.Container {
 
   /** Redibuja según el estado guardado (también al girar/cobrar). */
   refresh() {
+    if (this.opts.tutorialPending) {
+      // TUTORIAL: solo la ruleta ganada sin cobrar (o nada: card invisible)
+      const has = this.opts.tutorialPending();
+      this.setVisible(has);
+      this.timer.setVisible(false);
+      if (!has || this.slots.length) return;
+      const x = -this.pw / 2 + PANEL_H * 0.22 + 12 + this.step() / 2;
+      this.status = ['ready'];
+      const c = this.mini(x, 4, 0, 'ready', false);
+      this.slots.push(c);
+      this.info.setText('¡1 PARA GIRAR!').setColor('#ffd23f');
+      fitText(this.info, 150);
+      return;
+    }
     const st = wheelStatuses();
     if (this.status.length && st.join() === this.status.join()) return;
     const prev = this.status;
@@ -127,9 +148,14 @@ export class DailyWheels extends Phaser.GameObjects.Container {
     this.tickTimer();
   }
 
+  /** RULETA TEST: solo en desarrollo y (26-11-2026, usuario) nunca en el tutorial (nivel < 20 sin modo desarrollo) */
+  private showTest() {
+    return import.meta.env.DEV && !!this.opts.onTest && (isDevMode() || getPlayer().level >= MAX_LEVEL);
+  }
+
   /** separación entre ruletas (en desarrollo cabe además la RULETA TEST) */
   private step() {
-    const n = WHEEL.perDay + (import.meta.env.DEV && this.opts.onTest ? 1 : 0);
+    const n = WHEEL.perDay + (this.showTest() ? 1 : 0);
     return Math.min(96, (this.pw - 210) / n);
   }
 
@@ -169,6 +195,7 @@ export class DailyWheels extends Phaser.GameObjects.Container {
   }
 
   private tickTimer() {
+    if (this.opts.tutorialPending) return;
     const ms = msToWheelReset();
     const h = Math.floor(ms / 3600_000);
     const m = Math.floor((ms % 3600_000) / 60_000);

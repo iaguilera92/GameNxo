@@ -1,16 +1,15 @@
 import { installTapSound } from '../fx/uiSound';
-import { releaseSceneTexturesOnExit } from '../ui/sceneTextures';
+import { markSceneRestart, releaseSceneTexturesOnExit } from '../ui/sceneTextures';
 import Phaser from 'phaser';
 import { FONT, restartOnResize, textStyle } from '../ui/theme';
 import { stadiumBg } from '../ui/ui';
 import { Character, playerLook } from '../objects/Character';
-import { MAX_LEVEL } from '../config';
-import { getProfile, levelProgress, setCharColor, setCharge, setDefensive, setInferno, setSkin, setSmash } from '../logic/Profile';
+import { getProfile, setCharColor, setCharge, setDefensive, setInferno, setSkin, setSmash } from '../logic/Profile';
 import { CHAR_COLOR_LIST, type CharColorId, charColorFor, charColorInfo, charColorOwned } from '../domain/charColors';
 import { applyCharColor } from '../fx/CharColorFx';
 import { type UnlockKey, isUnlocked, unlockLabel } from '../domain/unlocks';
 import { skinById } from '../characters/catalog';
-import { queueNxoSpriteLoads, registerNxoAnims, sheetsOf } from '../objects/NxoActor';
+import { loadBackViewLater, queueNxoSpriteLoads, registerNxoAnims, sheetsOf } from '../objects/NxoActor';
 import { rosterPortrait } from '../characters/passPortrait';
 import { addPortrait } from '../characters/portrait';
 import type { SkinId } from '../characters/skins';
@@ -46,7 +45,7 @@ import { INFERNO } from '../logic/InfernoDrive';
 import { ZONE } from '../logic/Zone';
 import { ZONE_SKINS, ZONE_SKIN_IDS, type ZoneSkinDef, type ZoneSkinId, equipZoneSkin, zoneSkinOf, zoneSkinOwned } from '../domain/zoneSkins';
 import { createZoneDemo } from '../fx/zoneDemo';
-import { MASTERY, masteryProgress, passiveOf } from '../domain/characterPassives';
+import { masteryProgress, passiveOf } from '../domain/characterPassives';
 import { drawPassiveIcon, openPassiveDialog, skinName } from '../ui/passiveInfo';
 
 /** Arte de los botones de habilidad. `box` = círculo visible en px de la imagen (sin margen transparente). */
@@ -178,16 +177,19 @@ export class CustomizeScene extends Phaser.Scene {
   private guideDefensiveRect?: { x: number; y: number; w: number; h: number };
 
   /** (25-11-2026, usuario) la guía de la tarjeta: DEFENSIVO (nivel 2) o ESPECIAL (nivel 4, recién desbloqueado) */
-  private guideCard: 'defensive' | 'special' = 'defensive';
+  private guideCard: 'defensive' | 'special' | 'ulti' | 'zone' = 'defensive';
   private focusDefensiveGuide(equipped: boolean) {
     this.guideOverlay?.destroy();
     const target = equipped ? { x: 54, y: 64, w: 78, h: 78 } : this.guideDefensiveRect;
-    const tap = this.guideCard === 'special' ? '¡ESPECIAL DESBLOQUEADO!\nTOCA ESPECIAL' : 'TOCA DEFENSIVO';
+    const tap = this.guideCard !== 'defensive' ? 'TOCA PARA EQUIPAR' : 'TOCA DEFENSIVO'; // (26-11-2026, usuario) sin repetir ESPECIAL DESBLOQUEADO (ya sale en el menú)
     if (target) this.guideOverlay = guideFocus(this, target, equipped ? 'VUELVE AL MENÚ' : tap, { textDy: equipped ? 34 : 0 });
   }
 
   /** (25-11-2026, usuario) tutorial: al equipar, la tarjeta DEFENSIVO se ve brillar sobre el opaco; luego VUELVE AL MENÚ */
+  /** (27-11-2026, usuario) guía terminada (ya equipaste): solo queda VOLVER AL MENÚ; las tarjetas no abren nada */
+  private guideDone = false;
   private equipDefensiveGuide() {
+    this.guideDone = true;
     this.guideOverlay?.destroy();
     const t = this.guideDefensiveRect;
     const r = this.cardRects[this.guideCard];
@@ -207,7 +209,8 @@ export class CustomizeScene extends Phaser.Scene {
 
   preload() {
     releaseSceneTexturesOnExit(this); // (25-11-2026) sus imágenes propias se liberan al salir (ui/sceneTextures.ts)
-    queueNxoSpriteLoads(this.load, sheetsOf([[getProfile().skin, 'back'], [getProfile().skin, 'front']])); // (25-11-2026) tu personaje (al cambiarlo, la escena se reinicia y lo carga)
+    // (26-11-2026) solo tu personaje DE FRENTE (el que se ve aquí): el de espaldas (las demos EN ACCIÓN) se carga después, sin frenar la pantalla
+    queueNxoSpriteLoads(this.load, sheetsOf([[getProfile().skin, 'front']]));
     if (!this.textures.exists('menu-bg')) this.load.image('menu-bg', 'assets/menu-bg.webp');
     if (!this.textures.exists('icon-zona')) this.load.image('icon-zona', 'assets/icon-zona.webp');
     if (!this.textures.exists('personalizar-title')) this.load.image('personalizar-title', 'assets/personalizar-titulo.webp'); // (18-11-2026) título en imagen
@@ -221,11 +224,13 @@ export class CustomizeScene extends Phaser.Scene {
 
   create() {
     registerNxoAnims(this);
+    loadBackViewLater(this, getProfile().skin);
     const W = this.scale.width;
     const H = this.scale.height;
     restartOnResize(this);
     installTapSound(this); // clic de interfaz en cada botón / diálogo
     this.cardRects = {};
+    this.guideDone = false;
     this.infernoBox = undefined; // la escena se reinicia (p. ej. al subir un atributo de Zona)
     ensureBallAnims(this);
     this.cameras.main.fadeIn(200, 0, 0, 0);
@@ -261,11 +266,11 @@ export class CustomizeScene extends Phaser.Scene {
     // fila 2 las dos habilidades equipadas (DASH | SMASH), fila 3 INFERNO | ZONA
     // (11-11-2026) arriba una fila de 4 cosméticos (ESTILOS · EFECTO PELOTA · CARGANDO GOLPE · MASCOTAS) y debajo el título
     // HABILIDADES con DEFENSIVO | ESPECIAL y ULTI | ZONA
-    const L = { gapHero: 14, level: 78, gapA: 22, passive: 70, gapP: 22, cosmetic: 136, cosToTitle: 40, titleToCard: 28, ability: 104, abilityGap: GRID_GAP, gapFeatures: GRID_GAP, features: 270, gapC: 18, play: 0, bottom: 52 };
+    const L = { gapHero: 14, level: 78, gapA: 22, passive: 84, gapP: 22, cosmetic: 136, cosToTitle: 40, titleToCard: 28, ability: 104, abilityGap: GRID_GAP, gapFeatures: GRID_GAP, features: 270, gapC: 18, play: 0, bottom: 52 };
     // NIVEL MÁXIMO: sin tarjeta de nivel en la lista (sale como pastilla pequeña sobre el nombre, en la vitrina) y todo su
     // alto se reparte entre las dos filas de tarjetas de habilidades (el resto del reparto no cambia)
-    const maxed = p.level >= MAX_LEVEL;
-    if (maxed) {
+    // (27-11-2026, usuario) el NIVEL DE LA CUENTA ya no sale en PERSONALIZAR (la pasiva sube con el personaje): sin tarjeta de nivel, siempre
+    {
       const freed = L.level + (L.gapA - 8);
       L.level = 0;
       L.gapA = 8;
@@ -291,11 +296,9 @@ export class CustomizeScene extends Phaser.Scene {
     // el personaje y su pedestal van SHOWCASE_LIFT px más arriba: la elipse del pedestal (70 px de alto, centrada en los
     // pies) ya no pisa la tarjeta de NIVEL; el personaje se achica un poco para no acercarse al título
     const SHOWCASE_LIFT = 38;
-    this.showcase(W, TOP, feetY - SHOWCASE_LIFT, heroH - SHOWCASE_LIFT * 0.5, p.skin as SkinId, maxed);
+    this.showcase(W, TOP, feetY - SHOWCASE_LIFT, heroH - SHOWCASE_LIFT * 0.5, p.skin as SkinId);
 
-    // ---------------------------------------------------------------- nivel + XP (en nivel máximo va en la vitrina)
     let y = feetY + L.gapHero;
-    if (!maxed) this.levelCard(W, y, p.level, levelProgress(p));
     y += L.level + L.gapA;
 
     // ---------------------------------------------------------------- PASIVA del personaje (barra de maestría, docs/MAESTRIAS.md)
@@ -323,6 +326,14 @@ export class CustomizeScene extends Phaser.Scene {
     }
     y += L.titleToCard + L.ability + L.gapFeatures;
     this.featureCards(W, y, L.features);
+    // (27-11-2026, usuario) nivel 6: la guía va a la tarjeta de la ULTI (igual que el ESPECIAL del nivel 4)
+    if ((gStep === 'ulti' && this.cardRects.ulti) || (gStep === 'zone' && this.cardRects.zone)) {
+      // (27-11-2026, usuario) nivel 8: también la ZONA
+      this.guideCard = gStep === 'zone' ? 'zone' : 'ulti';
+      const r = this.cardRects[this.guideCard];
+      this.guideDefensiveRect = { x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h }; // cardRects: esquina; la guía: centro
+      this.focusDefensiveGuide(false);
+    }
     // bloqueos por nivel (domain/unlocks.ts): DEFENSIVO 2 · ESPECIAL 4 · ULTI 6 · ESTILOS 8 · EFECTO PELOTA 10 · CARGANDO 12 · ZONA 15
     // (el saque con efecto sigue bloqueado hasta el 15 en el partido; ya no tiene tarjeta)
     {
@@ -346,6 +357,7 @@ export class CustomizeScene extends Phaser.Scene {
   /** Reinicia la pantalla para mostrar lo equipado; al volver, playEquipFx hace brillar la tarjeta id. */
   private restartEquipped(id: string) {
     this.registry.set('custom.equipped', id);
+    markSceneRestart(this);
     this.scene.restart();
   }
 
@@ -457,7 +469,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
   }
 
   /** Personaje grande sobre un pedestal de luz, con su nombre. */
-  private showcase(W: number, top: number, feetY: number, heroH: number, skin: SkinId, maxed = false) {
+  private showcase(W: number, top: number, feetY: number, heroH: number, skin: SkinId) {
     const cx = W / 2;
     // haz de luz detrás
     const beam = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
@@ -545,8 +557,6 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     // botón CAMBIAR PERSONAJE (21-11-2026; antes el interruptor HOMBRE | MUJER), a la derecha de la vitrina
     this.changeCharButton(W - 40, py + ph / 2, skin);
 
-    // NIVEL MÁXIMO: pastilla pequeña justo encima del nombre (la tarjeta de nivel ya no sale en la lista)
-    if (maxed) this.maxLevelPill(px + 6, py - 8);
     // (el color del personaje se elige en la tarjeta ESTILOS, debajo)
   }
 
@@ -563,8 +573,8 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
    * abre su selector.
    */
   private cosmeticRow(W: number, y: number, h: number, skin: SkinId) {
-    // ESTILOS y EFECTO PELOTA (bloqueadas hasta su nivel, como las habilidades)
-    const sc = this.cosCol(W, 0);
+    // (27-11-2026, usuario) orden por nivel de desbloqueo: CARGANDO GOLPE (10) · EFECTO PELOTA (12) · ESTILOS (14) · MASCOTAS
+    const sc = this.cosCol(W, 2);
     // su dibujo es más alto y estrecho que el de las otras: se achica para que se vea del mismo tamaño
     this.miniCard(sc, y, h, 0xff8fc4, 'personalizar-estilos', () => this.openColorDialog(skin), 0.72, 'color');
     this.lockCard(sc.x, y, sc.w, h, 'styles', 16);
@@ -572,7 +582,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     this.miniCard(ec, y, h, styleLook((getPlayer().equipped.style ?? 'classic') as StyleId).color, 'personalizar-efecto', () => this.openStyleDialog(), 1, 'style');
     this.lockCard(ec.x, y, ec.w, h, 'trail', 16);
     // CARGANDO GOLPE (bloqueada hasta su nivel, como la habilidad)
-    const cc = this.cosCol(W, 2);
+    const cc = this.cosCol(W, 0);
     this.miniCard(cc, y, h, PASSIVES.charge.color, 'personalizar-cargando', () => this.openChargeDialog(), 1, 'charge');
     this.lockCard(cc.x, y, cc.w, h, 'charge', 16);
     // MASCOTAS: aún no existen; se abrirán al llegar a la LIGA ORO
@@ -592,7 +602,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     if (!def) return; // personaje sin pasiva: no hay barra
     const pl = getProfile();
     const pr = masteryProgress(pl.masteryPoints);
-    const locked = pl.level < MASTERY.unlockLevel;
+    const locked = false; // (27-11-2026, usuario) la pasiva sube con el PERSONAJE (victorias), no con el nivel de la cuenta
     const x = 30;
     const w = W - 60;
     this.cardRects.passive = { x, y, w, h };
@@ -616,18 +626,18 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     if (name.width > cw - lvl.width - 14) name.setScale((cw - lvl.width - 14) / name.width);
     // barra de progreso al siguiente nivel
     // (16-11-2026, usuario) barra más alta (15 -> 22) y la tarjeta 60 -> 70 para que se vea
-    const bh = 22;
-    const bary = y + h - 21;
+    const bh = 32; // (27-11-2026, usuario) más alta (antes 22; la tarjeta 70 -> 84)
+    const bary = y + h - 26;
     const bar = this.add.graphics();
     bar.fillStyle(0x04132e, 1).fillRoundedRect(cx0, bary - bh / 2, cw, bh, bh / 2);
     bar.lineStyle(1.5, 0x2c3d66, 1).strokeRoundedRect(cx0, bary - bh / 2, cw, bh, bh / 2);
     const fw = locked ? 0 : pr.max ? cw : pr.into > 0 ? Math.max(bh, cw * pr.frac) : 0;
     if (fw > 0) {
       bar.fillStyle(pr.max ? 0xffc42e : def.color, 1).fillRoundedRect(cx0, bary - bh / 2, fw, bh, bh / 2);
-      bar.fillStyle(0xffffff, 0.4).fillRoundedRect(cx0 + 4, bary - bh / 2 + 3, Math.max(0, fw - 8), 5, 2.5);
+      bar.fillStyle(0xffffff, 0.4).fillRoundedRect(cx0 + 4, bary - bh / 2 + 3, Math.max(0, fw - 8), 7, 3.5);
     }
-    const label = locked ? `SE ACTIVA EN EL NIVEL ${MASTERY.unlockLevel} DE TU CUENTA` : pr.max ? 'NIVEL MÁXIMO' : `${pr.into} / ${pr.need}  MAESTRÍAS`;
-    const lab = this.add.text(cx0 + cw / 2, bary, label, { fontFamily: FONT, fontSize: '14px', color: locked ? '#b9c6e6' : '#ffffff', stroke: '#061431', strokeThickness: 3 }).setOrigin(0.5);
+    const label = pr.max ? 'NIVEL MÁXIMO' : `${pr.into} / ${pr.need}  MAESTRÍAS`;
+    const lab = this.add.text(cx0 + cw / 2, bary, label, { fontFamily: FONT, fontSize: '17px', color: locked ? '#b9c6e6' : '#ffffff', stroke: '#061431', strokeThickness: 3 }).setOrigin(0.5);
     if (lab.width > cw - 16) lab.setScale((cw - 16) / lab.width);
     if (locked) {
       // sin maestrías hasta el nivel 20: todo algo apagado
@@ -670,6 +680,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
 
   /** EFECTO PELOTA: estela de tus golpes (estilos de la Tienda y del Pase). */
   private openStyleDialog() {
+    if (this.guideDone) return; // (27-11-2026, usuario) tras equipar en la guía: solo VOLVER AL MENÚ
     const p = getPlayer();
     const cur = (p.equipped.style ?? 'classic') as StyleId;
     const ids = Object.keys(STYLE_LOOK) as StyleId[];
@@ -719,26 +730,9 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     });
   }
 
-  /** "MÁX · 20" con medalla dorada: poco ancho, abajo-izquierda en (x, bottom). */
-  private maxLevelPill(x: number, bottom: number) {
-    const h = 30;
-    const y = bottom - h;
-    const t = this.add.text(0, 0, `NIVEL MÁX. ${MAX_LEVEL}`, { fontFamily: FONT, fontSize: '15px', color: '#ffd23f' }).setOrigin(0, 0.5).setLetterSpacing(1);
-    const w = 34 + t.width + 14;
-    const g = this.add.graphics();
-    g.fillStyle(0x000000, 0.35).fillRoundedRect(x + 2, y + 4, w, h, h / 2);
-    g.fillStyle(NAVY, 0.94).fillRoundedRect(x, y, w, h, h / 2);
-    g.lineStyle(2, 0xffc42e, 1).strokeRoundedRect(x, y, w, h, h / 2);
-    // medalla dorada con corona
-    const mx = x + 16;
-    const my = y + h / 2;
-    g.fillStyle(0xffc42e, 1).fillCircle(mx, my, 10);
-    g.fillStyle(0x0a1638, 1).fillPoints([{ x: mx - 6, y: my + 4 }, { x: mx - 7, y: my - 3 }, { x: mx - 3, y: my }, { x: mx, y: my - 5 }, { x: mx + 3, y: my }, { x: mx + 7, y: my - 3 }, { x: mx + 6, y: my + 4 }], true);
-    t.setPosition(x + 32, my).setDepth(1);
-  }
-
   /** ESTILOS DE COLOR: televisión con el personaje pintado; los que faltan se ganan en el PASE DE BATALLA. */
   private openColorDialog(skin: SkinId) {
+    if (this.guideDone) return; // (27-11-2026, usuario) tras equipar en la guía: solo VOLVER AL MENÚ
     const p = getPlayer();
     const cur = charColorFor(p.owned, p.equipped.color, skin); // (19-11-2026) colores por personaje
     const portrait = (x: number, y: number, size: number, id: CharColorId) => {
@@ -821,6 +815,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
    * guarda la skin en el perfil (menú, VS y partido) y la pantalla se reinicia con el personaje nuevo.
    */
   private openCharacterDialog(skin: SkinId) {
+    if (this.guideDone) return; // (27-11-2026, usuario) tras equipar en la guía: solo VOLVER AL MENÚ
     // Los retratos de los personajes bloqueados se piden al abrir el diálogo.
     const need = ['jun', 'net', 'rin', 'zac', 'flo'].map((id) => rosterPortrait(id)).filter((p): p is NonNullable<typeof p> => !!p && !this.textures.exists(p.key));
     if (need.length) {
@@ -850,7 +845,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       { id: 'nxo', name: 'Nxo', playable: true },
       { id: 'jun', name: 'Jun', playable: true, badge: 'DEL PASE' },
       { id: 'mat', name: 'Mat', playable: true },
-      { id: 'zac', name: 'Zac', playable: false, badge: 'PRONTO' },
+      { id: 'zac', name: 'Zac', playable: true },
       { id: 'mai', name: 'Mai', playable: true, badge: 'DEL PASE' },
       { id: 'net', name: 'Net', playable: true },
       { id: 'isa', name: 'Isa', playable: true },
@@ -865,7 +860,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
         desc: pas ? `PASIVA · ${pas.name}\n${pas.short}${c.playable ? '' : '\nAún no se puede jugar.'}` : c.playable ? 'Personaje jugable.' : 'Personaje nuevo. Aún no se puede jugar.',
         badge: c.badge,
         showLocked: true,
-        lockedNote: c.id === 'isa' || c.id === 'net' ? 'Consíguela en la Tienda.' : c.id === 'jun' ? 'Desbloquéalo en el nivel 30 del Pase de Batalla.' : undefined,
+        lockedNote: c.id === 'zac' ? 'Consíguelo en la Tienda.' : c.id === 'isa' || c.id === 'net' ? 'Consíguela en la Tienda.' : c.id === 'jun' ? 'Desbloquéalo en el nivel 30 del Pase de Batalla.' : undefined,
         owned: c.playable && owned.includes(`skin:${c.id}` as never),
         equipped: c.id === skin,
         preview: (x, y, size) => portrait(c.id, x, y, size * 1.15 * 1.2),
@@ -885,47 +880,10 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       pulse: 0.3, // y casi sin palpitar
       lockedNote: 'Aún no disponible.',
       onClose: ({ changed }) => {
-        if (changed) this.scene.restart(); // al instante: la pantalla ya muestra el personaje elegido
+        if (changed) markSceneRestart(this);
+    this.scene.restart(); // al instante: la pantalla ya muestra el personaje elegido
       },
     });
-  }
-
-  /** Nivel actual + barra de XP (sin números). */
-  private levelCard(W: number, y: number, level: number, prog: number) {
-    const x = 30;
-    const w = W - 60;
-    const h = 78;
-    this.card(x, y, w, h);
-    // medalla de nivel
-    const mx = x + 58;
-    const my = y + h / 2;
-    const m = this.add.graphics();
-    m.fillStyle(0x0a1638, 1).fillCircle(mx, my, 31);
-    m.fillStyle(NEON, 1).fillCircle(mx, my, 28);
-    m.fillStyle(0x6fb2ff, 1).fillCircle(mx, my - 5, 21);
-    m.fillStyle(0x1f5fd6, 1).fillCircle(mx, my + 2, 21);
-    this.add.text(mx, my, String(level), { fontFamily: FONT, fontSize: '28px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 4 }).setOrigin(0.5);
-
-    const tx = mx + 48;
-    const bw = x + w - 24 - tx;
-    this.add.text(tx, y + 14, level >= MAX_LEVEL ? 'NIVEL MÁXIMO' : `NIVEL ${level}`, textStyle(22)).setOrigin(0, 0);
-    this.add.text(x + w - 24, y + 18, `MÁX. ${MAX_LEVEL}`, textStyle(16, '#7f93bf')).setOrigin(1, 0);
-    const by = y + 49;
-    const bh = 14;
-    const g = this.add.graphics();
-    g.fillStyle(0x05112c, 1).fillRoundedRect(tx, by, bw, bh, bh / 2);
-    g.lineStyle(1, 0x2a4a8a, 1).strokeRoundedRect(tx, by, bw, bh, bh / 2);
-    const fill = this.add.graphics();
-    const state = { v: 0 };
-    const draw = () => {
-      fill.clear();
-      if (state.v <= 0) return;
-      const fw = Math.max(bh, bw * state.v);
-      fill.fillStyle(0x1f7bff, 1).fillRoundedRect(tx, by, fw, bh, bh / 2);
-      fill.fillStyle(0x5fd0ff, 1).fillRoundedRect(tx, by, fw, bh * 0.5, { tl: bh / 2, tr: bh / 2, bl: 0, br: 0 });
-      fill.fillStyle(0xffffff, 0.6).fillRoundedRect(tx + 4, by + 2, Math.max(0, fw - 8), 2, 1);
-    };
-    this.tweens.add({ targets: state, v: Phaser.Math.Clamp(prog, 0, 1), delay: 250, duration: 700, ease: 'Cubic.easeOut', onUpdate: draw });
   }
 
   /**
@@ -1045,7 +1003,8 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
           hit.on('pointerup', () => {
             const result = commit((state) => upgradeZoneStat(state, key, zoneSkin));
             if (!result.ok) return this.toast(result.error === 'not_enough_rays' ? 'Gana Rayos en las recompensas semanales de la Liga' : 'Este atributo ya llegó al 20%');
-            this.scene.restart();
+            markSceneRestart(this);
+    this.scene.restart();
           });
         });
       }
@@ -1304,15 +1263,22 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
 
   /** ULTI › PODERES: televisión con el poder elegido y todos los de la ULTI (los que no se tienen, con candado). */
   private openUltiDialog() {
+    if (this.guideDone) return; // (27-11-2026, usuario) tras equipar en la guía: solo VOLVER AL MENÚ
     const p = getPlayer();
     const cur = getProfile().inferno;
-    const slots: PowerSlot[] = INFERNO_POWERS.map((d) => ({
+    // (27-11-2026, usuario) nivel 6 (tutorial): como el ESPECIAL del nivel 4: solo tu poder, ver la demostración y EQUIPAR
+    const guided = !isDevMode() && guidedStep(p.level, p.tutorial) === 'ulti';
+    if (guided) {
+      this.guideOverlay?.destroy();
+      this.guideOverlay = undefined;
+    }
+    const slots: PowerSlot[] = INFERNO_POWERS.filter((d) => !guided || d.id === cur).map((d) => ({
       id: d.id,
       demoName: d.name,
       ...byDefault(d.id === 'default', d.name, `${d.ball}. ${d.desc}`),
       owned: infernoOwned(p.owned, d.id, p.equipped.skin),
       rarity: itemRarity(`inferno:${d.id}`),
-      equipped: d.id === cur,
+      equipped: !guided && d.id === cur,
       preview: (ix, iy, size) => this.ballIcon(d.id, ix, iy, size, true),
       thumb: (ix, iy, size) => this.ballIcon(d.id, ix, iy, size, false),
       onEquip: () => setInferno(d.id),
@@ -1324,12 +1290,21 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       special: true,
       // televisión grande; deslizando se ve la ULTI en acción contra la máquina de pelotas (fx/powerDemo.ts, modo special)
       bigTv: true,
+      requireDemoBeforeEquip: guided,
       demo: { create: (parent, outer, inner, id) => createSpecialDemo(this, parent, outer, inner, getProfile().skin, 'inferno', id ?? cur) },
       onShop: () => {
         this.cameras.main.fadeOut(180, 0, 0, 0);
         this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Shop'));
       },
       onClose: ({ changed }) => {
+        if (guided) {
+          if (changed) {
+            commit((s) => markTutorialSeen(s, GUIDE.ulti));
+            commit((s) => markTutorialSeen(s, 'l06-ulti'));
+            this.equipDefensiveGuide();
+          } else this.focusDefensiveGuide(false);
+          return;
+        }
         if (changed) this.restartEquipped('ulti'); // al instante: la tarjeta ya muestra la ULTI equipada
       },
     });
@@ -1434,6 +1409,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
 
   /** ESPECIAL › PODERES: televisión con el poder del SMASH elegido y los disponibles (los 6 de domain/smashPowers.ts). Equipar refresca la pantalla. */
   private openSmashDialog(a: AbilityDef) {
+    if (this.guideDone) return; // (27-11-2026, usuario) tras equipar en la guía: solo VOLVER AL MENÚ
     const p = getPlayer();
     const cur = smashPowerOf(p.equipped.smash);
     // (25-11-2026, usuario) nivel 4 (tutorial): como el DEFENSIVO del nivel 2: solo tu poder, ver la demostración y EQUIPAR
@@ -1483,9 +1459,16 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
    * Solo cómo se ve: los atributos (Rayos) siguen en la tarjeta. La SOMBRA (legendaria, no se ve en la Tienda) solo aparece si es tuya.
    */
   private openZoneDialog() {
+    if (this.guideDone) return; // (27-11-2026, usuario) tras equipar en la guía: solo VOLVER AL MENÚ
     const p = getPlayer();
     const cur = zoneSkinOf(p).id;
-    const ids = ZONE_SKIN_IDS.filter((id) => id !== 'shadow' || zoneSkinOwned(p, id));
+    // (27-11-2026, usuario) nivel 8 (tutorial): como la ULTI del nivel 6: solo tu estilo, ver la demostración y EQUIPAR
+    const guided = !isDevMode() && guidedStep(p.level, p.tutorial) === 'zone';
+    if (guided) {
+      this.guideOverlay?.destroy();
+      this.guideOverlay = undefined;
+    }
+    const ids = ZONE_SKIN_IDS.filter((id) => (id !== 'shadow' || zoneSkinOwned(p, id)) && (!guided || id === cur));
     const slots: PowerSlot[] = ids.map((id) => {
       const d = ZONE_SKINS[id];
       return {
@@ -1494,7 +1477,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
         ...byDefault(id === 'electric', d.name.toUpperCase(), d.desc),
         owned: zoneSkinOwned(p, id),
         rarity: id === 'electric' ? undefined : itemRarity(`zone:${id}`),
-        equipped: id === cur,
+        equipped: !guided && id === cur,
         preview: (ix, iy, size) => this.zoneIcon(d, ix, iy, size),
         onEquip: () => {
           commit((st) => equipZoneSkin(st, id));
@@ -1507,12 +1490,23 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       slots,
       // televisión grande; deslizando se ve tu personaje entrando en Zona con ese estilo (fx/zoneDemo.ts, el mismo de la Tienda)
       bigTv: true,
+      requireDemoBeforeEquip: guided,
+      // (27-11-2026, usuario) nivel 8: antes de deslizar, qué es la ZONA (reloj de 4 s para leer)
+      ...(guided ? { guideIntro: 'Cuando vas perdiendo, aumentarás todas tus estadísticas para remontar' } : {}),
       demo: { create: (parent, outer, inner, id) => createZoneDemo(this, parent, outer, inner, getProfile().skin, ZONE_SKINS[(id as ZoneSkinId | undefined) ?? cur]) },
       onShop: () => {
         this.cameras.main.fadeOut(180, 0, 0, 0);
         this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Shop'));
       },
       onClose: ({ changed }) => {
+        if (guided) {
+          if (changed) {
+            commit((s) => markTutorialSeen(s, GUIDE.zone));
+            commit((s) => markTutorialSeen(s, 'l15-zona'));
+            this.equipDefensiveGuide();
+          } else this.focusDefensiveGuide(false);
+          return;
+        }
         if (changed) this.restartEquipped('zone');
       },
     });
@@ -1545,6 +1539,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
 
   /** DEFENSIVO › PODERES: televisión con el poder elegido y los disponibles (DASH, DESTELLO). */
   private openDefensiveDialog(a: AbilityDef) {
+    if (this.guideDone) return; // (27-11-2026, usuario) tras equipar en la guía: solo VOLVER AL MENÚ
     const p = getPlayer();
     const cur = defensivePowerOf(p.equipped.defensive);
     const guided = !isDevMode() && guidedStep(p.level, p.tutorial) === 'defensive';
@@ -1616,6 +1611,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
 
   /** CARGANDO GOLPE: televisión con el efecto de carga elegido y los disponibles (clásico, fuego, energía, tulipán y rayo). */
   private openChargeDialog() {
+    if (this.guideDone) return; // (27-11-2026, usuario) tras equipar en la guía: solo VOLVER AL MENÚ
     const p = getPlayer();
     const skin = p.equipped.skin;
     const cur = chargeFxOf(p.equipped.charge, skin);

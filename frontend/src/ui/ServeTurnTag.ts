@@ -49,6 +49,11 @@ export class ServeTurnTag {
   setFront(on: boolean) {
     this.c.setDepth(on ? 5620 : 4600);
   }
+  /** Altura del ancla del emote para dejar visible la etiqueta del servidor. */
+  emoteY(x: number, y: number): number | undefined {
+    if (this.alpha <= 0 || Math.abs(x - this.c.x) > 8 || Math.abs(y - this.c.y - TAG_LIFT * TAG_SCALE) > 8) return undefined;
+    return this.c.y - 66;
+  }
   update(dt: number, who: 'player' | 'bot' | null, x: number, y: number) {
     this.t += dt;
     if (who && who !== this.who) this.build(who);

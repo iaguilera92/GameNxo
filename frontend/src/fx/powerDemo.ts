@@ -14,6 +14,7 @@ import { VIEW, project } from '../view/projection';
 import { DashFx } from './dashFx';
 import { DASH, type DashRun, createRun, planSprint, sampleTrajectory, stepRun } from '../logic/DashSprint';
 import { SLOWMO_CINE } from './slowmoCine';
+import { playDefensiveFlash } from './flashDefensive';
 import { EnergyCineFx } from './energyBallCine';
 import { runAnimRate } from '../logic/PlayerMotion';
 import { BLINK, FLIP, JUMP, LIGHTNING, SLOWMO, SHADOW, SKATE, flipPose, skateEase, skateLean } from '../logic/DefensiveMoves';
@@ -32,6 +33,7 @@ import { powerImpactFx } from './ImpactFx';
 import type { DemoRect, PowerDemo } from '../ui/PowerDialog';
 import { type TrailFx, type TrailLook, TrailParticles, drawRibbon } from './ballTrailFx';
 import { EnergyDemo } from './energyDemo';
+import { HELICOPTER } from '../logic/EnergyRally';
 
 /**
  * DEMOSTRACIÓN DEL DEFENSIVO (selector de PERSONALIZAR, página 2 de la televisión): tu personaje, de espaldas, contra una MÁQUINA DE PELOTAS que
@@ -181,7 +183,7 @@ class DefensiveDemo implements PowerDemo {
   /** (17-11-2026) ULTI LEGENDARIA BOLA DE ENERGÍA: su secuencia propia con 4 máquinas (fx/energyDemo.ts); se crea la primera vez que hace falta */
   private energy: EnergyDemo | null = null;
   private get energyOn() {
-    return this.special?.kind === 'inferno' && (this.el === 'energy' || this.el === 'hurricane');
+    return this.special?.kind === 'inferno' && (this.el === 'energy' || this.el === 'hurricane' || this.el === 'helicopter');
   }
 
   constructor(
@@ -331,6 +333,7 @@ class DefensiveDemo implements PowerDemo {
     }
     const p = id as DefensivePower | undefined;
     if (!p || p === this.power) return;
+    if (this.power === 'flash') this.cleanupRun();
     this.power = p;
     if (this.active) this.cut(false);
   }
@@ -439,14 +442,20 @@ class DefensiveDemo implements PowerDemo {
   private darkOn = false;
   private focusOn = false;
   private focusK = 0;
+  private helicopterFocus = 0;
 
   private layout() {
     const i = this.inner;
-    const k = Math.min(i.w / this.crop.w, i.h / this.crop.h) * this.zoom;
+    const heli = this.helicopterFocus;
+    const k = Math.min(i.w / this.crop.w, i.h / this.crop.h) * this.zoom * (1 + (HELICOPTER.zoom - 1) * heli);
     // TIEMPO LENTO: el centro del encuadre se va al personaje mientras dura su cinemática
     let cx = this.crop.cx;
     let cy = this.crop.cy;
-    if (this.focusK > 0.001) {
+    if (heli > 0) {
+      const f = project(this.pa.x, this.pa.y, (this.pa.lift ?? 0) + 60);
+      cx += (f.sx - cx) * heli;
+      cy += (f.sy - cy) * heli;
+    } else if (this.focusK > 0.001) {
       const f = project(this.pa.x, this.pa.y);
       const e = this.focusK * this.focusK * (3 - 2 * this.focusK);
       cx += (f.sx - cx) * e;
@@ -740,6 +749,8 @@ class DefensiveDemo implements PowerDemo {
         return this.execLightning();
       case 'slowmo':
         return this.execSlowmo();
+      case 'flash':
+        return this.execFlash();
       case 'shadow':
         return this.execShadow();
       case 'jump':
@@ -935,11 +946,31 @@ class DefensiveDemo implements PowerDemo {
     };
   }
 
-  /**
-   * TIEMPO LENTO (legendario): corre a la pelota en cámara lenta (el mundo a SLOWMO.k, pantalla en penumbra) y para un poco antes de ella; la
-   * cinemática de 2 s (partido congelado, cámara cerca del personaje) lo AVANZA con la estirada hasta la pelota y al final devuelve. Es la
-   * misma coreografía del partido (MatchScene.startSlowmo / updateSlowmoHit).
-   */
+  private execFlash(): Run | null {
+    const plan = this.plan(0.05);
+    if (!plan) return null;
+    const cine = (this.cine ??= new SmashCinematic(this.st));
+    let elapsed = 0;
+    let started = false;
+    return {
+      hitAt: Infinity,
+      swingAt: Infinity,
+      facing: -1,
+      update: (dt) => {
+        elapsed += dt;
+        if (started || elapsed < plan.t) return;
+        started = true;
+        const to = { x: clamp(this.ball.x - 10, P_X[0], P_X[1]), y: clamp(this.ball.y + 18, Y_MIN, Y_MAX) };
+        playDefensiveFlash(this.st, cine, this.pl, spritesIn(this.pl), this.pa, this.ball, {
+          appear: () => Object.assign(this.pa, to),
+          hit: () => this.strike(),
+        });
+      },
+      cleanup: () => { if (started && cine.active) cine.cancel(); },
+    };
+  }
+
+  /** Corre en cámara lenta, se estira con la cámara cerca y devuelve la pelota. */
   private execSlowmo(): Run | null {
     const plan = this.plan(SLOWMO.minT);
     if (!plan) return null;
@@ -995,7 +1026,6 @@ class DefensiveDemo implements PowerDemo {
         const st0 = { x: this.pa.x, y: this.pa.y };
         this.targetZoom = SLOWMO.demoZoom;
         this.focusOn = true;
-        this.snd('cargando', 0.6);
         cine.start({
           profile: SLOWMO_CINE,
           freeze: sprites,
@@ -1747,9 +1777,10 @@ class DefensiveDemo implements PowerDemo {
       snd: (n, v) => this.snd(n, v),
       playCharge: (v) => this.playCharge(v),
       stopCharge: () => this.stopChargeSnd(),
+      helicopterFocus: (k) => { this.helicopterFocus = k; },
       speed: {
-        burst: (x, y, k, depth) => this.hurDash.burst(x, y, k, depth, 0xffd84a),
-        streak: (ax, ay, bx, by, k, depth) => this.hurDash.streak(ax, ay, bx, by, k, depth, 0xffd84a),
+        burst: (x, y, k, depth, tint = 0xffd84a) => this.hurDash.burst(x, y, k, depth, tint),
+        streak: (ax, ay, bx, by, k, depth, tint = 0xffd84a) => this.hurDash.streak(ax, ay, bx, by, k, depth, tint),
         ghost: (i) => this.hurDash.ghost(this.pl, i, this.pl.depth, this.stage),
       },
       setBall: (on, inf) => {
@@ -1760,7 +1791,7 @@ class DefensiveDemo implements PowerDemo {
       done: () => this.cut(true),
     });
     this.machine.setVisible(false);
-    this.energy.setPower(this.el === 'hurricane' ? 'hurricane' : 'energy');
+    this.energy.setPower(this.el === 'helicopter' || this.el === 'hurricane' ? this.el : 'energy');
     this.energy.reset();
   }
 

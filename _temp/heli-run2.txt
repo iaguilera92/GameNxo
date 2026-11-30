@@ -1,0 +1,11 @@
+equipar: mai/helicopter
+ULTI: helicopter
+endMs 5914
+0 {"t":2617,"lift":240,"spin":1.57,"custom":false,"anim":{"state":"remate","anim":"mai-special-smash-power","frame":2,"paused":true}}
+1 {"t":2733,"lift":240,"spin":1.57,"custom":false,"anim":{"state":"remate","anim":"mai-special-smash-power","frame":2,"paused":true}}
+2 {"t":5300,"lift":227,"spin":0,"custom":false,"anim":{"state":"swing","anim":"mai-special-smash-power","frame":5,"paused":false}}
+zz 0 {"botStun":0,"legend":true}
+zz 1 {"botStun":0.8,"legend":false}
+zz 2 {"botStun":0,"legend":false}
+después: {"phase":"rally","botStun":-0.000020000000000554297,"legend":false}
+sin errores

@@ -1,0 +1,70 @@
+import Phaser from 'phaser';
+import type { Character } from '../objects/Character';
+import { project } from '../view/projection';
+import { SMASH_CINE, type SmashCinematic, spritesIn } from './SmashCinematic';
+
+export const FLASH_TIMING = { hold: 2000, expand: 400, whiteBall: 500, whiteScreen: 500 } as const;
+
+export function playDefensiveFlash(
+  scene: Phaser.Scene,
+  cine: SmashCinematic,
+  actor: Character,
+  freeze: Phaser.GameObjects.Sprite[],
+  from: { x: number; y: number },
+  ball: { x: number; y: number; z: number },
+  callbacks: { appear: () => void; hit: () => void; cancel?: () => void },
+) {
+  const { hold, expand, whiteBall, whiteScreen } = FLASH_TIMING;
+  const ballAt = hold + expand;
+  const whiteAt = ballAt + whiteBall;
+  const revealAt = whiteAt + whiteScreen;
+  const feet = project(from.x, from.y);
+  const spark = project(ball.x, ball.y, ball.z);
+  const radius = Math.hypot(spark.sx - feet.sx, spark.sy - feet.sy) + 24 * spark.s;
+  const circle = scene.add.graphics().setDepth(feet.sy - 1).setBlendMode(Phaser.BlendModes.ADD);
+  const white = scene.add.circle(spark.sx, spark.sy, 12 * spark.s, 0xffffff).setDepth(7980).setVisible(false);
+  const screen = scene.add.rectangle(0, 0, 1, 1, 0xffffff).setDepth(7990).setAlpha(0);
+  actor.resetPose();
+  actor.facing = -1;
+  const leadMs = actor.swing(true, false, false, false, true);
+  const hitAtMs = revealAt + leadMs;
+  let appeared = false;
+  const appear = () => {
+    if (appeared) return;
+    appeared = true;
+    callbacks.appear();
+  };
+  const cleanup = () => {
+    circle.destroy();
+    white.destroy();
+    screen.destroy();
+  };
+
+  cine.start({
+    profile: { ...SMASH_CINE, durationMs: hitAtMs, hitAtMs },
+    drawFx: false,
+    freeze,
+    executor: spritesIn(actor),
+    leadMs,
+    focus: () => ({ x: feet.sx, y: feet.sy, s: feet.s, depth: actor.depth, racketX: spark.sx, racketY: spark.sy }),
+    onFrame: (elapsed) => {
+      circle.clear();
+      if (elapsed >= hold && elapsed < whiteAt) {
+        const t = Math.min(1, (elapsed - hold) / expand);
+        const r = radius * (1 - (1 - t) ** 2);
+        circle.fillStyle(0xb995ff, 0.13).fillCircle(feet.sx, feet.sy, r);
+        circle.lineStyle(12 * feet.s, 0xc9a4ff, 0.28).strokeCircle(feet.sx, feet.sy, r);
+        circle.lineStyle(3 * feet.s, 0xffffff, 0.95).strokeCircle(feet.sx, feet.sy, r);
+      }
+      white.setVisible(elapsed >= ballAt && elapsed < whiteAt);
+      if (elapsed >= whiteAt) {
+        const view = scene.cameras.main.worldView;
+        screen.setPosition(view.centerX, view.centerY).setSize(view.width * 2 + 200, view.height * 2 + 200);
+        screen.setAlpha(elapsed < revealAt ? 1 : Math.max(0, 1 - (elapsed - revealAt) / 85));
+        appear();
+      }
+    },
+    onHit: () => { appear(); cleanup(); callbacks.hit(); },
+    onCancel: () => { cleanup(); actor.resetPose(); callbacks.cancel?.(); },
+  });
+}

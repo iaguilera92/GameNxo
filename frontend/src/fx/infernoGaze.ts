@@ -69,7 +69,7 @@ const BAND = 0.5;
  * Colores de la franja según el poder del INFERNO: filos (`edge` fuera, `edgeIn` dentro), resplandor de los bordes
  * (`glowIn` pegado al filo, `glow` el resto), chispas y líneas de velocidad. Fuego = los de siempre.
  */
-const GAZE_FX: Record<InfernoPower, { edge: number; edgeIn: number; glowIn: number; glow: number; spark: number; line: number }> = {
+const GAZE_FX: Record<Exclude<InfernoPower, 'helicopter'>, { edge: number; edgeIn: number; glowIn: number; glow: number; spark: number; line: number }> = {
   default: { edge: 0xffb020, edgeIn: 0xfff1b8, glowIn: 0xfffbea, glow: 0xffc94a, spark: 0xffffff, line: 0xffe48a }, // (24-11-2026) ULTI DEFAULT: dorado
   fire: { edge: 0xff5a1a, edgeIn: 0xffd27a, glowIn: 0xffe6a0, glow: 0xff6a1a, spark: 0xfff1b8, line: 0xffa020 },
   ice: { edge: 0x3a9bff, edgeIn: 0xbff0ff, glowIn: 0xeafcff, glow: 0x3a9bff, spark: 0xffffff, line: 0x8fdcff },
@@ -89,7 +89,7 @@ const GAZE_FX: Record<InfernoPower, { edge: number; edgeIn: number; glowIn: numb
  * `power` = poder del INFERNO (colores de los filos y del resplandor).
  */
 export function showInfernoGaze(scene: Phaser.Scene, holdMs = 700, centerY?: number, skin = 'nxo', power: InfernoPower = 'fire') {
-  const C = GAZE_FX[power];
+  const C = GAZE_FX[power === 'helicopter' ? 'lightning' : power];
   const art = GAZE_ARTS[skin];
   if (!art || !scene.textures.exists(art.key)) return;
   // una sola a la vez: pulsar varias veces no la duplica

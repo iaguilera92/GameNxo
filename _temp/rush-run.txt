@@ -1,0 +1,36 @@
+{"point":"0-0","rem":null,"forced":""}
+{"who":"player","v":609,"rem":null,"forced":"","kind":"normal","z":323}
+{"who":"bot","v":499,"rem":null,"forced":"","kind":"normal","z":643}
+{"who":"player","v":960,"rem":null,"forced":"","kind":"normal","z":333}
+{"who":"bot","v":499,"rem":null,"forced":"","kind":"normal","z":706}
+{"who":"player","v":1016,"rem":8.6,"forced":"","kind":"normal","z":274}
+{"who":"bot","v":610,"rem":8.1,"forced":"","kind":"normal","z":248}
+{"who":"player","v":1016,"rem":7.2,"forced":"","kind":"side","z":345}
+{"who":"bot","v":610,"rem":6.6,"forced":"","kind":"normal","z":272}
+{"who":"player","v":941,"rem":5.7,"forced":"","kind":"side","z":355}
+{"who":"bot","v":610,"rem":5.1,"forced":"","kind":"normal","z":284}
+{"who":"player","v":976,"rem":4.1,"forced":"","kind":"normal","z":343}
+{"who":"bot","v":610,"rem":3.6,"forced":"","kind":"normal","z":234}
+{"who":"player","v":1121,"rem":1.7,"forced":"","kind":"normal","z":307}
+{"who":"bot","v":148,"rem":1.2,"forced":"","kind":"lob","z":830}
+{"who":"player","v":700,"rem":0,"forced":"net","kind":"normal","z":23}
+{"point":"0-1","rem":null,"forced":""}
+{"who":"player","v":754,"rem":null,"forced":"","kind":"normal","z":92}
+{"who":"bot","v":499,"rem":null,"forced":"","kind":"normal","z":675}
+{"who":"player","v":640,"rem":null,"forced":"","kind":"side","z":599}
+{"point":"1-1","rem":null,"forced":""}
+{"who":"player","v":754,"rem":null,"forced":"","kind":"normal","z":98}
+{"who":"bot","v":499,"rem":null,"forced":"","kind":"normal","z":646}
+{"who":"player","v":730,"rem":null,"forced":"","kind":"lob","z":1419}
+{"point":"2-1","rem":null,"forced":""}
+{"who":"player","v":754,"rem":null,"forced":"","kind":"normal","z":169}
+{"who":"bot","v":499,"rem":null,"forced":"","kind":"normal","z":815}
+{"who":"player","v":640,"rem":null,"forced":"","kind":"side","z":576}
+{"who":"bot","v":814,"rem":9.3,"forced":"","kind":"normal","z":236}
+{"who":"player","v":946,"rem":8.5,"forced":"","kind":"normal","z":358}
+{"who":"bot","v":610,"rem":8,"forced":"","kind":"normal","z":238}
+{"who":"player","v":1054,"rem":7.1,"forced":"","kind":"normal","z":343}
+{"who":"bot","v":610,"rem":6.6,"forced":"","kind":"normal","z":258}
+{"who":"player","v":544,"rem":5.7,"forced":"","kind":"lob","z":755}
+velocidad media sin cuenta: 641 | con cuenta (>0): 765 | golpes en 0: 1 forzados: 1
+sin errores

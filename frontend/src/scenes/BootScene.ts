@@ -8,6 +8,7 @@ import { prepareWheelFaces, queueWheelFrames } from '../ui/wheelArt';
 import { bakeSkins, queueSkinLoads } from '../characters/skins';
 import { queuePortraitLoads } from '../characters/portrait';
 import { queueNxoSpriteLoads, registerNxoAnims, sheetsOf } from '../objects/NxoActor';
+import { HELICOPTER_ART } from '../objects/Character';
 import { getProfile } from '../logic/Profile';
 import { preloadRankBadges } from '../ui/RankBadge';
 import { bootRanked, myLeague } from '../logic/Ranked';
@@ -34,7 +35,7 @@ export class BootScene extends Phaser.Scene {
       this.load.once('filecomplete-image-nxo-logo', () => this.showSplashLogo());
       this.load.image('nxo-logo', 'assets/nxo-logo.webp');
     }
-    this.load.image('loading-bg', 'assets/loading-bg.webp');
+    this.load.image('loading-bg', 'assets/portada.webp'); // (30-11-2026, usuario) portada nueva (antes loading-bg.webp; fuente: personajes/Personajes/portada.png)
     this.load.image('rackets-fury-title', 'assets/rackets-fury-title-arcade.webp');
     // imágenes de personajes (si existen); si faltan, se usan los personajes vectoriales
     queueSkinLoads(this.load);
@@ -50,6 +51,7 @@ export class BootScene extends Phaser.Scene {
     if (!this.textures.exists('coin-1')) this.load.image('coin-1', 'assets/moneda-1.webp');
     // (18-11-2026) TORNADO de la ULTI LEGENDARIA HURACÁN (8 cuadros de 192 × 256, fx/hurricaneFx.ts TornadoSprite)
     if (!this.textures.exists(TORNADO_ART.key)) this.load.spritesheet(TORNADO_ART.key, TORNADO_ART.file, { frameWidth: TORNADO_ART.w, frameHeight: TORNADO_ART.h });
+    if (!this.textures.exists(HELICOPTER_ART.key)) this.load.spritesheet(HELICOPTER_ART.key, HELICOPTER_ART.file, { frameWidth: HELICOPTER_ART.cell, frameHeight: HELICOPTER_ART.cell });
     // (17-11-2026) DINERO: billete (1) y fardo chico (más de 1), globales (ruleta, menú, tienda)
     if (!this.textures.exists('cash-1')) this.load.image('cash-1', 'assets/dinero-virtual-1.webp');
     if (!this.textures.exists('cash-pack')) this.load.image('cash-pack', 'assets/dinero-fardo-chico.webp');

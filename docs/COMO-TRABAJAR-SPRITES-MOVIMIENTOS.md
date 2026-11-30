@@ -61,6 +61,10 @@ personaje mide ~110-120 px y el teléfono lo agranda 3-4 veces, así que se ve b
   3 × 3 (9 frames): `nxo-ulti-1` inferno-swing · `-2` ulti-hit · `-3` ulti-stun · `-4` idle-nr · `-5` run-nr · `-6` pickup, en
   `personajes/Nxo/jugador/`. Salida en `assets/characters/nxo-inferno/` con celda COMÚN (así la carga `NxoActor`); los frames
   clave del JSON (`hold`, `preStrike`, `strikeFrom`, `impact`, `pickupGrab`) no cambian.
+- **Helicóptero de NXO.** La hoja `Nxo/jugador/nxo-golpe-helicoptero.png` tiene 8 cuadros en rejilla de 4 × 2.
+  Los cuadros 1–4 muestran la raqueta hacia fuera, alineada con el brazo derecho, y los dientes apretados cuando se ve la cara.
+  En el cuadro 7, tras el contacto, NXO gira el torso de espaldas y la raqueta cruza a la izquierda de la imagen a la altura de la cabeza, con la otra mano abierta.
+  La tira del juego es `assets/characters/nxo-v2/helicopter.webp`, con transparencia y celdas de 260 × 260.
 - **Rival de frente en alta (14-11-2026, Claude: NXO rival; Kiro: Mai):** `node tools/build-hd.mjs nxo-front` (y `--ulti`). Imágenes
   en `personajes/Nxo/rival/hd/` con prefijo `nxo-rival-` (`nxo-rival-movimientos-1`, `nxo-rival-golpes-1`, `nxo-rival-ulti-1`…),
   misma numeración que el de espaldas. Alto final por defecto 150 (el rival se ve más chico al fondo). Raqueta en su mano derecha
@@ -200,7 +204,11 @@ Las seis hojas `zac-ulti-1..6.png` completan las fuentes de espaldas. Se hiciero
 
 **Flo Jugador (29-11-2026).** Las fuentes en `Flo/jugador/` cubren diez movimientos, ocho golpes, cinco reacciones, tres extras y seis clips de la ULTI. ImageGen usó `Flo/pj-flo.png` y la guardia de espaldas como referencias de diseño. Las hojas de Isa Jugador guiaron la cámara, las poses y el ritmo cuadro a cuadro. El prompt común pidió conservar el pelo corto naranja, la camiseta crema con franjas verde azulado, los shorts desgastados, los calcetines distintos y la raqueta verde azulada con cordaje blanco en la mano derecha. Las hojas usan croma `#00FF00`, ocho cuadros en 4 × 2 en formato horizontal y nueve en 3 × 3 en formato vertical.
 
-`node tools/build-hd.mjs flo` genera las 26 tiras de cancha y `node tools/build-hd.mjs flo --ulti` las seis de la ULTI. Los saques hacen contacto en el cuadro 5. El cordaje se midió en `normal {dx: 26, z: 158}` y `spin {dx: 28, z: 160}`. Flo se puede elegir al crear el perfil y equipar desde **Personalizar → Cambiar personaje** al tener `skin:flo`. Usa la pasiva Resistencia. Las hojas de frente corresponden a la siguiente etapa del personaje.
+`node tools/build-hd.mjs flo` genera las 26 tiras de cancha y `node tools/build-hd.mjs flo --ulti` las seis de la ULTI. Los saques hacen contacto en el cuadro 5. El cordaje se midió en `normal {dx: 26, z: 158}` y `spin {dx: 28, z: 160}`. Flo se puede elegir al crear el perfil y equipar desde **Personalizar → Cambiar personaje** al tener `skin:flo`. Usa la pasiva Resistencia.
+
+**Flo Rival (30-11-2026).** Las 32 hojas fuente están en `Flo/rival/hd/`. `node tools/build-hd.mjs flo-front` genera las 26 tiras de cancha y `node tools/build-hd.mjs flo-front --ulti` las seis de la ULTI. La derecha normal hace contacto en el cuadro 7 y el revés en el 6. El saque normal contacta en el 6 con `normal {dx: -4, z: 148}` y el saque con efecto en el 5 con `spin {dx: 13, z: 148}`. La ULTI hace contacto en el cuadro 7. Al recibirla, la raqueta sale en el cuadro 3 y la raqueta externa se retira en el cuadro 3 de la recogida, cuando aparece en el suelo en la hoja. Flo participa en la rotación de rivales de 1v1, tutorial y 2v2.
+
+La hoja `flo-rival-ulti-1.png` sigue las ocho poses de `mai-rival-ulti-1.png`. El cuadro 4 muestra la preparación baja con la raqueta sobre la cabeza, el 5 enciende el aura y el 7 muestra el destello de contacto. La demo de Zona usa el cuadro 4 y toma el ojo izquierdo de la pantalla como punto de salida del rayo.
 
 **Isa (25-11-2026).** Hay 32 hojas fuente por vista, en `Isa/jugador/` y `Isa/rival/hd/`, con croma verde `#00FF00`. Cada vista incluye 10 movimientos, ocho golpes, cinco reacciones, tres extras y seis clips de la ULTI. Se usó a Mai como referencia de poses, expresiones y efectos. Para `isa-rival-movimientos-8.png` (caminata) se usó a NXO rival. La raqueta fucsia conserva el cordaje blanco. Las hojas horizontales miden 1536 × 1024 y tienen ocho cuadros. Las verticales de la ULTI miden 1024 × 1536 y tienen nueve cuadros (Jugador 2–5, Rival 2–6).
 
@@ -211,7 +219,7 @@ Las seis hojas `zac-ulti-1..6.png` completan las fuentes de espaldas. Se hiciero
 **Jun Rival (25-11-2026).** Las 32 hojas fuente de frente están en `Jun/rival/hd/`, con prefijo `jun-rival-`. El retrato de Jun define su cara y el uniforme naranja y blanco. El reposo fija la raqueta naranja en la mano derecha, a la izquierda de la pantalla. Las otras hojas siguen las poses, los efectos y las expresiones de NXO Rival. Hay ocho cuadros por hoja horizontal y nueve por hoja vertical (`jun-rival-ulti-2` a `jun-rival-ulti-6`). En el pelotazo la raqueta sale de la mano en el cuadro 2 y desaparece desde el 3. En la recogida se dibuja en el suelo en el cuadro 3 y Jun la agarra en el 4. Para la integración, retirar la raqueta independiente al entrar en el cuadro 3 de la recogida.
 - (27-11-2026, usuario) `jun-rival-extras-1` (caminata de entrada, `walk-intro`) rehecha: ocho pasos de frente, raqueta naranja colgando en la mano derecha (izquierda de la imagen), croma verde, 4 × 2. Anterior en `_temp/respaldo_oficial/Jun/jun-rival-extras-1-antes-27-11-2026.png`. Regenerado con `node tools/build-hd.mjs jun-front`: `walk-intro` queda en 848 × 159 (8 cuadros); como la escala es común al pack, el resto de las celdas de `jun-front` cambió 1-2 px. `serveRacket` de Jun rival no se volvió a medir (el cambio de escala es de ~1 %).
 
-Los packs `jun` y `jun-front` se generan con `node tools/build-hd.mjs`, 26 tiras de cancha y seis más con `--ulti` para cada vista. El cordaje del saque de espaldas se midió en el cuadro 5 para ambas variantes (`normal {dx: 25, z: 168}`, `spin {dx: 27, z: 171}`). De frente se midió el normal en el cuadro 5 (`{dx: 9, z: 169}`) y el saque con efecto en el cuadro 6 (`{dx: -4, z: 161}`). El cálculo del saque con efecto suma la altura de salto del cuadro de impacto. En la ULTI frontal la espera se congela en el cuadro 3, la estela comienza en el 4 y el destello de contacto aparece en el 6.
+Los packs `jun` y `jun-front` se generan con `node tools/build-hd.mjs`, 26 tiras de cancha y seis más con `--ulti` para cada vista. El cordaje del saque de espaldas se midió en el cuadro 5 para ambas variantes (`normal {dx: 25, z: 168}`, `spin {dx: 27, z: 171}`). De frente se midió el normal en el cuadro 5 (`{dx: 9, z: 169}`) y el saque con efecto en el cuadro 6 (`{dx: -4, z: 161}`). El cálculo del saque con efecto suma la altura de salto del cuadro de impacto. En la ULTI frontal la espera se congela en el cuadro 3. El cuadro 4 de `jun-rival-ulti-1.png` muestra la pose con la raqueta arriba sin aura. La estela del golpe aparece en el cuadro 5 y el destello de contacto en el 6.
 
 **Mat Jugador (25-11-2026).** Hay 33 hojas fuente de 1536 × 1024, con 8 cuadros en 4 × 2. Se tomó la hoja correspondiente de NXO como referencia de cada animación. La ULTI completa incluye `inferno-swing`, `ulti-hit`, `ulti-stun`, `idle-nr`, `run-nr` y `pickup`, en ese orden. En `ulti-hit` la raqueta se suelta en el cuadro 2 y desaparece de la hoja desde el 3. En `pickup` aparece en la mano de Mat en el cuadro 4. Las hojas de Mat usan croma magenta `#FF00FF` para conservar el verde de la ropa y la raqueta. Se conservan las primeras versiones generadas.
 
@@ -220,6 +228,8 @@ Los packs `jun` y `jun-front` se generan con `node tools/build-hd.mjs`, 26 tiras
 Mat se equipa desde CAMBIAR PERSONAJE y usa las tiras en la vista Jugador. La raqueta suelta de Mat tiene el aro verde. Se midieron los saques sobre el centro del cordaje del quinto cuadro, con coordenadas locales `normal {dx: 21, z: 157}` y `spin {dx: -5, z: 160}`. El destello de Inferno Drive coincide con el sexto cuadro (`impact: 5`).
 
 **Mat Rival (25-11-2026).** Las 32 hojas fuente en `Mat/rival/hd/` siguen la numeración de NXO rival. Cada archivo mide 1536 × 1024, con ocho cuadros en 4 × 2 y croma magenta. Se usó cada hoja frontal de NXO como referencia de poses, expresiones y efectos. En `golpes-1` Mat mantiene la boca cerrada al preparar el golpe y aprieta los dientes en los cuadros 4 a 7. El remate potenciado conserva el gesto de esfuerzo y el destello sobre la raqueta.
+
+Los cuadros 6, 7 y 8 de la derrota (`mat-rival-movimientos-7.png`, `defeat.webp`) muestran a Mat de rodillas sin nube sobre la cabeza.
 
 `node tools/build-hd.mjs mat-front` genera 26 tiras de cancha y `node tools/build-hd.mjs mat-front --ulti` genera seis de la ULTI. El recorte usa croma magenta y un alto de pie de 150 px. Las tiras se usan en cancha y en las tarjetas de resultados. En la rotación automática, Mat es el rival de Mai. En `ulti-hit` la raqueta deja de aparecer desde el cuadro 2 (`racketFree: 1`, 71 ms a 14 fps). La recogida conserva el agarre en el cuadro 4. Los centros del cordaje de los saques frontales en el quinto cuadro son `normal {dx: 18, z: 173}` y `spin {dx: 8, z: 161}`. El destello del golpe de derecha aparece en el sexto cuadro (`impact: 5`).
 
@@ -253,10 +263,11 @@ Reglas:
   carpeta a `GAZE_CHARACTERS`.
 - Las fuentes de los emojis viven en `<Personaje>/emojis/` (en `Mai/emotes/` para Mai).
   `node tools/build-emote-thumbs.mjs` genera las miniaturas de 160 px en `public/assets/emotes/`. Los argumentos
-  `mat`, `isa`, `jun`, `net`, `zac` y `rin` permiten regenerar solo las del personaje indicado. Esos personajes tienen cuatro expresiones (risa, pensando,
+  `mat`, `isa`, `jun`, `net`, `zac`, `rin` y `flo` permiten regenerar solo las del personaje indicado. Esos personajes tienen cuatro expresiones (risa, pensando,
   enojo y llanto) y dos legendarios (Lentes y Tesoro) hechos con ImageGen a partir de las poses de NXO y del retrato
   de cada personaje. Los legendarios se recortan con
   `node tools/build-anim-sheet.mjs <fuente.png> <salida.webp> --alpha` para conservar la transparencia y los colores.
+  Lentes de Mai usa ese mismo proceso. Su fuente está en `Mai/emotes/animados/mai-legendario-lentes.png`.
 - Para cambiar una hoja: mover la anterior a `_temp/respaldo_oficial/<Personaje>/` con un sufijo (`pj-nxo-rival-2-antes-new.png`),
   dejar la nueva con el nombre exacto que lee la herramienta (sin `-new`) y regenerar (sección 3).
 - Patrón de nombres (igual para todos los personajes): `pj-<id>-1..4.png` (movimientos), `pj-<id>-ulti.png` (ULTI), `pj-<id>-mirada.webp` y, en
@@ -558,6 +569,10 @@ Las secciones 4 y 5 son el contrato. Estas son las excepciones que la herramient
 - **Reposo más chico (23-11-2026, usuario: "al pasar de quieto a correr cambia mucho el tamaño")**: la tira `idle` (`nxo-movimientos-1`) salía un 10 % más grande que los demás cuadros de pie (cuadro 1: 244 px de alto en la tira; revés 220, caminata 222, volea 215, remate 217). Se arregla con `"scale": 0.9` en `idle` de `src/characters/nxo-sprites.json` (`NxoActor.fitTo`, `SCALE_OF`), como el `1.1` de `stunned`. `build-hd.mjs` no toca `scale`. Si se redibuja `nxo-movimientos-1`, volver a medir (`_temp/medir-tiras-nxo.mjs`) y quitar o ajustar este 0.9. Las estiradas copian la escala de `idle` en `build-hd` (no del `scale` del JSON), así que no cambian.
 
 **NXO rival, de frente** (`front`):
+
+`nxo-rival-reacciones-3.png` alimenta `point-lost.webp`. Se retiró la nube sobre NXO en los cuadros 3, 4 y 5. El cuadro 6 conserva las marcas de impacto junto a la raqueta.
+
+Los cuadros 6, 7 y 8 de la derrota (`nxo-rival-movimientos-7.png`, `defeat.webp`) muestran a NXO de rodillas sin nube sobre la cabeza.
 
 Hojas 1, 2 y 3 nuevas del 12-11-2026 (las anteriores están en `_temp/respaldo_oficial/Nxo/rival/` con el sufijo
 `-antes-new`; la 2, `-antes-new-12-11-2026`). La hoja 4 y el INFERNO no cambiaron. Tiras en WebP (sección 0.4).

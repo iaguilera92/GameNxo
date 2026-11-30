@@ -121,12 +121,12 @@ function noise(ctx: AudioContext, dur: number, type: BiquadFilterType, f0: numbe
 }
 
 /** Trueno corto: chasquido agudo + retumbo grave. */
-function thunderSound(scene: Phaser.Scene) {
+function thunderSound(scene: Phaser.Scene, rumbleSeconds = 0.7) {
   const ctx = audioCtx(scene);
   if (!ctx) return;
   noise(ctx, 0.12, 'highpass', 3000, 1800, 0.35);
   noise(ctx, 0.08, 'highpass', 4000, 2500, 0.25, 0.07);
-  noise(ctx, 0.7, 'lowpass', 400, 60, 0.45, 0.03);
+  noise(ctx, rumbleSeconds, 'lowpass', 400, 60, 0.45, 0.03);
 }
 
 /** Ráfaga de viento que sube y se va. */
@@ -138,22 +138,34 @@ function gustSound(scene: Phaser.Scene) {
 }
 
 // ---------------------------------------------------------------- RAYO
+export const TORNADO_STRIKE_MS = 66;
+
 /**
  * ULTI de RAYO en el bote: un rayo cae del cielo al punto exacto, la cancha se electrifica (arcos que corren a ras
  * de suelo), destello azul-blanco, marca chamuscada con grietas brillantes y chispas que saltan. ~0,5 s (+ marca).
  */
-export function lightningGroundFx(scene: Phaser.Scene, x: number, y: number, k: number) {
+export function lightningGroundFx(scene: Phaser.Scene, x: number, y: number, k: number, helicopter = false) {
   const s = Math.max(0.7, k) * 1.2;
-  const D = y + 3;
-  thunderSound(scene);
-  scene.cameras.main.flash(90, 170, 200, 255);
-  scene.cameras.main.shake(320, 0.018);
-
   // rayo del cielo (por encima de todo) que parpadea y se apaga
   const sky = scene.add.graphics().setDepth(3900).setBlendMode(Phaser.BlendModes.ADD);
   const topX = x + FB(-70, 70) * s;
-  const topY = y - 620 * s;
-  flicker(scene, sky, 300, 55, (p) => zap(sky, topX, topY, x, y, 34 * s, 4.5 * s, 3, p < 0.6 ? 1 : (1 - p) / 0.4));
+  const topY = helicopter ? Math.min(y - 620 * s, scene.cameras.main.worldView.top - 32) : y - 620 * s;
+  const duration = helicopter ? 1370 : 300;
+  flicker(scene, sky, duration, helicopter ? 33 : 55, (p) => {
+    const reach = helicopter ? Math.min(1, 0.12 + 0.88 * p * duration / TORNADO_STRIKE_MS) : 1;
+    const alpha = p < 0.6 ? 1 : (1 - p) / 0.4;
+    const width = helicopter ? (reach >= 1 ? 21 : 18) : 4.5;
+    zap(sky, topX, topY, topX + (x - topX) * reach, topY + (y - topY) * reach, (helicopter ? 52 : 34) * s, width * s, helicopter ? 5 : 3, alpha);
+  });
+  if (helicopter) scene.time.delayedCall(TORNADO_STRIKE_MS, () => lightningGroundImpact(scene, x, y, s, true));
+  else lightningGroundImpact(scene, x, y, s);
+}
+
+function lightningGroundImpact(scene: Phaser.Scene, x: number, y: number, s: number, helicopter = false) {
+  const D = y + 3;
+  thunderSound(scene, helicopter ? 1.7 : 0.7);
+  scene.cameras.main.flash(helicopter ? 145 : 90, 170, 200, 255);
+  scene.cameras.main.shake(helicopter ? 420 : 320, helicopter ? 0.024 : 0.018);
 
   // destello y resplandor en el suelo
   const flash = softGlow(scene, x, y, 0xffffff, 150 * s, 80 * s, D + 2);
@@ -161,10 +173,7 @@ export function lightningGroundFx(scene: Phaser.Scene, x: number, y: number, k: 
   const glow = softGlow(scene, x, y, ELEC.mid, 300 * s, 90 * s, D - 1).setAlpha(0.9);
   scene.tweens.add({ targets: glow, alpha: 0, scaleX: glow.scaleX * 1.4, duration: 520, ease: 'Quad.easeOut', onComplete: kill(glow) });
   // onda eléctrica a ras de suelo
-  for (let i = 0; i < 2; i++) {
-    const w = scene.add.ellipse(x, y, 90 * s, 28 * s).setStrokeStyle(4 * s, i ? ELEC.mid : ELEC.core, 1).setDepth(D - 0.5).setBlendMode(Phaser.BlendModes.ADD);
-    scene.tweens.add({ targets: w, scale: 4.2 + i, alpha: 0, delay: i * 80, duration: 380, ease: 'Cubic.easeOut', onComplete: kill(w) });
-  }
+  electricWave(scene, x, y, s * (helicopter ? 1.75 : 1), D, true);
 
   // arcos que corren por la cancha desde el impacto (crecen y chisporrotean)
   const arcs = scene.add.graphics().setDepth(D + 1).setBlendMode(Phaser.BlendModes.ADD);
@@ -207,6 +216,30 @@ export function lightningGroundFx(scene: Phaser.Scene, x: number, y: number, k: 
       },
       onComplete: kill(sp),
     });
+  }
+}
+
+/** Una onda doble acompaña el golpe de raqueta y vuelve a abrirse a ras de suelo al caer el rayo. */
+export function electricWave(scene: Phaser.Scene, x: number, y: number, s: number, depth: number, ground = false) {
+  for (let i = 0; i < 2; i++) {
+    const w = scene.add.ellipse(x, y, 90 * s, (ground ? 28 : 60) * s)
+      .setStrokeStyle(4 * s, i ? ELEC.mid : ELEC.core, 1).setDepth(depth - 0.5).setBlendMode(Phaser.BlendModes.ADD);
+    scene.tweens.add({ targets: w, scale: 4.2 + i, alpha: 0, delay: i * 80, duration: 380, ease: 'Cubic.easeOut', onComplete: kill(w) });
+  }
+}
+
+/** Resplandor tenue alrededor del cuerpo con luz que se desplaza en el sentido del giro. */
+export function drawHelicopterAura(g: Phaser.GameObjects.Graphics, x: number, y: number, scale: number, depth: number, elapsed: number, tilt: number) {
+  const phase = elapsed / 86;
+  const strength = 0.45 + 0.55 * Math.sin(tilt);
+  g.clear().setDepth(depth);
+  g.fillStyle(ELEC.halo, 0.055 * strength).fillEllipse(x, y, 122 * scale, 109 * scale);
+  for (let i = 0; i < 3; i++) {
+    const angle = phase + i * Math.PI * 2 / 3;
+    const px = x + Math.cos(angle) * 45 * scale;
+    const py = y + Math.sin(angle) * 30 * scale;
+    g.fillStyle(ELEC.halo, 0.06 * strength).fillEllipse(px, py, 51 * scale, 39 * scale);
+    g.fillStyle(ELEC.mid, 0.075 * strength).fillEllipse(px, py, 32 * scale, 23 * scale);
   }
 }
 
@@ -361,7 +394,8 @@ export type FxAnchor = { x: number; y: number; headY: number };
  * `at` devuelve null si el personaje ya no está.
  */
 /** Elementos de la ULTI con efecto que se queda sobre el aturdido (rayo y viento desde siempre; el resto, 17-11-2026). */
-const STUN_BODY = new Set<string>(['lightning', 'wind', 'ice', 'fire', 'shadow', 'light', 'tulip']);
+// (30-11-2026) HELICÓPTERO (legendaria): el rival queda electrocutado como con el RAYO
+const STUN_BODY = new Set<string>(['lightning', 'helicopter', 'wind', 'ice', 'fire', 'shadow', 'light', 'tulip']);
 
 export function ultiStunFx(scene: Phaser.Scene, el: InfernoElement, at: () => FxAnchor | null, ms: number) {
   if (!STUN_BODY.has(el)) return;
@@ -390,7 +424,7 @@ export function ultiStunFx(scene: Phaser.Scene, el: InfernoElement, at: () => Fx
     const fade = p > 0.8 ? (1 - p) / 0.2 : 1;
     const H = Math.max(30, a.y - a.headY);
     g.setDepth(a.y + 5);
-    if (el === 'lightning') {
+    if (el === 'lightning' || el === 'helicopter') {
       if (now < next) return; // parpadeo: ~14 veces por segundo
       next = now + 70;
       g.clear();

@@ -77,6 +77,11 @@ import floSpecial from '../characters/flo-special.json';
 import floMove from '../characters/flo-move.json';
 import floExtra from '../characters/flo-extra.json';
 import floInferno from '../characters/flo-inferno.json';
+import floFrontHits from '../characters/flo-front-hits.json';
+import floFrontSpecial from '../characters/flo-front-special.json';
+import floFrontMove from '../characters/flo-front-move.json';
+import floFrontExtra from '../characters/flo-front-extra.json';
+import floFrontInferno from '../characters/flo-front-inferno.json';
 import { runAnimRate } from '../logic/PlayerMotion';
 
 /**
@@ -99,7 +104,7 @@ const DIVE_CUT = 5;
 /** cuadro (índice) de la recuperación desde el que se sigue: de rodillas con la mano en el suelo (sin el de tumbado) */
 const RECOVER_FROM = 1;
 /** clips de estirada que ya terminan de pie (se ven enteros, sin recover-*): ver NxoActor.diveSelfRecover */
-const DIVE_SELF_RECOVER = new Set(['nxo', 'mai', 'maif', 'nxof', 'mat', 'matf', 'isa', 'isaf', 'jun', 'junf', 'net', 'netf', 'zac', 'zacf', 'flo']);
+const DIVE_SELF_RECOVER = new Set(['nxo', 'mai', 'maif', 'nxof', 'mat', 'matf', 'isa', 'isaf', 'jun', 'junf', 'net', 'netf', 'zac', 'zacf', 'flo', 'flof']);
 
 /** Raqueta suelta (sale volando al recibir el INFERNO): imagen generada por cÃ³digo. */
 const LOOSE_RACKET_PALETTES = {
@@ -406,6 +411,11 @@ const PACKS: Record<SheetId, Pack> = {
     dir: 'flo-v2', key: 'flo', hits: floHits, special: floSpecial,
     move: floMove, extra: floExtra, bounce: null, ownToss: false,
     inf: floInferno, infDir: 'flo-inferno',
+  },
+  'flo-front': {
+    dir: 'flo-front-v2', key: 'flof', hits: floFrontHits, special: floFrontSpecial,
+    move: floFrontMove, extra: floFrontExtra, bounce: null, ownToss: false,
+    inf: floFrontInferno, infDir: 'flo-front-inferno',
   },
 };
 const PACK_LIST = Object.values(PACKS) as Pack[];
@@ -1143,6 +1153,28 @@ export class NxoActor {
     this.impactHoldMs = ms;
   }
   private impactHoldMs = 0;
+  /** (25-11-2026) diagnóstico de precisión de golpes (fx/hitDebug.ts, solo con dev.hitDebug): se llama al llegar al frame de impacto */
+  onSwingImpact?: () => void;
+  /** (25-11-2026) diagnóstico (fx/hitDebug.ts): punto del dibujo a `dx` (+ = derecha de la pantalla) y `z` (sobre los pies), en
+   *  fracciones del alto de pie de la hoja del clip actual, en coordenadas de mundo (con la escala y el salto del sprite). */
+  debugPoint(dx: number, z: number) {
+    const st = this.geoOf(this.sprite.anims.currentAnim?.key ?? '').standHeight;
+    const p = this.sprite.getWorldTransformMatrix().transformPoint(dx * st, -z * st);
+    return { x: p.x, y: p.y };
+  }
+
+  /**
+   * (25-11-2026, docs/ANALISIS-PRECISION-GOLPES.md P8) ms que le faltan al golpe EN CURSO para llegar a su frame de impacto, con la
+   * velocidad actual (la del clip y la global: cámara lenta). 0 = ya llegó o no hay golpe. Lo usa quien empezó el golpe ANTES del contacto.
+   */
+  msToImpact(): number {
+    if (this.state !== 'swing' || this.swingHitDone) return 0;
+    const a = this.sprite.anims;
+    const frames = this.swingImpact - Number(a.currentFrame?.textureFrame ?? this.swingImpact);
+    const rate = (a.currentAnim?.frameRate ?? 0) * a.timeScale * this.scene.anims.globalTimeScale;
+    if (frames <= 0 || rate <= 0) return 0;
+    return Math.min(SWING.maxImpactMs * 2.5, (frames / rate) * 1000);
+  }
 
   holdFollowThrough(frame: number, ms = 0) {
     if (this.state !== 'swing') return;
@@ -1969,6 +2001,7 @@ export class NxoActor {
     if (!this.swingHitDone && frame >= this.swingImpact) {
       // impacto: pausa breve (hit-stop) y "golpe" de escala; luego seguimiento
       this.swingHitDone = true;
+      this.onSwingImpact?.(); // (25-11-2026) solo el diagnóstico dev.hitDebug (fx/hitDebug.ts); sin él es undefined
       const power = this.swingPower;
       this.sprite.anims.pause();
       const base = this.sprite.scaleX;

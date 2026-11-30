@@ -5,7 +5,7 @@ import type { Character } from '../objects/Character';
 import type { Ball } from '../objects/Ball';
 import { HyperAura } from '../objects/HyperAura';
 import { type CineFocus, type CineProfile, type SmashCinematic, spritesIn } from './SmashCinematic';
-import { ENERGY_MATCH_CINE, ENERGY_MATCH_K, ENERGY_RALLY, HURRICANE, HURRICANE_MATCH_CINE } from '../logic/EnergyRally';
+import { ENERGY_MATCH_CINE, ENERGY_MATCH_K, ENERGY_RALLY, HELICOPTER, HURRICANE, HURRICANE_MATCH_CINE, attackerAt, attackerLiftAt, helicopterPose, planHurricane, shotAt, shotBallAt, type EnergyRallyPlan } from '../logic/EnergyRally';
 import { HURRICANE_COL, TORNADO_ART, TornadoFx, TornadoSprite, WindSphereFx, sphereBreakFx, wallKnockFx, windShotFx } from './hurricaneFx';
 import { SPECIAL_SERVE_K } from './powerDemo';
 import { EnergyCineFx } from './energyBallCine';
@@ -13,7 +13,10 @@ import { ENERGY_COL, EnergyImpactFx } from './energyBallFx';
 import { type InfernoFire, infernoImpactFx, infernoSound } from './InfernoFx';
 import { powerImpactFx } from './ImpactFx';
 import { playImpact, shockFx } from './shotFx';
-import { windBlast } from './elementImpactFx';
+import { drawHelicopterAura, electricWave, TORNADO_STRIKE_MS, windBlast } from './elementImpactFx';
+import { helicopterTakeoff } from './defensiveFx';
+import { applyCharColor } from './CharColorFx';
+import { getProfile } from '../logic/Profile';
 import { getPlayer } from '../domain/playerStore';
 import type { PlayerState } from '../domain/player';
 import { zoneSkinOf } from '../domain/zoneSkins';
@@ -113,12 +116,13 @@ export interface EnergyDemoHost {
   snd(name: string, vol?: number): void;
   playCharge(vol: number): void;
   stopCharge(): void;
+  helicopterFocus(k: number): void;
   /** pelota visible / en vuelo de la ULTI (la dibuja powerDemo.renderBall) */
   setBall(on: boolean, inferno: boolean): void;
   /** (21-11-2026, usuario) efecto de VELOCIDAD de la carrera a la T del HURACÁN (el mismo del partido): destello, estela y sombras doradas */
   speed: {
-    burst(x: number, y: number, k: number, depth: number): void;
-    streak(ax: number, ay: number, bx: number, by: number, k: number, depth: number): void;
+    burst(x: number, y: number, k: number, depth: number, tint?: number): void;
+    streak(ax: number, ay: number, bx: number, by: number, k: number, depth: number, tint?: number): void;
     ghost(i: number): void;
   };
   /** terminó la secuencia: corte y otra vez */
@@ -183,9 +187,12 @@ export class EnergyDemo {
   private readonly sVy = new Float32Array(SMOKE);
   private sNext = 0;
   private readonly scorch: Phaser.GameObjects.Ellipse;
-  private phase: 'serve' | 'in' | 'cine' | 'out' | 'grow' | 'lift' | 'end' | 'idle' = 'idle';
-  /** qué ULTI LEGENDARIA muestra (la elige powerDemo.syncEnergy): BOLA DE ENERGÍA o HURACÁN */
-  private power: 'energy' | 'hurricane' = 'energy';
+  private phase: 'serve' | 'in' | 'cine' | 'out' | 'grow' | 'lift' | 'helicopter' | 'end' | 'idle' = 'idle';
+  private power: 'energy' | 'hurricane' | 'helicopter' = 'energy';
+  private helicopterPlan?: EnergyRallyPlan;
+  private helicopterRigScale?: number;
+  private helicopterCustom?: boolean;
+  private helicopterAura?: Phaser.GameObjects.Graphics;
   private readonly tornado: TornadoFx;
   /** (18-11-2026) el tornado en imagen (si la hoja está cargada; si no, el de código) */
   private readonly tornImg: TornadoSprite;
@@ -205,7 +212,7 @@ export class EnergyDemo {
   private tornU = -1;
   private sphereA = 0;
   private get hur() {
-    return this.power === 'hurricane';
+    return this.power !== 'energy';
   }
   private round = 0;
   private t = 0;
@@ -248,7 +255,7 @@ export class EnergyDemo {
 
   // ------------------------------------------------------------------ ciclo
   /** Elige la ULTI LEGENDARIA que se muestra (antes de `reset`). */
-  setPower(p: 'energy' | 'hurricane') {
+  setPower(p: 'energy' | 'hurricane' | 'helicopter') {
     this.power = p;
     this.cineFx.setPalette(p === 'hurricane' ? H_PAL : undefined);
   }
@@ -258,10 +265,10 @@ export class EnergyDemo {
     this.stop();
     this.hStage = 0;
     const tw = this.h.scene.tweens;
-    for (const m of this.m) {
+    for (const [i, m] of this.m.entries()) {
       tw.killTweensOf(m.c);
       tw.killTweensOf(m.shade);
-      m.c.setPosition(m.sx, m.sy).setScale(m.ks).setAngle(0).setAlpha(1).setDepth(m.sy).setVisible(true);
+      m.c.setPosition(m.sx, m.sy).setScale(m.ks).setAngle(0).setAlpha(1).setDepth(m.sy).setVisible(this.power !== 'helicopter' || i === H_VIC);
       m.light.setFillStyle(LIGHT_ON);
       m.shade.setAlpha(0);
       m.ko = false;
@@ -275,7 +282,7 @@ export class EnergyDemo {
     this.t = 0;
     this.phase = 'serve';
     // (18-11-2026, rendimiento) la hoja del tornado se sube a la GPU ahora (tras la cortinilla), no al saltar
-    if (this.hur) {
+    if (this.power === 'hurricane') {
       const p = project(T_POS.x, T_POS.y);
       this.tornImg.warm(p.sx, p.sy, p.sy);
     }
@@ -284,6 +291,7 @@ export class EnergyDemo {
   /** Corta lo que esté en marcha (cinemática, carga, aura, penumbra, pelota) sin tocar las máquinas. */
   stop() {
     this.phase = 'idle';
+    this.clearHelicopterPose();
     for (const tw of this.fxTw) tw.remove();
     this.fxTw = [];
     this.h.stopCharge();
@@ -355,6 +363,8 @@ export class EnergyDemo {
         return this.stepGrow(dt);
       case 'lift':
         return this.stepLift(dt);
+      case 'helicopter':
+        return this.stepHelicopter(dt);
       case 'out':
         return this.stepOut(dt);
       case 'end':
@@ -372,7 +382,7 @@ export class EnergyDemo {
   // ------------------------------------------------------------------ la máquina lanza (una sola vez)
   private stepServe(dt: number) {
     this.t += dt;
-    const L = this.m[LAUNCHER];
+    const L = this.m[this.power === 'helicopter' ? H_VIC : LAUNCHER];
     L.light.setFillStyle(this.t > T.wait - 0.3 && Math.floor(this.t * 12) % 2 === 0 ? 0xffd23f : LIGHT_ON);
     if (this.t < T.wait) return;
     L.light.setFillStyle(LIGHT_ON);
@@ -465,8 +475,8 @@ export class EnergyDemo {
   private startCharge() {
     const h = this.h;
     const pl = h.pl;
-    const cp = this.hur ? H_CINE : DEMO_CINE;
-    const ck = this.hur ? CINE_K * H_CHARGE_K : CINE_K;
+    const cp = this.power === 'helicopter' ? ENERGY_MATCH_CINE : this.hur ? H_CINE : DEMO_CINE;
+    const ck = this.power === 'hurricane' ? CINE_K * H_CHARGE_K : CINE_K;
     this.phase = 'cine';
     if (!pl.infernoHold()) pl.setCharging(true);
     h.playCharge(0.8);
@@ -560,7 +570,11 @@ export class EnergyDemo {
     this.from.z = this.racket.z;
     this.aim.x = h.machineX - 30;
     this.aim.z = HIT_Z;
-    const p = project(this.racket.x, this.racket.y, this.racket.z);
+    const helicopter = this.power === 'helicopter'
+      ? planHurricane(h.pa, { x: h.machineX, y: this.m[H_VIC].y }, 1, true)
+      : undefined;
+    if (helicopter) Object.assign(this.from, helicopter.shots[0].from);
+    const p = project(this.from.x, this.from.y, this.from.z);
     if (this.hur) {
       const v = this.m[H_VIC];
       this.aim.y = v.y;
@@ -585,7 +599,7 @@ export class EnergyDemo {
         rb.setKind('normal');
         rb.setMaxCharge(true);
         // (19-11-2026, usuario) vuela como BOLA DE ENERGÍA del huracán, algo más grande que la del smash; explota en la máquina (hurKnock)
-        h.fire.setElement('hurricane');
+        h.fire.setElement(this.power === 'helicopter' ? 'helicopter' : 'hurricane');
         h.fire.hurricaneScale = HURRICANE.firstHit.ball;
         h.fire.hurricaneSpin = -1; // gira al revés que en el smash final
         h.setBall(true, true);
@@ -598,6 +612,15 @@ export class EnergyDemo {
         windShotFx(h.st, p.sx, p.sy, p.s * FH.k, (to.sx - p.sx) / len, (to.sy - p.sy) / len);
         h.snd(FH.sound, FH.volume);
         this.rumble(FH.shakeMs, 12); // (sin flash completo, como en el partido: tapaba el golpe)
+        if (helicopter) {
+          this.helicopterPlan = helicopter;
+          this.t = helicopter.shots[0].t0;
+          this.phase = 'helicopter';
+          this.swung = false;
+          this.jumped = false;
+          this.helicopterCustom = undefined;
+          return;
+        }
         // (18-11-2026, usuario) 0,3 s después del golpe se va corriendo a la T de su campo: desde ahí salta a por el globo
         h.scene.time.delayedCall(H_T.toT * 1000, () => {
           if (!this.hur || this.phase === 'idle') return;
@@ -697,40 +720,178 @@ export class EnergyDemo {
   }
 
   /** El rival sale despedido al FONDO (contra la pared), choca y queda tendido en el suelo. */
-  private hurKnock() {
+  private hurKnock(plan?: EnergyRallyPlan) {
     const h = this.h;
     const m = this.m[H_VIC];
-    const back = project(h.machineX + H_BACK_X, m.y);
+    const k = plan?.knock;
+    const knockMs = k ? k.t1 - k.t0 : H_T.knockMs;
+    const power = this.power === 'helicopter' ? 'helicopter' : 'hurricane';
+    const back = k ? project(k.to.x, k.to.y) : project(h.machineX + H_BACK_X, m.y);
     const bk = back.s * VIEW.CHAR_K;
     // (19-11-2026, usuario) la bola de energía EXPLOTA en la máquina: impacto del huracán y sacudida fuerte
-    const hit = project(h.machineX - 30, m.y, HIT_Z);
+    const contact = plan?.shots[0].to;
+    const hit = contact ? project(contact.x, contact.y, contact.z) : project(h.machineX - 30, m.y, HIT_Z);
     // (21-11-2026, usuario) como en el partido: ráfaga de viento sobre el rival (windBlast), el impacto del huracán y la sacudida larga
-    windBlast(h.st, hit.sx, hit.sy, Math.max(0.7, hit.s) * 0.9 * HURRICANE.firstHit.blast, 3800);
-    infernoImpactFx(h.st, hit.sx, hit.sy, Math.max(0.7, hit.s) * HURRICANE.firstHit.impactK, 'hurricane');
+    if (power === 'helicopter') shockFx(h.st, hit.sx, hit.sy, hit.s * HURRICANE.firstHit.impactK);
+    else windBlast(h.st, hit.sx, hit.sy, Math.max(0.7, hit.s) * 0.9 * HURRICANE.firstHit.blast, 3800);
+    infernoImpactFx(h.st, hit.sx, hit.sy, Math.max(0.7, hit.s) * HURRICANE.firstHit.impactK, power);
     this.rumble(HURRICANE.firstHit.impactShakeMs, 14);
     h.fire.hurricaneScale = 1.25;
     h.fire.hurricaneSpin = 1; // el smash final vuelve a su tamaño
     m.ko = true;
     m.koT = 0;
     m.smokeT = 0;
-    m.dir = m.y < LAT_C ? -1 : 1;
+    m.dir = k?.side ?? (m.y < LAT_C ? -1 : 1);
     const tw = h.scene.tweens;
     tw.killTweensOf(m.c);
-    tw.add({ targets: m.c, x: back.sx, y: back.sy, scale: bk, duration: H_T.knockMs, ease: 'Quad.easeOut' });
+    tw.add({ targets: m.c, x: back.sx, y: back.sy, scale: bk, duration: knockMs, ease: 'Quad.easeOut' });
     tw.chain({
       targets: m.c,
       tweens: [
-        { angle: -m.dir * 20, duration: H_T.knockMs * 0.6, ease: 'Quad.easeOut' },
+        { angle: -m.dir * 20, duration: knockMs * 0.6, ease: 'Quad.easeOut' },
         { angle: m.dir * 84, duration: 480, ease: 'Bounce.easeOut' },
       ],
     });
     tw.add({ targets: m.shade, alpha: SHADE, duration: 360, delay: 200 });
-    h.scene.time.delayedCall(H_T.knockMs, () => {
-      if (!this.hur || this.phase === 'idle') return;
+    h.scene.time.delayedCall(knockMs, () => {
+      if (this.power !== power || this.phase === 'idle') return;
       wallKnockFx(h.st, back.sx, back.sy, back.s * 1.3); // (18-11-2026, usuario) sin golpe-fuerte: suena solo en el 1.er golpe
       h.shake(10);
       this.puffs(m, 4, 0.8);
     });
+  }
+
+  /** La máquina ocupa el sitio del rival en el mismo guion del partido. */
+  private stepHelicopter(dt: number) {
+    const plan = this.helicopterPlan!;
+    const [first, lob, final] = plan.shots;
+    const lift = plan.lift!;
+    const move = plan.move!;
+    const h = this.h;
+    const { pa, pl } = h;
+    const previous = this.t;
+    const landing = lift.down1!;
+    const t = this.t = Math.min(landing, previous + dt * 1000);
+    attackerAt(plan, t, pa);
+    pa.lift = attackerLiftAt(plan, t);
+    if (previous < move.t0 && t >= move.t0) {
+      pl.setMoving(true, 1, 1);
+      const from = project(pa.x, pa.y);
+      const to = project(move.to.x, move.to.y);
+      const scale = from.s * VIEW.CHAR_K;
+      h.speed.burst(from.sx, from.sy, scale, pl.depth, 0x7fc8ff);
+      h.speed.streak(from.sx, from.sy - 70 * scale, to.sx, to.sy - 70 * scale, scale, pl.depth, 0x7fc8ff);
+    }
+    if (t >= move.t0 && t < move.t1) {
+      const ghost = Math.floor((t - move.t0) / 70);
+      if (ghost > 0 && ghost !== Math.floor((previous - move.t0) / 70)) h.speed.ghost(ghost % 3);
+    }
+    if (previous < move.t1 && t >= move.t1) {
+      pl.setMoving(false, 0);
+      pl.facing = 1;
+    }
+    if (previous < first.t1 && t >= first.t1) {
+      this.hurKnock(plan);
+      h.rb.setMaxCharge(false);
+      h.rb.setKind('lob');
+      h.setBall(true, false);
+    }
+    if (!this.jumped && t >= lift.t0) {
+      this.jumped = true;
+      if (!pl.remateJump()) pl.remateHold();
+      helicopterTakeoff(h.st, pa.x, pa.y);
+      h.snd('dash-jump');
+    }
+    const spinAt = plan.hop!.spinAt;
+    if (t >= spinAt) {
+      const spinT = t - spinAt;
+      if (this.helicopterRigScale === undefined) {
+        this.helicopterRigScale = pl.rig.scaleX;
+        this.tornadoSndStart();
+        h.snd('dash-electirco-1', 0.7);
+        this.aura?.stop();
+      }
+      const pose = helicopterPose(spinT);
+      pa.spin = pose.tilt;
+      if (spinT < HELICOPTER.spinMs) {
+        const aura = this.helicopterAura ??= h.st.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
+        const p = project(pa.x, pa.y, (pa.lift ?? 0) + 56);
+        drawHelicopterAura(aura, p.sx, p.sy, p.s, pl.depth + 1, spinT, pose.tilt);
+      } else if (this.helicopterAura) {
+        this.helicopterAura.destroy();
+        this.helicopterAura = undefined;
+      }
+      if (this.helicopterCustom === undefined) {
+        this.helicopterCustom = pl.skinId === 'nxo' && pl.setHelicopterFrame(pose.frame);
+        if (this.helicopterCustom) {
+          const { color } = getProfile();
+          if (color !== 'classic') applyCharColor(pl, color, 'nxo');
+        }
+      } else if (this.helicopterCustom) pl.setHelicopterFrame(pose.frame);
+      if (!this.helicopterCustom) {
+        const flip = spinT < HELICOPTER.spinMs && Math.floor(spinT / (HELICOPTER.turnMs / 2)) % 2;
+        pl.rig.scaleX = this.helicopterRigScale * (flip ? -1 : 1);
+      }
+    }
+
+    const zoomIn = Math.min(1, Math.max(0, (t - lift.t0) / HELICOPTER.zoomInMs));
+    const zoomOut = Math.min(1, Math.max(0, (t - final.t0) / HELICOPTER.zoomOutMs));
+    const u = Math.min(zoomIn, 1 - zoomOut);
+    h.helicopterFocus(u * u * (3 - 2 * u));
+
+    if (!this.swung && t >= final.t0 - (this.helicopterCustom ? 0 : ENERGY_RALLY.swingLeadMs)) {
+      this.swung = true;
+      if (!this.helicopterCustom) pl.swing(true, true, true, false);
+    }
+    if (previous < final.t0 && t >= final.t0) {
+      this.tornadoSndStop(true);
+      h.rb.setPower(true);
+      h.setBall(true, true);
+      const p = project(final.from.x, final.from.y, final.from.z);
+      infernoImpactFx(h.st, p.sx, p.sy, p.s, 'helicopter');
+      electricWave(h.st, p.sx, p.sy, p.s, pl.depth + 4);
+      infernoSound.impact(h.st, 'helicopter');
+      h.shake(8);
+    }
+
+    const shot = shotAt(plan, t);
+    const ball = shotBallAt(shot, t, this.pos);
+    if (t >= lob.t1 && t < final.t0) {
+      ball.z += 3 * Math.sin(t / 90);
+      this.placeBall(ball);
+    } else this.placeBall(ball, shot.from, shot.to, (shot.t1 - shot.t0) / 1000);
+    if (previous < final.t1 && t >= final.t1) {
+      const hit = project(plan.hit.x, plan.hit.y, plan.hit.z);
+      const feet = project(plan.lie.x, plan.lie.y);
+      powerImpactFx(h.st, 'inferno', feet.sx, hit.sy, hit.s, 'helicopter', feet.sy);
+      const target = this.m[H_VIC];
+      this.wreckMachine(target, target.y < LAT_C ? -1 : 1, { distance: 760, rise: 210, delay: TORNADO_STRIKE_MS });
+      h.shake(12);
+      h.fire.clear();
+      h.rb.setPower(false);
+      h.setBall(false, false);
+    }
+    if (t < landing) return;
+    this.clearHelicopterPose();
+    this.phase = 'end';
+    this.t = 0;
+  }
+
+  private clearHelicopterPose() {
+    if (!this.helicopterPlan) return;
+    this.helicopterAura?.destroy();
+    this.helicopterAura = undefined;
+    const { pa, pl } = this.h;
+    pl.setHelicopterFrame();
+    if (this.helicopterRigScale !== undefined) pl.rig.scaleX = this.helicopterRigScale;
+    pl.setMoving(false, 0);
+    pl.setCharging(false);
+    pl.releaseRemate();
+    pa.spin = 0;
+    pa.lift = 0;
+    this.h.helicopterFocus(0);
+    this.helicopterPlan = undefined;
+    this.helicopterRigScale = undefined;
   }
 
   /**
@@ -944,37 +1105,8 @@ export class EnergyDemo {
     if (!this.hur) h.snd('golpe-fuerte', 1); // HURACÁN: ya suena ulti-legendaria-1 en el smash
     this.scorch.setPosition(cx, cy).setVisible(true).setAlpha(0.4);
     const tw = h.scene.tweens;
-    for (const m of [A, B]) {
-      const dir = m === A ? -1 : 1;
-      m.ko = true;
-      m.gone = true;
-      m.dir = dir;
-      m.light.setFillStyle(LIGHT_OFF);
-      tw.killTweensOf(m.c);
-      tw.killTweensOf(m.shade);
-      tw.add({ targets: m.shade, alpha: SHADE, duration: 200 });
-      // sale volando hacia el fondo (más arriba y más pequeña en pantalla), girando, y se desvanece
-      const x0 = m.c.x;
-      const y0 = m.c.y;
-      const k0 = m.c.scaleX;
-      const a0 = m.c.angle;
-      const v = { u: 0 };
-      this.fxTw.push(tw.add({
-        targets: v,
-        u: 1,
-        duration: 850,
-        ease: 'Quad.easeOut',
-        onUpdate: () => {
-          if (!m.c.scene) return;
-          const u = v.u;
-          m.c.setPosition(x0 + dir * 150 * ks * u, y0 - 110 * ks * u - Math.sin(u * Math.PI) * 40 * ks)
-            .setScale(k0 * (1 - 0.45 * u))
-            .setAngle(a0 + dir * 400 * u)
-            .setAlpha(u < 0.55 ? 1 : 1 - (u - 0.55) / 0.45);
-        },
-      }));
-      this.puffs(m, 4, 1);
-    }
+    this.wreckMachine(A, -1);
+    this.wreckMachine(B, 1);
     // (17-11-2026, usuario) la onda llega hasta las máquinas de las ESQUINAS (ya noqueadas): la izquierda se aleja un poco a la izquierda
     // y la derecha a la derecha, con un temblor; así el impacto se siente más grande. El reinicio (reset) las devuelve a su sitio.
     for (const [m, dir] of [[this.m[0], -1], [this.m[3], 1]] as const) {
@@ -1018,6 +1150,35 @@ export class EnergyDemo {
     // el aura y la penumbra se van (powerDemo corta tras la pausa)
     this.aura?.stop();
     this.aura?.setBoost(1);
+  }
+
+  private wreckMachine(m: Machine, dir: number, { distance = 150, rise = 110, delay = 0 } = {}) {
+    m.ko = true;
+    m.gone = true;
+    m.dir = dir;
+    m.light.setFillStyle(LIGHT_OFF);
+    const tw = this.h.scene.tweens;
+    tw.killTweensOf(m.c);
+    tw.killTweensOf(m.shade);
+    tw.add({ targets: m.shade, alpha: SHADE, duration: 200 });
+    const { x, y, scaleX, angle } = m.c;
+    const travel = { u: 0 };
+    this.fxTw.push(tw.add({
+      targets: travel,
+      u: 1,
+      delay,
+      duration: 850,
+      ease: 'Quad.easeOut',
+      onStart: () => this.puffs(m, 4, 1),
+      onUpdate: () => {
+        if (!m.c.scene) return;
+        const { u } = travel;
+        m.c.setPosition(x + dir * distance * m.ks * u, y - (rise * u + Math.sin(u * Math.PI) * 40) * m.ks)
+          .setScale(scaleX * (1 - 0.45 * u))
+          .setAngle(angle + dir * 400 * u)
+          .setAlpha(u < 0.55 ? 1 : (1 - u) / 0.45);
+      },
+    }));
   }
 
   // ------------------------------------------------------------------ humo (pool)

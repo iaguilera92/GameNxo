@@ -120,6 +120,9 @@ test('duelo: reto, rechazo con espera que se dobla, aceptar con clave', () => {
   s.request(B, a.code);
   s.answer(A, s.view(A)!.requests[0].id, true);
   const aPid = s.view(B)!.friends[0].id;
+  // (30-11-2026) A no está en los menús (nunca consultó): no se le puede retar
+  assert.deepEqual(s.duel(B, aPid), { ok: false, error: 'away' });
+  s.duelPoll(A);
   // B reta a A
   const d1 = s.duel(B, aPid);
   assert.ok(d1.ok);
@@ -133,14 +136,14 @@ test('duelo: reto, rechazo con espera que se dobla, aceptar con clave', () => {
   const w1 = s.duel(B, aPid);
   assert.ok(!w1.ok && w1.error === 'duel_wait' && 'waitS' in w1 && w1.waitS === 30);
   t.now += 30_000;
-  s.sync(A, prof('Nacho'));
+  s.duelPoll(A);
   const d2 = s.duel(B, aPid);
   assert.ok(d2.ok);
   s.duelAnswer(A, s.duelPoll(A)!.incoming[0].id, false);
   const w2 = s.duel(B, aPid);
   assert.ok(!w2.ok && 'waitS' in w2 && w2.waitS === 60); // segundo rechazo: 1 min
   t.now += 60_000;
-  s.sync(A, prof('Nacho'));
+  s.duelPoll(A);
   assert.ok(s.duel(B, aPid).ok);
   const acc = s.duelAnswer(A, s.duelPoll(A)!.incoming[0].id, true);
   assert.ok(acc.ok && 'key' in acc && typeof acc.key === 'string');
@@ -159,6 +162,7 @@ test('duelo: vence a los 30 s y no se puede retar a alguien desconectado', () =>
   s.request(B, a.code);
   s.answer(A, s.view(A)!.requests[0].id, true);
   const aPid = s.view(B)!.friends[0].id;
+  s.duelPoll(A);
   assert.ok(s.duel(B, aPid).ok);
   const id = s.duelPoll(A)!.incoming[0].id;
   t.now += 31_000;
@@ -168,6 +172,20 @@ test('duelo: vence a los 30 s y no se puede retar a alguien desconectado', () =>
   t.now += 5 * 60_000; // A no aparece en 5 min
   s.sync(B, prof('Cata'));
   assert.deepEqual(s.duel(B, aPid), { ok: false, error: 'offline' });
+});
+
+test('consulta rápida: contadores de regalos, solicitudes y amigos (el juego pide la lista al cambiar)', () => {
+  const t = { now: Date.UTC(2026, 10, 27, 15) };
+  const s = mk(t);
+  const a = s.sync(A, prof('Nacho'));
+  s.sync(B, prof('Cata'));
+  assert.deepEqual({ ...s.duelPoll(A)!, incoming: undefined, out: undefined }, { incoming: undefined, out: undefined, gifts: 0, requests: 0, friends: 0 });
+  s.request(B, a.code);
+  assert.equal(s.duelPoll(A)!.requests, 1);
+  s.answer(A, s.view(A)!.requests[0].id, true);
+  assert.equal(s.duelPoll(B)!.friends, 1);
+  s.gift(B, s.view(B)!.friends[0].id);
+  assert.equal(s.duelPoll(A)!.gifts, 1);
 });
 
 test('sugerencias: sin uno mismo, amigos ni solicitudes; en línea primero; agregar por id', () => {

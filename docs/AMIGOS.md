@@ -13,6 +13,14 @@ Estado (27-11-2026): **amigos reales entre invitados** con el servidor (modo en 
 - DUELO (27-11-2026): reto de 30 s al amigo en línea (`ui/DuelDialogs.ts`); al aceptar, sala privada del servidor (`FindRequest.key`) y 1v1. Rechazar obliga al que retó a esperar 30 s, luego 1 min, 2 min… (máx. 30 min; se reinicia al aceptar o tras 1 h).
 - Si se borran los datos de la app se pierde el invitado (y sus amigos) hasta que existan cuentas.
 
+## Al instante (30-11-2026)
+- Un solo vigilante para todo el juego (`ui/DuelDialogs.ts`, `live`; lo arranca el menú con `duelWatch`): consulta `GET /duel` cada 3 s (1,5 s esperando respuesta) con un reloj del navegador (`setInterval`), así no se pierde al reiniciarse el menú. Solo consulta en los menús (`HOSTS`: Menu, Customize, Shop, BattlePass, Ranked) y con la app a la vista; al volver a la app, consulta enseguida.
+- La consulta (`duelPoll`) marca `liveAt` y trae `gifts`, `requests` y `friends` (cuántos hay). Si cambia, el juego pide la lista (`refresh`) y la card del regalo y el punto de AMIGOS se rehacen: **el regalo llega en ~3 s** (antes hasta 1 min o al abrir AMIGOS). Con un servidor viejo (sin contadores) queda el sondeo de cada minuto.
+- DUELO: solo se reta a quien está **en los menús ahora** (`liveAt` de hace menos de 12 s, `DUEL.liveMs`). Si no, error `away`: "Tu amigo no está en el juego ahora (o está jugando un partido)", al instante (antes se esperaban 30 s a alguien con la app cerrada o jugando).
+- El reto recibido sale en cualquiera de esos menús (antes solo en el principal). Si el menú se reinicia o cambias de pantalla mientras esperas, el panel se vuelve a dibujar y el reto sigue (antes se perdía). Si te vas a jugar esperando, el reto se retira a los 3 s.
+- Prueba: `_temp/duel-e2e.mjs <gift|duel|duelshop|away|duelrestart>` (dos Chrome contra el servidor local; en `npm run dev` se apunta con `localStorage['dev.serverUrl'] = 'http://localhost:3001'`, que no existe en el APK).
+- Pendiente: aviso de verdad por socket (sin sondeo) cuando haya cuentas; INVITAR sigue solo avisando (el duelo es DUELO).
+
 ## Qué hay
 - `frontend/src/domain/friends.ts` (TypeScript puro): `FriendEntry`, `FriendRequest`, `FriendsSnapshot`, la interfaz `FriendsRepository` (`load`, `answer`, `remove`), `offlineFriends` (sin cuenta: vacío, `available = false`), `sampleFriends()` (solo modo desarrollo) y `sortFriends` / `friendStatusText`.
 - `frontend/src/ui/FriendsDialog.ts`: la ventana. Pestañas AMIGOS y SOLICITUDES, lista con desplazamiento, INVITAR (por ahora solo avisa), quitar con doble toque, AÑADIR AMIGO y CERRAR. Sin modo desarrollo usa `offlineFriends` (vacía con aviso); con modo desarrollo, amigos de ejemplo para revisar el diseño.

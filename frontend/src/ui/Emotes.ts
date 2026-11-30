@@ -54,16 +54,13 @@ export function ensureEmoteAnims(scene: Phaser.Scene) {
   }
 }
 
-/**
- * (18-11-2026, usuario) Caritas de MAI (tools/build-emote-thumbs.mjs; fuentes en personajes/Mai/emotes/): si juega con Mai, el globo lleva SU
- * cara; las que aún no existen usan la de NXO. Agregar aquí cada una cuando llegue.
- */
-export const MAI_EMOTE_TEXTURE: Partial<Record<EmoteKind, string>> = {
+/** Caritas de Mai. Las fuentes están en personajes/Mai/emotes/. */
+export const MAI_EMOTE_TEXTURE: Record<EmoteKind, string> = {
   happy: 'emote-mai-risa',
   cool: 'emote-mai-pensando',
   wow: 'emote-mai-enojada',
   cry: 'emote-mai-llorando',
-  // (18-11-2026, usuario) LEGENDARIO TESORO de MAI (levanta la moneda); LENTES aún no tiene versión de Mai (usa la de NXO)
+  shades: 'emote-mai-legendario-lentes',
   treasure: 'emote-mai-legendario-tesoro',
 };
 
@@ -121,6 +118,15 @@ const RIN_EMOTE_TEXTURE: Record<EmoteKind, string> = {
   treasure: 'emote-rin-legendario-tesoro',
 };
 
+const FLO_EMOTE_TEXTURE: Record<EmoteKind, string> = {
+  happy: 'emote-flo-risa',
+  cool: 'emote-flo-pensando',
+  wow: 'emote-flo-enojada',
+  cry: 'emote-flo-llorando',
+  shades: 'emote-flo-legendario-lentes',
+  treasure: 'emote-flo-legendario-tesoro',
+};
+
 const CHARACTER_EMOTES: Record<string, Partial<Record<EmoteKind, string>>> = {
   nxo: EMOTE_TEXTURE,
   mai: MAI_EMOTE_TEXTURE,
@@ -130,6 +136,7 @@ const CHARACTER_EMOTES: Record<string, Partial<Record<EmoteKind, string>>> = {
   net: NET_EMOTE_TEXTURE,
   zac: ZAC_EMOTE_TEXTURE,
   rin: RIN_EMOTE_TEXTURE,
+  flo: FLO_EMOTE_TEXTURE,
 };
 const EMOTE_ART = Object.values(CHARACTER_EMOTES);
 
@@ -340,7 +347,7 @@ export class Emotes {
     const c = this.makeBubble(kind as EmoteKind, skin); // (19-11-2026) 2v2 online: el del COMPAÑERO, con su cara
     this.remote = { c, until: performance.now() + (isAnim(kind as EmoteKind) ? LEGEND_BUBBLE_MS : BUBBLE_MS), head };
     const h = head();
-    c.setPosition(h.x, h.y - REMOTE_LIFT).setScale(0.2);
+    c.setPosition(h.x, this.bubbleY(h, REMOTE_LIFT)).setScale(0.2);
     this.scene.tweens.add({ targets: c, scale: 1, duration: 260, ease: 'Back.easeOut' });
   }
 
@@ -356,7 +363,8 @@ export class Emotes {
 
   /** Globo con la carita (sin posicionar). */
   private makeBubble(kind: EmoteKind, skin: string) {
-    const c = this.scene.add.container(0, 0).setDepth(4100);
+    // El globo de emote queda por delante del de servicio, incluso cuando la guía lo sube a 5620.
+    const c = this.scene.add.container(0, 0).setDepth(5630);
     const g = this.scene.add.graphics();
     // (11-11-2026) 1,5× más grande: en el partido apenas se veía
     const anim = isAnim(kind);
@@ -393,7 +401,13 @@ export class Emotes {
   private place() {
     if (!this.bubble) return;
     const h = this.head();
-    this.bubble.setPosition(h.x, h.y - SELF_LIFT);
+    this.bubble.setPosition(h.x, this.bubbleY(h, SELF_LIFT));
+  }
+
+  serveEmoteY?: (x: number, y: number) => number | undefined;
+
+  private bubbleY(head: { x: number; y: number }, lift: number) {
+    return this.serveEmoteY?.(head.x, head.y) ?? head.y - lift;
   }
 
   private update() {
@@ -416,7 +430,7 @@ export class Emotes {
         this.remote = undefined;
       } else {
         const h = r.head();
-        r.c.setPosition(h.x, h.y - REMOTE_LIFT);
+        r.c.setPosition(h.x, this.bubbleY(h, REMOTE_LIFT));
         if (left < 300) r.c.setAlpha(left / 300);
       }
     }

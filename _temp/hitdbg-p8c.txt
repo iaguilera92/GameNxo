@@ -1,0 +1,11 @@
+﻿activas: Boot
+match: {"act":true,"tut":false,"guide":false,"phase":"serve","dbg":true}
+[hitDebug] activo: __hitLog / __hitSummary()
+[hit] #1 bot matf-hit-forehand (normal) dist=50.6px dz=9.5 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=33.1 ÔåÆ regular
+[hit] #2 usuario mai-hit-forehand-power (normal) dist=74.5px dz=-38.8 impacto=17ms cuadro=5 fx=22ms err=-5ms salto=0 (paso 0) lado=ok alcance=57 ÔåÆ mal
+[hit] #3 bot matf-hit-forehand (normal) dist=87.5px dz=59.9 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=4.2 (paso 4.4) lado=MAL alcance=58.8 ÔåÆ mal
+[hit] #4 usuario mai-hit-forehand-power (normal) dist=-1px dz=0 impacto=-1ms cuadro=-1 fx=0ms err=0ms salto=0 (paso 0) lado=ok alcance=34.7 ÔåÆ -
+[hit] #5 usuario mai-hit-smash (normal) dist=58.6px dz=-41.9 impacto=50ms cuadro=4 fx=60ms err=-10ms salto=0 (paso 0) lado=ok alcance=8.8 ÔåÆ mal
+[hit] #6 bot matf-special-smash-power (normal) dist=-1px dz=0 impacto=-1ms cuadro=-1 fx=0ms err=0ms salto=0 (paso 0) lado=ok alcance=37.8 ÔåÆ -
+[]
+sin errores

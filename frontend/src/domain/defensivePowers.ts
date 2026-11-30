@@ -7,7 +7,7 @@
  * - Se elige en PERSONALIZACIÓN (tarjeta DEFENSIVO › PODERES) y se guarda en `PlayerState.equipped.defensive`.
  *   Todos usan el mismo botón y la misma recarga (DASH_COOLDOWN); solo cambia lo que hace al activarse.
  */
-export type DefensivePower = 'dash' | 'blink' | 'shadow' | 'jump' | 'flip' | 'skate' | 'lightning' | 'slowmo';
+export type DefensivePower = 'dash' | 'blink' | 'shadow' | 'jump' | 'flip' | 'skate' | 'lightning' | 'slowmo' | 'flash';
 
 export interface DefensivePowerDef {
   id: DefensivePower;
@@ -31,6 +31,7 @@ export const DEFENSIVE_POWERS: DefensivePowerDef[] = [
   { id: 'lightning', name: 'RELÁMPAGO', desc: 'Te vuelves azul neón y te conviertes en un rayo que llega a la pelota dejando una estela de rayos en el suelo; devuelves con un revés.', color: 0x2f9bff, css: '#bfe3ff' },
   // (18-11-2026) TIEMPO LENTO: DEFENSIVO LEGENDARIO (precio de toda legendaria)
   { id: 'slowmo', name: 'TIEMPO LENTO', desc: 'El tiempo se frena mientras corres a la pelota; al llegar, la cámara se acerca y la devuelves con una estirada y un golpe a máxima potencia.', color: 0x9be7ff, css: '#e3f8ff' },
+  { id: 'flash', name: 'FLASH', desc: 'Congela la jugada, envuelve la pelota con un círculo de luz y reaparece para devolverla de revés.', color: 0xe9ccff, css: '#f6eaff' },
 ];
 
 const IDS = new Set<string>(DEFENSIVE_POWERS.map((p) => p.id));

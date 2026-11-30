@@ -1,0 +1,11 @@
+﻿import fs from 'node:fs';
+const F = 'c:/Users/IAGUILERA/Documents/00 Trabajos/GameNxo/frontend/src/fx/hitDebug.ts';
+let s = fs.readFileSync(F, 'utf8').replace(/\r\n/g, '\n');
+const rep = (a, b) => { if (s.split(a).length !== 2) throw new Error('match ' + a.slice(0, 60)); s = s.replace(a, b); };
+rep("  private readonly last = new Map<Character, { x: number; y: number; step: number }>();\n", "  private readonly last = new Map<Character, { x: number; y: number; step: number }>();\n  /** último impacto SIN golpe pendiente (la raqueta llegó ANTES que el golpe físico: remate del bot) */\n  private readonly early = new Map<Character, number>();\n");
+rep("    for (const a of this.actors()) {\n      const p = this.last.get(a.ch);", "    for (const a of this.actors()) {\n      this.hook(a.ch);\n      const p = this.last.get(a.ch);");
+rep("    if (!this.hooked.has(a.ch)) {\n      this.hooked.add(a.ch);\n      a.ch.onSwingImpact = () => this.impact(a.ch);\n    }\n", "    this.hook(a.ch);\n");
+rep("    this.pending.set(a.ch, p);\n", "    this.pending.set(a.ch, p);\n    // la raqueta ya pasó por el impacto en los últimos 400 ms (golpe empezado antes): se mide ahora, con impacto NEGATIVO\n    const e = this.early.get(a.ch);\n    this.early.delete(a.ch);\n    if (e !== undefined && p.t0 - e <= 400 && info?.state === 'swing') return this.measure(p, e);\n");
+rep("  private impact(ch: Character) {\n    const p = this.pending.get(ch);\n    if (!p) return;\n    const { rec, a } = p;\n    rec.impactMs = Math.round(this.scene.time.now - p.t0);", "  private hook(ch: Character) {\n    if (this.hooked.has(ch)) return;\n    this.hooked.add(ch);\n    ch.onSwingImpact = () => this.impact(ch);\n  }\n\n  private impact(ch: Character) {\n    const p = this.pending.get(ch);\n    if (!p) return void this.early.set(ch, this.scene.time.now);\n    this.measure(p, this.scene.time.now);\n  }\n\n  private measure(p: Pending, at: number) {\n    const ch = p.a.ch;\n    const { rec, a } = p;\n    rec.impactMs = Math.round(at - p.t0);");
+fs.writeFileSync(F, s.replace(/\n/g, '\r\n'));
+console.log('ok');

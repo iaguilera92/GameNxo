@@ -1,0 +1,14 @@
+﻿import fs from 'node:fs';
+const F = 'c:/Users/IAGUILERA/Documents/00 Trabajos/GameNxo/frontend/src/fx/hitDebug.ts';
+let s = fs.readFileSync(F, 'utf8').replace(/\r\n/g, '\n');
+const rep = (a, b) => { if (s.split(a).length !== 2) throw new Error('match ' + a.slice(0, 50)); s = s.replace(a, b); };
+rep("type Spot = { dx: number; z: number; side: 'facing' | 'fixed' };", "/** `frame` = índice del cuadro donde se midió (el del destello); si el juego para en otro, el punto no vale para ese dibujo */\ntype Spot = { dx: number; z: number; side: 'facing' | 'fixed'; frame?: number };");
+rep("  forehand: { dx: 0.35, z: 0.63, side: 'facing' },\n  backhand: { dx: 0.31, z: 0.79, side: 'facing' },", "  forehand: { dx: 0.35, z: 0.63, side: 'facing', frame: 5 },\n  backhand: { dx: 0.31, z: 0.79, side: 'facing', frame: 5 },");
+rep("  forehand: { dx: -0.27, z: 0.66, side: 'fixed' },\n  backhand: { dx: -0.32, z: 0.66, side: 'fixed' },", "  forehand: { dx: -0.27, z: 0.66, side: 'fixed', frame: 5 },\n  backhand: { dx: -0.32, z: 0.66, side: 'fixed', frame: 5 },");
+rep("  /** pelota cerca del centro del cuerpo", "  /** cuadro (índice) en que el sprite paró el impacto, y el del contacto dibujado (tabla CONTACT; -1 = sin medir) */\n  frame: number;\n  drawnContact: number;\n  /** pelota cerca del centro del cuerpo");
+rep("      centered: Math.abs(by - a.y) <= 14,\n", "      centered: Math.abs(by - a.y) <= 14,\n      frame: -1,\n      drawnContact: -1,\n");
+rep("    const dx = c.side === 'facing'", "    rec.frame = ch.debugInfo()?.frame ?? -1;\n    rec.drawnContact = c.frame ?? -1;\n    const dx = c.side === 'facing'");
+rep("impacto=${r.impactMs}ms", "impacto=${r.impactMs}ms cuadro=${r.frame}${r.drawnContact >= 0 && r.frame !== r.drawnContact ? `(contacto dibujado en ${r.drawnContact})` : ''}");
+rep("  if (r.distPx > 55 || Math.abs(r.fxErr) > 90", "  if (r.distPx > 55 || (r.drawnContact >= 0 && r.frame !== r.drawnContact) || Math.abs(r.fxErr) > 90");
+fs.writeFileSync(F, s.replace(/\n/g, '\r\n'));
+console.log('ok');

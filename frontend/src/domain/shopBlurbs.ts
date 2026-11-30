@@ -17,6 +17,7 @@ const BLURBS: Record<BlurbKind, Record<string, string>> = {
     barrage: 'Ráfaga de pelotas',
     energy: 'Bola de energía gigante',
     hurricane: 'Viento y tornado',
+    helicopter: 'Giro y remate eléctrico',
   },
   smash: {
     fire: 'Bola de fuego',
@@ -37,6 +38,7 @@ const BLURBS: Record<BlurbKind, Record<string, string>> = {
     skate: 'Patinaje sobre hielo',
     lightning: 'Rayo con estela',
     slowmo: 'Tiempo lento',
+    flash: 'Círculo de luz y revés',
   },
   charge: {
     classic: 'Aro de energía',

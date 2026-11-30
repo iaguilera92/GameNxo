@@ -1,0 +1,69 @@
+﻿activas: Boot
+match: {"act":true,"tut":false,"guide":false,"phase":"serve","dbg":true}
+[hitDebug] activo: __hitLog / __hitSummary()
+[hit] #1 bot matf-hit-forehand (normal) dist=47.3px dz=-10.1 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=1.8 (paso 2.5) lado=MAL alcance=33.1 ÔåÆ mal
+[hit] #2 usuario mai-hit-backhand-power (normal) dist=56.9px dz=-21.9 impacto=17ms cuadro=5 fx=22ms err=-5ms salto=0 (paso 0) lado=ok alcance=54.3 ÔåÆ mal
+[hit] #3 bot matf-hit-forehand (normal) dist=81px dz=-0.3 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=4.7 (paso 4.7) lado=MAL alcance=72.7 ÔåÆ mal
+[hit] #4 usuario mai-hit-forehand (normal) dist=45.2px dz=-23.4 impacto=67ms cuadro=6(contacto dibujado en 5) fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=57 ÔåÆ mal
+[hit] #5 bot matf-hit-forehand (normal) dist=70.9px dz=-84.2 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=2.6 (paso 3.3) lado=ok alcance=55.4 ÔåÆ mal
+[hit] #6 usuario mai-hit-forehand-power (normal) dist=21.6px dz=13.3 impacto=17ms cuadro=5 fx=22ms err=-5ms salto=0 (paso 0) lado=ok alcance=34 ÔåÆ bien
+[hit] #7 bot matf-hit-backhand (normal) dist=7.8px dz=11 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=33.4 ÔåÆ bien
+[hit] #8 usuario mai-hit-backhand-power (normal) dist=51.2px dz=22.6 impacto=17ms cuadro=5 fx=22ms err=-5ms salto=0 (paso 0) lado=ok alcance=33.8 ÔåÆ regular
+[hit] #9 bot matf-hit-forehand (normal) dist=52.6px dz=12.8 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0) lado=MAL alcance=33.8 ÔåÆ mal
+[hit] #10 usuario mai-hit-forehand-power (normal) dist=30.2px dz=20.7 impacto=17ms cuadro=5 fx=22ms err=-5ms salto=0 (paso 0) lado=ok alcance=34.9 ÔåÆ regular
+[hit] #11 bot matf-hit-forehand (normal) dist=68.2px dz=91.9 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=5.8 (paso 5.8) lado=ok alcance=33.8 ÔåÆ mal
+[hit] #12 usuario mai-hit-forehand-power (normal) dist=65.6px dz=-26 impacto=17ms cuadro=5 fx=22ms err=-5ms salto=0 (paso 0) lado=ok alcance=34.4 ÔåÆ mal
+[hit] #13 bot matf-hit-forehand (normal) dist=89.3px dz=41.1 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=5.8 (paso 5.8) lado=MAL alcance=49.2 ÔåÆ mal
+[hit] #14 usuario mai-hit-forehand-power (normal) dist=75.7px dz=-28.3 impacto=17ms cuadro=5 fx=22ms err=-5ms salto=0 (paso 0) lado=ok alcance=34 ÔåÆ mal
+[hit] #15 bot matf-hit-backhand (normal) dist=19.6px dz=21.9 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=5.8 (paso 5.8) lado=ok alcance=44.5 ÔåÆ bien
+[hit] #16 usuario mai-hit-backhand-power (normal) dist=41.8px dz=-0.4 impacto=17ms cuadro=5 fx=22ms err=-5ms salto=0 (paso 0) lado=ok alcance=34.8 ÔåÆ regular
+[hit] #17 bot matf-hit-forehand (normal) dist=37.6px dz=34.9 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=5.1 (paso 5.8) lado=ok alcance=33.1 ÔåÆ regular
+[hit] #18 usuario mai-hit-backhand (normal) dist=55.9px dz=-2.9 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=32.8 ÔåÆ mal
+[hit] #19 bot matf-hit-forehand (normal) dist=69.2px dz=9.8 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=2.9 (paso 2.6) lado=MAL alcance=38.2 ÔåÆ mal
+[hit] #20 usuario mai-hit-forehand (normal) dist=55.4px dz=-19.1 impacto=67ms cuadro=6(contacto dibujado en 5) fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=33.8 ÔåÆ mal
+[hit] #21 bot matf-hit-forehand (normal) dist=14.6px dz=16.6 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=5.8 (paso 5.8) lado=ok alcance=30.9 ÔåÆ bien
+[hit] #22 usuario mai-hit-forehand-power (normal) dist=65.5px dz=-20.3 impacto=17ms cuadro=5 fx=22ms err=-5ms salto=0 (paso 0) lado=ok alcance=33.6 ÔåÆ mal
+[hit] #23 bot matf-hit-forehand (normal) dist=62.3px dz=21.1 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0.3) lado=MAL alcance=34.6 ÔåÆ mal
+[hit] #24 usuario mai-hit-forehand (normal) dist=50.7px dz=-27.5 impacto=67ms cuadro=6(contacto dibujado en 5) fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=34.8 ÔåÆ mal
+[hit] #25 bot matf-hit-backhand (normal) dist=20.7px dz=-3.1 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=2.4 (paso 3.2) lado=ok alcance=34.4 ÔåÆ bien
+[hit] #26 usuario mai-hit-forehand-power (normal) dist=48.3px dz=-19.9 impacto=17ms cuadro=5 fx=22ms err=-5ms salto=0 (paso 0) lado=ok alcance=34 ÔåÆ regular
+[hit] #27 bot matf-hit-forehand (normal) dist=41.4px dz=19.7 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0.8 (paso 1.2) lado=MAL alcance=34.7 ÔåÆ mal
+[hit] #28 usuario mai-hit-forehand-power (normal) dist=50px dz=-19.1 impacto=17ms cuadro=5 fx=22ms err=-5ms salto=0 (paso 0) lado=ok alcance=33.8 ÔåÆ regular
+[hit] #29 bot matf-hit-backhand (normal) dist=75.8px dz=51.3 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=34.7 ÔåÆ mal
+[hit] #30 usuario mai-inferno-swing (normal) dist=22.9px dz=7.3 impacto=17ms cuadro=6 fx=22ms err=-5ms salto=0 (paso 0) lado=ok alcance=27.3 ÔåÆ bien
+[hit] #31 usuario mai-hit-smash (normal) dist=46.3px dz=-33.4 impacto=33ms cuadro=4 fx=48ms err=-15ms salto=0 (paso 0) lado=ok alcance=1.7 ÔåÆ regular
+[hit] #32 bot matf-hit-backhand (normal) dist=42.4px dz=29.3 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=32.6 ÔåÆ regular
+[hit] #33 usuario mai-hit-forehand-power (normal) dist=-1px dz=0 impacto=-1ms cuadro=-1 fx=0ms err=0ms salto=0 (paso 0) lado=ok alcance=33.8 ÔåÆ -
+[hit] #34 usuario mai-hit-backhand (normal) dist=95.9px dz=-61.3 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=31.5 ÔåÆ mal
+[hit] #35 bot matf-hit-forehand-power (normal) dist=-1px dz=0 impacto=-1ms cuadro=-1 fx=0ms err=0ms salto=0 (paso 0) lado=ok alcance=34.8 ÔåÆ -
+[hit] #36 bot matf-special-smash-power (normal) dist=-1px dz=0 impacto=-1ms cuadro=-1 fx=0ms err=0ms salto=0 (paso 0) lado=ok alcance=161.2 ÔåÆ -
+[hit] #37 bot matf-special-smash-power (normal) dist=316.2px dz=403.7 impacto=83ms cuadro=4 fx=0ms err=83ms salto=0 (paso 0) lado=ok alcance=345.3 ÔåÆ mal
+[hit] #38 usuario mai-hit-forehand (normal) dist=139.8px dz=-77.3 impacto=67ms cuadro=6(contacto dibujado en 5) fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=35 ÔåÆ mal
+[hit] #39 bot matf-hit-forehand (normal) dist=42.9px dz=22.5 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0) lado=MAL alcance=33.9 ÔåÆ mal
+[hit] #40 usuario mai-hit-smash (normal) dist=75.3px dz=-43.2 impacto=50ms cuadro=4 fx=60ms err=-10ms salto=0 (paso 0) lado=ok alcance=34.9 ÔåÆ mal
+[hit] #41 bot matf-hit-forehand (normal) dist=22.5px dz=5.4 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=32.8 ÔåÆ bien
+[hit] #42 usuario mai-hit-forehand-power (normal) dist=60.6px dz=-23.6 impacto=0ms cuadro=5 fx=0ms err=0ms salto=0 (paso 0) lado=ok alcance=32.6 ÔåÆ mal
+[hit] #43 usuario mai-hit-smash (normal) dist=67.6px dz=-39.9 impacto=50ms cuadro=4 fx=60ms err=-10ms salto=0 (paso 0) lado=ok alcance=32.8 ÔåÆ mal
+[hit] #44 bot matf-hit-backhand-power (normal) dist=-1px dz=0 impacto=-1ms cuadro=-1 fx=0ms err=0ms salto=0 (paso 0) lado=ok alcance=34.4 ÔåÆ -
+[hit] #45 usuario mai-inferno-swing (normal) dist=61.5px dz=6.1 impacto=17ms cuadro=6 fx=22ms err=-5ms salto=0 (paso 0) lado=ok alcance=27.3 ÔåÆ mal
+[hit] #46 usuario mai-hit-backhand (normal) dist=115.8px dz=-59.3 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=32.8 ÔåÆ mal
+[hit] #47 bot matf-hit-forehand (normal) dist=20.5px dz=27.8 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=34.1 ÔåÆ bien
+[hit] #48 usuario mai-hit-backhand (normal) dist=39.7px dz=25.5 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=33.4 ÔåÆ regular
+[hit] #49 bot matf-hit-forehand (normal) dist=27.6px dz=22.2 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=34.2 ÔåÆ regular
+[hit] #50 usuario mai-hit-forehand-power (normal) dist=61.5px dz=-5 impacto=17ms cuadro=5 fx=22ms err=-5ms salto=0 (paso 0) lado=ok alcance=73.6 ÔåÆ mal
+[hit] #51 bot matf-hit-forehand (snap9) dist=67px dz=85.8 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=8.9 (paso 0) lado=MAL alcance=36.9 ÔåÆ mal
+[hit] #52 usuario mai-hit-backhand (normal) dist=30.2px dz=-5.2 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0.1) lado=ok alcance=32.4 ÔåÆ regular
+[hit] #53 bot matf-hit-forehand (normal) dist=25.8px dz=25.2 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=33 ÔåÆ regular
+[hit] #54 usuario mai-hit-forehand-power (normal) dist=51.7px dz=-3.9 impacto=0ms cuadro=5 fx=0ms err=0ms salto=0 (paso 0) lado=ok alcance=33.3 ÔåÆ regular
+[hit] #55 bot matf-hit-forehand-power (normal) dist=32.7px dz=-5.5 impacto=0ms cuadro=5 fx=0ms err=0ms salto=0 (paso 0) lado=ok alcance=34.2 ÔåÆ regular
+[hit] #56 bot matf-hit-backhand (snap8) dist=15.6px dz=5.5 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=7.6 (paso 0) lado=ok alcance=38.3 ÔåÆ bien
+[hit] #57 usuario mai-hit-forehand-power (normal) dist=53.8px dz=-25.9 impacto=17ms cuadro=5 fx=22ms err=-5ms salto=0 (paso 0) lado=ok alcance=33.1 ÔåÆ regular
+[hit] #58 bot matf-hit-forehand (normal) dist=44.2px dz=51.5 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=31.7 ÔåÆ regular
+[hit] #59 usuario mai-hit-forehand (normal) dist=59.4px dz=-21.4 impacto=67ms cuadro=6(contacto dibujado en 5) fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=31.8 ÔåÆ mal
+[hit] #60 bot matf-hit-backhand (normal) dist=17.6px dz=19.2 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=32.3 ÔåÆ bien
+[hit] #61 usuario mai-hit-backhand (normal) dist=39.1px dz=-13.6 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=5.5 (paso 5.5) lado=ok alcance=34.4 ÔåÆ regular
+[hit] #62 bot matf-hit-forehand (normal) dist=39.8px dz=41.1 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=34.3 ÔåÆ regular
+[hit] #63 usuario mai-hit-forehand-power (normal) dist=57.8px dz=-4.3 impacto=17ms cuadro=5 fx=22ms err=-5ms salto=0 (paso 0) lado=ok alcance=32.6 ÔåÆ mal
+[hit] #64 bot matf-hit-backhand (normal) dist=37.4px dz=53.6 impacto=67ms cuadro=5 fx=80ms err=-13ms salto=0 (paso 0) lado=ok alcance=31.8 ÔåÆ regular
+[{"golpe":"bot ┬À forehand ┬À normal","n":20,"sinImpacto":1,"distMedia":46.9,"distMax":89.3,"impactoMs":63.5,"errFxMs":-12.3,"saltoMedio":1.8,"saltoMax":5.8,"ladoMal":8,"mal":10},{"golpe":"usuario ┬À backhand ┬À normal","n":9,"sinImpacto":0,"distMedia":58.5,"distMax":115.8,"impactoMs":50.3,"errFxMs":-10.3,"saltoMedio":0.6,"saltoMax":5.5,"ladoMal":0,"mal":4},{"golpe":"usuario ┬À forehand ┬À normal","n":18,"sinImpacto":1,"distMedia":58.4,"distMax":139.8,"impactoMs":29.7,"errFxMs":-6.8,"saltoMedio":0,"saltoMax":0,"ladoMal":0,"mal":11},{"golpe":"bot ┬À backhand ┬À normal","n":8,"sinImpacto":1,"distMedia":31.6,"distMax":75.8,"impactoMs":67,"errFxMs":-13,"saltoMedio":1,"saltoMax":5.8,"ladoMal":0,"mal":1},{"golpe":"usuario ┬À inferno ┬À normal","n":2,"sinImpacto":0,"distMedia":42.2,"distMax":61.5,"impactoMs":17,"errFxMs":-5,"saltoMedio":0,"saltoMax":0,"ladoMal":0,"mal":1},{"golpe":"usuario ┬À smash ┬À normal","n":3,"sinImpacto":0,"distMedia":63.1,"distMax":75.3,"impactoMs":44.3,"errFxMs":-11.7,"saltoMedio":0,"saltoMax":0,"ladoMal":0,"mal":2},{"golpe":"bot ┬À smash ┬À normal","n":2,"sinImpacto":1,"distMedia":316.2,"distMax":316.2,"impactoMs":83,"errFxMs":83,"saltoMedio":0,"saltoMax":0,"ladoMal":0,"mal":1},{"golpe":"bot ┬À forehand ┬À snap9","n":1,"sinImpacto":0,"distMedia":67,"distMax":67,"impactoMs":67,"errFxMs":-13,"saltoMedio":8.9,"saltoMax":8.9,"ladoMal":1,"mal":1},{"golpe":"bot ┬À backhand ┬À snap8","n":1,"sinImpacto":0,"distMedia":15.6,"distMax":15.6,"impactoMs":67,"errFxMs":-13,"saltoMedio":7.6,"saltoMax":7.6,"ladoMal":0,"mal":0}]
+sin errores

@@ -6,7 +6,7 @@
  * - Sin elegir, cada personaje usa el suyo: Mai = hielo; el resto = fuego.
  * - Solo cambia cómo se ve la bola y sus efectos (fx/InfernoFx.ts, fx/ImpactFx.ts); el golpe es el mismo.
  */
-export type InfernoPower = 'default' | 'fire' | 'ice' | 'wind' | 'lightning' | 'tulip' | 'shadow' | 'light' | 'ultra' | 'barrage' | 'energy' | 'hurricane'; // shadow = SOMBRA, light = LUZ, ultra = ULTRA EFECTO, barrage = RÁFAGA, energy = BOLA DE ENERGÍA (17-11-2026)
+export type InfernoPower = 'default' | 'fire' | 'ice' | 'wind' | 'lightning' | 'tulip' | 'shadow' | 'light' | 'ultra' | 'barrage' | 'energy' | 'hurricane' | 'helicopter';
 
 export interface InfernoPowerDef {
   id: InfernoPower;
@@ -49,6 +49,7 @@ export const INFERNO_POWERS: InfernoPowerDef[] = [
   // que manda al rival contra el fondo, globito, tornado que sube al que la lanza, esfera amarilla y SMASH final (logic/EnergyRally.ts
   // planHurricane). Mismos tiempos que la BOLA DE ENERGÍA y el mismo golpe de toda ULTI.
   { id: 'hurricane', name: 'HURACÁN', ball: 'HURACÁN', desc: 'Legendaria: un golpe de viento que estrella al rival y un smash desde un tornado.', color: 0xffd23f, css: '#fff1a0', legendary: true },
+  { id: 'helicopter', name: 'TORNADO', ball: 'TORNADO', desc: 'Derriba al rival, gira en el aire y remata su globo con una pelota eléctrica que atrae un rayo.', color: 0x5aa8ff, css: '#bfe0ff', legendary: true },
 ];
 
 const IDS = new Set<string>(INFERNO_POWERS.map((p) => p.id));

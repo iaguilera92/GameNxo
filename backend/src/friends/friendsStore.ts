@@ -25,7 +25,11 @@ export const FRIENDS = { maxFriends: 100, maxGifts: 30, onlineMs: 3 * 60_000, ma
  */
 /** (27-11-2026) SUGERENCIAS: hasta 10, vistos en los últimos 7 días */
 export const SUGGEST = { max: 10, recentMs: 7 * 24 * 3600_000, maxMet: 20 } as const;
-export const DUEL = { ttlMs: 30_000, baseWaitMs: 30_000, maxWaitMs: 30 * 60_000, forgetMs: 60 * 60_000 } as const;
+/**
+ * `liveMs` (30-11-2026): solo se puede retar a quien está AHORA en los menús del juego (su consulta rápida llegó hace menos de esto; el
+ * juego la hace cada 3 s). Antes bastaba "en línea" (3 min): se retaba a alguien con la app cerrada y el reto esperaba 30 s para nada.
+ */
+export const DUEL = { ttlMs: 30_000, baseWaitMs: 30_000, maxWaitMs: 30 * 60_000, forgetMs: 60 * 60_000, liveMs: 12_000 } as const;
 /** espera tras el rechazo número `strikes` (1 = 30 s) */
 export const duelWaitMs = (strikes: number) => Math.min(DUEL.maxWaitMs, DUEL.baseWaitMs * 2 ** Math.max(0, strikes - 1));
 export const GIFT_OPTIONS = [
@@ -72,6 +76,8 @@ interface Player {
   duelOut?: { id: string; to: string; toName: string; at: number; state: 'pending' | 'accepted' | 'rejected'; key?: string };
   /** espera para que cada amigo te pueda volver a retar (pid -> rechazos seguidos y hasta cuándo) */
   duelBlock?: Record<string, { strikes: number; until: number; last: number }>;
+  /** (30-11-2026) última consulta rápida (duelPoll): está en los menús del juego ahora mismo */
+  liveAt?: number;
   /** (27-11-2026, usuario) jugadores con los que jugaste en línea: rival (1v1) o compañero (2v2); el más reciente primero, hasta 20 */
   met?: { pid: string; kind: 'rival' | 'mate'; at: number }[];
 }
@@ -81,7 +87,7 @@ export interface Profile {
   league: string;
   skin: string;
 }
-export type FriendsError = 'invalid' | 'not_found' | 'self' | 'already_friends' | 'already_sent' | 'full' | 'not_friend' | 'gift_sent' | 'no_request' | 'duel_wait' | 'offline' | 'expired';
+export type FriendsError = 'invalid' | 'not_found' | 'self' | 'already_friends' | 'already_sent' | 'full' | 'not_friend' | 'gift_sent' | 'no_request' | 'duel_wait' | 'offline' | 'away' | 'expired';
 
 export const isDeviceId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(v);
 const norm = (s: string) => s.trim().toLowerCase();
@@ -309,6 +315,8 @@ export class FriendsStore {
     const now = this.clock();
     p.lastSeen = now;
     if (now - q.lastSeen >= FRIENDS.onlineMs) return this.fail('offline');
+    // (30-11-2026) en línea pero no en los menús ahora (app en segundo plano, en un partido): no puede responder
+    if (now - (q.liveAt ?? 0) >= DUEL.liveMs) return this.fail('away');
     const b = q.duelBlock?.[p.pid];
     if (b && now < b.until) return { ok: false as const, error: 'duel_wait' as const, waitS: Math.ceil((b.until - now) / 1000) };
     this.dropOut(p); // un reto a la vez: el anterior se retira
@@ -343,6 +351,7 @@ export class FriendsStore {
     if (!p) return null;
     const now = this.clock();
     p.lastSeen = now;
+    p.liveAt = now;
     if (p.duels) p.duels = p.duels.filter((d) => now - d.at < DUEL.ttlMs && p.friends.includes(d.from));
     const incoming = (p.duels ?? []).map((d) => ({ id: d.id, fromName: d.fromName, msLeft: DUEL.ttlMs - (now - d.at) }));
     let out: { id: string; toName: string; state: 'pending' | 'accepted' | 'rejected' | 'expired'; key?: string } | null = null;
@@ -352,7 +361,8 @@ export class FriendsStore {
       out = { id: o.id, toName: o.toName, state, ...(o.key ? { key: o.key } : {}) };
       if (state !== 'pending') this.dropOut(p);
     }
-    return { incoming, out };
+    // (30-11-2026) cuántos regalos, solicitudes y amigos tiene: si cambió, el juego pide la lista al momento (regalo al instante)
+    return { incoming, out, gifts: p.gifts.length, requests: p.requests.length, friends: p.friends.length };
   }
 
   /** El retado acepta (los dos reciben la misma clave de sala privada) o rechaza (el que retó espera más cada vez). */

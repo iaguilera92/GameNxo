@@ -65,7 +65,7 @@ import { COURT_SHIFT, VIEW, project } from '../view/projection';
 import { drawCourtView, queueAmbiente, resolveAmbiente, footerColor, footerDark, SHARED_FOOTER } from '../view/CourtView';
 import { stopIntroMusic } from '../fx/introMusic';
 import { playMatchMusic, playResultMusic, stopMatchMusic, takePickedAmbiente } from '../fx/matchMusic';
-import { LOB_SMASH, LobTracker, REMATE } from '../logic/LobSmash';
+import { LOB_SMASH, LobTracker, REMATE, predictAtHeight } from '../logic/LobSmash';
 import { LobMarker, superSmashFx } from '../fx/LobMarker';
 import { SmokeTrail } from '../fx/SmokeTrail';
 import { DropZeroFx, SmashElementFx, dropZeroBounceFx } from '../fx/smashElementFx';
@@ -76,7 +76,7 @@ import { elementTexture } from '../ui/AbilityButton';
 import { INFERNO, INFERNO_CINE, InfernoDrive, planInfernoContact } from '../logic/InfernoDrive';
 import { GhostTrail, INFERNO_LOOK, InfernoFire, infernoCine, infernoElementFor, infernoImpactFx, infernoShake, infernoSound, playUltiFile, queueInfernoArt, hitLookOf, type FxElement, type InfernoElement } from '../fx/InfernoFx';
 import { isInfernoPower, isLegendaryInferno } from '../domain/infernoPowers';
-import { HURRICANE, HURRICANE_MATCH_CINE, attackerLiftAt, planHurricane } from '../logic/EnergyRally';
+import { HELICOPTER, HURRICANE, HURRICANE_MATCH_CINE, attackerLiftAt, helicopterPose, planHurricane } from '../logic/EnergyRally';
 import { ENERGY_CINE, ENERGY_MATCH_CINE, ENERGY_MATCH_K, ENERGY_RALLY, attackerAt, mirrorP, planEnergyRally, shotAt, shotBallAt, victimAt, type EnergyRallyPlan, type P2, type P3, type RallyShot } from '../logic/EnergyRally';
 import { EnergyCineFx } from '../fx/energyBallCine';
 import { EnergyImpactFx } from '../fx/energyBallFx';
@@ -96,7 +96,12 @@ import { queueAmbientBird, spawnAmbientBird } from '../fx/AmbientBird';
  */
 const SMASH_PERFECT = { windowS: 0.12, afterBounceS: 0.45 };
 /** (18-11-2026) el REMATE del bot empieza su golpe este tiempo (s de juego) antes del contacto: la raqueta llega justo cuando sale la pelota */
-const BOT_REMATE_LEAD_S = 0.13;
+// (25-11-2026, docs/ANALISIS-PRECISION-GOLPES.md P8) 0,13 -> 0,05: el smash-power llega al impacto en ~48 ms (2 cuadros a 14 fps × 3) y con
+// 0,13 la raqueta pasaba ~80 ms ANTES que la pelota. Si aún le falta al golpear, botRemateHit retrasa el impacto visible (msToImpact).
+const BOT_REMATE_LEAD_S = 0.05;
+/** (25-11-2026, docs/ANALISIS-PRECISION-GOLPES.md P5) llegada SOLO DIBUJADA tras saltar a la pelota: entre 2 y 5 frames (hasta el impacto de la raqueta) */
+const SNAP_VIS_MIN_MS = 34;
+const SNAP_VIS_MAX_MS = 80;
 /** (20-11-2026, usuario) el rival (bot u online) salta más alto en su remate del globo que REMATE.jump */
 const RIVAL_REMATE_JUMP_K = 1.35;
 /** (20-11-2026, usuario) el que lanza el ESPECIAL se queda este tiempo en el frame del golpe (usuario, bot y rival online) */
@@ -110,7 +115,7 @@ const BOT_DASH_REACH = 1.35;
 /** (23-11-2026) DASH del ALIADO bot del 2v2: los mismos números que el del rival (BotBrain DASH_AI): falta de tiempo, duración, velocidad y frenada */
 const ALLY_DASH = { needS: 0.62, time: 0.34, mult: 2.4, landDist: 30 };
 import { infernoGroundFx, powerImpactFx } from '../fx/ImpactFx';
-import { lightDashFlash, shadowDashFlash, lightningBodyFx, lightningDashFlash, lightningFloorTrail, ultiStunFx, windBlast } from '../fx/elementImpactFx';
+import { drawHelicopterAura, electricWave, lightDashFlash, shadowDashFlash, lightningBodyFx, lightningDashFlash, lightningFloorTrail, ultiStunFx, windBlast } from '../fx/elementImpactFx';
 import { HURRICANE_COL, TORNADO_ART, TornadoFx, TornadoSprite, WindSphereFx, sphereBreakFx, wallKnockFx, windShotFx } from '../fx/hurricaneFx';
 import { playMatchEnd } from '../fx/matchEnd';
 import { INTRO, playMatchIntro } from '../fx/matchIntro';
@@ -145,8 +150,10 @@ import { getSettings } from '../logic/Settings';
 import { MOTION, type MotionEvent, createMotion, runAnimRate, stepMotion, stopMotion } from '../logic/PlayerMotion';
 import { DASH, type DashRun, createRun, guaranteeStep, planSprint, sampleTrajectory, shouldCancelRun, stepRun } from '../logic/DashSprint';
 import { DashFx } from '../fx/dashFx';
+import { HitDebug, type HitActor } from '../fx/hitDebug';
 import { IceTrail, iceSprayFx } from '../fx/iceTrailFx';
 import { SLOWMO_CINE } from '../fx/slowmoCine';
+import { playDefensiveFlash } from '../fx/flashDefensive';
 import { BLINK, DASH_WARP, FLIP, JUMP, LIGHTNING, SLOWMO, SHADOW, SKATE, flipPose, skateEase, skateLean } from '../logic/DefensiveMoves';
 import * as defFx from '../fx/defensiveFx';
 import { placeActor } from '../fx/actorPose';
@@ -166,7 +173,18 @@ interface LegendRun {
   /** quién la lanza en ESTE teléfono: 'player' (yo) o 'bot' (el rival en red) */
   att: Who;
   /** (17-11-2026) qué ULTI LEGENDARIA: 'energy' (BOLA DE ENERGÍA) o 'hurricane' (HURACÁN) */
-  power: 'energy' | 'hurricane';
+  power: 'energy' | 'hurricane' | 'helicopter';
+  /** (30-11-2026) HELICÓPTERO: ya saltó (salto del smash) / ya empezó a girar (sonido de aspas) / usa la hoja del helicóptero (null = aún no se sabe) */
+  helicopterJump?: boolean;
+  helicopterSpin?: boolean;
+  helicopterAura?: Phaser.GameObjects.Graphics;
+  /** ya terminó el giro (vuelve derecho para el smash) */
+  helicopterUpright?: boolean;
+  /** escala X del dibujo antes del giro sin hoja (se devuelve al terminar) */
+  helicopterRigSx?: number;
+  helicopterCustom?: boolean;
+  /** (30-11-2026) cámara antes del acercamiento del HELICÓPTERO (se devuelve al terminar) */
+  camFrom?: { zoom: number; x: number; y: number };
   /** HURACÁN: el tornado ya empezó */
   hTornado?: boolean;
   /** (18-11-2026) HURACÁN: carrera a la T (0 no, 1 corriendo, 2 llegó), la esfera ya se desarmó, la hoja del tornado ya se precargó */
@@ -203,11 +221,11 @@ interface LegendRun {
 
 /** (17-11-2026) qué ULTI LEGENDARIA es `p` (lo que no sea HURACÁN, la BOLA DE ENERGÍA de siempre: así un aviso viejo sin `power` sigue igual). */
 function legendPowerOf(p: unknown): LegendRun['power'] {
-  return p === 'hurricane' ? 'hurricane' : 'energy';
+  return p === 'hurricane' || p === 'helicopter' ? p : 'energy';
 }
 /** Guion de la ULTI LEGENDARIA (los dos teléfonos lo calculan igual con los mismos datos). */
 function legendPlan(power: LegendRun['power'], a: P2, v: P2, seed: number): EnergyRallyPlan {
-  return power === 'hurricane' ? planHurricane(a, v, seed) : planEnergyRally(a, v, seed);
+  return power === 'energy' ? planEnergyRally(a, v, seed) : planHurricane(a, v, seed, power === 'helicopter');
 }
 /** colores de la carga del HURACÁN (fx/energyBallCine.ts setPalette): oro, crema y blanco */
 /** (21-11-2026) carrera a la T del HURACÁN: color dorado de las sombras / estela y cada cuántos ms sale una sombra */
@@ -326,6 +344,12 @@ interface Actor {
   /** la sombra del personaje está fuera de su sitio (salto / giro): renderActors la devuelve a los pies al aterrizar */
   shadowMoved?: boolean;
   squat?: number;
+  /**
+   * (25-11-2026, docs/ANALISIS-PRECISION-GOLPES.md P5) SOLO DIBUJO: tras un salto al instante hasta la pelota (snapToBall, dashBall) el
+   * sprite se dibuja corrido `dx`/`dy` hacia donde estaba y llega a su sitio en `ms` (el frame de impacto de la raqueta). La posición
+   * lógica ya saltó: no cambia el alcance ni el golpe.
+   */
+  snapVis?: { dx: number; dy: number; t0: number; ms: number };
   /** polvo de la carrera (runDust): última posición y hora medidas, distancia recorrida desde la última nube y hora de la última */
   dust?: { x: number; y: number; at: number; acc: number; last: number };
 }
@@ -878,6 +902,8 @@ export class MatchScene extends Phaser.Scene {
    */
   private doubles = false;
   private ally: Actor | null = null;
+  /** (25-11-2026) diagnóstico de precisión de los golpes (fx/hitDebug.ts): solo con localStorage dev.hitDebug = '1' */
+  private hitDbg: HitDebug | null = null;
   private rivalActors: Actor[] = [];
   private rivalBrains: BotBrain[] = [];
   private allyName = 'Aliado';
@@ -1288,7 +1314,7 @@ export class MatchScene extends Phaser.Scene {
     s.z = Math.max(s.z, 22);
     const tx = mirrorX(shot.tx);
     const ty = shot.ty;
-    aimShot(s, tx, ty, shot.speed, shot.margin, shot.kind === 'lob' || !power ? BOT_LOB_MAX_STRETCH : Infinity);
+    aimShot(s, tx, ty, shot.speed * this.rallyRushK(shot.kind), shot.margin, shot.kind === 'lob' || !power ? BOT_LOB_MAX_STRETCH : Infinity); // (30-11-2026) DESCONCENTRACIÓN: al doble
     if (shot.kind !== 'lob' && !power) {
       const apex = () => s.z + (s.vz > 0 ? (s.vz * s.vz) / (2 * (s.g ?? GRAVITY)) : 0);
       for (let sp = shot.speed; apex() > BOT_FLAT.apex && sp < shot.speed * BOT_FLAT.maxSpeed; ) {
@@ -1471,6 +1497,8 @@ export class MatchScene extends Phaser.Scene {
   private netHit: Partial<Pick<HitMsg, 'charged' | 'overhead' | 'volley' | 'serveSpin' | 'lunge' | 'impact' | 'special' | 'shock' | 'defensive'>> = {};
   /** cinemática del rival en curso (SMASH / INFERNO vista desde este teléfono): su golpe llegará al terminar */
   private netRemoteCine = false;
+  private netFlashSwing?: { actor: Actor; at: number };
+  private flashCineActive = false;
   /** DUELO EN LA RED en curso (logic/NetDuel.ts) · ya hubo uno en este punto · quién defiende el globo final (el bot lo intenta con estirada) */
   private duel: DuelState | null = null;
   private duelUsed = false;
@@ -1550,7 +1578,7 @@ export class MatchScene extends Phaser.Scene {
   private lobCurve = false;
   private maxLobK = 0;
   /** DASH en curso: el jugador espera en el punto y la devolución se fuerza en `t` s si hace falta */
-  private dashHit: { t: number; elapsed: number; x: number; y: number; sprint?: true; blink?: true; swung?: boolean; slowmo?: { side: number; started: boolean; rate: number } } | null = null;
+  private dashHit: { t: number; elapsed: number; x: number; y: number; sprint?: true; blink?: true; flash?: true; swung?: boolean; slowmo?: { side: number; started: boolean; rate: number } } | null = null;
   /** TIEMPO LENTO (DEFENSIVO LEGENDARIO): cuánto se acercó la cámara (0..1) y si se mantiene (cinemática en curso) o se suelta sola */
   private slowCam = 0;
   private slowCamHold = false;
@@ -1843,6 +1871,8 @@ export class MatchScene extends Phaser.Scene {
     this.guideZone = undefined;
     this.guideDim = undefined;
     this.guideZonePts = [];
+    this.guideZoneSuccess = undefined;
+    this.guideCheckObjs = [];
     this.guideHand = undefined;
     this.guideTapBox = undefined;
     this.guideBotPose = [];
@@ -1882,6 +1912,7 @@ export class MatchScene extends Phaser.Scene {
 
   create() {
     registerNxoAnims(this); // (25-11-2026) animaciones de los personajes recién cargados (preload)
+    this.hitDbg = devFlagOn('dev.hitDebug') ? new HitDebug(this, () => this.hitDbgActors(), () => this.ball.sprite) : null;
     // estado (la escena se reutiliza en revanchas)
     // (21-11-2026, usuario) el ambiente se resuelve YA (antes de crear nada) para que la cancha, la red y los personajes nazcan con su desplazamiento (COURT_SHIFT)
     const amb0 = resolveAmbiente(this, this.ambienteHint, this.doubles);
@@ -2096,6 +2127,8 @@ export class MatchScene extends Phaser.Scene {
     this.netWeak = null;
     this.netBotLockUntil = 0;
     this.netRemoteCine = false;
+    this.netFlashSwing = undefined;
+    this.flashCineActive = false;
     this.duel = null;
     this.duelUsed = false;
     this.duelDefend = null;
@@ -2183,6 +2216,7 @@ export class MatchScene extends Phaser.Scene {
     // (26-11-2026, usuario) contra BOTS: el rival tampoco entra en ZONA hasta que TÚ la desbloquees
     this.zone.locked.bot = this.vsOpp ? !isUnlocked('zone', this.vsOpp.level) : !this.unlocked('zone');
     this.serveTag = new ServeTurnTag(this, this.botName);
+    this.emotes.serveEmoteY = (x, y) => this.serveTag.emoteY(x, y);
     this.superFlight = false;
     this.secondTag = this.add.text(0, 0, '2º SAQUE', textStyle(20, '#ffd23f')).setOrigin(0.5).setScrollFactor(0).setDepth(5500).setVisible(false);
     this.serveClockText = this.add.text(0, 0, '', textStyle(40, '#ffd23f')).setOrigin(0.5).setScrollFactor(0).setDepth(5500).setVisible(false);
@@ -3133,6 +3167,7 @@ export class MatchScene extends Phaser.Scene {
     if (getProfile().defensive === 'blink') return this.startBlink();
     // RELÁMPAGO (épico): azul neón, rayo hasta la pelota con rastro de rayos en el suelo + revés
     if (getProfile().defensive === 'lightning') return this.startLightning();
+    if (getProfile().defensive === 'flash') return this.startFlash();
     // TIEMPO LENTO (legendario): corres en cámara lenta y, al llegar, cinemática de 2 s con la cámara cerca y una estirada
     if (getProfile().defensive === 'slowmo') {
       // 2v2 online: frenar el mundo en UN teléfono descuadraría a los bots del host y a tu compañero (el 1v1 lo tolera: el juez es quien lo usa)
@@ -3788,6 +3823,7 @@ export class MatchScene extends Phaser.Scene {
   }
   /** El golpe de la estirada de TIEMPO LENTO: devolución cargada al máximo, rápida y al fondo. */
   private slowmoShot(side: number) {
+    this.hitDbg?.why('slowmo');
     const pl = this.player;
     const s = this.ball.s;
     this.timing.clear();
@@ -3809,6 +3845,41 @@ export class MatchScene extends Phaser.Scene {
     this.cameras.main.shake(220, 0.012);
     sfx(this, 'golpe-fuerte', 0.9);
     sfx(this, 'electricidad', 0.6);
+  }
+
+  private startFlash(): boolean {
+    if (this.serveBlocked(this.player) || this.rallyForcedShot) return false;
+    const plan = this.dashPlan(0.05);
+    if (!plan) return false;
+    this.stopCharge();
+    const s = this.ball.s;
+    if (!this.serving && s.vx < 0 && s.x <= NET_X - 30 && s.x >= P_X[0] - DASH_BACK_REACH
+      && s.y >= Y_MIN - 30 && s.y <= Y_MAX + 30 && s.z < HIT_MAX_Z * 0.85) {
+      this.flashReturn();
+    } else this.dashHit = { ...plan, elapsed: 0, flash: true };
+    return true;
+  }
+
+  private flashReturn() {
+    if (this.cineLock) return;
+    this.stopCharge();
+    const pl = this.player;
+    const ball = this.ball.s;
+    const to = { x: clamp(ball.x - 10, P_X[0], P_X[1]), y: clamp(ball.y + 18, Y_MIN, Y_MAX) };
+    this.net?.sendAction('defensive', { kind: 'flash', x: pl.x, y: pl.y, tx: to.x, ty: to.y });
+    this.flashCineActive = true;
+    playDefensiveFlash(this, this.cine, pl.ch, this.freezeSprites(), pl, ball, {
+      appear: () => {
+        pl.snapVis = undefined;
+        this.setActor(pl, to.x, to.y);
+        this.renderActors();
+      },
+      hit: () => {
+        this.flashCineActive = false;
+        if (this.phase === 'rally' && this.lastHitter === 'bot' && !this.serving) this.forcedHit(true);
+      },
+      cancel: () => { this.flashCineActive = false; },
+    });
   }
 
   /** Corta el TIEMPO LENTO en curso (punto terminado, cancelación): tiempo y cámara normales y el personaje en pie. */
@@ -3888,6 +3959,14 @@ export class MatchScene extends Phaser.Scene {
     }
     d.elapsed += dt;
     const s = this.ball.s;
+    if (d.flash) {
+      if (s.vx >= 0 || this.bounces >= 2 || this.rallyForcedShot) this.dashHit = null;
+      else if (!this.serving && d.elapsed >= d.t && s.x < NET_X) {
+        this.dashHit = null;
+        this.flashReturn();
+      }
+      return;
+    }
     // DESTELLO: el revés arranca un poco antes del contacto (cuando ya reapareció) para que el impacto del sprite
     // coincida con la llegada de la pelota
     if (d.blink && !d.swung && !this.player.vanished && d.elapsed >= d.t - BLINK.swingLead && s.x < NET_X && s.vx < 0) {
@@ -4622,6 +4701,11 @@ export class MatchScene extends Phaser.Scene {
     if (aura?.active && !run.auraWas && !inZone) aura.stop();
     const fx = this.zoneFx[side];
     if (fx?.active && !run.zoneWas && !inZone) fx.stop();
+    if (run.power === 'helicopter' && run.helicopterSpin) {
+      const look = this.zoneLook[side];
+      if (aura && !aura.active && (run.auraWas || (inZone && !look.noAura))) aura.start(look.aura);
+      if (fx && !fx.active && (run.zoneWas || inZone)) fx.start();
+    }
   }
 
   /** Fin de la carga: empieza el peloteo automático (el partido sigue congelado: lo mueve tickLegend). */
@@ -4772,6 +4856,7 @@ export class MatchScene extends Phaser.Scene {
     const A = run.att === 'player' ? this.player : this.bot;
     const V = run.att === 'player' ? this.bot : this.player;
     const dt = dtMs / 1000;
+    const helicopter = run.power === 'helicopter';
     // posiciones: el que la lanza en su sitio (y en el aire con el tornado); el rival, despedido hacia el fondo
     this.legendLocal(run, attackerAt(plan, t, run.pa), run.pa);
     A.x = run.pa.x;
@@ -4782,7 +4867,6 @@ export class MatchScene extends Phaser.Scene {
     V.y = run.pv.y;
     const [s0, s1, fin] = plan.shots;
     const K = plan.knock!;
-    const L = plan.lift!;
     // 1) golpe de viento (golpe cargado al máximo)
     if (!(run.done[0] & 1) && t >= s0.t0 - R.swingLeadMs) {
       run.done[0] |= 1;
@@ -4796,28 +4880,37 @@ export class MatchScene extends Phaser.Scene {
       shotBallAt(s0, s0.t0, run.pb);
       this.legendLocal(run, run.pb, run.pb);
       this.legendHitFx(run.pb.x, run.pb.y, run.pb.z, FH.k, FH.sound, FH.volume);
-      const a = project(run.pb.x, run.pb.y, run.pb.z);
-      this.legendLocal(run, s0.to, run.pv);
-      const b = project(run.pv.x, run.pv.y, s0.to.z);
-      windShotFx(this, a.sx, a.sy, a.s * FH.k, b.sx - a.sx, b.sy - a.sy);
+      // (30-11-2026) HELICÓPTERO: el 1.er golpe ya sale como la pelota eléctrica de la ULTI (el HURACÁN, con su viento)
+      if (helicopter) this.fire.setElement('helicopter');
+      else {
+        const a = project(run.pb.x, run.pb.y, run.pb.z);
+        this.legendLocal(run, s0.to, run.pv);
+        const b = project(run.pv.x, run.pv.y, s0.to.z);
+        windShotFx(this, a.sx, a.sy, a.s * FH.k, b.sx - a.sx, b.sy - a.sy);
+        this.fire.setElement('hurricane');
+        this.fire.hurricaneScale = FH.ball;
+        this.fire.hurricaneSpin = -1;
+        this.legendLocal(run, victimAt(plan, t, run.pv), run.pv);
+      }
       this.cameras.main.shake(FH.shakeMs, FH.shake); // (sin flash de cámara completo: tapaba el golpe)
-      // (19-11-2026, usuario) la pelota vuela como BOLA DE ENERGÍA del huracán, algo más grande que la del smash (se dibuja abajo, con la pelota)
-      this.fire.setElement('hurricane');
-      this.fire.hurricaneScale = FH.ball;
-      this.fire.hurricaneSpin = -1; // (20-11-2026) gira al revés que en el smash final
-      this.legendLocal(run, victimAt(plan, t, run.pv), run.pv); // (pv vuelve a ser la posición del rival)
     }
     // 2) el rival recibe el viento: sale despedido y cae (la estirada que se queda tendida, hacia el centro)
     if (!(run.done[0] & 4) && t >= K.t0) {
       run.done[0] |= 4;
       const hp = project(V.x, V.y, 52);
-      windBlast(this, hp.sx, hp.sy, Math.max(0.7, hp.s) * 0.9 * HURRICANE.firstHit.blast, 3800);
       // (19-11-2026, usuario) la bola de energía EXPLOTA en el rival: impacto del huracán (brillo, aros y ráfagas) y sacudida fuerte
       const FH = HURRICANE.firstHit;
-      infernoImpactFx(this, hp.sx, hp.sy, Math.max(0.7, hp.s) * FH.impactK, 'hurricane');
+      if (helicopter) {
+        // (30-11-2026) la pelota eléctrica revienta en el rival: descarga y chispazo de la ULTI
+        shockFx(this, hp.sx, hp.sy, hp.s * FH.impactK);
+        infernoImpactFx(this, hp.sx, hp.sy, Math.max(0.7, hp.s) * FH.impactK, 'helicopter');
+      } else {
+        windBlast(this, hp.sx, hp.sy, Math.max(0.7, hp.s) * 0.9 * FH.blast, 3800);
+        infernoImpactFx(this, hp.sx, hp.sy, Math.max(0.7, hp.s) * FH.impactK, 'hurricane');
+        this.fire.hurricaneScale = 1.25;
+        this.fire.hurricaneSpin = 1;
+      }
       this.cameras.main.shake(FH.impactShakeMs, FH.impactShake);
-      this.fire.hurricaneScale = 1.25;
-    this.fire.hurricaneSpin = 1; // el smash final vuelve a su tamaño
       this.legendLocal(run, { x: plan.vic.x, y: plan.vic.y + K.side * 10 }, run.pv);
       const side = run.pv.y > V.y ? 1 : -1;
       V.ch.facing = side;
@@ -4846,8 +4939,9 @@ export class MatchScene extends Phaser.Scene {
       const dest: P2 = { x: 0, y: 0 };
       this.legendLocal(run, M.to, dest);
       const p1 = project(dest.x, dest.y);
-      this.hurDash.burst(p0.sx, p0.sy, k0, A.ch.depth, HURRICANE_RUN_TINT);
-      this.hurDash.streak(p0.sx, p0.sy - 70 * k0, p1.sx, p1.sy - 70 * k0, k0, A.ch.depth, HURRICANE_RUN_TINT);
+      const tint = helicopter ? 0x7fc8ff : HURRICANE_RUN_TINT;
+      this.hurDash.burst(p0.sx, p0.sy, k0, A.ch.depth, tint);
+      this.hurDash.streak(p0.sx, p0.sy - 70 * k0, p1.sx, p1.sy - 70 * k0, k0, A.ch.depth, tint);
       run.hGhostT = t;
       run.hGhosts = 0;
     }
@@ -4859,6 +4953,120 @@ export class MatchScene extends Phaser.Scene {
       run.hMove = 2;
       A.ch.setMoving(false, 0);
     }
+    const customSmash = helicopter && this.tickHelicopterJump(run, A, t);
+    if (helicopter) this.legendHeliCam(run, A, t);
+    if (!helicopter) this.tickHurricaneLift(run, A, t, dt);
+    // SMASH final: con el sprite de Helicóptero, el cuadro de impacto y la salida de la pelota coinciden.
+    if (!(run.done[2] & 1) && t >= fin.t0 - (customSmash ? 0 : R.swingLeadMs)) {
+      run.done[2] |= 1;
+      A.ch.setCharging(false);
+      this.ball.setKind('lob');
+      this.legendFinalSwing(run, fin);
+      if (this.legend !== run) return;
+    }
+    if (!(run.done[2] & 2) && t >= fin.t0) {
+      run.done[2] |= 2;
+      this.legendFinalLaunch(run, fin);
+      if (this.legend !== run) return;
+    }
+    // La pelota quieta sobre la T espera el contacto.
+    const sh = shotAt(plan, t);
+    shotBallAt(sh, t, run.pb);
+    this.legendLocal(run, run.pb, run.pb);
+    const s = this.ball.s;
+    const fl = Math.max(1, sh.t1 - sh.t0) / 1000;
+    const m = run.mirror ? -1 : 1;
+    const waiting = t >= s1.t1 && t < fin.t0;
+    s.vx = waiting ? 0 : (m * (sh.to.x - sh.from.x)) / fl;
+    s.vy = waiting ? 0 : (m * (sh.to.y - sh.from.y)) / fl;
+    s.vz = 0;
+    s.x = run.pb.x;
+    s.y = run.pb.y;
+    s.z = run.pb.z + (waiting ? 3 * Math.sin(t / 90) : 0);
+    this.ball.render(dt);
+    this.fire.update(s, run.finalFired || (t >= s0.t0 && t < K.t0), true);
+    this.renderActors();
+    this.legendZoneFrame(run, dt);
+    this.energyCine.drawDark(t >= plan.endMs - 250 ? 0.12 : 0.38, dt);
+    if (t >= plan.endMs) this.legendFinish(run);
+  }
+
+  private tickHelicopterJump(run: LegendRun, actor: Actor, t: number): boolean {
+    const lift = run.plan.lift!;
+    if (t < lift.t0) return false;
+    if (!run.helicopterJump) {
+      run.helicopterJump = true;
+      actor.ch.setMoving(false, 0);
+      actor.ch.setCharging(false);
+      if (!actor.ch.remateJump()) actor.ch.remateHold();
+      this.energyCine.hideCharge();
+      defFx.helicopterTakeoff(this, actor.x, actor.y);
+      sfx(this, 'dash-jump');
+    }
+    const spinT = t - run.plan.hop!.spinAt;
+    if (spinT < 0) return false;
+    if (!run.helicopterSpin) {
+      run.helicopterSpin = true;
+      // (30-11-2026) arriba empieza a girar: el sonido del viento del HURACÁN hace de aspas (se corta en el golpe final, legendFinalLaunch)
+      this.tornadoSndStart();
+      sfx(this, 'dash-electirco-1', 0.7);
+      // La Zona se oculta durante el giro y el remate.
+      const aura = run.att === 'player' ? this.aura : this.botAura;
+      aura?.stop();
+      this.zoneFx[run.att]?.stop();
+      run.helicopterRigSx = actor.ch.rig.scaleX;
+    }
+    if (!run.helicopterUpright && spinT >= HELICOPTER.spinMs) {
+      run.helicopterUpright = true;
+      actor.ch.rig.scaleX = run.helicopterRigSx ?? actor.ch.rig.scaleX;
+    }
+    const pose = helicopterPose(spinT);
+    actor.spin = (run.mirror ? -1 : 1) * pose.tilt;
+    if (!run.helicopterUpright) {
+      const aura = run.helicopterAura ??= this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
+      const p = project(actor.x, actor.y, (actor.lift ?? 0) + 56);
+      drawHelicopterAura(aura, p.sx, p.sy, p.s, actor.ch.depth + 1, spinT, pose.tilt);
+    } else if (run.helicopterAura) {
+      run.helicopterAura.destroy();
+      run.helicopterAura = undefined;
+    }
+    if (run.helicopterCustom === false) {
+      // (30-11-2026) sin hoja del helicóptero (otros personajes, el rival online de frente): el dibujo se voltea cada media vuelta para que se
+      // vea girar (antes quedaba quieto acostado)
+      if (!run.helicopterUpright) actor.ch.rig.scaleX = (run.helicopterRigSx ?? 1) * (Math.floor(spinT / (HELICOPTER.turnMs / 2)) % 2 ? -1 : 1);
+      return false;
+    }
+    const custom = run.att === 'player' && this.skinOf(actor) === 'nxo' && actor.ch.setHelicopterFrame(pose.frame);
+    if (custom && run.helicopterCustom === undefined && getProfile().color !== 'classic') {
+      applyCharColor(actor.ch, getProfile().color, 'nxo');
+    }
+    run.helicopterCustom = custom;
+    return custom;
+  }
+
+  /**
+   * (30-11-2026, usuario) HELICÓPTERO: acercamiento de la cámara al que la lanza desde el salto (HELICOPTER.zoom, entra en zoomInMs) y sigue su
+   * salto en diagonal mientras gira; con el smash se aleja (zoomOutMs) para ver el trueno sobre el rival. Los dos teléfonos (el rival online
+   * también se acerca a quien la lanza).
+   */
+  private legendHeliCam(run: LegendRun, A: Actor, t: number) {
+    const L = run.plan.lift;
+    const fin = run.plan.shots[run.plan.shots.length - 1];
+    if (!L || t < L.t0) return;
+    const H = HELICOPTER;
+    const cam = this.cameras.main;
+    const f = (run.camFrom ??= { zoom: cam.zoom, x: cam.scrollX, y: cam.scrollY });
+    const kin = clamp((t - L.t0) / H.zoomInMs, 0, 1);
+    const kout = clamp((t - fin.t0) / H.zoomOutMs, 0, 1);
+    const u = Math.min(kin, 1 - kout);
+    const k = u * u * (3 - 2 * u);
+    const p = project(A.x, A.y, (A.lift ?? 0) + 60);
+    cam.setZoom(f.zoom * (1 + (H.zoom - 1) * k));
+    cam.scrollX = f.x + (p.sx - cam.width / 2 - f.x) * k;
+    cam.scrollY = f.y + (p.sy - cam.height / 2 - f.y) * k;
+  }
+
+  private tickHurricaneLift(run: LegendRun, A: Actor, t: number, dt: number) {
     // 4) TORNADO (hoja de 8 cuadros, como en la demostración): sale al saltar desde la T, lo cubre completo; desde el cuadro 5 es el CÍRCULO
     // AMARILLO; al terminar el tornado el círculo se desarma y se le ve con la pose del smash (hoverMs) hasta el golpe
     this.tornadoImg ??= new TornadoSprite(this);
@@ -4869,7 +5077,7 @@ export class MatchScene extends Phaser.Scene {
     const HU = HURRICANE;
     const af = this.cineFocus(A);
     const feet = project(A.x, A.y);
-    const j = t - L.t0;
+    const j = t - run.plan.lift!.t0;
     const coverAt = HU.tornadoMs * (4 / TORNADO_ART.frames);
     if (j >= 0 && j < HU.tornadoMs) {
       if (!run.hTornado) {
@@ -4903,39 +5111,6 @@ export class MatchScene extends Phaser.Scene {
     }
     // (18-11-2026, usuario) círculo amarillo limpio que envuelve todo el cuerpo (con la raqueta arriba): más grande y algo más arriba
     this.windSphere.draw(dt, sx, sy, sr, A.ch.depth, sphereA, sphereA);
-    // 5) SMASH final (el golpe REAL de la ULTI): la pelota espera arriba hasta el contacto
-    if (!(run.done[2] & 1) && t >= fin.t0 - R.swingLeadMs) {
-      run.done[2] |= 1;
-      A.ch.setCharging(false);
-      this.ball.setKind('lob'); // el golpe sale como REMATE por arriba (powerOverhead)
-      this.legendFinalSwing(run, fin);
-      if (this.legend !== run) return;
-    }
-    if (!(run.done[2] & 2) && t >= fin.t0) {
-      run.done[2] |= 2;
-      this.legendFinalLaunch(run, fin);
-    }
-    // la pelota
-    const sh = shotAt(plan, t);
-    shotBallAt(sh, t, run.pb);
-    this.legendLocal(run, run.pb, run.pb);
-    const s = this.ball.s;
-    const fl = Math.max(1, sh.t1 - sh.t0) / 1000;
-    const m = run.mirror ? -1 : 1;
-    const waiting = t >= s1.t1 && t < fin.t0; // arriba esperando el smash: quieta (flota un poco)
-    s.vx = waiting ? 0 : (m * (sh.to.x - sh.from.x)) / fl;
-    s.vy = waiting ? 0 : (m * (sh.to.y - sh.from.y)) / fl;
-    s.vz = 0;
-    s.x = run.pb.x;
-    s.y = run.pb.y;
-    s.z = run.pb.z + (waiting ? 3 * Math.sin(t / 90) : 0);
-    this.ball.render(dt);
-    // la bola de energía se ve en el vuelo del 1.er golpe (hasta que llega al rival) y en el smash final
-    this.fire.update(s, run.finalFired || (t >= s0.t0 && t < K.t0), true);
-    this.renderActors();
-    this.legendZoneFrame(run, dt);
-    this.energyCine.drawDark(t >= plan.endMs - 250 ? 0.12 : 0.38, dt);
-    if (t >= plan.endMs) this.legendFinish(run);
   }
 
   /**
@@ -4997,13 +5172,13 @@ export class MatchScene extends Phaser.Scene {
       // (21-11-2026, usuario) HURACÁN: tras el golpe se queda en el aire con la pose del golpe (frame 7) hasta caer (legendEnd lo suelta)
       if (run.power === 'hurricane') pl.ch.holdFollowThrough(HURRICANE.finishFrame);
       // (21-11-2026, usuario) BOLA DE ENERGÍA: se queda con el frame 9 del swing de la ULTI (raqueta del último golpe) 1 s y luego siguen sus sprites
-      else pl.ch.holdFollowThrough(ENERGY_RALLY.finishFrame, ENERGY_RALLY.finishHoldMs);
+      else if (run.power === 'energy') pl.ch.holdFollowThrough(ENERGY_RALLY.finishFrame, ENERGY_RALLY.finishHoldMs);
     } else {
       // el rival (red): su golpe de la ULTI, como lo ve aquí netApplyHit (su golpe real se descarta al terminar)
       const bt = this.bot;
       bt.ch.setCharging(false);
       // HURACÁN: el smash por arriba (remate con salto), como en su teléfono
-      if (run.power === 'hurricane') {
+      if (run.power !== 'energy') {
         bt.ch.swing(true, true, true, false);
         bt.ch.holdFollowThrough(HURRICANE.finishFrame);
       } else {
@@ -5020,6 +5195,12 @@ export class MatchScene extends Phaser.Scene {
   /** Sale la BOLA DE ENERGÍA (contacto del golpe final). */
   private legendFinalLaunch(run: LegendRun, sh: RallyShot) {
     this.tornadoSndStop(true); // HURACÁN: el sonido del tornado termina con el golpe final (usuario y rival online)
+    if (run.power === 'helicopter') {
+      this.legendLocal(run, sh.from, run.pb);
+      const p = project(run.pb.x, run.pb.y, sh.from.z);
+      const attacker = run.att === 'player' ? this.player : this.bot;
+      electricWave(this, p.sx, p.sy, p.s, attacker.ch.depth + 4);
+    }
     if (run.att === 'player') return; // aquí ya lo hizo infernoImpact (efectos del golpe incluidos)
     shotBallAt(sh, sh.t0, run.pb);
     this.legendLocal(run, run.pb, run.pb);
@@ -5055,7 +5236,13 @@ export class MatchScene extends Phaser.Scene {
     // (17-11-2026) llegada DESTRUCTIVA (EnergyImpactFx: estrella, columna, ondas y grietas en el suelo, esquirlas, brasas y trozos de
     // cancha) + destello y sacudida fuertes, además del impacto de siempre de la ULTI. Sin hit-stop: el partido/red siguen su reloj
     const hp = project(run.pb.x, run.pb.y, run.plan.hit.z);
-    if (run.power === 'hurricane') {
+    if (run.power === 'helicopter') {
+      // El teléfono del atacante online ya muestra aquí el impacto antes de recibir el aviso de aturdido.
+      if (run.att === 'player' && this.net) {
+        const feet = project(this.bot.x, this.bot.y);
+        powerImpactFx(this, 'inferno', feet.sx, hp.sy, feet.s, 'helicopter', feet.sy);
+      }
+    } else if (run.power === 'hurricane') {
       // HURACÁN: el rival tendido recibe el smash: golpe contra el suelo con viento y destello amarillo (más el impacto de la ULTI de siempre)
       const fp = project(run.pb.x, run.pb.y);
       wallKnockFx(this, fp.sx, fp.sy, fp.s * 1.3);
@@ -5113,15 +5300,28 @@ export class MatchScene extends Phaser.Scene {
     this.energyCine.setPalette();
     {
       const A = run.att === 'player' ? this.player : this.bot;
+      const landingMs = run.power === 'helicopter' && !cancel ? Math.max(0, run.plan.lift!.down1! - run.t) : 0;
+      if (run.power === 'helicopter') {
+        A.spin = 0;
+        run.helicopterAura?.destroy();
+        if (!landingMs || !run.helicopterCustom) A.ch.setHelicopterFrame();
+        A.ch.setCharging(false);
+        A.ch.releaseRemate();
+        if (run.helicopterRigSx !== undefined) A.ch.rig.scaleX = run.helicopterRigSx; // (se cortó en pleno giro sin hoja)
+        const f = run.camFrom;
+        if (f) this.cameras.main.setZoom(f.zoom).setScroll(f.x, f.y); // la cámara vuelve a donde estaba
+        if (cancel) A.ch.resetPose();
+      }
       A.ch.setAlpha(1); // (18-11-2026) por si se cortó dentro del tornado / convertido en la esfera
       // (21-11-2026) HURACÁN: cayó al suelo (o se cortó): suelta la pose del golpe y sigue con sus sprites. BOLA DE ENERGÍA: su pose dura 1 s
       // (la suelta sola) y solo se corta aquí si la cinemática se cancela
-      if (run.power === 'hurricane' || cancel) A.ch.releaseFollowThrough();
+      if (run.power !== 'energy' || cancel) A.ch.releaseFollowThrough();
       if (run.hMove === 1) A.ch.setMoving(false, 0);
       if (A.lift) {
         this.tweens.killTweensOf(A);
-        this.tweens.add({ targets: A, lift: 0, duration: 200, ease: 'Quad.easeIn' });
+        this.tweens.add({ targets: A, lift: 0, duration: landingMs || 200, ease: landingMs ? 'Linear' : 'Quad.easeIn' });
       }
+      if (landingMs && run.helicopterCustom) this.time.delayedCall(landingMs, () => A.ch.setHelicopterFrame());
     }
     {
       // sin hoja de estiradas (legendLeanFallback) quedó caído de lado: se endereza
@@ -5176,12 +5376,13 @@ export class MatchScene extends Phaser.Scene {
    * con su cinemática de 1 s, igual que un golpe normal (antes se lo saltaba: pendiente de NOTAS-CLAUDE). La cinemática no
    * exige alcance y su onHit llama a playerHit una sola vez. Contra un tiro de poder rival, playerHit aplica el aturdido.
    */
-  private forcedHit() {
+  private forcedHit(swingPlayed = false) {
+    this.hitDbg?.why('forced');
     // (27-11-2026, usuario) DEFENSIVO: devolvía la pelota desde lejos (le pegaba al aire, p. ej. contra un SUPER SMASH): llega JUNTO a la pelota
-    this.snapToBall(this.player);
+    if (!swingPlayed) this.snapToBall(this.player);
     const rivalPower = this.ball.power && this.lastHitter === 'bot';
-    if (!rivalPower && this.smashArmed && !this.serveLock && this.startSmashCine()) return;
-    this.playerHit(true);
+    if (!swingPlayed && !rivalPower && this.smashArmed && !this.serveLock && this.startSmashCine()) return;
+    this.playerHit(true, swingPlayed);
   }
 
   private startSmashCine(): boolean {
@@ -5217,6 +5418,7 @@ export class MatchScene extends Phaser.Scene {
    */
   /** `resist` (18-11-2026): el rival en ZONA resiste el ESPECIAL: "¡RESISTE!" y aturdido solo RESIST_STUN_MS. */
   private fireImpact(resist = false) {
+    this.hitDbg?.why('impact');
     const s = this.ball.s;
     const b = this.bot;
     const kind: PowerKind = this.infernoFlight ? 'inferno' : 'smash';
@@ -6910,7 +7112,7 @@ export class MatchScene extends Phaser.Scene {
     }
     this.secondTag.setVisible(this.faults > 0);
     // menos textos: el turno lo indica la etiqueta SERVICIO sobre quien saca y el marcador ya mostró Iguales/Ventaja
-    if (secondServe) showSideNotice(this, '2º servicio', 0xff9a1f, 1100); // aviso lateral (estilo único de avisos)
+    if (secondServe) this.sideNotice('2º servicio', 0xff9a1f, 1100); // aviso lateral (estilo único de avisos)
     // en red: lanzamiento del rival que llegó antes
     if (this.net && this.netPendingToss && this.netRemoteServes()) {
       const k = this.netPendingToss as ServeKind;
@@ -7123,7 +7325,7 @@ export class MatchScene extends Phaser.Scene {
     this.serveNetLoss = false;
     if (quality === 'miss') {
       // golpe en vacío: la pelota sigue cayendo y será falta al botar
-      showSideNotice(this, 'Al aire', 0xff9a1f, 1100);
+      this.sideNotice('Al aire', 0xff9a1f, 1100);
       return;
     }
 
@@ -7255,7 +7457,7 @@ export class MatchScene extends Phaser.Scene {
     const C = SERVE_KMH.colors;
     const color = kmh >= SERVE_KMH.strong ? C.strong : kmh >= SERVE_KMH.good ? C.good : C.light;
     // un momento después del golpe: la cuenta atrás del saque se está yendo del mismo sitio
-    this.time.delayedCall(SERVE_KMH.delayMs, () => this.sys.isActive() && this.phase !== 'over' && showServeSpeedNotice(this, kmh, color, SERVE_KMH.holdMs));
+    this.time.delayedCall(SERVE_KMH.delayMs, () => this.sys.isActive() && this.phase !== 'over' && !this.noSideNotices() && showServeSpeedNotice(this, kmh, color, SERVE_KMH.holdMs));
   }
 
   /** Velocidad mínima del saque del rival para que su vuelo no suba más que BOT_SERVE_MAX_APEX (sin globos). */
@@ -7398,7 +7600,7 @@ export class MatchScene extends Phaser.Scene {
     this.serveLet = false;
     this.netNextSecond = this.faults > 0;
     this.phase = 'pointover';
-    showSideNotice(this, 'Let', 0xff9a1f, 1000);
+    this.sideNotice('Let', 0xff9a1f, 1000);
     this.time.delayedCall(1000, () => this.startPoint(this.faults > 0));
   }
 
@@ -7762,15 +7964,15 @@ export class MatchScene extends Phaser.Scene {
       this.time.delayedCall(250, () =>
         showPointSplash(this, { ...names, labels: [String(g2[0]), String(g2[1])], prevLabels: prevGames, title: 'JUEGOS', status: null, matchPoint: false, onChange: () => this.updateHud() }),
       );
-      if (mp) this.time.delayedCall(450, () => showSideNotice(this, 'Punto de partido', 0xff3b4e, 1800));
+      if (mp) this.time.delayedCall(450, () => this.sideNotice('Punto de partido', 0xff3b4e, 1800));
       this.time.delayedCall(250 + POINT_SPLASH_MS + 100 + (this.g6Smash ? G6_FETCH_WAIT_MS : 0), () => this.startPoint());
       return;
     }
     const status = [why, this.score.status()].filter(Boolean).join(' · ') || null;
     this.time.delayedCall(250, () => showPointSplash(this, { ...names, labels: this.score.labels(), prevLabels, status: null, matchPoint: false, onChange: () => this.updateHud() }));
     // qué pasó (DOBLE FALTA, FUERA, IGUALES…) y PUNTO DE PARTIDO: avisos que entran desde la izquierda
-    if (status) this.time.delayedCall(450, () => showSideNotice(this, status, 0xffd23f, 1600));
-    if (mp) this.time.delayedCall(650, () => showSideNotice(this, 'Punto de partido', 0xff3b4e, 1600));
+    if (status) this.time.delayedCall(450, () => this.sideNotice(status, 0xffd23f, 1600));
+    if (mp) this.time.delayedCall(650, () => this.sideNotice('Punto de partido', 0xff3b4e, 1600));
     this.time.delayedCall(250 + POINT_SPLASH_MS + 100 + (this.g6Smash ? G6_FETCH_WAIT_MS : 0), () => this.startPoint());
   }
 
@@ -8331,8 +8533,25 @@ export class MatchScene extends Phaser.Scene {
     const tx = mine ? clamp(Math.min(a.x, s.x - 10), P_X[0], P_X[1]) : clamp(Math.max(a.x, s.x + 10), B_X[0], B_X[1]);
     // (27-11-2026, usuario) al instante: con el tween el golpe salía con el sprite aún lejos de la pelota
     this.tweens.killTweensOf(a);
+    this.hitDbg?.why(`snap${Math.round(Math.hypot(tx - a.x, ty - a.y))}`); // (diagnóstico dev.hitDebug)
+    const ox = a.x;
+    const oy = a.y;
     a.x = tx;
     a.y = ty;
+    this.snapVisFrom(a, ox, oy); // (25-11-2026, P5) el dibujo llega con la raqueta, no de golpe
+  }
+
+  /** (diagnóstico dev.hitDebug) personajes del partido para fx/hitDebug.ts */
+  private hitDbgActors(): HitActor[] {
+    const out: HitActor[] = [];
+    const add = (a: Actor | null | undefined, who: HitActor['who']) => {
+      if (a && !out.some((o) => o.ch === a.ch)) out.push({ who, ch: a.ch, x: a.x, y: a.y, dir: a.dir, lift: a.lift });
+    };
+    add(this.player, 'usuario');
+    add(this.ally, 'aliado');
+    add(this.bot, this.net ? 'online' : 'bot');
+    for (const r of this.rivalActors) add(r, 'rival2');
+    return out;
   }
   /**
    * (27-11-2026, usuario) pausas del ESPECIAL / ULTI guiados: te acomoda en 140 ms con la pelota delante, del lado de la raqueta; `pin`
@@ -8454,6 +8673,7 @@ export class MatchScene extends Phaser.Scene {
 
   /** Contacto de la estirada (en el frame del clip en que la raqueta llega a la pelota): devolución en globo. */
   private lungeShot() {
+    this.hitDbg?.why('lunge');
     this.lungeAt = 0;
     this.tutMission('tDive'); // (24-11-2026) misión del tutorial: estirada
     const s = this.ball.s;
@@ -8520,6 +8740,7 @@ export class MatchScene extends Phaser.Scene {
       return;
     }
     if (this.lastHitter !== 'player' && s.x < NET_X && s.vx < 0) {
+      if (this.dashHit?.flash) return;
       // (23-11-2026, usuario) 2v2: el aliado bot SIN RAQUETA al que le llega el ESPECIAL rival: ¡A LAS ESTRELLAS! (como tú)
       const al = this.ally;
       if (this.doublesOffline && al && al.racket && !al.launched && this.ball.power && !this.infernoFlight && this.lastHitter === 'bot' && !this.serveBlocked(al) && this.inReach(al) && !this.inReach(this.player)) {
@@ -8607,9 +8828,13 @@ export class MatchScene extends Phaser.Scene {
       // (26-11-2026, usuario) con el DEFENSIVO usado para esta pelota, la devuelve SIEMPRE: si se le iba a pasar (ya a su altura, de lado
       // o un poco alta), llega a ella (se coloca junto a la pelota) y golpea
       if (!near && !smashReach && this.brain.dashBall && s.vx > 0 && s.z < HIT_MAX_Z * 1.8 && s.x >= this.bot.x - 12) {
+        this.hitDbg?.why('dashBall');
+        const ox = this.bot.x;
+        const oy = this.bot.y;
         this.bot.x = clamp(s.x + 14, B_X[0], B_X[1]);
         const side = this.ball.power ? 8 : 16; // (28-11-2026, usuario) antes 28: quedaba lejos de la pelota
         this.bot.y = clamp(s.y + (s.y > this.bot.y ? -side : side), Y_MIN, Y_MAX);
+        this.snapVisFrom(this.bot, ox, oy); // (25-11-2026, P5) el dibujo llega con la raqueta, no de golpe
         if (this.ball.power && (this.infernoFlight || !this.zone.active('bot'))) this.fireImpact();
         else this.botHit();
         return;
@@ -8755,7 +8980,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /** `forced`: devolución garantizada del DASH (sin toque del jugador: no se evalúa el timing). */
-  private playerHit(forced = false) {
+  private playerHit(forced = false, swingPlayed = false) {
     if (this.serveBlocked(this.player)) return; // 2v2: el resto del saque es de tu compañero (estirada / DASH / remate tampoco)
     this.missionShot = null; // (MISIONES) la etiqueta es solo de este golpe
     // golpe forzado del DASH (DEFENSIVO) contra el SMASH o la ULTI rival: también te revienta (la ULTI, aun en ZONA)
@@ -8825,8 +9050,8 @@ export class MatchScene extends Phaser.Scene {
     // ms hasta que la raqueta llega visualmente a la pelota (el golpe físico es AHORA; solo el destello espera)
     // ESPECIAL: golpe fuerte de derecha / revés, nunca el remate con salto (la ULTI conserva su regla)
     const overhead = remate || (power ? (inferno ? this.powerOverhead(s) : false) : s.z > OVERHEAD_Z);
-    const fxDelay = this.player.ch.swing(power || charged || remate, overhead, (power && overhead) || (remate && lobRemate), netVolley && !overhead);
-    if (power && !inferno) this.player.ch.holdFollowThrough(SPECIAL_HOLD_FRAME, SPECIAL_IMPACT_HOLD_MS); // (21-11-2026, usuario) ESPECIAL: 0,8 s en el cuadro 8 (final del golpe)
+    const fxDelay = swingPlayed ? 0 : this.player.ch.swing(power || charged || remate, overhead, (power && overhead) || (remate && lobRemate), netVolley && !overhead);
+    if (power && !inferno && !swingPlayed) this.player.ch.holdFollowThrough(SPECIAL_HOLD_FRAME, SPECIAL_IMPACT_HOLD_MS); // (21-11-2026, usuario) ESPECIAL: 0,8 s en el cuadro 8 (final del golpe)
     // en red: los datos REALES de este golpe (el rival repite exactamente la misma animación); `charged` = carga o remate
     if (this.net) this.netHit = { charged: charged || remate, overhead, volley: netVolley && !overhead, special: (power && overhead) || (remate && lobRemate), shock: charged && !power && c >= 0.995 };
 
@@ -8998,6 +9223,7 @@ export class MatchScene extends Phaser.Scene {
     // ZONA: golpes más fuertes (no globos ni dejadas)
     if (this.zone.active('player') && kind !== 'lob' && kind !== 'drop') speed *= ZONE.shotMult * this.zoneStatMultiplier('player', 'strength');
     if (this.zone.active('bot')) speed *= 1 - zoneStatPercent(this.zoneLevels.bot.resistance);
+    speed *= this.rallyRushK(kind); // (30-11-2026) cuenta de la DESCONCENTRACIÓN: al doble
     aimShot(s, tx, ty, speed, margin);
     if (kind !== 'lob' && kind !== 'drop' && !power && !remate && this.bot.x < NET_X + DIRECT.botNear) this.flattenShot(s, tx, ty, speed, margin);
     // (25-11-2026, usuario) EFECTO (pasiva de Mat e Isa): tu golpe también curva hacia su lado (bota en el mismo punto)
@@ -9290,6 +9516,7 @@ export class MatchScene extends Phaser.Scene {
     s.z = Math.max(s.z, 22);
     let shotSpeed = shot.speed * (this.zone.active('bot') && shot.kind !== 'lob' && shot.kind !== 'drop' ? ZONE.shotMult * this.zoneStatMultiplier('bot', 'strength') : 1);
     if (this.zone.active('player')) shotSpeed *= 1 - zoneStatPercent(this.zoneLevels.player.resistance);
+    shotSpeed *= this.rallyRushK(shot.kind); // (30-11-2026) cuenta de la DESCONCENTRACIÓN: al doble (bot y rivales bot del 2v2)
     // (14-11-2026) el globo no se alarga sin tope para pasar la red: cerca de ella salía un globo gigante (~2,5 s)
     aimShot(s, shot.tx, shot.ty, shotSpeed, shot.margin, shot.kind === 'lob' ? BOT_LOB_MAX_STRETCH : Infinity);
     // (15-11-2026) golpes del bot que NO son globo: sin arcos altos (desde el fondo salían pelotas de ~240 de alto que se iban
@@ -9348,6 +9575,12 @@ export class MatchScene extends Phaser.Scene {
    * el destello, las partículas y la estela salen cuando la raqueta "toca" la pelota (en el punto de contacto).
    */
   private hitFxAt(delayMs: number, bx: number, by: number, bz: number, power: boolean, level = 0.15, silent = false, el?: FxElement, snd?: string) {
+    this.hitDbg?.hit(delayMs, bx, by, bz, this.ball.s.vx); // (diagnóstico dev.hitDebug)
+    // (25-11-2026, P5) el que saltó a la pelota en ESTE frame llega con el dibujo justo en el frame de impacto de su raqueta
+    for (const a of [this.player, this.bot]) {
+      const v = a?.snapVis;
+      if (v && v.t0 === this.time.now) v.ms = clamp(delayMs, SNAP_VIS_MIN_MS, SNAP_VIS_MAX_MS);
+    }
     this.ball.holdVisual(delayMs, bx, by, bz);
     if (delayMs <= 0) this.hitFx(bx, by, bz, power, level, silent, el, snd);
     else this.time.delayedCall(delayMs, () => this.hitFx(bx, by, bz, power, level, silent, el, snd));
@@ -9629,7 +9862,42 @@ export class MatchScene extends Phaser.Scene {
     const wallX = this.backWall ? Math.min(B_X[1], this.backWall.x - RIVAL_WALL_GAP) : B_X[1];
     if (a.x > wallX) a.x = wallX;
     const boost = (a === this.player ? this.aura.active : a === this.bot && !!this.botAura?.active) ? 1.1 + Math.sin(this.time.now / 70) * 0.015 : 1;
-    return placeActor(a.ch, a, boost);
+    // (25-11-2026, P5) llegada suave al punto del golpe: solo se corre el dibujo y se devuelve la posición lógica
+    const r = this.snapVisRest(a);
+    if (!r.x && !r.y) return placeActor(a.ch, a, boost);
+    a.x += r.x;
+    a.y += r.y;
+    const p = placeActor(a.ch, a, boost);
+    a.x -= r.x;
+    a.y -= r.y;
+    return p;
+  }
+
+  /**
+   * (25-11-2026, docs/ANALISIS-PRECISION-GOLPES.md P5) El personaje acaba de saltar al instante desde (ox, oy) hasta su posición: su
+   * dibujo sale de donde se veía y llega en `ms` (hitFxAt lo ajusta al frame de impacto). El rival online no: ya se desliza con netSnap.
+   */
+  private snapVisFrom(a: Actor, ox: number, oy: number, ms = SNAP_VIS_MAX_MS) {
+    if (a === this.bot && this.net) return;
+    const r = this.snapVisRest(a);
+    const dx = ox + r.x - a.x;
+    const dy = oy + r.y - a.y;
+    if (Math.hypot(dx, dy) < 2) return;
+    a.snapVis = { dx, dy, t0: this.time.now, ms };
+  }
+
+  /** Lo que le falta al dibujo para llegar (se apaga con curva: rápido al principio, suave al final). */
+  private snapVisRest(a: Actor) {
+    const v = a.snapVis;
+    if (!v) return { x: 0, y: 0 };
+    const u = (this.time.now - v.t0) / v.ms;
+    if (!(u < 1) || u < 0) {
+      // (también ms = 0 / NaN: sin llegada suave)
+      a.snapVis = undefined;
+      return { x: 0, y: 0 };
+    }
+    const k = (1 - u) * (1 - u);
+    return { x: v.dx * k, y: v.dy * k };
   }
 
   private renderActors() {
@@ -9652,6 +9920,17 @@ export class MatchScene extends Phaser.Scene {
     // solo el aturdido del SMASH (la estirada también usa stun, sin estrellas)
     this.dizzyP.setVisible(this.player.stun > 0 && !this.player.launched && this.playerDizzy).setPosition(hp.x, hp.y);
     if (this.player.stun <= 0) this.playerDizzy = false;
+  }
+
+  /**
+   * (30-11-2026, usuario) Mientras corre la cuenta de la DESCONCENTRACIÓN (los últimos 10 s, en el tutorial y en el partido) los golpes salen a
+   * RALLY_LIMIT.rushK (×2) para que el punto se defina antes; en 0 el que golpee falla (lastHitter). Globo y cortita, a su velocidad. Vale para
+   * tus golpes, los del bot / aliado y, en red, cada teléfono los suyos (los dos tienen la cuenta: 'rally-clock').
+   */
+  private rallyRushK(kind?: string) {
+    if (kind === 'lob' || kind === 'drop') return 1;
+    const r = this.rallyRemaining;
+    return this.phase === 'rally' && !this.serving && r !== null && r > 0 ? RALLY_LIMIT.rushK : 1;
   }
 
   private resetRallyClock() {
@@ -11417,6 +11696,14 @@ export class MatchScene extends Phaser.Scene {
   private g8PushShown = false;
   private g8PushPending = false;
   private g8PushHold: { s: BallState; at: number; px: number; py: number } | null = null;
+  /** (30-11-2026, usuario) nivel 8, P2 (DESCONCENTRACIÓN): ningún aviso lateral (velocidad del saque, let, al aire…): solo la cuenta del peloteo */
+  private noSideNotices() {
+    return this.g8Point() === 1;
+  }
+  private sideNotice(text: string, color: number, ms: number, icon?: Parameters<typeof showSideNotice>[4]) {
+    if (this.noSideNotices()) return;
+    showSideNotice(this, text, color, ms, icon);
+  }
   private g8Point(): 0 | 1 | null {
     if (this.guide !== 'l8' || this.score.played > 1) return null;
     return this.score.played as 0 | 1;
@@ -12149,12 +12436,25 @@ export class MatchScene extends Phaser.Scene {
     return xOk && yOk;
   }
 
-  /** (25-11-2026, usuario) un check verde (sin texto) con efecto de logro en el cuadro que acabas de tocar */
+  private guideZonePoints(r: ReturnType<MatchScene['guideZoneRect']>) {
+    // De línea a línea, con un margen para que se sigan viendo las líneas de la cancha.
+    return [project(r.x0 + 4, r.y0 + 4), project(r.x0 + 4, r.y1 - 4), project(r.x1 - 4, r.y1 - 4), project(r.x1 - 4, r.y0 + 4)]
+      .map(({ sx, sy }) => ({ x: sx, y: sy }));
+  }
+
+  private drawGuideZone(g: Phaser.GameObjects.Graphics, points: { x: number; y: number }[], color: number) {
+    g.clear().fillStyle(color, 0.25).fillPoints(points, true).lineStyle(4, color, 0.9).strokePoints(points, true);
+  }
+
+  /** El mismo cuadro pasa a verde al llegar y se desvanece con el check. */
   private guideCheck(r: ReturnType<MatchScene['guideZoneRect']>) {
     sfx(this, 'equipar');
-    const c = project((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2);
-    const x = c.sx;
-    const y = c.sy - 40;
+    const points = this.guideZonePoints(r);
+    const x = points.reduce((sum, p) => sum + p.x, 0) / points.length;
+    const y = (points[0].y + points[2].y) / 2;
+    const box = this.add.graphics().setDepth(1.5);
+    this.drawGuideZone(box, points, 0x2ecc71);
+    this.guideZoneSuccess = { box, points };
     // (25-11-2026, usuario) por DETRÁS de tu personaje (antes 6066, encima)
     const D = this.player.ch.depth - 4;
     // aro que se expande
@@ -12181,8 +12481,13 @@ export class MatchScene extends Phaser.Scene {
     g.setScale(0.2);
     this.tweens.add({ targets: g, scale: 1, duration: 280, ease: 'Back.easeOut' });
     this.tweens.add({ targets: glow, scale: 1.25, alpha: 0.4, duration: 300, delay: 280, yoyo: true, repeat: 1 });
-    this.tweens.add({ targets: g, alpha: 0, y: y - 30, delay: 1000, duration: 350, onComplete: () => g.destroy() });
-    this.guideCheckObjs = [ring, g];
+    const fade = { alpha: 0, delay: 1000, duration: 350 };
+    this.tweens.add({ targets: g, ...fade, y: y - 30, onComplete: () => g.destroy() });
+    this.tweens.add({ targets: box, ...fade, onComplete: () => {
+      if (this.guideZoneSuccess?.box === box) this.guideZoneSuccess = undefined;
+      box.destroy();
+    } });
+    this.guideCheckObjs.push(ring, g);
   }
   /** (25-11-2026, usuario) pelota quieta del tutorial: aros que laten a su alrededor (para que se vea a dónde ir) */
   private ballPulse?: Phaser.GameObjects.Graphics;
@@ -12211,6 +12516,7 @@ export class MatchScene extends Phaser.Scene {
 
   /** (25-11-2026, usuario) el check y su aro, siempre por DETRÁS de tu personaje (su profundidad cambia con el oscurecido) */
   private guideCheckObjs: Phaser.GameObjects.GameObject[] = [];
+  private guideZoneSuccess?: { box: Phaser.GameObjects.Graphics; points: { x: number; y: number }[] };
   private keepCheckBehind() {
     if (!this.guideCheckObjs.length) return;
     this.guideCheckObjs = this.guideCheckObjs.filter((o) => o.active);
@@ -12348,6 +12654,8 @@ export class MatchScene extends Phaser.Scene {
         p.x = clamp(p.x, COURT.left - 68, zone.x1 - 14);
         if (this.inGuideZone(zone)) {
           this.guideCheck(zone);
+          zone = null;
+          text = '';
           this.guideReadyAt = this.time.now + 900;
           this.guideMove = 2;
         }
@@ -12386,12 +12694,13 @@ export class MatchScene extends Phaser.Scene {
           text = 'MUEVE EL JOYSTICK HACIA LA PELOTA';
         }
       } else if (r.k >= 1 && r.st !== 'done') {
-        zone = this.guideRallyZone(r.k);
+        const target = this.guideRallyZone(r.k);
+        if (r.st === 'fly' || r.st === 'wait') zone = target;
         // (25-11-2026, usuario) primero solo izquierda/derecha (arriba/abajo, más adelante)
         text = r.k <= 1 ? 'MUEVE EL JOYSTICK A LA IZQUIERDA' : 'MUEVE EL JOYSTICK HACIA ARRIBA';
         const s = this.ball.s;
         // (25-11-2026, usuario) la que te tira el bot se QUEDA QUIETA en el cuadro (en lo alto de su bote) hasta que le pegues, como el saque
-        if (r.st === 'feed' && this.bounces > 0 && s.x < NET_X && (s.x <= zone.x0 + (zone.x1 - zone.x0) * 0.2 || s.vz <= 0)) {
+        if (r.st === 'feed' && this.bounces > 0 && s.x < NET_X && (s.x <= target.x0 + (target.x1 - target.x0) * 0.2 || s.vz <= 0)) {
           r.st = 'held';
           r.hold = { x: s.x, y: s.y, z: Math.max(GUIDE_HOLD_Z, s.z) };
         }
@@ -12418,11 +12727,12 @@ export class MatchScene extends Phaser.Scene {
           s.y = h.y;
           s.z = h.z;
           s.vx = s.vy = s.vz = 0;
-          if (this.inGuideZone(zone)) {
+          if (this.inGuideZone(target)) {
             this.bot.ch.setCharging(false);
-            this.guideCheck(zone);
-            this.guideFeed(zone);
+            this.guideCheck(target);
+            this.guideFeed(target);
             r.st = 'feed';
+            zone = null;
           }
         }
       }
@@ -12497,6 +12807,14 @@ export class MatchScene extends Phaser.Scene {
     this.dashBtn.setHint(!!this.l2Freeze || this.spDefWait() || this.g7DashReady());
     this.dashBtn.setDepth(this.l2Freeze || this.spDefWait() || (this.g7Point() !== null && this.g7St === 'dwait') ? 5610 : 5000);
     this.smashBtn.setDepth((this.g4Point() === 0 && this.g4St === 'wait') || (this.g5Point() === 3 && this.g5St === 'spwait') || (this.g6Point() === 1 && this.g6St === 'uwait') ? 5610 : 5000); // (26-11-2026) nivel 4, P1: ESPECIAL sobre el oscuro // nivel 2: por encima del oscurecido mientras esperas pulsarlo
+    if (zone) {
+      this.guideZonePts = this.guideZonePoints(zone);
+      this.guideZone ??= this.add.graphics().setDepth(1.5);
+      this.drawGuideZone(this.guideZone.setVisible(true), this.guideZonePts, 0xffd23f);
+    } else {
+      this.guideZonePts = [];
+      this.guideZone?.setVisible(false);
+    }
     this.tickGuideDim(text);
     // (25-11-2026, usuario) pausas del tutorial: el ambiente también se detiene
     // (26-11-2026, usuario) en TODA pausa del tutorial (con el oscurecido) el ambiente también se para: paseantes, espectadores, pájaro…
@@ -12525,8 +12843,6 @@ export class MatchScene extends Phaser.Scene {
     if (this.guide) this.guideText.setPosition(this.scale.width / 2, this.scale.height * (g5y ? (text === G5_TEXT.ring || text === G6_TEXT.ring ? 0.45 : text === G6_TEXT.racket ? G6_RACKET_Y : text === G6_TEXT.use ? G6_USE_Y : text === G6_TEXT.info ? G6_INFO_Y : text === G6_TEXT.stun ? G6_STUN_Y : text === G5_TEXT.circle ? G5_CIRCLE_Y : text === G8_TEXT.zone ? G8_ZONE_TEXT_Y : 0.4) : upper ? 0.34 : 0.46)).setFontSize(text === G6_TEXT.p1 || text === G6_TEXT.use || text === G6_TEXT.racket ? 46 : text === SP_TEXT.serve || text === G5_TEXT.circle || text === SP_TEXT.returnServe || text === G7_TEXT.net ? 44 : 36); // (27-11-2026, usuario) TU TURNO y CORRE AL CÍRCULO más grandes
     else this.guideText.setPosition(this.scale.width / 2, 320).setFontSize(27);
     this.guideText.setColor(text === G6_TEXT.use ? '#ffffff' : '#fff3bb'); // (27-11-2026, usuario) USA LA ULTI en blanco
-    this.guideZone?.clear();
-    this.guideZonePts = [];
     // nivel 1, saque tocando: la mano toca el lado derecho de la pantalla
     this.guideHand?.destroy();
     this.guideHand = undefined;
@@ -12556,16 +12872,6 @@ export class MatchScene extends Phaser.Scene {
       this.guideTapBox ??= this.add.graphics().setScrollFactor(0).setDepth(6055);
       this.guideTapBox.fillStyle(0x3aa0ff, 0.22).fillRoundedRect(x0, y0, x1 - x0, y1 - y0, 22);
       this.guideTapBox.lineStyle(5, 0x3aa0ff, 1).strokeRoundedRect(x0, y0, x1 - x0, y1 - y0, 22);
-    }
-    if (zone) {
-      // dentro de la cancha, de línea a línea (un poco hacia adentro para no tapar las líneas)
-      const a = project(zone.x0 + 4, zone.y0 + 4);
-      const b = project(zone.x0 + 4, zone.y1 - 4);
-      const c = project(zone.x1 - 4, zone.y1 - 4);
-      const d = project(zone.x1 - 4, zone.y0 + 4);
-      this.guideZone ??= this.add.graphics().setDepth(1.5);
-      this.guideZone.fillStyle(0xffd23f, 0.25).lineStyle(4, 0xffd23f, 0.9).fillPoints([a,b,c,d].map(({ sx, sy }) => ({ x: sx, y: sy })), true).strokePoints([a,b,c,d].map(({ sx, sy }) => ({ x: sx, y: sy })), true);
-      this.guideZonePts = [a, b, c, d].map(({ sx, sy }) => ({ x: sx, y: sy }));
     }
   }
 
@@ -12652,7 +12958,7 @@ export class MatchScene extends Phaser.Scene {
     const sb = this.serveBox;
     const z = serving
       ? [project(sb.x0, sb.y0), project(sb.x0, sb.y1), project(sb.x1, sb.y1), project(sb.x1, sb.y0)].map(({ sx, sy }) => ({ x: sx, y: sy }))
-      : this.guideZonePts;
+      : this.guideZonePts.length ? this.guideZonePts : (this.guideZoneSuccess?.points ?? []);
     if (z.length !== 4) {
       g.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
       return;
@@ -12729,8 +13035,11 @@ export class MatchScene extends Phaser.Scene {
     if (this.net2 && this.diag) this.diag2Frame();
     this.netFlushHit(); // golpe propio de un temporizador (cinemáticas): se envía cuanto antes
     if (this.paused) return;
-    this.coach.tick(deltaMs); // (24-11-2026) turno del ejercicio del tutorial (10 s)
-    this.tickRallyClock(deltaMs / 1000);
+    this.hitDbg?.frame(); // (diagnóstico dev.hitDebug) posiciones al empezar el frame
+    if (!this.flashCineActive) {
+      this.coach.tick(deltaMs); // (24-11-2026) turno del ejercicio del tutorial (10 s)
+      this.tickRallyClock(deltaMs / 1000);
+    }
     this.ultiTick(); // ULTI en juego (sin ULTI contra ULTI): se libera cuando su golpe se resolvió
     // cinemática del SMASH: el partido queda congelado (física, jugadores, IA, relojes); solo se animan sus efectos
     if (this.cine.active) {
@@ -13085,6 +13394,7 @@ export class MatchScene extends Phaser.Scene {
         if (this.cineLock) break; // contacto reservado: la pelota no avanza más
       }
       this.updateDashHit(dt);
+      if (this.cineLock) return;
     }
 
     this.ai.homeX = this.doubles ? (this.bot.x < NET_X + 220 ? NET_X + DOUBLES_NET_GAP : null) : this.netTestOn && !this.serveLock ? NET_X + 70 : null; // (prueba) el bot sube a la red solo tras el saque y su resto
@@ -13473,7 +13783,8 @@ export class MatchScene extends Phaser.Scene {
     if (this.tutLowLevel()) return false; // (26-11-2026, usuario) niveles bajos del tutorial: el rival no remata con el salto alto
     if (this.net || !st.inCourt || this.ball.power || s.vz >= 0 || s.z > REMATE.startZ || s.z <= REMATE.contactZ) return false;
     if (bt.stun > 0 || bt.vanished || bt.racket) return false;
-    if (Math.hypot(bt.x - st.x, (bt.y - st.y) * 1.25) > LOB_SMASH.radius * 1.8) return false;
+    const spot = this.botRemateSpot(s); // (25-11-2026, P8) bajo el punto del golpe, no en el bote
+    if (Math.hypot(bt.x - spot.x, (bt.y - spot.y) * 1.25) > LOB_SMASH.radius * 1.8) return false;
     if (this.botRemateRoll === null) this.botRemateRoll = this.rollBotRemate();
     return this.botRemateRoll;
   }
@@ -13498,8 +13809,11 @@ export class MatchScene extends Phaser.Scene {
     if (!this.botRemateRoll) return null;
     const bt = this.bot;
     if (bt.stun > 0 || bt.vanished || bt.racket) return null;
-    const tx = clamp(st.x + 10, B_X[0], B_X[1]);
-    const ty = clamp(st.y, Y_MIN, Y_MAX);
+    // (25-11-2026, docs/ANALISIS-PRECISION-GOLPES.md P8) se para bajo el punto donde va a golpear la pelota (a REMATE.contactZ),
+    // no en el círculo del bote: salta en el sitio y antes golpeaba con la pelota a ~260 de él (3,4 veces el alcance)
+    const spot = this.botRemateSpot(this.ball.s);
+    const tx = clamp(spot.x + 15, B_X[0], B_X[1]);
+    const ty = clamp(spot.y, Y_MIN, Y_MAX);
     const dx = tx - bt.x;
     const dy = ty - bt.y;
     const d = Math.hypot(dx, dy);
@@ -13511,6 +13825,15 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /** El BOT salta con la raqueta arriba y el partido va en cámara lenta mientras "piensa" a dónde rematar. */
+  /**
+   * (25-11-2026, docs/ANALISIS-PRECISION-GOLPES.md P8) Dónde remata el BOT el globo: bajo la pelota cuando baje a REMATE.contactZ (la
+   * altura de su raqueta en lo alto del salto). Sin esa predicción, el bote (círculo) como antes.
+   */
+  private botRemateSpot(s: BallState) {
+    const p = predictAtHeight(s, REMATE.contactZ);
+    return p ?? { x: this.lob.state.x, y: this.lob.state.y };
+  }
+
   private startBotRemate() {
     const s = this.ball.s;
     const dz = Math.max(0, s.z - REMATE.contactZ);
@@ -13569,7 +13892,11 @@ export class MatchScene extends Phaser.Scene {
     const r = this.botRemate!;
     const bt = this.bot;
     // salta en el sitio y cae donde saltó (como el jugador; antes se iba hacia la pelota)
-    bt.lift = REMATE.jump * RIVAL_REMATE_JUMP_K * Math.sin((Math.min(1, r.t / r.T) * Math.PI) / 2);
+    const top = REMATE.jump * RIVAL_REMATE_JUMP_K;
+    bt.lift = top * Math.sin((Math.min(1, r.t / r.T) * Math.PI) / 2);
+    // (25-11-2026, P8) remate TARDE (pasado el cierre): la pelota sigue bajando y la raqueta, arriba, quedaba muy por encima de ella; el
+    // dibujo baja con la pelota (solo dibujo: `lift` no cuenta para el golpe)
+    if (r.t > r.T) bt.lift = clamp(top - (REMATE.contactZ - this.ball.s.z), 0, top);
     return { moving: false, dirX: 0, sprint: null, readyToToss: false };
   }
 
@@ -13600,7 +13927,9 @@ export class MatchScene extends Phaser.Scene {
     const tx = r.row === 'short' ? NET_X - sl / 2 : NET_X - sl - (NET_X - sl - COURT.left) / 2;
     const ty = r.col < 0 ? (COURT.top + LAT_C) / 2 : (LAT_C + COURT.bottom) / 2;
     // (18-11-2026) el golpe ya empezó en tickBotRemate: la raqueta llega ahora (sin él, el de siempre)
-    const fxDelay = r.swung ? 0 : this.bot.ch.swing(true, true, true);
+    // (25-11-2026, docs/ANALISIS-PRECISION-GOLPES.md P8) si la raqueta aún no llegó (medido: ~130 ms tarde), la pelota la espera en el
+    // punto del golpe y el impacto sale cuando llega (antes 0: la pelota se iba antes que la raqueta). La física no cambia.
+    const fxDelay = r.swung ? this.bot.ch.msToImpact() : this.bot.ch.swing(true, true, true);
     if (!r.swung) this.bot.ch.holdFollowThrough(BOT_REMATE_HOLD_FRAME, BOT_REMATE_HOLD_MS); // (27-11-2026, usuario) queda en el impacto
     s.z = Math.max(s.z, 22);
     let speed = SHOT_SPEED * REMATE.speed[grade];
@@ -13758,7 +14087,7 @@ export class MatchScene extends Phaser.Scene {
           mark.setAlpha(1);
           this.tweens.add({ targets: mark, scale: { from: 0.85, to: 1.15 }, alpha: { from: 1, to: 0.5 }, duration: 500, yoyo: true, repeat: -1 });
           // aviso en el lateral izquierdo, en rojo (como PUNTO DE PARTIDO), no sobre la cabeza
-          if (a === this.player) showSideNotice(this, 'Raqueta', 0xff3b4e, 1800, 'warning'); // (21-11-2026, usuario) antes "¡Ve por tu raqueta!"
+          if (a === this.player) this.sideNotice('Raqueta', 0xff3b4e, 1800, 'warning'); // (21-11-2026, usuario) antes "¡Ve por tu raqueta!"
         });
       },
     });
@@ -13940,6 +14269,12 @@ export class MatchScene extends Phaser.Scene {
     const fl = this.add.rectangle(0, 0, W, H, this.zoneLook[side].flash, 0.3).setOrigin(0).setScrollFactor(0).setDepth(6000).setBlendMode(Phaser.BlendModes.ADD);
     this.tweens.add({ targets: fl, alpha: 0, duration: 500, onComplete: () => fl.destroy() });
     if (side === 'player') navigator.vibrate?.(80);
+    if (side === 'bot' && this.tutorial) {
+      playZoneEntrance(this, this.skinOf(this.bot), this.zoneLook.bot, {
+        cx: W * 0.83, cy: H * 0.27, h: Math.min(W * 0.46, H * 0.32), depth: 6078,
+        from: 'left', color: this.colorStyle.bot.id,
+      });
+    }
     // (24-11-2026) misión del tutorial. (29-11-2026, usuario) nivel 8, P1: no al entrar en ZONA sino al GANAR el punto (pointTo)
     if (side === 'player' && this.g8Point() !== 0) this.tutMission('tZone');
   }
@@ -14389,7 +14724,7 @@ export class MatchScene extends Phaser.Scene {
     this.duelAbort('resume'); // un duelo a medias tampoco
     this.legendCancel(); // (17-11-2026) la ULTI LEGENDARIA a medias tampoco
     if (this.cine.active) this.cine.cancel(); // una cinemática a medias no sigue en el punto repetido
-    showSideNotice(this, 'Se repite el punto', 0xff9a1f, 1300);
+    this.sideNotice('Se repite el punto', 0xff9a1f, 1300);
     this.phase = 'pointover';
     this.startPoint();
   }
@@ -15049,6 +15384,11 @@ export class MatchScene extends Phaser.Scene {
    */
   private net2Defensive(a: Actor, d: ActionMsg['data']) {
     if (!d || this.phase === 'over' || d.kind === 'slowmo') return;
+    if (d.kind === 'flash') {
+      this.net2YieldCine();
+      this.netRemoteFlash(a, d);
+      return;
+    }
     const from = this.netBotPos(d.x, d.y);
     const to = this.netBotPos(d.tx, d.ty);
     if (!from || !to) return;
@@ -15269,8 +15609,9 @@ export class MatchScene extends Phaser.Scene {
         actor.ch.facing = side;
         fx = actor.ch.lunge(side) ? 0 : actor.ch.swing();
       } else {
-        fx = actor.ch.swing(h.power || h.charged, h.overhead, h.special ?? (h.power && h.overhead), h.volley);
-        if (h.power && !h.inferno) actor.ch.holdFollowThrough(SPECIAL_HOLD_FRAME, SPECIAL_IMPACT_HOLD_MS);
+        const flashed = this.consumeRemoteFlashSwing(actor, h);
+        fx = flashed ? 0 : actor.ch.swing(h.power || h.charged, h.overhead, h.special ?? (h.power && h.overhead), h.volley);
+        if (h.power && !h.inferno && !flashed) actor.ch.holdFollowThrough(SPECIAL_HOLD_FRAME, SPECIAL_IMPACT_HOLD_MS);
       }
     }
     const fxEl = h.inferno ? elUlti : h.power ? elSmash : undefined;
@@ -15510,8 +15851,9 @@ export class MatchScene extends Phaser.Scene {
     } else {
       // animación exacta: los mismos datos (cargado / remate / volea / smash) que usó el emisor
       this.serving = false;
-      fx = bt.ch.swing(h.power || h.charged, h.overhead, h.special ?? (h.power && h.overhead), h.volley);
-      if (h.power && !h.inferno && !h.impact) bt.ch.holdFollowThrough(SPECIAL_HOLD_FRAME, SPECIAL_IMPACT_HOLD_MS); // (20-11-2026, usuario) ESPECIAL del rival online
+      const flashed = this.consumeRemoteFlashSwing(bt, h);
+      fx = flashed ? 0 : bt.ch.swing(h.power || h.charged, h.overhead, h.special ?? (h.power && h.overhead), h.volley);
+      if (h.power && !h.inferno && !h.impact && !flashed) bt.ch.holdFollowThrough(SPECIAL_HOLD_FRAME, SPECIAL_IMPACT_HOLD_MS); // (20-11-2026, usuario) ESPECIAL del rival online
     }
     // sonido propio: saque y remate del globo; el resto, golpe-fuerte
     const netSnd = h.kind === 'serve' ? 'ball-saque-1' : h.special && h.overhead && !h.power && !h.inferno ? 'ball-saque-2' : undefined;
@@ -15657,7 +15999,7 @@ export class MatchScene extends Phaser.Scene {
     else if (a.kind === 'duel-round') this.netRemoteDuelRound(a.data);
     else if (a.kind === 'duel-result') this.netRemoteDuelResult(Number(a.data?.w));
     else if (a.kind === 'duel-aim') this.netRemoteDuelAim(Number(a.data?.side));
-    else if (a.kind === 'emote') this.emotes.showRemote(String(a.data?.kind ?? ''), () => this.headPos(this.bot));
+    else if (a.kind === 'emote') this.emotes.showRemote(String(a.data?.kind ?? ''), () => this.headPos(this.bot), this.skinOf(this.bot));
     else if (a.kind === 'smash-armed') {
       // el rival armó su SMASH: aura con el color de SU poder (sin dato, fuego)
       this.netRivalSmashEl = isSmashPower(a.data?.element) ? a.data.element : 'fire';
@@ -15681,6 +16023,10 @@ export class MatchScene extends Phaser.Scene {
    * y luego cambian de lugar; SUPERSALTO = salto en parábola con estela y caída con onda de choque.
    */
   private netRemoteDefensive(d: ActionMsg['data']) {
+    if (d?.kind === 'flash') {
+      this.netRemoteFlash(this.bot, d);
+      return;
+    }
     if (d?.kind === 'blink' || d?.kind === 'warp') {
       this.netRemoteWarp(d);
       return;
@@ -15966,6 +16312,39 @@ export class MatchScene extends Phaser.Scene {
     const todo = this.netDeferred;
     this.netDeferred = [];
     if (!drop) for (const f of todo) f();
+  }
+
+  private netRemoteFlash(actor: Actor, d: NonNullable<ActionMsg['data']>) {
+    if (this.cineLock || this.phase !== 'rally' || this.duel) return;
+    const from = this.netBotPos(d.x, d.y);
+    const to = this.netBotPos(d.tx, d.ty);
+    if (!from || !to) return;
+    const place = ({ x, y }: { x: number; y: number }) => {
+      actor.snapVis = undefined;
+      this.setActor(actor, x, y);
+      this.netPlaceRemote(actor, x, y, true);
+      this.renderActors();
+    };
+    place(from);
+    this.netDeferred = [];
+    this.netRemoteCine = true;
+    this.flashCineActive = true;
+    playDefensiveFlash(this, this.cine, actor.ch, this.freezeSprites(), from, this.ball.s, {
+      appear: () => place(to),
+      hit: () => {
+        this.flashCineActive = false;
+        this.netFlashSwing = { actor, at: performance.now() };
+        this.netEndRemoteCine();
+      },
+      cancel: () => { this.flashCineActive = false; this.netEndRemoteCine(true); },
+    });
+  }
+
+  private consumeRemoteFlashSwing(actor: Actor, hit: HitMsg): boolean {
+    if (this.netFlashSwing?.actor !== actor) return false;
+    const active = hit.defensive === true && performance.now() - this.netFlashSwing.at < 900;
+    this.netFlashSwing = undefined;
+    return active;
   }
 
   /**

@@ -19,6 +19,8 @@ export interface CharacterLook {
   id?: SkinId;
 }
 
+export const HELICOPTER_ART = { key: 'nxo-helicopter', file: 'assets/characters/nxo-v2/helicopter.webp', cell: 260 } as const;
+
 export const PLAYER_LOOK: CharacterLook = {
   id: 'nxo',
   shirt: C.blue,
@@ -119,6 +121,25 @@ export class Character extends Phaser.GameObjects.Container {
   readonly skinId?: SkinId;
   /** Animaciones por sprites (solo NXO de espaldas en el partido); undefined = dibujo de siempre. */
   private nxo?: NxoActor;
+  private helicopter?: Phaser.GameObjects.Image;
+
+  setHelicopterFrame(frame?: number): boolean {
+    if (frame === undefined) {
+      if (this.helicopter?.visible) {
+        this.helicopter.setVisible(false);
+        this.torso.setVisible(true);
+      }
+      return false;
+    }
+    if (!this.nxo || !this.scene.textures.exists(HELICOPTER_ART.key)) return false;
+    if (!this.helicopter) {
+      this.helicopter = this.scene.add.image(0, 0, HELICOPTER_ART.key, frame).setOrigin(0.5, 0.98).setScale(0.65);
+      this.rig.add(this.helicopter);
+    }
+    this.torso.setVisible(false);
+    this.helicopter.setFrame(frame).setVisible(true);
+    return true;
+  }
 
   constructor(scene: Phaser.Scene, x: number, y: number, look: CharacterLook, view: CharacterView = 'front') {
     super(scene, x, y);
@@ -501,6 +522,19 @@ export class Character extends Phaser.GameObjects.Container {
     return this.nxo?.debugInfo() ?? null;
   }
 
+  /** (25-11-2026) Diagnóstico de precisión (fx/hitDebug.ts, solo con dev.hitDebug): aviso cuando el golpe llega a su frame de impacto. */
+  set onSwingImpact(fn: (() => void) | undefined) {
+    if (this.nxo) this.nxo.onSwingImpact = fn;
+  }
+  /** (25-11-2026) ms hasta el frame de impacto del golpe en curso (0 = ya llegó / sin sprites). */
+  msToImpact() {
+    return this.nxo?.msToImpact() ?? 0;
+  }
+  /** (25-11-2026) Diagnóstico (fx/hitDebug.ts): punto del dibujo del sprite en mundo (null = sin sprites). */
+  debugPoint(dx: number, z: number) {
+    return this.nxo?.debugPoint(dx, z) ?? null;
+  }
+
   /** Camina (en vez de correr) durante `ms`: entrada a la cancha al empezar el partido. */
   walkFor(ms: number) {
     this.nxo?.walkFor(ms);
@@ -664,6 +698,7 @@ export class Character extends Phaser.GameObjects.Container {
 
   /** Vuelve a la pose neutra (el jugador se recoloca para un nuevo punto). */
   resetPose() {
+    this.setHelicopterFrame();
     this.nxo?.resetPose();
   }
 

@@ -1,7 +1,7 @@
 import { isDevMode } from '../domain/devMode';
 import { loadBackViewLater } from '../objects/NxoActor';
 import { GUIDE, guidedStep } from '../domain/tutorial';
-import { markTutorialSeen } from '../domain/operations';
+import { addXp, markTutorialSeen } from '../domain/operations';
 import { getProfile, setDefensive } from '../logic/Profile';
 import { sfx } from '../fx/sfx';
 import { guideFocus, tapHint } from '../ui/guideFocus';
@@ -66,7 +66,7 @@ const HEADER_H = 106; // (21-11-2026, usuario) antes 112: el contenido sube y qu
 /** tipos de premio que puede mostrar la presentacion del regalo (giftReveal) */
 type GiftKindView = 'coins' | 'coins2v2' | 'cash';
 const SHOP_BAKE = 'shop-bake-';
-/** (26-11-2026) lo comprado y en qué ventana de rotación (sigue a la vista como COMPRADO hasta que cambia) */
+/** Lo comprado en la ventana actual sigue a la vista con el borde verde hasta que cambia la rotación. */
 const SHOP_KEEP_KEY = 'shop.keep';
 /** (17-11-2026) artículos LEGENDARIOS que SÍ tienen botón VER en la Tienda (los demás legendarios, no) */
 const LEGEND_VIEWABLE: ReadonlySet<string> = new Set(['inferno:energy', 'inferno:hurricane', 'smash:dragon']); // (18-11-2026) DRAGÓN también se ve
@@ -324,7 +324,7 @@ export class ShopScene extends Phaser.Scene {
     const powers = shopOffers('inferno', now, this.offerView());
     const pc = cols3(powers.length);
     powers.forEach((it, i) => {
-      this.powerCard(pc.x(i), y, pc.w, ch, it);
+      this.powerCard(pc.x(i), y, pc.w, ch, it, i);
       this.reg(y, ch);
     });
     y += ch + 52;
@@ -814,6 +814,7 @@ export class ShopScene extends Phaser.Scene {
       this.tweens.add({ targets: st, alpha: { from: 0.1, to: 1 }, scale: { from: 0.5, to: 1.2 }, angle: 45, duration: 700 + i * 130, delay: i * 170, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     });
 
+    if (active) this.ownedBorder(c, x, y, w, h, r);
     // toda la tarjeta abre el Pase de Batalla
     const hit = this.add.zone(x + w / 2, y + h / 2, w, h).setInteractive({ useHandCursor: true });
     hit.on('pointerup', this.tap(() => {
@@ -1014,8 +1015,10 @@ export class ShopScene extends Phaser.Scene {
     this.trailPreview(c, sx, sy, Math.min(w - 28, 150), id);
 
     c.add(this.add.text(sx, y + 106, it.name.toUpperCase(), { fontFamily: FONT, fontSize: '24px', color: '#ffffff' }).setOrigin(0.5));
-    const perk = this.add.text(sx, y + 132, has ? 'COMPRADO' : lowLevel ? `NIVEL ${it.minLevel}` : styleLook(id).perk.toUpperCase(), { fontFamily: FONT, fontSize: '14px', color: has ? '#9fe8a0' : lowLevel ? '#ff9aa3' : '#9fb4e0', align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5).setLetterSpacing(1);
+    const locked = !has && lowLevel;
+    const perk = this.add.text(sx, y + 132, locked ? `NIVEL ${it.minLevel}` : styleLook(id).perk.toUpperCase(), { fontFamily: FONT, fontSize: '14px', color: locked ? '#ff9aa3' : '#9fb4e0', align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5).setLetterSpacing(1);
     c.add(perk);
+    if (has) this.ownedBorder(c, x, y, w, h);
 
     // botón inferior (dinero del juego) y, debajo, el precio en dinero real
     const by = y + h - 56;
@@ -1039,22 +1042,62 @@ export class ShopScene extends Phaser.Scene {
     return c;
   }
 
-  /** Tarjeta de un poder de la ULTI (INFERNO): su bola animada, nombre, descripción y botón (precio / USAR / EN USO). */
-  private powerCard(x: number, y: number, w: number, h: number, it: ShopItem) {
+  private powerCard(x: number, y: number, w: number, h: number, it: ShopItem, slot: number) {
+    const c = this.add.container(x + w / 2, y);
+    this.body.add(c);
+    // Cada uno de los tres espacios concede EXP una vez por cuenta, incluso si cambia la oferta.
+    const revealId = `shop-ulti-reveal-${slot}`;
+    const showFront = () => this.powerCardFront(c, -w / 2, 0, w, h, it);
+    if (getPlayer().tutorial?.includes(revealId)) {
+      showFront();
+      return;
+    }
+
+    const back = this.add.container(0, 0);
+    c.add(back);
+    back.add(this.card(-w / 2, 0, w, h, { line: 0xb381ff, glow: 0.25 }));
+    const mark = this.add.graphics({ y: h * 0.43 });
+    mark.lineStyle(3, 0xb381ff, 0.8).strokeCircle(0, 0, 44);
+    mark.fillStyle(0x6e38c6, 0.45).fillCircle(0, 0, 39);
+    back.add([mark,
+      this.add.text(0, h * 0.43, '?', textStyle(62, '#f2d8ff')).setOrigin(0.5),
+      this.add.text(0, h * 0.75, 'TOCA PARA REVELAR', textStyle(15, '#e2d3ff')).setOrigin(0.5),
+    ]);
+    const hit = this.add.zone(0, h / 2, w, h).setInteractive({ useHandCursor: true });
+    back.add(hit);
+    hit.on('pointerup', this.tap(() => {
+      const reward = commit((s) => {
+        if (s.tutorial?.includes(revealId)) return { ok: true as const, state: s, gained: 0 };
+        const xp = addXp(s, 1);
+        if (!xp.ok) return xp;
+        return { ...markTutorialSeen(xp.state, revealId), gained: xp.xp.gained };
+      });
+      if (!reward.ok) return;
+      hit.disableInteractive();
+      this.tweens.add({ targets: c, scaleX: 0, duration: 150, ease: 'Sine.easeIn', onComplete: () => {
+        back.destroy();
+        showFront();
+        if (reward.gained) this.toast('+1 EXP');
+        this.tweens.add({ targets: c, scaleX: 1, duration: 180, ease: 'Sine.easeOut' });
+      } });
+    }));
+  }
+
+  /** Cara de la ULTI con su bola animada, descripción y acceso a la vista previa o la compra. */
+  private powerCardFront(c: Phaser.GameObjects.Container, x: number, y: number, w: number, h: number, it: ShopItem) {
     const s = getPlayer();
     const power = it.id.split(':')[1] as InfernoPower;
     const def = infernoPowerDef(power);
     const has = owns(s, it.id);
-        const c = this.add.container(0, 0);
-    this.body.add(c);
     const legend = it.rarity === 'legendaria'; // (21-11-2026, usuario) la card de una ULTI LEGENDARIA es DORADA y brillante (no morada)
     this.ultiCardBg(c, x, y, w, h, legend);
     const sx = x + w / 2;
     // su bola animada (y su rastro detrás, si lo trae: tulipán)
     c.add(addBallPreview(this, sx, y + 78, power, w - 12, 112, true, def.color));
     c.add(this.add.text(sx, y + 150, def.name, { fontFamily: FONT, fontSize: '24px', color: def.css, stroke: '#1a0640', strokeThickness: 5 }).setOrigin(0.5));
-    const desc = this.add.text(sx, y + 178, has ? 'COMPRADO' : shopBlurb('inferno', power, def.desc), { fontFamily: FONT, fontSize: '13px', color: has ? '#9fe8a0' : legend ? '#fff3cf' : '#e2d3ff', align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5, 0);
+    const desc = this.add.text(sx, y + 178, shopBlurb('inferno', power, def.desc), { fontFamily: FONT, fontSize: '13px', color: legend ? '#fff3cf' : '#e2d3ff', align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5, 0);
     c.add(desc);
+    if (has) this.ownedBorder(c, x, y, w, h);
     const by = y + h - 64;
     const bw = w - 24;
     // (21-11-2026) el botón de abajo es VER (EN ACCIÓN): dentro se compra o se usa. Lo legendario que no tienes: botones de siempre
@@ -1084,7 +1127,8 @@ export class ShopScene extends Phaser.Scene {
       c.add(ic);
     }
     c.add(this.add.text(sx, y + 128, def.name, { fontFamily: FONT, fontSize: '24px', color: def.css }).setOrigin(0.5));
-    c.add(this.add.text(sx, y + 154, has ? (it ? 'COMPRADO' : 'INCLUIDO') : shopBlurb('smash', id, def.desc), { fontFamily: FONT, fontSize: '13px', color: has ? '#9fe8a0' : '#9fb4e0', align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5, 0));
+    c.add(this.add.text(sx, y + 154, has && !it ? 'INCLUIDO' : shopBlurb('smash', id, def.desc), { fontFamily: FONT, fontSize: '13px', color: '#9fb4e0', align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5, 0));
+    if (has && it) this.ownedBorder(c, x, y, w, h);
     const by = y + h - 64;
     const bw = w - 24;
     // (21-11-2026) el botón de abajo es VER (EN ACCIÓN): dentro se compra o se usa. Lo legendario que no tienes: botones de siempre
@@ -1172,7 +1216,8 @@ export class ShopScene extends Phaser.Scene {
       c.add(ic);
     }
     c.add(this.add.text(sx, y + 140, def.name.toUpperCase(), { fontFamily: FONT, fontSize: '24px', color: '#' + def.hot.toString(16).padStart(6, '0') }).setOrigin(0.5));
-    c.add(this.add.text(sx, y + 164, has ? (it ? 'COMPRADO' : 'INCLUIDO') : shopBlurb('zone', zid, def.desc), { fontFamily: FONT, fontSize: '13px', color: has ? '#9fe8a0' : '#9fb4e0', align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5, 0));
+    c.add(this.add.text(sx, y + 164, has && !it ? 'INCLUIDO' : shopBlurb('zone', zid, def.desc), { fontFamily: FONT, fontSize: '13px', color: '#9fb4e0', align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5, 0));
+    if (has && it) this.ownedBorder(c, x, y, w, h);
     const by = y + h - 64;
     const bw = w - 24;
     // (21-11-2026) lo que ya es tuyo también se VE (dentro se usa): sin botón USAR en la tarjeta
@@ -1190,7 +1235,7 @@ export class ShopScene extends Phaser.Scene {
   }
   /**
    * Tarjeta de un personaje con el marco tienda-pj (amarillo arriba con el nombre, azul con el retrato, verde abajo con los precios: dinero virtual a la
-   * izquierda, CLP a la derecha). Si ya es tuyo: COMPRADO (con MODO DESARROLLO se ven los dos precios igual).
+   * izquierda, CLP a la derecha). Si ya es tuyo aparece el borde verde.
    */
   private characterCard(x: number, y: number, w: number, h: number, it: ShopItem) {
     const s = getPlayer();
@@ -1220,10 +1265,8 @@ export class ShopScene extends Phaser.Scene {
       c.add(img);
     }    // franja verde: precios
     const gy = y + 1322 * k;
-    if (has && !isDevMode()) {
-      c.add(this.add.text(cx, gy, 'COMPRADO', { fontFamily: FONT, fontSize: '26px', color: '#ffffff', stroke: '#0a5a2a', strokeThickness: 5 }).setOrigin(0.5));
-      return;
-    }
+    if (has) this.ownedBorder(c, x, y, w, h);
+    if (has && !isDevMode()) return;
     const halfW = w * 0.44;
     const lx = x + w * 0.27;
     const rxp = x + w * 0.73;
@@ -1257,19 +1300,15 @@ export class ShopScene extends Phaser.Scene {
     c.add(ic);
     c.add(this.add.text(sx, y + 128, def.name, { fontFamily: FONT, fontSize: '24px', color: def.css }).setOrigin(0.5));
     c.add(this.add.text(sx, y + 154, shopBlurb('defensive', id, def.desc), { fontFamily: FONT, fontSize: '13px', color: '#9fb4e0', align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5, 0));
-    const by = y + h - 64;
-    const bw = w - 24;
     if (has) {
-      // (26-11-2026, usuario) ya es tuyo: sin botón; solo COMPRADO con borde verde pastel
-      c.add(this.boughtTag(sx, by, bw));
+      this.ownedBorder(c, x, y, w, h);
+      if (id === 'flash') c.add(this.viewButton(sx, y + h - 64, w - 24, () => this.openPreview(it), true));
       return;
     }
-    // (16-11-2026) el botón de abajo es VER (EN ACCIÓN): dentro se compra o se usa. Lo legendario: botones de siempre
-    // (21-11-2026) lo que ya es tuyo también se VE (dentro se usa): sin botón USAR en la tarjeta
-    const canView = has || it.rarity !== 'legendaria';
-    if (!has) c.add(canView ? [] : this.clpTag(sx, y + h - 22, bw, it.clp));
-    if (canView) c.add(this.viewButton(sx, by, bw, () => this.openPreview(it), has));
-    else c.add(this.priceButton(sx, by, bw, it.price, s.level < it.minLevel || s.gems < it.price, this.tap(() => this.confirmBuy(it))));
+    const by = y + h - 64;
+    const bw = w - 24;
+    if (it.rarity !== 'legendaria' || id === 'flash') c.add(this.viewButton(sx, by, bw, () => this.openPreview(it)));
+    else c.add([this.clpTag(sx, y + h - 22, bw, it.clp), this.priceButton(sx, by, bw, it.price, s.level < it.minLevel || s.gems < it.price, this.tap(() => this.confirmBuy(it)))]);
   }
 
   /** Tarjeta de un efecto de CARGA: el aro animado, nombre, descripción y botón (precio / USAR / EN USO / DE TU PERSONAJE). */
@@ -1286,7 +1325,8 @@ export class ShopScene extends Phaser.Scene {
     const sx = x + w / 2;
     c.add(chargePreview(this, id, sx, y + 128, Math.min(w - 10, 170)));
     c.add(this.add.text(sx, y + 166, def.name, { fontFamily: FONT, fontSize: '24px', color: def.css }).setOrigin(0.5));
-    c.add(this.add.text(sx, y + 190, has && !bought ? 'DE TU PERSONAJE' : has ? 'COMPRADO' : shopBlurb('charge', id, def.desc), { fontFamily: FONT, fontSize: '13px', color: has ? '#9fe8a0' : '#9fb4e0', align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5, 0));
+    c.add(this.add.text(sx, y + 190, has && !bought ? 'DE TU PERSONAJE' : shopBlurb('charge', id, def.desc), { fontFamily: FONT, fontSize: '13px', color: '#9fb4e0', align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5, 0));
+    if (bought) this.ownedBorder(c, x, y, w, h);
     const by = y + h - 64;
     const bw = w - 24;
     // (21-11-2026) el botón de abajo es VER (EN ACCIÓN): dentro se compra o se usa. Lo legendario que no tienes: botones de siempre
@@ -1404,20 +1444,14 @@ export class ShopScene extends Phaser.Scene {
   }
 
   // ================================================================ ver en acción
-  /** Botón VER (abajo de la tarjeta, en el sitio de USAR / precio): abre la pantalla EN ACCIÓN. */
-  /** (26-11-2026, usuario) etiqueta COMPRADO (en vez del botón): borde verde pastel, a juego con los botones */
-  private boughtTag(x: number, y: number, w: number) {
-    const c = this.add.container(x, y);
+  private ownedBorder(c: Phaser.GameObjects.Container, x: number, y: number, w: number, h: number, r = 20) {
     const g = this.add.graphics();
-    g.fillStyle(0x0a1638, 0.9).fillRoundedRect(-w / 2, -24, w, 48, 24);
-    g.lineStyle(3, 0xa8f0c0, 1).strokeRoundedRect(-w / 2, -24, w, 48, 24);
-    c.add([g, this.add.text(0, 0, 'COMPRADO', { fontFamily: FONT, fontSize: '20px', color: '#bff5cf' }).setOrigin(0.5).setLetterSpacing(1)]);
-    return c;
+    g.lineStyle(8, 0xa8f0c0, 0.24).strokeRoundedRect(x, y, w, h, r);
+    g.lineStyle(3, 0xa8f0c0, 1).strokeRoundedRect(x, y, w, h, r);
+    c.add(g);
   }
-  private viewButton(x: number, y: number, w: number, onClick: () => void, _owned = false) {
-    // (21-11-2026) sin el triángulo de "play": solo el texto VER
-    // (22-11-2026, usuario) TODOS dicen COMPRAR (también en lo que ya tienes: dentro se usa). owned queda por si se vuelve a distinguir
-    return arcadeButton(this, x, y, w, 48, 'COMPRAR', this.tap(onClick), { palette: 'blue' });
+  private viewButton(x: number, y: number, w: number, onClick: () => void, owned = false) {
+    return arcadeButton(this, x, y, w, 48, owned ? 'VER' : 'COMPRAR', this.tap(onClick), { palette: 'blue' });
   }
 
   // (16-11-2026, usuario) sin precio bajo el botón VER: el precio se ve al entrar (VER EN ACCIÓN). Se quitó priceTag.
@@ -1610,7 +1644,7 @@ export class ShopScene extends Phaser.Scene {
     this.modal = [shade, panel];
   }
 
-  /** (26-11-2026, usuario) lo comprado en la ventana actual sigue a la vista (COMPRADO); en la siguiente ya no sale */
+  /** Lo comprado en la ventana actual sigue a la vista hasta la siguiente rotación. */
   private offerView() {
     const now = Date.now();
     let map: Record<string, number> = {};

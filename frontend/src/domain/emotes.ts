@@ -11,13 +11,14 @@ export type LegendaryEmoteKind = (typeof LEGENDARY_EMOTES)[number];
 
 const LEGENDARY_EMOTE_CHARACTERS = {
   nxo: LEGENDARY_EMOTES,
-  mai: ['treasure'],
+  mai: LEGENDARY_EMOTES,
   mat: LEGENDARY_EMOTES,
   isa: LEGENDARY_EMOTES,
   jun: LEGENDARY_EMOTES,
   net: LEGENDARY_EMOTES,
   zac: LEGENDARY_EMOTES,
   rin: LEGENDARY_EMOTES,
+  flo: LEGENDARY_EMOTES,
 } as const;
 export type LegendaryEmoteSkin = keyof typeof LEGENDARY_EMOTE_CHARACTERS;
 export type LegendaryEmoteItem = `emote:${LegendaryEmoteKind}:${LegendaryEmoteSkin}`;

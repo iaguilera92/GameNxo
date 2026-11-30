@@ -1,0 +1,142 @@
+{
+  "source": "Flo/rival/hd/flo-rival-{movimientos,golpes,reacciones,extras}-*.png",
+  "view": "front",
+  "cell": {
+    "w": 112,
+    "h": 165
+  },
+  "origin": {
+    "x": 0.5,
+    "y": 0.97576
+  },
+  "standHeight": 150,
+  "hold": 1,
+  "serveWait": 2,
+  "smashStart": 2,
+  "animations": {
+    "idle": {
+      "file": "idle.webp",
+      "frames": 8,
+      "fps": 8,
+      "loop": true,
+      "scale": 0.9,
+      "cell": {
+        "w": 112,
+        "h": 165
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.97576
+      }
+    },
+    "run": {
+      "file": "run.webp",
+      "frames": 8,
+      "fps": 14,
+      "loop": true,
+      "scale": 1,
+      "cell": {
+        "w": 122,
+        "h": 157
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.97452
+      }
+    },
+    "runstop": {
+      "file": "runstop.webp",
+      "frames": 8,
+      "fps": 14,
+      "loop": false,
+      "scale": 1,
+      "cell": {
+        "w": 124,
+        "h": 145
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.97241
+      }
+    },
+    "forehand": {
+      "file": "forehand.webp",
+      "frames": 8,
+      "fps": 15,
+      "loop": false,
+      "impact": 6,
+      "scale": 1,
+      "cell": {
+        "w": 122,
+        "h": 163
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.97546
+      }
+    },
+    "backhand": {
+      "file": "backhand.webp",
+      "frames": 8,
+      "fps": 15,
+      "loop": false,
+      "impact": 5,
+      "scale": 1,
+      "cell": {
+        "w": 130,
+        "h": 158
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.97468
+      }
+    },
+    "serve": {
+      "file": "serve.webp",
+      "frames": 8,
+      "fps": 12,
+      "loop": false,
+      "impact": 5,
+      "scale": 1,
+      "cell": {
+        "w": 128,
+        "h": 171
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.97661
+      }
+    },
+    "smash": {
+      "file": "smash.webp",
+      "frames": 8,
+      "fps": 14,
+      "loop": false,
+      "impact": 4,
+      "scale": 1,
+      "cell": {
+        "w": 136,
+        "h": 189
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.97884
+      }
+    },
+    "victory": {
+      "file": "victory.webp",
+      "frames": 8,
+      "fps": 10,
+      "loop": false,
+      "scale": 1,
+      "cell": {
+        "w": 104,
+        "h": 163
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.97546
+      }
+    }
+  }
+}

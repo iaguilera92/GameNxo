@@ -9,6 +9,7 @@ const POWER_WALL: Record<FxElement, { hot: number; ring: number }> = {
   ice: { hot: 0xbff0ff, ring: 0x4aa8ff },
   wind: { hot: 0xd8ffe0, ring: 0x3fd68a },
   lightning: { hot: 0xfff36b, ring: 0x3a7bff },
+  helicopter: { hot: 0xfff36b, ring: 0x3a7bff },
   tulip: { hot: 0xffd0e6, ring: 0xff6fae },
   shadow: { hot: 0xd0a8ff, ring: 0x7a2fd6 },
   light: { hot: 0xffffff, ring: 0xfff0b0 },
@@ -145,7 +146,7 @@ export class WallFx {
       }
       const flake = sc.add.star(x, y, 6, 4 * k, 22 * k, 0xffffff, 0.9).setDepth(depth + 2).setBlendMode(ADD).setScale(0.3);
       this.fade(flake, { scale: 1.4, angle: 30, alpha: 0 }, 420);
-    } else if (el === 'lightning') {
+    } else if (el === 'lightning' || el === 'helicopter') {
       const g = sc.add.graphics().setDepth(depth + 2).setBlendMode(ADD);
       this.live.add(g);
       const arcs = Array.from({ length: 6 }, (_, i) => ({ a: (i / 6) * Math.PI * 2 + R(-0.3, 0.3), L: R(50, 100) * k }));

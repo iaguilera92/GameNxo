@@ -63,7 +63,12 @@ export const NET_Y_MIN = COURT.top - ALLEY - NET_OVERHANG;
 export const NET_Y_MAX = COURT.bottom + ALLEY + NET_OVERHANG;
 export const NET_SAG = 0.12;
 export const NET_BALL_CLEARANCE = 16; // espacio bajo el centro de la pelota para que no se meta en la cinta
-export const RALLY_LIMIT = { warnAfter: 40, countdown: 10, dangerAt: 5 };
+/**
+ * Peloteo largo: a los `warnAfter` s sale la cuenta de `countdown` s (DESCONCENTRACIÓN) y el que golpee en 0 falla.
+ * `rushK` (30-11-2026, usuario): mientras corre la cuenta, los golpes de todos salen a esta velocidad (×2; globo y cortita no) para que
+ * el punto se defina antes del 0.
+ */
+export const RALLY_LIMIT = { warnAfter: 35, countdown: 10, dangerAt: 5, rushK: 2 };
 
 export function netTapeHeight(y: number) {
   const edge = Math.min(1, Math.abs((2 * y - NET_Y_MIN - NET_Y_MAX) / (NET_Y_MAX - NET_Y_MIN)));

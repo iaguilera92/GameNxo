@@ -167,10 +167,12 @@ export interface EnergyRallyPlan {
   kind?: 'energy' | 'hurricane';
   /** HURACÁN: el rival sale despedido de `vic` a `knockTo` entre t0 y t1 (ms) y queda tendido; `side` = hacia dónde cae */
   knock?: { t0: number; t1: number; to: P2; side: 1 | -1 };
-  /** HURACÁN: el tornado sube al que la lanza `lift` (z) entre t0 y t1; baja tras el smash (de down0 a endMs) */
-  lift?: { t0: number; t1: number; down0: number; z: number };
+  /** El atacante sube entre t0 y t1 y baja desde down0 hasta down1 (o endMs). */
+  lift?: { t0: number; t1: number; down0: number; down1?: number; z: number };
   /** (18-11-2026) HURACÁN: el que la lanza corre de `from` a `to` (detrás de la T) entre t0 y t1 */
   move?: { t0: number; t1: number; from: P2; to: P2 };
+  /** (30-11-2026) HELICÓPTERO: desde la T salta en diagonal (adelante y a la derecha) hasta quedar bajo el globo, girando, entre t0 y t1 */
+  hop?: { t0: number; t1: number; spinAt: number; from: P2; to: P2 };
 }
 
 /**
@@ -223,7 +225,7 @@ export const HURRICANE = {
 };
 
 /** Guion del HURACÁN. `a` = sitio del que la lanza (su contacto de la ULTI); `v` = el rival (canónico, como planEnergyRally). */
-export function planHurricane(a: P2, v: P2, seed: number): EnergyRallyPlan {
+export function planHurricane(a: P2, v: P2, seed: number, helicopter = false): EnergyRallyPlan {
   const R = ENERGY_RALLY;
   const H = HURRICANE;
   const rnd = seeded(seed);
@@ -242,16 +244,25 @@ export function planHurricane(a: P2, v: P2, seed: number): EnergyRallyPlan {
   // (18-11-2026) se va a un poco detrás de la T de su campo; el globito cae ahí
   const spot: P2 = { x: NET_X - (NET_X - COURT.left) * H.tDepth, y: LAT_C };
   const move = { t0: t0 + H.toTMs, t1: t0 + H.toTMs + H.runMs, from: { ...att }, to: spot };
-  const apex: P3 = { x: spot.x + 26, y: spot.y, z: H.apexZ };
+  // (30-11-2026, usuario) HELICÓPTERO: el globito se va a la DERECHA (y un poco hacia la red): el que la lanza salta en diagonal hasta él
+  const HC = HELICOPTER;
+  const apex: P3 = helicopter
+    ? { x: spot.x + HC.hopX + 26, y: clamp(spot.y + HALF_W * HC.hopY, COURT.top + 40, COURT.bottom - 40), z: H.apexZ }
+    : { x: spot.x + 26, y: spot.y, z: H.apexZ };
+  const jump0 = rallyEnd - HC.jumpLeadMs;
+  const spinAt = jump0 + HC.spinLeadMs;
+  // El salto y el globo completan su recorrido juntos al terminar el giro. En el cuadro 5 ya están quietos.
+  const arrival = helicopter ? spinAt + HC.spinMs : rallyEnd;
   const shots: RallyShot[] = [
     { by: 'att', from: { x: att.x + 18, y: att.y, z: R.zHit }, to: { x: vic.x - 12, y: vic.y, z: 52 }, t0, t1, arc: 26 },
     // el globito: rebota en el rival y sube despacio hasta quedar alto sobre el que la lanza
-    { by: 'vic', from: { x: knockTo.x - 10, y: knockTo.y, z: 40 }, to: apex, t0: k1, t1: rallyEnd, arc: 150 },
+    { by: 'vic', from: { x: knockTo.x - 10, y: knockTo.y, z: 40 }, to: apex, t0: k1, t1: arrival, arc: 150 },
   ];
-  const fin0 = rallyEnd + R.growMs;
+  const fin0 = arrival + (helicopter ? HC.windupMs : R.growMs);
   const lie: P2 = { ...knockTo };
   const hit: P3 = { x: lie.x - 6, y: lie.y, z: 12 };
-  shots.push({ by: 'att', from: apex, to: hit, t0: fin0, t1: fin0 + R.finalMs, arc: 20, final: true });
+  const finish = fin0 + (helicopter ? HELICOPTER.flightMs : R.finalMs);
+  shots.push({ by: 'att', from: apex, to: hit, t0: fin0, t1: finish, arc: 20, final: true });
   return {
     kind: 'hurricane',
     att,
@@ -259,21 +270,49 @@ export function planHurricane(a: P2, v: P2, seed: number): EnergyRallyPlan {
     shots,
     lie,
     hit,
-    endMs: fin0 + R.finalMs,
+    endMs: finish,
     knock: { t0: t1, t1: k1, to: knockTo, side },
     // (18-11-2026) salta antes: tornado + pose del smash terminan justo en el golpe final (fin0)
-    lift: { t0: fin0 - H.tornadoMs - H.hoverMs, t1: fin0 - H.tornadoMs - H.hoverMs + H.riseMs, down0: fin0 + H.downAfterMs, z: H.liftZ },
+    lift: helicopter
+      ? { t0: jump0, t1: arrival, down0: fin0 + HC.swing1Ms, down1: fin0 + HC.swing1Ms + HC.landingHoldMs, z: H.liftZ }
+      : { t0: fin0 - H.tornadoMs - H.hoverMs, t1: fin0 - H.tornadoMs - H.hoverMs + H.riseMs, down0: fin0 + H.downAfterMs, z: H.liftZ },
     move,
+    ...(helicopter ? { hop: { t0: jump0, t1: arrival, spinAt, from: { ...spot }, to: { x: apex.x - 26, y: apex.y } } } : {}),
   };
+}
+
+/**
+ * ULTI LEGENDARIA HELICÓPTERO (sobre el guion del HURACÁN). `hopX` / `hopY`: el globito cae adelante y a la
+ * derecha de la T (hopY × medio ancho de la cancha) y el salto va en diagonal hasta él. `zoom`: acercamiento de la cámara mientras gira.
+ */
+export const HELICOPTER = { jumpLeadMs: 450, spinLeadMs: 220, spinMs: 2500, turnMs: 138, tiltMs: 70, windupMs: 220, swing1Ms: 35, landingHoldMs: 1000, flightMs: 560, hopX: 60, hopY: 0.5, zoom: 1.4, zoomInMs: 700, zoomOutMs: 450 } as const;
+
+function helicopterHopProgress(t: number, hop: NonNullable<EnergyRallyPlan['hop']>) {
+  const u = clamp((t - hop.t0) / (hop.t1 - hop.t0), 0, 1);
+  return easeOut(u);
+}
+
+/** Cuadros en orden de lectura. El cuadro 6 empieza justo al salir la pelota. */
+export function helicopterPose(spinElapsedMs: number): { frame: number; tilt: number } {
+  const H = HELICOPTER;
+  if (spinElapsedMs < H.spinMs) {
+    const t = Math.max(0, spinElapsedMs);
+    const lean = Math.min(1, t / H.tiltMs);
+    return { frame: Math.floor((t % H.turnMs) * 4 / H.turnMs), tilt: Math.sin(lean * Math.PI / 2) * Math.PI / 2 };
+  }
+  const windup = (spinElapsedMs - H.spinMs) / H.windupMs;
+  if (windup < 1) return { frame: 4, tilt: Math.cos(windup * Math.PI / 2) * Math.PI / 2 };
+  const swing = spinElapsedMs - H.spinMs - H.windupMs;
+  return { frame: swing < H.swing1Ms ? 5 : 6, tilt: 0 };
 }
 
 /** HURACÁN: altura extra (z) del que la lanza en `t` (el tornado lo sube; baja tras el smash). 0 en la BOLA DE ENERGÍA. */
 export function attackerLiftAt(plan: EnergyRallyPlan, t: number): number {
   const L = plan.lift;
   if (!L || t < L.t0) return 0;
-  if (t < L.t1) return L.z * easeOut((t - L.t0) / Math.max(1, L.t1 - L.t0));
+  if (t < L.t1) return L.z * (plan.hop ? helicopterHopProgress(t, plan.hop) : easeOut((t - L.t0) / Math.max(1, L.t1 - L.t0)));
   if (t < L.down0) return L.z;
-  const u = clamp((t - L.down0) / Math.max(1, plan.endMs - L.down0), 0, 1);
+  const u = clamp((t - L.down0) / Math.max(1, (L.down1 ?? plan.endMs) - L.down0), 0, 1);
   return L.z * (1 - u * u);
 }
 
@@ -408,6 +447,14 @@ export function victimAt(plan: EnergyRallyPlan, t: number, out: P2): P2 {
 /** Dónde está el que lanza en `t`: va de lado a la raqueta de cada golpe suyo (cuerpo = raqueta − 18 en x). */
 export function attackerAt(plan: EnergyRallyPlan, t: number, out: P2): P2 {
   // (18-11-2026) HURACÁN: en su sitio, corre a detrás de la T y se queda ahí (salta desde ahí)
+  // (30-11-2026) HELICÓPTERO: el salto en diagonal desde la T hasta quedar bajo el globo
+  const J = plan.hop;
+  if (J && t >= J.t0) {
+    const e = helicopterHopProgress(t, J);
+    out.x = J.from.x + (J.to.x - J.from.x) * e;
+    out.y = J.from.y + (J.to.y - J.from.y) * e;
+    return out;
+  }
   const M = plan.move;
   if (M) {
     const u = clamp((t - M.t0) / Math.max(1, M.t1 - M.t0), 0, 1);

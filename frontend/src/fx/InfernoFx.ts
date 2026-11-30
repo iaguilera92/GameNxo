@@ -155,10 +155,10 @@ export type ProceduralBall = 'ultra' | 'barrage' | 'energy' | 'hurricane' | 'def
 export function isProceduralBall(el: InfernoElement): el is ProceduralBall {
   return el === 'ultra' || el === 'barrage' || el === 'energy' || el === 'hurricane' || el === 'default';
 }
-export const BALL_ART: Record<Exclude<InfernoElement, ProceduralBall>, BallArt> = { fire: FIREBALL_ART, ice: ICEBALL_ART, wind: WINDBALL_ART, lightning: LIGHTNINGBALL_ART, tulip: TULIPBALL_ART, shadow: SHADOWBALL_ART, light: LIGHTBALL_ART };
+export const BALL_ART: Record<Exclude<InfernoElement, ProceduralBall | 'helicopter'>, BallArt> = { fire: FIREBALL_ART, ice: ICEBALL_ART, wind: WINDBALL_ART, lightning: LIGHTNINGBALL_ART, tulip: TULIPBALL_ART, shadow: SHADOWBALL_ART, light: LIGHTBALL_ART };
 /** Hoja de la bola de un poder; undefined en las procedurales (ULTRA EFECTO, RÁFAGA). */
 export function ballArtOf(el: InfernoElement): BallArt | undefined {
-  return isProceduralBall(el) ? undefined : BALL_ART[el];
+  return isProceduralBall(el) ? undefined : BALL_ART[el === 'helicopter' ? 'lightning' : el];
 }
 
 /**
@@ -234,8 +234,24 @@ export function ballDims(art: BallArt, h: number): [number, number] {
  * círculo de `color`.
  */
 export function addBallPreview(scene: Phaser.Scene, x: number, y: number, el: InfernoElement, maxW: number, maxH: number, animate: boolean, color: number) {
-  const art = ballArtOf(el);
   const c = scene.add.container(x, y);
+  if (el === 'helicopter') {
+    const g = scene.add.graphics().setScale(Math.min(maxW, maxH) / 100);
+    const funnel = Array.from({ length: 51 }, (_, i) => {
+      const u = i / 50;
+      const a = u * 7 * Math.PI;
+      return { x: Math.cos(a) * (39 - 34 * u) + 9 * u, y: -34 + 72 * u + Math.sin(a) * (9 - 7 * u) };
+    });
+    g.lineStyle(11, 0x284daa, 0.65).strokePoints(funnel);
+    g.lineStyle(5, 0x8bdeff, 1).strokePoints(funnel);
+    g.fillStyle(0xffe486, 1).fillPoints([
+      { x: 25, y: -11 }, { x: 42, y: -11 }, { x: 33, y: 2 }, { x: 43, y: 2 },
+      { x: 21, y: 25 }, { x: 27, y: 9 }, { x: 19, y: 9 },
+    ], true);
+    c.add(g);
+    return c;
+  }
+  const art = ballArtOf(el);
   if (!art) {
     // (17-11-2026) ULTRA EFECTO y RÁFAGA: sin hoja, por código
     if (el === 'barrage') addBarragePreview(scene, c, maxW, maxH, animate);
@@ -285,7 +301,7 @@ export interface InfernoLook {
   cine: Pick<CineProfile, 'colors' | 'aura' | 'rayStyle' | 'flashTint'>;
   hit: { ring: number; star: number; flash: [number, number, number] };
 }
-export const INFERNO_LOOK: Record<InfernoElement, InfernoLook> = {
+const INFERNO_LOOK_BASE: Record<Exclude<InfernoElement, 'helicopter'>, InfernoLook> = {
   // (24-11-2026, usuario) ULTI DEFAULT (rareza Default, la inicial de todos): dorada y blanca, más tenue que las de la Tienda
   default: {
     ghostTint: 0xffe48a,
@@ -454,6 +470,8 @@ export const INFERNO_LOOK: Record<InfernoElement, InfernoLook> = {
     hit: { ring: 0xffd23f, star: 0xffffff, flash: [255, 240, 170] },
   },
 };
+
+export const INFERNO_LOOK = { ...INFERNO_LOOK_BASE, helicopter: INFERNO_LOOK_BASE.lightning };
 
 const CINES: Partial<Record<InfernoElement, CineProfile>> = {
   fire: INFERNO_CINE,
@@ -679,7 +697,7 @@ const TONGUE_COLS = [0xff2a0a, 0xff6a12, 0xffa21a, 0xffd23a];
  * Colores de lo que acompaña a la bola (con hoja de sprites) según su elemento: halo, núcleo, estela, partículas que
  * salen por detrás (`rise` = cuánto suben: el calor sube las brasas; la escarcha cae un poco) y destello del contacto.
  */
-const BALL_FX: Record<InfernoElement, { halo: number; core: number; trail: [number, number]; bits: [number, number]; rise: number; glow: [number, number]; sparks: number[] }> = {
+const BALL_FX_BASE: Record<Exclude<InfernoElement, 'helicopter'>, { halo: number; core: number; trail: [number, number]; bits: [number, number]; rise: number; glow: [number, number]; sparks: number[] }> = {
   // (24-11-2026) ULTI DEFAULT: esfera dorada con núcleo blanco y estela dorada
   default: { halo: 0xffb020, core: 0xffffff, trail: [0xfff1b8, 0xffc94a], bits: [0xffffff, 0xffe48a], rise: 0, glow: [0xfffbea, 0xffc94a], sparks: [0xffffff, 0xfff1b8, 0xffc94a] },
   fire: { halo: 0xff4a10, core: 0xfff1c0, trail: [0xffb347, 0xff5a1a], bits: [0xffd23a, 0xff6a12], rise: 0.8, glow: [0xfff1c8, 0xff7a1a], sparks: [0xfff2a0, 0xffa31a, 0xff3d1a] },
@@ -702,6 +720,8 @@ const BALL_FX: Record<InfernoElement, { halo: number; core: number; trail: [numb
   energy: { halo: 0x5fe8ff, core: 0xffffff, trail: [0xc8f8ff, 0x5fe8ff], bits: [0xffffff, 0xc8f8ff], rise: 0, glow: [0xf0fdff, 0x5fe8ff], sparks: [0xffffff, 0xc8f8ff, 0x5fe8ff] },
   hurricane: { halo: 0xffd23f, core: 0xffffff, trail: [0xfff6b0, 0xffd23f], bits: [0xffffff, 0xe8fff0], rise: 0, glow: [0xfff6c8, 0xffd23f], sparks: [0xffffff, 0xfff1a0, 0x9cf5c8] },
 };
+
+const BALL_FX = { ...BALL_FX_BASE, helicopter: BALL_FX_BASE.lightning };
 
 /**
  * La pelota convertida en una esfera de fuego: halo, cuerpo y núcleo luminoso + lenguas de fuego que
@@ -1124,7 +1144,7 @@ export function infernoImpactFx(scene: Phaser.Scene, x: number, y: number, k: nu
     iceBurst(scene, x, y, k, P.sparks);
     return;
   }
-  if (el === 'lightning') {
+  if (el === 'lightning' || el === 'helicopter') {
     zapBurst(scene, x, y, k);
     return;
   }
@@ -1382,7 +1402,7 @@ export const infernoSound = {
     // golpe de la ULTI: el suyo si el poder lo tiene (fuego, rayo); si no, el inferno.mp3 genérico (cargado en MatchScene.preload).
     // Si falta el archivo, el golpe sintetizado de siempre
     // (18-11-2026) ULTRA EFECTO: ulti-epica-1; HURACÁN (smash final): ulti-legendaria-1; SOMBRA y LUZ: ulti-sombra-luz
-    const own = el === 'fire' ? 'ulti-fuego' : el === 'lightning' ? 'ulti-rayo' : el === 'ice' ? 'ulti-hielo' : el === 'ultra' ? 'ulti-epica-1' : el === 'hurricane' ? 'ulti-legendaria-1' : el === 'energy' ? 'ulti-legendaria-energia' : el === 'shadow' || el === 'light' ? 'ulti-sombra-luz' : '';
+    const own = el === 'fire' ? 'ulti-fuego' : (el === 'lightning' || el === 'helicopter') ? 'ulti-rayo' : el === 'ice' ? 'ulti-hielo' : el === 'ultra' ? 'ulti-epica-1' : el === 'hurricane' ? 'ulti-legendaria-1' : el === 'energy' ? 'ulti-legendaria-energia' : el === 'shadow' || el === 'light' ? 'ulti-sombra-luz' : '';
     const key = own && scene.cache.audio.exists(own) ? own : 'inferno-hit';
     if (playUltiFile(scene, key)) return;
     const c = audio(scene);

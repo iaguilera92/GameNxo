@@ -16,7 +16,7 @@ const pick = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
  * Colores de las explosiones del INFERNO según el poder elegido (fuego, hielo, viento, rayo: domain/infernoPowers.ts).
  * Las mismas formas (lenguas, bocanadas, fragmentos) teñidas con los colores de cada poder.
  */
-const BLAST: Record<InfernoElement, { flash: number; tongues: number[]; puffs: number[]; wave: number; frags: number[]; ground: number; groundFlash: number }> = {
+const BLAST: Record<Exclude<InfernoElement, 'helicopter'>, { flash: number; tongues: number[]; puffs: number[]; wave: number; frags: number[]; ground: number; groundFlash: number }> = {
   // (24-11-2026) ULTI DEFAULT: dorado y blanco
   default: { flash: 0xfffbea, tongues: [0xffb020, 0xffc94a, 0xffe48a, 0xffffff], puffs: [0xffc94a, 0xffe48a, 0xfff6dc], wave: 0xffe48a, frags: [0xffffff, 0xfff1b8, 0xffc94a], ground: 0xffc94a, groundFlash: 0xfffbea },
   fire: { flash: 0xfff6c8, tongues: [0xff2a0a, 0xff6a12, 0xffa21a, 0xffd23a], puffs: [0xff3a0a, 0xff7a1a, 0xffb02a], wave: 0xffa21a, frags: [0xfff2a0, 0xffa31a, 0xff3d1a], ground: 0xff7a1a, groundFlash: 0xfff1a0 },
@@ -48,7 +48,7 @@ const BLAST: Record<InfernoElement, { flash: number; tongues: number[]; puffs: n
 export function powerImpactFx(scene: Phaser.Scene, kind: PowerKind, x: number, y: number, k: number, el: FxElement = 'fire', feetY?: number) {
   // ULTI de FUEGO que impacta a quien la recibe (el bot, tú o el rival online): su sonido propio
   // (el pelotazo le llega al personaje y la raqueta sale volando; el golpe de la bola suena aparte, en infernoSound.impact)
-  if (kind === 'inferno') sfx(scene, el === 'fire' ? 'impacto-ulti-fuego' : el === 'lightning' ? 'impacto-ulti-rayo' : el === 'ice' ? 'impacto-ulti-hielo' : 'ball-recibir-ulti-ataque');
+  if (kind === 'inferno') sfx(scene, el === 'fire' ? 'impacto-ulti-fuego' : el === 'lightning' || el === 'helicopter' ? 'impacto-ulti-rayo' : el === 'ice' ? 'impacto-ulti-hielo' : 'ball-recibir-ulti-ataque');
   // el personaje queda ATURDIDO (SMASH o ULTI): sonido de stun, un instante después del golpe para que no se pisen
   scene.time.delayedCall(180, () => sfx(scene, 'stun'));
   const D = 3800; // por encima de personajes y pelota
@@ -101,6 +101,8 @@ export function powerImpactFx(scene: Phaser.Scene, kind: PowerKind, x: number, y
         scene.tweens.add({ targets: sh, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.8 + 18 * s, angle: Phaser.Math.Between(-220, 220), scale: 0.25, alpha: 0, duration: Phaser.Math.Between(300, 480), ease: 'Cubic.easeOut', onComplete: () => sh.destroy() });
       }
     }
+  } else if (el === 'helicopter') {
+    lightningGroundFx(scene, x, feetY ?? y, s, true);
   } else if (el === 'lightning') {
     lightningBlast(scene, x, y, s, D);
   } else if (el === 'wind') {
@@ -281,7 +283,7 @@ function infernoBlast(scene: Phaser.Scene, x: number, y: number, s0: number, D: 
   const ADD = Phaser.BlendModes.ADD;
   const has = (k: string) => scene.textures.exists(k);
   const kill = (o: Phaser.GameObjects.GameObject) => () => o.destroy();
-  const C = BLAST[el];
+  const C = BLAST[el === 'helicopter' ? 'lightning' : el];
   // 0–60: destello blanco-amarillo (blanco-azulado con hielo)
   const flash = has('fx-inferno-glow')
     ? scene.add.image(x, y, 'fx-inferno-glow').setTint(C.flash).setDisplaySize(150 * s, 150 * s)
@@ -347,7 +349,7 @@ function infernoBlast(scene: Phaser.Scene, x: number, y: number, s0: number, D: 
  */
 export function infernoGroundFx(scene: Phaser.Scene, x: number, y: number, k: number, el: InfernoElement = 'fire') {
   // RAYO y VIENTO tienen su propio impacto (descarga eléctrica / torbellino), no las llamas teñidas
-  if (el === 'lightning') return lightningGroundFx(scene, x, y, k);
+  if (el === 'lightning' || el === 'helicopter') return lightningGroundFx(scene, x, y, k, el === 'helicopter');
   if (el === 'wind') return windGroundFx(scene, x, y, k);
   // (17-11-2026) ULTRA EFECTO: el golpe de aire del DROP SHOT 0 en grande + ventilador que se abre, y debajo el impacto de
   // siempre en blanco y menta

@@ -20,6 +20,7 @@ const SOURCES = [
   { id: 'net', dir: join(ROOT, 'public', 'personajes', 'Net', 'emojis'), filePattern: /^net-.+\.png$/ },
   { id: 'zac', dir: join(ROOT, 'public', 'personajes', 'Zac', 'emojis'), filePattern: /^zac-.+\.png$/ },
   { id: 'rin', dir: join(ROOT, 'public', 'personajes', 'Rin', 'emojis'), filePattern: /^rin-.+\.png$/ },
+  { id: 'flo', dir: join(ROOT, 'public', 'personajes', 'Flo', 'emojis'), filePattern: /^flo-.+\.png$/ },
 ];
 const wanted = process.argv[2];
 if (wanted && !SOURCES.some(({ id }) => id === wanted)) throw new Error(`Personaje sin fuentes registradas: ${wanted}`);

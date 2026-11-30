@@ -156,6 +156,15 @@ export function drawDefensiveIcon(g: Phaser.GameObjects.Graphics, id: string, R:
   else if (id === 'skate') drawSkateIcon(g, R);
   else if (id === 'lightning') drawLightningIcon(g, R);
   else if (id === 'slowmo') drawSlowmoIcon(g, R);
+  else if (id === 'flash') {
+    g.lineStyle(R * 0.08, 0xe2bcff, 0.9).strokeCircle(0, 0, R * 0.72);
+    g.fillStyle(0xffffff, 1).fillPoints([
+      { x: 0, y: -R * 0.57 }, { x: R * 0.16, y: -R * 0.16 },
+      { x: R * 0.57, y: 0 }, { x: R * 0.16, y: R * 0.16 },
+      { x: 0, y: R * 0.57 }, { x: -R * 0.16, y: R * 0.16 },
+      { x: -R * 0.57, y: 0 }, { x: -R * 0.16, y: -R * 0.16 },
+    ], true);
+  }
   else drawBlinkIcon(g, R);
 }
 

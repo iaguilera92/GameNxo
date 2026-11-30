@@ -75,6 +75,7 @@ export function friendsErrorText(e: string): string {
     invalid: 'Código no válido (ej: Nacho#123)',
     net: 'Sin conexión con el servidor',
     offline: 'Tu amigo no está en línea',
+    away: 'Tu amigo no está en el juego ahora (o está jugando un partido)', // (30-11-2026) solo se reta a quien está en los menús
     expired: 'El reto ya venció',
   };
   return t[e] ?? 'No se pudo, prueba otra vez';
@@ -168,6 +169,10 @@ export interface FriendsRepository {
 export interface DuelPoll {
   incoming: { id: string; fromName: string; msLeft: number }[];
   out: { id: string; toName: string; state: 'pending' | 'accepted' | 'rejected' | 'expired'; key?: string } | null;
+  /** (30-11-2026) cuántos regalos, solicitudes y amigos tienes en el servidor (si cambia, se pide la lista al momento). Sin ellos: servidor viejo */
+  gifts?: number;
+  requests?: number;
+  friends?: number;
 }
 
 const EMPTY: FriendsSnapshot = { available: false, friends: [], requests: [], gifts: [], giftSent: {} };

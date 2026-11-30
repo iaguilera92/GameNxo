@@ -9,7 +9,8 @@
  *   POST /api/friends/:deviceId/gift     { friend }
  *   POST /api/friends/:deviceId/take     { gift } → { gift: { kind, amount, fromName } }
  *   POST /api/friends/:deviceId/duel     { friend } → { duelId, ttlMs }  (429 duel_wait con waitS)
- *   GET  /api/friends/:deviceId/duel     → { incoming: [{ id, fromName, msLeft }], out: { id, toName, state, key? } | null }
+ *   GET  /api/friends/:deviceId/duel     → { incoming: [{ id, fromName, msLeft }], out: { id, toName, state, key? } | null, gifts, requests, friends }
+ *        (cada 3 s desde los menús del juego: marca que está ahí para recibir retos; los contadores avisan de regalos y solicitudes nuevos)
  *   POST /api/friends/:deviceId/duel/answer { duel, accept } → { key?, name }
  *   POST /api/friends/:deviceId/duel/cancel
  * Error: 400/404/409 con { ok: false, error }.
@@ -17,7 +18,7 @@
 import express, { Router } from 'express';
 import { FriendsStore, isDeviceId, type FriendsError } from '../friends/friendsStore.js';
 
-const STATUS: Record<FriendsError, number> = { invalid: 400, not_found: 404, self: 409, already_friends: 409, already_sent: 409, full: 409, not_friend: 409, gift_sent: 409, no_request: 409, duel_wait: 429, offline: 409, expired: 409 };
+const STATUS: Record<FriendsError, number> = { invalid: 400, not_found: 404, self: 409, already_friends: 409, already_sent: 409, full: 409, not_friend: 409, gift_sent: 409, no_request: 409, duel_wait: 429, offline: 409, away: 409, expired: 409 };
 
 export function friendsRouter(store: FriendsStore) {
   const r = Router();

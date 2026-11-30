@@ -43,6 +43,16 @@ export function setOnlineMode(on: boolean) {
  */
 export function serverUrl(): string | null {
   if (!getOnlineMode()) return null;
+  // (30-11-2026) SOLO en desarrollo (npm run dev): localStorage 'dev.serverUrl' = 'http://localhost:3001' prueba contra un servidor local.
+  // En el APK y en npm run build no existe (import.meta.env.DEV = false).
+  if (import.meta.env.DEV) {
+    try {
+      const o = localStorage.getItem('dev.serverUrl');
+      if (o) return o;
+    } catch {
+      /* sin almacenamiento */
+    }
+  }
   const securePage = typeof location !== 'undefined' && location.protocol === 'https:';
   if (securePage && !Capacitor.isNativePlatform() && ONLINE_URL.startsWith('http:')) return null;
   return ONLINE_URL;

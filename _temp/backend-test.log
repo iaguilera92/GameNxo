@@ -1,0 +1,135 @@
+﻿
+> nxogames-backend@0.1.0 test
+> tsx --test test/*.test.ts
+
+Ô£ö verifySignature: acepta la firma correcta y rechaza el resto (22.4764ms)
+Ô£ö sin firma o firma falsa: 401 y no se despliega (86.4037ms)
+Ô£ö ping responde pong; eventos y ramas ajenas se ignoran sin desplegar (24.3759ms)
+2026-11-30T14:03:07.313Z webhook-deploy: push a main, despliegue iniciado (log: C:\Users\IAGUILERA\Documents\00 Trabajos\GameNxo\backend\deploy.log)
+Ô£ö push a main firmado: 200 y arranca el despliegue; si no puede arrancar, 500 (15.5251ms)
+Ô£ö JSON roto con firma v├ílida: 400 (9.6227ms)
+Ô£ö c├│digo NOMBRE#111 y b├║squeda sin may├║sculas (57.178ms)
+Ô£ö n├║mero por nombre desde 111; al cambiar de nombre, el siguiente libre del nombre nuevo (1.5413ms)
+Ô£ö solicitud, aceptar, regalo una vez al d├¡a, abrir, quitar (3.1403ms)
+Ô£ö si los dos se env├¡an solicitud, quedan amigos (0.9973ms)
+Ô£ö el id secreto no aparece en lo que ven los amigos y se guarda en archivo (30.5389ms)
+Ô£ö rutas HTTP (180.6791ms)
+Ô£ö duelo: reto, rechazo con espera que se dobla, aceptar con clave (2.7693ms)
+Ô£ö duelo: vence a los 30 s y no se puede retar a alguien desconectado (1.3865ms)
+Ô£ö consulta r├ípida: contadores de regalos, solicitudes y amigos (el juego pide la lista al cambiar) (1.3014ms)
+Ô£ö sugerencias: sin uno mismo, amigos ni solicitudes; en l├¡nea primero; agregar por id (2.0692ms)
+Ô£ö sugerencias: siempre primero los rivales y compa├▒eros con los que jugaste (2.5548ms)
+Ô£ö sanitizeState: exige x e y num├®ricos finitos y recorta lo dem├ís (3.5751ms)
+Ô£ö sanitizeState: n├║mero de punto (pt) entero ÔëÑ 0, solo si viene (0.5488ms)
+Ô£ö sanitizeHit: pelota obligatoria, booleanos estrictos, texto recortado, opcionales solo si vienen (0.7388ms)
+Ô£ö sanitizeAction: tipo permitido y datos acotados (1.0365ms)
+Ô£ö sanitizePoint: valores v├ílidos y marcador opcional (0.5459ms)
+Ô£ö SocketLimiter: deja pasar la r├ífaga, descarta el exceso, recupera fichas y corta al abusivo (0.6552ms)
+Ô£ö cierre por tiempo: gana quien va arriba (juegos, luego puntos); empate total = host (4.0694ms)
+Ô£ö marcas de tiempo del cliente: no se recortan (crecen todo el partido) (0.4587ms)
+Ô£ö sanitizeHit: DROP SHOT 0 (ball.back) pasa solo si es positivo y razonable (0.6777ms)
+Ô£ö sanitizeHit: el poder de la bola (el, 2v2) pasa solo como texto corto de letras (1.4096ms)
+Ô£ö activaci├│n un lunes y rechazo de la segunda en la misma semana (42.3323ms)
+Ô£ö solo los lunes (0.8051ms)
+Ô£ö 10 minutos exactos, fin autom├ítico y nueva disponibilidad el lunes siguiente (2.8801ms)
+Ô£ö reconexi├│n / reinicio del servidor: la activaci├│n persiste (archivo at├│mico) y el tiempo sigue corriendo (9.7474ms)
+Ô£ö multiplicador fijado por partida una sola vez (sin pagos duplicados ni subir partidas viejas) (1.6853ms)
+Ô£ö liquidaci├│n con el multiplicador fijado: x1 y x2, victoria y derrota (Bronce 500 / 1.000) (1.7434ms)
+Ô£ö mismas reglas que el cliente (calendario y estado) (137.1735ms)
+Ô£ö API: el cliente no puede mandar multiplicador, hora ni duraci├│n (152.5009ms)
+Ô£ö A busca (1/2) y B entra a los 4 s: emparejados al instante, PLAYING (5.8403ms)
+Ô£ö sin rival en 5 s: timeout y no queda sala fantasma (0.8422ms)
+Ô£ö m├íximo dos: un tercero crea otra sala, no entra a la completa (0.6746ms)
+Ô£ö un jugador no puede estar en dos salas (0.5278ms)
+Ô£ö dos JUGAR seguidos (casi simult├íneos): uno crea y el otro se une (1.1091ms)
+Ô£ö cancelar la b├║squeda libera la sala; desconectarse buscando tambi├®n (1.5071ms)
+Ô£ö marcador oficial: gana quien llega a 2 juegos; luego se libera (1.3589ms)
+Ô£ö POINT repetido (mismo seq) no suma dos veces; el juez puede ser cualquiera (0.4554ms)
+Ô£ö abandono en partido: gana el rival; la sala no acepta a nadie m├ís (2.2412ms)
+Ô£ö sin l├¡mite de tiempo de partido: la sala sigue PLAYING tras mucho tiempo (0.7916ms)
+Ô£ö RECONEXI├ôN: ausente conserva su sitio y vuelve con su clave (otra conexi├│n) (1.3651ms)
+Ô£ö RECONEXI├ôN: si no vuelve, su salida da la victoria al rival (0.4989ms)
+Ô£ö 2v2: solo empareja con otro 2v2 (no mezcla con 1v1) (0.4853ms)
+Ô£ö 2v2: el host es el juez ├║nico (el punto del compa├▒ero se ignora) (0.7146ms)
+Ô£ö 2v2: si el compa├▒ero se va o se corta, el partido sigue (un bot juega por ├®l) y puede volver (0.663ms)
+Ô£ö 2v2: si el compa├▒ero se RINDE ya no vuelve; si se va el host, termina (0.5486ms)
+Ô£ö 2v2 (19-11-2026): si se va el HOST con el compa├▒ero conectado, el compa├▒ero pasa a host y el partido sigue (0.6106ms)
+Ô£ö 2v2 (19-11-2026): si se va el host con el compa├▒ero tambi├®n fuera, el partido termina (0.3709ms)
+Ô£ö sala privada (duelo): solo se une quien trae la misma clave; espera 20 s (0.6617ms)
+14:03:07 conectado Ud1aV2 desde 127.0.0.1
+14:03:07 conectado MOP5Ha desde 127.0.0.1
+14:03:07 buscando Ud1aV2 (Ana) sala 9ac460 1/2
+14:03:07 emparejados Ana vs Beto sala 9ac460 2/2 ÔåÆ PLAYING
+14:03:07 sala 9ac460: empieza el partido
+14:03:07 sala 9ac460 terminada: gana host (score) 2-0
+14:03:07 buscando Ud1aV2 (Ana) sala a5a6dd 1/2
+14:03:07 b├║squeda cancelada Ud1aV2
+Ô£ö dos clientes: buscando ÔåÆ emparejados ÔåÆ START ÔåÆ reenv├¡o ÔåÆ marcador oficial ÔåÆ fin (109.3241ms)
+14:03:07 conectado p3O7ua desde 127.0.0.1
+14:03:07 buscando p3O7ua (Solo) sala ff0922 1/2
+14:03:08 b├║squeda sin rival p3O7ua (sala ff0922 borrada)
+Ô£ö sin rival: el servidor avisa TIMEOUT (614.733ms)
+14:03:08 conectado B1tokR desde 127.0.0.1
+14:03:08 conectado 6bIW_4 desde 127.0.0.1
+14:03:08 buscando B1tokR (A) sala 472a2f 1/2
+14:03:08 emparejados A vs B sala 472a2f 2/2 ÔåÆ PLAYING
+14:03:08 desconectado 6bIW_4 (client namespace disconnect)
+14:03:08 sala 472a2f terminada: gana host (disconnect) 0-0
+Ô£ö desconexi├│n en partido: el rival recibe OPPONENT_LEFT y gana (10.9662ms)
+14:03:08 conectado uL5bqW desde 127.0.0.1
+14:03:08 conectado vADIe_ desde 127.0.0.1
+14:03:08 buscando uL5bqW (A) sala ee82e2 1/2
+14:03:08 emparejados A vs B sala ee82e2 2/2 ÔåÆ PLAYING
+14:03:08 sala ee82e2: empieza el partido
+Ô£ö mensajes inv├ílidos no se reenv├¡an; los v├ílidos siguen pasando (334.7796ms)
+14:03:08 desconectado uL5bqW (client namespace disconnect)
+14:03:08 sala ee82e2 terminada: gana guest (disconnect) 0-0
+14:03:08 desconectado vADIe_ (client namespace disconnect)
+14:03:08 conectado KDfgbQ desde 127.0.0.1
+14:03:08 conectado 2y8cxR desde 127.0.0.1
+14:03:08 buscando KDfgbQ (A) sala f06b4c 1/2
+14:03:08 emparejados A vs B sala f06b4c 2/2 ÔåÆ PLAYING
+14:03:08 sala f06b4c: empieza el partido
+14:03:08 desconectado KDfgbQ (transport error)
+14:03:08 sala f06b4c terminada: gana guest (disconnect) 0-0
+Ô£ö un mensaje mayor que el tope corta esa conexi├│n (y el rival gana) (25.6467ms)
+14:03:08 desconectado 2y8cxR (client namespace disconnect)
+14:03:08 conectado Jma_K0 desde 127.0.0.1
+14:03:08 conectado m_N-Y6 desde 127.0.0.1
+14:03:08 buscando Jma_K0 (A) sala 9c6d2b 1/2
+14:03:08 emparejados A vs B sala 9c6d2b 2/2 ÔåÆ PLAYING
+14:03:08 sala 9c6d2b: empieza el partido
+Ô£ö exceso de mensajes por segundo: se descartan los sobrantes (423.9667ms)
+14:03:09 desconectado Jma_K0 (client namespace disconnect)
+14:03:09 sala 9c6d2b terminada: gana guest (disconnect) 0-0
+14:03:09 desconectado m_N-Y6 (client namespace disconnect)
+14:03:09 conectado GHUbci desde 127.0.0.1
+14:03:09 conectado euY-fA desde 127.0.0.1
+14:03:09 buscando GHUbci (Ana) sala a8b05b 1/2
+14:03:09 emparejados Ana vs Beto sala a8b05b 2/2 ÔåÆ PLAYING
+Ô£ö marco del perfil y estilo de zona: llegan al rival si son conocidos; si no, se omiten (10.9785ms)
+14:03:09 desconectado GHUbci (client namespace disconnect)
+14:03:09 sala a8b05b terminada: gana guest (disconnect) 0-0
+14:03:09 desconectado euY-fA (client namespace disconnect)
+14:03:09 conectado HwxDKO desde 127.0.0.1
+14:03:09 conectado AfOIH2 desde 127.0.0.1
+14:03:09 buscando HwxDKO (Ana) sala 9e96e0 1/2
+14:03:09 emparejados 2v2 (compa├▒eros) Ana + Beto sala 9e96e0 2/2 ÔåÆ PLAYING
+14:03:09 sala 9e96e0: empieza el partido
+14:03:09 compa├▒ero fuera (abandon) en la sala 9e96e0: juega un bot
+Ô£ö 2v2: dos humanos en la misma sala, sin espejo de modo; si el compa├▒ero se corta, el host sigue y recibe MATE_AWAY (14.8091ms)
+14:03:09 desconectado HwxDKO (client namespace disconnect)
+14:03:09 sala 9e96e0 terminada: gana guest (disconnect) 0-0
+14:03:09 desconectado Ud1aV2 (client namespace disconnect)
+14:03:09 desconectado MOP5Ha (client namespace disconnect)
+14:03:09 desconectado p3O7ua (client namespace disconnect)
+14:03:09 desconectado B1tokR (client namespace disconnect)
+14:03:09 desconectado AfOIH2 (client namespace disconnect)
+Ôä╣ tests 61
+Ôä╣ suites 0
+Ôä╣ pass 61
+Ôä╣ fail 0
+Ôä╣ cancelled 0
+Ôä╣ skipped 0
+Ôä╣ todo 0
+Ôä╣ duration_ms 3097.4382

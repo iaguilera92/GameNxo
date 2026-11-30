@@ -36,8 +36,12 @@ const ULTI_POSE: Record<string, { frame: number; eye: { up: number; dx: number }
   nxo: { frame: 3, eye: { up: 95, dx: -16 } },
   mai: { frame: 3, eye: { up: 97, dx: -20 } },
   mat: { frame: 3, eye: { up: 100, dx: -19 } },
-  isa: { frame: 3, eye: { up: 105, dx: -23 } },
+  isa: { frame: 3, eye: { up: 107, dx: -18 } }, // (30-11-2026, usuario) re-medido: ojo en x 67, y 74 de la celda 166x172 (pies 83, 168) × 1,14
   jun: { frame: 2, eye: { up: 112, dx: -12 } },
+  net: { frame: 3, eye: { up: 107, dx: -16 } },
+  // (30-11-2026, usuario) ZAC: sprite 4 de su ULTI rival (frame 3); ojo en x 75, y 56 de la celda 164x168 (pies 82, 164) × 150/125
+  zac: { frame: 3, eye: { up: 130, dx: -8 } },
+  flo: { frame: 3, eye: { up: 102, dx: -15 } },
 };
 class ZoneDemo implements PowerDemo {
   /** true = el personaje se ve con el fotograma de la ULTI (ULTI_POSE) */
@@ -57,7 +61,7 @@ class ZoneDemo implements PowerDemo {
   private readonly tick = (_t: number, delta: number) => this.frame(Math.min(0.05, delta / 1000));
 
   /** (29-11-2026, usuario) `intro`: la entrada en ZONA del partido (nivel 8): sin fondo ni destello, empieza en el 1.er fotograma de la ULTI */
-  constructor(private readonly scene: Phaser.Scene, parent: Phaser.GameObjects.Container, outer: DemoRect, inner: DemoRect, private readonly skin: string, private look: ZoneSkinDef, private readonly intro = false) {
+  constructor(private readonly scene: Phaser.Scene, parent: Phaser.GameObjects.Container, outer: DemoRect, inner: DemoRect, private readonly skin: string, private look: ZoneSkinDef, private readonly intro = false, color: string = getProfile().color) {
     this.stage = scene.add.container(0, 0);
     parent.add(this.stage);
     const stage = this.stage;
@@ -86,7 +90,6 @@ class ZoneDemo implements PowerDemo {
     stage.add(this.ch);
     const pose = ULTI_POSE[skin];
     this.ultiPose = !!pose && this.ch.showUltiFrame(intro ? 0 : pose.frame);
-    const color = getProfile().color;
     if (color !== 'classic') applyCharColor(this.ch, color, skin);
     // (16-11-2026) en REPOSO, no en guardia: setReady pone la pose de carga del golpe (agachado) y el rayo, medido en el reposo
     // (ZONE_EYES), quedaba en el pelo
@@ -212,15 +215,15 @@ class ZoneDemo implements PowerDemo {
 }
 
 /**
- * (29-11-2026, usuario) NIVEL 8, P1: "ENTRASTE EN ZONA". Tu personaje (el mismo de la demo EN ACCIÓN de Personalizar) entra desde la DERECHA
- * hasta el lado derecho a media pantalla con el 1.er fotograma de su ULTI de frente; ya quieto pasa por los siguientes hasta la pose de la demo
- * (la 4.ª), y ahí se enciende la ZONA (con un golpe de sonido): el rayo del ojo y la energía (aura) alrededor. Dura `onMs` y se va por la derecha. `cx`, `cy` y `h` en pantalla.
+ * Entrada en ZONA del tutorial: el personaje entra por un borde, activa la pose de su ULTI con el rayo y el aura,
+ * y vuelve a salir por el mismo borde. `cx`, `cy` y `h` se miden en pantalla.
  */
-export function playZoneEntrance(scene: Phaser.Scene, skin: string, look: ZoneSkinDef, o: { cx: number; cy: number; h: number; depth: number; onMs?: number }) {
+export function playZoneEntrance(scene: Phaser.Scene, skin: string, look: ZoneSkinDef, o: { cx: number; cy: number; h: number; depth: number; onMs?: number; from?: 'left' | 'right'; color?: string }) {
   const root = scene.add.container(0, 0).setScrollFactor(0).setDepth(o.depth);
   const inner = { x: o.cx - o.h / 2, y: o.cy - o.h / 2, w: o.h, h: o.h };
-  const demo = new ZoneDemo(scene, root, inner, inner, skin, look, true);
-  root.x = scene.scale.width - inner.x + 30; // fuera de la pantalla, a la derecha
+  const demo = new ZoneDemo(scene, root, inner, inner, skin, look, true, o.color);
+  const offscreenX = o.from === 'left' ? -inner.x - inner.w - 30 : scene.scale.width - inner.x + 30;
+  root.x = offscreenX;
   const STEP_MS = 100; // (29-11-2026, usuario) más rápido (antes 140)
   scene.tweens.add({
     targets: root,
@@ -235,10 +238,9 @@ export function playZoneEntrance(scene: Phaser.Scene, skin: string, look: ZoneSk
         demo.setActive(true); // ZONA: rayo del ojo y aura
         sfx(scene, 'equipar'); // (29-11-2026, usuario) al encenderse el rayo: el sonido de EQUIPAR (antes golpe-fuerte)
       });
-      // (29-11-2026, usuario) al terminar se va por la DERECHA (antes se desvanecía)
       scene.time.delayedCall(onAt + (o.onMs ?? 1800), () => {
         if (!root.active) return;
-        scene.tweens.add({ targets: root, x: scene.scale.width - inner.x + 30, duration: 240, ease: 'Cubic.easeIn', onComplete: () => {
+        scene.tweens.add({ targets: root, x: offscreenX, duration: 240, ease: 'Cubic.easeIn', onComplete: () => {
           demo.destroy();
           root.destroy();
         } });

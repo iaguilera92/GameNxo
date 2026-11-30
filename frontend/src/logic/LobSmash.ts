@@ -217,3 +217,20 @@ export function predictLanding(b: BallState): { x: number; y: number; t: number;
   }
   return null;
 }
+
+/**
+ * (25-11-2026, docs/ANALISIS-PRECISION-GOLPES.md P8) Dónde estará la pelota cuando, BAJANDO, pase por la altura `z` (física real
+ * sobre una copia). null = ya está por debajo o bota antes. El REMATE del bot golpea a REMATE.contactZ: ahí tiene que estar él.
+ */
+export function predictAtHeight(b: BallState, z: number): { x: number; y: number; t: number } | null {
+  const s = { ...b };
+  if (s.z <= z && s.vz <= 0) return null;
+  const dt = 1 / 120;
+  for (let t = 0; t < 5; t += dt) {
+    const ev = stepBall(s, dt);
+    if (ev === 'net' || ev === 'bounce') return null;
+    if (s.vz < 0 && s.z <= z) return { x: s.x, y: s.y, t: t + dt };
+    if (s.x < COURT.left - 600 || s.x > COURT.right + 600) return null;
+  }
+  return null;
+}

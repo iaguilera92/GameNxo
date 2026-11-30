@@ -114,7 +114,8 @@ export function serverFriends(base: string, profile: () => FriendsProfile): Frie
     duelPoll: async () => {
       const r = await call('/duel');
       if (!r || r.data.ok !== true) return null;
-      return { incoming: (r.data.incoming as DuelPoll['incoming']) ?? [], out: (r.data.out as DuelPoll['out']) ?? null };
+      const n = (k: string) => (typeof r.data[k] === 'number' ? { [k]: r.data[k] as number } : {});
+      return { incoming: (r.data.incoming as DuelPoll['incoming']) ?? [], out: (r.data.out as DuelPoll['out']) ?? null, ...n('gifts'), ...n('requests'), ...n('friends') };
     },
     duelAnswer: async (id, accept) => {
       const r = await call('/duel/answer', { duel: id, accept });

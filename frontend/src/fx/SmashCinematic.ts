@@ -103,6 +103,8 @@ export interface CineFocus {
 export interface CineStart {
   /** perfil (por defecto el del SMASH) */
   profile?: CineProfile;
+  /** Permite dibujar una cinemática propia en onFrame. */
+  drawFx?: boolean;
   focus: () => CineFocus;
   /** sprites a congelar (jugador y rival) */
   freeze: Phaser.GameObjects.Sprite[];
@@ -212,8 +214,8 @@ export class SmashCinematic {
     this.pausedTime = !this.scene.time.paused;
     this.scene.time.paused = true;
     for (const s of o.freeze) s.anims?.pause();
-    this.dark.setVisible(true).setAlpha(0);
-    this.front.setVisible(true);
+    this.dark.setVisible(o.drawFx !== false).setAlpha(0);
+    this.front.setVisible(o.drawFx !== false);
     // tiempo REAL exacto (no depende de los FPS ni del reloj del partido); también es la red de seguridad
     const H = this.P.hitAtMs;
     this.releaseTimer = window.setTimeout(() => this.release(), Math.max(0, H - o.leadMs));
@@ -236,7 +238,7 @@ export class SmashCinematic {
       return;
     }
     this.opts.onFrame?.(e);
-    this.draw(e);
+    if (this.opts?.drawFx !== false) this.draw(e);
   }
 
   /** Golpe: restaura la simulación y ejecuta el golpe pendiente (una vez). */

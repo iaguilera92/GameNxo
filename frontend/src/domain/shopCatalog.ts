@@ -7,6 +7,7 @@
  * El cobro en CLP necesita la integración de pagos (Google Play / App Store): hasta entonces solo se muestra el precio.
  */
 import type { ItemId, ItemKind } from './player';
+import { isInfernoPower, isLegendaryInferno } from './infernoPowers';
 import { UNLOCK_LEVEL, type UnlockKey } from './unlocks';
 
 /**
@@ -85,6 +86,7 @@ const BASE_ITEMS: ShopItem[] = [
   { id: 'inferno:energy', kind: 'inferno', name: 'Bola de Energía', price: 130, clp: 2990, minLevel: 1, available: true },
   // (17-11-2026) ULTI HURACÁN: segunda LEGENDARIA (precio de toda legendaria: LEGENDARY_PRICE, más abajo)
   { id: 'inferno:hurricane', kind: 'inferno', name: 'Huracán', price: 130, clp: 2990, minLevel: 1, available: true },
+  { id: 'inferno:helicopter', kind: 'inferno', name: 'Tornado', price: 130, clp: 2990, minLevel: 1, available: true },
   // poderes del ESPECIAL (SMASH). El fuego es de todos
   { id: 'smash:fire', kind: 'smash', name: 'Fuego', price: 45, clp: 1390, minLevel: 1, available: true }, // (24-11-2026, usuario) FUEGO ya no es gratis
   { id: 'smash:ice', kind: 'smash', name: 'Hielo', price: 45, clp: 1390, minLevel: 1, available: true },
@@ -117,6 +119,7 @@ const BASE_ITEMS: ShopItem[] = [
   { id: 'defensive:lightning', kind: 'defensive', name: 'Relámpago', price: 85, clp: 2490, minLevel: 1, available: true },
   // (18-11-2026) TIEMPO LENTO: primer DEFENSIVO LEGENDARIO (precio de toda legendaria: LEGENDARY_PRICE)
   { id: 'defensive:slowmo', kind: 'defensive', name: 'Tiempo Lento', price: 130, clp: 2990, minLevel: 1, available: true },
+  { id: 'defensive:flash', kind: 'defensive', name: 'Flash', price: 130, clp: 2990, minLevel: 1, available: true },
   // ESTILOS DE ZONA (16-11-2026, domain/zoneSkins.ts; la ELÉCTRICA es de todos): FUEGO épica y SOMBRA legendaria = solo dinero real
   { id: 'zone:fire', kind: 'zone', name: 'Fuego', price: 80, clp: 1990, minLevel: 1, available: true },
   { id: 'zone:shadow', kind: 'zone', name: 'Sombra', price: 100, clp: 2490, minLevel: 1, available: true },
@@ -156,12 +159,16 @@ function withRarity(it: (typeof BASE_ITEMS)[number]): ShopItem {
   // queda solo como referencia (regla de precios en CLP y total de la tienda); no se puede pagar con él.
   // (17-11-2026) ULTRA EFECTO es la primera ULTI ÉPICA (decisión del usuario); RÁFAGA (17-11-2026) también
   // (17-11-2026) BOLA DE ENERGÍA: primera ULTI LEGENDARIA
-  if (it.kind === 'inferno') return { ...base, rarity: it.id === 'inferno:energy' || it.id === 'inferno:hurricane' ? ('legendaria' as const) : it.id === 'inferno:ultra' || it.id === 'inferno:barrage' ? ('epica' as const) : ('especial' as const) };
+  if (it.kind === 'inferno') {
+    const power = it.id.slice('inferno:'.length);
+    const rarity = isInfernoPower(power) && isLegendaryInferno(power) ? 'legendaria' : power === 'ultra' || power === 'barrage' ? 'epica' : 'especial';
+    return { ...base, rarity };
+  }
   // (16-11-2026) ESTILOS DE ZONA (decisión del usuario): FUEGO épica, SOMBRA legendaria; las dos, solo dinero real
   if (it.kind === 'zone') return { ...base, rarity: it.id === 'zone:shadow' ? ('legendaria' as const) : ('epica' as const) };
   // (14-11-2026) ESPECIAL y DEFENSIVO: todos especiales, menos el DESTELLO (normal)
   // (17-11-2026) COMETA: ÉPICA (solo dinero real)
-  if (it.id === 'defensive:slowmo') return { ...base, rarity: 'legendaria' as const, realMoneyOnly: true }; // (18-11-2026) TIEMPO LENTO
+  if (it.id === 'defensive:slowmo' || it.id === 'defensive:flash') return { ...base, rarity: 'legendaria' as const, realMoneyOnly: true };
   if (it.id === 'defensive:lightning') return { ...base, rarity: 'epica' as const }; // (18-11-2026) RELÁMPAGO
   if (it.id === 'smash:comet') return { ...base, rarity: 'epica' as const };
   if (it.id === 'smash:dragon') return { ...base, rarity: 'legendaria' as const, realMoneyOnly: true }; // (18-11-2026) DRAGÓN

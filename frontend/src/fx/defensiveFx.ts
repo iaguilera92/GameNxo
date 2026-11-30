@@ -48,6 +48,12 @@ export function jumpTakeoff(st: FxStage, x: number, y: number) {
   st.tweens.add({ targets: col, scaleX: 0.2, scaleY: 1.6, y: col.y - 40 * k, alpha: 0, duration: 260, ease: 'Quad.easeOut', onComplete: () => col.destroy() });
 }
 
+/** El Helicóptero levanta polvo desde los pies al despegar. */
+export function helicopterTakeoff(st: FxStage, x: number, y: number) {
+  jumpTakeoff(st, x, y);
+  dust(st, x, y);
+}
+
 /** SUPERSALTO (aterrizaje): dos ondas de choque, polvo, grietas y trozos de cancha. */
 export function jumpLand(st: FxStage, x: number, y: number) {
   const p = project(x, y);

@@ -4222,6 +4222,20 @@ export class MatchScene extends Phaser.Scene {
 
   /** Empieza una ULTI (la lanza `owner`): desde ya el otro lado no puede lanzar la suya (`victim` = quien la va a recibir). */
   private ultiStart(owner: Who, victim: Actor) {
+    // La ULTI anula un ESPECIAL que viene hacia quien la activa. Antes quedaban humo, rayos o la pelota elemental
+    // del SMASH durante la concentración y se mezclaban con la cinemática de la ULTI.
+    const returningSmash = this.ball.power && !this.infernoFlight
+      && ((owner === 'player' && this.lastHitter === 'bot') || (owner === 'bot' && this.lastHitter === 'player'));
+    if (returningSmash) {
+      this.ball.setPower(false);
+      this.ball.setIgnited(false);
+      this.ball.setKind('normal');
+      this.ball.quietFx = false;
+      this.smoke.clear();
+      this.elementFx.clear();
+      this.superFlight = false;
+      this.smashBounceAt = null;
+    }
     this.ultiOwner = owner;
     this.ultiVictim = victim;
     this.ultiLanded = false;

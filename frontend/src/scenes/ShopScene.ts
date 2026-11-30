@@ -42,7 +42,7 @@ import { createTrailPreview } from '../fx/ballTrailFx';
 import { DASH_COOLDOWN, SMASH_COOLDOWN } from '../config';
 import { INFERNO } from '../logic/InfernoDrive';
 import { claimShopGift, shopGiftStatus } from '../logic/Ranked';
-import { drawGiftIcon } from '../ui/wheelArt';
+import { drawGiftIcon, drawXpIcon } from '../ui/wheelArt';
 import { EMOTE_ANIM, ensureEmoteAnims, legendaryEmoteArt, queueEmoteArt, type LegendaryEmoteArt } from '../ui/Emotes';
 import { shopBlurb } from '../domain/shopBlurbs';
 import { giftReveal } from '../ui/giftReveal';
@@ -1077,10 +1077,37 @@ export class ShopScene extends Phaser.Scene {
       this.tweens.add({ targets: c, scaleX: 0, duration: 150, ease: 'Sine.easeIn', onComplete: () => {
         back.destroy();
         showFront();
-        if (reward.gained) this.toast('+1 EXP');
+        if (reward.gained) {
+          sfx(this, 'recolectar-exp', 0.55);
+          this.flyUltiXp(c.x, c.y + this.body.y + h * 0.42);
+        }
         this.tweens.add({ targets: c, scaleX: 1, duration: 180, ease: 'Sine.easeOut' });
       } });
     }));
+  }
+
+  /** Recompensa de revelar una ULTI: la EXP llega al botón VOLVER, como si fuera a la cuenta del menú. */
+  private flyUltiXp(fromX: number, fromY: number) {
+    const target = { x: 54, y: 64 };
+    const g = this.add.graphics();
+    drawXpIcon(g, 17);
+    const label = this.add.text(26, 0, '+1 EXP', { fontFamily: FONT, fontSize: '20px', color: '#8de8ff', stroke: '#0a1638', strokeThickness: 4 }).setOrigin(0, 0.5);
+    const reward = this.add.container(fromX, fromY, [g, label]).setDepth(30).setScale(0.72).setAlpha(0);
+    this.tweens.add({ targets: reward, alpha: 1, scale: 1, duration: 140, ease: 'Back.easeOut' });
+    this.tweens.add({
+      targets: reward,
+      x: target.x,
+      y: target.y,
+      scale: 0.45,
+      delay: 170,
+      duration: 650,
+      ease: 'Cubic.easeIn',
+      onComplete: () => {
+        const glow = this.add.circle(target.x, target.y, 10, 0x7fe3ff, 0.8).setDepth(29).setBlendMode(Phaser.BlendModes.ADD);
+        this.tweens.add({ targets: glow, scale: 3.2, alpha: 0, duration: 260, onComplete: () => glow.destroy() });
+        reward.destroy();
+      },
+    });
   }
 
   /** Cara de la ULTI con su bola animada, descripción y acceso a la vista previa o la compra. */
@@ -1302,7 +1329,8 @@ export class ShopScene extends Phaser.Scene {
     c.add(this.add.text(sx, y + 154, shopBlurb('defensive', id, def.desc), { fontFamily: FONT, fontSize: '13px', color: '#9fb4e0', align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5, 0));
     if (has) {
       this.ownedBorder(c, x, y, w, h);
-      if (id === 'flash') c.add(this.viewButton(sx, y + h - 64, w - 24, () => this.openPreview(it), true));
+      // En la tienda normal queda claro que ya se obtuvo. En desarrollo se conserva el acceso de compra para revisar sus precios.
+      c.add(this.viewButton(sx, y + h - 64, w - 24, () => this.openPreview(it), true));
       return;
     }
     const by = y + h - 64;
@@ -1451,7 +1479,8 @@ export class ShopScene extends Phaser.Scene {
     c.add(g);
   }
   private viewButton(x: number, y: number, w: number, onClick: () => void, owned = false) {
-    return arcadeButton(this, x, y, w, 48, owned ? 'VER' : 'COMPRAR', this.tap(onClick), { palette: 'blue' });
+    if (owned && !isDevMode()) return arcadeButton(this, x, y, w, 48, 'COMPRADO', () => undefined, { palette: 'grey', disabled: true });
+    return arcadeButton(this, x, y, w, 48, 'COMPRAR', this.tap(onClick), { palette: 'blue' });
   }
 
   // (16-11-2026, usuario) sin precio bajo el botón VER: el precio se ve al entrar (VER EN ACCIÓN). Se quitó priceTag.

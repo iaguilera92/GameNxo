@@ -27,6 +27,7 @@ export class Joystick {
 
   /** (27-11-2026) oculto (p. ej. el zoom del tutorial al rival aturdido) */
   setHidden(on: boolean) {
+    if (on) this.release();
     this.base.setVisible(!on);
     this.knob.setVisible(!on);
   }
@@ -143,7 +144,7 @@ export class Joystick {
   }
 
   private onDown(p: Phaser.Input.Pointer) {
-    if (!this.enabled || this.pointerId !== null) return;
+    if (!this.enabled || !this.base.visible || this.pointerId !== null) return;
     if (this.locked) {
       const ic = this.lockIcon;
       if (ic && p.x < this.scene.scale.width / 2) this.scene.tweens.add({ targets: ic, x: { from: this.home.x - 8, to: this.home.x }, duration: 260, ease: 'Elastic.easeOut' });

@@ -123,6 +123,10 @@ export class Character extends Phaser.GameObjects.Container {
   private nxo?: NxoActor;
   private helicopter?: Phaser.GameObjects.Image;
 
+  zoneEye(side: number) {
+    return this.nxo?.zoneEye(side);
+  }
+
   setHelicopterFrame(frame?: number): boolean {
     if (frame === undefined) {
       if (this.helicopter?.visible) {
@@ -141,7 +145,7 @@ export class Character extends Phaser.GameObjects.Container {
     return true;
   }
 
-  constructor(scene: Phaser.Scene, x: number, y: number, look: CharacterLook, view: CharacterView = 'front') {
+  constructor(scene: Phaser.Scene, x: number, y: number, look: CharacterLook, view: CharacterView = 'front', { inMatch = false } = {}) {
     super(scene, x, y);
     this.skinId = look.id;
 
@@ -163,7 +167,7 @@ export class Character extends Phaser.GameObjects.Container {
     this.torso = scene.add.container(0, 0);
     this.rig.add(this.torso);
     if (useSprites) {
-      this.nxo = new NxoActor(scene, this.torso, spriteId!);
+      this.nxo = new NxoActor(scene, this.torso, spriteId!, inMatch);
     } else if (skin) {
       const b = skin.body;
       const img = scene.add.image(0, 0, b.key).setScale(b.scale);
@@ -592,7 +596,7 @@ export class Character extends Phaser.GameObjects.Container {
   }
 
   /** (29-11-2026) empujón de la ZONA: frenada arrastrado, sin estrellas (ver NxoActor.zoneShove) */
-  zoneShove(ms: number): boolean {
+  zoneShove(ms: number | null): boolean {
     return this.nxo?.zoneShove(ms) ?? false;
   }
 

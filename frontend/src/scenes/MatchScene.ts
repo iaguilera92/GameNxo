@@ -122,6 +122,7 @@ import { INTRO, playMatchIntro } from '../fx/matchIntro';
 import { ServeTurnTag, queueServeTagArt } from '../ui/ServeTurnTag';
 import { setupUiCamera } from '../view/uiCamera';
 import { queueParkWalkers, queueWalkers, startParkWalkers, startWalkers, startSnowFall } from '../fx/parkWalkers';
+import { AmbientClock } from '../fx/ambientClock';
 import { startAmbientLights } from '../fx/ambientLights';
 import { queueSpectators, startSpectators } from '../fx/spectators';
 import { createMissionTracker, missionDef, missionHit, missionPoint, missionPointStart, missionReward, type MissionId, type MissionShot } from '../domain/matchMissions';
@@ -133,7 +134,7 @@ import type { GuidedMatch } from '../domain/tutorial';
 import { queueMissionAlertArt, showMissionAlert } from '../fx/missionAlert';
 import { queueGazeArt, showInfernoGaze } from '../fx/infernoGaze';
 import { ZONE, ZoneTracker, type Side as ZoneSide } from '../logic/Zone';
-import { ZoneFx, zoneEyes } from '../fx/ZoneFx';
+import { ZoneFx } from '../fx/ZoneFx';
 import { drawWarningIcon } from '../ui/icons';
 import type { MatchNet } from '../net/MatchNet';
 import type { ActionMsg, HitMsg, PointMsg, ScoreMsg, StateMsg } from '../net/protocol';
@@ -434,15 +435,17 @@ const SP_TEXT = {
 const G8_TEXT = {
   zone: 'SI VAS PERDIENDO\n¡ESTÁS EN ZONA POR 2 PUNTOS!', // (29-11-2026, usuario)
   push: 'AL RECIBIR TUS GOLPES\nLO DERRIBARÁS 1 SEGUNDO', // (29-11-2026, usuario) P1: el primer derribo de tu ZONA
-  desc: 'SI EL PELOTEO DURA MUCHO, TE DESCONCENTRAS\nEL QUE GOLPEE EN 0 FALLA',
+  desc: 'DESCONCENTRACIÓN\nQuien golpee con el contador en 0 fallará.',
 };
 /** nivel 8: explicación de la ZONA y de la DESCONCENTRACIÓN; a los cuántos s de peloteo sale la cuenta y cuánto dura */
 const G8_ZONE_MS = 3800; // (29-11-2026, usuario) más largo: entra tu personaje y se ve 3 s en ZONA (playZoneEntrance)
 const G8_DESC_MS = 3500;
 /** (29-11-2026, usuario) nivel 8, P1: pausa del primer derribo de tu ZONA */
 const G8_PUSH_MS = 3000;
-/** (29-11-2026, usuario) nivel 8, P1: el texto de la ZONA más arriba (tu personaje entra a media pantalla, a la derecha) */
-const G8_ZONE_TEXT_Y = 0.24;
+const G8_PUSH_IMPACT_DEPTH = 6060;
+/** Alineación común para los dos avisos del P1. */
+const G8_P1_TEXT_Y = 0.4;
+const G8_P1_CLOCK_OFFSET = 140;
 /** (29-11-2026, usuario) P2: la cuenta de la DESCONCENTRACIÓN arranca al empezar el peloteo y dura esto (el que golpee en 0 falla) */
 const G8_COUNT_S = 6;
 /** (27-11-2026, usuario) nivel 7 guiado */
@@ -468,6 +471,8 @@ const G7_CLOCK_MS = 2000;
 const G7_MSG_MS = 1800;
 const G7_DIVE_DY = 110; // (27-11-2026, usuario) más lejos: hay que estirarse (x (1 + AGILIDAD): con más alcance, aún más lejos)
 const G7_NET_GAP = 70;
+const G7_P3_RETURN_X = NET_X - G7_NET_GAP;
+const G7_P3_RETURN_Z = 44;
 /** cuánto tarda el rival en subir a su red tras su golpe (P2 / P3) */
 const G7_BOT_NET_MS = 1100;
 /** P3: la pausa del DEFENSIVO sale con su globo bajando por debajo de esta altura */
@@ -1713,7 +1718,6 @@ export class MatchScene extends Phaser.Scene {
   private serveNormalBtn!: ServeButton;
   private serveSpinBtn!: ServeButton;
   private serveAim!: Phaser.GameObjects.Graphics;
-  private secondTag!: Phaser.GameObjects.Text;
   private aura!: HyperAura;
   // tiro cargado (tocar la mitad derecha de la pantalla)
   private charging = false;
@@ -1955,10 +1959,11 @@ export class MatchScene extends Phaser.Scene {
     this.contactClock = 0;
     this.perfectStreak = 0;
     this.timingRing = new TimingRing(this);
+    this.ambientClock = new AmbientClock(this.time);
     this.drawCourt();
 
     const mk = (look: typeof PLAYER_LOOK, view: 'front' | 'back', x: number, dir: number): Actor => ({
-      ch: new Character(this, 0, 0, look, view),
+      ch: new Character(this, 0, 0, look, view, { inMatch: true }),
       x,
       y: LAT_C,
       dir,
@@ -2181,8 +2186,12 @@ export class MatchScene extends Phaser.Scene {
       this.g8ZoneDone = false;
       this.g8DescDone = false;
       this.g8PushShown = false;
-      this.g8PushPending = false;
+      this.g8PushAt = null;
       this.g8PushHold = null;
+      this.g8ServeRestHeld = false;
+      this.g8HiddenControls = null;
+      this.g8PausedPlayerSprites.clear();
+      this.g8PausedRivalSprites.clear();
     }
     if (this.guide === 'l6') {
       // (27-11-2026, usuario) nivel 6: el partido empieza 2-2 y tu ULTI ya lleva 2 de 3 cargas (el ESPECIAL suma para la ULTI)
@@ -2218,7 +2227,6 @@ export class MatchScene extends Phaser.Scene {
     this.serveTag = new ServeTurnTag(this, this.botName);
     this.emotes.serveEmoteY = (x, y) => this.serveTag.emoteY(x, y);
     this.superFlight = false;
-    this.secondTag = this.add.text(0, 0, '2º SAQUE', textStyle(20, '#ffd23f')).setOrigin(0.5).setScrollFactor(0).setDepth(5500).setVisible(false);
     this.serveClockText = this.add.text(0, 0, '', textStyle(40, '#ffd23f')).setOrigin(0.5).setScrollFactor(0).setDepth(5500).setVisible(false);
     this.serveCountdown = createServeCountdown(this);
     this.rallyCountdown = createServeCountdown(this, (n) => {
@@ -2395,7 +2403,6 @@ export class MatchScene extends Phaser.Scene {
     this.serveNormalBtn.setPosition(W - 110, H - 225);
     this.serveSpinBtn.setPosition(W - 250, H - 115);
     this.serveClockText.setPosition(W / 2, 200);
-    this.secondTag.setPosition(W / 2, 178); // (25-11-2026, usuario: antes 150, pegado al marcador) bajo el marcador (ScoreBoard con su imagen mide ~132 px con la píldora JUEGO)
   }
 
   // ---------------------------------------------------------------- PRUEBA (botón bajo AUTO, solo contra el bot)
@@ -2991,13 +2998,13 @@ export class MatchScene extends Phaser.Scene {
     // pared del fondo donde se ve: la del estadio (muro + valla) o, en el dibujo de siempre, la valla de x = ax1 (z 70)
     this.ambienteKey = drawn?.key ?? '';
     this.ambienteFrame = drawn ? { cx: drawn.img.left + drawn.img.w / 2, cy: drawn.img.top + drawn.img.h / 2, w: drawn.img.w, h: drawn.img.h, key: drawn.key } : null;
-    if (drawn?.key === 'ambiente-1-2v2') startParkWalkers(this, drawn.img); // (19-11-2026, usuario) gente paseando por el camino del fondo
-    this.spectatorsCheer = drawn ? startSpectators(this, drawn.key, drawn.img) : null; // (21-11-2026, usuario) espectadores sentados (ambiente-1 y 2)
-    if (drawn) startAmbientLights(this, drawn.key, drawn.img); // (21-11-2026, usuario) farol que parpadea (ambiente-1)
-    if (drawn?.key === 'ambiente-3') startWalkers(this, 'ambiente-3', drawn.img); // (23-11-2026, usuario) autos por la calle de la izquierda
+    if (drawn?.key === 'ambiente-1-2v2') startParkWalkers(this, drawn.img, this.ambientClock); // (19-11-2026, usuario) gente paseando por el camino del fondo
+    this.spectatorsCheer = drawn ? startSpectators(this, drawn.key, drawn.img, this.ambientClock) : null; // (21-11-2026, usuario) espectadores sentados (ambiente-1 y 2)
+    if (drawn) startAmbientLights(this, drawn.key, drawn.img, this.ambientClock); // (21-11-2026, usuario) farol que parpadea (ambiente-1)
+    if (drawn?.key === 'ambiente-3') startWalkers(this, 'ambiente-3', drawn.img, this.ambientClock); // (23-11-2026, usuario) autos por la calle de la izquierda
     if (drawn?.key === 'ambiente-4') {
-      startWalkers(this, 'ambiente-4', drawn.img); // (21-11-2026, usuario) gente por la nieve de atrás y esquiador por la ladera
-      startSnowFall(this, drawn.img); // nieve cayendo suave, por detrás de la cancha
+      startWalkers(this, 'ambiente-4', drawn.img, this.ambientClock); // (21-11-2026, usuario) gente por la nieve de atrás y esquiador por la ladera
+      startSnowFall(this, drawn.img, this.ambientClock); // nieve cayendo suave, por detrás de la cancha
     }
     this.backWall = drawn ? wallFromArt(project, LAT_C, drawn.wallAtY, drawn.padPx, drawn.fencePx, VIEW.Z_K) : { x: ax1, padZ: WALL_Z, fenceZ: WALL_Z };
     if (!drawn) {
@@ -3036,7 +3043,7 @@ export class MatchScene extends Phaser.Scene {
   private launchBird() {
     const bird = this.birdPerch;
     this.birdPerch = null;
-    if (bird) spawnAmbientBird(this, bird);
+    if (bird) spawnAmbientBird(this, bird, this.ambientClock);
   }
 
   // ---------------------------------------------------------------- HUD
@@ -3149,6 +3156,7 @@ export class MatchScene extends Phaser.Scene {
   // ---------------------------------------------------------------- habilidades
   /** DASH: desaparece y reaparece donde llegará la pelota. */
   private activateDash(): boolean {
+    if (this.g8ControlsBlocked()) return false;
     if (this.l2Freeze) return this.l2Dash();
     // (29-11-2026, usuario) nivel 2, P1: el DEFENSIVO SOLO cuando sale la instrucción (pelota congelada); antes, bloqueado (usarlo antes dejaba un bug)
     if (this.l2DefLocked()) return false;
@@ -3259,7 +3267,7 @@ export class MatchScene extends Phaser.Scene {
     stopMotion(this.motion);
     this.endShadowRun();
     // el clon: tu mismo personaje, teñido de sombra morada y algo transparente, corriendo
-    const clone = new Character(this, 0, 0, playerLook(getProfile().skin), 'back');
+    const clone = new Character(this, 0, 0, playerLook(getProfile().skin), 'back', { inMatch: true });
     for (const sp of spritesIn(clone)) sp.setTint(SHADOW.tint);
     clone.setAlpha(SHADOW.alpha);
     clone.setSprint(true, ty - pl.y);
@@ -4176,6 +4184,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   private activateSmash(): boolean {
+    if (this.g8ControlsBlocked()) return false;
     if (this.g4Point() !== null) return this.g4Point() === 0 && this.g4St === 'wait' ? this.g4Special() : false; // (26-11-2026, usuario) nivel 4 guiado
     if (this.g5Point() !== null) return this.g5Point() === 3 && this.g5St === 'spwait' ? this.g5Special() : false;
     if (this.paused || this.cineLock || this.duel || this.phase === 'over' || this.phase === 'intro' || this.phase === 'pointover' || this.smashArmed || !this.unlocked('special')) return false; // (27-11-2026) ni con el punto terminado
@@ -4699,11 +4708,7 @@ export class MatchScene extends Phaser.Scene {
     aura?.update(dt);
     const fx = this.zoneFx[side];
     if (!fx?.active) return;
-    const p = project(a.x, a.y);
-    const look = side === 'player' ? a.ch.facing : -a.ch.facing;
-    const k = p.s * VIEW.CHAR_K;
-    const eyes = side === 'player' ? zoneEyes(getProfile().skin, 'back') : zoneEyes(this.skinOf(this.bot), 'front');
-    fx.update(dt, this.headPos(a), { x: p.sx, y: p.sy }, k, a.ch.depth, look >= 0 ? 1 : -1, side === 'player', eyes, k * 1.1);
+    this.renderZoneFx(dt, a, fx, side === 'player');
   }
 
   /** Apaga la ZONA de la cinemática (si no estaba ya en ZONA de verdad). */
@@ -5769,7 +5774,7 @@ export class MatchScene extends Phaser.Scene {
    * (29-11-2026, usuario) EMPUJÓN DE LA ZONA: el que devuelve una pelota de alguien EN ZONA (salvo la cortita) es ARRASTRADO hacia atrás durante
    * 1 s (pierde ese segundo: sin moverse ni golpear) con el sprite de recibir golpe y polvo; luego suelta. Solo contra el bot (sin red ni 2v2).
    */
-  private zonePush(a: Actor) {
+  private zonePush(a: Actor, alreadyOnGround = false) {
     if (a.vanished || a.racket || this.phase !== 'rally') return;
     const isPlayer = a === this.player;
     const MS = 1000;
@@ -5787,11 +5792,14 @@ export class MatchScene extends Phaser.Scene {
     for (let k = 0; k < 5; k++) this.time.delayedCall(k * 150, () => this.phase === 'rally' && this.dustFx(a.x, a.y));
     this.cameras.main.shake(140, 0.006);
     if (isPlayer) navigator.vibrate?.(40);
-    // (29-11-2026, usuario) impacto al recibir el golpe de la ZONA (en la pelota, al devolverla)
-    const bs = this.ball.s;
-    this.smashHitImpact(bs.x, bs.y, bs.z);
+    // En el derribo guiado el impacto ya se mostró al empezar la pausa.
+    if (!alreadyOnGround) {
+      const bs = this.ball.s;
+      this.smashHitImpact(bs.x, bs.y, bs.z);
+    }
     // tras su golpe, se LEVANTA (cuadros 5-8 de su estirada; con raqueta y sin estrellas) mientras lo arrastran, hasta soltar
-    this.time.delayedCall(180, () => {
+    if (alreadyOnGround) a.ch.zoneShove(MS);
+    else this.time.delayedCall(180, () => {
       if (a.stun <= 0 || this.phase !== 'rally') return;
       a.ch.zoneShove(MS - 180);
     });
@@ -6822,7 +6830,8 @@ export class MatchScene extends Phaser.Scene {
     this.ball.setMaxCharge(false); // el brillo y los rayos del golpe cargado al máximo no pasan al punto siguiente
     if (this.server === 'player') {
       this.setActor(this.player, COURT.left - 40, LAT_C + side * 70);
-      this.setActor(this.bot, COURT.right + 45, LAT_C - side * 40);
+      if (this.g8Point() === 0) this.setActor(this.bot, NET_X + (COURT.right - NET_X) * 0.48, LAT_C);
+      else this.setActor(this.bot, COURT.right + 45, LAT_C - side * 40);
     } else {
       this.setActor(this.bot, COURT.right + 40, LAT_C - side * 70);
       this.setActor(this.player, COURT.left - 45, LAT_C + side * 40);
@@ -7124,7 +7133,6 @@ export class MatchScene extends Phaser.Scene {
       this.winGoalShown = true;
       this.showWinGoal();
     }
-    this.secondTag.setVisible(this.faults > 0);
     // menos textos: el turno lo indica la etiqueta SERVICIO sobre quien saca y el marcador ya mostró Iguales/Ventaja
     if (secondServe) this.sideNotice('2º servicio', 0xff9a1f, 1100); // aviso lateral (estilo único de avisos)
     // en red: lanzamiento del rival que llegó antes
@@ -7542,7 +7550,7 @@ export class MatchScene extends Phaser.Scene {
     }
     // (18-11-2026, usuario) con la pelota ya lanzada ('toss') el reloj se PAUSA: lanzar en el último segundo ya no da falta por
     // tiempo con la pelota en el aire; si la atrapas (catchBall → 'serve') sigue contando desde donde iba
-    const counting = !this.guideServeLesson() && this.serveClock > 0 && this.meServes && this.phase === 'serve' && st !== 'SWING' && st !== 'SERVE_RESULT';
+    const counting = !this.g8ServeHold() && !this.guideServeLesson() && this.serveClock > 0 && this.meServes && this.phase === 'serve' && st !== 'SWING' && st !== 'SERVE_RESULT';
     if (!counting) {
       this.serveClockText.setVisible(false);
       this.board?.setInfo(null);
@@ -8163,6 +8171,7 @@ export class MatchScene extends Phaser.Scene {
 
   /** 1er toque: empieza a cargar (quieto). 2º toque: cancela y vuelve a moverse. */
   private toggleCharge(eventMs?: number) {
+    if (this.g8ControlsBlocked()) return;
     // DUELO EN LA RED: durante el cara a cara el toque es el del duelo; en el resto del duelo no se hace nada
     if (this.duel) {
       if (!this.paused) this.duelTap();
@@ -8719,7 +8728,11 @@ export class MatchScene extends Phaser.Scene {
     const s = this.ball.s;
     // el SAQUE no se golpea hasta que bota; si antes toca a alguien del equipo que recibe, el punto es del que saca
     if (this.serving) {
-      this.checkServeBodyTouch();
+      if (!this.g8FirstReturn()) this.checkServeBodyTouch();
+      return;
+    }
+    if (this.g8FirstReturn()) {
+      if (s.x >= this.rivalWallLimit() - 30 || s.y <= Y_MIN + 18 || s.y >= Y_MAX - 18) this.g8HoldServeRest();
       return;
     }
     if (this.guide === 'first' && this.score.played <= 2 && this.guideHits()) return;
@@ -9231,7 +9244,7 @@ export class MatchScene extends Phaser.Scene {
     if (timed && timed.grade !== 'none') {
       ({ tx, ty, speed, margin } = this.applyTiming(timed, power ? 'ability' : remate ? 'remate' : chargeTimed || (charged && c >= 0.995) ? 'max' : 'normal', kind, tx, ty, speed, margin, chargePart, this.precisionCut()));
     }
-    s.z = Math.max(s.z, 22);
+    if (this.g7St !== 'dash') s.z = Math.max(s.z, 22);
     // FUERZA (pasiva de Jun): golpes más rápidos, siempre (no globos ni dejadas); se suma aparte de la ZONA
     if (this.passiveStrength > 0 && kind !== 'lob' && kind !== 'drop') speed *= 1 + this.passiveStrength;
     // ZONA: golpes más fuertes (no globos ni dejadas)
@@ -9366,14 +9379,14 @@ export class MatchScene extends Phaser.Scene {
   /**
    * (20-11-2026, usuario) Impacto del REMATE normal (no SMASH!): destello blanco, anillo que se abre y rayos cortos desde la pelota.
    */
-  private smashHitImpact(x: number, y: number, z: number) {
+  private smashHitImpact(x: number, y: number, z: number, depth = 3500) {
     const p = project(x, y, z);
     const s = p.s;
-    const flash = this.add.circle(p.sx, p.sy, 22 * s, 0xffffff, 0.95).setDepth(3500).setBlendMode(Phaser.BlendModes.ADD);
+    const flash = this.add.circle(p.sx, p.sy, 22 * s, 0xffffff, 0.95).setDepth(depth).setBlendMode(Phaser.BlendModes.ADD);
     this.tweens.add({ targets: flash, scale: 2.2, alpha: 0, duration: 180, ease: 'Cubic.easeOut', onComplete: () => flash.destroy() });
-    const ring = this.add.circle(p.sx, p.sy, 14 * s, 0xffffff, 0).setStrokeStyle(5 * s, 0xfff2c0, 0.95).setDepth(3500).setBlendMode(Phaser.BlendModes.ADD);
+    const ring = this.add.circle(p.sx, p.sy, 14 * s, 0xffffff, 0).setStrokeStyle(5 * s, 0xfff2c0, 0.95).setDepth(depth).setBlendMode(Phaser.BlendModes.ADD);
     this.tweens.add({ targets: ring, scale: 3.6, alpha: 0, duration: 300, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
-    const g = this.add.graphics().setDepth(3500).setBlendMode(Phaser.BlendModes.ADD);
+    const g = this.add.graphics().setDepth(depth).setBlendMode(Phaser.BlendModes.ADD);
     const rays = Array.from({ length: 8 }, (_, i) => ({ a: (i / 8) * Math.PI * 2 + rand(-0.2, 0.2), l: rand(26, 40) * s }));
     const st = { k: 0 };
     this.tweens.add({
@@ -9514,18 +9527,17 @@ export class MatchScene extends Phaser.Scene {
     // (29-11-2026, usuario) ZONA: lo que devuelve venía de ti EN ZONA → arrastrado 1 s; y si él está EN ZONA, su golpe (salvo cortita y poderes) te arrastrará a ti
     const zonePushed = this.zonePushOn === 'bot';
     this.zonePushOn = !this.net && !this.doubles && this.zone.active('bot') && shot.kind !== 'drop' && !power && !ulti ? 'player' : null;
-    if (zonePushed && !power) {
-      // (29-11-2026, usuario) nivel 8, P1: el PRIMER derribo de tu ZONA se pausa en el impacto y se explica (tickG8); luego el derribo
-      if (this.g8Point() === 0 && !this.g8PushShown) {
-        this.g8PushShown = true;
-        this.g8PushPending = true;
-      } else this.zonePush(this.bot);
-    }
+    const showZonePush = zonePushed && !power && this.g8Point() === 0 && !this.g8PushShown;
+    if (zonePushed && !power && !showZonePush) this.zonePush(this.bot);
     // SMASH del rival: golpe fuerte (remate si la pelota viene alta) y bola de fuego
     // ESPECIAL del rival: golpe fuerte de derecha / revés (sin el remate con salto), igual que el tuyo
     // (la ULTI del rival conserva el remate por arriba si la pelota viene alta)
     const ultiOver = ulti && this.ball.s.z > OVERHEAD_Z;
     const fxDelay = power ? this.bot.ch.swing(true, ultiOver, ultiOver) : this.bot.ch.swing();
+    if (showZonePush) {
+      this.g8PushShown = true;
+      this.g8PushAt = this.time.now + fxDelay + this.game.loop.delta;
+    }
     if (power && !ulti) this.bot.ch.holdFollowThrough(SPECIAL_HOLD_FRAME, SPECIAL_IMPACT_HOLD_MS); // (21-11-2026, usuario) ESPECIAL del rival: 0,8 s en el cuadro 8
     s.z = Math.max(s.z, 22);
     let shotSpeed = shot.speed * (this.zone.active('bot') && shot.kind !== 'lob' && shot.kind !== 'drop' ? ZONE.shotMult * this.zoneStatMultiplier('bot', 'strength') : 1);
@@ -9656,6 +9668,7 @@ export class MatchScene extends Phaser.Scene {
   // ---------------------------------------------------------------- update
   /** Vector de entrada en pantalla: x = derecha, y = abajo. */
   private inputVector(): Phaser.Math.Vector2 {
+    if (this.g8ControlsBlocked()) return new Phaser.Math.Vector2();
     if (this.autoPlay) return this.autoMoveVector();
     if (this.l2Lock || this.spSpecialLock() || (this.g6Point() === 2 && this.g6St === 'rpause')) return new Phaser.Math.Vector2(0, 0); // (27-11-2026, usuario) nivel 6, P3: quieto con el reloj de la raqueta // (25-11-2026) nivel 2: quieto hasta el DEFENSIVO; nivel 3, P3: quieto ante el ESPECIAL
     const v = this.joy.value.clone();
@@ -9777,7 +9790,9 @@ export class MatchScene extends Phaser.Scene {
     const h = this.headPos(bt);
     const p = project(bt.x, bt.y);
     if (kind === 'shadow') {
-      const clone = bt === this.ally ? new Character(this, 0, 0, playerLook(this.skinOf(bt)), 'back') : new Character(this, 0, 0, this.rivalLk(), 'front');
+      const clone = bt === this.ally
+        ? new Character(this, 0, 0, playerLook(this.skinOf(bt)), 'back', { inMatch: true })
+        : new Character(this, 0, 0, this.rivalLk(), 'front', { inMatch: true });
       for (const sp of spritesIn(clone)) sp.setTint(SHADOW.tint);
       clone.setAlpha(SHADOW.alpha);
       clone.setSprint(true, to.y - from.y);
@@ -9873,7 +9888,7 @@ export class MatchScene extends Phaser.Scene {
   private renderActorPose(a: Actor) {
     // (18-11-2026, usuario: "a veces el rival se sube a la pared") el fondo del rival (B_X) podía quedar DETRÁS de la pared dibujada del
     // estadio: nadie pasa de la pared (menos un margen para los pies)
-    const wallX = this.backWall ? Math.min(B_X[1], this.backWall.x - RIVAL_WALL_GAP) : B_X[1];
+    const wallX = this.rivalWallLimit();
     if (a.x > wallX) a.x = wallX;
     const boost = (a === this.player ? this.aura.active : a === this.bot && !!this.botAura?.active) ? 1.1 + Math.sin(this.time.now / 70) * 0.015 : 1;
     // (25-11-2026, P5) llegada suave al punto del golpe: solo se corre el dibujo y se devuelve la posición lógica
@@ -9885,6 +9900,10 @@ export class MatchScene extends Phaser.Scene {
     a.x -= r.x;
     a.y -= r.y;
     return p;
+  }
+
+  private rivalWallLimit() {
+    return this.backWall ? Math.min(B_X[1], this.backWall.x - RIVAL_WALL_GAP) : B_X[1];
   }
 
   /**
@@ -9929,7 +9948,7 @@ export class MatchScene extends Phaser.Scene {
     }
     const h = this.headPos(this.bot);
     // sin estrellas de la escena si el aturdido ya las trae dibujadas (ULTI completa) ni al recoger la raqueta
-    this.dizzy.setVisible(this.bot.stun > 0 && !this.bot.launched && !this.bot.ch.stunStarsDrawn && !this.bot.ch.pickingUp && !(this.bot.softUntil && this.time.now < this.bot.softUntil)).setPosition(h.x, h.y);
+    this.dizzy.setVisible(this.g8Point() === null && this.bot.stun > 0 && !this.bot.launched && !this.bot.ch.stunStarsDrawn && !this.bot.ch.pickingUp && !(this.bot.softUntil && this.time.now < this.bot.softUntil)).setPosition(h.x, h.y);
     const hp = this.headPos(this.player);
     // solo el aturdido del SMASH (la estirada también usa stun, sin estrellas)
     this.dizzyP.setVisible(this.player.stun > 0 && !this.player.launched && this.playerDizzy).setPosition(hp.x, hp.y);
@@ -9950,6 +9969,7 @@ export class MatchScene extends Phaser.Scene {
   private resetRallyClock() {
     this.rallyElapsed = 0;
     this.rallyRemaining = null;
+    this.rallyStillT = 0;
     this.rallyForcedShot = undefined;
     this.rallyFaultTut = false;
     this.rallyCountdown?.hide();
@@ -10096,10 +10116,10 @@ export class MatchScene extends Phaser.Scene {
     return { x: clamp(last.x + 30, NET_X + 70, COURT.right + 160), y: clamp(last.y, COURT.top - 30, COURT.bottom + 30), t };
   }
   /** (25-11-2026, usuario) en las pausas del tutorial también se para el AMBIENTE (espectadores, paseantes, autos, farol) */
-  private ambientPaused = false;
+  private ambientClock!: AmbientClock;
   private setAmbientPaused(on: boolean) {
-    if (!on && !this.ambientPaused) return;
-    this.ambientPaused = on;
+    if (!on && !this.ambientClock.paused) return;
+    this.ambientClock.setPaused(on);
     for (const o of this.children.list) {
       const d = (o as unknown as { depth: number }).depth;
       if (!(d > -20 && d < -19) && d !== -15) continue; // -15: el PÁJARO (fx/AmbientBird.ts)
@@ -11348,20 +11368,20 @@ export class MatchScene extends Phaser.Scene {
     this.g7Clock?.destroy();
     this.g7Clock = this.guideClock(ms, this.scale.height * y + 110);
   }
-  /** P3: pulsaste DEFENSIVO con su globo parado en el aire: corres hasta él y lo devuelves lejos del rival */
+  /** P1 y P3: el defensivo devuelve la pelota en el mismo punto donde se pausó. */
   private g7Dash(): boolean {
-    if (!this.g7DashReady() || !this.g7Hold) return false;
-    // (27-11-2026, usuario) si la pelota está alta, el DEFENSIVO va a DONDE CAERÁ (a altura de golpe), no a la pelota en el aire
-    const sim = { ...this.ball.s, ...this.g7Hold, ...(this.g7Vel ?? {}) };
-    for (let k = 0; k < 240 && !(sim.vz < 0 && sim.z <= HIT_MAX_Z * 0.8); k++) if (stepBall(sim, 1 / 120) === 'bounce') break;
-    const f = { x: sim.x, y: sim.y, z: Math.max(20, Math.min(sim.z, HIT_MAX_Z * 0.8)) };
-    this.g7Hold = { ...f }; // la pelota se ve ya donde la alcanzas
+    if (this.phase !== 'rally' || !this.g7DashReady() || !this.g7Hold) return false;
+    const racketAhead = 15;
+    const racketSide = 26;
+    const f = this.g7Hold;
+    this.g7Pin = null;
     this.g7St = 'dash';
     this.g7Clock?.destroy();
     this.g7Clock = undefined;
     const pl = this.player;
-    const tx = clamp(f.x - 22, P_X[0], P_X[1]);
-    const ty = clamp(f.y, Y_MIN, Y_MAX);
+    const side = f.y >= LAT_C ? 1 : -1;
+    const tx = clamp(f.x - racketAhead, P_X[0], P_X[1]);
+    const ty = clamp(f.y - side * racketSide, Y_MIN, Y_MAX);
     const dirX = Math.sign(ty - pl.y) || 1;
     const dist = Math.hypot(tx - pl.x, ty - pl.y);
     this.stopCharge();
@@ -11384,15 +11404,19 @@ export class MatchScene extends Phaser.Scene {
       onComplete: () => {
         pl.ch.setSprint(false, dirX, true);
         if (this.g7St !== 'dash' || this.phase !== 'rally') return;
+        pl.ch.facing = side;
         const s = this.ball.s;
         Object.assign(s, f);
-        s.z = Math.min(s.z, 110);
         s.g = undefined; // sin la gravedad propia del GLOBO DISPARADO
         s.ay = undefined;
         this.g7Hold = null;
         this.g7Vel = null;
         this.g4Unfreeze();
         this.playerHit();
+        const contact = this.g7Pin = { x: tx, y: ty };
+        this.time.delayedCall(pl.ch.msToImpact(), () => {
+          if (this.g7Pin === contact) this.g7Pin = null;
+        });
         // lejos del rival: no la alcanza
         aimShot(s, COURT.right - 70, this.bot.y > LAT_C ? COURT.top + 50 : COURT.bottom - 50, SHOT_SPEED * 1.1, 20);
         this.ball.setKind('normal');
@@ -11425,8 +11449,15 @@ export class MatchScene extends Phaser.Scene {
         const side = pl.y > LAT_C ? -1 : 1;
         this.applyBotShot({ tx: clamp(pl.x + 40, COURT.left + 40, NET_X - 60), ty: clamp(pl.y + side * G7_DIVE_DY * (1 + this.passiveAgility), COURT.top + 20, COURT.bottom - 20), speed: SHOT_SPEED * 0.85, kind: 'normal', margin: 20, intent: 'normal', quality: 1 }, false, 'fire');
       } else {
-        // P2 / P3: corta hacia ti (vas a subir a la red)
-        this.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * 0.62, ty: clamp(pl.y, COURT.top + 50, COURT.bottom - 50), speed: SHOT_SPEED * 0.7, kind: 'normal', margin: 40, intent: 'normal', quality: 1 }, false, 'fire');
+        const tx = pt === 2 ? G7_P3_RETURN_X : NET_X - (NET_X - COURT.left) * 0.62;
+        const ty = pt === 2 ? LAT_C : clamp(pl.y, COURT.top + 50, COURT.bottom - 50);
+        this.applyBotShot({ tx, ty, speed: SHOT_SPEED * 0.7, kind: 'normal', margin: 40, intent: 'normal', quality: 1 }, false, 'fire');
+        if (pt === 2) {
+          // En P3 la devolución llega al centro de la red a altura de raqueta, antes del bote.
+          const flight = (tx - s.x) / s.vx;
+          aimDipShot(s, tx, ty, flight, 12);
+          s.vz += G7_P3_RETURN_Z / flight;
+        }
         // (27-11-2026, usuario) el rival sube a SU red (al medio) apenas golpea; si no llega antes de la pausa, sigue subiendo en ella
         this.tweens.killTweensOf(this.bot);
         this.tweens.add({ targets: this.bot, x: NET_X + G7_NET_GAP, y: LAT_C, duration: G7_BOT_NET_MS, ease: 'Sine.easeInOut' });
@@ -11487,7 +11518,7 @@ export class MatchScene extends Phaser.Scene {
         return '';
       }
       // (27-11-2026, usuario) la pausa del DEFENSIVO, ya casi en tu T (antes se paraba recién pasada la red)
-      if (this.g7St === 'bsm' && (s.x <= NET_X - (NET_X - COURT.left) * 0.538 + 30 || this.bounces > 0)) {
+      if (this.g7St === 'bsm' && s.z <= HIT_MAX_Z && (s.x <= NET_X - (NET_X - COURT.left) * 0.538 + 30 || this.bounces > 0)) {
         // su SMASH ya en tu lado: pausa y USA EL DEFENSIVO
         this.g7HoldBall();
         this.g7Pin = { x: pl.x, y: pl.y };
@@ -11520,7 +11551,8 @@ export class MatchScene extends Phaser.Scene {
     }
     // ---------------- P2 / P3: DUELO RED
     if (this.g7St === 'fed' && this.tweens.isTweening(this.bot)) this.botRun = { on: true, dirX: Math.sign(LAT_C - this.bot.y) || 1 }; // corre hacia su red
-    if (this.g7St === 'fed' && this.lastHitter === 'bot' && s.x < NET_X - 45) { // (27-11-2026, usuario) un poco más adentro de tu campo
+    const holdX = pt === 2 ? G7_P3_RETURN_X : NET_X - 45;
+    if (this.g7St === 'fed' && this.lastHitter === 'bot' && s.x <= holdX) {
       this.g7HoldBall();
       this.g7St = 'net';
       this.g7At = now;
@@ -11621,7 +11653,12 @@ export class MatchScene extends Phaser.Scene {
     if (this.g7DuelPh === 'explain') {
       d.t0 += dt;
       d.tR0 += dt;
-      if (now - this.g7PauseAt < G7_EXPLAIN_MS) return true;
+      if (now - this.g7PauseAt < G7_EXPLAIN_MS) {
+        this.player.ch.freezePose();
+        this.bot.ch.freezePose();
+        return true;
+      }
+      for (const sp of [...spritesIn(this.player.ch), ...spritesIn(this.bot.ch)]) if (sp.anims.isPaused) sp.anims.resume();
       this.g7DuelMsg?.destroy();
       this.g7DuelMsg = undefined;
       this.g7DuelMsg2?.destroy();
@@ -11708,8 +11745,12 @@ export class MatchScene extends Phaser.Scene {
   private g8Clock?: Phaser.GameObjects.Container;
   /** (29-11-2026, usuario) P1: pausa del primer derribo de tu ZONA (una vez por partido) */
   private g8PushShown = false;
-  private g8PushPending = false;
+  private g8PushAt: number | null = null;
   private g8PushHold: { s: BallState; at: number; px: number; py: number } | null = null;
+  private g8ServeRestHeld = false;
+  private g8HiddenControls: Phaser.GameObjects.Container[] | null = null;
+  private g8PausedPlayerSprites = new Set<Phaser.GameObjects.Sprite>();
+  private g8PausedRivalSprites = new Set<Phaser.GameObjects.Sprite>();
   /** (30-11-2026, usuario) nivel 8, P2 (DESCONCENTRACIÓN): ningún aviso lateral (velocidad del saque, let, al aire…): solo la cuenta del peloteo */
   private noSideNotices() {
     return this.g8Point() === 1;
@@ -11725,6 +11766,42 @@ export class MatchScene extends Phaser.Scene {
   private g8Reset() {
     this.g8Clock?.destroy();
     this.g8Clock = undefined;
+    this.g8PushAt = null;
+    this.g8PushHold = null;
+    this.g8ServeRestHeld = false;
+    this.g8HideControls(false);
+    this.g8FreezeActor(this.player, this.g8PausedPlayerSprites, false);
+    this.g8FreezeActor(this.bot, this.g8PausedRivalSprites, false);
+  }
+  private g8ZoneIntro() {
+    return this.g8Point() === 0 && this.phase === 'serve' && this.meServes && this.g8ServeHold();
+  }
+  private g8ControlsBlocked() {
+    return this.g8ZoneIntro() || (this.g8Point() === 0 && (this.g8PushAt !== null || !!this.g8PushHold));
+  }
+  private g8FreezeActor(actor: Actor, paused: Set<Phaser.GameObjects.Sprite>, freeze: boolean) {
+    if (freeze) {
+      for (const sp of spritesIn(actor.ch)) {
+        if (sp.anims.isPlaying && !sp.anims.isPaused) paused.add(sp);
+      }
+      actor.ch.freezePose();
+    } else {
+      for (const sp of paused) if (sp.anims.isPaused) sp.anims.resume();
+      paused.clear();
+    }
+  }
+  private g8HideControls(hide: boolean) {
+    if (hide === !!this.g8HiddenControls) return;
+    this.joy.setHidden(hide);
+    if (hide) {
+      this.g8HiddenControls = [this.serveNormalBtn, this.serveSpinBtn, this.dashBtn, this.smashBtn, this.emotes.button, this.surrenderBtn, this.autoBtn]
+        .filter((button) => button.visible);
+      this.emotes.setVisible(false);
+      for (const button of this.g8HiddenControls) button.setVisible(false);
+    } else {
+      for (const button of this.g8HiddenControls ?? []) button.setVisible(true);
+      this.g8HiddenControls = null;
+    }
   }
   /** P1: el saque espera a que termine la explicación de la ZONA */
   private g8ServeHold() {
@@ -11732,9 +11809,65 @@ export class MatchScene extends Phaser.Scene {
     if (this.g8Point() === 1) return !this.g8DescDone || this.time.now - this.g8At < G8_DESC_MS;
     return this.g8Point() === 0 && (!this.g8ZoneDone || this.time.now - this.g8At < G8_ZONE_MS);
   }
-  /** P2: el rival lo mueve el guion (devuelve siempre a tu centro; solo falla por la desconcentración) */
+  /** El primer resto de P1 activa la demostración del derribo de Zona. */
+  private g8FirstReturn() {
+    return this.g8Point() === 0 && this.phase === 'rally' && this.lastHitter === 'player' && this.shotsThisPoint === 1;
+  }
+  private g8ReturnServe() {
+    this.g8ServeRestHeld = false;
+    this.bot.ch.facing = this.ball.s.y >= this.bot.y ? 1 : -1;
+    this.applyBotShot({
+      tx: clamp(this.player.x + 85, COURT.left + 45, NET_X - 115),
+      ty: clamp(this.player.y, COURT.top + 60, COURT.bottom - 60),
+      speed: SHOT_SPEED * 0.85,
+      kind: 'normal',
+      margin: 24,
+      intent: 'normal',
+      quality: 1,
+    }, false, 'fire');
+  }
+  private g8HoldServeRest() {
+    this.g8ServeRestHeld = true;
+    const s = this.ball.s;
+    s.vx = s.vy = s.vz = 0;
+  }
+  private g8MoveToServeRest() {
+    const s = this.ball.s;
+    const bt = this.bot;
+    const maxX = this.rivalWallLimit();
+    if (!this.g8ServeRestHeld) {
+      if (this.steerBotToBall() && this.reachDist(bt, s) <= HIT_RANGE * 0.45) this.g8ReturnServe();
+      return;
+    }
+    // Si el saque válido se le escapa, conserva esa pelota y llega corriendo a su costado.
+    const dx = clamp(s.x + 15, B_X[0], maxX) - bt.x;
+    const dy = clamp(s.y + (s.y >= LAT_C ? -18 : 18), Y_MIN, Y_MAX) - bt.y;
+    const d = Math.hypot(dx, dy);
+    if (d <= 1) {
+      this.g8ReturnServe();
+      return;
+    }
+    const step = Math.min(d, this.ai.speed * 1.8 * this.game.loop.delta / 1000);
+    bt.x += dx * step / d;
+    bt.y += dy * step / d;
+    this.botRun = { on: true, dirX: Math.sign(dy) };
+  }
+  private g8FeedReturn() {
+    this.g4Unfreeze();
+    this.applyBotShot({
+      tx: NET_X - (NET_X - COURT.left) * rand(0.5, 0.62),
+      ty: clamp(this.player.y + rand(-40, 40), COURT.top + 50, COURT.bottom - 50),
+      speed: SHOT_SPEED * 0.8,
+      kind: 'normal',
+      margin: 22,
+      intent: 'normal',
+      quality: 1,
+    }, false, 'fire');
+  }
+  /** En P2 el guion también lleva al rival durante todo el peloteo. */
   private g8BotScripted() {
-    return this.g8Point() === 1 && this.phase === 'rally';
+    const waitingForServe = this.g8Point() === 0 && this.meServes && (this.phase === 'serve' || this.phase === 'toss');
+    return waitingForServe || this.g8FirstReturn() || this.g8PushAt !== null || !!this.g8PushHold || (this.g8Point() === 1 && this.phase === 'rally');
   }
   private tickG8(): string {
     const pt = this.g8Point();
@@ -11742,14 +11875,17 @@ export class MatchScene extends Phaser.Scene {
     const s = this.ball.s;
     const pl = this.player;
     const now = this.time.now;
-    // (29-11-2026, usuario) P1: el rival recibió tu primer golpe en ZONA: todo en pausa en el impacto, se explica y luego cae derribado 1 s
-    if (this.g8PushPending || this.g8PushHold) {
-      if (!this.g8PushHold) {
-        this.g8PushPending = false;
-        this.g8PushHold = { s: { ...s }, at: now, px: pl.x, py: pl.y };
-        this.g8Clock?.destroy();
-        this.g8Clock = this.guideClock(G8_PUSH_MS, this.scale.height * 0.4 + 140);
-      }
+    // El resto llega al contacto visual antes de congelar al rival en el suelo.
+    if (this.g8PushAt !== null) {
+      if (now < this.g8PushAt) return '';
+      this.g8PushAt = null;
+      this.g8PushHold = { s: { ...s }, at: now, px: pl.x, py: pl.y };
+      this.bot.ch.zoneShove(null);
+      this.smashHitImpact(s.x, s.y, s.z, G8_PUSH_IMPACT_DEPTH);
+      this.g8Clock?.destroy();
+      this.g8Clock = this.guideClock(G8_PUSH_MS, this.scale.height * G8_P1_TEXT_Y + G8_P1_CLOCK_OFFSET);
+    }
+    if (this.g8PushHold) {
       const h = this.g8PushHold;
       Object.assign(s, h.s);
       s.vx = s.vy = s.vz = 0;
@@ -11757,14 +11893,12 @@ export class MatchScene extends Phaser.Scene {
       pl.y = h.py;
       this.bot.stun = Math.max(this.bot.stun, 0.1);
       this.bot.ch.freezePose();
-      pl.ch.freezePose();
       if (now - h.at < G8_PUSH_MS) return G8_TEXT.push;
       Object.assign(s, h.s);
       this.g8PushHold = null;
       this.g4Unfreeze();
-      for (const sp of spritesIn(pl.ch)) if (sp.anims?.isPaused) sp.anims.resume();
       this.bot.stun = 0;
-      this.zonePush(this.bot);
+      this.zonePush(this.bot, true);
     }
     // ---------------- P1: ZONA
     if (pt === 0) {
@@ -11778,7 +11912,7 @@ export class MatchScene extends Phaser.Scene {
           this.zoneStart('player');
         }
         this.g8Clock?.destroy();
-        this.g8Clock = this.guideClock(G8_ZONE_MS, this.scale.height * G8_ZONE_TEXT_Y + 120);
+        this.g8Clock = this.guideClock(G8_ZONE_MS, this.scale.height * G8_P1_TEXT_Y + G8_P1_CLOCK_OFFSET);
         // (29-11-2026, usuario) se ve que ENTRASTE EN ZONA: tu personaje (el de la demo EN ACCIÓN de Personalizar) entra por la derecha, pasa por los
         // fotogramas de su ULTI y se enciende la ZONA (rayo del ojo y energía) 3 s; luego se desvanece
         const W = this.scale.width;
@@ -11786,6 +11920,7 @@ export class MatchScene extends Phaser.Scene {
         playZoneEntrance(this, getProfile().skin, this.zoneLook.player, { cx: W * 0.83, cy: H * 0.55, /* (29-11-2026, usuario) más pegado a la derecha (antes 0,76) */ h: Math.min(W * 0.46, H * 0.32), depth: 6078, onMs: 1800 }); // (29-11-2026, usuario) 1,8 s en ZONA y se va por la derecha
       }
       if (this.g8ZoneDone && now - this.g8At < G8_ZONE_MS) return G8_TEXT.zone;
+      if (this.g8FirstReturn()) this.g8MoveToServeRest();
       return this.meServes && (this.phase === 'serve' || this.phase === 'toss') ? SP_TEXT.serve : '';
     }
     // ---------------- P2: DESCONCENTRACIÓN (29-11-2026, usuario: rehecho)
@@ -11800,11 +11935,7 @@ export class MatchScene extends Phaser.Scene {
     if (this.meServes && (this.phase === 'serve' || this.phase === 'toss')) return SP_TEXT.serve;
     if (this.phase !== 'rally') return '';
     // 2) el rival devuelve a tu centro (el peloteo sigue hasta la cuenta)
-    if (this.lastHitter === 'player' && !this.rallyForcedShot && this.steerBotToBall()) {
-      this.g4Unfreeze();
-      this.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * rand(0.5, 0.62), ty: clamp(pl.y + rand(-40, 40), COURT.top + 50, COURT.bottom - 50), speed: SHOT_SPEED * 0.8, kind: 'normal', margin: 22, intent: 'normal', quality: 1 }, false, 'fire');
-      this.spLate = false;
-    }
+    if (this.lastHitter === 'player' && !this.rallyForcedShot && this.steerBotToBall()) this.g8FeedReturn();
     // 3) la cuenta arranca YA (G8_COUNT_S): el que golpee en 0 falla (también tú)
     if (this.rallyRemaining === null && !this.serving && this.rallyElapsed < RALLY_LIMIT.warnAfter) this.rallyElapsed = RALLY_LIMIT.warnAfter + RALLY_LIMIT.countdown - G8_COUNT_S;
     return '';
@@ -11812,12 +11943,19 @@ export class MatchScene extends Phaser.Scene {
   /** punto del nivel 8 que termina antes de tiempo: se repite (o sigue, si la pelota aún va hacia el rival) */
   private g8Retry(w: Who) {
     const pt = this.g8Point();
-    if (pt === null || w === 'player') return false;
-    if (pt === 1 && this.lastHitter === 'player' && !this.rallyForcedShot) {
-      this.spLate = true; // botó 2 veces antes de que llegara: él va a ella igual
+    // Si el saque válido llega al segundo bote o a la pared, el rival aún debe devolverlo para mostrar la Zona.
+    if (w === 'player' && this.g8FirstReturn() && !this.serving) {
+      this.g8HoldServeRest();
       return true;
     }
-    if (pt === 1) return false; // (29-11-2026, usuario) P2: si fallas (desconcentración u otro error), el punto es del rival
+    if (pt === 1) {
+      // El guion rescata una pelota que botó bien mientras corre el reloj.
+      if (w !== 'player' || this.lastHitter !== 'player' || this.bounces === 0 || this.rallyRemaining === 0 || this.rallyForcedShot) return false;
+      this.snapToBall(this.bot, true);
+      this.g8FeedReturn();
+      return true;
+    }
+    if (pt === null || w === 'player') return false;
     this.phase = 'pointover';
     this.faults = 0;
     const h0 = this.headPos(this.player);
@@ -12817,6 +12955,10 @@ export class MatchScene extends Phaser.Scene {
       else if (lesson === 'direct') text = 'USA SAQUE DIRECTO'; // (25-11-2026, usuario) corto
       else if (lesson === 'spin') text = 'USA SAQUE CON EFECTO'; // (25-11-2026, usuario) corto; la mano sigue en el botón morado
     }
+    const g8Blocked = this.g8ControlsBlocked();
+    this.g8HideControls(g8Blocked);
+    this.g8FreezeActor(this.player, this.g8PausedPlayerSprites, g8Blocked);
+    this.g8FreezeActor(this.bot, this.g8PausedRivalSprites, text === G8_TEXT.zone);
     this.tickBallPulse(text === 'MUEVE EL JOYSTICK HACIA LA PELOTA' || text === G7_TEXT.net, text === G7_TEXT.net ? 1800 : 0); // (27-11-2026, usuario) SUBE A LA RED: la pelota late 2 veces
     this.dashBtn.setHint(!!this.l2Freeze || this.spDefWait() || this.g7DashReady());
     this.dashBtn.setDepth(this.l2Freeze || this.spDefWait() || (this.g7Point() !== null && this.g7St === 'dwait') ? 5610 : 5000);
@@ -12854,7 +12996,7 @@ export class MatchScene extends Phaser.Scene {
     // (25-11-2026, usuario) nivel 1, saque del bot: "HACIA LA PELOTA" más arriba (no tapa la pelota)
     const upper = (this.guide === 'first' && this.score.played === 0 && this.guideRally.k === 0 && text === 'MUEVE EL JOYSTICK HACIA LA PELOTA') || text === G5_TEXT.drop; // (26-11-2026) también el DROP SHOT 0 del nivel 5
     const g5y = (this.guide === 'l5' && this.g5Point() !== null) || (this.guide === 'l6' && this.g6Point() !== null) || (this.guide === 'l7' && this.g7Point() !== null) || (this.guide === 'l8' && this.g8Point() !== null); // (27-11-2026) niveles 6, 7 y 8 igual // (26-11-2026, usuario) nivel 5: todos sus textos a la misma altura
-    if (this.guide) this.guideText.setPosition(this.scale.width / 2, this.scale.height * (g5y ? (text === G5_TEXT.ring || text === G6_TEXT.ring ? 0.45 : text === G6_TEXT.racket ? G6_RACKET_Y : text === G6_TEXT.use ? G6_USE_Y : text === G6_TEXT.info ? G6_INFO_Y : text === G6_TEXT.stun ? G6_STUN_Y : text === G5_TEXT.circle ? G5_CIRCLE_Y : text === G8_TEXT.zone ? G8_ZONE_TEXT_Y : 0.4) : upper ? 0.34 : 0.46)).setFontSize(text === G6_TEXT.p1 || text === G6_TEXT.use || text === G6_TEXT.racket ? 46 : text === SP_TEXT.serve || text === G5_TEXT.circle || text === SP_TEXT.returnServe || text === G7_TEXT.net ? 44 : 36); // (27-11-2026, usuario) TU TURNO y CORRE AL CÍRCULO más grandes
+    if (this.guide) this.guideText.setPosition(this.scale.width / 2, this.scale.height * (g5y ? (text === G5_TEXT.ring || text === G6_TEXT.ring ? 0.45 : text === G6_TEXT.racket ? G6_RACKET_Y : text === G6_TEXT.use ? G6_USE_Y : text === G6_TEXT.info ? G6_INFO_Y : text === G6_TEXT.stun ? G6_STUN_Y : text === G5_TEXT.circle ? G5_CIRCLE_Y : text === G8_TEXT.zone || text === G8_TEXT.push ? G8_P1_TEXT_Y : 0.4) : upper ? 0.34 : 0.46)).setFontSize(text === G6_TEXT.p1 || text === G6_TEXT.use || text === G6_TEXT.racket ? 46 : text === SP_TEXT.serve || text === G5_TEXT.circle || text === SP_TEXT.returnServe || text === G7_TEXT.net ? 44 : 36); // (27-11-2026, usuario) TU TURNO y CORRE AL CÍRCULO más grandes
     else this.guideText.setPosition(this.scale.width / 2, 320).setFontSize(27);
     this.guideText.setColor(text === G6_TEXT.use ? '#ffffff' : '#fff3bb'); // (27-11-2026, usuario) USA LA ULTI en blanco
     // nivel 1, saque tocando: la mano toca el lado derecho de la pantalla
@@ -12991,6 +13133,7 @@ export class MatchScene extends Phaser.Scene {
   /** (29-11-2026) cuánto lleva la pelota quieta con la cuenta del peloteo en 0 */
   private rallyStillT = 0;
   private tickRallyClock(dt: number) {
+    if (this.g8ControlsBlocked()) return;
     if (this.phase !== 'rally' || this.serving || this.doingGuidePoint()) {
       if (this.rallyElapsed || this.rallyRemaining !== null) this.resetRallyClock();
       return;
@@ -13008,14 +13151,16 @@ export class MatchScene extends Phaser.Scene {
     // (29-11-2026, usuario) DESCONCENTRACIÓN en 0 y la pelota QUIETA (nadie la golpea): punto del que la tiró si quedó DENTRO del campo rival;
     // si quedó fuera, del otro
     const bs = this.ball.s;
-    if (this.rallyRemaining === 0 && !this.rallyForcedShot && this.lastHitter && this.net?.role !== 'guest' && Math.hypot(bs.vx, bs.vy) < 15 && bs.z < 3) {
+    const forced = this.rallyForcedShot;
+    if (this.rallyRemaining === 0 && (!forced || this.g8Point() === 1) && this.lastHitter && this.net?.role !== 'guest' && Math.hypot(bs.vx, bs.vy) < 15 && bs.z < 3) {
       this.rallyStillT += dt;
       if (this.rallyStillT >= 0.5) {
         this.rallyStillT = 0;
         const last = this.lastHitter;
-        const inside = isInCourt(bs.x, bs.y, this.doubles) && (last === 'player' ? bs.x > NET_X : bs.x < NET_X);
+        const inside = !forced && isInCourt(bs.x, bs.y, this.doubles) && (last === 'player' ? bs.x > NET_X : bs.x < NET_X);
         const w: Who = inside ? last : last === 'player' ? 'bot' : 'player';
-        this.pointTo(w, inside ? '¡DESCONCENTRADO!' : '¡FUERA!', w === 'player' ? '#8fd0ff' : '#ff9aa3');
+        const reason = forced === 'net' ? '¡TIEMPO · RED!' : forced === 'out' ? '¡TIEMPO · FUERA!' : inside ? '¡DESCONCENTRADO!' : '¡FUERA!';
+        this.pointTo(w, reason, w === 'player' ? '#8fd0ff' : '#ff9aa3');
         return;
       }
     } else this.rallyStillT = 0;
@@ -13114,6 +13259,8 @@ export class MatchScene extends Phaser.Scene {
     this.updateDashSprint(dt); // DASH sprint: el recorrido mueve al jugador (arranque / sprint / frenada)
     this.updateShadowRun(dt); // SOMBRA: el clon corre al punto y al llegar cambias tu lugar con él
     const frozen =
+      this.g8ControlsBlocked() ||
+      this.g7St === 'dash' ||
       this.charging ||
       this.remateCine !== null || // REMATE: lo coloca bajo la pelota tickRemate
       (this.spSt === 'hold' && !!this.spKind()) || // (25-11-2026, usuario) en la pelota del globo / la cortita: quieto en su pose de carga
@@ -13295,6 +13442,7 @@ export class MatchScene extends Phaser.Scene {
     this.tickServeClock(dt);
 
     // --- pelota
+    const g7BallHeld = this.g7Hold && (this.g7St === 'dwait' || this.g7St === 'dash' || (this.g7St === 'net' && this.g7Point() === 2));
     // sacador quieto antes de lanzar: bota la pelota (hojas nuevas de NXO); moviéndose no
     const srvA = this.srvActor();
     // al empezar el partido (presentación + entrada caminando) nadie tiene la pelota ni la bota: aparece al tener
@@ -13355,7 +13503,7 @@ export class MatchScene extends Phaser.Scene {
         stepBall(this.ball.s, dt / 3);
         this.checkBackWall(px);
       }
-    } else if (this.phase === 'rally' || this.phase === 'pointover') {
+    } else if ((this.phase === 'rally' || this.phase === 'pointover') && !this.g8ServeRestHeld && this.g8PushAt === null && !this.g8PushHold && !g7BallHeld) {
       const sub = 3;
       // (21-11-2026, log online) golpe del rival que llegó tarde: la pelota recupera el atraso que falta corriendo un poco más rápido unos
       // fotogramas (máx. +60 %), con la física normal (botes y red incluidos), en vez de saltar de golpe hasta 250 ms hacia adelante
@@ -13405,7 +13553,7 @@ export class MatchScene extends Phaser.Scene {
         if (this.phase === 'rally') this.checkHits();
         if (this.phase === 'rally') this.checkDropZeroBack();
         this.checkBackWall(px); // después de los golpes: si el rival llegaba, ya devolvió
-        if (this.cineLock) break; // contacto reservado: la pelota no avanza más
+        if (this.cineLock || this.g8ServeRestHeld || this.g8PushAt !== null) break; // pausa en el contacto
       }
       this.updateDashHit(dt);
       if (this.cineLock) return;
@@ -13452,8 +13600,9 @@ export class MatchScene extends Phaser.Scene {
     this.zoneRender(dt);
     // turno de saque: aparece al terminar la presentación (INICIO) y se oculta al lanzar la pelota
     const waitingServe = this.phase === 'serve' && !this.serving;
+    const showServeTag = waitingServe && !this.g8ServeHold();
     const srvHead = this.headPos(this.srvActor());
-    this.serveTag.update(dt, waitingServe ? this.server : null, srvHead.x, srvHead.y);
+    this.serveTag.update(dt, showServeTag ? this.server : null, srvHead.x, srvHead.y);
     // 2v2 contra bots: el aliado lanza su saque cuando termina su espera (allyServes)
     if (waitingServe && this.allyServes && !this.paused && !this.entering && this.serveCtl.state === 'POSITIONING' && this.time.now >= this.allyTossAt) this.beginToss(this.botPlan.kind);
 
@@ -14304,16 +14453,15 @@ export class MatchScene extends Phaser.Scene {
       else if (aura && !inZone && aura.active) aura.stop();
       const fx = this.zoneFx[side];
       if (!fx?.active) continue;
-      const a = side === 'player' ? this.player : this.bot;
-      const p = project(a.x, a.y);
-      const look = side === 'player' ? a.ch.facing : -a.ch.facing;
-      // el jugador está de espaldas: su rayo de los ojos va detrás del sprite. Los ojos, a la altura de cada personaje y vista (ZONE_EYES),
-      // con el mismo crecimiento que le da renderActors con el aura encendida
-      const k = p.s * VIEW.CHAR_K;
-      const boost = aura?.active ? 1.1 + Math.sin(this.time.now / 70) * 0.015 : 1;
-      const eyes = side === 'player' ? zoneEyes(getProfile().skin, 'back') : zoneEyes(this.skinOf(this.bot), 'front');
-      fx.update(dt, this.headPos(a), { x: p.sx, y: p.sy }, k, a.ch.depth, look >= 0 ? 1 : -1, side === 'player', eyes, k * boost);
+      this.renderZoneFx(dt, side === 'player' ? this.player : this.bot, fx, side === 'player');
     }
+  }
+
+  private renderZoneFx(dt: number, a: Actor, fx: ZoneFx, back: boolean) {
+    const p = project(a.x, a.y);
+    const side = (back ? a.ch.facing : -a.ch.facing) >= 0 ? 1 : -1;
+    const eye = a.ch.zoneEye(side);
+    fx.update(dt, this.headPos(a), { x: p.sx, y: p.sy }, p.s * VIEW.CHAR_K, a.ch.depth, eye?.side ?? side, back, undefined, eye);
   }
 
   // ================================================================ partido en red (multijugador 1v1)
@@ -16132,7 +16280,7 @@ export class MatchScene extends Phaser.Scene {
     const fly: NonNullable<MatchScene['netBotFly']> = { kind, from, to, t: 0, dur, ghosts: 0, puff: { t: 0 }, actor: bt };
     const h = this.headPos(bt);
     if (kind === 'shadow') {
-      const clone = new Character(this, 0, 0, this.rivalLk(), 'front');
+      const clone = new Character(this, 0, 0, this.rivalLk(), 'front', { inMatch: true });
       for (const sp of spritesIn(clone)) sp.setTint(SHADOW.tint);
       clone.setAlpha(SHADOW.alpha);
       clone.setSprint(true, to.y - from.y);

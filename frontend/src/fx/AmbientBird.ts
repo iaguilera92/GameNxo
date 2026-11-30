@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import type { AmbientClock } from './ambientClock';
 
 /**
  * PALOMA del ambiente (solo decoración): da vida al estadio al empezar el partido.
@@ -44,7 +45,7 @@ function ensureAnims(scene: Phaser.Scene) {
  * Lanza la paloma. `perch` = dónde se posa a cada lado (coordenadas de mundo de la escena); `side` opcional para pruebas
  * (localStorage 'dev.paloma' = 'left' | 'right' | 'off').
  */
-export function spawnAmbientBird(scene: Phaser.Scene, perch: { left: { x: number; y: number }; right: { x: number; y: number } }) {
+export function spawnAmbientBird(scene: Phaser.Scene, perch: { left: { x: number; y: number }; right: { x: number; y: number } }, clock: AmbientClock) {
   if (!scene.textures.exists(KEY)) return;
   let forced: string | null = null;
   try {
@@ -64,7 +65,7 @@ export function spawnAmbientBird(scene: Phaser.Scene, perch: { left: { x: number
   bird.setFlipX(side === 'right');
   bird.play('paloma-fly');
 
-  scene.time.delayedCall(BIRD.delayMs, () => {
+  clock.delayedCall(BIRD.delayMs, () => {
     if (!bird.active) return;
     scene.tweens.add({
       targets: bird,
@@ -80,7 +81,7 @@ export function spawnAmbientBird(scene: Phaser.Scene, perch: { left: { x: number
           bird.play('paloma-idle');
           // da algún pasito mientras está posada (sin acercarse a la cancha)
           scene.tweens.add({ targets: bird, x: p.x - out * 14, duration: 1400, delay: 900, yoyo: true, ease: 'Sine.easeInOut' });
-          scene.time.delayedCall(BIRD.stayMs, () => leave(scene, bird, out, p));
+          clock.delayedCall(BIRD.stayMs, () => leave(scene, bird, out, p));
         });
       },
     });

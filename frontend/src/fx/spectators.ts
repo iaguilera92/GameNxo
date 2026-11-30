@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import type { AmbientClock } from './ambientClock';
 import BARRIO from '../view/espectadores-barrio.json';
 import ARCILLA from '../view/espectadores-arcilla.json';
 import { COURT } from '../config';
@@ -107,7 +108,7 @@ export function queueSpectators(load: Phaser.Loader.LoaderPlugin, ambiente: stri
 }
 
 /** Pone los espectadores. Devuelve cheer(): los que aplauden hacen su movimiento (llamarlo al ganarse un punto); null si no hay. */
-export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { left: number; top: number; s: number }): (() => void) | null {
+export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { left: number; top: number; s: number }, clock: AmbientClock): (() => void) | null {
   const set = SETS[ambiente];
   if (!set || !scene.textures.exists(set.key)) return null;
   const clappers: { spr: Phaser.GameObjects.Sprite; anim: string }[] = [];
@@ -133,7 +134,7 @@ export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { le
       continue; // sin temporizador: solo aplaude en los puntos
     }
     const next = () =>
-      scene.time.delayedCall(Phaser.Math.Between(seat.every[0], seat.every[1]), () => {
+      clock.delayedCall(Phaser.Math.Between(seat.every[0], seat.every[1]), () => {
         if (!scene.sys.isActive() || !spr.active) return;
         spr.play(anim);
         next();
@@ -144,7 +145,7 @@ export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { le
   return () => {
     for (const c of clappers) {
       // cada uno con su peque�o retraso, como una reacci�n
-      scene.time.delayedCall(Phaser.Math.Between(150, 550), () => {
+      clock.delayedCall(Phaser.Math.Between(150, 550), () => {
         if (scene.sys.isActive() && c.spr.active) c.spr.play(c.anim);
       });
     }

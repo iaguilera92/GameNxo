@@ -43,4 +43,78 @@ export const SHEETS: Record<SheetId, SheetCfg> = {
   flo: floBack,
   'flo-front': floFront,
 };
+
+/** Píxeles del primer frame de reposo de movimientos-1, ya cortado en idle.webp.
+ * De espaldas se mide el contorno de la cabeza a la altura de los ojos. */
+export const IDLE_EYES: Record<SheetId, { left: number; right: number; y: number }> = {
+  nxo: { left: 39, right: 104, y: 77 },
+  'nxo-front': { left: 56, right: 74, y: 54 },
+  mai: { left: 48, right: 116, y: 69 },
+  'mai-front': { left: 53, right: 72, y: 51 },
+  mat: { left: 28, right: 81, y: 54 },
+  'mat-front': { left: 42, right: 62, y: 40 },
+  isa: { left: 29, right: 94, y: 51 },
+  'isa-front': { left: 45, right: 60, y: 42 },
+  jun: { left: 31, right: 91, y: 51 },
+  'jun-front': { left: 45, right: 59, y: 38 },
+  net: { left: 30, right: 99, y: 51 },
+  'net-front': { left: 43, right: 56, y: 36 },
+  zac: { left: 29, right: 93, y: 48 },
+  'zac-front': { left: 50, right: 62, y: 40 },
+  flo: { left: 30, right: 99, y: 55 },
+  'flo-front': { left: 50, right: 62, y: 50 },
+};
+
+/** Anclaje en el primer frame de carrera de movimientos-1, mirando a la derecha. */
+export const RUN_EYES: Record<SheetId, { x: number; y: number }> = {
+  nxo: { x: 61, y: 49 },
+  'nxo-front': { x: 109, y: 52 },
+  mai: { x: 52, y: 48 },
+  'mai-front': { x: 90, y: 43 },
+  mat: { x: 53, y: 46 },
+  'mat-front': { x: 85, y: 44 },
+  isa: { x: 31, y: 49 },
+  'isa-front': { x: 68, y: 44 },
+  jun: { x: 46, y: 47 },
+  'jun-front': { x: 99, y: 42 },
+  net: { x: 35, y: 52 },
+  'net-front': { x: 71, y: 38 },
+  zac: { x: 42, y: 49 },
+  'zac-front': { x: 92, y: 42 },
+  flo: { x: 34, y: 49 },
+  'flo-front': { x: 78, y: 42 },
+};
 export const SHEET_IDS = Object.keys(SHEETS) as SheetId[];
+
+/**
+ * Correcciones de las tiras para cancha. La escala visible de movimientos-1 (idle) es la referencia
+ * de cada vista. Se comparan cabeza y proporciones del cuerpo con los pies anclados: la raqueta,
+ * el salto y la altura de una pose agachada no sirven para medir el tamaño.
+ */
+const MATCH_SCALE: Partial<Record<SheetId, { otherClips?: number; clips?: Record<string, number> }>> = {
+  nxo: {
+    clips: {
+      runstop: 0.96, 'brake-turn': 0.9, forehand: 0.94, backhand: 0.97,
+      'forehand-power': 0.96, 'serve-spin': 0.96, volley: 0.98,
+    },
+  },
+  'nxo-front': {
+    otherClips: 1.06,
+    clips: { run: 1.03, walk: 1, 'walk-intro': 1, 'serve-bounce': 1, 'run-nr': 1.03 },
+  },
+  mai: { clips: { run: 1.04, runstop: 1.04 } },
+  'mai-front': { clips: { smash: 1.06 } },
+  mat: { otherClips: 0.9 },
+  isa: { otherClips: 0.9 },
+  jun: { otherClips: 0.9 },
+  net: { otherClips: 0.9 },
+  flo: { otherClips: 0.9 },
+  'flo-front': { otherClips: 0.9, clips: { walk: 0.87 } },
+};
+
+export function matchSpriteCorrection(id: SheetId, file: string): number {
+  const clip = file.replace(/\.webp$/, '');
+  if (clip === 'idle') return 1;
+  const sizes = MATCH_SCALE[id];
+  return sizes?.clips?.[clip] ?? sizes?.otherClips ?? 1;
+}

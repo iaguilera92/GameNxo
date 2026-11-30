@@ -25,11 +25,16 @@ import { searchSpinner } from '../ui/searchSpinner';
 import { startIntroMusic, stopIntroMusic } from '../fx/introMusic';
 import { MAX_LEVEL } from '../config';
 import { isDevMode } from '../domain/devMode';
+import { SINGLES_SEARCH_MS } from '../net/config';
 import type { GuidedMatch } from '../domain/tutorial';
 import { STREAK_LEVEL } from './MatchEndScene';
 
-/** (25-11-2026, usuario) los rivales BOT se llaman como su personaje (antes, nombres inventados: RoboAce, BotNadal…) */
 const charName = (id: string) => skinById(id as SkinId).name.toUpperCase();
+const RIVAL_NAMES = [
+  'Camila Rojas', 'Diego Fuentes', 'Valentina Soto', 'Nicolás Herrera',
+  'Martina Silva', 'Tomás Leiva', 'Lucía Torres', 'Javier Morales',
+  'Isidora Reyes', 'Mateo Campos', 'Sofía Vega', 'Gabriel Vargas',
+];
 
 /** "Buscando partida..." (presentación competitiva) y pantalla VS antes del partido. */
 export class MatchmakingScene extends Phaser.Scene {
@@ -115,7 +120,7 @@ export class MatchmakingScene extends Phaser.Scene {
       if (!this.toMatch) stopMatchMusic(this); // vuelta atrás / sin monedas: la música no sigue sonando
     });
 
-    // tras agotarse la búsqueda online y elegir JUGAR VS BOT: directo al VS (sin la pantalla de búsqueda otra vez)
+    // El tutorial guiado y la búsqueda online ya agotada pasan directo al VS.
     if (this.skipSearch) {
       this.showVersus(this.rival1Name());
       return;
@@ -148,8 +153,7 @@ export class MatchmakingScene extends Phaser.Scene {
 
     const cancel = flatButton(this, W / 2, H * 0.84, 300, 86, 'CANCELAR', () => this.back(), { fontSize: 34 }); // (21-11-2026, usuario) CANCELAR más grande
 
-    // --- lógica de búsqueda (sin cambios en tiempos/estados; se pausa mientras se lee la info Ranked)
-    const wait = Phaser.Math.Between(1800, 3000);
+    const wait = this.doubles ? Phaser.Math.Between(1800, 3000) : SINGLES_SEARCH_MS;
     const fill = this.doubles ? doublesFill(this, label, wait) : null;
     const ranked = this.doubles ? doublesSearchPanelNow(this) : rk ? rankedSearchPanel(this, { bet: this.rankedBet, unranked: this.unranked }, () => { found.paused = true; clock.paused = true; }, () => { found.paused = false; clock.paused = false; }) : null;
     const found = this.time.delayedCall(wait, () => {
@@ -240,9 +244,11 @@ export class MatchmakingScene extends Phaser.Scene {
     }
   }
 
-  /** el rival (1v1) o el rival 1 (2v2): el nombre de su personaje (rivalFor, el mismo que sale en la VS y en el partido) */
+  /** El nombre elegido se conserva desde el VS hasta el resultado. */
   private rival1Name() {
-    return charName(this.rival1Skin());
+    const p = getProfile();
+    if (this.doubles || (!isDevMode() && p.level <= 15)) return charName(this.rival1Skin());
+    return Phaser.Math.RND.pick(RIVAL_NAMES.filter((name) => name.toLowerCase() !== p.name.trim().toLowerCase()));
   }
 
   /** (25-11-2026, usuario) el personaje del rival 1: en el tutorial (1v1 contra el bot) intercalado por nivel (tutorialRivalFor), si no rivalFor */

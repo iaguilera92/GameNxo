@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import PARK from '../view/paseantes-parque.json';
 import SNOW from '../view/paseantes-nieve.json';
 import CARS from '../view/autos-ciudad.json';
+import type { AmbientClock } from './ambientClock';
 /**
  * (19-11-2026, usuario) PASEANTES del mapa del 2v2 (PARQUE, `ambiente-1-2v2`): 4 personajes (señora con perro, niño con pelota, chico
  * trotando, chica con raqueta) que cruzan de vez en cuando por el CAMINO DE TIERRA del fondo, detrás del muro. Solo decoración (no tocan
@@ -130,7 +131,7 @@ export function queueWalkers(load: Phaser.Loader.LoaderPlugin, ambiente: string)
 export const queueParkWalkers = (load: Phaser.Loader.LoaderPlugin) => queueWalkers(load, 'ambiente-1-2v2');
 
 /** Empieza los paseos (llamar una vez al dibujar el ambiente). `img` = esquina de arriba a la izquierda y escala de la imagen. */
-export function startWalkers(scene: Phaser.Scene, ambiente: string, img: { left: number; top: number; s: number }) {
+export function startWalkers(scene: Phaser.Scene, ambiente: string, img: { left: number; top: number; s: number }, clock: AmbientClock) {
   const set = SETS[ambiente];
   if (!set || !scene.textures.exists(set.key)) return;
   const { key: KEY, meta: META, path: PATH, walkers: WALKERS } = set;
@@ -209,19 +210,19 @@ export function startWalkers(scene: Phaser.Scene, ambiente: string, img: { left:
   };
   // el primero pronto; luego cada 5-10 s (como mucho 2 a la vez)
   const next = (ms: number) =>
-    scene.time.delayedCall(ms, () => {
+    clock.delayedCall(ms, () => {
       walk();
       next(Phaser.Math.Between(5000, 10000));
     });
   next(1500);
 }
-export const startParkWalkers = (scene: Phaser.Scene, img: { left: number; top: number; s: number }) => startWalkers(scene, 'ambiente-1-2v2', img);
+export const startParkWalkers = (scene: Phaser.Scene, img: { left: number; top: number; s: number }, clock: AmbientClock) => startWalkers(scene, 'ambiente-1-2v2', img, clock);
 
 /**
  * (21-11-2026, usuario) NIEVE cayendo suave sobre el ambiente de nieve: copos chicos por detrás de la cancha (depth bajo el partido) y
  * solo de la parte alta de la imagen (cielo, montañas y muro del fondo), así no tapan la cancha.
  */
-export function startSnowFall(scene: Phaser.Scene, img: { left: number; top: number; s: number }) {
+export function startSnowFall(scene: Phaser.Scene, img: { left: number; top: number; s: number }, clock: AmbientClock) {
   const N = 55;
   const x0 = img.left - 60 * img.s;
   const w = 1656 * img.s;
@@ -243,6 +244,6 @@ export function startSnowFall(scene: Phaser.Scene, img: { left: number; top: num
         onComplete: fall,
       });
     };
-    scene.time.delayedCall(Math.random() * 9000, fall);
+    clock.delayedCall(Math.random() * 9000, fall);
   }
 }

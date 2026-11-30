@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import type { AmbientClock } from './ambientClock';
 /**
  * (21-11-2026, usuario) FAROL QUE FALLA: en la imagen del ambiente el farol está dibujado APAGADO y su luz la pone este código
  * (solo la bombilla, en modo ADD; desde el 22-11 sin halo ni cono). Siempre encendido, pero unas 4 veces por partido parpadea (2-3 cortes rápidos) y vuelve.
@@ -24,7 +25,7 @@ const FLICKERS = 4;
 const FIRST_MS: [number, number] = [15000, 35000];
 const GAP_MS: [number, number] = [30000, 60000];
 
-export function startAmbientLights(scene: Phaser.Scene, ambiente: string, img: { left: number; top: number; s: number }) {
+export function startAmbientLights(scene: Phaser.Scene, ambiente: string, img: { left: number; top: number; s: number }, clock: AmbientClock) {
   const lamps = LAMPS[ambiente];
   if (!lamps) return;
   for (const L of lamps) {
@@ -40,15 +41,15 @@ export function startAmbientLights(scene: Phaser.Scene, ambiente: string, img: {
       let t = 0;
       for (let i = 0; i < steps; i++) {
         const off = Phaser.Math.Between(60, 140) + (i === steps - 1 ? Phaser.Math.Between(150, 400) : 0);
-        scene.time.delayedCall(t, () => g.active && g.setAlpha(Phaser.Math.FloatBetween(0, 0.15)));
+        clock.delayedCall(t, () => g.active && g.setAlpha(Phaser.Math.FloatBetween(0, 0.15)));
         t += off;
-        scene.time.delayedCall(t, () => g.active && g.setAlpha(1));
+        clock.delayedCall(t, () => g.active && g.setAlpha(1));
         t += Phaser.Math.Between(50, 120);
       }
     };
     let left = FLICKERS;
     const next = (ms: number) =>
-      scene.time.delayedCall(ms, () => {
+      clock.delayedCall(ms, () => {
         if (!scene.sys.isActive() || !g.active) return;
         blink();
         if (--left > 0) next(Phaser.Math.Between(GAP_MS[0], GAP_MS[1]));

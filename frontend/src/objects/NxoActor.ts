@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { SHEETS, SHEET_IDS, type SheetCfg, type SheetId } from '../characters/sheets';
+import { IDLE_EYES, RUN_EYES, SHEETS, SHEET_IDS, matchSpriteCorrection, type SheetCfg, type SheetId } from '../characters/sheets';
 import { sheetFor } from '../characters/catalog';
 import { CHAR_UNITS_H, skinMode } from '../characters/skins';
 import nxoHits from '../characters/nxo-hits.json';
@@ -101,6 +101,7 @@ const extraKey = (a: ExtraAnim, pk = 'nxo') => `${pk}-x-${a}`;
 const DIVE_REACH = 3;
 /** (20-11-2026, usuario) la estirada se corta al llegar a este cuadro (índice; 5 de 8, tocando el suelo) y sigue la recuperación */
 const DIVE_CUT = 5;
+const ZONE_SHOVE_GROUND_FRAME = 4;
 /** cuadro (índice) de la recuperación desde el que se sigue: de rodillas con la mano en el suelo (sin el de tumbado) */
 const RECOVER_FROM = 1;
 /** clips de estirada que ya terminan de pie (se ven enteros, sin recover-*): ver NxoActor.diveSelfRecover */
@@ -202,11 +203,13 @@ type AnimInfo = { file: string; frames: number; fps: number; loop: boolean; impa
 const ORIGIN_OF = new Map<string, { x: number; y: number }>();
 /** (18-11-2026) retoque de tamaño por animación (`scale` en su entrada del JSON): p. ej. el aturdido se dibujó más chico que el reposo */
 const SCALE_OF = new Map<string, number>();
+const MATCH_CORRECTION_OF = new Map<string, number>();
 /** carga una tira con su celda (la propia de la animación o la del grupo) y recuerda su ancla propia */
-function loadStrip(load: Phaser.Loader.LoaderPlugin, key: string, url: string, info: AnimInfo, group: { cell: { w: number; h: number } }) {
+function loadStrip(load: Phaser.Loader.LoaderPlugin, id: SheetId, { key, url, info, group }: StripEntry) {
   const c = info.cell ?? group.cell;
   if (info.origin) ORIGIN_OF.set(key, info.origin);
   if (info.scale && info.scale !== 1) SCALE_OF.set(key, info.scale);
+  MATCH_CORRECTION_OF.set(key, matchSpriteCorrection(id, info.file));
   load.spritesheet(key, url, { frameWidth: c.w, frameHeight: c.h });
 }
 const A = (id: SpriteCharId) => CFGS[id].animations as Record<NxoAnim, AnimInfo>;
@@ -420,7 +423,7 @@ const PACKS: Record<SheetId, Pack> = {
 };
 const PACK_LIST = Object.values(PACKS) as Pack[];
 /** (25-11-2026, usuario) retoque de tamaño de TODO un personaje (por la clave de su pack): ISA de frente (rival) se veía algo más chica */
-const PACK_SIZE: Record<string, number> = { isaf: 1.14 }; // (25-11-2026, usuario) 1,08 → 1,14: un poco más
+const PACK_SIZE: Record<string, number> = { isaf: 1.14, flof: 1.12 };
 /** frame (0 = el primero) en que se CONGELA la celebración de victoria de cada personaje de espaldas (la mano / raqueta arriba) */
 const VICTORY_HOLD: Record<string, number> = { nxo: 3 };
 /**
@@ -490,7 +493,7 @@ export function sheetsOf(list: [string | undefined, 'back' | 'front'][]): SheetI
  */
 export function queueNxoSpriteLoads(load: Phaser.Loader.LoaderPlugin, ids: SheetId[]) {
   for (const id of ids) {
-    for (const e of sheetEntries(id)) if (!load.textureManager.exists(e.key)) loadStrip(load, e.key, e.url, e.info, e.group);
+    for (const e of sheetEntries(id)) if (!load.textureManager.exists(e.key)) loadStrip(load, id, e);
   }
 }
 
@@ -792,9 +795,30 @@ export class NxoActor {
     const g = this.geoOf(key);
     const o = ORIGIN_OF.get(key) ?? g.origin; // celda propia de la animación (si la trae)
     this.sprite.setOrigin(o.x, o.y);
-    // retoque por animaciÃ³n (p. ej. smash potenciado dibujado mÃ¡s chico: `scale` en su JSON)
-    const k = key === this.sk('smash-power') ? (this.P.special.animations['smash-power'].scale ?? 1) : (SCALE_OF.get(key) ?? 1);
-    this.sprite.setScale((CHAR_UNITS_H / g.standHeight) * k * (PACK_SIZE[this.P.key] ?? 1));
+    this.sprite.setScale((CHAR_UNITS_H / g.standHeight) * this.clipSize(key));
+  }
+
+  private clipSize(key: string) {
+    const correction = this.inMatch ? (MATCH_CORRECTION_OF.get(key) ?? 1) : 1;
+    return (SCALE_OF.get(key) ?? 1) * (PACK_SIZE[this.P.key] ?? 1) * correction;
+  }
+
+  /** Convierte el anclaje de movimientos-1 a la pose y escala dibujadas en cancha. */
+  zoneEye(side: number) {
+    const key = this.sprite.texture.key;
+    const running = key === this.k('run');
+    const clip = this.cfg.animations[running ? 'run' : 'idle'];
+    const cell = clip.cell ?? this.cfg.cell;
+    const origin = clip.origin ?? this.cfg.origin;
+    const idle = IDLE_EYES[this.id];
+    const back = this.cfg.view === 'back';
+    const eye = running ? RUN_EYES[this.id] : { x: (back ? side < 0 : side > 0) ? idle.right : idle.left, y: idle.y };
+    const flip = this.sprite.flipX;
+    const ratio = this.geoOf(key).standHeight / this.cfg.standHeight;
+    const x = (eye.x - origin.x * cell.w) * ratio;
+    const y = (eye.y - origin.y * cell.h) * ratio;
+    const point = this.sprite.getWorldTransformMatrix().transformPoint(flip ? -x : x, y);
+    return { x: point.x, y: point.y, side: running ? (flip ? -1 : 1) : side };
   }
   /** reproduce un clip ajustando el ancla (las hojas tienen celdas distintas) */
   private playClip(key: string, startFrame = 0) {
@@ -844,14 +868,13 @@ export class NxoActor {
     this.sprite.setFlipX(on);
   }
 
-  constructor(private scene: Phaser.Scene, parent: Phaser.GameObjects.Container, private id: SpriteCharId = 'nxo') {
+  constructor(private scene: Phaser.Scene, parent: Phaser.GameObjects.Container, private id: SpriteCharId = 'nxo', private inMatch = false) {
     this.cfg = CFGS[id];
     this.pk = PACKS[id];
     this.hits = !!this.pk && this.pk.hits.standHeight === this.cfg.standHeight && hitsReady(scene, this.pk);
     this.sprite = scene.add.sprite(0, 0, this.k('idle'), 0);
     // el ancla de la celda es (centro del cuerpo, suelo): los pies quedan en (0,0) del Character
-    const o0 = ORIGIN_OF.get(this.k('idle')) ?? this.cfg.origin;
-    this.sprite.setOrigin(o0.x, o0.y).setScale(CHAR_UNITS_H / this.cfg.standHeight);
+    this.fitTo(this.k('idle'));
     parent.add(this.sprite);
     this.swoosh = scene.add.graphics().setVisible(false);
     parent.add(this.swoosh);
@@ -1272,7 +1295,8 @@ export class NxoActor {
     const spin = key === this.xk('serve-spin');
     const r = this.P.hits.serveRacket[spin ? 'spin' : 'normal'];
     const jump = spin ? JUMP_H * (JUMP_ARC[(info.impact ?? 4) - 2] ?? 0) : 0;
-    return { dx: r.dx, z: r.z + jump };
+    const size = this.inMatch ? this.clipSize(key) : 1;
+    return { dx: r.dx * size, z: r.z * size + jump };
   }
 
   /**
@@ -1378,7 +1402,7 @@ export class NxoActor {
    * (29-11-2026, usuario) EMPUJÓN DE LA ZONA: los cuadros 5 a 8 de su ESTIRADA A LA IZQUIERDA (hoja <pj>-movimientos-10 / -rival-movimientos-10:
    * se está LEVANTANDO, con la raqueta y sin las estrellas del aturdido), estirados a `ms`; luego sigue normal. Sin esa hoja: la frenada.
    */
-  zoneShove(ms: number): boolean {
+  zoneShove(ms: number | null): boolean {
     if (!this.v2 || this.state === 'victory' || this.noRacketClips) return false;
     this.stopShake();
     this.stopLean();
@@ -1386,13 +1410,14 @@ export class NxoActor {
     this.state = 'stun';
     if (this.xr('dive-left')) {
       const fps = this.P.extra.animations['dive-left']?.fps ?? 18;
-      this.sprite.anims.timeScale = Phaser.Math.Clamp(4 / fps / (ms / 1000), 0.2, 2); // 4 cuadros (5 a 8) en `ms`
-      this.playClip(this.xk('dive-left'), 4);
+      this.sprite.anims.timeScale = ms === null ? 1 : Phaser.Math.Clamp(4 / fps / (ms / 1000), 0.2, 2);
+      this.playClip(this.xk('dive-left'), ZONE_SHOVE_GROUND_FRAME);
     } else {
       this.sprite.anims.timeScale = 0.6;
       this.playClip(this.k('runstop'));
     }
-    this.scene.time.delayedCall(ms, () => this.endBusy('stun'));
+    if (ms === null) this.freezePose();
+    else this.scene.time.delayedCall(ms, () => this.endBusy('stun'));
     return true;
   }
 
@@ -1837,7 +1862,7 @@ export class NxoActor {
         this.lean = this.scene.tweens.add({
           targets: this.sprite,
           angle: -5 * this.facing,
-          scaleY: this.sprite.scaleX * 0.96,
+          ...(this.inMatch ? {} : { scaleY: this.sprite.scaleX * 0.96 }),
           duration: 180,
           ease: 'Quad.easeOut',
         });
@@ -1999,13 +2024,15 @@ export class NxoActor {
     }
     if (this.state !== 'swing') return;
     if (!this.swingHitDone && frame >= this.swingImpact) {
-      // impacto: pausa breve (hit-stop) y "golpe" de escala; luego seguimiento
+      // Impacto: pausa breve y latigazo. Las demos mantienen su deformación de escala.
       this.swingHitDone = true;
       this.onSwingImpact?.(); // (25-11-2026) solo el diagnóstico dev.hitDebug (fx/hitDebug.ts); sin él es undefined
       const power = this.swingPower;
       this.sprite.anims.pause();
-      const base = this.sprite.scaleX;
-      this.scene.tweens.add({ targets: this.sprite, scaleX: base * (power ? 1.07 : 1.05), scaleY: base * (power ? 0.95 : 0.965), duration: 50, yoyo: true });
+      if (!this.inMatch) {
+        const base = this.sprite.scaleX;
+        this.scene.tweens.add({ targets: this.sprite, scaleX: base * (power ? 1.07 : 1.05), scaleY: base * (power ? 0.95 : 0.965), duration: 50, yoyo: true });
+      }
       // latigazo: el cuerpo gira un poco hacia donde va la raqueta y vuelve
       this.scene.tweens.add({ targets: this.sprite, angle: (power ? -6 : -4) * this.facing, duration: 70, yoyo: true, ease: 'Quad.easeOut' });
       if (!this.swingInferno) this.playSwoosh(power);

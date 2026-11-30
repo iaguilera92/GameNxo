@@ -84,10 +84,10 @@ export class ZoneFx {
    * `head` = punto de la cabeza en pantalla, `feet` = pies, `k` = escala de perspectiva, `depth` = profundidad del
    * personaje, `side` = hacia dónde mira la cara en pantalla (1 derecha / -1 izquierda; los ojos se desplazan).
    * `back` = personaje de espaldas (jugador): sus ojos no se ven, así que el rayo va DETRÁS del sprite.
-   * `eyes` = altura de los ojos y separación (ZONE_EYES, según personaje y vista); `eyeK` = escala del dibujo si el personaje está más
-   * grande que `k` (crece un 10 % con el aura de Zona). Sin `eyes`, como antes (cabeza + 26).
+   * En cancha, `anchor` es el ojo calculado con la transformación del sprite.
+   * La demo usa `eyes` para colocar el rayo sobre su pose de muestra.
    */
-  update(dt: number, head: { x: number; y: number }, feet: { x: number; y: number }, k: number, depth: number, side: number, back = false, eyes?: { up: number; dx: number }, eyeK = k) {
+  update(dt: number, head: { x: number; y: number }, feet: { x: number; y: number }, k: number, depth: number, side: number, back = false, eyes?: { up: number; dx: number }, anchor?: { x: number; y: number }) {
     if (!this.active) return;
     this.t += dt;
     const a = this.aura.clear().setDepth(depth - 0.05);
@@ -100,12 +100,12 @@ export class ZoneFx {
       a.lineStyle(2.5 * k, i % 2 ? this.hot : this.col, (1 - ph) * 0.9).lineBetween(x, y0, x + Math.sin(this.t * 20 + i) * 4 * k, y0 - 18 * k);
     }
     // rayo de los ojos: estela con las últimas posiciones del ojo
-    const eye = eyes ? { x: feet.x + side * eyes.dx * eyeK, y: feet.y - eyes.up * eyeK } : { x: head.x + side * 10 * k, y: head.y + 26 * k };
+    const eye = anchor ?? (eyes ? { x: feet.x + side * eyes.dx * k, y: feet.y - eyes.up * k } : { x: head.x + side * 10 * k, y: head.y + 26 * k });
     this.hist.unshift(eye);
     if (this.hist.length > TRAIL_N) this.hist.pop();
     // siempre algo de estela aunque esté quieto: se alarga hacia atrás/arriba con un temblor eléctrico
     const tr = this.trail.clear().setDepth(back ? depth - 0.04 : depth + 0.05);
-    const pts = this.hist.map((p, i) => ({ x: p.x - side * i * TRAIL_STEP * k + Math.sin(this.t * 40 + i) * 2 * k, y: p.y - i * 1.2 * k }));
+    const pts = this.hist.map((p, i) => i === 0 ? p : ({ x: p.x - side * i * TRAIL_STEP * k + Math.sin(this.t * 40 + i) * 2 * k, y: p.y - i * 1.2 * k }));
     for (let i = 0; i < pts.length - 1; i++) {
       const f = 1 - i / pts.length;
       // (16-11-2026, usuario) el rayo con el COLOR de su estilo (fuego naranja, sombra morada): el núcleo antes era `hot` (casi blanco en

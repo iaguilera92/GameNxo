@@ -4,12 +4,13 @@
  * el estado actual del interruptor MODO ONLINE de Ajustes (nada se cachea al arrancar).
  *
  *  - MODO ONLINE = ON  → servidor de producción en AWS (`ONLINE_URL`).
- *  - MODO ONLINE = OFF → sin multijugador: `serverUrl()` devuelve null y JUGAR va directo al BOT.
+ *  - MODO ONLINE = OFF → sin multijugador: `serverUrl()` devuelve null y JUGAR usa la búsqueda local.
  * El interruptor se guarda en este dispositivo (localStorage) y persiste al cerrar la app.
  */
 import { Capacitor } from '@capacitor/core';
 
 const KEY_ONLINE = 'gamenxo.onlineMode';
+export const SINGLES_SEARCH_MS = 5000;
 /**
  * servidor de producción (AWS EC2, São Paulo) por HTTPS/WSS: Caddy en la EC2 (puerto 443, certificado de Let's
  * Encrypt) reenvía al servidor Node del puerto 3001. Necesario para que la versión web (https) pueda conectar.
@@ -38,7 +39,7 @@ export function setOnlineMode(on: boolean) {
 /**
  * URL del servidor ACTIVO según el interruptor (se lee en cada llamada), o null si el Modo Online está apagado.
  * En la versión web servida por https, el navegador BLOQUEA conectar a un servidor http/ws (contenido mixto): sin
- * servidor https/wss no se intenta (JUGAR va directo al BOT en vez de esperar un timeout). La app nativa (APK) también
+ * servidor https/wss no se intenta (JUGAR usa la búsqueda local). La app nativa (APK) también
  * se sirve como https://localhost pero permite contenido mixto (capacitor.config), así que NO se limita.
  */
 export function serverUrl(): string | null {

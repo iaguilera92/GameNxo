@@ -14,6 +14,7 @@ import type { SkinId } from '../characters/skins';
 import { getProfile } from '../logic/Profile';
 import { charColorOf } from '../domain/charColors';
 import { connect } from '../net/NetClient';
+import { SINGLES_SEARCH_MS } from '../net/config';
 import { riskPlayerId } from '../net/riskApi';
 import { botNamesFor } from '../net/doubles';
 import { rivalFor } from '../characters/catalog';
@@ -30,8 +31,7 @@ import { EV, type ErrorMsg, type MatchedMsg, type SearchingMsg } from '../net/pr
  * Búsqueda de rival en el servidor multijugador (LAN). La lanza JUGAR cuando hay un servidor configurado.
  *  - Pide partida (mm:find). El servidor empareja con quien esté esperando o crea una sala y cuenta 5 s.
  *  - Emparejados: pantalla VS y partido en red (MatchScene con `net`), sin confirmaciones.
- *  - Sin rival (el servidor avisa mm:timeout) o sin servidor: "¿Jugar contra el BOT?". SÍ = el flujo de
- *    siempre (escena Matchmaking con los mismos datos que habría recibido); NO = menú.
+ *  - Sin rival en una búsqueda pública: se abre automáticamente el VS con un rival local.
  */
 export interface LanSearchData {
   /** datos con los que se abre el flujo BOT de siempre si no hay rival */
@@ -113,31 +113,53 @@ export class LanSearchScene extends Phaser.Scene {
     const panel = duo ? doublesSearchPanelNow(this) : this.rk ? rankedSearchPanel(this, { bet: this.bet, unranked: !this.bet }, () => undefined, () => undefined) : [];
     const cancel = flatButton(this, W / 2, H * 0.84, 300, 86, 'CANCELAR', () => this.cancelSearch(), { fontSize: 34 }); // (21-11-2026, usuario) CANCELAR más grande
 
+    const publicSingles = !duo && !this.duelKey;
+    const deadline = this.time.now + SINGLES_SEARCH_MS;
+    const startFallback = () => this.noRival('No se encontró rival');
+    const startCountdown = (end: number) => {
+      const tick = () => count.setText(`0:${String(Math.max(0, Math.ceil((end - this.time.now) / 1000))).padStart(2, '0')}`);
+      tick();
+      return this.time.addEvent({ delay: 100, loop: true, callback: tick });
+    };
+    let clock = publicSingles ? startCountdown(deadline) : null;
+    let fallbackTimer = publicSingles ? this.time.delayedCall(SINGLES_SEARCH_MS, startFallback) : null;
+    const searchFailed = (message: string) => {
+      if (this.done || !this.scene.isActive()) return;
+      if (!publicSingles) {
+        this.noRival(message);
+        return;
+      }
+      if (!fallbackTimer) fallbackTimer = this.time.delayedCall(Math.max(0, deadline - this.time.now), startFallback);
+    };
+
     connect()
       .then((tr) => {
         if (this.done || !this.scene.isActive()) return;
         const onSearching = (m: SearchingMsg) => {
+          if (this.done) return;
           // 2v2: "BUSCANDO PARTIDA n/4", que se va llenando de bots mientras se espera al compañero (el servidor espera 10 s)
           if (duo) this.fill = doublesFill(this, title, m.timeoutMs);
           else title.setText(this.duelKey ? `ESPERANDO A ${this.duelName.toUpperCase()}` : 'BUSCANDO RIVAL 1/2'); // jugadores en la sala
-          // cuenta atrás visual; el tiempo real lo controla el servidor (mm:timeout)
-          const end = this.time.now + m.timeoutMs;
-          const tick = () => count.setText(`0:${String(Math.max(0, Math.ceil((end - this.time.now) / 1000))).padStart(2, '0')}`);
-          tick();
-          this.time.addEvent({ delay: 100, repeat: Math.ceil(m.timeoutMs / 100), callback: tick });
+          // La sala ya existe: el servidor decide entre emparejar y agotar la búsqueda.
+          fallbackTimer?.remove();
+          fallbackTimer = null;
+          clock?.remove();
+          clock = startCountdown(this.time.now + m.timeoutMs);
         };
         const onMatched = (m: MatchedMsg) => {
           if (this.done) return;
           this.done = true;
+          fallbackTimer?.remove();
+          clock?.remove();
           this.fill?.full(); // 2v2: llegó el compañero, 4/4
           cancel.destroy();
           if (panel.length) this.tweens.add({ targets: panel, alpha: 0, duration: 220, onComplete: () => panel.forEach((o) => o.destroy()) });
           this.tweens.add({ targets: c, alpha: 0, scale: 0.85, duration: 220 });
           this.versus(new MatchNet(tr, m.roomId, m.role, m.opponent, m.gamesToWin, m.token, m.mode ?? '1v1'));
         };
-        const onTimeout = () => this.noRival('No se encontró rival');
-        const onError = (e: ErrorMsg) => this.noRival(e.message);
-        const onDisc = () => this.noRival('Se perdió la conexión con el servidor');
+        const onTimeout = () => searchFailed('No se encontró rival');
+        const onError = (e: ErrorMsg) => searchFailed(e.message);
+        const onDisc = () => searchFailed('Se perdió la conexión con el servidor');
         tr.on(EV.SEARCHING, onSearching as (d: never) => void);
         tr.on(EV.MATCHED, onMatched as (d: never) => void);
         tr.on(EV.TIMEOUT, onTimeout as (d: never) => void);
@@ -157,7 +179,7 @@ export class LanSearchScene extends Phaser.Scene {
           if (!this.matched) tr.emit(EV.CANCEL);
         });
       })
-      .catch(() => this.noRival('Servidor no disponible'));
+      .catch(() => searchFailed('Servidor no disponible'));
   }
 
   private matched = false;
@@ -173,7 +195,7 @@ export class LanSearchScene extends Phaser.Scene {
     this.scene.start('Menu'); // el SHUTDOWN envía mm:cancel
   }
 
-  /** Sin rival: ofrecer el BOT de siempre o volver al menú. */
+  /** Sin rival: completa la partida pública o vuelve al menú tras un duelo privado. */
   private noRival(why: string) {
     if (this.done) return;
     this.done = true;
@@ -195,15 +217,7 @@ export class LanSearchScene extends Phaser.Scene {
       this.time.delayedCall(quick + 450, () => this.scene.start('Matchmaking', { ...this.fallback, skipSearch: true }));
       return;
     }
-    showConfirm(this, {
-      title: 'SIN RIVAL',
-      message: why,
-      detail: '¿Quieres iniciar una partida?',
-      confirmLabel: 'JUGAR',
-      cancelLabel: 'MENÚ',
-      onConfirm: () => this.scene.start('Matchmaking', { ...this.fallback, skipSearch: true }), // la búsqueda online ya esperó: directo al VS
-      onCancel: () => this.scene.start('Menu'),
-    });
+    this.scene.start('Matchmaking', { ...this.fallback, skipSearch: true });
   }
 
   /** Emparejados: pantalla VS y partido en red. */

@@ -535,7 +535,7 @@ export class MenuScene extends Phaser.Scene {
       const p = getPlayer();
       if (!isDevMode() && p.level <= 15) {
         const step = guidedStep(p.level, p.tutorial);
-        this.scene.start('Matchmaking', { skipSearch: true, from: 'Menu', guide: step === 'play' ? 'first' : step === 'spin' ? 'spin' : step === 'l3' ? 'l3' : step === 'l4' ? 'l4' : step === 'l6' ? 'l6' : p.level === 7 && !p.tutorial?.includes(GUIDE.l7) ? 'l7' : p.level === 8 && !p.tutorial?.includes(GUIDE.l8) ? 'l8' : p.level === 5 && !p.tutorial?.includes(GUIDE.l5) ? 'l5' : undefined }); // (26-11-2026) nivel 5 guiado
+        this.scene.start('Matchmaking', { skipSearch: true, from: 'Menu', guide: step === 'play' ? 'first' : step === 'spin' ? 'spin' : step === 'l3' ? 'l3' : step === 'l4' ? 'l4' : step === 'l6' ? 'l6' : p.level === 7 && !p.tutorial?.includes(GUIDE.l7) ? 'l7' : p.level === 8 && !p.tutorial?.includes(GUIDE.l8) ? 'l8' : p.level === 9 && !p.tutorial?.includes(GUIDE.l9) ? 'l9' : p.level === 5 && !p.tutorial?.includes(GUIDE.l5) ? 'l5' : undefined }); // (26-11-2026) nivel 5 guiado
         return;
       }
       // (24-11-2026, usuario) niveles 16 a 19: partido COMPLETO amistoso contra el bot (sin apuesta: las ligas se abren en el nivel 20)

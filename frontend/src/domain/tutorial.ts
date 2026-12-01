@@ -203,12 +203,13 @@ export const GUIDE = {
   daily: 'guide-daily', // (25-11-2026, usuario) nivel 3, menú: abrir el PREMIO DIARIO y cobrarlo (antes del partido del nivel 3)
   zone: 'guide-zone', // (27-11-2026, usuario) nivel 8: PERSONAJE › ZONA desbloqueada (como la ULTI del nivel 6)
   l8: 'guide-l8', // (27-11-2026, usuario) partido guiado del nivel 8: ZONA y DESCONCENTRACIÓN
+  l9: 'guide-l9',
   l7: 'guide-l7', // (27-11-2026, usuario) partido guiado del nivel 7: ESTIRADA y DUELO RED
   l6: 'guide-l6', // (27-11-2026, usuario) partido guiado del nivel 6: 2-2, tu ULTI y la del rival
   ulti: 'guide-ulti', // (27-11-2026, usuario) nivel 6: PERSONAJE › ULTI desbloqueada (como el ESPECIAL del nivel 4)
   special: 'guide-special', // (25-11-2026, usuario) nivel 4, tras los premios: PERSONAJE › ESPECIAL desbloqueado (como el DEFENSIVO del nivel 2)
 } as const;
-export type GuidedMatch = 'first' | 'spin' | 'l3' | 'l4' | 'l5' | 'l6' | 'l7' | 'l8';
+export type GuidedMatch = 'first' | 'spin' | 'l3' | 'l4' | 'l5' | 'l6' | 'l7' | 'l8' | 'l9';
 export const GUIDE_FIRST_WHEEL = 'guide-first-wheel';
 export function guidedStep(level: number, seen: readonly string[] = []) {
   if (level === 1 && !seen.includes(GUIDE.firstMatch)) return 'play';
@@ -249,6 +250,7 @@ export function tutorialSeenBefore(level: number): string[] {
   if (level >= 7) seen.push(GUIDE.ulti, GUIDE.l6);
   if (level >= 8) seen.push(GUIDE.l7);
   if (level >= 9) seen.push(GUIDE.zone, GUIDE.l8);
+  if (level >= 10) seen.push(GUIDE.l9);
   return seen;
 }
 

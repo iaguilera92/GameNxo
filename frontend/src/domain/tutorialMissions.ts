@@ -24,6 +24,7 @@ export type TutorialMissionId =
   | 'tStreak2'
   | 'tUlti'
   | 'tRacket'
+  | 'tSky'
   | 'tRemate'
   | 'tSpecial'
   | 'tDef'
@@ -59,6 +60,7 @@ export const TUTORIAL_MISSION_DEFS: Record<TutorialMissionId, { title: string; c
   tStreak2: { title: '2 PERFECTOS seguidos', coins: 15 },
   tUlti: { title: 'Usar Ulti', coins: 10 }, // (27-11-2026, usuario)
   tRacket: { title: 'Rival sin raqueta', coins: 15 },
+  tSky: { title: 'Manda al rival a las estrellas', coins: 15 },
   tRemate: { title: 'Remata un globo', coins: 15 },
   tSpecial: { title: 'Usar especial', coins: 10 }, // (26-11-2026, usuario)
   tDef: { title: 'Usa el DEFENSIVO', coins: 10 },
@@ -87,7 +89,7 @@ const BY_LEVEL: Record<number, string[]> = {
   6: ['tUlti', 'tPickRacket', 'tWin'], // ULTI (27-11-2026, usuario: sin Rival sin raqueta; solo Usar Ulti)
   7: ['tDive', 'tDuel', 'tLobBack', 'tWin'], // (27-11-2026, usuario) ESTIRADA y DUELO RED (partido guiado)
   8: ['tZone', 'tDescon', 'tWin'], // (27-11-2026, usuario) ZONA y DESCONCENTRACIÓN (partido guiado); antes // CARGANDO GOLPE (25-11-2026: antes en el 12)
-  9: ['tDive', 'tUlti', 'tWin'], // estirada
+  9: ['tUlti', 'tSky', 'tWin'],
   10: ['tTeamPoint', 'tPoints3', 'tSpecial'], // 2v2
   11: ['tDuel', 'tDef', 'tSpecial'], // Duelo en la Red
   12: ['tPerfect', 'tDef', 'tWin'], // partido libre

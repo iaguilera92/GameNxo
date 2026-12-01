@@ -20,7 +20,7 @@ export interface GiftTotals {
 
 /**
  * (27-11-2026, usuario) REGALOS DE AMIGOS en el menú principal: card verde (como el REGALO GRATIS de la tienda) con la caja que se mueve y
- * "¡ABRIR!". Dice REGALO (uno) o REGALOS con un círculo rojo y el NÚMERO (varios); ya no dice de quién.
+ * Dice REGALO (uno) o REGALOS con un círculo rojo y el NÚMERO (varios); ya no dice de quién ni muestra una acción extra.
  * Al tocarla se abren TODOS: pantalla oscura con la LISTA de regalos (como el PREMIO DIARIO: cada uno su tarjeta con imagen, "+N", qué es y
  * el nombre del amigo si cabe) y, al continuar, cada premio vuela a su card del menú (`onGain`: monedas, monedas 2V2, EXP; el dinero sube su
  * contador). Mientras se ve la lista, los contadores del menú esperan (registry wheel.open, igual que con la ruleta).
@@ -49,14 +49,7 @@ export function friendGiftButton(scene: Phaser.Scene, x: number, y: number, onGa
     scene.tweens.add({ targets: ic, angle: { from: -7, to: 7 }, duration: 380, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     const label = scene.add.text(0, h / 2 - 13, n > 1 ? 'REGALOS' : 'REGALO', { fontFamily: FONT, fontSize: '15px', color: '#ffffff', stroke: '#0a3a18', strokeThickness: 3 }).setOrigin(0.5);
     fitText(label, w - 22, 0.5);
-    // "¡ABRIR!" arriba, latiendo (como "¡RECLAMAR!" de la tienda)
-    const pill = scene.add.container(4, -h / 2);
-    const pg = scene.add.graphics();
-    pg.fillStyle(0x0a3a18, 1).fillRoundedRect(-44, -13, 88, 26, 13);
-    pg.fillStyle(0x35c85a, 1).fillRoundedRect(-41, -11, 82, 22, 11);
-    pill.add([pg, scene.add.text(0, 0, '¡ABRIR!', { fontFamily: FONT, fontSize: '15px', color: '#ffffff', stroke: '#0a3a18', strokeThickness: 4 }).setOrigin(0.5)]);
-    scene.tweens.add({ targets: pill, scale: { from: 1, to: 1.08 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    box.add([g, ic, label, pill]);
+    box.add([g, ic, label]);
     // varios: círculo rojo con el número, que late (como el del PASE)
     if (n > 1) {
       const b = scene.add.container(w / 2 - 6, -h / 2 + 4);

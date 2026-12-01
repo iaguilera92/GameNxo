@@ -1,6 +1,6 @@
 {
-  "name": "Nxo Games",
-  "short_name": "Nxo Games",
+  "name": "Rackets Fury",
+  "short_name": "Rackets Fury",
   "description": "Tenis arcade online 1v1",
   "start_url": "./",
   "scope": "./",
@@ -9,6 +9,6 @@
   "background_color": "#000000",
   "theme_color": "#000000",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" }
+    { "src": "assets/rackets-fury-title-arcade.webp", "sizes": "1200x471", "type": "image/webp", "purpose": "any" }
   ]
 }

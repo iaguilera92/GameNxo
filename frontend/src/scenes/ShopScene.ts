@@ -1055,12 +1055,46 @@ export class ShopScene extends Phaser.Scene {
 
     const back = this.add.container(0, 0);
     c.add(back);
-    back.add(this.card(-w / 2, 0, w, h, { line: 0xb381ff, glow: 0.25 }));
+    // Reverso de las tres ULTI: solo existe antes de revelar. El degradado y el
+    // destello hacen que la recompensa se vea misteriosa sin esconder que es tocable.
+    const r = 20;
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 0.4).fillRoundedRect(-w / 2 + 3, 5, w, h, r);
+    bg.fillGradientStyle(0x49308e, 0x1a2453, 0x160b35, 0x070d26, 1, 1, 1, 1)
+      .fillRoundedRect(-w / 2, 0, w, h, r);
+    bg.fillStyle(0xbddfff, 0.1).fillRoundedRect(-w / 2 + 3, 3, w - 6, h * 0.31, { tl: r - 3, tr: r - 3, bl: 0, br: 0 });
+    bg.lineStyle(3, 0x9fc9ff, 0.7).strokeRoundedRect(-w / 2, 0, w, h, r);
+    back.add(bg);
+    const sheen = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
+    back.add(sheen);
+    const shineState = { x: -w / 2 - 58 };
+    const shine = this.tweens.add({
+      targets: shineState,
+      x: w / 2 + 58,
+      duration: 1250,
+      delay: 300,
+      repeat: -1,
+      repeatDelay: 1450,
+      ease: 'Sine.easeInOut',
+      onUpdate: () => {
+        if (!sheen.active) return;
+        sheen.clear();
+        sheen.fillStyle(0xd8edff, 0.26).fillPoints([
+          { x: shineState.x - 22, y: h }, { x: shineState.x + 12, y: h },
+          { x: shineState.x + 70, y: 0 }, { x: shineState.x + 36, y: 0 },
+        ], true);
+      },
+    });
+    this.cardTweens.push(shine);
+    back.once(Phaser.GameObjects.Events.DESTROY, () => shine.remove());
     const mark = this.add.graphics({ y: h * 0.43 });
-    mark.lineStyle(3, 0xb381ff, 0.8).strokeCircle(0, 0, 44);
-    mark.fillStyle(0x6e38c6, 0.45).fillCircle(0, 0, 39);
-    back.add([mark,
-      this.add.text(0, h * 0.43, '?', textStyle(62, '#f2d8ff')).setOrigin(0.5),
+    mark.lineStyle(3, 0x9fd6ff, 0.9).strokeCircle(0, 0, 44);
+    mark.fillStyle(0x7a4fd3, 0.32).fillCircle(0, 0, 39);
+    const question = this.add.text(0, h * 0.43, '?', textStyle(62, '#f5fbff')).setOrigin(0.5);
+    const questionPulse = this.tweens.add({ targets: question, scale: { from: 0.9, to: 1.12 }, alpha: { from: 0.72, to: 1 }, duration: 640, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.cardTweens.push(questionPulse);
+    back.once(Phaser.GameObjects.Events.DESTROY, () => questionPulse.remove());
+    back.add([mark, question,
       this.add.text(0, h * 0.75, 'TOCA PARA REVELAR', textStyle(15, '#e2d3ff')).setOrigin(0.5),
     ]);
     const hit = this.add.zone(0, h / 2, w, h).setInteractive({ useHandCursor: true });
@@ -1078,7 +1112,7 @@ export class ShopScene extends Phaser.Scene {
         back.destroy();
         showFront();
         if (reward.gained) {
-          sfx(this, 'recolectar-exp', 0.55);
+          sfx(this, 'exp-simple');
           this.flyUltiXp(c.x, c.y + this.body.y + h * 0.42);
         }
         this.tweens.add({ targets: c, scaleX: 1, duration: 180, ease: 'Sine.easeOut' });

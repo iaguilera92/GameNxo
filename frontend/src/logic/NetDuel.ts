@@ -29,7 +29,7 @@ export const NET_DUEL = {
    * distancia máxima a la red de CADA UNO de los dos, como fracción de media cancha (≈ 117 u de 470). Los dos tienen que estar
    * ya cerca de la red: nadie corre hacia ella para el duelo.
    */
-  triggerDist: 0.4, // (14-11-2026) 0,25 -> 0,4: costaba llegar tan pegado a la red (≈ 188 u de 470)
+  triggerDist: 0.28, // ambos jugadores y la pelota deben quedar realmente en la zona de red (≈ 132 u de 470)
   /** en el duelo, los dos quedan a esta distancia de la red (unidades de cancha) */
   netGap: 60,
   /** la pelota debe estar a menos de HIT_RANGE × reachK del que la recibe ("a punto de llegar a su alcance") */
@@ -151,6 +151,8 @@ export interface DuelTriggerCtx {
   botNetDist: number;
   /** largo de media cancha */
   halfLen: number;
+  /** distancia de la pelota a la red. El duelo no puede arrancar en la T/fondo. */
+  ballNetDist: number;
   /** quién va a recibir la pelota (null = nadie: la pelota no va hacia ellos) */
   receiver: DuelWho | null;
   /** distancia (suelo) de la pelota a la raqueta del que recibe, y el alcance normal */
@@ -165,8 +167,10 @@ export function shouldStartDuel(c: DuelTriggerCtx): boolean {
   if (!c.rally || c.serveLock || c.used || c.busy || c.incapacitated || c.powerOrLob) return false;
   if (c.receiver === null) return false;
   const lim = NET_DUEL.triggerDist * c.halfLen;
-  // REGLA: los DOS ya están cerca de la red (nadie corre hacia ella para el duelo)
+  // REGLA: los DOS y la pelota ya están cerca de la red. Nadie corre hacia ella
+  // para el duelo y el límite por golpes nunca permite empezar desde la T/fondo.
   if (c.playerNetDist > lim || c.botNetDist > lim) return false;
+  if (c.ballNetDist > lim) return false;
   // la pelota a punto de llegar a su alcance; y si el peloteo ya es largo, sale igual (nunca se alarga)
   return c.ballDist <= c.hitRange * NET_DUEL.reachK || c.shots >= NET_DUEL.forceAfterShots;
 }

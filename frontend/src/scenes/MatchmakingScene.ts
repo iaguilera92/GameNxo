@@ -31,9 +31,9 @@ import { STREAK_LEVEL } from './MatchEndScene';
 
 const charName = (id: string) => skinById(id as SkinId).name.toUpperCase();
 const RIVAL_NAMES = [
-  'Camila Rojas', 'Diego Fuentes', 'Valentina Soto', 'Nicolás Herrera',
-  'Martina Silva', 'Tomás Leiva', 'Lucía Torres', 'Javier Morales',
-  'Isidora Reyes', 'Mateo Campos', 'Sofía Vega', 'Gabriel Vargas',
+  'CAM28', 'DGO77', 'VAL90', 'NIC44',
+  'MART15', 'TOM62', 'LUCI08', 'JAVI56',
+  'ISI93', 'MATE41', 'SOFI72', 'GABI30',
 ];
 
 /** "Buscando partida..." (presentación competitiva) y pantalla VS antes del partido. */

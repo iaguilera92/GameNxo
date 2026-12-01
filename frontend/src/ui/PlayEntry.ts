@@ -36,7 +36,7 @@ function saveBet(b: number) {
  * - Sin monedas ni para x1: muestra "AMISTOSO" (sin monto ni info) y juega sin apostar (`onPlay(null)`):
  *   rival de Ranked igual, gana EXP y ruleta, pero no monedas de apuesta.
  */
-export function rankedPlayButton(scene: Phaser.Scene, x: number, y: number, w: number, h: number, onPlay: (bet: number | null) => void, opts: { label?: string; compact?: boolean } = {}) {
+export function rankedPlayButton(scene: Phaser.Scene, x: number, y: number, w: number, h: number, onPlay: (bet: number | null) => void, opts: { label?: string; compact?: boolean; noShadow?: boolean } = {}) {
   // (21-11-2026, usuario) `compact` = botón CHICO "1v1": el rótulo arriba y la píldora de apuesta debajo, sin la (i) (la apuesta se cambia tocando el monto)
   const compact = !!opts.compact;
   const pillDy = compact ? h * 0.2 : 0;
@@ -51,7 +51,7 @@ export function rankedPlayButton(scene: Phaser.Scene, x: number, y: number, w: n
     if (st.affordable) onPlay(bet);
     else if (bet > 1 && stakeFor(1).affordable) onPlay(1);
     else onPlay(null);
-  }, { palette: 'yellow' }); // sin latido ni flecha: el monto y la (i) van encima
+  }, { palette: 'yellow', noShadow: opts.noShadow }); // sin latido ni flecha: el monto y la (i) van encima
   const label = btn.getData('label') as Phaser.GameObjects.Text;
 
   // zona derecha: monto (tocable) + información, por encima del botón (reciben el toque ellos)

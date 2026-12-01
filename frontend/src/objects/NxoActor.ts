@@ -1382,6 +1382,20 @@ export class NxoActor {
     return true;
   }
 
+  /** Combo de AGILIDAD de Nxo: su hoja acrobática propia (impacto en el 5.º cuadro). */
+  comboAgility(toRight: boolean): boolean {
+    if (!this.v2 || this.state === 'victory' || !this.xr('combo-agility')) return false;
+    this.stopShake();
+    this.stopLean();
+    // La hoja original recorre pantalla de derecha a izquierda; hacia la derecha se refleja completa.
+    this.sprite.setFlipX(toRight);
+    // `emote` reproduce los ocho cuadros sin activar la recuperación automática de las estiradas normales.
+    this.state = 'emote';
+    this.sprite.anims.timeScale = 1;
+    this.playClip(this.xk('combo-agility'));
+    return true;
+  }
+
   /**
    * (27-11-2026, usuario) La estirada en curso llega a su cuadro de CONTACTO (DIVE_REACH) justo en `sec` segundos: ajusta la velocidad del clip
    * (así el desplazamiento del cuerpo termina con el impacto del sprite).

@@ -332,7 +332,6 @@ const INFERNO_LOOK_BASE: Record<Exclude<InfernoElement, 'helicopter'>, InfernoLo
         [1.08, 0x3a9bff, 0.24],
         [0.86, 0x9fe6ff, 0.22],
       ],
-      rayStyle: 'ice',
       flashTint: 0xeafcff,
     },
     hit: { ring: 0x8fdcff, star: 0xeafcff, flash: [170, 225, 255] },

@@ -555,6 +555,11 @@ export class Character extends Phaser.GameObjects.Container {
     return this.nxo?.lunge(side, hold) ?? false;
   }
 
+  /** Combo de AGILIDAD exclusivo de Nxo; false deja usar la estirada estándar. */
+  comboAgility(toRight: boolean): boolean {
+    return this.nxo?.comboAgility(toRight) ?? false;
+  }
+
   /** (27-11-2026) la estirada llega a su cuadro de contacto en `sec` segundos */
   lungeSync(sec: number) {
     this.nxo?.lungeSync(sec);

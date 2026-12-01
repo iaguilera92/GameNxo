@@ -48,7 +48,9 @@ export const CHAR_COLORS: CharColorDef[] = [
 const SOURCE: Record<string, { from: number; range: number; minSat: number; boost?: Partial<Record<CharColorId, number>> }> = {
   nxo: { from: 0.9875, range: 0.045, minSat: 0.5 }, // rojo de la chaqueta, el short, las zapatillas y la raqueta
   mai: { from: 0.925, range: 0.07, minSat: 0.45 }, // rosa de la gorra y el vestido
-  jun: { from: 0.06, range: 0.035, minSat: 0.55, boost: { dorado: 1.4 } }, // naranja de la camiseta y la raqueta del retrato actualizado
+  // Jun: se restringe más que los demás para que VERDE tome el naranja intenso
+  // de su camiseta/raqueta, sin arrastrar los tonos cálidos de piel.
+  jun: { from: 0.06, range: 0.024, minSat: 0.7, boost: { dorado: 1.4 } },
 };
 
 /**

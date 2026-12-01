@@ -3,7 +3,6 @@ import { queueUiSounds } from '../fx/uiSound';
 import { queueSfx } from '../fx/sfx';
 import { TORNADO_ART } from '../fx/hurricaneFx';
 import { FONT } from '../ui/theme';
-import { drawBarrageBall } from '../fx/barrageFx';
 import { prepareWheelFaces, queueWheelFrames } from '../ui/wheelArt';
 import { bakeSkins, queueSkinLoads } from '../characters/skins';
 import { queuePortraitLoads } from '../characters/portrait';
@@ -126,19 +125,9 @@ export class BootScene extends Phaser.Scene {
       title.setScale(Math.min(W * 0.82 / title.width, H * 0.15 / title.height, 640 / title.width));
     }
 
-    // "CARGANDO…" + barra
-    const label = this.add
-      .text(W / 2, H * 0.877, 'CARGANDO', {
-        fontFamily: FONT, fontSize: '34px', color: '#fff2cb', stroke: '#050d2c', strokeThickness: 5,
-        shadow: { offsetY: 3, color: '#000515', blur: 4, fill: true },
-      })
-      .setOrigin(0.5)
-      .setLetterSpacing(4);
-    let dots = 0;
-    this.time.addEvent({ delay: 350, loop: true, callback: () => { dots = (dots + 1) % 4; label.setText('CARGANDO' + '.'.repeat(dots)); } });
-
     const bw = Math.min(440, W * 0.66);
-    const bh = 18;
+    // (01-12-2026, usuario) barra de portada más alta para que la carga se lea como un elemento principal.
+    const bh = 44;
     const bx = W / 2 - bw / 2;
     const by = H * 0.91;
     const r = bh / 2;
@@ -162,8 +151,15 @@ export class BootScene extends Phaser.Scene {
       }
       const x = bx + fw;
       const y = by + r;
-      bar.fillStyle(0xf6ff77, 0.19).fillCircle(x, y, 20);
-      drawBarrageBall(bar, x, y, 13, state.p * 4 * Math.PI);
+      // Sin pelota: un destello blanco-dorado guía el avance de la carga.
+      const pulse = 1 + Math.sin(state.p * Math.PI * 8) * 0.14;
+      bar.fillStyle(0xffc84f, 0.12).fillCircle(x, y, 33 * pulse);
+      bar.fillStyle(0xffee91, 0.34).fillCircle(x, y, 20 * pulse);
+      bar.fillStyle(0xffffff, 0.92).fillCircle(x, y, 9 * pulse);
+      bar.fillStyle(0xfff4b0, 1).fillCircle(x, y, 4 * pulse);
+      bar.lineStyle(2, 0xffffff, 0.82);
+      bar.lineBetween(x - 18 * pulse, y, x + 18 * pulse, y);
+      bar.lineBetween(x, y - 18 * pulse, x, y + 18 * pulse);
       pct.setText(`${Math.round(state.p * 100)}%`);
     };
     drawBar();

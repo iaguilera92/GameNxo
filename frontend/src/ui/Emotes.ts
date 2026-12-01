@@ -11,10 +11,9 @@ import { EMOTES, LEGENDARY_EMOTE_VARIANTS, type EmoteKind } from '../domain/emot
  */
 export const EMOTE_COOLDOWN_MS = 10000;
 const BUBBLE_MS = 2200;
-/** (17-11-2026, usuario) el globo del RIVAL va más arriba de su cabeza (antes 14 px: chocaba con ella; el rival está al fondo, más chico) */
-const REMOTE_LIFT = 40;
-/** (18-11-2026, usuario) el globo PROPIO va bien arriba de la cabeza (con 14 px quedaba encima del personaje, tapándolo) */
-const SELF_LIFT = 80;
+/** Globo apenas sobre la cabeza: el contenedor ya incluye la altura de la burbuja. */
+const REMOTE_LIFT = 28;
+const SELF_LIFT = 40;
 const PANEL_AUTOCLOSE_MS = 4000;
 
 export type { EmoteKind } from '../domain/emotes';
@@ -189,6 +188,8 @@ export class Emotes {
   private remote?: { c: Phaser.GameObjects.Container; until: number; head: () => { x: number; y: number } };
   /** multijugador: se llama al enviar un emote propio (para avisar al rival) */
   onSend?: (kind: EmoteKind) => void;
+  /** La escena lo desactiva durante acciones que no deben interrumpirse. */
+  canSend?: () => boolean;
   private readyAt = 0;
   private open = false;
   private closeTimer?: Phaser.Time.TimerEvent;
@@ -302,6 +303,7 @@ export class Emotes {
   }
 
   private toggle() {
+    if (this.canSend && !this.canSend()) return;
     this.scene.tweens.add({ targets: this.button, scale: { from: 0.88, to: 1 }, duration: 220, ease: 'Back.easeOut' });
     this.light(true);
     if (this.open) return this.close();
@@ -330,7 +332,7 @@ export class Emotes {
 
   /** Muestra el emote sobre el jugador e inicia la espera de 10 s. */
   send(kind: EmoteKind) {
-    if (!this.ready) return;
+    if (!this.ready || (this.canSend && !this.canSend())) return;
     this.close();
     this.readyAt = performance.now() + EMOTE_COOLDOWN_MS;
     this.showBubble(kind);

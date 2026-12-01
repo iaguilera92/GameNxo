@@ -629,12 +629,22 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     const bh = 32; // (27-11-2026, usuario) más alta (antes 22; la tarjeta 70 -> 84)
     const bary = y + h - 26;
     const bar = this.add.graphics();
-    bar.fillStyle(0x04132e, 1).fillRoundedRect(cx0, bary - bh / 2, cw, bh, bh / 2);
-    bar.lineStyle(1.5, 0x2c3d66, 1).strokeRoundedRect(cx0, bary - bh / 2, cw, bh, bh / 2);
-    const fw = locked ? 0 : pr.max ? cw : pr.into > 0 ? Math.max(bh, cw * pr.frac) : 0;
-    if (fw > 0) {
-      bar.fillStyle(pr.max ? 0xffc42e : def.color, 1).fillRoundedRect(cx0, bary - bh / 2, fw, bh, bh / 2);
-      bar.fillStyle(0xffffff, 0.4).fillRoundedRect(cx0 + 4, bary - bh / 2 + 3, Math.max(0, fw - 8), 7, 3.5);
+    const targetFrac = locked ? 0 : pr.max ? 1 : pr.frac;
+    // Al abrir PERSONALIZAR la barra siempre nace vacía y gana vida hasta su progreso guardado.
+    const paint = (frac: number) => {
+      bar.clear();
+      bar.fillStyle(0x04132e, 1).fillRoundedRect(cx0, bary - bh / 2, cw, bh, bh / 2);
+      const fw = Math.max(0, Math.min(1, frac)) * cw;
+      if (fw > 0) {
+        bar.fillStyle(pr.max ? 0xffc42e : def.color, 1).fillRoundedRect(cx0, bary - bh / 2, Math.max(Math.min(fw, cw), bh), bh, bh / 2);
+        bar.fillStyle(0xffffff, 0.4).fillRoundedRect(cx0 + 4, bary - bh / 2 + 3, Math.max(0, fw - 8), 7, 3.5);
+      }
+      bar.lineStyle(1.5, 0x2c3d66, 1).strokeRoundedRect(cx0, bary - bh / 2, cw, bh, bh / 2);
+    };
+    paint(0);
+    if (targetFrac > 0) {
+      const grow = { v: 0 };
+      this.tweens.add({ targets: grow, v: targetFrac, delay: 120, duration: 620, ease: 'Cubic.easeOut', onUpdate: () => paint(grow.v) });
     }
     const label = pr.max ? 'NIVEL MÁXIMO' : `${pr.into} / ${pr.need}  MAESTRÍAS`;
     const lab = this.add.text(cx0 + cw / 2, bary, label, { fontFamily: FONT, fontSize: '17px', color: locked ? '#b9c6e6' : '#ffffff', stroke: '#061431', strokeThickness: 3 }).setOrigin(0.5);

@@ -2066,8 +2066,8 @@ export class MenuScene extends Phaser.Scene {
       this.doublesBtn = doublesPlayButton(this, rx, y, rw, h, () => this.openDoublesMenu(), !dev);
     } else {
       // JUGAR grande: la partida de Liga con su apuesta (monto tocable + info). Modo desarrollo apagado: sin entrada
-      if (dev) rankedPlayButton(this, lx, y, lw, h, onPlay);
-      else arcadeButton(this, lx, y, lw, h, 'JUGAR', () => onPlay(null), { palette: 'yellow' });
+      if (dev) rankedPlayButton(this, lx, y, lw, h, onPlay, { noShadow: true });
+      else arcadeButton(this, lx, y, lw, h, 'JUGAR', () => onPlay(null), { palette: 'yellow', noShadow: true });
       // 2v2 chico: solo el texto; elige la LIGA 2V2
       // (21-11-2026, usuario) un solo toque: cambia a la LIGA 2V2 (el botón se agranda) Y abre ya el diálogo (antes hacían falta dos toques)
       const locked = !dev && getPlayer().level < DOUBLES_LEVEL;

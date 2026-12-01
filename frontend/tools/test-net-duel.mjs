@@ -35,7 +35,7 @@ const test = (name, fn) => {
   console.log(`  ✓ ${name}`);
 };
 // ---- activación
-const base = { rally: true, serveLock: false, used: false, busy: false, incapacitated: false, powerOrLob: false, playerNetDist: 60, botNetDist: 70, halfLen: 470, receiver: 'player', ballDist: 100, hitRange: 78, shots: 3 };
+const base = { rally: true, serveLock: false, used: false, busy: false, incapacitated: false, powerOrLob: false, playerNetDist: 60, botNetDist: 70, halfLen: 470, ballNetDist: 80, receiver: 'player', ballDist: 100, hitRange: 78, shots: 3 };
 test('activa: los dos en la red y la pelota a punto de llegar', () => assert.equal(shouldStartDuel(base), true));
 test('no activa: los DOS tienen que estar cerca de la red (<= triggerDist de media cancha); nadie corre a ella para el duelo', () => {
   const lim = NET_DUEL.triggerDist * 470;
@@ -48,12 +48,18 @@ test('no activa: en el saque / su devolución, fuera de peloteo, ya usado, ocupa
   for (const k of ['serveLock', 'used', 'busy', 'incapacitated', 'powerOrLob']) assert.equal(shouldStartDuel({ ...base, [k]: true }), false, k);
   assert.equal(shouldStartDuel({ ...base, rally: false }), false);
 });
+test('no activa: aunque ambos estén en la red, la pelota debe estar cerca de ella; nunca desde la T o el fondo', () => {
+  const lim = NET_DUEL.triggerDist * 470;
+  assert.equal(shouldStartDuel({ ...base, ballNetDist: lim + 1 }), false);
+  assert.equal(shouldStartDuel({ ...base, ballNetDist: lim }), true);
+  assert.equal(shouldStartDuel({ ...base, ballNetDist: lim + 200, shots: NET_DUEL.forceAfterShots }), false);
+});
 test('no activa: la pelota no va hacia nadie o aún está lejos', () => {
   assert.equal(shouldStartDuel({ ...base, receiver: null }), false);
   assert.equal(shouldStartDuel({ ...base, ballDist: 78 * NET_DUEL.reachK + 1 }), false);
   assert.equal(shouldStartDuel({ ...base, ballDist: 78 * NET_DUEL.reachK }), true);
 });
-test('un peloteo en la red NO se alarga: tras forceAfterShots golpes sale aunque la pelota esté lejos', () => {
+test('un peloteo en la red NO se alarga: tras forceAfterShots golpes sale si la pelota sigue en la zona de red', () => {
   const far = { ...base, ballDist: 1e9 };
   assert.equal(shouldStartDuel({ ...far, shots: NET_DUEL.forceAfterShots - 1 }), false);
   assert.equal(shouldStartDuel({ ...far, shots: NET_DUEL.forceAfterShots }), true);

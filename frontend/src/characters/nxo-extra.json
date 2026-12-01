@@ -96,6 +96,21 @@
         "y": 0.984
       }
     },
+    "combo-agility": {
+      "file": "combo-agility.png",
+      "frames": 8,
+      "fps": 8,
+      "loop": false,
+      "cell": {
+        "w": 384,
+        "h": 512
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.94
+      },
+      "scale": 0.56
+    },
     "stunned": {
       "file": "stunned.webp",
       "frames": 8,

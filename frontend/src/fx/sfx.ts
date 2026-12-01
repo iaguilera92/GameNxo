@@ -39,12 +39,15 @@ export const SFX_FILES: Record<string, string> = {
   'dash-shadow': 'mp3/dash-shadow.m4a',
   'dash-jump': 'mp3/dash-jump.m4a',
   'dash-destello': 'mp3/dash-destello.m4a',
+  flash: 'mp3/flash.m4a', // defensivo legendario FLASH: acompaña la búsqueda circular
   'recoger-raqueta': 'mp3/recoger-raqueta.m4a',
+  'raqueta-suelo': 'mp3/raqueta-suelo.m4a',
   equipar: 'mp3/equipar.m4a',
   'recolectar-monedas': 'mp3/recolectar-monedas.m4a',
   'recolectar-exp': 'mp3/recolectar-exp.m4a',
   'exp-simple': 'mp3/exp-simple.mp3', // (26-11-2026, usuario) EXP en el menú al volver de ganar (MenuScene.playXpGain)
   'power-up': 'mp3/power-up.m4a',
+  zona: 'mp3/zona.m4a', // entrada en ZONA, tanto en partido como en su animación del tutorial
   'modo-riesgo': 'mp3/modo-riesgo.m4a', // (20-11-2026) carga del MODO RIESGO x2 mientras se mantiene (MenuScene.holdPress, se corta a los 2 s)
   'tornado-1': 'mp3/tornado-1.m4a',
   'impacto-ulti-fuego': 'mp3/impacto-ulti-fuego.m4a',
@@ -55,6 +58,7 @@ export const SFX_FILES: Record<string, string> = {
   'impacto-ulti-hielo': 'mp3/impacto-ulti-hielo.m4a',
   'impacto-ulti-rayo': 'mp3/impacto-ulti-rayo.m4a',
   'ulti-epica-1': 'mp3/ulti-epica-1.m4a', // (18-11-2026) golpe de la ULTI ULTRA EFECTO (InfernoFx.infernoSound.impact)
+  especial: 'mp3/especial.m4a', // golpe genérico del ESPECIAL (fuego, hielo, viento y rayo)
   'especial-sombra-luz': 'mp3/especial-sombra-luz.m4a', // (18-11-2026) golpe del ESPECIAL de SOMBRA y de LUZ (MatchScene.hitFx, powerDemo)
   'ulti-sombra-luz': 'mp3/ulti-sombra-luz.m4a', // (18-11-2026) golpe de la ULTI de SOMBRA y de LUZ (InfernoFx.infernoSound.impact)
   'ulti-legendaria-1': 'mp3/ulti-legendaria-1.m4a',

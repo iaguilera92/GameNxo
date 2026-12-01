@@ -15,14 +15,23 @@ export function playDefensiveFlash(
   callbacks: { appear: () => void; hit: () => void; cancel?: () => void },
 ) {
   const { hold, expand, whiteBall, whiteScreen } = FLASH_TIMING;
-  const ballAt = hold + expand;
+  // El audio parte exactamente cuando aparece el círculo. La pelota se ilumina
+  // 0,4 s antes de que termine, en vez de depender de una duración fija.
+  const flashSound = scene.cache.audio.exists('flash') ? scene.sound.add('flash', { volume: 0.82 }) : undefined;
+  flashSound?.once('complete', () => flashSound.destroy());
+  flashSound?.play();
+  const audioMs = Math.round((flashSound?.duration ?? 0) * 1000);
+  const ballAt = audioMs > 500 ? Math.max(100, audioMs - 400) : hold + expand;
   const whiteAt = ballAt + whiteBall;
   const revealAt = whiteAt + whiteScreen;
   const feet = project(from.x, from.y);
   const spark = project(ball.x, ball.y, ball.z);
-  const radius = Math.hypot(spark.sx - feet.sx, spark.sy - feet.sy) + 24 * spark.s;
+  // El círculo de búsqueda rebasa levemente la pelota al terminar, para que se perciba mejor mientras el personaje carga.
+  const radius = Math.hypot(spark.sx - feet.sx, spark.sy - feet.sy) * 1.12 + 24 * spark.s;
   const circle = scene.add.graphics().setDepth(feet.sy - 1).setBlendMode(Phaser.BlendModes.ADD);
-  const white = scene.add.circle(spark.sx, spark.sy, 12 * spark.s, 0xffffff).setDepth(7980).setVisible(false);
+  // Mismo radio que el fieltro renderizado por Ball: no agranda la pelota al volverla blanca.
+  const ballRadius = 9.8 * spark.s * 0.8 * (1 + Math.min(ball.z, 220) / 700);
+  const white = scene.add.circle(spark.sx, spark.sy, ballRadius, 0xffffff).setDepth(7980).setVisible(false);
   const screen = scene.add.rectangle(0, 0, 1, 1, 0xffffff).setDepth(7990).setAlpha(0);
   actor.resetPose();
   actor.facing = -1;
@@ -35,6 +44,8 @@ export function playDefensiveFlash(
     callbacks.appear();
   };
   const cleanup = () => {
+    if (flashSound?.isPlaying) flashSound.stop();
+    flashSound?.destroy();
     circle.destroy();
     white.destroy();
     screen.destroy();
@@ -49,8 +60,10 @@ export function playDefensiveFlash(
     focus: () => ({ x: feet.sx, y: feet.sy, s: feet.s, depth: actor.depth, racketX: spark.sx, racketY: spark.sy }),
     onFrame: (elapsed) => {
       circle.clear();
-      if (elapsed >= hold && elapsed < whiteAt) {
-        const t = Math.min(1, (elapsed - hold) / expand);
+      // El círculo nace al congelarse el tiempo, mientras el personaje mantiene la pose de carga;
+      // recorre el camino completo hasta la pelota antes de que esta se vuelva blanca.
+      if (elapsed < whiteAt) {
+        const t = Math.min(1, elapsed / ballAt);
         const r = radius * (1 - (1 - t) ** 2);
         circle.fillStyle(0xb995ff, 0.13).fillCircle(feet.sx, feet.sy, r);
         circle.lineStyle(12 * feet.s, 0xc9a4ff, 0.28).strokeCircle(feet.sx, feet.sy, r);

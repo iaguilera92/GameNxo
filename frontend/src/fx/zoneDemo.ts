@@ -39,8 +39,8 @@ const ULTI_POSE: Record<string, { frame: number; eye: { up: number; dx: number }
   isa: { frame: 3, eye: { up: 107, dx: -18 } }, // (30-11-2026, usuario) re-medido: ojo en x 67, y 74 de la celda 166x172 (pies 83, 168) × 1,14
   jun: { frame: 2, eye: { up: 112, dx: -12 } },
   net: { frame: 3, eye: { up: 107, dx: -16 } },
-  // (30-11-2026, usuario) ZAC: sprite 4 de su ULTI rival (frame 3); ojo en x 75, y 56 de la celda 164x168 (pies 82, 164) × 150/125
-  zac: { frame: 3, eye: { up: 130, dx: -8 } },
+  // ZAC: sprite 4 de su ULTI rival (frame 3). Se baja levemente desde la primera medición para que el rayo salga del centro del ojo.
+  zac: { frame: 3, eye: { up: 126, dx: -8 } },
   flo: { frame: 3, eye: { up: 102, dx: -15 } },
 };
 class ZoneDemo implements PowerDemo {
@@ -236,7 +236,7 @@ export function playZoneEntrance(scene: Phaser.Scene, skin: string, look: ZoneSk
       const onAt = Math.max(0, last) * STEP_MS + 80;
       scene.time.delayedCall(onAt, () => {
         demo.setActive(true); // ZONA: rayo del ojo y aura
-        sfx(scene, 'equipar'); // (29-11-2026, usuario) al encenderse el rayo: el sonido de EQUIPAR (antes golpe-fuerte)
+        sfx(scene, 'zona'); // se sincroniza con el rayo y el aura de la entrada del tutorial
       });
       scene.time.delayedCall(onAt + (o.onMs ?? 1800), () => {
         if (!root.active) return;

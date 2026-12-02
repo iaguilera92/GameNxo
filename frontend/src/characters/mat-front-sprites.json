@@ -2,14 +2,14 @@
   "source": "Mat/rival/hd/mat-rival-{movimientos,golpes,reacciones,extras}-*.png",
   "view": "front",
   "cell": {
-    "w": 96,
-    "h": 157
+    "w": 106,
+    "h": 175
   },
   "origin": {
     "x": 0.5,
-    "y": 0.97452
+    "y": 0.97714
   },
-  "standHeight": 135,
+  "standHeight": 150,
   "hold": 1,
   "serveWait": 2,
   "smashStart": 2,
@@ -21,12 +21,12 @@
       "loop": true,
       "scale": 1,
       "cell": {
-        "w": 96,
-        "h": 157
+        "w": 106,
+        "h": 175
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97452
+        "y": 0.97714
       }
     },
     "run": {
@@ -36,12 +36,12 @@
       "loop": true,
       "scale": 1,
       "cell": {
-        "w": 118,
-        "h": 158
+        "w": 132,
+        "h": 175
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97468
+        "y": 0.97714
       }
     },
     "runstop": {
@@ -51,12 +51,12 @@
       "loop": false,
       "scale": 1,
       "cell": {
-        "w": 140,
-        "h": 153
+        "w": 156,
+        "h": 170
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97386
+        "y": 0.97647
       }
     },
     "forehand": {
@@ -67,12 +67,12 @@
       "impact": 5,
       "scale": 1,
       "cell": {
-        "w": 142,
-        "h": 158
+        "w": 158,
+        "h": 175
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97468
+        "y": 0.97714
       }
     },
     "backhand": {
@@ -83,12 +83,12 @@
       "impact": 5,
       "scale": 1,
       "cell": {
-        "w": 150,
-        "h": 157
+        "w": 168,
+        "h": 175
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97452
+        "y": 0.97714
       }
     },
     "serve": {
@@ -99,12 +99,12 @@
       "impact": 4,
       "scale": 1,
       "cell": {
-        "w": 142,
-        "h": 197
+        "w": 158,
+        "h": 219
       },
       "origin": {
         "x": 0.5,
-        "y": 0.9797
+        "y": 0.98174
       }
     },
     "smash": {
@@ -115,12 +115,12 @@
       "impact": 4,
       "scale": 1,
       "cell": {
-        "w": 138,
-        "h": 185
+        "w": 154,
+        "h": 206
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97838
+        "y": 0.98058
       }
     },
     "victory": {
@@ -130,12 +130,12 @@
       "loop": false,
       "scale": 1,
       "cell": {
-        "w": 122,
-        "h": 166
+        "w": 136,
+        "h": 185
       },
       "origin": {
         "x": 0.5,
-        "y": 0.9759
+        "y": 0.97838
       }
     }
   }

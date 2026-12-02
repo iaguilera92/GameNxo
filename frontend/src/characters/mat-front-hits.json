@@ -2,14 +2,14 @@
   "source": "Mat/rival/hd/mat-rival-{movimientos,golpes,reacciones,extras}-*.png",
   "view": "front",
   "cell": {
-    "w": 96,
-    "h": 157
+    "w": 106,
+    "h": 175
   },
   "origin": {
     "x": 0.5,
-    "y": 0.97452
+    "y": 0.97714
   },
-  "standHeight": 135,
+  "standHeight": 150,
   "hold": 1,
   "serveWait": 2,
   "smashStart": 2,
@@ -34,12 +34,12 @@
       "loop": false,
       "impact": 5,
       "cell": {
-        "w": 142,
-        "h": 158
+        "w": 158,
+        "h": 175
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97468
+        "y": 0.97714
       }
     },
     "backhand": {
@@ -49,12 +49,12 @@
       "loop": false,
       "impact": 5,
       "cell": {
-        "w": 150,
-        "h": 157
+        "w": 168,
+        "h": 175
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97452
+        "y": 0.97714
       }
     },
     "forehand-power": {
@@ -64,12 +64,12 @@
       "loop": false,
       "impact": 5,
       "cell": {
-        "w": 168,
-        "h": 161
+        "w": 186,
+        "h": 179
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97516
+        "y": 0.97765
       }
     },
     "backhand-power": {
@@ -79,12 +79,12 @@
       "loop": false,
       "impact": 5,
       "cell": {
-        "w": 138,
-        "h": 157
+        "w": 154,
+        "h": 176
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97452
+        "y": 0.97727
       }
     },
     "serve": {
@@ -94,12 +94,12 @@
       "loop": false,
       "impact": 4,
       "cell": {
-        "w": 142,
-        "h": 197
+        "w": 158,
+        "h": 219
       },
       "origin": {
         "x": 0.5,
-        "y": 0.9797
+        "y": 0.98174
       }
     },
     "smash": {
@@ -109,12 +109,12 @@
       "loop": false,
       "impact": 4,
       "cell": {
-        "w": 138,
-        "h": 185
+        "w": 154,
+        "h": 206
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97838
+        "y": 0.98058
       }
     }
   }

@@ -2,14 +2,14 @@
   "source": "Mat/rival/hd/mat-rival-{movimientos,golpes,reacciones,extras}-*.png",
   "view": "front",
   "cell": {
-    "w": 96,
-    "h": 157
+    "w": 106,
+    "h": 175
   },
   "origin": {
     "x": 0.5,
-    "y": 0.97452
+    "y": 0.97714
   },
-  "standHeight": 135,
+  "standHeight": 150,
   "start": 2,
   "animations": {
     "smash-power": {
@@ -20,12 +20,12 @@
       "impact": 4,
       "scale": 1,
       "cell": {
-        "w": 144,
-        "h": 196
+        "w": 160,
+        "h": 218
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97959
+        "y": 0.98165
       }
     }
   }

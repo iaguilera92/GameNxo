@@ -20,6 +20,8 @@ export interface CharacterLook {
 }
 
 export const HELICOPTER_ART = { key: 'nxo-helicopter', file: 'assets/characters/nxo-v2/helicopter.webp', cell: 260 } as const;
+/** Hoja frontal exclusiva del Tornado para NXO rival. */
+export const HELICOPTER_FRONT_ART = { key: 'nxo-front-helicopter', file: 'assets/characters/nxo-front-v2/helicopter.webp', cell: 260 } as const;
 
 export const PLAYER_LOOK: CharacterLook = {
   id: 'nxo',
@@ -122,6 +124,7 @@ export class Character extends Phaser.GameObjects.Container {
   /** Animaciones por sprites (solo NXO de espaldas en el partido); undefined = dibujo de siempre. */
   private nxo?: NxoActor;
   private helicopter?: Phaser.GameObjects.Image;
+  private readonly view: CharacterView;
 
   zoneEye(side: number) {
     return this.nxo?.zoneEye(side);
@@ -135,9 +138,10 @@ export class Character extends Phaser.GameObjects.Container {
       }
       return false;
     }
-    if (!this.nxo || !this.scene.textures.exists(HELICOPTER_ART.key)) return false;
+    const art = this.view === 'front' ? HELICOPTER_FRONT_ART : HELICOPTER_ART;
+    if (!this.nxo || !this.scene.textures.exists(art.key)) return false;
     if (!this.helicopter) {
-      this.helicopter = this.scene.add.image(0, 0, HELICOPTER_ART.key, frame).setOrigin(0.5, 0.98).setScale(0.65);
+      this.helicopter = this.scene.add.image(0, 0, art.key, frame).setOrigin(0.5, 0.98).setScale(0.65);
       this.rig.add(this.helicopter);
     }
     this.torso.setVisible(false);
@@ -148,6 +152,7 @@ export class Character extends Phaser.GameObjects.Container {
   constructor(scene: Phaser.Scene, x: number, y: number, look: CharacterLook, view: CharacterView = 'front', { inMatch = false } = {}) {
     super(scene, x, y);
     this.skinId = look.id;
+    this.view = view;
 
     // NXO de espaldas (partido): spritesheet animado, si cargó y las skins no están desactivadas
     const spriteId = sheetFor(look.id, view);

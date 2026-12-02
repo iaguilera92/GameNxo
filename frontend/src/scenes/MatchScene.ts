@@ -595,6 +595,12 @@ const NET_POINT_SLIDE_MS = 320;
 const NET_JUMP_MIN = 75;
 /** (21-11-2026) tiempo de ese deslizamiento (ms) */
 const NET_JUMP_SLIDE_MS = 160;
+/**
+ * (02-12-2026, log online: 22 saltos del rival de 130-380 px al llegar sus golpes) tope del deslizamiento del dibujo del rival: antes 220 px
+ * en su golpe y 300 en los saltos de la interpolación (más que eso, teletransporte). Ahora hasta 600 px, y el tiempo crece con la distancia.
+ */
+const NET_SLIDE_MAX = 600;
+const NET_SLIDE_MAX_MS = 340;
 /** (21-11-2026) máximo que la pelota de un golpe rival se adelanta DE GOLPE al llegar (s); el resto se recupera acelerándola */
 const NET_BALL_JUMP = 0.07;
 /** (21-11-2026, usuario) opacidad de los controles del jugador (joystick, botones) mientras dura la ULTI; 1 = normal */
@@ -1479,6 +1485,8 @@ export class MatchScene extends Phaser.Scene {
   private netPlacedAt = 0;
   /** (red) desfase del dibujo del rival respecto al punto de su golpe, que se apaga en NET_SNAP_MS */
   private netSnap: { x: number; y: number; at: number; ms?: number } | null = null;
+  /** (02-12-2026) la última muestra de la interpolación del rival (para medir saltos entre dos cuadros) */
+  private netPrevSmp: { x: number; y: number } | null = null;
   /** (red) segundos de atraso de la pelota del golpe rival que aún faltan por recuperar (se recuperan acelerándola un poco) */
   private netBallCatch = 0;
   /** (red) acaba de enviar "se detuvo": se repite pronto por si se pierde */
@@ -2175,6 +2183,7 @@ export class MatchScene extends Phaser.Scene {
     this.netPtOff = false;
     this.netStopRepeat = false;
     this.netSnap = null;
+    this.netPrevSmp = null;
     this.netRtt = 0;
     this.netPingAt = 0;
     this.netLastMsgAt = performance.now();
@@ -5382,8 +5391,11 @@ export class MatchScene extends Phaser.Scene {
       if (!run.helicopterUpright) actor.ch.rig.scaleX = (run.helicopterRigSx ?? 1) * (Math.floor(spinT / (HELICOPTER.turnMs / 2)) % 2 ? -1 : 1);
       return false;
     }
-    const custom = run.att === 'player' && this.skinOf(actor) === 'nxo' && actor.ch.setHelicopterFrame(pose.frame);
-    if (custom && run.helicopterCustom === undefined && getProfile().color !== 'classic') {
+    // La hoja frontal de NXO rival usa exactamente la misma secuencia de poses.
+    const custom = this.skinOf(actor) === 'nxo' && actor.ch.setHelicopterFrame(pose.frame);
+    // El color elegido en el perfil solo corresponde al personaje local; el rival
+    // conserva su hoja frontal y sus colores propios.
+    if (custom && run.att === 'player' && run.helicopterCustom === undefined && getProfile().color !== 'classic') {
       applyCharColor(actor.ch, getProfile().color, 'nxo');
     }
     run.helicopterCustom = custom;
@@ -13836,16 +13848,29 @@ export class MatchScene extends Phaser.Scene {
   update(_t: number, deltaMs: number) {
     if (this.net2 && this.diag) this.diag2Frame();
     this.netFlushHit(); // golpe propio de un temporizador (cinemáticas): se envía cuanto antes
-    if (this.paused) return;
+    if (this.paused) {
+      // (02-12-2026, log) juego en pausa (menú de pausa o app en segundo plano): no es un tirón; queda una vez en el log
+      this.flu.lastFrame = 0;
+      if (!this.diagPausedLogged) {
+        this.diagPausedLogged = true;
+        this.diag?.log('paused', { hidden: typeof document !== 'undefined' && document.hidden, phase: this.phase });
+      }
+      return;
+    }
+    this.diagPausedLogged = false;
     const comboVisible = (this.combos.player.energy < COMBO.max || this.comboReadyPending) && !this.combos.player.used && !this.serveUiOn();
     // Durante el drenaje, `ComboHud` se mantiene visible por sí mismo hasta que la última
     // fracción de energía sale; no lo apagamos antes desde el bucle principal.
     if (!this.comboHud.isAbsorbing) this.comboHud.setVisible(comboVisible);
     if (this.comboPause) {
+      this.flu.lastFrame = 0; // (02-12-2026, log) la pausa del COMBO (1 s, a propósito) no cuenta como tirón: salía como jank de ~1 s
       this.tickComboPause(deltaMs);
       return;
     }
-    if (this.phase === 'rally' && this.time.now < this.remoteComboUntil) return;
+    if (this.phase === 'rally' && this.time.now < this.remoteComboUntil) {
+      this.flu.lastFrame = 0; // la pausa del COMBO del rival, igual
+      return;
+    }
     this.hitDbg?.frame(); // (diagnóstico dev.hitDebug) posiciones al empezar el frame
     if (!this.flashCineActive) {
       this.coach.tick(deltaMs); // (24-11-2026) turno del ejercicio del tutorial (10 s)
@@ -13887,6 +13912,7 @@ export class MatchScene extends Phaser.Scene {
       this.dashBtn.update(ddt);
       this.smashBtn.update(ddt);
       for (const b of this.doubles ? [...this.rivalBrains, this.allyBrain] : [this.brain]) b?.tickCooldowns(ddt);
+      this.flu.lastFrame = 0; // (02-12-2026, log) el DUELO RED deja el partido parado a propósito: no es tirón
       this.tickDuel(deltaMs);
       return;
     }
@@ -15321,7 +15347,12 @@ export class MatchScene extends Phaser.Scene {
    */
   private ballWatchdog() {
     const now = this.time.now;
-    if (this.phase !== 'rally' || this.guide || this.spKind() || this.paused || this.duel || this.cine.busy || this.legend) {
+    // (02-12-2026, log del usuario) NO cuenta mientras pasa algo a propósito: cinemáticas propias o del rival (ULTI: ~12 s en el otro teléfono),
+    // la bola de la ULTI en vuelo, remates, aturdidos, combos y defensivos. Antes contaba durante la ULTI del rival + su aturdido y cerró un punto
+    // que seguía en juego (el rival iba a mandarlo ¡A LAS ESTRELLAS!).
+    const busy = this.cine.busy || this.cineLock || this.netRemoteCine || this.infernoFlight || this.inferno.executing || !!this.remateCine || !!this.botRemate ||
+      this.player.stun > 0 || this.bot.stun > 0 || this.player.launched || this.bot.launched || !!this.dashRun || !!this.dashHit;
+    if (this.phase !== 'rally' || this.guide || this.spKind() || this.paused || this.duel || this.legend || busy) {
       this.wdKey = '';
       this.wdAt = now;
       return;
@@ -15333,8 +15364,8 @@ export class MatchScene extends Phaser.Scene {
       return;
     }
     const idle = now - this.wdAt;
-    const sky = this.player.launched || this.bot.launched;
-    const limit = sky ? 4000 : 10000;
+    const sky = false;
+    const limit = 10000;
     if (idle < limit) return;
     const forced = idle >= limit + 5000;
     if (this.net2 && !this.net2host) return; // 2v2 online: el host es el juez
@@ -15346,6 +15377,11 @@ export class MatchScene extends Phaser.Scene {
     this.netForceAuthority = true;
     this.pointTo(w, '¡PUNTO!', '#ffd23f');
     this.netForceAuthority = false;
+  }
+
+  /** (02-12-2026) hubo actividad de red en el punto (golpe o aviso enviado / recibido): el vigilante vuelve a contar desde cero */
+  private wdTouch() {
+    this.wdAt = this.time.now;
   }
 
   private netGate(kind: PointMsg['kind'], w?: Who, reason = '', color = ''): boolean {
@@ -15365,6 +15401,7 @@ export class MatchScene extends Phaser.Scene {
   /** Envía el golpe / saque propio con la pelota ya calculada. */
   private netFlushHit() {
     if (!this.net || !this.netHitPending) return;
+    this.wdTouch();
     this.netHitPending = false;
     const s = this.ball.s;
     // datos reales que guardó el golpe (playerHit / executeServe / playerLunge / playerImpact); sin ellos, los de siempre
@@ -15465,12 +15502,15 @@ export class MatchScene extends Phaser.Scene {
     if (smp) {
       // (21-11-2026, log online) red de seguridad: un salto de la interpolación en un solo cuadro (empujón del ULTI / SMASH,
       // fin de un bloqueo, hueco de estados) se desliza NET_JUMP_SLIDE_MS en vez de verse como teletransporte (107-160 px)
-      const jx = bt.x - smp.x;
-      const jy = bt.y - smp.y;
-      const jd = Math.hypot(jx, jy);
-      if (!this.netSnap && !bt.vanished && jd > NET_JUMP_MIN && jd < 300) {
-        this.netSnap = { x: jx, y: jy, at: performance.now(), ms: NET_JUMP_SLIDE_MS };
+      // (02-12-2026) el salto se mide entre dos muestras seguidas de la interpolación (no contra el dibujo, que ya lleva el desfase) y se SUMA
+      // al deslizamiento que esté en curso (antes, con uno en curso, el segundo salto se veía entero)
+      const prev = this.netPrevSmp;
+      if (prev && !bt.vanished) {
+        const jx = prev.x - smp.x;
+        const jy = prev.y - smp.y;
+        if (Math.hypot(jx, jy) > NET_JUMP_MIN) this.netSlide(jx, jy, NET_JUMP_SLIDE_MS);
       }
+      this.netPrevSmp = { x: smp.x, y: smp.y };
       bt.x = smp.x;
       bt.y = smp.y;
       // tras un golpe del rival: el desfase con el punto del contacto se va apagando (deslizamiento, sin salto)
@@ -15771,6 +15811,8 @@ export class MatchScene extends Phaser.Scene {
   private diagNoStateLogged = false;
   /** por qué se movió el rival de golpe en este fotograma (anchor, hit, warp…) */
   private diagCause = '';
+  /** (02-12-2026) la pausa del juego ya quedó en el log */
+  private diagPausedLogged = false;
   private diagStuck: Record<'player' | 'bot', { state: string; t: number; logged: boolean }> = {
     player: { state: '', t: 0, logged: false },
     bot: { state: '', t: 0, logged: false },
@@ -15783,6 +15825,8 @@ export class MatchScene extends Phaser.Scene {
       const ft = now - f.lastFrame;
       f.maxF = Math.max(f.maxF, ft);
       if (ft > 50) f.jank++;
+      // (02-12-2026) CONGELÓN de verdad (las pausas a propósito ya no llegan aquí): se registra con la pantalla y lo que pasaba, para ver la causa
+      if (ft > 400) d.log('freeze', { ms: Math.round(ft), hidden: typeof document !== 'undefined' && document.hidden, phase: this.phase, dash: !!this.dashRun || !!this.dashHit, cine: this.flashCineActive || this.slowmoActive, infernoFlight: this.infernoFlight });
     }
     f.lastFrame = now;
     f.frames++;
@@ -16188,6 +16232,7 @@ export class MatchScene extends Phaser.Scene {
    * congelan este teléfono el mismo tiempo (como en el 1v1); aturdido, raqueta y estrellas se ven igual que allí.
    */
   private net2ApplyAction(m: ActionMsg) {
+    if (m.kind !== 'ping' && m.kind !== 'pong') this.wdTouch();
     // el compañero (que saca) se quedó sin tiempo para sacar: falta, y la juzgo yo (host) como si fuera mía
     if (m.kind === 'serve-timeout') {
       if (this.net2host && this.server === 'player' && !this.net2IServe && (this.phase === 'serve' || this.phase === 'toss')) this.tossFault();
@@ -16585,8 +16630,29 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /** El rival está AHORA en (x, y): la interpolación se muestra desde ahí (golpe, teletransporte, cinemática). */
+  /**
+   * (02-12-2026) Desliza el DIBUJO del rival desde donde se veía (`dx`, `dy` = desfase respecto a su posición nueva) en vez de saltar: se suma a lo
+   * que quede del deslizamiento anterior; dura `ms` o más si la distancia es grande (hasta NET_SLIDE_MAX_MS). Más de NET_SLIDE_MAX px: salto.
+   */
+  private netSlide(dx: number, dy: number, ms: number, compose = true) {
+    const now = performance.now();
+    const sn = this.netSnap;
+    let x = dx;
+    let y = dy;
+    if (compose && sn && sn.ms !== NET_POINT_SLIDE_MS) {
+      const k = 1 - (now - sn.at) / (sn.ms ?? NET_SNAP_MS);
+      if (k > 0) {
+        x += sn.x * k * k;
+        y += sn.y * k * k;
+      }
+    }
+    const d = Math.hypot(x, y);
+    this.netSnap = d > 2 && d < NET_SLIDE_MAX ? { x, y, at: now, ms: Math.max(ms, Math.min(NET_SLIDE_MAX_MS, 110 + d * 0.55)) } : null;
+  }
+
   private netAnchor(x: number, y: number) {
     this.diagCause = 'anchor';
+    this.netPrevSmp = null; // la interpolación vuelve a empezar aquí: no es un salto
     const r = this.netRemote;
     this.netInterp.reset(performance.now(), { x, y, moving: false, dirX: 0, facing: r?.facing ?? -1, charging: false, stunned: r?.stunned ?? false });
   }
@@ -16652,6 +16718,7 @@ export class MatchScene extends Phaser.Scene {
   /** Golpe / saque del rival: se aplica como un golpe del bot (pelota, animación y efectos de siempre). */
   /** `recvAt` = llegada (performance.now); sin él (golpe aplicado tras una cinemática) no se compensa el retraso. */
   private netApplyHit(h: HitMsg, recvAt?: number) {
+    this.wdTouch();
     if (this.phase === 'over') return;
     if (h.rallyFault && this.legend?.att === 'bot') this.legendCancel();
     // (17-11-2026) ULTI LEGENDARIA propia en curso: su devolución (el impacto) se aplica al terminar la cinemática
@@ -16676,7 +16743,7 @@ export class MatchScene extends Phaser.Scene {
     // el rival va ~100-150 ms por detrás y el salto se notaba (65-120 px)
     const offX = bt.x - h.x;
     const offY = bt.y - h.y;
-    this.netSnap = Math.hypot(offX, offY) < 220 ? { x: offX, y: offY, at: performance.now() } : null;
+    this.netSlide(offX, offY, NET_SNAP_MS, false); // offX ya es desde el DIBUJO (lleva el desfase en curso)
     bt.x = h.x;
     bt.y = h.y;
     if (performance.now() >= this.netBotLockUntil) this.netAnchor(h.x, h.y);
@@ -16821,6 +16888,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   private netApplyAction(a: ActionMsg) {
+    if (a.kind !== 'ping' && a.kind !== 'pong') this.wdTouch();
     if (a.kind === 'rally-clock') {
       if (this.net?.role === 'guest' && this.phase === 'rally' && (this.netPtOff || a.data?.pt === this.netPt) && this.rallyRemaining === null) {
         this.rallyRemaining = Math.max(0, RALLY_LIMIT.countdown - this.netRtt / 2000);

@@ -2,14 +2,14 @@
   "source": "Mat/rival/hd/mat-rival-{movimientos,golpes,reacciones,extras}-*.png",
   "view": "front",
   "cell": {
-    "w": 96,
-    "h": 157
+    "w": 106,
+    "h": 175
   },
   "origin": {
     "x": 0.5,
-    "y": 0.97452
+    "y": 0.97714
   },
-  "standHeight": 135,
+  "standHeight": 150,
   "turnExit": 5,
   "turnRate": 2.2,
   "landFrom": 1,
@@ -23,12 +23,12 @@
       "fps": 14,
       "loop": false,
       "cell": {
-        "w": 138,
-        "h": 149
+        "w": 152,
+        "h": 166
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97315
+        "y": 0.9759
       }
     }
   }

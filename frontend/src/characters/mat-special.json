@@ -2,12 +2,12 @@
   "source": "Mat/jugador/mat-{movimientos,golpes,reacciones,extras}-*.png",
   "view": "back",
   "cell": {
-    "w": 110,
-    "h": 200
+    "w": 112,
+    "h": 201
   },
   "origin": {
     "x": 0.5,
-    "y": 0.98
+    "y": 0.9801
   },
   "standHeight": 190,
   "start": 2,
@@ -20,12 +20,12 @@
       "impact": 4,
       "scale": 1,
       "cell": {
-        "w": 184,
-        "h": 249
+        "w": 186,
+        "h": 250
       },
       "origin": {
         "x": 0.5,
-        "y": 0.98394
+        "y": 0.984
       }
     }
   }

@@ -875,6 +875,7 @@ export class MatchScene extends Phaser.Scene {
       this.dropZeroBack = null;
       this.rallyForcedShot = out ? 'out' : 'net';
       this.rallyFaultTut = this.rallyRemaining !== 0; // (tutorial, subiste a la red: no fue por TIEMPO)
+      this.diag?.log('rally-fail', { who: v, fault: this.rallyForcedShot, timeUp: this.rallyRemaining === 0 }); // (02-12-2026) LOG: el que golpeó en 0 falla
     }
     if (this.rallyForcedShot === 'out') this.rallyOutMarkPending = true;
     // golpes del punto (saque = 1, resto = 2…): las habilidades se bloquean hasta que el resto ya salió (serveLock)
@@ -3126,6 +3127,7 @@ export class MatchScene extends Phaser.Scene {
     if (who === 'player') {
       const completes = before.energy < COMBO.max && next.energy >= COMBO.max;
       if (completes) this.comboReadyPending = true;
+      if (completes) this.diag?.log('combo-full', { hit }); // (02-12-2026) LOG: barra del combo al 100 %
       this.comboHud.setEnergy(next.energy, completes ? () => {
         if (!this.comboReadyPending) return;
         // El 100 % se celebra antes de vaciarse: la barra crece, brilla y recién después
@@ -3170,6 +3172,7 @@ export class MatchScene extends Phaser.Scene {
     this.combos.player = consumeCombo(this.combos.player);
     this.comboHud.setEnergy(this.combos.player.energy);
     this.comboArmed = kind;
+    this.diag?.log('combo-use', { kind }); // (02-12-2026) LOG: combo activado
     this.comboAgilityDive = kind === 'agility';
     this.comboResponseSoundPending = true;
     this.clearComboWhite();
@@ -8320,6 +8323,9 @@ export class MatchScene extends Phaser.Scene {
     const zr = this.zone.onPoint(w, res.gameWinner !== null);
     for (const sd of zr.ended) this.zoneFx[sd]?.stop();
     if (zr.entered) this.zoneStart(zr.entered);
+    // (02-12-2026) LOG: ZONA (quién entra / sale, con el marcador). 'player' = este teléfono
+    for (const sd of zr.ended) this.diag?.log('zone-end', { side: sd, score: `${this.score.points.join('-')} / ${this.score.games.join('-')}` });
+    if (zr.entered) this.diag?.log('zone-start', { side: zr.entered, score: `${this.score.points.join('-')} / ${this.score.games.join('-')}` });
     if (w === 'player') this.onInfernoPoint();
     else for (const b of this.doubles ? this.rivalBrains : [this.brain]) b.onPointWon(); // la ULTI del rival se carga igual: 3 puntos ganados (en 2v2 la carga es de los dos)
     if (w === 'player' && this.doublesOffline) this.allyBrain?.onPointWon(); // (23-11-2026) la ULTI del ALIADO bot: 3 puntos ganados por tu equipo
@@ -9822,6 +9828,7 @@ export class MatchScene extends Phaser.Scene {
     const comboHit: ComboHit = forced || !!this.dashHit || !!this.dashRun ? 'defensive' : dropZero ? 'dropZero' : this.maxLob?.hitter === 'player' ? 'maxLob' : charged && c >= 0.995 ? 'chargedMax' : charged ? 'charged' : timed?.grade === 'perfect' ? 'perfect' : timed?.grade === 'good' ? 'good' : 'normal';
     this.comboCharge('player', comboHit);
     if (comboKind === 'strength' && kind !== 'lob' && kind !== 'drop' && !this.net) this.maxPushOn = 'bot';
+    if (comboKind) this.diag?.log('combo-hit', { kind: comboKind, shot: kind }); // (02-12-2026) LOG: el golpe del combo salió
     if (comboKind) this.comboArmed = null;
     this.bounces = 0;
     this.ai.onPlayerHit(power || remate);
@@ -9871,6 +9878,7 @@ export class MatchScene extends Phaser.Scene {
       });
     }
     this.superFlight = superHit;
+    if (superHit || rs?.perfect) this.diag?.log('super-smash', { super: !!superHit, perfect: !!rs?.perfect, power: !!power, lob: !!lobRemate }); // (02-12-2026) LOG: golpe del SUPER SMASH
     if (superHit) {
       // efectos propios del potenciado (además del fuego del SMASH), en el instante del impacto visual
       const p = project(s.x, s.y, s.z);
@@ -10518,6 +10526,7 @@ export class MatchScene extends Phaser.Scene {
     this.rallyStillT = 0;
     this.rallyForcedShot = undefined;
     this.rallyFaultTut = false;
+    this.rallyZeroLogged = false;
     this.rallyCountdown?.hide();
     this.rallyDanger?.setVisible(false);
   }
@@ -13773,10 +13782,15 @@ export class MatchScene extends Phaser.Scene {
       if (this.rallyElapsed < RALLY_LIMIT.warnAfter) return;
       this.rallyRemaining = Math.max(0, RALLY_LIMIT.warnAfter + RALLY_LIMIT.countdown - this.rallyElapsed);
       this.net?.sendAction('rally-clock', { pt: this.netPt });
+      this.diag?.log('rally-clock', { left: Math.round(this.rallyRemaining * 10) / 10, lastHitter: this.lastHitter ?? '-' }); // (02-12-2026) LOG
     } else {
       this.rallyRemaining = Math.max(0, this.rallyRemaining - dt);
     }
     this.rallyCountdown.show(Math.ceil(this.rallyRemaining));
+    if (this.rallyRemaining === 0 && !this.rallyZeroLogged) {
+      this.rallyZeroLogged = true;
+      this.diag?.log('rally-zero', { lastHitter: this.lastHitter ?? '-', bounces: this.bounces }); // (02-12-2026) LOG: la cuenta llegó a 0
+    }
     // (29-11-2026, usuario) DESCONCENTRACIÓN en 0 y la pelota QUIETA (nadie la golpea): punto del que la tiró si quedó DENTRO del campo rival;
     // si quedó fuera, del otro
     const bs = this.ball.s;
@@ -14376,6 +14390,7 @@ export class MatchScene extends Phaser.Scene {
       ring: this.add.graphics().setDepth(4000),
     };
     this.net?.sendAction('remate-start', { slow, t: T });
+    this.diag?.log('remate-start', { who: 'player', T: Math.round(T * 1000), slow: Math.round(slow * 100) / 100, ball: `${Math.round(this.ball.s.x)},${Math.round(this.ball.s.y)},${Math.round(this.ball.s.z)}` }); // (02-12-2026) LOG: SUPER SMASH (salto del círculo)
     this.player.ch.remateHold(); // raqueta arriba, congelada hasta el golpe (sin texto "REMATE" sobre ti desde el 12-11-2026)
     navigator.vibrate?.(30);
   }
@@ -14385,6 +14400,7 @@ export class MatchScene extends Phaser.Scene {
    * y vuelve a moverse; este globo ya no vuelve a empezar remate. El golpe lo da el ESPECIAL cuando la pelota llegue.
    */
   private cancelRemateForSmash() {
+    this.diag?.log('remate-cancel', { who: 'player', why: 'special' }); // (02-12-2026) LOG: el ESPECIAL cortó el SUPER SMASH
     this.endRemate();
     this.remateWhiffed = true; // no vuelve a saltar con este globo
     this.net?.sendAction('remate-end', { grade: 'cancel' }); // el rival sale de su cámara lenta (sin '¡MUY PRONTO!': no es golpe al aire)
@@ -14514,6 +14530,7 @@ export class MatchScene extends Phaser.Scene {
     this.endRemate();
     // antes del golpe: el rival vuelve a velocidad normal y luego recibe el golpe (con la nota, para el SMASH! / ¡AL AIRE!)
     this.net?.sendAction('remate-end', { grade: p < REMATE.whiff ? 'whiff' : grade });
+    this.diag?.log('remate-hit', { who: 'player', grade: p < REMATE.whiff ? 'whiff' : grade, p: Math.round(p * 100) / 100, ball: `${Math.round(this.ball.s.x)},${Math.round(this.ball.s.y)},${Math.round(this.ball.s.z)}`, to: `${Math.round(target.x)},${Math.round(target.y)}` }); // (02-12-2026) LOG
     if (p < REMATE.whiff) {
       // demasiado pronto: golpe AL AIRE. Hace el gesto pero no le pega; la pelota sigue en juego a velocidad normal y
       // el jugador cae y se recupera un instante (poco margen para responderla)
@@ -14651,6 +14668,7 @@ export class MatchScene extends Phaser.Scene {
     const col: -1 | 1 = this.player.y > LAT_C ? -1 : 1;
     const row: 'short' | 'deep' = Math.random() < 0.7 ? 'deep' : 'short';
     this.botRemate = { t: 0, T, hitAt: this.g5Point() === 4 || this.g7Point() === 0 ? 1 : hitAt, col, row }; // (26-11-2026) nivel 5, P4: SMASH justo
+    this.diag?.log('remate-start', { who: 'bot', T: Math.round(T * 1000), hitAt: this.botRemate.hitAt }); // (02-12-2026) LOG
     this.botRemateGame = this.score.gameIndex; // uno por juego
     this.setSlowMo(clamp(T / REMATE.realS, REMATE.minSlow, 1));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.setSlowMo(1));
@@ -14726,6 +14744,7 @@ export class MatchScene extends Phaser.Scene {
     this.endBotRemate();
     const s = this.ball.s;
     const grade: 'perfect' | 'early' | 'late' = r.hitAt === 1 ? 'perfect' : r.hitAt < 1 ? 'early' : 'late';
+    this.diag?.log('remate-hit', { who: 'bot', grade, ball: `${Math.round(this.ball.s.x)},${Math.round(this.ball.s.y)},${Math.round(this.ball.s.z)}` }); // (02-12-2026) LOG: SUPER SMASH del bot (2v2 / sin red)
     // cuadros de tu campo: los de saque junto a la red y los del fondo (espejo de remateTarget)
     const sl = (NET_X - COURT.left) * 0.538;
     const tx = r.row === 'short' ? NET_X - sl / 2 : NET_X - sl - (NET_X - sl - COURT.left) / 2;
@@ -15289,6 +15308,8 @@ export class MatchScene extends Phaser.Scene {
    * Juez: de la pelota del rival, este teléfono; de la propia, el rival. Faltas de lanzamiento: quien saca.
    */
   /** (02-12-2026) VIGILANTE: clave del estado del punto (quién golpeó, botes, puntos jugados) y desde cuándo no cambia */
+  /** (02-12-2026) LOG: la llegada a 0 de la cuenta del peloteo se registra una vez por punto */
+  private rallyZeroLogged = false;
   private wdKey = '';
   private wdAt = 0;
   /**

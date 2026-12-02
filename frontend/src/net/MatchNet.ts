@@ -206,7 +206,7 @@ export class MatchNet {
         if (m.seq <= this.lastHitIn) return; // repetido
         this.lastHitIn = m.seq;
       }
-      this.trace?.('recv', 'hit', m.kind, { seq: m.seq, shot: m.shotKind, power: m.power, inferno: m.inferno, special: m.special, lunge: m.lunge, impact: m.impact, a: m.a });
+      this.trace?.('recv', 'hit', m.kind, { seq: m.seq, shot: m.shotKind, power: m.power, inferno: m.inferno, special: m.special, lunge: m.lunge, impact: m.impact, combo: m.combo, defensive: m.defensive, a: m.a });
       h.onHit(mir ? { ...m, x: mirrorX(m.x), y: mirrorY(m.y), ball: mirrorBall(m.ball) } : m);
     });
     on<ActionMsg>(EV.ACTION, (a) => {
@@ -258,7 +258,7 @@ export class MatchNet {
   }
 
   sendHit(h: Omit<HitMsg, 'seq'>) {
-    this.trace?.('send', 'hit', h.kind, { seq: this.hitSeq, shot: h.shotKind, power: h.power, inferno: h.inferno, special: h.special, lunge: h.lunge, impact: h.impact, a: h.a });
+    this.trace?.('send', 'hit', h.kind, { seq: this.hitSeq, shot: h.shotKind, power: h.power, inferno: h.inferno, special: h.special, lunge: h.lunge, impact: h.impact, combo: h.combo, defensive: h.defensive, a: h.a });
     this.transport.emit(EV.HIT, { ...h, seq: this.hitSeq++ });
   }
 

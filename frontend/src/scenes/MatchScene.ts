@@ -55,7 +55,7 @@ import { ABILITIES } from '../logic/Abilities';
 import { Joystick } from '../ui/Joystick';
 import { ScoreBoard, queueScoreboardArt } from '../ui/ScoreBoard';
 import { ComboHud } from '../ui/ComboHud';
-import { COMBO, chargeCombo, consumeCombo, newCombo, type ComboHit, type ComboKind, type ComboState } from '../logic/Combo';
+import { COMBO, applyComboSpin, chargeCombo, consumeCombo, newCombo, precisionTargets, type ComboHit, type ComboKind, type ComboState, type PrecisionTarget } from '../logic/Combo';
 import { showConfirm } from '../ui/ConfirmDialog';
 import { AbilityButton } from '../ui/AbilityButton';
 import { Emotes, queueEmoteArt } from '../ui/Emotes';
@@ -1507,7 +1507,7 @@ export class MatchScene extends Phaser.Scene {
   /** lanzamiento del rival que llegó antes de que aquí empezara el punto */
   private netPendingToss: string | null = null;
   /** datos REALES del golpe propio que se enviarán en game:hit (los rellenan playerHit / executeServe / playerLunge / playerImpact) */
-  private netHit: Partial<Pick<HitMsg, 'charged' | 'overhead' | 'volley' | 'serveSpin' | 'lunge' | 'impact' | 'special' | 'shock' | 'defensive'>> = {};
+  private netHit: Partial<Pick<HitMsg, 'charged' | 'overhead' | 'volley' | 'serveSpin' | 'lunge' | 'impact' | 'special' | 'shock' | 'defensive' | 'combo'>> = {};
   /** cinemática del rival en curso (SMASH / INFERNO vista desde este teléfono): su golpe llegará al terminar */
   private netRemoteCine = false;
   private netFlashSwing?: { actor: Actor; at: number };
@@ -1794,19 +1794,26 @@ export class MatchScene extends Phaser.Scene {
   /** Combo de Agilidad: al tocar tras cruzar la red, espera el momento de la estirada larga. */
   private comboAgilityDive = false;
   private comboResistUntil = 0;
+  private comboBotResistUntil = new Map<Actor, number>();
+  private comboPause: {
+    actor: Actor;
+    remaining: number;
+    dim: Phaser.GameObjects.Rectangle;
+    fire: (target?: PrecisionTarget) => void;
+    onProgress?: (progress: number) => void;
+    aim?: {
+      targets: ReturnType<typeof precisionTargets>;
+      selected: number;
+      tapped: boolean;
+      graphics: Phaser.GameObjects.Graphics;
+    };
+  } | null = null;
+  private remoteComboUntil = 0;
   private comboWhiteToken = 0;
   /** Invalida la explosión de energía si el punto termina o el Combo se consume. */
   private comboReadyBurstToken = 0;
   /** Destello breve que recuerda que el Combo está listo, sin dejar al personaje blanco fijo. */
   private comboReadyGlow?: Phaser.Time.TimerEvent;
-  /** Pausa breve del Combo de Agilidad: la pelota se congela mientras se ve la estirada. */
-  private comboAgilityCine: {
-    /** Velo del Combo: igual que el del Especial, por detrás de los protagonistas. */
-    dim: Phaser.GameObjects.Rectangle;
-    playerDepth: number | undefined;
-    botDepth: number | undefined;
-    ballDepth: number;
-  } | null = null;
   /** La barra llegó a 100 %, pero aún se está viendo completar antes de ir al personaje. */
   private comboReadyPending = false;
   /** degradado común tras los controles inferiores para unificar el cierre de los distintos ambientes */
@@ -2289,12 +2296,19 @@ export class MatchScene extends Phaser.Scene {
       kb.on('keydown-J', () => (this.serveUiOn() ? this.serveSpinBtn.press() : this.dashBtn.tryActivate()));
       kb.on('keydown-E', () => (this.serveUiOn() ? this.serveNormalBtn.press() : this.smashBtn.tryActivate()));
       kb.on('keydown-K', () => (this.serveUiOn() ? this.serveNormalBtn.press() : this.smashBtn.tryActivate()));
-      kb.on('keydown-SPACE', (e?: KeyboardEvent) => this.toggleCharge(e?.timeStamp));
-      kb.on('keydown-L', (e?: KeyboardEvent) => this.toggleCharge(e?.timeStamp));
+      const onHitKey = (e?: KeyboardEvent) => {
+        if (!this.comboTap()) this.toggleCharge(e?.timeStamp);
+      };
+      kb.on('keydown-SPACE', onHitKey);
+      kb.on('keydown-L', onHitKey);
     }
     // Toque en la mitad derecha = tiro cargado. Prioridad baja: si el toque cae sobre
     // un botón (SMASH, DASH, rendirse...) gana el botón y aquí no se hace nada.
     const onTap = (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      if (this.comboPause) {
+        this.tapPrecisionTarget(p);
+        return;
+      }
       if (over.length > 0) return;
       if (p.x < this.scale.width * 0.55) return; // la izquierda es del joystick
       // al sacar, la mitad derecha = saque normal (1er toque lanza la pelota, 2º golpea)
@@ -2315,6 +2329,8 @@ export class MatchScene extends Phaser.Scene {
     stopIntroMusic(this); // (por si se entra al partido sin pasar por la búsqueda)
     playMatchMusic(this, this.ambienteKey, this.net?.roomId); // (26-11-2026) online: la misma canción en todos los teléfonos
     this.events.once('shutdown', () => {
+      this.clearComboPause();
+      this.remoteComboUntil = 0;
       stopMatchMusic(this);
       this.scale.off('resize', onResize);
       this.input.off('pointerdown', onTap);
@@ -3153,14 +3169,8 @@ export class MatchScene extends Phaser.Scene {
     this.comboReadyBurstToken++;
     this.combos.player = consumeCombo(this.combos.player);
     this.comboHud.setEnergy(this.combos.player.energy);
-    const eff = COMBO.effectiveness(masteryLevel(getProfile().masteryPoints));
-    if (kind === 'resistance') this.comboResistUntil = this.time.now + (2200 + 1800 * eff);
-    else {
-      this.comboArmed = kind;
-      // Agilidad no golpea en el toque: el siguiente ciclo de impactos calcula
-      // la estirada larga, congela el tiempo y reproduce el sprite completo.
-      this.comboAgilityDive = kind === 'agility';
-    }
+    this.comboArmed = kind;
+    this.comboAgilityDive = kind === 'agility';
     this.comboResponseSoundPending = true;
     this.clearComboWhite();
   }
@@ -3171,7 +3181,7 @@ export class MatchScene extends Phaser.Scene {
    * cargando, se preserva esa acción: un toque de continuación nunca consume Combo.
    */
   private comboTap(): boolean {
-    if (this.charging || this.combos.player.energy < COMBO.max || this.combos.player.used || this.phase !== 'rally' || this.cineLock || this.lastHitter === 'player') return false;
+    if (this.paused || this.charging || this.combos.player.energy < COMBO.max || this.combos.player.used || this.phase !== 'rally' || this.cineLock || this.lastHitter === 'player') return false;
     const s = this.ball.s;
     // Solo después de que el rival la pasó a tu lado de la red. `vx` ya no se
     // usa aquí: tras el bote puede cambiar o frenarse, pero la pelota sigue
@@ -3181,25 +3191,114 @@ export class MatchScene extends Phaser.Scene {
     const kind = getProfile().passive.id;
     if (!kind) return false;
     this.comboActivate(kind);
-    // Agilidad necesita llegar al contacto durante sus cuadros 1–4. Llamar a
-    // playerHit aquí la convertía en un golpe común y anulaba la cinemática.
-    if (kind === 'agility') return true;
-    this.playerHit();
+    // Todos esperan una devolución viable antes de detener el peloteo.
     return true;
   }
 
   private comboReset() {
+    this.clearComboPause();
+    this.remoteComboUntil = 0;
     this.combos = { player: newCombo(), bot: newCombo() };
     this.comboArmed = null;
     this.comboResponseSoundPending = false;
     this.comboAgilityDive = false;
     this.comboResistUntil = 0;
+    this.comboBotResistUntil.clear();
     this.comboReadyPending = false;
     this.comboReadyBurstToken++;
     this.stopComboReadyGlow();
     this.clearComboWhite();
     this.comboHud?.setVisible(true);
     this.comboHud?.setEnergy(0);
+  }
+
+  private startComboPause(actor: Actor, fire: (target?: PrecisionTarget) => void, precision = false, ready = true) {
+    if (this.phase !== 'rally' || this.cineLock) return null;
+    const view = this.cameras.main.worldView;
+    const dim = this.add.rectangle(view.centerX, view.centerY, view.width * 2 + 400, view.height * 2 + 400, 0x020817, 0.52).setDepth(0.95);
+    const pause: NonNullable<MatchScene['comboPause']> = { actor, remaining: COMBO.pauseMs, dim, fire };
+    this.comboPause = pause;
+    if (ready) actor.ch.setReady(true);
+    if (precision) {
+      const targets = precisionTargets(actor === this.player ? 1 : -1, COURT);
+      const defender = actor === this.player ? this.bot : this.player;
+      let selected = defender.y > LAT_C ? 0 : 1;
+      if (actor !== this.player) {
+        const distance = ({ x, y }: PrecisionTarget) => Phaser.Math.Distance.Squared(x, y, defender.x, defender.y);
+        selected = targets.reduce((best, target, i) => distance(target) > distance(targets[best]) ? i : best, selected);
+      }
+      pause.aim = { targets, selected, tapped: false, graphics: this.add.graphics().setDepth(5604) };
+      this.drawPrecisionAim(pause.aim, pause.remaining);
+    }
+    const tag = this.net2Tag(actor);
+    if (tag) this.net?.sendAction('combo-pause', tag);
+    this.ball.render(0);
+    return pause;
+  }
+
+  private clearComboPause() {
+    const pause = this.comboPause;
+    this.comboPause = null;
+    pause?.dim.destroy();
+    pause?.aim?.graphics.destroy();
+  }
+
+  private tapPrecisionTarget(pointer: Phaser.Input.Pointer) {
+    const pause = this.comboPause;
+    const aim = pause?.aim;
+    if (!aim || pause.actor !== this.player || this.paused) return;
+    const p = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    let closest = (30 / this.cameras.main.zoom) ** 2;
+    aim.targets.forEach((target, i) => {
+      const center = this.P(target.x, target.y);
+      const dist = Phaser.Math.Distance.Squared(center.x, center.y, p.x, p.y);
+      if (dist >= closest) return;
+      closest = dist;
+      aim.selected = i;
+      aim.tapped = true;
+    });
+  }
+
+  private drawPrecisionAim(aim: NonNullable<NonNullable<MatchScene['comboPause']>['aim']>, remaining: number) {
+    const g = aim.graphics.clear();
+    const size = COMBO.precisionTargetHalfSize;
+    aim.targets.forEach(({ x, y }, i) => {
+      const on = i === aim.selected;
+      const corners = [this.P(x - size, y - size), this.P(x - size, y + size), this.P(x + size, y + size), this.P(x + size, y - size)];
+      g.fillStyle(0xff8fc4, on ? 0.75 : 0.2).fillPoints(corners, true);
+      g.lineStyle(on ? 3 : 2, on ? 0xffc2dd : 0xffffff, on ? 1 : 0.8).strokePoints(corners, true);
+      if (on) {
+        const from = corners[0];
+        const to = from.clone().lerp(corners[1], remaining / COMBO.pauseMs);
+        g.lineStyle(2, 0xffffff, 1).lineBetween(from.x, from.y, to.x, to.y);
+      }
+    });
+  }
+
+  private tickComboPause(deltaMs: number) {
+    const pause = this.comboPause;
+    if (!pause) return;
+    if (this.phase !== 'rally') {
+      this.clearComboPause();
+      return;
+    }
+    const aim = pause.aim;
+    if (aim && pause.actor === this.player && !aim.tapped) {
+      const d = this.inputVector();
+      const col = Math.abs(d.x) > 0.3 ? (d.x > 0 ? 1 : 0) : aim.selected % 2;
+      const row = Math.abs(d.y) > 0.35 ? (d.y > 0 ? 2 : 0) : aim.selected - aim.selected % 2;
+      aim.selected = row + col;
+    }
+    pause.remaining = Math.max(0, pause.remaining - deltaMs);
+    pause.onProgress?.(1 - pause.remaining / COMBO.pauseMs);
+    this.renderActorPose(pause.actor);
+    this.ball.render(0);
+    if (pause.remaining > 0) {
+      if (aim) this.drawPrecisionAim(aim, pause.remaining);
+      return;
+    }
+    this.clearComboPause();
+    pause.fire(aim?.targets[aim.selected]);
   }
 
   private comboWhitePulse() {
@@ -4774,7 +4873,7 @@ export class MatchScene extends Phaser.Scene {
 
   /** Partido congelado por una cinemática: la de golpe (fx/SmashCinematic.ts) o el peloteo de la ULTI LEGENDARIA. */
   private get cineLock(): boolean {
-    return this.cine.active || this.legend !== null || this.comboAgilityCine !== null;
+    return this.cine.active || this.legend !== null || this.comboPause !== null || this.time.now < this.remoteComboUntil;
   }
 
   /** ULTI LEGENDARIA propia (este teléfono la lanza): guion con semilla y la carga de 6 s. `c` = contacto validado de la ULTI. */
@@ -5712,8 +5811,9 @@ export class MatchScene extends Phaser.Scene {
     this.ai.onBotHit();
 
     // retroceso rápido que frena progresivamente (sin salir de su zona) + aturdimiento
-    const stunMs = resist ? RESIST_STUN_MS : stunMsFor(kind); // SMASH 0,65 s · ULTI 1,5 s · resiste en ZONA 1 s
-    b.stun = resist ? RESIST_STUN_MS / 1000 : stunSeconds(kind);
+    const comboResist = this.time.now < (this.comboBotResistUntil.get(b) ?? 0) ? COMBO.resistStunFactor : 1;
+    const stunMs = (resist ? RESIST_STUN_MS : stunMsFor(kind)) * comboResist;
+    b.stun = stunMs / 1000;
     if (kind === 'smash' && !(this.lesson === 4 && this.lessonStep === 0)) this.tutMission('t04Stun'); // (24-11-2026) nivel 4 (la demostración no cuenta)
     const kb = POWER_IMPACT.knockback;
     this.tweens.killTweensOf(b);
@@ -5932,11 +6032,18 @@ export class MatchScene extends Phaser.Scene {
    */
   /** `resist` (18-11-2026): en ZONA resistes el ESPECIAL: "¡RESISTE!" y aturdido solo RESIST_STUN_MS. */
   private playerImpact(resist = false, defensive = false) {
+    if (this.comboPause) return;
+    if (this.comboArmed === 'resistance' && this.startComboPause(this.player, () => {
+      this.comboResistUntil = this.time.now + COMBO.resistMs(COMBO.effectiveness(masteryLevel(getProfile().masteryPoints)));
+      this.comboArmed = null;
+      this.comboResponseSoundPending = false;
+      this.playerImpact(resist, defensive);
+    })) return;
     const s = this.ball.s;
     const pl = this.player;
     // ULTI del rival (esfera de fuego): su impacto propio, en el punto de contacto; si no, el del SMASH de siempre
     const kind: PowerKind = this.infernoFlight ? 'inferno' : 'smash';
-    const comboResist = this.time.now < this.comboResistUntil ? 0.45 : 1;
+    const comboResist = this.time.now < this.comboResistUntil ? COMBO.resistStunFactor : 1;
     const stunMs = (resist ? RESIST_STUN_MS : stunMsFor(kind)) * (this.passiveResistOn ? RESIST_PASSIVE.stunK : 1) * comboResist; // RESISTENCIA normal + Última Defensa del Combo
     // el rival ve el aturdido (misma duración) y la devolución floja llega sin animación de golpe
     if (this.net) {
@@ -9007,89 +9114,41 @@ export class MatchScene extends Phaser.Scene {
    * una devolución común (lungeShot limpia el poder visual de la pelota).
    */
   private startComboAgilityCine(c: { t: number; x: number; y: number; z: number }) {
-    if (this.comboAgilityCine || this.phase !== 'rally') return;
-    this.comboAgilityDive = false;
     const pl = this.player;
     const side = c.y > pl.y ? 1 : -1;
-    pl.ch.facing = side;
-    // La hoja va de derecha a izquierda; se refleja si la pelota está a la derecha en pantalla.
-    const acrobatic = getProfile().skin === 'nxo' && pl.ch.comboAgility(side > 0);
-    const dived = acrobatic || pl.ch.lunge(side);
-    if (!dived) pl.ch.swing();
-    else if (!acrobatic) pl.ch.lungeSync(1);
-    this.stopCharge();
-
-    // Igual que el Especial: al ir debajo de los objetos de cancha, el rival, el jugador
-    // y la pelota siguen claros sin huecos rectangulares ni copias de sprites.
-    const v = this.cameras.main.worldView;
-    const dim = this.add.rectangle(v.centerX, v.centerY, v.width * 2 + 400, v.height * 2 + 400, 0x020817, 0.52).setDepth(0.95);
-    // La pantalla se oscurece detrás de los tres protagonistas: jugador, pelota y rival permanecen claros.
-    const playerDepth = pl.depthBoost;
-    const botDepth = this.bot.depthBoost;
-    const ballDepth = this.ball.depthBoost;
-    this.comboAgilityCine = { dim, playerDepth, botDepth, ballDepth };
-    // El primer frame del velo se dibuja inmediatamente: no esperar al siguiente update evita que
-    // el jugador que ejecuta el Combo quede cubierto por el oscurecido.
-    this.renderActorPose(pl);
-    this.renderActorPose(this.bot);
-    this.ball.render(0);
-
-    // Recorre el trayecto hasta la pelota DURANTE los primeros cuadros. La raqueta termina a su lado en el impacto.
     const tx = clamp(c.x - pl.dir * 12, P_X[0], P_X[1]);
     const ty = clamp(c.y - side * 26, Y_MIN, Y_MAX);
-    // Durante la toma no avanza la física: dejamos la pelota en el contacto para que Nxo llegue visualmente hasta ella.
-    Object.assign(this.ball.s, { x: c.x, y: c.y, z: c.z });
-    this.dustFx(pl.x, pl.y);
-    // Hoja de 8 fps: cuadros 1–4 durante el avance, cuadro 5 = impacto, 6–8 = cierre de la voltereta.
-    const impactMs = acrobatic ? 4 / 8 * 1000 : 1000;
-    this.tweens.add({
-      targets: pl,
-      x: tx,
-      y: ty,
-      duration: impactMs,
-      ease: 'Sine.easeInOut',
-      onUpdate: () => this.renderActorPose(pl),
-    });
-    let returned = false;
-    const releaseCine = () => {
-      const cine = this.comboAgilityCine;
-      if (!cine) return;
-      this.comboAgilityCine = null;
-      pl.depthBoost = cine.playerDepth;
-      this.bot.depthBoost = cine.botDepth;
-      this.ball.depthBoost = cine.ballDepth;
-      cine.dim.destroy();
-    };
-    const returnBall = () => {
-      if (returned || !this.comboAgilityCine) return;
-      returned = true;
-      const s = this.ball.s;
-      // La pelota se mantiene quieta durante la toma y sale normal al cuadro de impacto del sprite.
-      s.x = c.x;
-      s.y = c.y;
-      s.z = c.z;
-      // Al entrar al cuadro 5 se lee como un SUPER SMASH: aviso arriba del personaje, nunca al centro del velo.
+    const pause = this.startComboPause(pl, () => {
+      pl.ch.releaseComboAgility();
+      Object.assign(this.ball.s, { x: c.x, y: c.y, z: c.z });
       const h = this.aboveHeadPos(pl);
-      this.popText(h.x, h.y, `${passiveOf(getPlayer().equipped.skin)?.name ?? 'AGILIDAD'}!`, '#8fd0ff', 44).setDepth(11300);
-      // La pelota del Combo está sobre el velo (9000); el impacto debe quedar incluso por encima de ella.
+      this.popText(h.x, h.y, '¡AGILIDAD!', '#8fd0ff', 44).setDepth(11300);
       this.ball.setImpactTrail(0.45, 0xffffff);
       this.smashHitImpact(c.x, c.y, c.z, 11200);
       this.cameras.main.shake(110, 0.004);
       this.lungeShot(true);
       this.comboArmed = null;
-      // Frame 5 es el contacto: la pelota vuelve a moverse de inmediato. Los
-      // frames 6–8 siguen visibles como recuperación de la voltereta.
-      releaseCine();
-    };
-    // Nxo golpea exactamente al entrar al frame 5 (índice 4), tras completar los cuatro cuadros de llegada.
-    this.time.delayedCall(impactMs, returnBall);
-    this.time.delayedCall(1000, () => {
-      // Red de seguridad si el temporizador de impacto no alcanzó a disparar.
-      if (!returned) returnBall();
-      else releaseCine();
       this.dustFx(tx, ty);
       pl.stun = LUNGE_RECOVER;
-    });
+    }, false, false);
+    if (!pause) return;
+    this.comboAgilityDive = false;
+    pl.ch.facing = side;
+    if (!pl.ch.comboAgility(side > 0, 500 / COMBO.pauseMs)) {
+      if (pl.ch.lunge(side)) pl.ch.lungeSync(COMBO.pauseMs / 1000);
+      else pl.ch.swing();
+    }
+    this.stopCharge();
+    const x0 = pl.x;
+    const y0 = pl.y;
+    pause.onProgress = (p) => {
+      const k = Phaser.Math.Easing.Sine.InOut(p);
+      pl.x = Phaser.Math.Linear(x0, tx, k);
+      pl.y = Phaser.Math.Linear(y0, ty, k);
+    };
+    Object.assign(this.ball.s, { x: c.x, y: c.y, z: c.z });
+    this.ball.render(0);
+    this.dustFx(pl.x, pl.y);
   }
 
   /** Contacto de la estirada; la variante de Combo puede devolver una pelota normal. */
@@ -9199,7 +9258,7 @@ export class MatchScene extends Phaser.Scene {
         if (this.bounces === 0) return;
         this.remateWhiffBlock = false;
       }
-      if (this.canStartRemate(s)) {
+      if (!this.comboArmed && this.canStartRemate(s)) {
         this.startRemate();
         return;
       }
@@ -9414,8 +9473,13 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /** `forced`: devolución garantizada del DASH (sin toque del jugador: no se evalúa el timing). */
-  private playerHit(forced = false, swingPlayed = false) {
-    if (this.serveBlocked(this.player)) return; // 2v2: el resto del saque es de tu compañero (estirada / DASH / remate tampoco)
+  private playerHit(forced = false, swingPlayed = false, comboRelease?: {
+    target?: PrecisionTarget;
+    direction?: Phaser.Math.Vector2;
+    intent?: ReturnType<MatchScene['shotFromJoystick']>;
+  }) {
+    if (this.comboPause || this.serveBlocked(this.player)) return; // 2v2: el resto del saque es de tu compañero
+    const precisionTarget = comboRelease?.target;
     if (this.duelDefend === 'player') {
       this.duelDefend = null;
       this.releaseDuelActors();
@@ -9425,6 +9489,12 @@ export class MatchScene extends Phaser.Scene {
     if (this.ball.power && this.lastHitter === 'bot' && !this.infernoPending && (this.infernoFlight || !this.zone.active('player'))) {
       this.playerImpact(false, forced);
       return;
+    }
+    if (this.comboArmed && this.comboArmed !== 'agility' && !comboRelease && !forced && !swingPlayed && !this.ball.power
+      && !this.infernoPending && !(this.smashArmed && !this.serveLock)) {
+      const direction = this.comboArmed === 'spin' ? this.shotDir() : undefined;
+      const intent = direction && this.shotFromJoystick(direction);
+      if (this.startComboPause(this.player, (target) => this.playerHit(false, false, { target, direction, intent }), this.comboArmed === 'precision')) return;
     }
     // PUNTO ÉPICO: devolución del DASH (defensivo) o de un ESPECIAL / ULTI del rival
     if (forced || (this.ball.power && this.lastHitter === 'bot')) this.epicPoint = true;
@@ -9469,7 +9539,7 @@ export class MatchScene extends Phaser.Scene {
     // del círculo de un globo, el remate lo anulaba y salía un golpe directo aunque estuviera al máximo)
     const chargedLob = charged && this.shotFromJoystick() === 'lob';
     // REMATE: globo recibido dentro del círculo sin SMASH (o pelota alta en la red) → golpe fuerte y directo automático
-    const remate = (!power && (lobOk || netSmash) && !chargedDrop && !chargedLob) || !!this.remateShot;
+    const remate = !comboRelease && ((!power && (lobOk || netSmash) && !chargedDrop && !chargedLob) || !!this.remateShot);
     /** remate del globo (con salto): el automático de siempre o el del REMATE con cámara lenta */
     const lobRemate = lobOk || !!this.remateShot;
     const rs = this.remateShot;
@@ -9487,11 +9557,17 @@ export class MatchScene extends Phaser.Scene {
     // llega en globo; el SMASH contra una pelota normal usa el golpe fuerte (derecha / revés potente)
     // ms hasta que la raqueta llega visualmente a la pelota (el golpe físico es AHORA; solo el destello espera)
     // ESPECIAL: golpe fuerte de derecha / revés, nunca el remate con salto (la ULTI conserva su regla)
-    const overhead = remate || (power ? (inferno ? this.powerOverhead(s) : false) : s.z > OVERHEAD_Z);
-    const fxDelay = swingPlayed ? 0 : this.player.ch.swing(power || charged || remate, overhead, (power && overhead) || (remate && lobRemate), netVolley && !overhead);
+    const overhead = !comboRelease && (remate || (power ? (inferno ? this.powerOverhead(s) : false) : s.z > OVERHEAD_Z));
+    // Si otro golpe tiene prioridad, el Combo queda armado para la siguiente devolución.
+    const waitingForCombo = !!this.comboArmed && !comboRelease;
+    const comboKind = comboRelease ? this.comboArmed : null;
+    const comboStroke = !swingPlayed && !power && !overhead && (
+      comboKind === 'strength' || comboKind === 'precision' || comboKind === 'spin' || comboKind === 'resistance'
+    );
+    const fxDelay = swingPlayed ? 0 : this.player.ch.swing(power || charged || remate, overhead, (power && overhead) || (remate && lobRemate), netVolley && !overhead, false, comboStroke);
     if (power && !inferno && !swingPlayed) this.player.ch.holdFollowThrough(SPECIAL_HOLD_FRAME, SPECIAL_IMPACT_HOLD_MS); // (21-11-2026, usuario) ESPECIAL: 0,8 s en el cuadro 8 (final del golpe)
     // en red: los datos REALES de este golpe (el rival repite exactamente la misma animación); `charged` = carga o remate
-    if (this.net) this.netHit = { charged: charged || remate, overhead, volley: netVolley && !overhead, special: (power && overhead) || (remate && lobRemate), shock: charged && !power && c >= 0.995 };
+    if (this.net) this.netHit = { charged: charged || remate, overhead, volley: netVolley && !overhead, special: (power && overhead) || (remate && lobRemate), shock: charged && !power && c >= 0.995 && comboKind !== 'spin', combo: comboStroke };
 
     const depth = (a: number, b: number) => NET_X + (COURT.right - NET_X) * rand(a, b);
     const lat = (k: number) => LAT_C + clamp(k, -1, 1) * (HALF_W - 30);
@@ -9508,7 +9584,11 @@ export class MatchScene extends Phaser.Scene {
     /** parte de `speed` que aporta la carga (0 sin cargar): TEMPRANO solo penaliza esto (Perfect Timing) */
     let chargePart = 0;
 
-    if (power) {
+    if (precisionTarget) {
+      tx = precisionTarget.x;
+      ty = precisionTarget.y;
+      kind = 'side';
+    } else if (power) {
       tx = depth(0.72, 0.9);
       // ESPECIAL y ULTI (14-11-2026): sin joystick, al MEDIO; derecha / izquierda, a ese lado (antes el ESPECIAL iba
       // siempre a la esquina contraria al rival)
@@ -9537,9 +9617,9 @@ export class MatchScene extends Phaser.Scene {
     } else if (charged) {
       // tiro cargado: más rápido cuanto más carga; el joystick decide el tipo
       // (26-11-2026, usuario) la CORTITA cargada (joystick abajo) recién desde el nivel 5: antes sale un cargado normal
-      const shot0 = this.shotFromJoystick();
+      const shot0 = comboRelease?.intent ?? this.shotFromJoystick();
       const shot = shot0 === 'drop' && !this.chargeDropOk() ? 'normal' : shot0;
-      const d = this.shotDir();
+      const d = comboRelease?.direction ?? this.shotDir();
       // abajo = cortita y arriba = globo SIEMPRE (también de volea); la volea plana solo sin esas direcciones
       if (volley && shot !== 'drop' && shot !== 'lob') {
         // volea rápida y plana
@@ -9612,8 +9692,8 @@ export class MatchScene extends Phaser.Scene {
       }
     } else {
       // tipo de golpe según el joystick JUSTO al golpear (o su última dirección reciente)
-      const shot = this.shotFromJoystick();
-      const d = this.shotDir();
+      const shot = comboRelease?.intent ?? this.shotFromJoystick();
+      const d = comboRelease?.direction ?? this.shotDir();
       // volea en la red (sin cargar): plana y rápida al lado que marque el joystick (abajo = dejada, arriba = globo)
       const netShot = netVolley && (shot === 'normal' || shot === 'left' || shot === 'right');
       if (netShot) {
@@ -9652,7 +9732,7 @@ export class MatchScene extends Phaser.Scene {
           ty = lat(rand(-0.35, 0.35));
       }
     }
-    if (timed && timed.grade !== 'none') {
+    if (!precisionTarget && timed && timed.grade !== 'none') {
       ({ tx, ty, speed, margin } = this.applyTiming(timed, power ? 'ability' : remate ? 'remate' : chargeTimed || (charged && c >= 0.995) ? 'max' : 'normal', kind, tx, ty, speed, margin, chargePart, this.precisionCut()));
     }
     if (this.g7St !== 'dash') s.z = Math.max(s.z, 22);
@@ -9661,8 +9741,8 @@ export class MatchScene extends Phaser.Scene {
     // ZONA: golpes más fuertes (no globos ni dejadas)
     if (this.zone.active('player') && kind !== 'lob' && kind !== 'drop') speed *= ZONE.shotMult * this.zoneStatMultiplier('player', 'strength');
     if (this.zone.active('bot')) speed *= 1 - zoneStatPercent(this.zoneLevels.bot.resistance);
-    const comboKind = this.comboArmed;
     const comboEff = comboKind ? COMBO.effectiveness(masteryLevel(getProfile().masteryPoints)) : 0;
+    if (comboKind === 'resistance') this.comboResistUntil = this.time.now + COMBO.resistMs(comboEff);
     if (comboKind === 'strength' && kind !== 'lob' && kind !== 'drop') speed *= 1 + 0.55 * comboEff;
     if (comboKind === 'precision') margin = Math.max(4, margin * (1 - 0.55 * comboEff));
     speed *= this.rallyRushK(kind); // (30-11-2026) cuenta de la DESCONCENTRACIÓN: al doble
@@ -9677,19 +9757,14 @@ export class MatchScene extends Phaser.Scene {
         s.ay = ay;
       }
     }
-    if (comboKind === 'spin' && kind !== 'lob' && kind !== 'drop' && !power && s.vx > 0) {
-      const T = (tx - s.x) / s.vx;
-      if (T > 0.2) {
-        const ay = 520 * comboEff * (Math.sign(ty - s.y) || 1);
-        s.vy = (ty - s.y - 0.5 * ay * T * T) / T;
-        s.ay = ay;
-      }
-    }
-    if (this.lobCurve) {
+    if (this.lobCurve && !precisionTarget) {
       this.lobCurve = false;
       this.curveLob(s, tx, ty);
       this.highLob(s, (tx - s.x) / s.vx); // sube el TRIPLE de alto en el mismo tiempo de vuelo
     }
+    if (precisionTarget) this.lobCurve = false;
+    const spinCombo = comboKind === 'spin';
+    if (spinCombo) applyComboSpin(s, { x: tx, y: ty }, comboEff);
     if (dead) {
       // (18-11-2026, usuario) la cortita cargada SIN llegar al máximo botaba casi nada: algo más de bote (0,22 → 0,36; normal 0,62)
       s.damp = deadHard ? 0.12 : 0.36;
@@ -9702,8 +9777,9 @@ export class MatchScene extends Phaser.Scene {
     // ESPECIAL armado que no salió en este golpe (resto del saque): la pelota que va al rival no va encendida
     if (!power && this.smashArmed) this.ball.setIgnited(false);
     this.ball.setKind(kind, charged || remate, this.trailLook);
+    if (spinCombo) this.ball.setComboSpin(true);
     // cargado al máximo: pelota brillante con rayos y sin estela (objects/Ball.setMaxCharge)
-    this.ball.setMaxCharge(charged && !power && c >= 0.995);
+    this.ball.setMaxCharge(charged && !power && c >= 0.995 && !spinCombo);
     // cargado al máximo (no cortita, globo ni remate): el rival que lo reciba retrocede un poco. En red lo decide SU teléfono
     if (!this.net && charged && !power && !remate && c >= 0.995 && kind !== 'drop' && kind !== 'lob') this.maxPushOn = 'bot';
     if (pushed && !remate) this.maxPush(this.player);
@@ -9749,8 +9825,8 @@ export class MatchScene extends Phaser.Scene {
     if (comboKind) this.comboArmed = null;
     this.bounces = 0;
     this.ai.onPlayerHit(power || remate);
-    const comboSound = this.comboResponseSoundPending ? 'ball-saque-1' : undefined;
-    this.comboResponseSoundPending = false;
+    const comboSound = this.comboResponseSoundPending && !waitingForCombo ? 'ball-saque-1' : undefined;
+    if (!waitingForCombo) this.comboResponseSoundPending = false;
     this.hitFxAt(fxDelay, s.x, s.y, s.z, power, charged ? c : remate ? 1 : 0.15, this.infernoPending, this.infernoPending ? getProfile().inferno : power ? this.smashEl : undefined, comboSound ?? (remate && lobRemate && !power ? 'ball-saque-2' : undefined)); // Combo: sonido de saque perfecto; REMATE: ball-saque-2
     if (charged && !power && c >= 0.995) {
       const pc = project(s.x, s.y, s.z);
@@ -9931,10 +10007,12 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /** Aplica el golpe del BOT ya decidido (física, poder, efectos y textos). */
-  private applyBotShot(shot: ReturnType<BotBrain['planShot']>, ulti: boolean, el: InfernoElement) {
+  private applyBotShot(shot: ReturnType<BotBrain['planShot']>, ulti: boolean, el: InfernoElement, comboRelease?: { target?: PrecisionTarget }) {
+    if (this.comboPause) return;
+    const precisionTarget = comboRelease?.target;
     const s = this.ball.s;
     // (25-11-2026, usuario) nivel 2, P3: devuelve tu saque con un golpe NORMAL hacia ti (sin globo, cortita ni poder) y luego sube a la red
-    const lobFeed = this.spLobPlays();
+    const lobFeed = !comboRelease && this.spLobPlays();
     if (lobFeed) {
       // (25-11-2026, usuario) el tiro bota en la T de TU lado (centro de la línea de saque)
       const tT = NET_X - (NET_X - COURT.left) * 0.538;
@@ -9952,6 +10030,21 @@ export class MatchScene extends Phaser.Scene {
       });
     }
     const power = !!shot.power;
+    const readyCombo = !ulti && !power && this.combos.bot.energy >= COMBO.max && !this.combos.bot.used
+      ? passiveOf(this.skinOf(this.bot))?.id
+      : undefined;
+    if (readyCombo && !comboRelease && !lobFeed) {
+      const bot = this.bot;
+      const agility = readyCombo === 'agility';
+      if (this.startComboPause(bot, (target) => this.asBot(bot, () => this.applyBotShot(shot, ulti, el, { target })), readyCombo === 'precision', !agility)) {
+        if (agility) bot.ch.comboAgility(s.y > bot.y, 500 / COMBO.pauseMs);
+        return;
+      }
+    }
+    const botCombo = comboRelease ? readyCombo : undefined;
+    if (precisionTarget) {
+      shot = { ...shot, tx: precisionTarget.x, ty: precisionTarget.y, speed: SHOT_SPEED, kind: 'side', margin: 18, dropZero: false };
+    }
     // lo que devuelve venía cargado al máximo (lo tiraste tú): retrocede un poco; el bot no carga, así que no empuja a nadie
     const pushed = this.maxPushOn === 'bot';
     this.maxPushOn = null;
@@ -9965,14 +10058,15 @@ export class MatchScene extends Phaser.Scene {
     // ESPECIAL del rival: golpe fuerte de derecha / revés (sin el remate con salto), igual que el tuyo
     // (la ULTI del rival conserva el remate por arriba si la pelota viene alta)
     const ultiOver = ulti && this.ball.s.z > OVERHEAD_Z;
-    // AGILIDAD de Nxo rival: cuando completó su Combo responde con su hoja
-    // frontal acrobática; el cuadro 5 (a 8 fps) es el contacto con la pelota.
-    const botAgilityCombo = !ulti && !power && this.skinOf(this.bot) === 'nxo'
-      && this.combos.bot.energy >= COMBO.max && !this.combos.bot.used;
-    if (botAgilityCombo) this.combos.bot = consumeCombo(this.combos.bot);
+    const direct = shot.kind !== 'lob' && shot.kind !== 'drop';
+    const botComboStroke = !!botCombo && botCombo !== 'agility';
+    const botAgilityCombo = botCombo === 'agility';
+    if (botAgilityCombo || botComboStroke) this.combos.bot = consumeCombo(this.combos.bot);
+    const botComboEff = COMBO.effectiveness(0);
+    if (botCombo === 'resistance') this.comboBotResistUntil.set(this.bot, this.time.now + COMBO.resistMs(botComboEff));
     const fxDelay = botAgilityCombo
-      ? (this.bot.ch.comboAgility(s.y > this.bot.y) ? 500 : this.bot.ch.swing())
-      : power ? this.bot.ch.swing(true, ultiOver, ultiOver) : this.bot.ch.swing();
+      ? (this.bot.ch.releaseComboAgility() ? 0 : this.bot.ch.swing())
+      : this.bot.ch.swing(power, power && ultiOver, power && ultiOver, false, false, botComboStroke);
     if (showZonePush) {
       this.g8PushShown = true;
       this.g8PushAt = this.time.now + fxDelay + this.game.loop.delta;
@@ -9981,20 +10075,29 @@ export class MatchScene extends Phaser.Scene {
     s.z = Math.max(s.z, 22);
     let shotSpeed = shot.speed * (this.zone.active('bot') && shot.kind !== 'lob' && shot.kind !== 'drop' ? ZONE.shotMult * this.zoneStatMultiplier('bot', 'strength') : 1);
     if (this.zone.active('player')) shotSpeed *= 1 - zoneStatPercent(this.zoneLevels.player.resistance);
+    // La devolución directa de Efecto del bot usa al menos el ritmo de un golpe normal.
+    if (botCombo === 'spin' && direct) shotSpeed = Math.max(shotSpeed, SHOT_SPEED);
     shotSpeed *= this.rallyRushK(shot.kind); // (30-11-2026) cuenta de la DESCONCENTRACIÓN: al doble (bot y rivales bot del 2v2)
     // (14-11-2026) el globo no se alarga sin tope para pasar la red: cerca de ella salía un globo gigante (~2,5 s)
-    aimShot(s, shot.tx, shot.ty, shotSpeed, shot.margin, shot.kind === 'lob' ? BOT_LOB_MAX_STRETCH : Infinity);
+    if (botCombo === 'strength' && direct) {
+      shotSpeed *= 1 + 0.55 * botComboEff;
+      if (!this.net) this.maxPushOn = 'player';
+    }
+    const margin = botCombo === 'precision' ? Math.max(4, shot.margin * (1 - 0.55 * botComboEff)) : shot.margin;
+    aimShot(s, shot.tx, shot.ty, shotSpeed, margin, shot.kind === 'lob' ? BOT_LOB_MAX_STRETCH : Infinity);
     // (15-11-2026) golpes del bot que NO son globo: sin arcos altos (desde el fondo salían pelotas de ~240 de alto que se iban
     // por arriba de la pantalla y parecían globos). Se aplanan como los tuyos (DIRECT.apex), con más velocidad.
-    if (shot.kind !== 'lob' && !power) {
+    if (!precisionTarget && shot.kind !== 'lob' && !power) {
       const apex = () => s.z + (s.vz > 0 ? (s.vz * s.vz) / (2 * (s.g ?? GRAVITY)) : 0);
-      aimShot(s, shot.tx, shot.ty, shotSpeed, shot.margin, BOT_LOB_MAX_STRETCH);
+      aimShot(s, shot.tx, shot.ty, shotSpeed, margin, BOT_LOB_MAX_STRETCH);
       // un poco más rápido hasta que la altura máxima baje del tope (como mucho BOT_FLAT.maxSpeed: no lo vuelve imposible)
       for (let sp = shotSpeed; apex() > BOT_FLAT.apex && sp < shotSpeed * BOT_FLAT.maxSpeed; ) {
         sp = Math.min(shotSpeed * BOT_FLAT.maxSpeed, sp * 1.06);
-        aimShot(s, shot.tx, shot.ty, sp, shot.margin, BOT_LOB_MAX_STRETCH);
+        aimShot(s, shot.tx, shot.ty, sp, margin, BOT_LOB_MAX_STRETCH);
       }
     }
+    const spinCombo = botCombo === 'spin';
+    if (spinCombo) applyComboSpin(s, { x: shot.tx, y: shot.ty }, botComboEff);
     if (shot.dropZero && !power) {
       // DROP SHOT 0 del rival: efecto hacia atrás (Ball.stepBall) y bote muerto; aviso sobre él
       s.damp = 0.12;
@@ -10008,13 +10111,14 @@ export class MatchScene extends Phaser.Scene {
     if (power && !ulti) this.setSmashFlight(this.botKit.smash); // ESPECIAL del BOT según su personaje (Mai = hielo, Nxo = fuego)
     this.ball.setPower(power);
     this.ball.setKind(shot.kind);
+    if (spinCombo) this.ball.setComboSpin(true);
     this.recordHit('bot', this.brain.dashBall);
     // El rival llena el mismo Combo por sus devoluciones. `used` evita recargar
     // en el punto después de gastar su Agilidad.
     this.comboCharge('bot', shot.dropZero ? 'dropZero' : 'normal');
     this.bounces = 0;
     if (this.net2host) {
-      this.netHit = { overhead: ultiOver, special: ultiOver, defensive: this.brain.dashBall };
+      this.netHit = { overhead: ultiOver, special: ultiOver, defensive: this.brain.dashBall, combo: botComboStroke };
       this.netHitPending = true;
       this.netHitA = this.rivalActors.indexOf(this.bot) + 1;
     }
@@ -10148,8 +10252,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /** abajo = corta, arriba = globo, izquierda/derecha = a esa esquina, neutro = normal. */
-  private shotFromJoystick(): 'drop' | 'lob' | 'left' | 'right' | 'normal' {
-    const d = this.shotDir();
+  private shotFromJoystick(d = this.shotDir()): 'drop' | 'lob' | 'left' | 'right' | 'normal' {
     if (d.lengthSq() < 0.09) return 'normal';
     if (Math.abs(d.y) >= Math.abs(d.x)) {
       // (14-11-2026) venir CORRIENDO hacia la red (o hacia atrás) con el joystick mantenido no es pedir un globo / cortita:
@@ -13724,15 +13827,11 @@ export class MatchScene extends Phaser.Scene {
     // Durante el drenaje, `ComboHud` se mantiene visible por sí mismo hasta que la última
     // fracción de energía sale; no lo apagamos antes desde el bucle principal.
     if (!this.comboHud.isAbsorbing) this.comboHud.setVisible(comboVisible);
-    // La animación de Agilidad congela la física, pero los protagonistas se redibujan sobre el oscurecido y Nxo avanza con su sprite.
-    if (this.comboAgilityCine) {
-      // Se reafirma en cada frame: ninguna capa del tutorial u otro efecto puede dejar a los
-      // protagonistas debajo del velo mientras la física está congelada.
-      this.renderActorPose(this.player);
-      this.renderActorPose(this.bot);
-      this.ball.render(0);
+    if (this.comboPause) {
+      this.tickComboPause(deltaMs);
       return;
     }
+    if (this.phase === 'rally' && this.time.now < this.remoteComboUntil) return;
     this.hitDbg?.frame(); // (diagnóstico dev.hitDebug) posiciones al empezar el frame
     if (!this.flashCineActive) {
       this.coach.tick(deltaMs); // (24-11-2026) turno del ejercicio del tutorial (10 s)
@@ -15122,6 +15221,7 @@ export class MatchScene extends Phaser.Scene {
       },
       onHit: (h) => {
         this.netLastMsgAt = performance.now();
+        this.remoteComboUntil = 0;
         if (this.net2) return this.net2ApplyHit(h, performance.now());
         this.netApplyHit(h, performance.now());
       },
@@ -15231,6 +15331,8 @@ export class MatchScene extends Phaser.Scene {
       ...(i.serveSpin ? { serveSpin: true } : {}),
       ...(i.special !== undefined ? { special: i.special } : {}),
       ...(i.shock ? { shock: true } : {}),
+      ...(i.combo ? { combo: true } : {}),
+      ...(this.ball.comboSpinActive ? { spinCombo: true } : {}),
       ...(i.lunge ? { lunge: i.lunge } : {}),
       ...(i.impact ? { impact: true } : {}),
       ...(i.defensive ? { defensive: true } : {}),
@@ -16033,7 +16135,9 @@ export class MatchScene extends Phaser.Scene {
     const k = Number(m.data?.a) || 0;
     const actor = this.net2Actor(k);
     if (!actor || this.phase === 'over') return;
-    if (m.kind === 'smash-armed') {
+    if (m.kind === 'combo-pause' || m.kind === 'precision-aim') {
+      this.netRemoteComboPause(actor);
+    } else if (m.kind === 'smash-armed') {
       if (isSmashPower(m.data?.element)) this.netRivalSmashEl = m.data.element;
       // (19-11-2026) el compañero armó su ESPECIAL: su brillo leve, con el color de su poder (updateSmashGlow)
       if (actor === this.ally) {
@@ -16318,6 +16422,7 @@ export class MatchScene extends Phaser.Scene {
     if (h.power && !h.inferno) this.setSmashFlight(elSmash);
     this.ball.setPower(h.power || h.inferno);
     this.ball.setKind(h.shotKind as ShotKind, h.charged);
+    this.ball.setComboSpin(!!h.spinCombo);
     this.ball.setMaxCharge(!!h.shock && !h.power && !h.inferno);
     if (h.rallyFault) this.rallyForcedShot = h.rallyFault;
     this.recordHit(isBot ? 'bot' : 'player', h.defensive);
@@ -16344,7 +16449,7 @@ export class MatchScene extends Phaser.Scene {
         fx = actor.ch.lunge(side) ? 0 : actor.ch.swing();
       } else {
         const flashed = this.consumeRemoteFlashSwing(actor, h);
-        fx = flashed ? 0 : actor.ch.swing(h.power || h.charged, h.overhead, h.special ?? (h.power && h.overhead), h.volley);
+        fx = flashed ? 0 : actor.ch.swing(h.power || h.charged, h.overhead, h.special ?? (h.power && h.overhead), h.volley, false, h.combo);
         if (h.power && !h.inferno && !flashed) actor.ch.holdFollowThrough(SPECIAL_HOLD_FRAME, SPECIAL_IMPACT_HOLD_MS);
       }
     }
@@ -16547,6 +16652,7 @@ export class MatchScene extends Phaser.Scene {
     this.ball.setPower(h.power || h.inferno);
     if (h.power) this.netRivalArmed = false; // su ESPECIAL ya salió
     this.ball.setKind(h.shotKind as ShotKind, h.charged);
+    this.ball.setComboSpin(!!h.spinCombo);
     this.ball.setMaxCharge(!!h.shock && !h.power && !h.inferno); // su golpe cargado al máximo se ve igual aquí
     if (h.shock && !h.power && !h.inferno && h.shotKind === 'lob') {
       this.maxLob = { hitter: 'bot' }; // su GLOBO DISPARADO: la cámara se aleja igual
@@ -16586,7 +16692,7 @@ export class MatchScene extends Phaser.Scene {
       // animación exacta: los mismos datos (cargado / remate / volea / smash) que usó el emisor
       this.serving = false;
       const flashed = this.consumeRemoteFlashSwing(bt, h);
-      fx = flashed ? 0 : bt.ch.swing(h.power || h.charged, h.overhead, h.special ?? (h.power && h.overhead), h.volley);
+      fx = flashed ? 0 : bt.ch.swing(h.power || h.charged, h.overhead, h.special ?? (h.power && h.overhead), h.volley, false, h.combo);
       if (h.power && !h.inferno && !h.impact && !flashed) bt.ch.holdFollowThrough(SPECIAL_HOLD_FRAME, SPECIAL_IMPACT_HOLD_MS); // (20-11-2026, usuario) ESPECIAL del rival online
     }
     // sonido propio: saque y remate del globo; el resto, golpe-fuerte
@@ -16722,6 +16828,7 @@ export class MatchScene extends Phaser.Scene {
     }
     else if (a.kind === 'defensive') this.netRemoteDefensive(a.data);
     else if (a.kind === 'racket') this.netRemoteRacket(a.data);
+    else if (a.kind === 'combo-pause' || a.kind === 'precision-aim') this.netRemoteComboPause(this.bot);
     else if (a.kind === 'remate-start') this.netRemoteRemate(true, a.data);
     else if (a.kind === 'remate-end') this.netRemoteRemate(false, a.data);
     else if (a.kind === 'stunned') this.netBotStunned(Number(a.data?.ms), a.data?.kind, a.data?.resist === true);
@@ -17229,6 +17336,12 @@ export class MatchScene extends Phaser.Scene {
 
   /** el rival está rematando un globo (red): cámara lenta aquí también */
   private netRemateOn = false;
+  private netRemoteComboPause(actor: Actor) {
+    if (this.phase !== 'rally' || this.cineLock || !passiveOf(this.skinOf(actor))) return;
+    // El golpe remoto libera la espera. Si tarda o se pierde, el juego se reanuda solo.
+    this.remoteComboUntil = this.time.now + COMBO.pauseMs + 250;
+    actor.ch.setReady(true);
+  }
   /** su aro que se cierra sobre la pelota (tiempo de juego transcurrido / hasta el contacto) */
   private netRemateRing: Phaser.GameObjects.Graphics | null = null;
   private netRemateT = 0;

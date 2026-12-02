@@ -209,6 +209,21 @@
         "x": 0.5,
         "y": 0.97386
       }
+    },
+    "combo-passive": {
+      "file": "combo-passive.webp",
+      "frames": 8,
+      "fps": 8,
+      "loop": false,
+      "impact": 4,
+      "cell": {
+        "w": 118,
+        "h": 157
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.97452
+      }
     }
   }
 }

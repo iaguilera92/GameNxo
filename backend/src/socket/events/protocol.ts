@@ -188,6 +188,8 @@ export interface HitMsg {
   /** remate con salto (SMASH o remate del globo en el círculo) y choque eléctrico de la carga al 100 %: el receptor los repite */
   special?: boolean;
   shock?: boolean;
+  combo?: boolean;
+  spinCombo?: boolean;
   defensive?: boolean;
   rallyFault?: 'net' | 'out';
   /** saque con efecto (violeta); en saques normales no viene */
@@ -225,6 +227,8 @@ export type ActionKind =
   | 'sky-launch'
   | 'remate-start'
   | 'remate-end'
+  | 'precision-aim'
+  | 'combo-pause'
   | 'serve-swing'
   | 'lunge'
   | 'timing'

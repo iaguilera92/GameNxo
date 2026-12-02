@@ -1,0 +1,32 @@
+{
+  "source": "Rin/rival/hd/rin-rival-{movimientos,golpes,reacciones,extras}-*.png",
+  "view": "front",
+  "cell": {
+    "w": 106,
+    "h": 159
+  },
+  "origin": {
+    "x": 0.5,
+    "y": 0.97484
+  },
+  "standHeight": 150,
+  "start": 2,
+  "animations": {
+    "smash-power": {
+      "file": "smash-power.webp",
+      "frames": 8,
+      "fps": 14,
+      "loop": false,
+      "impact": 4,
+      "scale": 1,
+      "cell": {
+        "w": 134,
+        "h": 177
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.9774
+      }
+    }
+  }
+}

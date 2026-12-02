@@ -21,7 +21,7 @@ import { type DefensivePower, defensiveOwned, defensivePowerDef } from '../domai
 import { drawDefensiveIcon, drawDisc } from '../ui/icons';
 import { BP_SEASON, syncSeason } from '../domain/battlePass';
 import { bpSeasonInfo } from '../domain/battlePassConfig';
-import { passHeroSkin, passPortrait, queuePassPortraits, rosterPortrait, SOON_PORTRAITS } from '../characters/passPortrait';
+import { passHeroSkin, passPortrait, queuePassPortraits, rosterPortrait } from '../characters/passPortrait';
 import type { PlayerState } from '../domain/player';
 import { drawCashIcon } from './BattlePassScene';
 import { type ItemId, type ItemKind, type StyleId, owns } from '../domain/player';
@@ -161,7 +161,6 @@ export class ShopScene extends Phaser.Scene {
     queueEmoteArt(this.load); // emotes legendarios animados de esa oferta
     queuePassPortraits(this); // retrato del personaje del Pase (tarjeta del Pase)
     if (!this.textures.exists('shop-pj-card')) this.load.image('shop-pj-card', 'assets/tienda-pj.webp'); // (21-11-2026) marco de las tarjetas de PERSONAJES
-    for (const p of Object.values(SOON_PORTRAITS)) if (!this.textures.exists(p.key)) this.load.image(p.key, p.file); // retratos de personajes aún no jugables
     queueInfernoArt(this.load); // bolas de los poderes (vista previa)
     queueChargeFxArt(this.load, ['fire', 'energy', 'hielo', 'light', 'wild', 'glitch', 'tulip', 'shadow', 'luz', 'time']); // aros de carga (vista previa)
     queueButtonArt(this.load); // botón SMASH (vista previa de sus poderes)

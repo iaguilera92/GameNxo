@@ -65,6 +65,8 @@ const NEW_CLIPS = {
   'point-doubt': { json: 'extra', fps: 8, loop: false },
   // (18-11-2026, usuario) 2.ª celebración de punto: se tira de rodillas, se desliza y grita "¡VAMOS!": `<pack>-reacciones-5`
   'point-cheer': { json: 'extra', fps: 10, loop: false },
+  'combo-agility': { json: 'extra', fps: 8, loop: false },
+  'combo-passive': { json: 'extra', fps: 8, loop: false, impact: 4 },
 };
 const CLIPS = ULTI ? ULTI_CLIPS : [...Object.values(ROWS_NXO).flatMap((r) => Object.values(r)), ...Object.keys(NEW_CLIPS)];
 /** clips que NO empiezan de pie: se miden con la carrera (frame 1) o con su último frame (recuperaciones) */
@@ -348,7 +350,7 @@ for (const clip of CLIPS) {
     // clip nuevo: se da de alta en su JSON (celda y ancla las pone el resto de la herramienta)
     const nc = NEW_CLIPS[clip];
     c = cfgs.find((x) => x.p.endsWith(`${ID}-${nc.json}.json`));
-    if (c) c.j.animations[clip] = { file: `${clip}.webp`, frames: NF, fps: nc.fps, loop: nc.loop };
+    if (c) c.j.animations[clip] = { file: `${clip}.webp`, frames: NF, fps: nc.fps, loop: nc.loop, impact: nc.impact };
   }
   if (!c) continue;
   const hd = hdFile(clip);

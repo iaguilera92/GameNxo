@@ -252,6 +252,7 @@ const TRAIL_COLOR: Record<ShotKind, number> = {
   side: 0x6ec1ff, // cruzada izquierda/derecha: azul suave
   power: 0xff7a1e, // smash: naranja
 };
+const COMBO_SPIN_COLOR = 0x63ffc2;
 
 /** Color base del fieltro (amarillo verdoso de pelota de tenis). */
 const BALL_FELT = 0xd7f53a;
@@ -364,6 +365,12 @@ export class Ball {
   quietFx = false;
   /** giro extra del fieltro (rad/s) aunque la pelota esté quieta (DUELO RED: la pelota del aro gira en el sitio) */
   spinExtra = 0;
+  private comboSpinDirection = 0;
+  private comboSpinRings: Phaser.GameObjects.Graphics;
+
+  get comboSpinActive() {
+    return this.comboSpinDirection !== 0;
+  }
 
   /** (25-11-2026) se suma a la profundidad del dibujo (nivel 1: la pelota por encima del oscurecido de la guía) */
   depthBoost = 0;
@@ -380,13 +387,14 @@ export class Ball {
     // pelota de tenis: fieltro con costuras que GIRA (render) + sombreado de volumen fijo encima
     this.felt = scn.add.image(0, 0, BALL_FELT_KEY).setDisplaySize(19.6, 19.6);
     const shade = scn.add.image(0, 0, BALL_SHADE_KEY).setDisplaySize(19.6, 19.6);
+    this.comboSpinRings = scn.add.graphics().setVisible(false);
     // GOLPE CARGADO AL MÁXIMO: halo y brillo encima + rayos alrededor (ocultos salvo en ese golpe)
     // halo exterior amplio y suave + halo interior intenso (más brillo); el brillo de encima casi blanco
     this.maxGlow = scn.add.circle(0, 0, 26, 0xfff0a0, 0.28).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.maxHalo = scn.add.circle(0, 0, 17, 0xfff6b8, 0.7).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.maxShine = scn.add.circle(0, 0, 9.8, 0xffffff, 0.7).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.maxBolts = scn.add.graphics().setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
-    this.sprite.add([this.maxGlow, this.maxHalo, outline, this.felt, this.core, shade, this.maxShine, this.maxBolts]);
+    this.sprite.add([this.maxGlow, this.maxHalo, outline, this.felt, this.core, shade, this.comboSpinRings, this.maxShine, this.maxBolts]);
   }
   /** golpe cargado al máximo en vuelo: pelota brillante con rayos y SIN estela (hasta el siguiente golpe) */
   private max = false;
@@ -459,6 +467,7 @@ export class Ball {
    * sus golpes): tiñe la estela de los golpes normales y añade chispas si el estilo las tiene.
    */
   setKind(k: ShotKind, charged = false, look?: TrailLook) {
+    this.setComboSpin(false);
     this.kind = k;
     this.charged = charged;
     this.look = look ?? null;
@@ -466,6 +475,28 @@ export class Ball {
   }
   private look: TrailLook | null = null;
   private sparkTimer = 0;
+
+  setComboSpin(on: boolean) {
+    if (on !== this.comboSpinActive) this.history = [];
+    this.comboSpinDirection = on ? Math.sign(this.s.ay || this.s.vx || 1) : 0;
+    this.comboSpinRings.setVisible(on);
+  }
+
+  private drawComboSpin() {
+    const g = this.comboSpinRings.clear();
+    for (const [radius, tilt, opacity, offset] of [[16, -0.4, 0.95, 0], [20, 0.52, 0.67, Math.PI]] as const) {
+      const start = this.felt.rotation * 0.64 + offset;
+      const c = Math.cos(tilt), s = Math.sin(tilt);
+      g.lineStyle(radius === 16 ? 2.4 : 1.6, radius === 16 ? 0xe8fff7 : COMBO_SPIN_COLOR, opacity).beginPath();
+      for (let i = 0; i <= 14; i++) {
+        const a = start + i * 0.22;
+        const x = Math.cos(a) * radius, y = Math.sin(a) * radius * 0.55;
+        if (i === 0) g.moveTo(x * c - y * s, x * s + y * c);
+        else g.lineTo(x * c - y * s, x * s + y * c);
+      }
+      g.strokePath();
+    }
+  }
 
   /** Refuerza la estela (más ancha y de color) tras un golpe potente; decae en menos de un segundo. */
   setImpactTrail(boost: number, color: number) {
@@ -536,7 +567,10 @@ export class Ball {
     this.sprite.setScale(scale * (1 + sq), scale * (1 - sq));
     // efecto: el fieltro gira según la velocidad (y el sentido) de la pelota
     const v = Math.hypot(this.s.vx, this.s.vy, this.s.vz);
-    this.felt.rotation += (Math.sign(this.s.vx || 1) * Math.min(v, 1600) * dt) / 70 + this.spinExtra * dt;
+    const spinDir = this.comboSpinDirection || Math.sign(this.s.vx || 1);
+    const spinSpeed = Math.min(v, 1600) / 70 + (this.comboSpinActive ? 56 : 0);
+    this.felt.rotation += (spinDir * spinSpeed + this.spinExtra) * dt;
+    if (this.comboSpinActive) this.drawComboSpin();
     const depth = ground.sy + 2 + this.depthBoost;
     if (this.sprite.depth !== depth) this.sprite.setDepth(depth);
     if (this.trail.depth !== depth - 1) this.trail.setDepth(depth - 1);
@@ -575,7 +609,7 @@ export class Ball {
     this.boost = Math.max(0, this.boost - dt * 1.3);
     const styled = this.look && (this.kind === 'normal' || this.kind === 'side') ? this.look.trail : null;
     // golpe NORMAL sin estilo equipado (POR DEFECTO): sin estela
-    if (!this.power && this.kind === 'normal' && !this.look) {
+    if (!this.power && this.kind === 'normal' && !this.look && !this.comboSpinActive) {
       this.history = [];
       this.trail.clear();
       this.fxParts.tick(null, air.sx, sy, scale, dt); // deja que se apaguen solas las partículas del golpe anterior
@@ -584,14 +618,15 @@ export class Ball {
     }
     // globo y cortita conservan SIEMPRE su color (el refuerzo del golpe solo ensancha la estela, no la tiñe)
     const fixed = !this.power && (this.kind === 'lob' || this.kind === 'drop');
-    const col = fixed ? TRAIL_COLOR[this.kind] : this.boost > 0.2 ? this.boostColor : this.power ? SMASH_LOOK[this.el].ball.trail : styled ?? TRAIL_COLOR[this.kind];
+    const col = this.comboSpinActive ? COMBO_SPIN_COLOR : fixed ? TRAIL_COLOR[this.kind] : this.boost > 0.2 ? this.boostColor : this.power ? SMASH_LOOK[this.el].ball.trail : styled ?? TRAIL_COLOR[this.kind];
     if (this.look?.sparkle && !this.power && this.sprite.visible) this.emitSparks(dt, air.sx, sy, scale, ground.sy);
     this.history.push({ x: air.sx, y: sy, col });
     if (this.history.length > 20) this.history.shift();
     this.trail.clear();
     // efecto de pelota del estilo equipado (fx/ballTrailFx.ts): solo en los golpes normales con estilo, no en globos ni poderes
-    const fx: TrailFx = styled !== null && !fixed && !this.power ? this.look?.fx ?? 'plain' : 'plain';
-    drawRibbon(this.trail, this.history, { scale, charged: this.charged, boost: this.boost, fx, now: this.scn.time.now });
+    const fx: TrailFx = styled !== null && !fixed && !this.power && !this.comboSpinActive ? this.look?.fx ?? 'plain' : 'plain';
+    const boost = this.comboSpinActive ? Math.max(this.boost, 0.78) : this.boost;
+    drawRibbon(this.trail, this.history, { scale, charged: this.charged, boost, fx, now: this.scn.time.now });
     if (this.fxParts.g.depth !== depth) this.fxParts.g.setDepth(depth);
     this.fxParts.tick(fx !== 'plain' && this.sprite.visible ? fx : null, air.sx, sy, scale, dt);
     if (this.fire && this.sprite.visible) this.emitFire(dt, air.sx, sy, scale, ground.sy);
@@ -639,6 +674,7 @@ export class Ball {
   }
 
   clearTrail() {
+    this.setComboSpin(false);
     this.history = [];
     this.trail.clear();
     this.fxParts.clear();

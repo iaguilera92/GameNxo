@@ -10,7 +10,7 @@ import { applyCharColor } from '../fx/CharColorFx';
 import { type UnlockKey, isUnlocked, unlockLabel } from '../domain/unlocks';
 import { skinById } from '../characters/catalog';
 import { loadBackViewLater, queueNxoSpriteLoads, registerNxoAnims, sheetsOf } from '../objects/NxoActor';
-import { rosterPortrait } from '../characters/passPortrait';
+import { passHeroSkin, rosterPortrait } from '../characters/passPortrait';
 import { addPortrait } from '../characters/portrait';
 import type { SkinId } from '../characters/skins';
 import { ABILITIES, type AbilityDef, type AbilityId } from '../logic/Abilities';
@@ -850,16 +850,17 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       const { x0, y0, x1, y1 } = p.box;
       return this.add.image(x, y + size * 0.5, p.key).setOrigin((x0 + x1) / 2 / p.w, y1 / p.h).setScale((size * 1.05) / (y1 - y0));
     };
-    const ROSTER: { id: string; name: string; playable: boolean; badge?: string }[] = [
+    const passHero = passHeroSkin();
+    const ROSTER: { id: string; name: string; playable: boolean }[] = [
       // Cinco columnas: hombres en la primera fila, mujeres en la segunda.
       { id: 'nxo', name: 'Nxo', playable: true },
-      { id: 'jun', name: 'Jun', playable: true, badge: 'DEL PASE' },
+      { id: 'jun', name: 'Jun', playable: true },
       { id: 'mat', name: 'Mat', playable: true },
       { id: 'zac', name: 'Zac', playable: true },
-      { id: 'mai', name: 'Mai', playable: true, badge: 'DEL PASE' },
+      { id: 'mai', name: 'Mai', playable: true },
       { id: 'net', name: 'Net', playable: true },
       { id: 'isa', name: 'Isa', playable: true },
-      { id: 'rin', name: 'Rin', playable: false, badge: 'PRONTO' },
+      { id: 'rin', name: 'Rin', playable: true },
       { id: 'flo', name: 'Flo', playable: true },
     ];
     const slots: (PowerSlot | undefined)[] = ROSTER.map((c) => {
@@ -868,9 +869,9 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
         id: c.id,
         name: c.name,
         desc: pas ? `PASIVA · ${pas.name}\n${pas.short}${c.playable ? '' : '\nAún no se puede jugar.'}` : c.playable ? 'Personaje jugable.' : 'Personaje nuevo. Aún no se puede jugar.',
-        badge: c.badge,
+        badge: c.id === passHero ? 'DEL PASE' : undefined,
         showLocked: true,
-        lockedNote: c.id === 'zac' ? 'Consíguelo en la Tienda.' : c.id === 'isa' || c.id === 'net' || c.id === 'flo' ? 'Consíguela en la Tienda.' : c.id === 'jun' ? 'Desbloquéalo en el nivel 30 del Pase de Batalla.' : undefined,
+        lockedNote: c.id === 'zac' ? 'Consíguelo en la Tienda.' : c.id === 'isa' || c.id === 'net' || c.id === 'flo' || c.id === 'rin' ? 'Consíguela en la Tienda.' : c.id === 'jun' ? 'Desbloquéalo en el nivel 30 del Pase de Batalla.' : undefined,
         owned: c.playable && owned.includes(`skin:${c.id}` as never),
         equipped: c.id === skin,
         preview: (x, y, size) => portrait(c.id, x, y, size * 1.15 * 1.2),

@@ -27,14 +27,7 @@ export const NET_PORTRAIT: PassPortrait = { key: 'portrait-net', file: 'assets/c
 export const ZAC_PORTRAIT: PassPortrait = { key: 'portrait-zac', file: 'assets/characters/zac_portrait.webp', w: 1024, h: 1536, box: { x0: 79, y0: 8, x1: 976, y1: 1511 } };
 export const FLO_PORTRAIT: PassPortrait = { key: 'portrait-flo', file: 'assets/characters/flo_portrait.webp', w: 1122, h: 1402, box: { x0: 185, y0: 6, x1: 1004, y1: 1388 } };
 
-/**
- * Personajes que aún NO son jugables y tampoco son premio del Pase: solo se ven (bloqueados) en CAMBIAR PERSONAJE. Sus retratos de
- * personajes/<Nombre>/pj-*.png se empaquetan como WebP sin el verde croma (la fuente PNG no llega al APK). No entran en `queuePassPortraits`: se cargan
- * al abrir ese diálogo.
- */
-export const SOON_PORTRAITS: Record<string, PassPortrait> = {
-  rin: { key: 'portrait-rin', file: 'assets/characters/rin_portrait.webp', w: 1122, h: 1402, box: { x0: 77, y0: 0, x1: 1043, y1: 1388 } },
-};
+export const RIN_PORTRAIT: PassPortrait = { key: 'portrait-rin', file: 'assets/characters/rin_portrait.webp', w: 1122, h: 1402, box: { x0: 77, y0: 0, x1: 1043, y1: 1388 } };
 
 /** Retrato alternativo para los selectores (undefined = no tiene). */
 export function rosterPortrait(skin: string): PassPortrait | undefined {
@@ -43,7 +36,8 @@ export function rosterPortrait(skin: string): PassPortrait | undefined {
   if (skin === 'net') return NET_PORTRAIT;
   if (skin === 'zac') return ZAC_PORTRAIT;
   if (skin === 'flo') return FLO_PORTRAIT;
-  return PASS_PORTRAITS[skin] ?? SOON_PORTRAITS[skin];
+  if (skin === 'rin') return RIN_PORTRAIT;
+  return PASS_PORTRAITS[skin];
 }
 
 /** el personaje del último nivel del Pase de esta temporada (el de BP_SEASON; sin personaje, Mai) */

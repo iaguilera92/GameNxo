@@ -42,6 +42,7 @@ const ULTI_POSE: Record<string, { frame: number; eye: { up: number; dx: number }
   // ZAC: sprite 4 de su ULTI rival (frame 3). Se baja levemente desde la primera medición para que el rayo salga del centro del ojo.
   zac: { frame: 3, eye: { up: 126, dx: -8 } },
   flo: { frame: 3, eye: { up: 102, dx: -15 } },
+  rin: { frame: 3, eye: { up: 98, dx: -6 } },
 };
 class ZoneDemo implements PowerDemo {
   /** true = el personaje se ve con el fotograma de la ULTI (ULTI_POSE) */

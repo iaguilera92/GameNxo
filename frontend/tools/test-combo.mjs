@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COMBO, chargeCombo, comboGain, consumeCombo, newCombo } from '../src/logic/Combo.ts';
+import { COMBO, applyComboSpin, chargeCombo, comboGain, consumeCombo, newCombo } from '../src/logic/Combo.ts';
 
 assert.equal(comboGain('normal'), 20);
 assert.equal(comboGain('perfect'), 35);
@@ -16,4 +16,12 @@ assert.equal(chargeCombo({ energy: 0, used: true }, 'perfect').energy, 0);
 assert.equal(COMBO.effectiveness(0), 0.7);
 assert.equal(COMBO.effectiveness(5), 0.85);
 assert.equal(COMBO.effectiveness(10), 1);
+assert.equal(COMBO.pauseMs, 1000);
+for (const vx of [-600, 600]) {
+  const ball = { x: 600, y: 400, vx, vy: 0 };
+  const target = { x: ball.x + vx, y: 500 };
+  applyComboSpin(ball, target, COMBO.effectiveness(0));
+  assert.ok(ball.ay > 2 * 260); // más que el saque perfecto con efecto
+  assert.equal(ball.y + ball.vy + ball.ay / 2, target.y);
+}
 console.log('✓ reglas de Combo OK');

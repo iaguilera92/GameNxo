@@ -82,6 +82,16 @@ import floFrontSpecial from '../characters/flo-front-special.json';
 import floFrontMove from '../characters/flo-front-move.json';
 import floFrontExtra from '../characters/flo-front-extra.json';
 import floFrontInferno from '../characters/flo-front-inferno.json';
+import rinHits from '../characters/rin-hits.json';
+import rinSpecial from '../characters/rin-special.json';
+import rinMove from '../characters/rin-move.json';
+import rinExtra from '../characters/rin-extra.json';
+import rinInferno from '../characters/rin-inferno.json';
+import rinFrontHits from '../characters/rin-front-hits.json';
+import rinFrontSpecial from '../characters/rin-front-special.json';
+import rinFrontMove from '../characters/rin-front-move.json';
+import rinFrontExtra from '../characters/rin-front-extra.json';
+import rinFrontInferno from '../characters/rin-front-inferno.json';
 import { runAnimRate } from '../logic/PlayerMotion';
 
 /**
@@ -91,8 +101,8 @@ import { runAnimRate } from '../logic/PlayerMotion';
  */
 const V2_DIR = 'nxo-v2';
 const sheetDir = (id: SheetId) => PACKS[id]?.dir ?? `${id}-sprites`;
-type ExtraAnim = keyof typeof nxoExtra.animations;
-const EXTRA = nxoExtra as { cell: { w: number; h: number }; origin: { x: number; y: number }; standHeight: number; animations: Record<ExtraAnim, AnimInfo> };
+type ExtraAnim = keyof typeof nxoExtra.animations | 'combo-passive';
+const EXTRA = nxoExtra as { cell: { w: number; h: number }; origin: { x: number; y: number }; standHeight: number; animations: Record<keyof typeof nxoExtra.animations, AnimInfo> };
 /** animaciones extra de un pack: cada personaje trae las que tiene su hoja (MAI no trae el bote ni el lanzamiento del saque) */
 type ExtraCfg = Omit<typeof EXTRA, 'animations'> & { animations: Partial<Record<ExtraAnim, AnimInfo>> };
 const extrasOf = (p: { extra: ExtraCfg }) => Object.entries(p.extra.animations) as [ExtraAnim, AnimInfo][];
@@ -105,7 +115,7 @@ const ZONE_SHOVE_GROUND_FRAME = 4;
 /** cuadro (índice) de la recuperación desde el que se sigue: de rodillas con la mano en el suelo (sin el de tumbado) */
 const RECOVER_FROM = 1;
 /** clips de estirada que ya terminan de pie (se ven enteros, sin recover-*): ver NxoActor.diveSelfRecover */
-const DIVE_SELF_RECOVER = new Set(['nxo', 'mai', 'maif', 'nxof', 'mat', 'matf', 'isa', 'isaf', 'jun', 'junf', 'net', 'netf', 'zac', 'zacf', 'flo', 'flof']);
+const DIVE_SELF_RECOVER = new Set(['nxo', 'mai', 'maif', 'nxof', 'mat', 'matf', 'isa', 'isaf', 'jun', 'junf', 'net', 'netf', 'zac', 'zacf', 'flo', 'flof', 'rin', 'rinf']);
 
 /** Raqueta suelta (sale volando al recibir el INFERNO): imagen generada por cÃ³digo. */
 const LOOSE_RACKET_PALETTES = {
@@ -116,6 +126,7 @@ const LOOSE_RACKET_PALETTES = {
   net: { neck: 0xc91278, outline: 0x551132, rim: 0xff45b5 },
   zac: { neck: 0xe7ad14, outline: 0x65400e, rim: 0xffd438 },
   flo: { neck: 0x11796f, outline: 0x103b3e, rim: 0x46cbb8 },
+  rin: { neck: 0x1184b6, outline: 0x06354e, rim: 0x28d4f1 },
 };
 
 /**
@@ -419,6 +430,16 @@ const PACKS: Record<SheetId, Pack> = {
     dir: 'flo-front-v2', key: 'flof', hits: floFrontHits, special: floFrontSpecial,
     move: floFrontMove, extra: floFrontExtra, bounce: null, ownToss: false,
     inf: floFrontInferno, infDir: 'flo-front-inferno',
+  },
+  rin: {
+    dir: 'rin-v2', key: 'rin', hits: rinHits, special: rinSpecial,
+    move: rinMove, extra: rinExtra, bounce: null, ownToss: false,
+    inf: rinInferno, infDir: 'rin-inferno',
+  },
+  'rin-front': {
+    dir: 'rin-front-v2', key: 'rinf', hits: rinFrontHits, special: rinFrontSpecial,
+    move: rinFrontMove, extra: rinFrontExtra, bounce: null, ownToss: false,
+    inf: rinFrontInferno, infDir: 'rin-front-inferno',
   },
 };
 const PACK_LIST = Object.values(PACKS) as Pack[];
@@ -1058,7 +1079,7 @@ export class NxoActor {
    * impacto, para que la escena sincronice el destello (la fÃ­sica NO se retrasa).
    */
   /** `chargePose`: el golpe arranca SIEMPRE en su pose de carga (frame 4 de las filas 3-4), venga de correr o de la guardia */
-  swing(overhead: boolean, power = false, special = false, volley = false, chargePose = false): number {
+  swing(overhead: boolean, power = false, special = false, volley = false, chargePose = false, comboStroke = false): number {
     if (this.state === 'victory') return 0;
     if (this.state === 'serve') {
       // el saque ya está en marcha: asegurar que termina el golpe. serveRelease (no releaseServe): si aún está en el
@@ -1082,17 +1103,22 @@ export class NxoActor {
     // volea en la red: clip 'volley' de las hojas nuevas (hoja 4, fila 5) si estÃ¡ cargado
     const volleyInfo = this.P.extra.animations.volley;
     const useVolley = !inferno && !useSpecial && volley && !overhead && this.v2 && this.xr('volley') && !!volleyInfo;
+    const comboInfo = comboStroke && !inferno && !useSpecial && this.v2 && this.xr('combo-passive')
+      ? this.P.extra.animations['combo-passive']
+      : undefined;
     const { key, info } = inferno
       ? { key: infernoKey(this.P.key), info: this.P.inf.animations['inferno-swing'] }
       : useSpecial
         ? { key: this.sk('smash-power'), info: this.P.special.animations['smash-power'] }
-        : useVolley && volleyInfo
-          ? { key: this.xk('volley'), info: volleyInfo }
-          : this.clip(anim);
+        : comboInfo
+          ? { key: this.xk('combo-passive'), info: comboInfo }
+          : useVolley && volleyInfo
+            ? { key: this.xk('volley'), info: volleyInfo }
+            : this.clip(anim);
     const geo = this.geo;
     // desde la preparaciÃ³n se continÃºa justo despuÃ©s; sin ella se arranca EN la preparaciÃ³n (se ve la raqueta atrÃ¡s)
     // ESPECIAL (cinemática): se congela en la pose de carga (frame 4) aunque viniera corriendo o de la guardia
-    const start = inferno ? this.P.inf.strikeFrom : useSpecial ? this.P.special.start : useVolley ? 1 : overhead ? geo.smashStart : chargePose ? holdFrame : wasHold ? holdFrame + 1 : holdFrame;
+    const start = inferno ? this.P.inf.strikeFrom : useSpecial ? this.P.special.start : comboInfo ? 0 : useVolley ? 1 : overhead ? geo.smashStart : chargePose ? holdFrame : wasHold ? holdFrame + 1 : holdFrame;
     const impact = inferno ? this.P.inf.impact : Math.max(start, info.impact ?? start + 2);
     this.stopShake();
     this.stopLean();
@@ -1382,8 +1408,8 @@ export class NxoActor {
     return true;
   }
 
-  /** Combo de AGILIDAD de Nxo: su hoja acrobática propia (impacto en el 5.º cuadro). */
-  comboAgility(toRight: boolean): boolean {
+  /** Reproduce el clip acrobático de AGILIDAD, con impacto en el 5.º cuadro. */
+  comboAgility(toRight: boolean, speed = 1): boolean {
     if (!this.v2 || this.state === 'victory' || !this.xr('combo-agility')) return false;
     this.stopShake();
     this.stopLean();
@@ -1391,8 +1417,17 @@ export class NxoActor {
     this.sprite.setFlipX(toRight);
     // `emote` reproduce los ocho cuadros sin activar la recuperación automática de las estiradas normales.
     this.state = 'emote';
-    this.sprite.anims.timeScale = 1;
+    this.sprite.anims.timeScale = speed;
     this.playClip(this.xk('combo-agility'));
+    return true;
+  }
+
+  releaseComboAgility(): boolean {
+    const anims = this.sprite.anims;
+    const anim = anims.currentAnim;
+    if (anim?.key !== this.xk('combo-agility')) return false;
+    if (Number(anims.currentFrame?.textureFrame) < 4 && anim.frames[4]) anims.setCurrentFrame(anim.frames[4]);
+    anims.timeScale = 1;
     return true;
   }
 

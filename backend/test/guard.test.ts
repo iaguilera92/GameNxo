@@ -37,6 +37,14 @@ test('sanitizeHit: pelota obligatoria, booleanos estrictos, texto recortado, opc
   assert.equal('zzz' in h, false);
 });
 
+test('sanitizeHit: el indicador de Combo solo viaja en devoluciones', () => {
+  assert.equal(sanitizeHit({ ...hit, kind: 'hit', combo: true })?.combo, true);
+  assert.equal(sanitizeHit({ ...hit, kind: 'hit', combo: 'true' })?.combo, undefined);
+  assert.equal(sanitizeHit({ ...hit, combo: true })?.combo, undefined);
+  assert.equal(sanitizeHit({ ...hit, kind: 'hit', combo: true, spinCombo: true })?.spinCombo, true);
+  assert.equal(sanitizeHit({ ...hit, kind: 'hit', spinCombo: true })?.spinCombo, undefined);
+});
+
 test('sanitizeAction: tipo permitido y datos acotados', () => {
   // cualquier nombre válido pasa (acciones visuales nuevas sin redesplegar); los inválidos no
   assert.deepEqual(sanitizeAction({ kind: 'accion-nueva' }), { kind: 'accion-nueva' });

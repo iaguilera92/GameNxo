@@ -80,6 +80,8 @@ export function sanitizeHit(d: unknown): HitMsg | null {
   if (t !== null) out.t = t;
   if (d.special === true) out.special = true;
   if (d.shock === true) out.shock = true;
+  if (d.kind === 'hit' && d.combo === true) out.combo = true;
+  if (out.combo && d.spinCombo === true && !out.power && !out.inferno) out.spinCombo = true;
   if (d.defensive === true) out.defensive = true;
   if (d.kind === 'hit' && (d.rallyFault === 'net' || d.rallyFault === 'out')) out.rallyFault = d.rallyFault;
   if (d.serveSpin === true) out.serveSpin = true;

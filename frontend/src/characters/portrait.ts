@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { SkinId } from './skins';
-import { FLO_PORTRAIT, ISA_PORTRAIT, JUN_PORTRAIT, MAT_PORTRAIT, NET_PORTRAIT, ZAC_PORTRAIT } from './passPortrait';
+import { FLO_PORTRAIT, ISA_PORTRAIT, JUN_PORTRAIT, MAT_PORTRAIT, NET_PORTRAIT, RIN_PORTRAIT, ZAC_PORTRAIT } from './passPortrait';
 
 /**
  * Retratos estáticos de los personajes (menú, PERSONAJE y VS). Si una skin no tiene retrato,
@@ -23,6 +23,7 @@ const PORTRAITS: Partial<Record<SkinId, PortraitDef>> = {
   net: NET_PORTRAIT,
   zac: ZAC_PORTRAIT,
   flo: FLO_PORTRAIT,
+  rin: RIN_PORTRAIT,
   nxo: {
     key: 'portrait-nxo',
     file: 'personajes/Nxo/pj-nxo.webp',

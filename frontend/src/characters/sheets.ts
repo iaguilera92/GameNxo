@@ -14,13 +14,15 @@ import zacBack from './zac-sprites.json';
 import zacFront from './zac-front-sprites.json';
 import floBack from './flo-sprites.json';
 import floFront from './flo-front-sprites.json';
+import rinBack from './rin-sprites.json';
+import rinFront from './rin-front-sprites.json';
 
 /**
  * Hojas de animación de cada personaje y vista (config de celda, ancla y fotogramas clave; las genera tools/build-moves.mjs <id>).
  * Cada una vive en public/assets/characters/<id>-sprites/ y tiene su JSON de celda, ancla y fotogramas clave.
  * Para añadir una hoja: generarla con la herramienta, importar su JSON aquí y registrarla en SHEETS.
  */
-export type SheetId = 'nxo' | 'nxo-front' | 'mai' | 'mai-front' | 'mat' | 'mat-front' | 'isa' | 'isa-front' | 'jun' | 'jun-front' | 'net' | 'net-front' | 'zac' | 'zac-front' | 'flo' | 'flo-front';
+export type SheetId = 'nxo' | 'nxo-front' | 'mai' | 'mai-front' | 'mat' | 'mat-front' | 'isa' | 'isa-front' | 'jun' | 'jun-front' | 'net' | 'net-front' | 'zac' | 'zac-front' | 'flo' | 'flo-front' | 'rin' | 'rin-front';
 type SheetAnim = { file: string; frames: number; fps: number; loop: boolean; impact?: number; scale?: number; cell?: { w: number; h: number }; origin?: { x: number; y: number } };
 /** (14-11-2026) cada animación puede traer su propia celda y ancla (sprites en alta, tools/build-hd.mjs) */
 export type SheetCfg = Omit<typeof nxoBack, 'animations'> & { animations: Record<keyof (typeof nxoBack)['animations'], SheetAnim> };
@@ -42,6 +44,8 @@ export const SHEETS: Record<SheetId, SheetCfg> = {
   'zac-front': zacFront,
   flo: floBack,
   'flo-front': floFront,
+  rin: rinBack,
+  'rin-front': rinFront,
 };
 
 /** Píxeles del primer frame de reposo de movimientos-1, ya cortado en idle.webp.
@@ -63,6 +67,8 @@ export const IDLE_EYES: Record<SheetId, { left: number; right: number; y: number
   'zac-front': { left: 50, right: 62, y: 40 },
   flo: { left: 30, right: 99, y: 55 },
   'flo-front': { left: 50, right: 62, y: 50 },
+  rin: { left: 23, right: 88, y: 61 },
+  'rin-front': { left: 45, right: 64, y: 50 },
 };
 
 /** Anclaje en el primer frame de carrera de movimientos-1, mirando a la derecha. */
@@ -83,6 +89,8 @@ export const RUN_EYES: Record<SheetId, { x: number; y: number }> = {
   'zac-front': { x: 92, y: 42 },
   flo: { x: 34, y: 49 },
   'flo-front': { x: 78, y: 42 },
+  rin: { x: 104, y: 62 },
+  'rin-front': { x: 81, y: 46 },
 };
 export const SHEET_IDS = Object.keys(SHEETS) as SheetId[];
 

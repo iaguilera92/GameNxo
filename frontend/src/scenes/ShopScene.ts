@@ -29,7 +29,7 @@ import { drawCashIcon } from './BattlePassScene';
 import { type ItemId, type ItemKind, type StyleId, owns } from '../domain/player';
 import { drawRarityFrame } from '../ui/rarity';
 import { bakeGraphics, dropBaked } from '../ui/bakeGraphics';
-import { CASH_PACKS, LEGENDARY_EMOTE_CLP, RARITY_LABEL, SHOP_ITEMS, TUTORIAL_DEFENSIVES, clpLabel, shopItem, type CashPack, type ItemRarity, type ShopItem } from '../domain/shopCatalog';
+import { CASH_PACKS, LEGENDARY_EMOTE_CLP, RARITY_LABEL, SHOP_ITEMS, TUTORIAL_DEFENSIVES, clpLabel, priceFor, shopItem, type CashPack, type ItemRarity, type ShopItem } from '../domain/shopCatalog';
 import { openShopPreview } from '../ui/ShopPreviewDialog';
 import { createZoneDemo } from '../fx/zoneDemo';
 import { ZONE_SKINS, type ZoneSkinId, zoneSkinOwned } from '../domain/zoneSkins';
@@ -162,8 +162,6 @@ export class ShopScene extends Phaser.Scene {
     if (!this.textures.exists('oferta-efectos-pelota')) this.load.image('oferta-efectos-pelota', 'assets/oferta-efectos-pelota.webp');
     queueEmoteArt(this.load); // emotes legendarios animados de esa oferta
     queuePassPortraits(this); // retrato del personaje del Pase (tarjeta del Pase)
-    const gusPortrait = rosterPortrait(GUS.id);
-    if (gusPortrait && !this.textures.exists(gusPortrait.key)) this.load.image(gusPortrait.key, gusPortrait.file);
     if (!this.textures.exists('shop-pj-card')) this.load.image('shop-pj-card', 'assets/tienda-pj.webp'); // (21-11-2026) marco de las tarjetas de PERSONAJES
     queueInfernoArt(this.load); // bolas de los poderes (vista previa)
     queueChargeFxArt(this.load, ['fire', 'energy', 'hielo', 'light', 'wild', 'glitch', 'tulip', 'shadow', 'luz', 'time']); // aros de carga (vista previa)
@@ -283,16 +281,19 @@ export class ShopScene extends Phaser.Scene {
 
     // ---------------------------------------------------------------- personajes (21-11-2026, usuario)
     const characterOffers = this.shopCharacters(now);
-    const heroes = [...characterOffers, GUS];
-    this.sectionTitle(W, y, 'NUEVOS PERSONAJES', undefined, characterOffers.length ? { kind: 'skin', now } : undefined);
-    y += titleGap;
-    const columns = Math.max(2, heroes.length);
-    const hw = Math.min(330, (W - 60 - (columns - 1) * gap) / columns);
-    const hh = (hw * 1451) / 961;
-    const hx0 = (W - heroes.length * hw - (heroes.length - 1) * gap) / 2;
-    heroes.forEach((hero, i) => this.characterCard(hx0 + i * (hw + gap), y, hw, hh, hero));
-    this.reg(y, hh);
-    y += hh + 52;
+    // (02-12-2026, usuario) GUS ya no se vende aquí: solo en el PASE. Sin personajes en oferta, la sección no sale
+    const heroes = [...characterOffers];
+    if (heroes.length) {
+      this.sectionTitle(W, y, 'NUEVOS PERSONAJES', undefined, { kind: 'skin', now });
+      y += titleGap;
+      const columns = Math.max(2, heroes.length);
+      const hw = Math.min(330, (W - 60 - (columns - 1) * gap) / columns);
+      const hh = (hw * 1451) / 961;
+      const hx0 = (W - heroes.length * hw - (heroes.length - 1) * gap) / 2;
+      heroes.forEach((hero, i) => this.characterCard(hx0 + i * (hw + gap), y, hw, hh, hero));
+      this.reg(y, hh);
+      y += hh + 52;
+    }
     const player = getPlayer();
     const availableEmotes = this.shopEmoteArt.filter(({ item }) => !owns(player, item));
     const emotes: LegendaryEmoteArt[] = [];
@@ -1294,7 +1295,8 @@ export class ShopScene extends Phaser.Scene {
    * izquierda, CLP a la derecha). Si ya es tuyo aparece el borde verde.
    */
   private characterCard(x: number, y: number, w: number, h: number, hero: ShopItem | typeof GUS) {
-    const it = 'kind' in hero ? hero : undefined;
+    const s0 = getPlayer();
+    const it = 'kind' in hero ? { ...hero, price: priceFor(hero, s0.level, s0.owned) } : undefined; // (02-12-2026) 100/120 según su pasiva
     const skin = it ? it.id.split(':')[1] : hero.id;
     const k = w / 961; // px del arte -> pantalla
     const c = this.add.container(0, 0);

@@ -285,16 +285,40 @@ export function planHurricane(a: P2, v: P2, seed: number, helicopter = false): E
  * ULTI LEGENDARIA HELICÓPTERO (sobre el guion del HURACÁN). `hopX` / `hopY`: el globito cae adelante y a la
  * derecha de la T (hopY × medio ancho de la cancha) y el salto va en diagonal hasta él. `zoom`: acercamiento de la cámara mientras gira.
  */
-export const HELICOPTER = { jumpLeadMs: 450, spinLeadMs: 220, spinMs: 2500, turnMs: 138, tiltMs: 70, windupMs: 220, swing1Ms: 35, landingHoldMs: 1000, flightMs: 560, hopX: 60, hopY: 0.5, zoom: 1.4, zoomInMs: 700, zoomOutMs: 450 } as const;
+export const HELICOPTER = { jumpLeadMs: 450, spinLeadMs: 220, spinMs: 2500, turnMs: 168, tiltMs: 70, windupMs: 220, swing1Ms: 35, landingHoldMs: 1000, flightMs: 560, hopX: 60, hopY: 0.5, zoom: 1.4, zoomInMs: 700, zoomOutMs: 450 } as const;
+export const HELICOPTER_GUARD_LEAD_MS = 120;
 
 function helicopterHopProgress(t: number, hop: NonNullable<EnergyRallyPlan['hop']>) {
   const u = clamp((t - hop.t0) / (hop.t1 - hop.t0), 0, 1);
   return easeOut(u);
 }
 
-/** Cuadros en orden de lectura: 1–6 giran, 7 golpea y 8 recupera en la caída. */
-export function helicopterPose(spinElapsedMs: number): { frame: number; tilt: number } {
+/** La hoja del jugador gira con los cuadros 1–4, carga invertida en 5–6 y golpea en 7. */
+export function helicopterSpinFrame(elapsedMs: number): number {
+  return Math.floor((Math.max(0, elapsedMs) % HELICOPTER.turnMs) * 4 / HELICOPTER.turnMs);
+}
+
+/** Pose y orientación del personaje durante el Tornado. */
+export function helicopterPose(spinElapsedMs: number, uprightSheet = false): { frame: number; tilt: number; align?: number } {
   const H = HELICOPTER;
+  if (uprightSheet) {
+    const impact = H.spinMs + H.windupMs;
+    if (spinElapsedMs < H.spinMs) {
+      const t = Math.max(0, spinElapsedMs);
+      // Durante las dos últimas vueltas inclina la cabeza hacia abajo para entrar al remate.
+      const rollMs = 2 * H.turnMs;
+      const remaining = H.spinMs - t;
+      const roll = clamp(1 - remaining / rollMs, 0, 1);
+      const tilt = Math.PI / 2 + Math.PI * (1 - Math.cos(roll * Math.PI)) / 4;
+      return { frame: helicopterSpinFrame(t), tilt, align: clamp(1 - remaining / 180, 0, 1) };
+    }
+    if (spinElapsedMs < impact) {
+      return { frame: spinElapsedMs < H.spinMs + H.windupMs / 2 ? 4 : 5, tilt: Math.PI, align: 1 };
+    }
+    if (spinElapsedMs < impact + H.swing1Ms) return { frame: 6, tilt: Math.PI, align: 1 };
+    const roll = clamp((spinElapsedMs - impact - H.swing1Ms) / 260, 0, 1);
+    return { frame: 7, tilt: -Math.PI * (1 + Math.cos(roll * Math.PI)) / 2, align: 1 - roll };
+  }
   if (spinElapsedMs < H.spinMs) {
     const t = Math.max(0, spinElapsedMs);
     const lean = Math.min(1, t / H.tiltMs);

@@ -1,5 +1,8 @@
 import Phaser from 'phaser';
 import { DISC, GLOW, ensureDisc, ensureEnergyGlow, previewTicker } from './energyBallFx';
+import { helicopterSpinFrame } from '../logic/EnergyRally';
+import { VIEW, project } from '../view/projection';
+import { HALF_BODY, type PoseActor } from './actorPose';
 
 /**
  * (17-11-2026) ULTI LEGENDARIA HURACÁN (`hurricane`, sin hoja de sprites: todo por código). Guion en logic/EnergyRally.ts
@@ -11,7 +14,55 @@ import { DISC, GLOW, ensureDisc, ensureEnergyGlow, previewTicker } from './energ
  */
 export const HURRICANE_COL = { core: 0xffffff, light: 0xfff6b0, gold: 0xffd23f, deep: 0xe0a400, wind: 0xe8fff0, mint: 0x9cf5c8 };
 /** Espiral eléctrica trasera de los cuatro cuadros de giro del Tornado. */
-export const TORNADO_SPIN_LIGHTNING = { key: 'tornado-spin-lightning', file: 'assets/tornado-spin-lightning.webp', w: 543, h: 724 } as const;
+export const TORNADO_SPIN_LIGHTNING = { key: 'tornado-spin-lightning', sourceKey: 'tornado-spin-lightning-source', file: 'assets/tornado-spin-lightning.webp', w: 543, h: 724 } as const;
+
+/** Conserva el arco principal de cada cuadro de la hoja, con el origen original de la raqueta. */
+export function prepareTornadoSpinLightning(scene: Phaser.Scene) {
+  const { key, sourceKey, w, h } = TORNADO_SPIN_LIGHTNING;
+  if (scene.textures.exists(key) || !scene.textures.exists(sourceKey)) return;
+  const source = scene.textures.get(sourceKey).getSourceImage();
+  if (!(source instanceof HTMLImageElement)) return;
+  const texture = scene.textures.createCanvas(key, w * 4, h);
+  if (!texture) return;
+  const ctx = texture.getContext();
+  for (let frame = 0; frame < 4; frame++) {
+    const x = frame * w;
+    ctx.save();
+    ctx.translate(x, 0);
+    ctx.beginPath();
+    ctx.moveTo(0, 375);
+    ctx.lineTo(100, 310);
+    ctx.lineTo(215, 315);
+    ctx.lineTo(455, 460);
+    ctx.lineTo(455, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(source, x, 0, w, h, 0, 0, w, h);
+    ctx.restore();
+    texture.add(frame, 0, x, 0, w, h);
+  }
+  texture.refresh();
+  scene.textures.remove(sourceKey);
+}
+
+/** Coloca la espiral vertical detrás del cordaje del Tornado. */
+export function drawTornadoSpinLightning(scene: Phaser.Scene, actor: PoseActor, elapsed: number, mirrored: boolean, image?: Phaser.GameObjects.Image, racket?: { x: number; y: number }) {
+  if (!image && !scene.textures.exists(TORNADO_SPIN_LIGHTNING.key)) return;
+  const p = project(actor.x, actor.y, actor.lift ?? 0);
+  const k = p.s * VIEW.CHAR_K;
+  const angle = actor.spin ?? 0;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const x = racket?.x ?? 0;
+  const y = (racket?.y ?? -HALF_BODY) + HALF_BODY;
+  image ??= scene.add.image(0, 0, TORNADO_SPIN_LIGHTNING.key, 0).setBlendMode(Phaser.BlendModes.ADD);
+  return image.setFrame(helicopterSpinFrame(elapsed))
+    .setPosition(p.sx + (x * cos - y * sin) * k, p.sy + (x * sin + y * cos - HALF_BODY) * k)
+    .setScale(k * 0.42)
+    .setAngle(mirrored ? 48 : -48)
+    .setFlipX(mirrored)
+    .setDepth(project(actor.x, actor.y).sy - 0.4);
+}
 const R = Phaser.Math.FloatBetween;
 const pick = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
 const kill = (o: Phaser.GameObjects.GameObject) => () => o.destroy();

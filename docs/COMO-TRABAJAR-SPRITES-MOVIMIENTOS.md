@@ -62,9 +62,10 @@ personaje mide ~110-120 px y el teléfono lo agranda 3-4 veces, así que se ve b
   `personajes/Nxo/jugador/`. Salida en `assets/characters/nxo-inferno/` con celda COMÚN (así la carga `NxoActor`); los frames
   clave del JSON (`hold`, `preStrike`, `strikeFrom`, `impact`, `pickupGrab`) no cambian.
 - **Helicóptero de NXO.** La hoja `Nxo/jugador/nxo-golpe-helicoptero.png` tiene 8 cuadros en rejilla de 4 × 2.
-  Los cuadros 1–4 muestran la raqueta hacia fuera, alineada con el brazo derecho, y los dientes apretados cuando se ve la cara.
-  En el cuadro 7, tras el contacto, NXO gira el torso de espaldas y la raqueta cruza a la izquierda de la imagen a la altura de la cabeza, con la otra mano abierta.
-  La tira del juego es `assets/characters/nxo-v2/helicopter.webp`, con transparencia y celdas de 260 × 260.
+  Los cuadros 1–4 se repiten durante la aproximación con NXO ladeado y la cabeza hacia la derecha. Los cuadros 5–6 son la carga invertida, el 7 coincide con el contacto
+  invertido y el 8 acompaña el giro de vuelta a la vertical y la caída. El juego orienta el sprite y alinea el cordaje con la pelota.
+  La vista de espaldas se mide por la cabeza respecto a la guardia y al despegue. El ancla vertical cae en las suelas (234 px dentro de la celda).
+  `node tools/build-helicopter-rival.mjs back` genera `assets/characters/nxo-v2/helicopter.webp` con transparencia y celdas de 260 × 260.
 - **¡A LAS ESTRELLAS! de NXO.** Las fuentes son `frontend/art/nxo-aturdido-espaldas.png` y `frontend/art/nxo-aturdido-rival-v2.png`.
   Las tiras `sky-launch.webp` de `nxo-v2` y `nxo-front-v2` usan transparencia y tres celdas centradas de 512 × 512 a 0°, 120° y 240°.
   El juego elige el cuadro según el ángulo del vuelo y compensa el giro que ya trae dibujado cada cuadro.
@@ -75,6 +76,7 @@ personaje mide ~110-120 px y el teléfono lo agranda 3-4 veces, así que se ve b
   La tira `assets/characters/jun-v2/run.webp` tiene 8 cuadros de 140 × 200 y se repite a 14 fps.
 - **Entrada de Jun de espaldas (02-12-2026).** `Jun/jugador/jun-extras-1.png` alterna los apoyos en vista de tres cuartos y la raqueta baja se balancea con el brazo derecho.
   La tira `assets/characters/jun-v2/walk-intro.webp` tiene 8 cuadros de 194 × 200 y se repite a 8 fps.
+- **Bloqueo de Resistencia de Jun rival.** `Jun/rival/hd/combo-block.png` muestra la guardia de brazos cruzados con una rodilla en el suelo. La tira `assets/characters/jun-front-v2/combo-block.webp` tiene tres cuadros de 112 × 143 a 12 fps y se reproduce al recibir un Especial con la Resistencia del Combo activa.
 - **Smash potenciado de Jun de espaldas (02-12-2026).** `Jun/jugador/jun-golpes-8.png` sigue la secuencia de NXO. El impacto y su destello
   coinciden en el quinto cuadro (`impact: 4`) y el aterrizaje cae en el séptimo. `smash-power.webp` usa celdas de 226 × 305 y una escala de 0,88
   para mantener el tamaño en guardia.

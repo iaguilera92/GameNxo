@@ -25,7 +25,7 @@ export interface PoseActor {
 }
 
 /** Medio alto del personaje (alto 150) sobre el que gira. */
-const HALF_BODY = 72;
+export const HALF_BODY = 72;
 
 /**
  * Coloca `ch` según `a`: posición, escala (con `boost` extra), giro, agachado, transparencia y sombra. Devuelve la proyección del suelo

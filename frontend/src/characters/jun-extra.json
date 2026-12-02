@@ -210,14 +210,6 @@
         "y": 0.9803
       }
     },
-    "combo-block": {
-      "file": "combo-block.webp",
-      "frames": 3,
-      "fps": 12,
-      "loop": false,
-      "cell": { "w": 132, "h": 199 },
-      "origin": { "x": 0.5, "y": 0.9799 }
-    },
     "combo-passive": {
       "file": "combo-passive.webp",
       "frames": 8,

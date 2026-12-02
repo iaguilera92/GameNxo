@@ -7,10 +7,9 @@
  */
 import type { ItemId, PlayerState, StyleId } from './player';
 import type { SkinId } from '../characters/skins';
-import { type CharColorId, charColorItem } from './charColors';
+import type { CharColorId } from './charColors';
 import { newBattlePass } from './battlePassState';
 import { gameClock } from './timeSource';
-import { LEGACY_LEGENDARY_EMOTE_ITEMS } from './emotes';
 import { MAX_LEVEL, xpToNext } from '../config';
 
 export type BpReward =
@@ -32,7 +31,14 @@ export type BpReward =
    * (19-11-2026, usuario) COFRE NORMAL (domain/chest.ts): como el de la ruleta, se abre a los 2 días. Si ya hay uno sin abrir, EVOLUCIONA
    * (normal → especial → épico, sin reiniciar el tiempo); si ya era épico, monedas. En lo entregado: `level` = cómo quedó el cofre, `coins` = compensación.
    */
-  | { kind: 'chest'; level?: 0 | 1 | 2; upgraded?: boolean; coins?: number };
+  | { kind: 'chest'; level?: 0 | 1 | 2; upgraded?: boolean; coins?: number }
+  /**
+   * (02-12-2026, usuario) PREMIO SORPRESA: la celda muestra "?" y al reclamarlo sale uno de ese tipo que la cuenta NO tiene (de cualquier
+   * personaje). `legend` = emote legendario. Lo entregado (given) es el ítem real (kind 'item').
+   */
+  | { kind: 'mystery'; cat: MysteryCat; legend?: true };
+
+export type MysteryCat = 'emote' | 'color' | 'charge' | 'style';
 
 export type BpTrack = 'free' | 'prem';
 
@@ -42,11 +48,11 @@ export interface BpTier {
 }
 
 const $ = (amount: number): BpReward => ({ kind: 'cash', amount });
-const it = (item: ItemId, name: string): BpReward => ({ kind: 'item', item, name });
 const rays = (amount: number): BpReward => ({ kind: 'rays', amount });
 const coins = (amount: number): BpReward => ({ kind: 'coins', amount });
 const coins2v2 = (amount: number): BpReward => ({ kind: 'coins2v2', amount });
 const chest: BpReward = { kind: 'chest' };
+const mystery = (cat: MysteryCat, legend?: true): BpReward => ({ kind: 'mystery', cat, ...(legend ? { legend } : {}) });
 
 export const BP_SEASON = {
   id: 'S1',
@@ -96,32 +102,32 @@ export const BP_SEASON = {
    */
   tiers: [
     { free: $(1), prem: $(2) }, // 1 (26-11-2026: el dinero del tutorial sale ahora de las ruletas)
-    { free: it('emote:happy', 'Risa'), prem: $(2) }, // 2
-    { free: $(1), prem: it('style:gold', 'Oro') }, // 3
+    { free: mystery('emote'), prem: $(2) }, // 2 (02-12-2026: emotes, colores, cargando y efectos = sorpresa)
+    { free: $(1), prem: mystery('style') }, // 3
     { free: $(1), prem: $(2) }, // 4
-    { free: it('style:pink', 'Rosado'), prem: $(2) }, // 5
+    { free: mystery('style'), prem: $(2) }, // 5
     { free: coins2v2(50), prem: $(2) }, // 6
     { free: $(1), prem: chest }, // 7 (26-11-2026: pase 5 + ruletas 10 + diario 5 + regalo 1 = ~21 de dinero al nivel 5)
-    { free: it('emote:cool', 'Pensando'), prem: $(2) }, // 8
+    { free: mystery('emote'), prem: $(2) }, // 8
     { free: coins(500), prem: $(2) }, // 9
     { free: $(1), prem: $(2) }, // 10
-    { free: chest, prem: it(LEGACY_LEGENDARY_EMOTE_ITEMS['emote:shades'], 'Lentes') }, // 11
+    { free: chest, prem: mystery('emote', true) }, // 11
     { free: $(1), prem: $(2) }, // 12
     { free: $(2), prem: $(2) }, // 13
-    { free: it('emote:wow', 'Enojado'), prem: $(2) }, // 14
-    { free: $(2), prem: it('charge:tulip', 'Tulipán') }, // 15
+    { free: mystery('emote'), prem: $(2) }, // 14
+    { free: $(2), prem: mystery('charge') }, // 15
     { free: $(2), prem: $(2) }, // 16
-    { free: it(charColorItem('azul', 'nxo'), 'Azul · NXO'), prem: $(2) }, // 17
+    { free: mystery('color'), prem: $(2) }, // 17
     { free: $(2), prem: $(2) }, // 18
     { free: coins2v2(100), prem: $(2) }, // 19
-    { free: it('emote:cry', 'Llorando'), prem: $(3) }, // 20
-    { free: $(2), prem: it(charColorItem('dorado', 'nxo'), 'Dorado · NXO') }, // 21
+    { free: mystery('emote'), prem: $(3) }, // 20
+    { free: $(2), prem: mystery('color') }, // 21
     { free: $(2), prem: $(3) }, // 22
-    { free: it('charge:energy', 'Energía'), prem: $(3) }, // 23
+    { free: mystery('charge'), prem: $(3) }, // 23
     { free: coins(1000), prem: $(3) }, // 24
     { free: $(2), prem: $(3) }, // 25
     { free: rays(1), prem: $(3) }, // 26
-    { free: $(2), prem: it(LEGACY_LEGENDARY_EMOTE_ITEMS['emote:treasure'], 'Tesoro') }, // 27
+    { free: $(2), prem: mystery('emote', true) }, // 27
     { free: $(3), prem: $(3) }, // 28
     { free: $(3), prem: $(4) }, // 29
     // Jun se desbloquea en el nivel 30. El premio prémium también incluye su color Dorado.

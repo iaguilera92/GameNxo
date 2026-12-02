@@ -12,11 +12,13 @@ import { grantItem } from './operations';
 import { type ItemId, type PlayerState, clonePlayer, itemId, owns } from './player';
 import { gainChest } from './chest';
 import { addCoins2v2 } from './coins2v2';
-import { charColorItem } from './charColors';
+import { CHAR_COLOR_LIST, COLOR_SKINS, charColorItem } from './charColors';
+import { LEGENDARY_EMOTE_VARIANTS } from './emotes';
+import { SHOP_ITEMS } from './shopCatalog';
 import { gameClock } from './timeSource';
 import { newBattlePass } from './battlePassState';
 import { grantBonusSpin } from './dailyWheel';
-import { BP_SEASON, type BpReward, type BpTrack } from './battlePassConfig';
+import { BP_SEASON, type BpReward, type BpTrack, type MysteryCat } from './battlePassConfig';
 import { isUnlocked } from './unlocks';
 import type { SkinId } from '../characters/skins';
 
@@ -107,6 +109,17 @@ function grantBpReward(player: PlayerState, reward: BpReward): { state: PlayerSt
     const given: BpReward = r.gain.kind === 'chest' ? { kind: 'chest', level: r.gain.level, upgraded: r.gain.upgraded } : { kind: 'chest', coins: r.gain.amount };
     return { state: r.state, given };
   }
+  if (reward.kind === 'mystery') {
+    // (02-12-2026, usuario) SORPRESA: uno de ese tipo que la cuenta no tiene; si ya los tiene todos, la compensación de siempre
+    const pool = mysteryPool(reward.cat, !!reward.legend).filter((p) => !owns(n, p.item));
+    if (!pool.length) {
+      n.gems += BP_SEASON.duplicateCash;
+      return { state: n, given: reward, dupCash: BP_SEASON.duplicateCash };
+    }
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const result = grantItem(n, pick.item);
+    return { state: result.ok ? result.state : n, given: { kind: 'item', item: pick.item, name: pick.name } };
+  }
   if (reward.kind === 'character' && reward.soon) {
     // personaje que aún no se puede jugar (JUN): no se entrega `skin:<id>` ni su color (los colores son por personaje: se entregan al publicarlo);
     // solo su estilo de pelota si no se tiene. Nunca compensa en dinero: el nivel queda reclamado y el personaje se entregará
@@ -132,6 +145,20 @@ function grantBpReward(player: PlayerState, reward: BpReward): { state: PlayerSt
     if (result.ok) Object.assign(n, result.state);
   }
   return { state: n, given: reward };
+}
+
+const EMOTE_NAME: Record<string, string> = { happy: 'Risa', cool: 'Pensando', wow: 'Enojado', cry: 'Llorando', shades: 'Lentes', treasure: 'Tesoro' };
+const cap = (t: string) => t.charAt(0) + t.slice(1).toLowerCase();
+/** posibles premios SORPRESA de un tipo (emotes de todos los personajes; colores de todos; cargando / efectos no legendarios) */
+export function mysteryPool(cat: MysteryCat, legend: boolean): { item: ItemId; name: string }[] {
+  if (cat === 'emote') {
+    if (legend) return LEGENDARY_EMOTE_VARIANTS.map((v) => ({ item: v.item as ItemId, name: `${EMOTE_NAME[v.kind]} · ${v.skin.toUpperCase()}` }));
+    return ['happy', 'cool', 'wow', 'cry'].map((k) => ({ item: `emote:${k}` as ItemId, name: EMOTE_NAME[k] }));
+  }
+  if (cat === 'color') {
+    return CHAR_COLOR_LIST.filter((c) => c.id !== 'classic').flatMap((c) => COLOR_SKINS.map((sk) => ({ item: charColorItem(c.id, sk) as ItemId, name: `${cap(c.name)} · ${sk.toUpperCase()}` })));
+  }
+  return SHOP_ITEMS.filter((i) => i.kind === cat && i.rarity !== 'legendaria').map((i) => ({ item: i.id, name: i.name }));
 }
 
 /** Reclama el bonus único compartido por ambos caminos al completar la temporada. */

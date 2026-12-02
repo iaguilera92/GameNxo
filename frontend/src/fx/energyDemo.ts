@@ -5,15 +5,15 @@ import type { Character } from '../objects/Character';
 import type { Ball } from '../objects/Ball';
 import { HyperAura } from '../objects/HyperAura';
 import { type CineFocus, type CineProfile, type SmashCinematic, spritesIn } from './SmashCinematic';
-import { ENERGY_MATCH_CINE, ENERGY_MATCH_K, ENERGY_RALLY, HELICOPTER, HURRICANE, HURRICANE_MATCH_CINE, attackerAt, attackerLiftAt, helicopterPose, planHurricane, shotAt, shotBallAt, type EnergyRallyPlan } from '../logic/EnergyRally';
-import { HURRICANE_COL, TORNADO_ART, TornadoFx, TornadoSprite, WindSphereFx, sphereBreakFx, wallKnockFx, windShotFx } from './hurricaneFx';
+import { ENERGY_MATCH_CINE, ENERGY_MATCH_K, ENERGY_RALLY, HELICOPTER, HELICOPTER_GUARD_LEAD_MS, HURRICANE, HURRICANE_MATCH_CINE, attackerAt, attackerLiftAt, helicopterPose, planHurricane, shotAt, shotBallAt, type EnergyRallyPlan } from '../logic/EnergyRally';
+import { drawTornadoSpinLightning, HURRICANE_COL, TORNADO_ART, TornadoFx, TornadoSprite, WindSphereFx, sphereBreakFx, wallKnockFx, windShotFx } from './hurricaneFx';
 import { SPECIAL_SERVE_K } from './powerDemo';
 import { EnergyCineFx } from './energyBallCine';
 import { ENERGY_COL, EnergyImpactFx } from './energyBallFx';
 import { type InfernoFire, infernoImpactFx, infernoSound } from './InfernoFx';
 import { powerImpactFx } from './ImpactFx';
 import { playImpact, shockFx } from './shotFx';
-import { drawHelicopterAura, electricWave, TORNADO_STRIKE_MS, windBlast } from './elementImpactFx';
+import { electricWave, TORNADO_STRIKE_MS, windBlast } from './elementImpactFx';
 import { helicopterTakeoff } from './defensiveFx';
 import { applyCharColor } from './CharColorFx';
 import { getProfile } from '../logic/Profile';
@@ -192,7 +192,7 @@ export class EnergyDemo {
   private helicopterPlan?: EnergyRallyPlan;
   private helicopterRigScale?: number;
   private helicopterCustom?: boolean;
-  private helicopterAura?: Phaser.GameObjects.Graphics;
+  private helicopterLightning?: Phaser.GameObjects.Image;
   private readonly tornado: TornadoFx;
   /** (18-11-2026) el tornado en imagen (si la hoja está cargada; si no, el de código) */
   private readonly tornImg: TornadoSprite;
@@ -811,23 +811,26 @@ export class EnergyDemo {
         h.snd('dash-electirco-1', 0.7);
         this.aura?.stop();
       }
-      const pose = helicopterPose(spinT);
+      const pose = helicopterPose(spinT, pl.hasUprightHelicopterSheet);
       pa.spin = pose.tilt;
-      if (spinT < HELICOPTER.spinMs) {
-        const aura = this.helicopterAura ??= h.st.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
-        const p = project(pa.x, pa.y, (pa.lift ?? 0) + 56);
-        drawHelicopterAura(aura, p.sx, p.sy, p.s, pl.depth + 1, spinT, pose.tilt);
-      } else if (this.helicopterAura) {
-        this.helicopterAura.destroy();
-        this.helicopterAura = undefined;
-      }
-      if (this.helicopterCustom === undefined) {
+      if (this.helicopterCustom && t >= landing - HELICOPTER_GUARD_LEAD_MS) {
+        pl.setHelicopterFrame();
+        pl.releaseRemate();
+      } else if (this.helicopterCustom === undefined) {
         this.helicopterCustom = pl.skinId === 'nxo' && pl.setHelicopterFrame(pose.frame);
         if (this.helicopterCustom) {
           const { color } = getProfile();
           if (color !== 'classic') applyCharColor(pl, color, 'nxo');
         }
       } else if (this.helicopterCustom) pl.setHelicopterFrame(pose.frame);
+      if (this.helicopterCustom && pose.align) pl.alignHelicopterContact(pa, final.from, pose.align);
+      if (spinT < HELICOPTER.spinMs) {
+        const racket = this.helicopterCustom ? pl.helicopterRacketOffset(pose.frame) : undefined;
+        this.helicopterLightning = drawTornadoSpinLightning(h.st, pa, spinT, false, this.helicopterLightning, racket);
+      } else if (this.helicopterLightning) {
+        this.helicopterLightning.destroy();
+        this.helicopterLightning = undefined;
+      }
       if (!this.helicopterCustom) {
         const flip = spinT < HELICOPTER.spinMs && Math.floor(spinT / (HELICOPTER.turnMs / 2)) % 2;
         pl.rig.scaleX = this.helicopterRigScale * (flip ? -1 : 1);
@@ -879,8 +882,8 @@ export class EnergyDemo {
 
   private clearHelicopterPose() {
     if (!this.helicopterPlan) return;
-    this.helicopterAura?.destroy();
-    this.helicopterAura = undefined;
+    this.helicopterLightning?.destroy();
+    this.helicopterLightning = undefined;
     const { pa, pl } = this.h;
     pl.setHelicopterFrame();
     if (this.helicopterRigScale !== undefined) pl.rig.scaleX = this.helicopterRigScale;

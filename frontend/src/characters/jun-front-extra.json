@@ -215,8 +215,8 @@
       "frames": 3,
       "fps": 12,
       "loop": false,
-      "cell": { "w": 120, "h": 159 },
-      "origin": { "x": 0.5, "y": 0.97484 }
+      "cell": { "w": 112, "h": 143 },
+      "origin": { "x": 0.5, "y": 0.97203 }
     },
     "combo-passive": {
       "file": "combo-passive.webp",

@@ -9,6 +9,7 @@
 import type { ItemId, ItemKind } from './player';
 import { isInfernoPower, isLegendaryInferno } from './infernoPowers';
 import { UNLOCK_LEVEL, type UnlockKey } from './unlocks';
+import { passiveOf } from './characterPassives';
 
 /**
  * RAREZAS (decididas con el usuario el 14-11-2026): normal · especial · epica · legendaria. Clasificadas hoy: todas las ULTIS, todos los
@@ -149,7 +150,21 @@ export const LEGENDARY_PRICE = { clp: 59990, price: 3500 } as const;
 /** (21-11-2026, usuario) PRECIO EN DINERO VIRTUAL DE TODA ÉPICA: 600, alto a propósito (un casual junta ~274 en 60 días). Su CLP no cambia: sigue siendo más barato que juntar 600 con los paquetes. */
 export const EPIC_PRICE = 600;
 // REGLA DEL DINERO VIRTUAL (21-11-2026, usuario): todo se compra con dinero virtual Y con dinero real, MENOS lo LEGENDARIO (solo dinero real)
-export const SHOP_ITEMS: ShopItem[] = BASE_ITEMS.map(withRarity).map((it) => (it.rarity === 'legendaria' ? { ...it, ...LEGENDARY_PRICE, realMoneyOnly: true } : it.rarity === 'epica' ? { ...it, price: EPIC_PRICE } : it));
+/**
+ * (02-12-2026, usuario) PRECIO ÚNICO POR RAREZA para ULTI, ESPECIAL y DEFENSIVO. Todo (también lo LEGENDARIO) se compra con dinero virtual y real.
+ * ESPECIAL y DEFENSIVO cuestan lo mismo entre sí: ~10 menos que la ULTI de su rareza (la legendaria, exagerada pero menor que la ULTI).
+ */
+export const POWER_PRICE: Record<'inferno' | 'smash' | 'defensive', Partial<Record<ItemRarity, number>>> = {
+  inferno: { especial: 80, epica: EPIC_PRICE, legendaria: LEGENDARY_PRICE.price },
+  smash: { especial: 70, epica: EPIC_PRICE - 10, legendaria: 3000 },
+  defensive: { especial: 70, epica: EPIC_PRICE - 10, legendaria: 3000 },
+};
+export const SHOP_ITEMS: ShopItem[] = BASE_ITEMS.map(withRarity).map((it) => {
+  const { realMoneyOnly: _r, ...free } = it; // (02-12-2026) ya nada es solo dinero real
+  const legend = it.rarity === 'legendaria' ? { ...free, ...LEGENDARY_PRICE } : it.rarity === 'epica' ? { ...free, price: EPIC_PRICE } : free;
+  const fixed = it.kind === 'inferno' || it.kind === 'smash' || it.kind === 'defensive' ? POWER_PRICE[it.kind][it.rarity ?? 'especial'] : undefined;
+  return fixed === undefined ? legend : { ...legend, price: fixed };
+});
 function withRarity(it: (typeof BASE_ITEMS)[number]): ShopItem {
   const key = KIND_UNLOCK[it.kind];
   const base = key ? { ...it, minLevel: Math.max(it.minLevel, UNLOCK_LEVEL[key]) } : it;
@@ -221,8 +236,17 @@ export const TUTORIAL_DEFENSIVES: ItemId[] = ['defensive:blink', 'defensive:shad
 export const TUTORIAL_PRICE = 20;
 export const TUTORIAL_SHOP_UNTIL = 5;
 /** precio que paga el jugador de nivel `level` (los 3 defensivos del tutorial, más baratos mientras dura) */
-export function priceFor(item: ShopItem, level: number): number {
+export function priceFor(item: ShopItem, level: number, owned: readonly string[] = []): number {
+  if (item.kind === 'skin') return characterPrice(item.id, owned);
   return level < 20 && TUTORIAL_DEFENSIVES.includes(item.id) ? Math.min(item.price, TUTORIAL_PRICE) : item.price;
+}
+/** (02-12-2026, usuario) PERSONAJE: 100 de dinero si ya tienes un personaje con su misma pasiva; 120 si no (el CLP no cambia) */
+export const CHARACTER_PRICE_SAME = 100;
+export const CHARACTER_PRICE_NEW = 120;
+export function characterPrice(id: string, owned: readonly string[]): number {
+  const pas = passiveOf(id.split(':')[1] ?? '')?.id;
+  const same = !!pas && owned.some((o) => o !== id && o.startsWith('skin:') && passiveOf(o.slice(5))?.id === pas);
+  return same ? CHARACTER_PRICE_SAME : CHARACTER_PRICE_NEW;
 }
 export function shopItem(id: ItemId): ShopItem | undefined {
   return SHOP_ITEMS.find((i) => i.id === id);

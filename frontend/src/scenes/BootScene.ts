@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { queueUiSounds } from '../fx/uiSound';
 import { queueSfx } from '../fx/sfx';
-import { TORNADO_ART, TORNADO_SPIN_LIGHTNING } from '../fx/hurricaneFx';
+import { prepareTornadoSpinLightning, TORNADO_ART, TORNADO_SPIN_LIGHTNING } from '../fx/hurricaneFx';
 import { FONT } from '../ui/theme';
 import { prepareWheelFaces, queueWheelFrames } from '../ui/wheelArt';
 import { bakeSkins, queueSkinLoads } from '../characters/skins';
@@ -50,7 +50,7 @@ export class BootScene extends Phaser.Scene {
     if (!this.textures.exists('coin-1')) this.load.image('coin-1', 'assets/moneda-1.webp');
     // (18-11-2026) TORNADO de la ULTI LEGENDARIA HURACÁN (8 cuadros de 192 × 256, fx/hurricaneFx.ts TornadoSprite)
     if (!this.textures.exists(TORNADO_ART.key)) this.load.spritesheet(TORNADO_ART.key, TORNADO_ART.file, { frameWidth: TORNADO_ART.w, frameHeight: TORNADO_ART.h });
-    if (!this.textures.exists(TORNADO_SPIN_LIGHTNING.key)) this.load.spritesheet(TORNADO_SPIN_LIGHTNING.key, TORNADO_SPIN_LIGHTNING.file, { frameWidth: TORNADO_SPIN_LIGHTNING.w, frameHeight: TORNADO_SPIN_LIGHTNING.h });
+    if (!this.textures.exists(TORNADO_SPIN_LIGHTNING.key)) this.load.image(TORNADO_SPIN_LIGHTNING.sourceKey, TORNADO_SPIN_LIGHTNING.file);
     for (const art of [HELICOPTER_ART, HELICOPTER_FRONT_ART]) {
       if (!this.textures.exists(art.key)) this.load.spritesheet(art.key, art.file, { frameWidth: art.cell, frameHeight: art.cell });
     }
@@ -86,6 +86,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   create() {
+    prepareTornadoSpinLightning(this);
     prepareWheelFaces(this);
     bakeSkins(this);
     registerNxoAnims(this);

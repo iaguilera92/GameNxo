@@ -150,7 +150,7 @@ test('BOLA DE ENERGÍA: ULTI legendaria, solo dinero real', () => {
   assert.equal(P.isLegendaryInferno('energy'), true);
   assert.equal(P.isLegendaryInferno('fire'), false);
 });
-test('HELICÓPTERO: subida, giro 1–6, impacto 7 y recuperación 8', () => {
+test('HELICÓPTERO: aproximación, cuadro de impacto y caída en ambas hojas', () => {
   const h = E.planHurricane(a, v, 77);
   const p = E.planHurricane(a, v, 77, true);
   const [first, lob, smash] = p.shots;
@@ -185,6 +185,22 @@ test('HELICÓPTERO: subida, giro 1–6, impacto 7 y recuperación 8', () => {
   assert.ok(E.helicopterPose(impact - 1).tilt < 0.02);
   assert.deepEqual([spinMs, impact - 1, impact, impact + swing1Ms, p.lift.down1 - hop.spinAt].map(t => E.helicopterPose(t).frame), [5, 5, 6, 7, 7]);
   assert.equal(E.helicopterPose(impact).tilt, 0);
+  const revised = t => E.helicopterPose(t, true);
+  for (const frame of [0, 1, 2, 3]) {
+    assert.deepEqual(revised(turnMs * (frame + 0.2) / 4), { frame, tilt: Math.PI / 2, align: 0 });
+  }
+  assert.ok(Array.from({ length: spinMs }, (_, t) => revised(t).frame).every(frame => frame < 4));
+  assert.equal(revised(1000).tilt, Math.PI / 2);
+  assert.equal(revised(spinMs - 2 * turnMs).tilt, Math.PI / 2);
+  assert.ok(Math.abs(revised(spinMs - turnMs).tilt - 3 * Math.PI / 4) < 0.001);
+  assert.ok(revised(spinMs - 1).tilt > Math.PI - 0.001);
+  assert.deepEqual(revised(spinMs), { frame: 4, tilt: Math.PI, align: 1 });
+  assert.deepEqual(revised(impact - 1), { frame: 5, tilt: Math.PI, align: 1 });
+  assert.deepEqual(revised(impact), { frame: 6, tilt: Math.PI, align: 1 });
+  assert.equal(revised(impact + swing1Ms).frame, 7);
+  assert.ok(Math.abs(revised(impact + swing1Ms + 130).tilt + Math.PI / 2) < 0.001);
+  assert.equal(Math.abs(revised(p.endMs - hop.spinAt).tilt), 0);
+  assert.equal(revised(p.endMs - hop.spinAt).align, 0);
   assert.equal(SHOP_ITEMS.find(i => i.id === 'inferno:helicopter')?.rarity, 'legendaria');
 });
 

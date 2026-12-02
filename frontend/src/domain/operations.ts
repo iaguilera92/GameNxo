@@ -185,7 +185,7 @@ export function purchase(s: PlayerState, id: ItemId): OpResult {
   if (item.realMoneyOnly) return fail('real_money_only'); // solo con dinero real (CLP, aún sin pasarela de pago)
   if (s.level < item.minLevel) return fail('level_too_low');
   // la Tienda cobra DINERO: las monedas son la moneda competitiva (Ranked)
-  const price = priceFor(item, s.level); // (26-11-2026, usuario) precio del tutorial
+  const price = priceFor(item, s.level, s.owned); // (26-11-2026, usuario) precio del tutorial; (02-12-2026) personajes 100/120 según su pasiva
   if (!Number.isInteger(price) || price < 0) return fail('invalid_amount');
   if (s.gems < price) return fail('not_enough_cash');
   const n = clonePlayer(s);

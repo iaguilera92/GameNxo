@@ -81,7 +81,7 @@ const INTRO = INTRO_2V2 as Record<string, IntroMeta>;
 const INTRO2 = INTRO_2 as Record<string, IntroMeta>;
 /** (20-11-2026, usuario) personajes MUJER: en la intro 2 salen primero (desde lo oscuro) */
 const INTRO2_FEMALE = new Set<string>(['mai']);
-const INTRO2_ZOOM: Record<string, number> = { mai: 1.12 };
+const INTRO2_ZOOM: Record<string, number> = { mai: 1.12, nxo: 0.85 }; // (02-12-2026, usuario) NXO (la de los ojos) se veía muy cerca: más lejos
 const INTRO2_HOLD_MS: Record<string, number> = { mai: 200 }; // Mai se queda 0,2 s más en su último cuadro nítido
 /** cuánto BAJA el aura respecto al personaje en la intro 2 (fracción del alto del cuadro): MAI */
 const INTRO2_SMOKE: Record<string, number> = { nxo: 18, mai: 28 }; // nubes de humo del aura

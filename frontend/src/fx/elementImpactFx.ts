@@ -228,21 +228,6 @@ export function electricWave(scene: Phaser.Scene, x: number, y: number, s: numbe
   }
 }
 
-/** Resplandor tenue alrededor del cuerpo con luz que se desplaza en el sentido del giro. */
-export function drawHelicopterAura(g: Phaser.GameObjects.Graphics, x: number, y: number, scale: number, depth: number, elapsed: number, tilt: number) {
-  const phase = elapsed / 86;
-  const strength = 0.45 + 0.55 * Math.sin(tilt);
-  g.clear().setDepth(depth);
-  g.fillStyle(ELEC.halo, 0.055 * strength).fillEllipse(x, y, 122 * scale, 109 * scale);
-  for (let i = 0; i < 3; i++) {
-    const angle = phase + i * Math.PI * 2 / 3;
-    const px = x + Math.cos(angle) * 45 * scale;
-    const py = y + Math.sin(angle) * 30 * scale;
-    g.fillStyle(ELEC.halo, 0.06 * strength).fillEllipse(px, py, 51 * scale, 39 * scale);
-    g.fillStyle(ELEC.mid, 0.075 * strength).fillEllipse(px, py, 32 * scale, 23 * scale);
-  }
-}
-
 /** ULTI de RAYO contra un personaje: descarga radial que parpadea, anillos eléctricos, destello y chispas. */
 export function lightningBlast(scene: Phaser.Scene, x: number, y: number, s0: number, D: number) {
   const s = s0 * 1.35;

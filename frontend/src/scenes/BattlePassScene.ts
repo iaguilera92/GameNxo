@@ -437,6 +437,7 @@ export class BattlePassScene extends Phaser.Scene {
         }
       }
       if (reward.kind === 'character' && heroPortrait && this.textures.exists(heroPortrait.key)) c.add(this.add.image(cx, iy, heroPortrait.key).setDisplaySize(68, 88));
+      if (reward.kind === 'mystery') c.add(this.add.text(cx, iy, '?', { fontFamily: FONT, fontSize: '60px', color: reward.legend ? '#ffd23f' : '#ffffff', stroke: '#06122e', strokeThickness: 7 }).setOrigin(0.5));
       const label = rewardLabel(reward);
       const t = this.add.text(cx, cy + 46, label.top, { fontFamily: FONT, fontSize: '26px', color: '#ffffff', stroke: prem ? '#04392a' : '#06122e', strokeThickness: 5 }).setOrigin(0.5);
       fitText(t, w - 50);
@@ -738,6 +739,12 @@ export class BattlePassScene extends Phaser.Scene {
       g.fillStyle(0x07152f, 1).fillCircle(0, 0, 29);
       g.lineStyle(3, CHEST.colors[0], 1).strokeCircle(0, 0, 27);
       drawChestIcon(g, 19);
+    } else if (r.kind === 'mystery') {
+      // (02-12-2026, usuario) premio SORPRESA: disco con aro (el "?" lo pone la celda)
+      const col = r.legend ? GOLD : NEON;
+      g.fillStyle(0x07152f, 1).fillCircle(0, 0, 29);
+      g.lineStyle(3, col, 1).strokeCircle(0, 0, 27);
+      g.fillStyle(col, 0.22).fillCircle(0, 0, 23);
     } else if (r.kind === 'character') {
       const accent = r.style ? GOLD : NEON;
       g.fillStyle(0x07152f, 1).fillCircle(0, 0, 29);
@@ -788,6 +795,8 @@ export class BattlePassScene extends Phaser.Scene {
     // (21-11-2026, usuario) DINERO y MONEDAS (1v1 y 2v2): se reclaman en silencio, sin celebración ni vuelo a la billetera (quien junta rápido no espera)
     if (r.kind === 'cash' || r.kind === 'coins' || r.kind === 'coins2v2') return this.quietGain(r, x, y);
     if (r.kind === 'character') return this.characterUnlock(r);
+    // (02-12-2026) SORPRESA sin nada nuevo que dar (ya tenía todos): solo su compensación en dinero
+    if (r.kind === 'mystery') return this.quietGain({ kind: 'cash', amount: dupCash ?? 0 }, x, y);
     // lo demás (efecto pelota, cargando golpe, color, emote, rayos, cofre) tiene su celebración a pantalla completa (rewardUnlock)
     this.rewardUnlock(r, x, y, dupCash);
   }
@@ -1398,6 +1407,7 @@ function rewardLabel(r: BpReward): { top: string; sub: string } {
   if (r.kind === 'rays') return { top: `${r.amount} ${r.amount === 1 ? 'RAYO' : 'RAYOS'}`, sub: 'PARA LA ZONA' };
   if (r.kind === 'chest') return { top: 'COFRE', sub: 'COFRE NORMAL' };
   if (r.kind === 'character') return { top: r.name.toUpperCase(), sub: r.color ? 'PERSONAJE · COLOR DORADO' : r.style ? 'PERSONAJE · ESTILO ORO' : 'PERSONAJE NUEVO' };
+  if (r.kind === 'mystery') return { top: 'SORPRESA', sub: r.cat === 'emote' ? (r.legend ? 'EMOTE LEGENDARIO' : 'EMOTE') : r.cat === 'charge' ? 'CARGANDO GOLPE' : r.cat === 'style' ? 'EFECTO PELOTA' : 'COLOR DE ROPA' };
   const sub = r.item.startsWith('emote:') ? (EMOTE_ANIM[r.item.split(':')[1] as EmoteKind] ? 'EMOTE LEGENDARIO' : 'EMOTE') : r.item.startsWith('charge:') ? 'CARGANDO GOLPE' : r.item.startsWith('style:') ? 'EFECTO PELOTA' : r.item.startsWith('color:') ? 'COLOR DE ROPA' : 'ESTILO';
   return { top: r.name.replace('Estilo ', '').toUpperCase(), sub };
 }

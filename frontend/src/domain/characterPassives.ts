@@ -30,11 +30,11 @@ export interface PassiveDef {
  * (25-11-2026, usuario) Las 5 pasivas (varios personajes pueden compartir una). `skin` y el nombre del personaje se ponen al asignarla.
  */
 const KINDS: Record<PassiveId, Omit<PassiveDef, 'skin' | 'detail'> & { what: string }> = {
-  agility: { id: 'agility', name: 'AGILIDAD', short: 'Corres más rápido y llegas más lejos a la pelota.', what: 'Aumenta tu velocidad de movimiento y el alcance de tu raqueta.', color: 0x45d9ff, css: '#8fe8ff' },
-  precision: { id: 'precision', name: 'PRECISIÓN', short: 'Tus golpes y tu saque se desvían menos.', what: 'Reduce el desvío de tus golpes (a los lados y en profundidad) y de tu saque.', color: 0xff8fc4, css: '#ffc2dd' },
-  strength: { id: 'strength', name: 'FUERZA', short: 'Tus golpes salen más fuertes y rápidos.', what: 'Aumenta la velocidad de tus golpes (no los globos ni las dejadas).', color: 0xff8a4a, css: '#ffb98f' },
+  agility: { id: 'agility', name: 'AGILIDAD', short: 'Corres más rápido y llegas más lejos a la pelota.', what: 'Aumenta tu velocidad de movimiento y el alcance de tu raqueta.', color: 0x3b7bff, css: '#9dbcff' } /* (02-12-2026, usuario) azul */,
+  precision: { id: 'precision', name: 'PRECISIÓN', short: 'Tus golpes y tu saque se desvían menos.', what: 'Reduce el desvío de tus golpes (a los lados y en profundidad) y de tu saque.', color: 0xa66bff, css: '#cdb0ff' } /* (02-12-2026, usuario) morado (antes rosa) */,
+  strength: { id: 'strength', name: 'FUERZA', short: 'Tus golpes salen más fuertes y rápidos.', what: 'Aumenta la velocidad de tus golpes (no los globos ni las dejadas).', color: 0xff4d5e, css: '#ff9aa3' } /* (02-12-2026, usuario) rojo (antes naranja) */,
   spin: { id: 'spin', name: 'EFECTO', short: 'Tu saque y tu golpe tienen más efecto.', what: 'Aumenta la curva de tu saque con efecto y de tus golpes.', color: 0x5be37a, css: '#9ff0b4' },
-  resistance: { id: 'resistance', name: 'RESISTENCIA', short: 'Tu DEFENSIVO se recarga antes y te aturden menos tiempo.', what: 'Tu DEFENSIVO se recarga antes y los aturdimientos te duran menos.', color: 0xffd23f, css: '#ffe58a' },
+  resistance: { id: 'resistance', name: 'RESISTENCIA', short: 'Tu DEFENSIVO se recarga antes y te aturden menos tiempo.', what: 'Tu DEFENSIVO se recarga antes y los aturdimientos te duran menos.', color: 0xff8a4a, css: '#ffb98f' } /* (02-12-2026, usuario) naranja (antes amarillo) */,
 };
 
 const def = (skin: string, name: string, id: PassiveId): PassiveDef => {
@@ -46,6 +46,7 @@ const def = (skin: string, name: string, id: PassiveId): PassiveDef => {
 export const PASSIVES: Record<string, PassiveDef> = {
   nxo: def('nxo', 'Nxo', 'agility'),
   mai: def('mai', 'Mai', 'precision'),
+  gus: def('gus', 'Gus', 'precision'),
   jun: def('jun', 'Jun', 'resistance'),
   mat: def('mat', 'Mat', 'spin'),
   zac: def('zac', 'Zac', 'strength'),

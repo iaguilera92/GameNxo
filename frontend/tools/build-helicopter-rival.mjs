@@ -1,5 +1,5 @@
-// Empaqueta la hoja frontal del Tornado de NXO en las mismas 8 celdas cuadradas
-// que usa la animación de espaldas. La fuente viene en 4 × 2 (384 × 512 por
+// Empaqueta la hoja del Tornado de NXO (vista frontal o trasera) en las mismas
+// 8 celdas cuadradas que usa el juego. La fuente viene en 4 × 2 (384 × 512 por
 // cuadro) y conserva el croma verde; la salida queda con transparencia real.
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,8 +7,13 @@ import { decode } from './png-lite.mjs';
 import { saveWebp } from './image-out.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SRC = join(ROOT, 'public', 'personajes', 'Nxo', 'rival', 'hd', 'nxo-rival-golpe-helicoptero.png');
-const OUT = join(ROOT, 'public', 'assets', 'characters', 'nxo-front-v2', 'helicopter.webp');
+const view = process.argv[2] === 'back' ? 'back' : 'front';
+const SRC = view === 'back'
+  ? join(ROOT, 'public', 'personajes', 'Nxo', 'jugador', 'nxo-golpe-helicoptero.png')
+  : join(ROOT, 'public', 'personajes', 'Nxo', 'rival', 'hd', 'nxo-rival-golpe-helicoptero.png');
+const OUT = view === 'back'
+  ? join(ROOT, 'public', 'assets', 'characters', 'nxo-v2', 'helicopter.webp')
+  : join(ROOT, 'public', 'assets', 'characters', 'nxo-front-v2', 'helicopter.webp');
 const CELL = 260, COLS = 4, ROWS = 2;
 const src = decode(SRC);
 const cw = src.w / COLS, ch = src.h / ROWS;
@@ -35,4 +40,4 @@ for (let frame = 0; frame < COLS * ROWS; frame++) {
 }
 
 saveWebp(OUT, CELL * COLS, CELL * ROWS, out);
-console.log(`Tornado rival listo: ${OUT}`);
+console.log(`Tornado ${view === 'back' ? 'jugador' : 'rival'} listo: ${OUT}`);

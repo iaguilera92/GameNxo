@@ -22,6 +22,7 @@ import { type DefensivePower, defensiveOwned, defensivePowerDef } from '../domai
 import { drawDefensiveIcon, drawDisc } from '../ui/icons';
 import { BP_SEASON, syncSeason } from '../domain/battlePass';
 import { bpSeasonInfo } from '../domain/battlePassConfig';
+import { GUS } from '../characters/catalog';
 import { passHeroSkin, passPortrait, queuePassPortraits, rosterPortrait } from '../characters/passPortrait';
 import type { PlayerState } from '../domain/player';
 import { drawCashIcon } from './BattlePassScene';
@@ -161,6 +162,8 @@ export class ShopScene extends Phaser.Scene {
     if (!this.textures.exists('oferta-efectos-pelota')) this.load.image('oferta-efectos-pelota', 'assets/oferta-efectos-pelota.webp');
     queueEmoteArt(this.load); // emotes legendarios animados de esa oferta
     queuePassPortraits(this); // retrato del personaje del Pase (tarjeta del Pase)
+    const gusPortrait = rosterPortrait(GUS.id);
+    if (gusPortrait && !this.textures.exists(gusPortrait.key)) this.load.image(gusPortrait.key, gusPortrait.file);
     if (!this.textures.exists('shop-pj-card')) this.load.image('shop-pj-card', 'assets/tienda-pj.webp'); // (21-11-2026) marco de las tarjetas de PERSONAJES
     queueInfernoArt(this.load); // bolas de los poderes (vista previa)
     queueChargeFxArt(this.load, ['fire', 'energy', 'hielo', 'light', 'wild', 'glitch', 'tulip', 'shadow', 'luz', 'time']); // aros de carga (vista previa)
@@ -224,7 +227,10 @@ export class ShopScene extends Phaser.Scene {
         this.tweens.add({ targets: from, v: target, duration: 1500, ease: 'Cubic.easeInOut', onUpdate: () => this.setScroll(from.v) });
       });
     }
-    if (this.shopGuide) this.time.delayedCall(450, () => this.shopGuideStep());
+    if (this.shopGuide) {
+      this.guideBlock(); // (02-12-2026) nada se toca hasta que la guía muestre su paso
+      this.time.delayedCall(450, () => this.shopGuideStep());
+    }
     const off = onPlayerChange(() => this.refreshCash());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       off();
@@ -276,21 +282,17 @@ export class ShopScene extends Phaser.Scene {
     };
 
     // ---------------------------------------------------------------- personajes (21-11-2026, usuario)
-    // los que se pueden comprar, sin el del Pase y sin los que ya tienes (con MODO DESARROLLO sí salen los tuyos, nunca el del Pase)
-    const heroes = this.shopCharacters(now);
-    if (heroes.length) {
-      this.sectionTitle(W, y, 'NUEVOS PERSONAJES', undefined, { kind: 'skin', now: now });
-      y += titleGap;
-      // tarjetas altas (marco tienda-pj: 961x1451), de a 2 como mucho, centradas
-      const hw = Math.min(330, (W - 60 - gap) / 2);
-      const hh = (hw * 1451) / 961;
-      const hx0 = 30 + (W - 60 - (heroes.length * hw + (heroes.length - 1) * gap)) / 2;
-      heroes.forEach((it, i) => {
-        this.characterCard(hx0 + i * (hw + gap), y, hw, hh, it);
-        this.reg(y, hh);
-      });
-      y += hh + 52;
-    }
+    const characterOffers = this.shopCharacters(now);
+    const heroes = [...characterOffers, GUS];
+    this.sectionTitle(W, y, 'NUEVOS PERSONAJES', undefined, characterOffers.length ? { kind: 'skin', now } : undefined);
+    y += titleGap;
+    const columns = Math.max(2, heroes.length);
+    const hw = Math.min(330, (W - 60 - (columns - 1) * gap) / columns);
+    const hh = (hw * 1451) / 961;
+    const hx0 = (W - heroes.length * hw - (heroes.length - 1) * gap) / 2;
+    heroes.forEach((hero, i) => this.characterCard(hx0 + i * (hw + gap), y, hw, hh, hero));
+    this.reg(y, hh);
+    y += hh + 52;
     const player = getPlayer();
     const availableEmotes = this.shopEmoteArt.filter(({ item }) => !owns(player, item));
     const emotes: LegendaryEmoteArt[] = [];
@@ -605,7 +607,9 @@ export class ShopScene extends Phaser.Scene {
     this.freeArrow?.destroy();
     this.makeFreeArrow();
     this.giftReveal(kind, amount, () => {
-      if (this.shopGuide) this.time.delayedCall(250, () => this.shopGuideStep());
+      if (!this.shopGuide) return;
+      this.guideBlock(); // (02-12-2026) del regalo al DEFENSIVO: bloqueado mientras baja
+      this.time.delayedCall(250, () => this.shopGuideStep());
     });
   }
 
@@ -1027,19 +1031,12 @@ export class ShopScene extends Phaser.Scene {
     // (16-11-2026) el botón de abajo es VER (EN ACCIÓN): dentro se compra (dinero virtual / real) o se usa. Lo legendario no se muestra: botones de siempre
     // (21-11-2026) lo que ya es tuyo también se VE (dentro se usa): ya no hay botón USAR en la tarjeta
     const canView = has || (it.rarity !== 'legendaria' && it.available);
-    if (!has && it.available && !it.realMoneyOnly && !canView) c.add(this.clpTag(sx, y + h - 17, bw, it.clp));
     if (canView) {
       c.add(this.viewButton(sx, by, bw, () => this.openPreview(it), has));
     } else if (!has && !it.available) {
       // sin rareza decidida: se ve el efecto pero aún no se vende
       c.add(this.pill(sx, by, bw, 'PRÓXIMAMENTE', 0x24365f, '#9fb4e0'));
-    } else if (!has && it.realMoneyOnly) {
-      // ÉPICA / LEGENDARIA: solo con dinero real (el pago llega con la pasarela)
-      c.add(arcadeButton(this, sx, by, bw, 48, clpLabel(it.clp), this.tap(() => this.toast(lowLevel ? `Necesitas nivel ${it.minLevel}` : 'El pago con dinero real (CLP) llega pronto')), { palette: 'green', disabled: lowLevel }));
-    } else {
-      const btn = this.priceButton(sx, by, bw, it.price, lowLevel || s.gems < it.price, this.tap(() => this.confirmBuy(it)));
-      c.add(btn);
-    }
+    } else c.add(this.buyButton(sx, by, bw, it, s.level < it.minLevel)); // (02-12-2026, usuario) COMPRAR: los precios (dinero / dinero real) en el diálogo
     return c;
   }
 
@@ -1069,6 +1066,7 @@ export class ShopScene extends Phaser.Scene {
     const sheen = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
     back.add(sheen);
     const shineState = { x: -w / 2 - 58 };
+    const backShape = roundedPoly(-w / 2, 0, w, h, r); // (02-12-2026, usuario) el destello no sale de la carta
     const shine = this.tweens.add({
       targets: shineState,
       x: w / 2 + 58,
@@ -1080,10 +1078,11 @@ export class ShopScene extends Phaser.Scene {
       onUpdate: () => {
         if (!sheen.active) return;
         sheen.clear();
-        sheen.fillStyle(0xd8edff, 0.26).fillPoints([
+        const pts = clipConvex([
           { x: shineState.x - 22, y: h }, { x: shineState.x + 12, y: h },
           { x: shineState.x + 70, y: 0 }, { x: shineState.x + 36, y: 0 },
-        ], true);
+        ], backShape);
+        if (pts.length >= 3) sheen.fillStyle(0xd8edff, 0.26).fillPoints(pts, true);
       },
     });
     this.cardTweens.push(shine);
@@ -1165,11 +1164,8 @@ export class ShopScene extends Phaser.Scene {
     // (21-11-2026) el botón de abajo es VER (EN ACCIÓN): dentro se compra o se usa. Lo legendario que no tienes: botones de siempre
     // (17-11-2026) excepción: la ULTI LEGENDARIA BOLA DE ENERGÍA SÍ se VE (su demostración con las 4 máquinas, fx/powerDemo.ts)
     const canView = has || it.rarity !== 'legendaria' || LEGEND_VIEWABLE.has(it.id);
-    if (!has) c.add(canView ? [] : this.clpTag(sx, y + h - 22, bw, it.clp));
     if (canView) c.add(this.viewButton(sx, by, bw, () => this.openPreview(it), has));
-    else if (it.realMoneyOnly) {
-      c.add(arcadeButton(this, sx, by, bw, 48, clpLabel(it.clp), this.tap(() => this.toast(s.level < it.minLevel ? `Necesitas nivel ${it.minLevel}` : 'El pago con dinero real (CLP) llega pronto')), { palette: 'green', disabled: s.level < it.minLevel }));
-    } else c.add(this.priceButton(sx, by, bw, it.price, s.level < it.minLevel || s.gems < it.price, this.tap(() => this.confirmBuy(it))));
+    else c.add(this.buyButton(sx, by, bw, it, s.level < it.minLevel)); // (02-12-2026, usuario) COMPRAR: los precios en el diálogo
   }
 
   /** Tarjeta de un poder del ESPECIAL (SMASH): su botón con el color del poder, nombre, descripción y botón (precio / USAR / EN USO). */
@@ -1195,9 +1191,8 @@ export class ShopScene extends Phaser.Scene {
     const bw = w - 24;
     // (21-11-2026) el botón de abajo es VER (EN ACCIÓN): dentro se compra o se usa. Lo legendario que no tienes: botones de siempre
     const canView = has || (!!it && it.rarity !== 'legendaria');
-    if (!has && it) c.add(canView ? [] : this.clpTag(sx, y + h - 22, bw, it.clp));
     if (canView) c.add(this.viewButton(sx, by, bw, () => this.openPreviewOf('smash', id, it), has));
-    else if (it) c.add(this.priceButton(sx, by, bw, it.price, s.level < it.minLevel || s.gems < it.price, this.tap(() => this.confirmBuy(it))));
+    else if (it) c.add(this.buyButton(sx, by, bw, it, s.level < it.minLevel)); // (02-12-2026, usuario) COMPRAR: los precios en el diálogo
   }
 
   /**
@@ -1284,9 +1279,8 @@ export class ShopScene extends Phaser.Scene {
     const bw = w - 24;
     // (21-11-2026) lo que ya es tuyo también se VE (dentro se usa): sin botón USAR en la tarjeta
     const canView = has || (!!it && it.rarity !== 'legendaria');
-    if (!has && it) c.add(canView ? [] : this.clpTag(sx, y + h - 22, bw, it.clp));
     if (canView) c.add(this.viewButton(sx, by, bw, () => this.openPreviewOf('zone', zid, it), has));
-    else if (it) c.add(arcadeButton(this, sx, by, bw, 48, clpLabel(it.clp), this.tap(() => this.toast(s.level < it.minLevel ? `Necesitas nivel ${it.minLevel}` : 'El pago con dinero real (CLP) llega pronto')), { palette: 'green', disabled: s.level < it.minLevel }));
+    else if (it) c.add(this.buyButton(sx, by, bw, it, s.level < it.minLevel)); // (02-12-2026, usuario) COMPRAR: los precios en el diálogo
   }
 
   /** Personajes que la Tienda ofrece ahora (2 cada 24 h): nunca el del Pase; los que ya tienes solo con MODO DESARROLLO. */
@@ -1299,10 +1293,9 @@ export class ShopScene extends Phaser.Scene {
    * Tarjeta de un personaje con el marco tienda-pj (amarillo arriba con el nombre, azul con el retrato, verde abajo con los precios: dinero virtual a la
    * izquierda, CLP a la derecha). Si ya es tuyo aparece el borde verde.
    */
-  private characterCard(x: number, y: number, w: number, h: number, it: ShopItem) {
-    const s = getPlayer();
-    const skin = it.id.split(':')[1];
-    const has = s.owned.includes(it.id);
+  private characterCard(x: number, y: number, w: number, h: number, hero: ShopItem | typeof GUS) {
+    const it = 'kind' in hero ? hero : undefined;
+    const skin = it ? it.id.split(':')[1] : hero.id;
     const k = w / 961; // px del arte -> pantalla
     const c = this.add.container(0, 0);
     this.body.add(c);
@@ -1310,7 +1303,7 @@ export class ShopScene extends Phaser.Scene {
     if (this.textures.exists('shop-pj-card')) c.add(this.add.image(x, y, 'shop-pj-card').setOrigin(0, 0).setDisplaySize(w, h));
     else c.add(this.card(x, y, w, h, { line: 0x2c3d66, glow: 0.1 }));
     // nombre en la franja amarilla
-    const nm = this.add.text(cx, y + 200 * k, it.name.toUpperCase(), { fontFamily: FONT, fontSize: '40px', color: '#ffffff', stroke: '#6a3a00', strokeThickness: 7 }).setOrigin(0.5).setLetterSpacing(2);
+    const nm = this.add.text(cx, y + 200 * k, hero.name.toUpperCase(), { fontFamily: FONT, fontSize: '40px', color: '#ffffff', stroke: '#6a3a00', strokeThickness: 7 }).setOrigin(0.5).setLetterSpacing(2);
     fitText(nm, w * 0.72);
     c.add(nm);
     // retrato en el fondo azul (por su caja visible), con zoom: sube un poco sobre la franja amarilla y se CORTA donde empieza el verde (no lo toca)
@@ -1325,8 +1318,14 @@ export class ShopScene extends Phaser.Scene {
       const cutRow = p.h / 2 + (y + 1190 * k - iy) / sc; // fila de la imagen que cae en el borde de abajo del azul
       img.setCrop(0, 0, p.w, Math.min(p.h, cutRow));
       c.add(img);
-    }    // franja verde: precios
+    }
     const gy = y + 1322 * k;
+    if (!it) {
+      c.add(this.pill(cx, gy, w * 0.82, 'PRÓXIMAMENTE', 0x24365f, '#dbe5ff'));
+      return;
+    }
+    const s = getPlayer();
+    const has = s.owned.includes(it.id);
     if (has) this.ownedBorder(c, x, y, w, h);
     if (has && !isDevMode()) return;
     const halfW = w * 0.44;
@@ -1371,7 +1370,7 @@ export class ShopScene extends Phaser.Scene {
     const by = y + h - 64;
     const bw = w - 24;
     if (it.rarity !== 'legendaria' || id === 'flash') c.add(this.viewButton(sx, by, bw, () => this.openPreview(it)));
-    else c.add([this.clpTag(sx, y + h - 22, bw, it.clp), this.priceButton(sx, by, bw, it.price, s.level < it.minLevel || s.gems < it.price, this.tap(() => this.confirmBuy(it)))]);
+    else c.add(this.buyButton(sx, by, bw, it, s.level < it.minLevel)); // (02-12-2026, usuario) COMPRAR: los precios en el diálogo
   }
 
   /** Tarjeta de un efecto de CARGA: el aro animado, nombre, descripción y botón (precio / USAR / EN USO / DE TU PERSONAJE). */
@@ -1394,26 +1393,8 @@ export class ShopScene extends Phaser.Scene {
     const bw = w - 24;
     // (21-11-2026) el botón de abajo es VER (EN ACCIÓN): dentro se compra o se usa. Lo legendario que no tienes: botones de siempre
     const canView = has || it.rarity !== 'legendaria';
-    if (!has) c.add(canView ? [] : this.clpTag(sx, y + h - 22, bw, it.clp));
     if (canView) c.add(this.viewButton(sx, by, bw, () => this.openPreview(it), has));
-    else if (it.realMoneyOnly) {
-      c.add(arcadeButton(this, sx, by, bw, 48, clpLabel(it.clp), this.tap(() => this.toast('El pago con dinero real (CLP) llega pronto')), { palette: 'green' }));
-    } else c.add(this.priceButton(sx, by, bw, it.price, s.level < it.minLevel || s.gems < it.price, this.tap(() => this.confirmBuy(it))));
-  }
-
-  /** Precio en dinero real (CLP) bajo el botón. Aún no hay pasarela de pago: avisa al tocarlo. */
-  private clpTag(x: number, y: number, w: number, clp: number) {
-    const c = this.add.container(x, y);
-    const g = bakeGraphics(this, `${SHOP_BAKE}clp-${w.toFixed(1)}`, { x0: -w / 2 - 4, y0: -18, w: w + 8, h: 36 }, 2, (b) => {
-      b.fillStyle(0x0a1638, 0.9).fillRoundedRect(-w / 2, -14, w, 28, 14);
-      b.lineStyle(2, 0x3fae5a, 0.9).strokeRoundedRect(-w / 2, -14, w, 28, 14);
-    });
-    const t = this.add.text(0, 0, `o ${clpLabel(clp)}`, { fontFamily: FONT, fontSize: '14px', color: '#9fe8a0' }).setOrigin(0.5);
-    fitText(t, w - 10);
-    c.add([g, t]);
-    c.setSize(w, 32).setInteractive({ useHandCursor: true });
-    c.on('pointerup', this.tap(() => this.toast('El pago con dinero real (CLP) llega pronto')));
-    return c;
+    else c.add(this.buyButton(sx, by, bw, it, s.level < it.minLevel)); // (02-12-2026, usuario) COMPRAR: los precios en el diálogo
   }
 
   /**
@@ -1670,7 +1651,49 @@ export class ShopScene extends Phaser.Scene {
     panel.setScale(0.85).setAlpha(0);
     this.tweens.add({ targets: panel, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
     this.modal = [shade, panel];
-  }  private confirmBuy(it: ShopItem) {
+  }  /** (02-12-2026, usuario) tarjetas LEGENDARIAS: un botón COMPRAR; el precio en dinero y en dinero real se eligen en el diálogo */
+  private buyButton(x: number, y: number, w: number, it: ShopItem, lowLevel: boolean) {
+    return arcadeButton(this, x, y, w, 48, lowLevel ? `NIVEL ${it.minLevel}` : 'COMPRAR', this.tap(() => (lowLevel ? this.toast(`Necesitas nivel ${it.minLevel}`) : this.buyOptions(it))), { palette: 'yellow', disabled: lowLevel });
+  }
+
+  private buyOptions(it: ShopItem) {
+    const s = getPlayer();
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const close = () => {
+      this.modal.forEach((o) => o.destroy());
+      this.modal = [];
+    };
+    const d0 = this.shopGuide ? 8200 : 8000;
+    const shade = this.add.rectangle(0, 0, W, H, 0x02060f, 0.72).setOrigin(0).setDepth(d0).setInteractive();
+    shade.on('pointerdown', close);
+    const pw = Math.min(560, W - 60);
+    const cash = !it.realMoneyOnly;
+    const ph = cash ? 380 : 300;
+    const panel = this.add.container(W / 2, H / 2).setDepth(d0 + 1);
+    panel.add(this.add.rectangle(0, 0, pw, ph, 0x000000, 0.001).setInteractive());
+    panel.add(this.card(-pw / 2, -ph / 2, pw, ph, { line: GOLD, glow: 0.3, r: 24 }));
+    panel.add(this.add.text(0, -ph / 2 + 50, 'COMPRAR', { fontFamily: FONT, fontSize: '38px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5).setLetterSpacing(2));
+    panel.add(this.add.text(0, -ph / 2 + 100, it.name, { fontFamily: FONT, fontSize: '26px', color: '#ffd23f' }).setOrigin(0.5));
+    const bw = pw - 90;
+    let yy = -ph / 2 + 165;
+    if (cash) {
+      // con DINERO del juego (abre la confirmación de siempre)
+      panel.add(this.priceButton(0, yy, bw, it.price, s.gems < it.price, () => {
+        close();
+        this.confirmBuy(it);
+      }));
+      yy += 70;
+    }
+    // con DINERO REAL (la pasarela llega pronto)
+    panel.add(arcadeButton(this, 0, yy, bw, 52, clpLabel(it.clp), () => this.toast('El pago con dinero real (CLP) llega pronto'), { palette: 'green' }));
+    panel.add(arcadeButton(this, 0, ph / 2 - 52, Math.min(240, bw), 60, 'CANCELAR', close, { palette: 'blue' }));
+    panel.setScale(0.85).setAlpha(0);
+    this.tweens.add({ targets: panel, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
+    this.modal = [shade, panel];
+  }
+
+  private confirmBuy(it: ShopItem) {
     const s = getPlayer();
     if (it.realMoneyOnly) return this.toast('Solo con dinero real (CLP): llega pronto');
     if (s.level < it.minLevel) return this.toast(`Necesitas nivel ${it.minLevel}`);
@@ -1749,6 +1772,7 @@ export class ShopScene extends Phaser.Scene {
       this.shopGuide = false;
       this.scrollLock = false;
       this.shopGuideClear();
+      this.guideBlock(); // (02-12-2026) hasta que sale EQUIPAR no se toca otra sección
       this.time.delayedCall(1100, () => this.equipBoughtDialog(id));
     }
   }
@@ -1769,6 +1793,20 @@ export class ShopScene extends Phaser.Scene {
   private defXs: number[] = [];
   private handCycle?: Phaser.Time.TimerEvent;
   private shopGuideObjs: Phaser.GameObjects.GameObject[] = [];
+  /**
+   * (02-12-2026, usuario) nivel 5, guía de la TIENDA: mientras la pantalla baja sola al REGALO o a los DEFENSIVOS (antes de que salga el
+   * opaco del paso) se podía tocar otra sección y meterse en ella. Ahora una capa invisible tapa todo desde que empieza cada paso hasta que
+   * aparece su opaco (guideFocus).
+   */
+  private guideBlocker?: Phaser.GameObjects.Rectangle;
+  private guideBlock() {
+    if (this.guideBlocker?.active) return;
+    this.guideBlocker = this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0x000000, 0.001).setOrigin(0).setScrollFactor(0).setDepth(8095).setInteractive();
+  }
+  private guideUnblock() {
+    this.guideBlocker?.destroy();
+    this.guideBlocker = undefined;
+  }
   private shopGuideClear() {
     this.handCycle?.remove();
     this.handCycle = undefined;
@@ -1778,6 +1816,7 @@ export class ShopScene extends Phaser.Scene {
   /** (26-11-2026, usuario) diálogo tras comprar en la guía: EQUIPAR (obligado; CERRAR apagado). Equipado: VUELVE AL MENÚ */
   private equipBoughtDialog(id: ItemId) {
     if (!this.sys.isActive()) return;
+    this.guideUnblock();
     // (26-11-2026, usuario) diseño nuevo: ¡ES TUYO!, el ICONO del defensivo con brillo, su nombre y qué hace; EQUIPAR a todo lo ancho
     // y abajo CERRAR (apagado: en la guía hay que equiparlo)
     const W = this.scale.width;
@@ -1850,8 +1889,9 @@ export class ShopScene extends Phaser.Scene {
   }
   /** 1) el REGALO (dinero); 2) un DEFENSIVO (Destello, Sombra o Patinaje) */
   private shopGuideStep() {
-    if (!this.shopGuide || !this.sys.isActive()) return;
+    if (!this.shopGuide || !this.sys.isActive()) return this.guideUnblock();
     this.shopGuideClear();
+    this.guideBlock();
     const W = this.scale.width;
     const H = this.scale.height;
     if (this.giftAvailable()) {
@@ -1860,6 +1900,7 @@ export class ShopScene extends Phaser.Scene {
         if (!this.shopGuide) return;
         const cy = cardTop + 95 - this.scrollY;
         // (26-11-2026, usuario) toda la tienda OPACA menos la card del regalo, con REGALO DIARIO y la mano
+        this.guideUnblock();
         this.shopGuideObjs.push(guideFocus(this, { x: W / 2, y: cy, w: W - 60, h: 190 }, 'REGALO DIARIO', { textUp: 30, dim: 0.88, fadeMs: 600 })); // (26-11-2026, usuario) más arriba (no choca con REGALO GRATIS) y más opaco
       });
       return;
@@ -1868,6 +1909,7 @@ export class ShopScene extends Phaser.Scene {
     const bought = TUTORIAL_DEFENSIVES.find((id) => owns(getPlayer(), id));
     if (bought) {
       this.shopGuide = false;
+      this.guideUnblock();
       this.equipBoughtDialog(bought);
       return;
     }
@@ -1877,6 +1919,7 @@ export class ShopScene extends Phaser.Scene {
       if (!this.shopGuide) return;
       this.scrollLock = true;
       const top = r.y - this.scrollY;
+      this.guideUnblock();
       this.shopGuideObjs.push(guideFocus(this, { x: W / 2, y: top + r.h / 2, w: W - 30, h: r.h + 10 }, 'COMPRA UN DEFENSIVO', { hand: false, dim: 0.88, fadeMs: 600 }));
       // (26-11-2026, usuario) bajo las cards: ACTUALMENTE TIENES: y el dinero con el fardo
       const ty0 = top + r.h + 80; // (26-11-2026, usuario) más abajo y más grande

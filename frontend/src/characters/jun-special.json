@@ -17,15 +17,15 @@
       "frames": 8,
       "fps": 14,
       "loop": false,
-      "impact": 5,
-      "scale": 1,
+      "impact": 4,
+      "scale": 0.88,
       "cell": {
-        "w": 242,
-        "h": 284
+        "w": 226,
+        "h": 305
       },
       "origin": {
         "x": 0.5,
-        "y": 0.98592
+        "y": 0.98689
       }
     }
   }

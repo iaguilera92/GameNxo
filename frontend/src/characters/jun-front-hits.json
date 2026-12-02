@@ -2,12 +2,12 @@
   "source": "Jun/rival/hd/jun-rival-{movimientos,golpes,reacciones,extras}-*.png",
   "view": "front",
   "cell": {
-    "w": 106,
-    "h": 160
+    "w": 140,
+    "h": 161
   },
   "origin": {
     "x": 0.5,
-    "y": 0.975
+    "y": 0.97516
   },
   "standHeight": 150,
   "hold": 1,
@@ -50,11 +50,11 @@
       "impact": 5,
       "cell": {
         "w": 168,
-        "h": 162
+        "h": 161
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97531
+        "y": 0.98758
       }
     },
     "forehand-power": {
@@ -64,12 +64,12 @@
       "loop": false,
       "impact": 5,
       "cell": {
-        "w": 154,
-        "h": 160
+        "w": 152,
+        "h": 159
       },
       "origin": {
         "x": 0.5,
-        "y": 0.975
+        "y": 0.98743
       }
     },
     "backhand-power": {
@@ -79,12 +79,12 @@
       "loop": false,
       "impact": 5,
       "cell": {
-        "w": 142,
+        "w": 140,
         "h": 161
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97516
+        "y": 0.98137
       }
     },
     "serve": {
@@ -95,11 +95,11 @@
       "impact": 4,
       "cell": {
         "w": 152,
-        "h": 197
+        "h": 196
       },
       "origin": {
         "x": 0.5,
-        "y": 0.9797
+        "y": 0.9847
       }
     },
     "smash": {

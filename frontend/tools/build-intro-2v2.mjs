@@ -20,8 +20,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const GESTURE = { nxo: 'right' };
 const KINDS = [
   { suffix: 'intro-2v2', out: 'intro-2v2', json: 'intro-2v2.json', gesture: true },
-  // (19-11-2026) intro 2: cada cuadro se alinea por el BORDE DE ARRIBA de su propio dibujo (en la hoja de NXO las dos filas no están a la misma altura)
-  { suffix: 'intro-2', out: 'intro-2', json: 'intro-2.json', gesture: false, anchorTop: true },
+  { suffix: 'intro-2', out: 'intro-2', json: 'intro-2.json', gesture: false },
 ];
 const charsOf = (suffix) => {
   const re = new RegExp('^pj-([a-z0-9]+)-' + suffix.replace(/-/g, '\\-') + '\\.png$');
@@ -34,19 +33,44 @@ const charsOf = (suffix) => {
         .map((m) => ({ id: m[1], dir: d.name })),
     );
 };
-/**
- * (19-11-2026, usuario) RECORTE por personaje e intro (fracción del alto del dibujo): `top` quita pelo de arriba y `bottom` lo de abajo (cuello,
- * barbilla). El corte se funde en un borde suave (`FADE`), para que no quede una línea recta en seco.
- */
-const TRIM = { 'intro-2': { nxo: { top: 0.06, bottom: 0.03 } } }; // (20-11-2026) hoja nueva (aura roja): antes 0.1 / 0.14 cortaba la barba
-/** (21-11-2026) personajes cuya intro 2 se alinea por el borde de arriba de cada cuadro (Mai NO: se queda quieta) */
-const ANCHOR_TOP = { 'intro-2': new Set(['nxo']) };
-const FADE = 0.06;
+// Ventana de los ojos en las casillas de Nxo y poses cerrada, intermedia y abierta.
+const NXO_EYES = { x: 102, y: 252, w: 212, h: 130, frames: [1, 2, 3, 3, 3] };
+const NXO_PUPILS = [
+  { center: 72, glintX: 64, glintY: 96 },
+  { center: 143, glintX: 136, glintY: 97 },
+];
+const NXO_GLINT_ALPHA = [0, 0, 0.14, 0.62, 0.96];
 const ROWS = 2;
 const COLS = 4;
 /** alto máximo del personaje en la tira (px): en la VS se ve a ~40 % del alto de la pantalla */
 const MAX_H = 440;
 const PAD = 3;
+
+const clamp01 = (value) => Math.min(1, Math.max(0, value));
+
+function shadePupil(out, stripWidth, frameX, pupil, intensity) {
+  const charcoal = [66, 61, 66];
+  for (let y = 89; y <= 125; y++) for (let x = pupil.center - 22; x <= pupil.center + 22; x++) {
+    const offset = (y * stripWidth + frameX + x) * 4;
+    const dark = 1 - clamp01((Math.max(out[offset], out[offset + 1], out[offset + 2]) - 24) / 25);
+    const edge = Math.hypot((x - pupil.center) / 22, (y - 101) / 25);
+    const inside = dark * clamp01((1 - edge) / 0.25);
+    if (inside === 0) continue;
+
+    const shade = inside * clamp01((y - 94) / 24);
+    const dy = y - pupil.glintY;
+    const dx = x - pupil.glintX + dy * 0.28;
+    const distance = Math.hypot(dx / 4.1, dy / 5.8);
+    const core = clamp01((1.1 - distance) / 0.25);
+    const halo = 0.16 * clamp01((1.65 - distance) / 0.8);
+    const glint = inside * intensity * (core + halo * (1 - core));
+    for (let channel = 0; channel < 3; channel++) {
+      const original = out[offset + channel];
+      const shaded = original + shade * (charcoal[channel] - original);
+      out[offset + channel] = Math.round(shaded + glint * (255 - shaded));
+    }
+  }
+}
 
 for (const KIND of KINDS) {
   const meta = {};
@@ -73,47 +97,32 @@ for (const KIND of KINDS) {
       px[i * 4 + 2] = b;
       px[i * 4 + 3] = a;
     }
-    // ventana común de los 8 cuadros (relativa a la casilla); y el borde de arriba / abajo de CADA cuadro (anchorTop)
+    // Ventana común de los cuadros, relativa a la casilla.
     let x0 = cw, y0 = chh, x1 = -1, y1 = -1;
-    const fTop = [];
-    const fBot = [];
     for (let f = 0; f < ROWS * COLS; f++) {
       const ox = (f % COLS) * cw;
       const oy = Math.floor(f / COLS) * chh;
-      let t = chh, bo = -1;
       for (let y = 0; y < chh; y++) for (let x = 0; x < cw; x++) {
         if (px[((oy + y) * im.w + ox + x) * 4 + 3] < 30) continue;
         if (x < x0) x0 = x;
         if (x > x1) x1 = x;
         if (y < y0) y0 = y;
         if (y > y1) y1 = y;
-        if (y < t) t = y;
-        if (y > bo) bo = y;
       }
-      fTop.push(t);
-      fBot.push(bo);
     }
-    // alineado por arriba: alto = el mayor dibujo; cada cuadro empieza en SU borde de arriba
-    // (21-11-2026, usuario) solo NXO se alinea por arriba de CADA cuadro; Mai usa la ventana común (cada cuadro en el MISMO sitio: con pétalos y destellos
-    // por encima del gorro, alinear por arriba la hacía vibrar al correr los cuadros)
-    const anchor = !!KIND.anchorTop && ANCHOR_TOP[KIND.suffix]?.has(ch.id) !== false;
-    const span = anchor ? Math.max(...fTop.map((t, i) => fBot[i] - t + 1)) : y1 - y0 + 1;
-    const tr = TRIM[KIND.suffix]?.[ch.id];
-    const cutTop = tr ? Math.round(span * (tr.top ?? 0)) : 0;
-    const cutBot = tr ? Math.round(span * (tr.bottom ?? 0)) : 0;
-    y0 += cutTop;
-    y1 = (anchor ? y0 - cutTop + span - 1 : y1) - cutBot;
-    const bw = x1 - x0 + 1;
-    const bh = y1 - y0 + 1;
+    const crop = KIND.suffix === 'intro-2' && ch.id === 'nxo' ? NXO_EYES : undefined;
+    const frames = crop?.frames ?? Array.from({ length: ROWS * COLS }, (_, i) => i);
+    const bw = crop?.w ?? x1 - x0 + 1;
+    const bh = crop?.h ?? y1 - y0 + 1;
     const k = Math.min(1, MAX_H / bh);
     const cellW = Math.ceil(bw * k) + PAD * 2;
     const cellH = Math.ceil(bh * k) + PAD * 2;
-    const W = cellW * COLS * ROWS; // tira horizontal de 8 cuadros
+    const W = cellW * frames.length;
     const H = cellH;
     const out = Buffer.alloc(W * H * 4);
-    for (let f = 0; f < ROWS * COLS; f++) {
-      const sx = (f % COLS) * cw + x0;
-      const sy = Math.floor(f / COLS) * chh + (anchor ? fTop[f] + cutTop : y0);
+    for (const [index, f] of frames.entries()) {
+      const sx = (f % COLS) * cw + (crop?.x ?? x0);
+      const sy = Math.floor(f / COLS) * chh + (crop?.y ?? y0);
       const dw = Math.round(bw * k);
       const dh = Math.round(bh * k);
       for (let y = 0; y < dh; y++) for (let x = 0; x < dw; x++) {
@@ -129,19 +138,14 @@ for (const KIND of KINDS) {
           n++;
         }
         if (!n || !A) continue;
-        const o = ((PAD + y) * W + f * cellW + PAD + x) * 4;
-        // borde suave en los lados recortados (TRIM)
-        let fade = 1;
-        if (tr) {
-          const q = y / dh;
-          if (tr.top) fade = Math.min(fade, q / FADE);
-          if (tr.bottom) fade = Math.min(fade, (1 - q) / FADE);
-          fade = Math.max(0, Math.min(1, fade));
-        }
+        const o = ((PAD + y) * W + index * cellW + PAD + x) * 4;
         out[o] = Math.round(R / A);
         out[o + 1] = Math.round(G / A);
         out[o + 2] = Math.round(B / A);
-        out[o + 3] = Math.round((A / n) * fade);
+        out[o + 3] = Math.round(A / n);
+      }
+      if (crop && index >= 2) {
+        for (const pupil of NXO_PUPILS) shadePupil(out, W, index * cellW, pupil, NXO_GLINT_ALPHA[index]);
       }
     }
     const file = join(ROOT, 'public', 'assets', 'characters', KIND.out, `${ch.id}.webp`);
@@ -150,7 +154,7 @@ for (const KIND of KINDS) {
     meta[ch.id] = {
       file: `assets/characters/${KIND.out}/${ch.id}.webp`,
       cell: { w: cellW, h: cellH },
-      frames: ROWS * COLS,
+      frames: frames.length,
       feetPad: PAD,
       ...(KIND.gesture && GESTURE[ch.id] ? { gesture: GESTURE[ch.id] } : {}),
     };

@@ -398,8 +398,11 @@ export function openFriendsDialog(scene: Phaser.Scene, onToast: (m: string) => v
   scene.input.on('pointerup', up);
   dragZone.on('wheel', (_p: unknown, _dx: number, dy: number) => setScroll(scroll + dy));
 
+  // (02-12-2026, usuario) un DOBLE toque en AMIGOS la cerraba al instante (el 2.º toque caía en el fondo oscuro): los primeros 700 ms no se cierra
+  const openedAt = scene.time.now;
   const close = () => {
     if (closed) return;
+    if (scene.time.now - openedAt < 700) return;
     closed = true;
     openCount = Math.max(0, openCount - 1);
     armTimer?.remove(false);
@@ -410,7 +413,7 @@ export function openFriendsDialog(scene: Phaser.Scene, onToast: (m: string) => v
     scene.tweens.add({ targets: root, alpha: 0, duration: 120, onComplete: () => { root.destroy(); scene.events.emit(FRIENDS_CLOSED_EVENT); scene.events.emit(FRIEND_GIFT_EVENT); } });
   };
   xHit.on('pointerup', close);
-  dim.once('pointerup', close);
+  dim.on('pointerup', close);
   scene.tweens.add({ targets: xg, angle: 360, delay: 120, duration: 600, ease: 'Cubic.easeOut' });
   openCount++;
   // la escena se cierra con la ventana abierta: deja de contar

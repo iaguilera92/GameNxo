@@ -22,6 +22,7 @@ import { passiveOf } from '../domain/characterPassives';
 import { openPassiveDialog } from '../ui/passiveInfo';
 import { CHAR_COLOR_LIST, COLOR_SKINS, charColorItem } from '../domain/charColors';
 import { CHEST } from '../domain/chest';
+import { playChestEvolve } from '../ui/chestEvolve';
 import { CHEST_TEX, WHEEL_FRAME, chestImage, drawChestIcon, drawWheelFace } from '../ui/wheelArt';
 import { passPortrait, queuePassPortraits } from '../characters/passPortrait';
 import { applyCharColor } from '../fx/CharColorFx';
@@ -130,7 +131,7 @@ export class BattlePassScene extends Phaser.Scene {
 
     // cabecera (encima de la lista: el escudo del Premium se monta sobre las primeras filas)
     this.top = this.add.container(0, 0).setDepth(100);
-    this.backButton(54, 64, () => {
+    this.backBtn = this.backButton(54, 64, () => {
       this.cameras.main.fadeOut(180, 0, 0, 0);
       this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Menu'));
     });
@@ -791,12 +792,59 @@ export class BattlePassScene extends Phaser.Scene {
     this.rewardUnlock(r, x, y, dupCash);
   }
 
-  /** (21-11-2026, usuario) Dinero / monedas: un "+N" suave que sube desde la celda; el saldo se actualiza solo (sin celebración). */
+  /**
+   * (02-12-2026, usuario) Dinero / monedas cobrados: la MISMA imagen del premio (del mismo tamaño que en la celda) y debajo "+N" salen de donde
+   * se tocó, laten un instante y vuelan achicándose hasta el botón VOLVER (como si se fueran al menú), que rebota al recibirlos. Sin pantalla
+   * de celebración (quien junta rápido no espera). Antes: solo un texto "+N DINERO" que subía.
+   */
   private quietGain(r: Extract<BpReward, { kind: 'cash' | 'coins' | 'coins2v2' }>, x: number, y: number) {
-    const label = rewardLabel(r);
-    const t = this.add.text(x, y - 10, `+${label.top} ${label.sub}`, { fontFamily: FONT, fontSize: '26px', color: '#ffffff', stroke: '#06122e', strokeThickness: 6 }).setOrigin(0.5).setDepth(9500);
-    fitText(t, this.scale.width - 40);
-    this.tweens.add({ targets: t, y: y - 80, alpha: { from: 1, to: 0 }, delay: 350, duration: 800, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+    const iy = y - 22; // el icono de la celda va 22 px sobre su centro
+    const c = this.add.container(x, iy).setDepth(9500);
+    const cashKey = r.kind !== 'cash' ? null : r.amount === 1 ? 'bp-cash-1' : r.amount < 10 ? 'bp-cash-pack' : null;
+    const coinKey = r.kind === 'coins' ? 'coin-1' : r.kind === 'coins2v2' ? 'coin-2v2' : null;
+    if (coinKey && this.textures.exists(coinKey)) c.add(this.add.image(0, 0, coinKey).setDisplaySize(84, 84));
+    else if (cashKey && this.textures.exists(cashKey)) c.add(this.add.image(0, 0, cashKey).setDisplaySize(cashKey === 'bp-cash-1' ? 92 : 100, cashKey === 'bp-cash-1' ? 92 : 100));
+    else if (r.kind === 'cash') {
+      const g = this.add.graphics();
+      drawCashIcon(g, 1.3);
+      c.add(g);
+    }
+    const color = r.kind === 'cash' ? '#8dffad' : r.kind === 'coins2v2' ? '#d2b0ff' : '#ffd23f';
+    const t = this.add.text(0, 62, `+${r.amount.toLocaleString('es-CL')}`, { fontFamily: FONT, fontSize: '34px', color, stroke: '#06122e', strokeThickness: 7 }).setOrigin(0.5);
+    c.add(t);
+    // sale con un latido
+    c.setScale(0.6);
+    this.tweens.add({ targets: c, scale: 1.12, duration: 160, ease: 'Back.easeOut', yoyo: true, hold: 60 });
+    // y vuela al botón VOLVER achicándose (con un pequeño arco hacia arriba)
+    const bx = this.backBtn?.x ?? 54;
+    const by = this.backBtn?.y ?? 64;
+    const from = { x, y: iy };
+    const fly = { u: 0 };
+    this.tweens.add({
+      targets: fly,
+      u: 1,
+      delay: 420,
+      duration: 620,
+      ease: 'Cubic.easeIn',
+      onUpdate: () => {
+        const u = fly.u;
+        const arc = Math.sin(u * Math.PI) * 60;
+        c.setPosition(from.x + (bx - from.x) * u, from.y + (by - from.y) * u - arc);
+        c.setScale(1 - 0.8 * u);
+        c.setAlpha(u < 0.85 ? 1 : 1 - (u - 0.85) / 0.15);
+      },
+      onComplete: () => {
+        c.destroy();
+        const b = this.backBtn;
+        if (b?.active) {
+          this.tweens.killTweensOf(b);
+          b.setScale(1);
+          this.tweens.add({ targets: b, scale: 1.18, duration: 110, yoyo: true, ease: 'Quad.easeOut' });
+          const ring = this.add.circle(b.x, b.y, 26, 0xffffff, 0).setStrokeStyle(4, r.kind === 'cash' ? 0x8dffad : 0xffd23f, 0.9).setDepth(9501);
+          this.tweens.add({ targets: ring, scale: 2, alpha: 0, duration: 320, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+        }
+      },
+    });
   }
   /**
    * (18-11-2026, usuario) Celda de un EMOTE LEGENDARIO (animado): fondo dorado-naranja con rayos de luz que giran, cinta "LEGENDARIO" y el emote
@@ -1044,7 +1092,8 @@ export class BattlePassScene extends Phaser.Scene {
         icon = spr;
       } else icon = this.add.graphics({ x: cx, y: cy });
     } else if (r.kind === 'chest') {
-      icon = chestImage(this, cx, cy, SZ * 1.15, r.level ?? 0);
+      // (02-12-2026, usuario) si EVOLUCIONÓ, entra el cofre que tenías y se ve cómo pasa al nuevo (playChestEvolve, tras la entrada)
+      icon = chestImage(this, cx, cy, SZ * 1.15, r.upgraded && (r.level ?? 0) > 0 ? (r.level ?? 1) - 1 : (r.level ?? 0));
     } else {
       const g = this.add.graphics({ x: cx, y: cy }).setScale(4.2);
       this.drawReward(g, r);
@@ -1059,7 +1108,15 @@ export class BattlePassScene extends Phaser.Scene {
       delay: 200,
       duration: 520,
       ease: 'Back.easeOut',
-      onComplete: () => this.tweens.add({ targets: icon, y: cy - 8, duration: 1200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }),
+      onComplete: () => {
+        const lv = r.kind === 'chest' ? (r.level ?? 0) : 0;
+        if (r.kind === 'chest' && r.upgraded && lv > 0) {
+          // tras la entrada: el cofre evoluciona y recién después flota
+          playChestEvolve(this, icon, lv - 1, lv, (icon as unknown as { depth: number }).depth, () => this.time.delayedCall(500, () => icon.active && this.tweens.add({ targets: icon, y: cy - 8, duration: 1200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })));
+          return;
+        }
+        this.tweens.add({ targets: icon, y: cy - 8, duration: 1200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      },
     });
     // textos
     const t1 = add(this.add.text(cx, H * 0.17, title, { fontFamily: FONT, fontSize: '38px', color: '#ffe36b', stroke: '#5a3200', strokeThickness: 8, align: 'center' }).setOrigin(0.5).setAlpha(0));
@@ -1267,6 +1324,9 @@ export class BattlePassScene extends Phaser.Scene {
     }
   }
 
+  /** (02-12-2026) botón VOLVER: destino del dinero / monedas cobrados (van "al menú") */
+  private backBtn?: Phaser.GameObjects.Container;
+
   private backButton(x: number, y: number, onClick: () => void) {
     const c = this.add.container(x, y);
     const s = 64;
@@ -1281,6 +1341,7 @@ export class BattlePassScene extends Phaser.Scene {
       this.tweens.add({ targets: c, scale: { from: 0.88, to: 1 }, duration: 180, ease: 'Back.easeOut' });
       onClick();
     });
+    return c;
   }
 
   private toast(msg: string) {

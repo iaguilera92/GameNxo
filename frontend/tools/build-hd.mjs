@@ -357,7 +357,11 @@ for (const clip of CLIPS) {
   if (hd) {
     // la tira actual sirve de REFERENCIA de tamaño (cuánto mide esta animación respecto del personaje de pie)
     const ai = c.j.animations[clip];
-    const old = existsSync(join(OUT, `${clip}.webp`)) ? framesOld(clip, ai.cell ?? c.j.cell, ai.origin ?? c.j.origin, ai.frames ?? 8) : null;
+    // Útil cuando una tira antigua no puede convertirse temporalmente (p. ej.
+    // Chrome bloqueado): la hoja HD se normaliza desde su propio frame de pie.
+    const old = !process.argv.includes('--no-old') && existsSync(join(OUT, `${clip}.webp`))
+      ? framesOld(clip, ai.cell ?? c.j.cell, ai.origin ?? c.j.origin, ai.frames ?? 8)
+      : null;
     data[clip] = { frames: framesHd(hd), hd: true, old, oldStand: c.j.standHeight };
     hdUsed.push(clip);
   } else if (existsSync(join(OUT, `${clip}.webp`))) {

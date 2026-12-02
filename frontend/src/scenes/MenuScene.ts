@@ -146,11 +146,11 @@ export class MenuScene extends Phaser.Scene {
     const root = this.add.container(0, 0).setDepth(9300);
     const dim = this.add.rectangle(0, 0, W, H, 0x02060f, 0.78).setOrigin(0).setInteractive().setAlpha(0);
     const t = this.add.text(W / 2, H * 0.42, '¡LISTOS PARA\nCONTINUAR!', { ...textStyle(64, '#ffd23f'), stroke: '#2a1600', strokeThickness: 10, align: 'center' }).setOrigin(0.5).setScale(0.3).setAlpha(0);
-    const clock = clockTimer(this, W / 2, H * 0.42 + 140, 2000).setAlpha(0);
+    const clock = clockTimer(this, W / 2, H * 0.42 + 140, 1400).setAlpha(0);
     root.add([dim, t, clock]);
     this.tweens.add({ targets: [dim, clock], alpha: 1, duration: 300 });
     this.tweens.add({ targets: t, scale: 1, alpha: 1, duration: 420, ease: 'Back.easeOut' });
-    this.time.delayedCall(2000, () => this.tweens.add({ targets: root, alpha: 0, duration: 350, onComplete: () => root.destroy() }));
+    this.time.delayedCall(1400, () => this.tweens.add({ targets: root, alpha: 0, duration: 350, onComplete: () => root.destroy() }));
   }
   private shopOpen() {
     if (isDevMode() || getPlayer().level >= SHOP_LEVEL) return true;
@@ -1982,7 +1982,13 @@ export class MenuScene extends Phaser.Scene {
     // solo si hay cofre (ganado en la ruleta); borde derecho alineado con el de la card de ruletas
     const cw = 102; // (21-11-2026, usuario) del tamaño de la card de DIARIO (antes 150x104); el borde de abajo sigue donde estaba
     const ch = 84;
-    const makeChest = () => chestButton(this, W - 26 - cw / 2, playY - 54 - 18 - 52 - 104 - 30 + (104 - ch) / 2, (m) => this.toast(m), cw, ch);
+    // (02-12-2026, usuario) en el TUTORIAL la card de RULETAS no se ve (salvo con una ruleta ganada sin cobrar): el cofre baja a su sitio
+    // (antes quedaba flotando arriba, donde iría sobre esa card). Si la card aparece, el cofre vuelve a subir.
+    const chestHighY = playY - 54 - 18 - 52 - 104 - 30 + (104 - ch) / 2;
+    const chestLowY = playY - 54 - 18 - 52;
+    const chestY = () => (!isDevMode() && getPlayer().level < MAX_LEVEL && unclaimedTutorialWheel() < 0 ? chestLowY : chestHighY);
+    const makeChest = () => chestButton(this, W - 26 - cw / 2, chestY(), (m) => this.toast(m), cw, ch);
+    let chestMove: Phaser.Tweens.Tween | undefined;
     let chestCard = makeChest();
     // (27-11-2026, usuario) COFRE recién ganado (o evolucionado): al cerrarse la ruleta vuela del centro a su card (así se ve dónde quedó)
     let prevLv = getPlayer().chest?.level ?? -1;
@@ -1999,6 +2005,11 @@ export class MenuScene extends Phaser.Scene {
       delay: 150,
       loop: true,
       callback: () => {
+        // (02-12-2026) el cofre sigue a la card de RULETAS del tutorial (abajo si no se ve, arriba si aparece)
+        if (chestCard?.active && flyLv < 0) {
+          const ty = chestY();
+          if (Math.abs(chestCard.y - ty) > 1 && !chestMove?.isPlaying()) chestMove = this.tweens.add({ targets: chestCard, y: ty, duration: 260, ease: 'Sine.easeInOut' });
+        }
         if (flyLv < 0 || this.scene.isActive(WheelScene.KEY) || !chestCard?.active) return;
         const lv = flyLv;
         flyLv = -1;

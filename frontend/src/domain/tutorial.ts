@@ -138,13 +138,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     unlock: 'ZONA',
     pages: ['La ZONA te hace más fuerte durante un rato del partido. Mejora sus atributos con Rayos en PERSONAJE.'],
   },
-  {
-    id: 'l15-saque-efecto',
-    level: UNLOCK_LEVEL.spin,
-    title: 'SAQUE CON EFECTO',
-    unlock: 'SAQUE CON EFECTO',
-    pages: ['Al sacar, el botón violeta saca con efecto: la pelota curva.'],
-  },
+  // (02-12-2026, usuario) el aviso del SAQUE CON EFECTO (nivel 15) se quitó: se enseña y se desbloquea en el nivel 2 (partido guiado)
   {
     id: 'l16-ranked',
     level: 16,

@@ -16,10 +16,19 @@ export class ComboHud {
   private y = 0;
   private w = 270;
 
+  /** (02-12-2026, usuario) el relleno toma el color de la PASIVA del personaje (claro arriba, el color al medio, oscuro abajo) */
+  private fillTop: number;
+  private fillMid: number;
+  private fillBottom: number;
+
   constructor(private scene: Phaser.Scene, color = 0x45d9ff) {
-    // La paleta ahora es fija por diseño; se mantiene el argumento para no cambiar
-    // la API actual de los llamadores ni la mecánica del Combo.
-    void color;
+    const mix = (c: number, to: number, k: number) => {
+      const ch = (sh: number) => Math.round(((c >> sh) & 255) + ((((to >> sh) & 255) - ((c >> sh) & 255)) * k));
+      return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+    };
+    this.fillTop = mix(color, 0xffffff, 0.6);
+    this.fillMid = color;
+    this.fillBottom = mix(color, 0x000000, 0.45);
     this.bar = scene.add.graphics().setScrollFactor(0).setDepth(5520);
     this.layout(scene.scale.width, scene.scale.height);
   }
@@ -28,10 +37,54 @@ export class ComboHud {
     // Alineada al borde exterior del DEFENSIVO y a los tres aros del ESPECIAL/ULTI.
     // La ULTI sobresale más a la derecha que el disco normal, por eso la barra no
     // puede terminar en el borde de su cara central.
-    this.x = W - 296;
-    this.y = H - 36; // altura intermedia: separada del DEFENSIVO, sin quedar demasiado arriba
+    this.homeX = W - 296;
+    this.homeY = H - 36; // altura intermedia: separada del DEFENSIVO, sin quedar demasiado arriba
     this.w = 267;
+    if (!this.away) {
+      this.x = this.homeX;
+      this.y = this.homeY;
+    }
     this.draw();
+  }
+
+  private homeX = 0;
+  private homeY = 0;
+  private away = false;
+  private moveTween?: Phaser.Tweens.Tween;
+  private big = 1;
+
+  /** (02-12-2026, usuario) tutorial nivel 9: la barra se muestra centrada en (cx, cy), fuera de su lugar */
+  presentAt(cx: number, cy: number) {
+    this.moveTween?.stop();
+    this.away = true;
+    this.x = cx - this.w / 2;
+    this.y = cy;
+    this.big = 2.3;
+    this.draw();
+  }
+
+  /** (02-12-2026, usuario) vuelve (se traslada) a su lugar de siempre, bajo los botones, en `ms` */
+  flyHome(ms: number) {
+    this.moveTween?.stop();
+    this.moveTween = this.scene.tweens.add({
+      targets: this,
+      x: this.homeX,
+      y: this.homeY,
+      big: 1,
+      duration: ms,
+      ease: 'Sine.easeInOut',
+      onUpdate: () => this.draw(),
+      onComplete: () => {
+        this.away = false;
+        this.moveTween = undefined;
+        this.draw();
+      },
+    });
+  }
+
+  /** (02-12-2026) por encima del oscuro del tutorial (nivel 9, P1) o en su lugar de siempre (5520) */
+  setDepth(d: number) {
+    if (this.bar.depth !== d) this.bar.setDepth(d);
   }
 
   setVisible(on: boolean) {
@@ -183,11 +236,12 @@ export class ComboHud {
   private draw() {
     this.bar.clear();
     if (!this.visible) return;
-    const x = this.x;
-    const y = this.y - 9;
-    const w = this.w;
-    const h = 22; // +4 px: sigue compacta, pero se lee mejor bajo los controles.
-    const r = 6;
+    // (02-12-2026, usuario) `big`: más grande al presentarla en el tutorial (crece desde su centro)
+    const w = this.w * this.big;
+    const h = 22 * this.big; // +4 px: sigue compacta, pero se lee mejor bajo los controles.
+    const x = this.x - (w - this.w) / 2;
+    const y = this.y - 9 - (h - 22) / 2;
+    const r = 6 * this.big;
     const k = this.visualEnergy / COMBO.max;
     const ready = k >= 1 - 1e-5;
     const pulse = ready ? this.readyPulse : 0;
@@ -214,9 +268,9 @@ export class ComboHud {
         .fillRoundedRect(sx, y + inset, segmentW, segmentH, 2);
       if (fill <= 0) continue;
       const fw = segmentW * fill;
-      const top = ready ? 0xfff6a0 : 0xc2ffff;
-      const mid = ready ? 0xffce25 : 0x13d9ff;
-      const bottom = ready ? 0xe58a00 : 0x0074d8;
+      const top = ready ? 0xfff6a0 : this.fillTop;
+      const mid = ready ? 0xffce25 : this.fillMid;
+      const bottom = ready ? 0xe58a00 : this.fillBottom;
       // Dos degradados verticales conservan el celeste/dorado central y la base intensa.
       const half = segmentH * 0.56;
       g.fillGradientStyle(top, top, mid, mid, 1, 1, 1, 1)

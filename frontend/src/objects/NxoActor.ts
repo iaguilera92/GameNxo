@@ -462,6 +462,28 @@ const LAUNCH_ONLY: Partial<Record<SpriteCharId, { key: string; file: string; inf
   'mai-front': { key: 'mai-front-launch-hit', file: 'assets/characters/mai-front-inferno/ulti-hit.webp', inf: maiFInferno as unknown as InfCfg },
 };
 
+export const SKY_LAUNCH_ART: Partial<Record<SheetId, { key: string; height: number }>> = {
+  nxo: { key: 'nxo-sky-launch', height: 444 },
+  'nxo-front': { key: 'nxo-front-sky-launch', height: 456 },
+  mai: { key: 'mai-sky-launch', height: 452 },
+  'mai-front': { key: 'mai-front-sky-launch', height: 452 },
+  mat: { key: 'mat-sky-launch', height: 452 },
+  'mat-front': { key: 'mat-front-sky-launch', height: 452 },
+  isa: { key: 'isa-sky-launch', height: 452 },
+  'isa-front': { key: 'isa-front-sky-launch', height: 452 },
+  jun: { key: 'jun-sky-launch', height: 452 },
+  'jun-front': { key: 'jun-front-sky-launch', height: 452 },
+  net: { key: 'net-sky-launch', height: 452 },
+  'net-front': { key: 'net-front-sky-launch', height: 452 },
+  zac: { key: 'zac-sky-launch', height: 452 },
+  'zac-front': { key: 'zac-front-sky-launch', height: 452 },
+  rin: { key: 'rin-sky-launch', height: 442 },
+  'rin-front': { key: 'rin-front-sky-launch', height: 452 },
+  flo: { key: 'flo-sky-launch', height: 452 },
+  'flo-front': { key: 'flo-front-sky-launch', height: 452 },
+};
+const SKY_LAUNCH_CELL = { w: 512, h: 512 };
+
 /** una tira cargable: clave (textura = animación), archivo, info de la animación y celda del grupo */
 type StripEntry = { key: string; url: string; info: AnimInfo; group: { cell: { w: number; h: number } } };
 /**
@@ -476,6 +498,11 @@ function sheetEntries(id: SheetId): StripEntry[] {
   const p = PACKS[id];
   if (sprites && p) {
     const at = (dir: string, info: AnimInfo) => `assets/characters/${dir}/${info.file}`;
+    const launch = SKY_LAUNCH_ART[id];
+    if (launch) {
+      const info = { file: 'sky-launch.webp', frames: 3, fps: 1, loop: false };
+      out.push({ key: launch.key, url: at(p.dir, info), info, group: { cell: SKY_LAUNCH_CELL } });
+    }
     for (const a of Object.keys(p.move.animations) as MoveAnim[]) out.push({ key: moveKey(a, p.key), url: at(p.dir, p.move.animations[a]), info: p.move.animations[a], group: p.move });
     for (const [a, info] of extrasOf(p)) out.push({ key: extraKey(a, p.key), url: at(p.dir, info), info, group: p.extra });
     for (const a of HIT_ANIMS) out.push({ key: hitKey(a, p.key), url: at(p.dir, p.hits.animations[a]), info: p.hits.animations[a], group: p.hits });
@@ -600,9 +627,13 @@ export function registerNxoAnims(scene: Phaser.Scene) {
       const k = spriteKey(id, a);
       if (scene.anims.exists(k)) continue;
       const info = A(id)[a];
+      // (02-12-2026, log del usuario con JUN en PERSONALIZAR: 'Frame "1" not found in texture "jun-front-backhand"') si la tira no trae sus
+      // cuadros no se crea la animación: una animación SIN cuadros rompía al reproducirla (TypeError 'duration' en new NxoActor)
+      const frames = scene.anims.generateFrameNumbers(k, { start: 0, end: info.frames - 1 });
+      if (!frames.length) continue;
       scene.anims.create({
         key: k,
-        frames: scene.anims.generateFrameNumbers(k, { start: 0, end: info.frames - 1 }),
+        frames,
         frameRate: info.fps,
         repeat: info.loop ? -1 : 0,
       });
@@ -901,7 +932,9 @@ export class NxoActor {
     parent.add(this.swoosh);
     this.sprite.on(Phaser.Animations.Events.ANIMATION_COMPLETE, (anim: Phaser.Animations.Animation) => this.onComplete(anim.key));
     this.sprite.on(Phaser.Animations.Events.ANIMATION_UPDATE, (_a: Phaser.Animations.Animation, f: Phaser.Animations.AnimationFrame) => this.onFrame(f));
-    this.sprite.play(this.k('idle'));
+    // (02-12-2026) solo si su animación de reposo existe y tiene cuadros (si no, la hoja nueva del personaje se encarga al refrescar)
+    const idleAnim = scene.anims.get(this.k('idle'));
+    if (idleAnim && idleAnim.frames.length) this.sprite.play(this.k('idle'));
   }
 
   // ------------------------------------------------------------ entradas (las llama Character)

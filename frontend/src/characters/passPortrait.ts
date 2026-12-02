@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { BP_SEASON } from '../domain/battlePassConfig';
+import { GUS } from './catalog';
 
 /**
  * Retratos de personajes usados en la Tienda, el Pase y el selector de personajes.
@@ -28,6 +29,7 @@ export const ZAC_PORTRAIT: PassPortrait = { key: 'portrait-zac', file: 'assets/c
 export const FLO_PORTRAIT: PassPortrait = { key: 'portrait-flo', file: 'assets/characters/flo_portrait.webp', w: 1122, h: 1402, box: { x0: 185, y0: 6, x1: 1004, y1: 1388 } };
 
 export const RIN_PORTRAIT: PassPortrait = { key: 'portrait-rin', file: 'assets/characters/rin_portrait.webp', w: 1122, h: 1402, box: { x0: 77, y0: 0, x1: 1043, y1: 1388 } };
+const GUS_PORTRAIT: PassPortrait = { key: 'portrait-gus', file: 'assets/characters/gus_portrait_v4.webp', w: 1024, h: 1536, box: { x0: 32, y0: 3, x1: 1016, y1: 1536 } };
 
 /** Retrato alternativo para los selectores (undefined = no tiene). */
 export function rosterPortrait(skin: string): PassPortrait | undefined {
@@ -37,6 +39,7 @@ export function rosterPortrait(skin: string): PassPortrait | undefined {
   if (skin === 'zac') return ZAC_PORTRAIT;
   if (skin === 'flo') return FLO_PORTRAIT;
   if (skin === 'rin') return RIN_PORTRAIT;
+  if (skin === GUS.id) return GUS_PORTRAIT;
   return PASS_PORTRAITS[skin];
 }
 

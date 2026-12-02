@@ -292,18 +292,18 @@ function helicopterHopProgress(t: number, hop: NonNullable<EnergyRallyPlan['hop'
   return easeOut(u);
 }
 
-/** Cuadros en orden de lectura. El cuadro 6 empieza justo al salir la pelota. */
+/** Cuadros en orden de lectura: 1–6 giran, 7 golpea y 8 recupera en la caída. */
 export function helicopterPose(spinElapsedMs: number): { frame: number; tilt: number } {
   const H = HELICOPTER;
   if (spinElapsedMs < H.spinMs) {
     const t = Math.max(0, spinElapsedMs);
     const lean = Math.min(1, t / H.tiltMs);
-    return { frame: Math.floor((t % H.turnMs) * 4 / H.turnMs), tilt: Math.sin(lean * Math.PI / 2) * Math.PI / 2 };
+    return { frame: Math.floor((t % H.turnMs) * 6 / H.turnMs), tilt: Math.sin(lean * Math.PI / 2) * Math.PI / 2 };
   }
   const windup = (spinElapsedMs - H.spinMs) / H.windupMs;
-  if (windup < 1) return { frame: 4, tilt: Math.cos(windup * Math.PI / 2) * Math.PI / 2 };
+  if (windup < 1) return { frame: 5, tilt: Math.cos(windup * Math.PI / 2) * Math.PI / 2 };
   const swing = spinElapsedMs - H.spinMs - H.windupMs;
-  return { frame: swing < H.swing1Ms ? 5 : 6, tilt: 0 };
+  return { frame: swing < H.swing1Ms ? 6 : 7, tilt: 0 };
 }
 
 /** HURACÁN: altura extra (z) del que la lanza en `t` (el tornado lo sube; baja tras el smash). 0 en la BOLA DE ENERGÍA. */

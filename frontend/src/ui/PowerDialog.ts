@@ -6,6 +6,7 @@ import { RARITY_LABEL, type ItemRarity } from '../domain/shopCatalog';
 import { RARITY_STYLE, drawRarityFrame } from './rarity';
 import { swipeHint, tapHint } from './guideFocus';
 import { clockTimer } from './TutorialDialog';
+import { reportError } from '../debug/errorGuard';
 
 /** Cuántos huecos muestra el diálogo: 2 filas × 5. */
 export const POWER_SLOTS = 10;
@@ -105,6 +106,8 @@ export interface PowerDialogOpts {
   requireDemoBeforeEquip?: boolean;
   /** (27-11-2026, usuario) tutorial: explicación que se lee ANTES de deslizar (todo oscuro, sin tocar nada, reloj de 4 s) */
   guideIntro?: string;
+  /** (02-12-2026, usuario) palabra de `guideIntro` que va en AMARILLO (p. ej. REMONTAR) */
+  guideIntroHi?: string;
 }
 
 const NAVY = 0x0b1733;
@@ -155,6 +158,19 @@ function freezeBehind(scene: Phaser.Scene): () => void {
     for (const e of emitters) if (e.active) e.resume();
     for (const t of tweens) if (!t.isDestroyed()) t.resume();
   };
+}
+
+/**
+ * (02-12-2026) Crea la demostración "En acción" sin que un error en ella rompa el deslizamiento (antes, si fallaba, la pantalla no se movía y
+ * en la guía del tutorial no se podía seguir). El error queda en la consola / log.
+ */
+function safeDemo(make: () => PowerDemo): PowerDemo | null {
+  try {
+    return make();
+  } catch (e) {
+    reportError(e, 'power-demo');
+    return null;
+  }
 }
 
 /** Candado dibujado (cuerpo + argolla) centrado en (0, 0) con `s` de alto aproximado. */
@@ -406,7 +422,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       drawDots();
       offTween?.remove();
       if (p === 1 && !demoCtl) {
-        demoCtl = demo.create(demoRoot, { x: sx, y: sy, w: sw, h: sh }, { x: sx, y: sy + 30, w: sw, h: sh - 30 - 40 }, slots[selected]?.id);
+        demoCtl = safeDemo(() => demo.create(demoRoot, { x: sx, y: sy, w: sw, h: sh }, { x: sx, y: sy + 30, w: sw, h: sh - 30 - 40 }, slots[selected]?.id));
         cap.setText(`EN ACCIÓN · ${(slots[selected]?.demoName ?? slots[selected]?.name ?? '').toUpperCase()}`);
       }
       if (p === 0) {
@@ -459,7 +475,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       if (Math.abs(dx) > 8) moved = true;
       if (!moved) return;
       if (!demoCtl && curOff === 0) {
-        demoCtl = demo.create(demoRoot, { x: sx, y: sy, w: sw, h: sh }, { x: sx, y: sy + 30, w: sw, h: sh - 30 - 40 }, slots[selected]?.id);
+        demoCtl = safeDemo(() => demo.create(demoRoot, { x: sx, y: sy, w: sw, h: sh }, { x: sx, y: sy + 30, w: sw, h: sh - 30 - 40 }, slots[selected]?.id));
         cap.setText(`EN ACCIÓN · ${(slots[selected]?.demoName ?? slots[selected]?.name ?? '').toUpperCase()}`);
       }
       setOffset(Phaser.Math.Clamp(startOff + dx, -sw, 0));
@@ -1029,16 +1045,40 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     };
     if (opts.guideIntro) {
       // (27-11-2026, usuario) primero se LEE qué es (reloj de 4 s, sin poder tocar nada); después, la mano que desliza
-      const INTRO_MS = 4000;
+      const INTRO_MS = 3000; // (02-12-2026, usuario) un poco menos (antes 4 s)
       const intro = scene.add.container(0, 0);
       const veil = scene.add.rectangle(0, 0, W, H, 0x02060f, 0.88).setOrigin(0).setInteractive();
-      const t = scene.add.text(W / 2, H * 0.4, opts.guideIntro, { fontFamily: FONT, fontSize: '34px', color: '#ffffff', stroke: '#071332', strokeThickness: 7, align: 'center', wordWrap: { width: W - 80 }, lineSpacing: 6 }).setOrigin(0.5).setAlpha(0);
-      const clock = clockTimer(scene, W / 2, t.y + t.height / 2 + 90, INTRO_MS).setAlpha(0);
+      // el texto va línea por línea (centradas) para poder pintar una palabra en amarillo (guideIntroHi)
+      const style = { fontFamily: FONT, fontSize: '34px', color: '#ffffff', stroke: '#071332', strokeThickness: 7 };
+      const probe = scene.add.text(0, 0, opts.guideIntro, { ...style, wordWrap: { width: W - 80 } });
+      const lines = probe.getWrappedText();
+      const lineH = probe.height / Math.max(1, lines.length) + 6;
+      probe.destroy();
+      const t = scene.add.container(0, 0).setAlpha(0);
+      const top = H * 0.4 - (lines.length * lineH) / 2 + lineH / 2;
+      const hi = opts.guideIntroHi;
+      lines.forEach((ln, i) => {
+        const y = top + i * lineH;
+        const k = hi ? ln.indexOf(hi) : -1;
+        const parts = k < 0 ? [{ s: ln, c: '#ffffff' }] : [{ s: ln.slice(0, k), c: '#ffffff' }, { s: hi!, c: '#ffd23f' }, { s: ln.slice(k + hi!.length), c: '#ffffff' }].filter((p) => p.s);
+        const objs = parts.map((p) => scene.add.text(0, y, p.s, { ...style, color: p.c }).setOrigin(0, 0.5));
+        let x = W / 2 - objs.reduce((w, o) => w + o.width, 0) / 2;
+        for (const o of objs) {
+          o.setX(x);
+          x += o.width;
+        }
+        t.add(objs);
+      });
+      const clock = clockTimer(scene, W / 2, top + (lines.length - 0.5) * lineH + 90, INTRO_MS).setAlpha(0);
       intro.add([veil, t, clock]);
       root.add(intro);
       scene.tweens.add({ targets: [t, clock], alpha: 1, duration: 300 });
+      // (02-12-2026, usuario: "no me dejó deslizar") al terminar el reloj el velo deja de bloquear AL INSTANTE y sale la mano; el desvanecido
+      // es solo visual. Antes el velo seguía tapando la pantalla durante el desvanecido y la mano salía recién al final.
       timers.push(scene.time.delayedCall(INTRO_MS, () => {
-        scene.tweens.add({ targets: intro, alpha: 0, duration: 300, onComplete: () => { intro.destroy(); startSwipe(); } });
+        veil.disableInteractive();
+        startSwipe();
+        scene.tweens.add({ targets: intro, alpha: 0, duration: 250, onComplete: () => intro.destroy() });
       }));
     } else startSwipe();
     releaseGuide = () => {

@@ -5,6 +5,7 @@ import { WHEEL, type WheelSlot } from '../domain/wheelConfig';
 import type { WheelReward, WheelTier } from '../domain/wheelState';
 import { scaleReward, slotById } from '../domain/dailyWheel';
 import { CHEST } from '../domain/chest';
+import { playChestEvolve } from '../ui/chestEvolve';
 import { getPlayer } from '../domain/playerStore';
 import { boostWheel, claimWheel, claimWheelAdBonus, spinWheel, wheelSpin } from '../logic/Wheels';
 import { wheelClaim, wheelStart, wheelTick, wheelWin } from '../fx/wheelSound';
@@ -41,8 +42,11 @@ const TIER_BG: Record<WheelTier, { color: number; alpha: number } | null> = {
   gold: { color: 0xb8860b, alpha: 0.42 },
   epic: { color: 0x6a22c8, alpha: 0.42 },
 };
-const SPIN_TURNS = [0, 5, 7, 9, 11];
-const SPIN_MS = [0, 3400, 4000, 4700, 5500];
+// (02-12-2026, usuario) que PARE ANTES (no que gire más rápido): ~30 % menos de tiempo y menos vueltas, con casi la misma velocidad de giro
+// (antes 5, 7, 9, 11 vueltas en 3400, 4000, 4700, 5500 ms)
+// (02-12-2026, usuario) y que gire MENOS rápido (el frenado y el tiempo están bien): menos vueltas en el mismo tiempo
+const SPIN_TURNS = [0, 3, 4, 5, 6];
+const SPIN_MS = [0, 2400, 2800, 3300, 3800];
 const BG_KEY = 'wheel-bg';
 const GLOW_KEY = 'wheel-glow';
 
@@ -777,7 +781,16 @@ export class WheelScene extends Phaser.Scene {
     // (17-11-2026) DINERO: billete (1) o fardo chico (más de 1)
     else if (cashKey && this.textures.exists(cashKey)) icon.add(this.add.image(0, 0, cashKey).setDisplaySize(iconR * 2.4, iconR * 2.4));
     // (17-11-2026, usuario) COFRE: la imagen del NIVEL que quedó (el premio puede subir el cofre a oro o épico)
-    else if (reward.kind === 'chest' && this.textures.exists(CHEST_TEX[0])) icon.add(chestImage(this, 0, 0, iconR * 2.6, (getPlayer() as { chest?: { level: number } }).chest?.level ?? 0));
+    else if (reward.kind === 'chest' && this.textures.exists(CHEST_TEX[0])) {
+      const lv = (getPlayer() as { chest?: { level: number } }).chest?.level ?? 0;
+      const img = chestImage(this, 0, 0, iconR * 2.6, lv);
+      icon.add(img);
+      // (02-12-2026, usuario) si el cofre EVOLUCIONÓ con este premio (ya tenías uno), se ve cómo pasa del anterior al nuevo
+      if (!claimed && lv > 0) {
+        if (img instanceof Phaser.GameObjects.Image) img.setTexture(CHEST_TEX[lv - 1]).setDisplaySize(iconR * 2.6, iconR * 2.6);
+        this.time.delayedCall(t0 + 700, () => img.active && playChestEvolve(this, img, lv - 1, lv, icon.depth));
+      }
+    }
     else {
       const ig = this.add.graphics();
       drawSlotIcon(ig, iconSlot, iconR);

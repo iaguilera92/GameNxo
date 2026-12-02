@@ -178,6 +178,8 @@ export class BotBrain {
    * hacia ti, sin ESPECIAL, ULTI, DASH, globos ni dejadas ni errores, y sale a volear cerca de la red.
    */
   netPractice = false;
+  /** (02-12-2026, usuario) tutorial nivel 9, P1 (COMBO): siempre devuelve bien, suave y hacia el jugador, sin habilidades ni errores */
+  safeFeed = false;
   /** (24-11-2026) probabilidad 0..1 de tirar FUERA el próximo golpe (tutorial que se gana siempre; MatchScene.tutorialGuardPoint) */
   forceOut = 0;
   /** enfriamientos restantes de las habilidades (s) */
@@ -213,7 +215,7 @@ export class BotBrain {
   }
   /** ¿DEFENSIVO listo? (recarga cumplida y su nivel lo usa) */
   get dashReady(): boolean {
-    return !this.netPractice && this.dashCd <= 0 && this.abil.dash > 0;
+    return !this.netPractice && !this.safeFeed && this.dashCd <= 0 && this.abil.dash > 0;
   }
   /** Gasta el DEFENSIVO (empieza su recarga). Para el aliado del 2v2, que decide su DEFENSIVO en la escena. */
   useDash() {
@@ -285,7 +287,7 @@ export class BotBrain {
    * luego llama a planShot(…, true).
    */
   wantsUlti(ball: BallState, ctx: ShotContext): boolean {
-    if (this.netPractice || !this.ultiReady || this.abil.ulti <= 0) return false;
+    if (this.netPractice || this.safeFeed || !this.ultiReady || this.abil.ulti <= 0) return false;
     if (this.contactQuality(ball, ctx) < ULTI_AI.minQuality) return false;
     const mood = this._mode === 'competitivo' ? 1.2 : this._mode === 'concentrado' ? 1.1 : 1;
     return Math.random() < Math.min(1, this.abil.ulti * mood);
@@ -342,7 +344,7 @@ export class BotBrain {
     if (reading && !this.dashDecided && !frozen) {
       this.dashDecided = true;
       const need = Math.hypot(this.ai.target.x - body.x, this.ai.target.y - body.y) / this.ai.speed;
-      if (!inp.noAbilities && !this.netPractice && this.dashCd <= 0 && need > DASH_AI.needS && Math.random() < this.abil.dash) {
+      if (!inp.noAbilities && !this.netPractice && !this.safeFeed && this.dashCd <= 0 && need > DASH_AI.needS && Math.random() < this.abil.dash) {
         this.dashT = DASH_AI.time;
         this.dashCd = DASH_COOLDOWN * this.abil.cd;
         this.dashAnim = true;
@@ -437,7 +439,7 @@ export class BotBrain {
    */
   /** ¿Tiene el ESPECIAL listo? (recarga cumplida y su nivel lo usa). Lo usa la escena para el alcance extra. */
   get smashReady(): boolean {
-    return !this.netPractice && this.smashCd <= 0 && this.abil.smash > 0;
+    return !this.netPractice && !this.safeFeed && this.smashCd <= 0 && this.abil.smash > 0;
   }
 
   /** Probabilidad de usar el ESPECIAL en un golpe (la misma que planShot, según su modo). */
@@ -460,6 +462,19 @@ export class BotBrain {
 
     const depth = (ctx.playerX - COURT.left) / ownLen; // 0 = en su línea de fondo, 1 = en la red
 
+    // (02-12-2026, usuario) peloteo seguro (tutorial): al fondo, hacia donde está el jugador, sin errores
+    if (this.safeFeed) {
+      this.lastIntents = ['normal', this.lastIntents[0]];
+      return {
+        tx: NET_X - ownLen * rand(0.55, 0.7),
+        ty: clamp(ctx.playerY + rand(-30, 30), this.cTop + 60, this.cBot - 60),
+        speed: SHOT_SPEED * 0.8,
+        kind: 'normal',
+        margin: 40,
+        intent: 'normal',
+        quality: q,
+      };
+    }
     // PRUEBAS del duelo en la red: peloteo suave, justo hacia donde está el jugador (que lo pueda volear), sin riesgos
     if (this.netPractice) {
       this.lastIntents = ['normal', this.lastIntents[0]];

@@ -4,10 +4,10 @@ import { arcadeButton } from '../ui/modeButtons';
 import { showConfirm } from '../ui/ConfirmDialog';
 import { commit } from '../domain/playerStore';
 import { USERNAME, completeOnboarding, validUsername } from '../domain/operations';
-import { CATALOG } from '../characters/catalog';
+import { CATALOG, GUS } from '../characters/catalog';
 import { addPortrait } from '../characters/portrait';
 import { passHeroSkin, rosterPortrait } from '../characters/passPortrait';
-import { passiveOf } from '../domain/characterPassives';
+import { passiveOf, type PassiveId } from '../domain/characterPassives';
 import { startIntroMusic } from '../fx/introMusic';
 import { sfx } from '../fx/sfx';
 import { uiSound } from '../fx/uiSound';
@@ -28,13 +28,13 @@ const GOLD = 0xffd23f;
  * datos irá al servidor (docs/BASE-DE-DATOS.md).
  */
 const ROSTER: { id: string; name: string }[][] = [
-  // hombres (el 5.º aún sin personaje)
+  // hombres
   [
     { id: 'nxo', name: 'Nxo' },
     { id: 'jun', name: 'Jun' },
     { id: 'mat', name: 'Mat' },
     { id: 'zac', name: 'Zac' },
-    { id: '', name: '???' },
+    GUS,
   ],
   // mujeres
   [
@@ -47,6 +47,13 @@ const ROSTER: { id: string; name: string }[][] = [
 ];
 const PASS_HERO = passHeroSkin();
 const PLAYABLE: readonly string[] = CATALOG.filter((c) => c.id !== PASS_HERO || c.id === 'jun').map((c) => c.id);
+const PICK_BENEFITS: Record<PassiveId, [string, string]> = {
+  agility: ['Más velocidad y alcance.', 'Estirada larga para devolver.'],
+  precision: ['Golpes y saques con menos desvío.', 'Apunta a uno de 4 blancos.'],
+  strength: ['Golpes más rápidos.', 'Devolución mucho más rápida.'],
+  spin: ['Más curva en golpes y saques con efecto.', 'Devolución con más curva.'],
+  resistance: ['El Defensivo recarga antes y te aturden menos.', 'Acorta aún más el aturdimiento.'],
+};
 /**
  * (24-11-2026, usuario) COLOR de la ficha de cada personaje: [tono 0-360, × saturación, × brillo]. NXO = la roja de la imagen. ISA = el fucsia de
  * su raqueta; FLO = el verde azulado de su raqueta (el usuario no lo definió: se toma de su ropa y raqueta).
@@ -347,7 +354,7 @@ export class OnboardingScene extends Phaser.Scene {
         const pic = this.portrait(r.id, x, y + ch / 2 - PLATE_H - 8, ch - PLATE_H - 12); // (25-11-2026, usuario) un poco más grandes (antes - 28)
         if (pic) {
           cc.add(pic);
-          if (!play) (pic as Phaser.GameObjects.Image).setAlpha(0.35);
+          if (!play) (pic as Phaser.GameObjects.Image).setAlpha(0.6);
         }
         cc.add(this.add.text(x, y + ch / 2 - 6 - PLATE_H / 2 - 3, r.name.toUpperCase(), { fontFamily: FONT, fontSize: '21px', color: play ? '#ffffff' : '#6f7fa6', stroke: '#0a1638', strokeThickness: 4 }).setOrigin(0.5).setLetterSpacing(1));
         if (!play) cc.add(this.add.text(x, y - 20, inPass ? 'DEL PASE' : 'PRONTO', { fontFamily: FONT, fontSize: '18px', color: '#9fb4e0', stroke: '#0a1638', strokeThickness: 4 }).setOrigin(0.5).setAngle(-12));
@@ -428,7 +435,7 @@ export class OnboardingScene extends Phaser.Scene {
     const ps = P(1140, 340);
     const pasT = this.add.text(ps.x, ps.y, '', { fontFamily: FONT, fontSize: '19px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 4 }).setOrigin(0.5).setLetterSpacing(1);
     const ds = P(745, 430);
-    const descT = this.add.text(ds.x, ds.y, '', { fontFamily: FONT, fontSize: '20px', color: '#ffffff', lineSpacing: 4, wordWrap: { width: (1640 - 745) * k } }).setOrigin(0, 0);
+    const descT = this.add.text(ds.x, ds.y, '', { fontFamily: FONT, fontSize: '20px', color: '#ffffff', lineSpacing: 4 }).setOrigin(0, 0);
     card.add([nameT, pasT, descT]);
     // ELEGIR: como el JUGAR del menú (mismo alto), sin la sombra de color
     const btn = arcadeButton(this, W / 2, H - BTN_Y, 420, 108, 'ELEGIR', () => {
@@ -463,7 +470,7 @@ export class OnboardingScene extends Phaser.Scene {
       nameT.setScale(nk);
       pasT.setText(pas ? `PASIVA · ${pas.name}` : 'SIN PASIVA');
       pasT.setScale(Math.min(1, (780 * k) / Math.max(1, pasT.width)));
-      descT.setText(pas?.short ?? '');
+      this.setPickBenefits(descT, (1640 - 745) * k, pas?.id);
     };
   }
 
@@ -589,12 +596,17 @@ export class OnboardingScene extends Phaser.Scene {
   }
 
   private portrait(id: string, x: number, feetY: number, h: number): Phaser.GameObjects.GameObject | undefined {
-    if (!id) return this.add.text(x, feetY - h / 2, '?', { fontFamily: FONT, fontSize: '64px', color: '#3a4a6e' }).setOrigin(0.5);
     if (id === 'nxo' || id === 'mai') return addPortrait(this, id as SkinId, x, feetY, h);
     const p = rosterPortrait(id);
     if (!p || !this.textures.exists(p.key)) return undefined;
     const { x0, y0, x1, y1 } = p.box;
     return this.add.image(x, feetY, p.key).setOrigin((x0 + x1) / 2 / p.w, y1 / p.h).setScale(h / (y1 - y0));
+  }
+
+  private setPickBenefits(text: Phaser.GameObjects.Text, width: number, id?: PassiveId) {
+    const benefits = id ? PICK_BENEFITS[id] : undefined;
+    text.setText(benefits ? [benefits[0], `Combo · ${benefits[1]}`] : '');
+    text.setScale(Math.min(1, width / Math.max(1, text.width)));
   }
 
   /** (26-11-2026, usuario) en el diálogo de confirmar: el personaje a la IZQUIERDA y su PASIVA a la derecha */
@@ -612,7 +624,8 @@ export class OnboardingScene extends Phaser.Scene {
     drawPassiveIcon(ic, pas.id, 18, pas.color);
     const tag = this.add.text(rx, cy - 12, 'PASIVA', { fontFamily: FONT, fontSize: '15px', color: '#9fb4e0' }).setOrigin(0.5).setLetterSpacing(2);
     const nm = this.add.text(rx, cy + 16, pas.name, { fontFamily: FONT, fontSize: '28px', color: pas.css, stroke: '#061431', strokeThickness: 5 }).setOrigin(0.5);
-    const ds = this.add.text(rx, cy + 46, pas.short, { fontFamily: FONT, fontSize: '17px', color: '#dbe5ff', align: 'center', wordWrap: { width: w * 0.4 } }).setOrigin(0.5, 0);
+    const ds = this.add.text(rx, cy + 46, '', { fontFamily: FONT, fontSize: '17px', color: '#dbe5ff', align: 'center', lineSpacing: 4 }).setOrigin(0.5, 0);
+    this.setPickBenefits(ds, w * 0.4, pas.id);
     c.add([ic, tag, nm, ds]);
     return c;
   }

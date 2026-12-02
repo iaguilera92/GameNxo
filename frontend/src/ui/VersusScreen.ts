@@ -79,12 +79,10 @@ const INTRO = INTRO_2V2 as Record<string, IntroMeta>;
  * assets/characters/intro-2/<id>.webp). Solo en la VS del 2v2: cada personaje que la tenga sale AL AZAR con la intro 1 (caminando) o con esta.
  */
 const INTRO2 = INTRO_2 as Record<string, IntroMeta>;
-/** (21-11-2026, usuario) cuánto SUBE cada personaje en el cuadro de la intro 2 (fracción del alto del cuadro; sin dato = centrado) */
 /** (20-11-2026, usuario) personajes MUJER: en la intro 2 salen primero (desde lo oscuro) */
 const INTRO2_FEMALE = new Set<string>(['mai']);
-const INTRO2_ZOOM: Record<string, number> = { mai: 1.12, nxo: 1.12 }; // (21-11-2026, usuario) NXO también más cerca; // (21-11-2026, usuario) Mai un poco más cerca
+const INTRO2_ZOOM: Record<string, number> = { mai: 1.12 };
 const INTRO2_HOLD_MS: Record<string, number> = { mai: 200 }; // Mai se queda 0,2 s más en su último cuadro nítido
-const INTRO2_LIFT: Record<string, number> = { nxo: 0.26 }; // (0,07 → 0,11 → 0,15: "un poco más arriba", usuario)
 /** cuánto BAJA el aura respecto al personaje en la intro 2 (fracción del alto del cuadro): MAI */
 const INTRO2_SMOKE: Record<string, number> = { nxo: 18, mai: 28 }; // nubes de humo del aura
 const INTRO2_SMOKE_A: Record<string, number> = { nxo: 0.22, mai: 0.28 }; // su opacidad máxima
@@ -190,18 +188,23 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
   // (19-11-2026, usuario) 2v2: cada mitad con su PAREJA en su ENTRADA (cancha, sol detrás y los dos caminando hacia la cámara): abajo tu equipo
   // (tú a la derecha) y arriba los dos rivales (bots u online). Sin las hojas de alguno, esa mitad muestra el personaje de siempre
   const has = (id?: string) => !!id && scene.textures.exists(introKey(id));
-  const duoOn = !!duo && has(duo.mySkin) && has(duo.mateSkin);
-  const rivalsOn = !!duo?.rivals && has(duo.rivals[0]) && has(duo.rivals[1]);
-  // (19-11-2026, usuario) una pareja con la INTRO 1 (caminando) y la otra con la INTRO 2 (uno y luego el otro), al azar; la 2 solo si los dos
-  // de esa pareja la tienen
   const has2 = (id?: string) => !!id && !!INTRO2[id] && scene.textures.exists(intro2Key(id));
-  const top2ok = rivalsOn && has2(duo!.rivals![0]) && has2(duo!.rivals![1]);
-  const bot2ok = duoOn && has2(duo!.mySkin) && has2(duo!.mateSkin);
-  const twoTop = top2ok && (!bot2ok || Math.random() < 0.5);
-  const twoBot = bot2ok && !twoTop;
-  if (rivalsOn) duoScene(scene, { left: duo!.rivals![0], right: duo!.rivals![1] }, true, W, H, yL, yR, twoTop);
+  const closeUps = (pair?: readonly [string, string]) => {
+    if (!pair) return [];
+    if (pair.every(has2)) return [...pair];
+    return pair.includes('nxo') && has2('nxo') ? ['nxo'] : [];
+  };
+  const topCloseUps = closeUps(duo?.rivals);
+  const botCloseUps = closeUps(duo && [duo.mateSkin, duo.mySkin]);
+  // Una mitad muestra los primeros planos. Prioriza a Nxo y, si está en ambas, al equipo local.
+  const chooseTop = !botCloseUps.length || (!botCloseUps.includes('nxo') && (topCloseUps.includes('nxo') || Math.random() < 0.5));
+  const twoTop = topCloseUps.length > 0 && chooseTop;
+  const twoBot = botCloseUps.length > 0 && !twoTop;
+  const duoOn = !!duo && (twoBot || (has(duo.mySkin) && has(duo.mateSkin)));
+  const rivalsOn = !!duo?.rivals && (twoTop || duo.rivals.every(has));
+  if (rivalsOn) duoScene(scene, { left: duo!.rivals![0], right: duo!.rivals![1] }, true, W, H, yL, yR, twoTop ? topCloseUps : []);
   else fighter(rival, true);
-  if (duoOn) duoScene(scene, { right: duo!.mySkin, left: duo!.mateSkin }, false, W, H, yL, yR, twoBot);
+  if (duoOn) duoScene(scene, { right: duo!.mySkin, left: duo!.mateSkin }, false, W, H, yL, yR, twoBot ? botCloseUps : []);
   else fighter(player, false);
 
   // ---------------------------------------------------------------- placas de nombre
@@ -346,7 +349,14 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
     duration: 260,
     ease: 'Back.easeOut',
     onComplete: () => {
-      scene.cameras.main.shake(220, 0.012);
+      // (02-12-2026, usuario) el temblor movía todo y por los bordes se veía lo de atrás: durante el temblor la cámara se acerca un 3 %
+      // (más que lo que se mueve: 1,2 % por lado) y vuelve suave; así el fondo siempre cubre la pantalla
+      const cam = scene.cameras.main;
+      const z0 = cam.zoom;
+      scene.tweens.killTweensOf(cam);
+      cam.setZoom(z0 * 1.03);
+      cam.shake(220, 0.012);
+      scene.tweens.add({ targets: cam, zoom: z0, delay: 240, duration: 220, ease: 'Sine.easeOut' });
       const f = scene.add.rectangle(0, 0, W, H, 0xffffff, 0.45).setOrigin(0).setDepth(30);
       scene.tweens.add({ targets: f, alpha: 0, duration: 260, onComplete: () => f.destroy() });
       scene.tweens.add({ targets: vs, scale: 1.06, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -417,7 +427,7 @@ function ensureSun(scene: Phaser.Scene) {
  *  - arriba (`top` = true): los RIVALES (bots u online); el 1.º a la IZQUIERDA y el 2.º a la DERECHA, como entran al partido. Su placa va arriba al centro.
  * `right` / `left` = personaje (skin) de cada lado.
  */
-function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, top: boolean, W: number, H: number, yL: number, yR: number, mode2 = false) {
+function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, top: boolean, W: number, H: number, yL: number, yR: number, closeUps: string[]) {
   const poly = top
     ? [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: yR }, { x: 0, y: yL }]
     : [{ x: 0, y: yL }, { x: W, y: yR }, { x: W, y: H }, { x: 0, y: H }];
@@ -487,7 +497,7 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
   // (19-11-2026, usuario) INTRO 2 de esta mitad (la elige showVersus: una pareja sale con la intro 1 y la otra con la 2): UNO y luego el OTRO,
   // en orden al azar, GRANDES en el centro de su mitad (sin tocar las cards); entre los dos la imagen se APAGA y se vuelve a ENCENDER. Cada uno
   // muestra sus 8 cuadros (≈ 1,15 s) y los dos caben en la VS (≈ 2,7 s); el segundo se queda en su último cuadro NÍTIDO (el 8 es el difuso)
-  if (mode2) {
+  if (closeUps.length) {
     // (19-11-2026, usuario) la intro 2 va en OSCURO: sin el cielo, la cancha ni el sol (esa luz es de la intro 1)
     for (const o of [g, shade, rays, sun, sunCore, bloom, floorGlow]) o.setVisible(false);
     const dark = scene.add.graphics();
@@ -524,24 +534,30 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
     bg.once(Phaser.GameObjects.Events.DESTROY, () => boxMaskG.destroy());
     // (20-11-2026, usuario) si en la pareja hay una MUJER (Mai), sale PRIMERO; si no (o si son dos), el orden es al azar
     const fem = (id: string) => INTRO2_FEMALE.has(id);
-    const ids = fem(pair.left) !== fem(pair.right) ? (fem(pair.left) ? [pair.left, pair.right] : [pair.right, pair.left]) : Math.random() < 0.5 ? [pair.left, pair.right] : [pair.right, pair.left];
-    const fps = 10; // (20-11-2026, usuario) más rápido (antes 7): no se alcanzaban a ver; el tiempo que sobra va a las transiciones
+    const [left, right] = closeUps;
+    const reverse = right !== undefined && (fem(left) !== fem(right) ? fem(right) : Math.random() < 0.5);
+    const [first, second] = reverse ? [right, left] : [left, right];
     /** `entry`: 'dark' = aparece EN SU SITIO saliendo de lo OSCURO (negro → su color); 'top' = entra RÁPIDO desde arriba */
     const one = (id: string, at: number, last: boolean, entry: 'dark' | 'top') => {
       const m2 = INTRO2[id];
       const key2 = intro2Key(id);
-      const s2 = Math.min((freeH * 1.15) / m2.cell.h, (W * 1.0) / m2.cell.w) * (INTRO2_ZOOM[id] ?? 1); // (21-11-2026) más grande (antes 1,0 y 0,95): se ve recortado arriba y abajo
+      const nxoEyes = id === 'nxo';
+      const fps = 10;
+      const openingPauseMs = nxoEyes ? 100 : 0;
+      const s2 = Math.min((freeH * 1.15) / m2.cell.h, W / m2.cell.w) * (INTRO2_ZOOM[id] ?? 1);
       const anim2 = `${key2}-solo`;
-      if (!scene.anims.exists(anim2)) scene.anims.create({ key: anim2, frames: scene.anims.generateFrameNumbers(key2, { start: 0, end: m2.frames - 1 }).map((fr, i) => (i === m2.frames - 2 && INTRO2_HOLD_MS[id] ? { ...fr, duration: INTRO2_HOLD_MS[id] } : fr)) as Phaser.Types.Animations.AnimationFrame[], frameRate: fps, repeat: 0 });
-      // (19-11-2026, usuario) ENTRA desde ARRIBA y SALE por ABAJO del cuadro, BORROSO en la transición: el cuadro 1 y el 8 de su hoja ya son
-      // difusos y además deja una ESTELA de movimiento (copias suyas detrás) mientras se desliza
+      const frames = scene.anims.generateFrameNumbers(key2, { start: 0, end: m2.frames - 1 }).map((frame, i) => ({
+        ...frame,
+        duration: nxoEyes && i < 2 ? 1000 / fps + openingPauseMs : i === m2.frames - 2 ? INTRO2_HOLD_MS[id] ?? 0 : 0,
+      }));
+      if (!scene.anims.exists(anim2)) scene.anims.create({ key: anim2, frames, frameRate: fps, repeat: 0 });
+      // En la entrada y salida, la estela sigue al sprite mientras se desliza.
       const slideMs = entry === 'dark' ? 0 : 180; // desde arriba, rápido
       const darkMs = 520; // desde lo oscuro
       const exitMs = 300; // salida por abajo
-      const animAt = entry === 'dark' ? 120 : slideMs; // cuándo empieza su animación (desde lo oscuro, casi enseguida)
+      const animAt = entry === 'dark' ? (nxoEyes ? 320 : 120) : slideMs;
       const offY = boxH * 0.7;
-      // (21-11-2026, usuario) NXO un poco más arriba en el cuadro (INTRO2_LIFT: fracción del alto del cuadro); el resto, centrado
-      const cyc = cy - boxH * (INTRO2_LIFT[id] ?? 0);
+      const cyc = cy;
       const auraDy = boxH * (INTRO2_AURA_DY[id] ?? 0);
       const spr = scene.add.sprite(W / 2, entry === 'dark' ? cyc : cyc - offY, key2, 0).setOrigin(0.5).setScale(s2 * 0.96).setDepth(5).setAlpha(0).setMask(boxMask);
       const trail = [0.45, 0.25, 0.12].map((a) => ({ a, sp: scene.add.sprite(W / 2, cy, key2, 0).setOrigin(0.5).setDepth(4.9).setAlpha(0).setMask(boxMask) }));
@@ -666,18 +682,18 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
         });
         scene.tweens.add({ targets: spr, scaleX: s2, scaleY: s2, delay: at, duration: darkMs, ease: 'Sine.easeOut' });
       } else {
-        // entra RÁPIDO desde arriba (con su cuadro 1, borroso) y se ENCIENDE; al llegar empieza su animación
+        // Entra desde arriba con el primer cuadro y luego empieza la animación.
         scene.tweens.add({ targets: spr, y: cyc, alpha: 1, delay: at, duration: slideMs, ease: 'Cubic.easeOut' });
         // (21-11-2026, usuario) el "acercamiento" (0,96 → 1) solo ocurre al ENTRAR; durante los cuadros queda QUIETA
         scene.tweens.add({ targets: spr, scaleX: s2, scaleY: s2, delay: at, duration: slideMs, ease: 'Sine.easeOut' });
       }
       scene.time.delayedCall(at + animAt, () => spr.active && spr.play(anim2));
-      // sale por abajo cuando llega a su cuadro 8 (borroso) y se APAGA
-      const exitAt = animAt + ((m2.frames - 1) / fps) * 1000 + (INTRO2_HOLD_MS[id] ?? 0);
+      // Sale por abajo después de mostrar el último cuadro.
+      const exitAt = animAt + ((frames.length - 1) / fps) * 1000 + (nxoEyes ? 2 * openingPauseMs + 150 : INTRO2_HOLD_MS[id] ?? 0);
       if (!last) {
         scene.tweens.add({ targets: spr, y: cyc + offY, alpha: 0, delay: at + exitAt, duration: exitMs, ease: 'Cubic.easeIn', onComplete: () => spr.destroy() });
-      } else {
-        // el último se queda en su cuadro 7 (nítido), no en el 8 (difuso)
+      } else if (!nxoEyes) {
+        // Mai termina en el último cuadro nítido. Para Nxo, el último ya es nítido.
         scene.time.delayedCall(at + animAt + ((m2.frames - 2) / fps) * 1000 + (INTRO2_HOLD_MS[id] ?? 0) + 30, () => {
           if (!spr.active) return;
           spr.anims.stop();
@@ -688,8 +704,8 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
     };
     const t0 = top ? 150 : 200;
     // el primero sale de lo OSCURO en su sitio; el segundo entra rápido desde arriba justo cuando el primero sale por abajo
-    const firstExit = one(ids[0], t0, false, 'dark');
-    one(ids[1], t0 + firstExit + 60, true, 'top');
+    const firstExit = one(first, t0, second === undefined, 'dark');
+    if (second !== undefined) one(second, t0 + firstExit + 60, true, 'top');
     return;
   }
   // los DOS, cerca sin tocarse; cada uno con SU hoja (la de su personaje); el gesto mira hacia el compañero

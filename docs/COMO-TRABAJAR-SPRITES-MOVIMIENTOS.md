@@ -65,6 +65,19 @@ personaje mide ~110-120 px y el teléfono lo agranda 3-4 veces, así que se ve b
   Los cuadros 1–4 muestran la raqueta hacia fuera, alineada con el brazo derecho, y los dientes apretados cuando se ve la cara.
   En el cuadro 7, tras el contacto, NXO gira el torso de espaldas y la raqueta cruza a la izquierda de la imagen a la altura de la cabeza, con la otra mano abierta.
   La tira del juego es `assets/characters/nxo-v2/helicopter.webp`, con transparencia y celdas de 260 × 260.
+- **¡A LAS ESTRELLAS! de NXO.** Las fuentes son `frontend/art/nxo-aturdido-espaldas.png` y `frontend/art/nxo-aturdido-rival-v2.png`.
+  Las tiras `sky-launch.webp` de `nxo-v2` y `nxo-front-v2` usan transparencia y tres celdas centradas de 512 × 512 a 0°, 120° y 240°.
+  El juego elige el cuadro según el ángulo del vuelo y compensa el giro que ya trae dibujado cada cuadro.
+- **¡A LAS ESTRELLAS! de Mai.** Las fuentes son `frontend/art/mai-aturdida-espaldas.png` y `frontend/art/mai-aturdida-rival.png`.
+  Las tiras `sky-launch.webp` de `mai-v2` y `mai-front-v2` usan el mismo formato de tres celdas. Se componen desde el alfa original para conservar las hojas verdes del loto de su gorra.
+- **¡A LAS ESTRELLAS! de Mat, Isa, Jun, Net, Zac, Rin y Flo.** Las dos hojas por personaje están en `frontend/art/`, con sufijos `-espaldas.png` y `-rival.png`. Cada paquete usa su propia tira `sky-launch.webp` de 1536 × 512 con alfa y tres celdas centradas. `SKY_LAUNCH_ART` registra la altura del personaje en el cuadro de 0° para conservar su escala en cancha.
+- **Carrera de Jun de espaldas (02-12-2026).** `Jun/jugador/jun-movimientos-2.png` usa zancadas más cortas y alterna el pie de apoyo.
+  La tira `assets/characters/jun-v2/run.webp` tiene 8 cuadros de 140 × 200 y se repite a 14 fps.
+- **Entrada de Jun de espaldas (02-12-2026).** `Jun/jugador/jun-extras-1.png` alterna los apoyos en vista de tres cuartos y la raqueta baja se balancea con el brazo derecho.
+  La tira `assets/characters/jun-v2/walk-intro.webp` tiene 8 cuadros de 194 × 200 y se repite a 8 fps.
+- **Smash potenciado de Jun de espaldas (02-12-2026).** `Jun/jugador/jun-golpes-8.png` sigue la secuencia de NXO. El impacto y su destello
+  coinciden en el quinto cuadro (`impact: 4`) y el aterrizaje cae en el séptimo. `smash-power.webp` usa celdas de 226 × 305 y una escala de 0,88
+  para mantener el tamaño en guardia.
 - **Rival de frente en alta (14-11-2026, Claude: NXO rival; Kiro: Mai):** `node tools/build-hd.mjs nxo-front` (y `--ulti`). Imágenes
   en `personajes/Nxo/rival/hd/` con prefijo `nxo-rival-` (`nxo-rival-movimientos-1`, `nxo-rival-golpes-1`, `nxo-rival-ulti-1`…),
   misma numeración que el de espaldas. Alto final por defecto 150 (el rival se ve más chico al fondo). Raqueta en su mano derecha
@@ -541,6 +554,10 @@ la imagen, hay que volver a medirlas.
 
 Las miradas de Mat, Isa, Jun, Net, Zac, Rin y Flo se hicieron con ImageGen usando `pj-nxo-mirada.webp` para el
 encuadre y el retrato de cada personaje para sus rasgos. Cada una se guarda en `public/personajes/<Personaje>/`.
+
+### Primer plano de Nxo en la VS de 2v2
+
+La hoja `Nxo/pj-nxo-intro-2.png` conserva los ocho cuadros fuente de Nxo de frente. `build-intro-2v2.mjs` toma las poses con los ojos cerrados, entreabiertos y abiertos. En los cuadros 3 a 5, cada pupila lleva un degradado carbón y un reflejo ovalado que gana intensidad. El efecto está incorporado en la tira `assets/characters/intro-2/nxo.webp`, de 1090 × 136 px (cinco celdas de 218 × 136). En la VS queda visible el último cuadro.
 
 ## 6. Diferencias por personaje y vista
 

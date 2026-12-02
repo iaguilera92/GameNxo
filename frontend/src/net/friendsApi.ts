@@ -36,13 +36,27 @@ export function serverFriends(base: string, profile: () => FriendsProfile): Frie
   const withTest = (s: FriendsSnapshot): FriendsSnapshot => (testGifts.length ? { ...s, gifts: [...s.gifts, ...testGifts] } : s);
   const url = (path: string) => `${base}/api/friends/${encodeURIComponent(riskPlayerId())}${path}`;
 
+  /**
+   * (02-12-2026, usuario: la consola se llenaba de "GET …/duel net::ERR_CERT_AUTHORITY_INVALID" cada 3 s en el menú) si el servidor NO se
+   * puede alcanzar (sin red, certificado inválido, caído) se espera antes de volver a intentar: 15 s, luego 30, 60… hasta 2 min. Con la
+   * primera respuesta buena vuelve a lo normal. Las consultas automáticas (GET) respetan la espera; las acciones del jugador (POST) siempre
+   * se intentan.
+   */
+  let downUntil = 0;
+  let downMs = 0;
   async function call(path: string, body?: unknown): Promise<{ status: number; data: Record<string, unknown> } | null> {
+    if (body === undefined && Date.now() < downUntil) return null;
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 6000);
     try {
       const res = await fetch(url(path), body === undefined ? { signal: ctl.signal } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal });
-      return { status: res.status, data: (await res.json()) as Record<string, unknown> };
+      const data = (await res.json()) as Record<string, unknown>;
+      downMs = 0;
+      downUntil = 0;
+      return { status: res.status, data };
     } catch {
+      downMs = Math.min(120_000, downMs ? downMs * 2 : 15_000);
+      downUntil = Date.now() + downMs;
       return null;
     } finally {
       clearTimeout(t);

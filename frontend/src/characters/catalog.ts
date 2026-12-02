@@ -3,6 +3,9 @@ import type { SheetId } from './sheets';
 
 export type PlayableSkinId = Exclude<SkinId, 'player' | 'rival'>;
 
+/** Personaje anunciado en los selectores y la Tienda mientras se preparan sus sprites de juego. */
+export const GUS = { id: 'gus', name: 'Gus' } as const;
+
 /** Personaje del catálogo: lo que el jugador elige en PERSONAJE y lo que puede ser rival. */
 export interface SkinDef {
   id: PlayableSkinId;

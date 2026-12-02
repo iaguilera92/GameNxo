@@ -17,6 +17,7 @@ import { VIEW } from './view/projection';
 import { installSettings } from './logic/Settings';
 import { installBlackTransitions } from './fx/transitions';
 import { installAdMob } from './ads/admobProvider';
+import { installErrorGuard } from './debug/errorGuard';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -38,6 +39,8 @@ const game = new Phaser.Game({
   fps: { target: 60, limit: 100 },
   scene: [BootScene, LoginScene, OnboardingScene, MenuScene, CustomizeScene, ShopScene, BattlePassScene, MatchmakingScene, MatchScene, ResultScene, RankedScene, LanSearchScene],
 });
+// (02-12-2026, log online) un error en un cuadro ya no congela el juego para siempre: se registra y sigue (debug/errorGuard.ts)
+installErrorGuard(game);
 
 // Ajustes del jugador (sonido, vibración, temblor de pantalla) aplicados a todo el juego
 installSettings(game);

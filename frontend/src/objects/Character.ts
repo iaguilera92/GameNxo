@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { C } from '../ui/theme';
-import { getSkin, skinMode, type SkinId } from '../characters/skins';
-import { NxoActor, nxoSpritesReady } from './NxoActor';
+import { CHAR_UNITS_H, getSkin, skinMode, type SkinId } from '../characters/skins';
+import { NxoActor, nxoSpritesReady, SKY_LAUNCH_ART } from './NxoActor';
 import { rivalFor, sheetFor } from '../characters/catalog';
 
 export interface CharacterLook {
@@ -124,6 +124,7 @@ export class Character extends Phaser.GameObjects.Container {
   /** Animaciones por sprites (solo NXO de espaldas en el partido); undefined = dibujo de siempre. */
   private nxo?: NxoActor;
   private helicopter?: Phaser.GameObjects.Image;
+  private skyLaunchSprite?: Phaser.GameObjects.Image;
   private readonly view: CharacterView;
 
   zoneEye(side: number) {
@@ -699,9 +700,31 @@ export class Character extends Phaser.GameObjects.Container {
     return this.nxo?.serveRacket() ?? { dx: 28 * this.facing, z: 185 };
   }
 
-  /** ¡A LAS ESTRELLAS!: pose del pelotazo (ULTI completa, fila 2, frames 3-5) mientras sale volando. */
-  launchPose(): boolean {
+  /** ¡A LAS ESTRELLAS!: usa la hoja de vuelo si el personaje la tiene. */
+  launchPose(centerY: number): boolean {
+    const id = sheetFor(this.skinId, this.view);
+    const art = id && SKY_LAUNCH_ART[id];
+    if (this.nxo && art && this.scene.textures.exists(art.key) && this.scene.textures.get(art.key).has('2')) {
+      if (!this.skyLaunchSprite) {
+        this.skyLaunchSprite = this.scene.add.image(0, centerY, art.key, 0);
+        this.add(this.skyLaunchSprite);
+      }
+      this.skyLaunchSprite.setY(centerY).setScale(CHAR_UNITS_H / art.height).setVisible(true);
+      this.setSkyLaunchAngle(0);
+      this.rig.setVisible(false);
+      return true;
+    }
     return this.nxo?.launchPose() ?? false;
+  }
+
+  setSkyLaunchAngle(angle: number) {
+    const sprite = this.skyLaunchSprite;
+    if (!sprite?.visible) return;
+    const step = Math.round(angle / 120);
+    const frame = Phaser.Math.Wrap(step, 0, 3);
+    if (sprite.frame !== sprite.texture.get(frame)) sprite.setFrame(frame);
+    // La pose ya está girada en la textura. Se compensa su ángulo para que el giro del contenedor siga siendo continuo.
+    sprite.setAngle(-120 * frame);
   }
 
   /** Reacción EXPRESS (DUELO RED): celebra / se lamenta acelerado. */
@@ -717,6 +740,10 @@ export class Character extends Phaser.GameObjects.Container {
   /** Vuelve a la pose neutra (el jugador se recoloca para un nuevo punto). */
   resetPose() {
     this.setHelicopterFrame();
+    if (this.skyLaunchSprite?.visible) {
+      this.skyLaunchSprite.setVisible(false);
+      this.rig.setVisible(true);
+    }
     this.nxo?.resetPose();
   }
 

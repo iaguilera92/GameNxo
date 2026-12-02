@@ -2,12 +2,12 @@
   "source": "Jun/rival/hd/jun-rival-{movimientos,golpes,reacciones,extras}-*.png",
   "view": "front",
   "cell": {
-    "w": 106,
-    "h": 160
+    "w": 140,
+    "h": 161
   },
   "origin": {
     "x": 0.5,
-    "y": 0.975
+    "y": 0.97516
   },
   "standHeight": 150,
   "turnExit": 5,
@@ -23,12 +23,12 @@
       "fps": 14,
       "loop": false,
       "cell": {
-        "w": 150,
+        "w": 148,
         "h": 154
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97403
+        "y": 0.98052
       }
     }
   }

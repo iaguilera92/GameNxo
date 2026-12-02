@@ -10,6 +10,8 @@ import { DISC, GLOW, ensureDisc, ensureEnergyGlow, previewTicker } from './energ
  * Cada efecto usa UN Graphics que se redibuja (sin crear objetos por fotograma).
  */
 export const HURRICANE_COL = { core: 0xffffff, light: 0xfff6b0, gold: 0xffd23f, deep: 0xe0a400, wind: 0xe8fff0, mint: 0x9cf5c8 };
+/** Espiral eléctrica trasera de los cuatro cuadros de giro del Tornado. */
+export const TORNADO_SPIN_LIGHTNING = { key: 'tornado-spin-lightning', file: 'assets/tornado-spin-lightning.webp', w: 543, h: 724 } as const;
 const R = Phaser.Math.FloatBetween;
 const pick = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
 const kill = (o: Phaser.GameObjects.GameObject) => () => o.destroy();

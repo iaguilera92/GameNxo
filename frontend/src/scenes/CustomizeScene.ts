@@ -8,7 +8,7 @@ import { getProfile, setCharColor, setCharge, setDefensive, setInferno, setSkin,
 import { CHAR_COLOR_LIST, type CharColorId, charColorFor, charColorInfo, charColorOwned } from '../domain/charColors';
 import { applyCharColor } from '../fx/CharColorFx';
 import { type UnlockKey, isUnlocked, unlockLabel } from '../domain/unlocks';
-import { skinById } from '../characters/catalog';
+import { GUS, skinById } from '../characters/catalog';
 import { loadBackViewLater, queueNxoSpriteLoads, registerNxoAnims, sheetsOf } from '../objects/NxoActor';
 import { passHeroSkin, rosterPortrait } from '../characters/passPortrait';
 import { addPortrait } from '../characters/portrait';
@@ -827,7 +827,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
   private openCharacterDialog(skin: SkinId) {
     if (this.guideDone) return; // (27-11-2026, usuario) tras equipar en la guía: solo VOLVER AL MENÚ
     // Los retratos de los personajes bloqueados se piden al abrir el diálogo.
-    const need = ['jun', 'net', 'rin', 'zac', 'flo'].map((id) => rosterPortrait(id)).filter((p): p is NonNullable<typeof p> => !!p && !this.textures.exists(p.key));
+    const need = ['jun', 'net', 'rin', 'zac', 'flo', GUS.id].map((id) => rosterPortrait(id)).filter((p): p is NonNullable<typeof p> => !!p && !this.textures.exists(p.key));
     if (need.length) {
       need.forEach((p) => this.load.image(p.key, p.file));
       this.load.once(Phaser.Loader.Events.COMPLETE, () => this.sys.isActive() && this.openCharacterDialogNow(skin));
@@ -857,30 +857,30 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       { id: 'jun', name: 'Jun', playable: true },
       { id: 'mat', name: 'Mat', playable: true },
       { id: 'zac', name: 'Zac', playable: true },
+      { ...GUS, playable: false },
       { id: 'mai', name: 'Mai', playable: true },
       { id: 'net', name: 'Net', playable: true },
       { id: 'isa', name: 'Isa', playable: true },
       { id: 'rin', name: 'Rin', playable: true },
       { id: 'flo', name: 'Flo', playable: true },
     ];
-    const slots: (PowerSlot | undefined)[] = ROSTER.map((c) => {
+    const slots: PowerSlot[] = ROSTER.map((c) => {
       const pas = passiveOf(c.id);
+      const passiveDesc = pas ? `PASIVA · ${pas.name}\n${pas.short}` : undefined;
       return {
         id: c.id,
         name: c.name,
-        desc: pas ? `PASIVA · ${pas.name}\n${pas.short}${c.playable ? '' : '\nAún no se puede jugar.'}` : c.playable ? 'Personaje jugable.' : 'Personaje nuevo. Aún no se puede jugar.',
-        badge: c.id === passHero ? 'DEL PASE' : undefined,
+        desc: c.playable ? passiveDesc ?? 'Personaje jugable.' : ['Tenista veterano de estilo clásico.', passiveDesc].filter(Boolean).join('\n'),
+        badge: !c.playable ? 'PRÓXIMAMENTE' : c.id === passHero ? 'DEL PASE' : undefined,
         showLocked: true,
         lockedNote: c.id === 'zac' ? 'Consíguelo en la Tienda.' : c.id === 'isa' || c.id === 'net' || c.id === 'flo' || c.id === 'rin' ? 'Consíguela en la Tienda.' : c.id === 'jun' ? 'Desbloquéalo en el nivel 30 del Pase de Batalla.' : undefined,
         owned: c.playable && owned.includes(`skin:${c.id}` as never),
         equipped: c.id === skin,
         preview: (x, y, size) => portrait(c.id, x, y, size * 1.15 * 1.2),
         thumb: (x, y, size) => portrait(c.id, x, y - size * 0.1, size * 0.9),
-        onEquip: () => setSkin(c.id as SkinId),
+        onEquip: c.playable ? () => setSkin(c.id as SkinId) : undefined,
       };
     });
-    // Reserva el quinto hueco: la fila de mujeres comienza en la siguiente fila.
-    slots.splice(4, 0, undefined);
     openPowerDialog(this, {
       title: 'CAMBIAR PERSONAJE',
       color: NEON,
@@ -1503,7 +1503,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       bigTv: true,
       requireDemoBeforeEquip: guided,
       // (27-11-2026, usuario) nivel 8: antes de deslizar, qué es la ZONA (reloj de 4 s para leer)
-      ...(guided ? { guideIntro: 'Cuando vas perdiendo, aumentarás todas tus estadísticas para remontar' } : {}),
+      ...(guided ? { guideIntro: 'Cuando vas perdiendo, aumentarás todas tus estadísticas para REMONTAR', guideIntroHi: 'REMONTAR' } : {}),
       demo: { create: (parent, outer, inner, id) => createZoneDemo(this, parent, outer, inner, getProfile().skin, ZONE_SKINS[(id as ZoneSkinId | undefined) ?? cur]) },
       onShop: () => {
         this.cameras.main.fadeOut(180, 0, 0, 0);

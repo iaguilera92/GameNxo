@@ -11,7 +11,7 @@ export async function resolve(spec, ctx, next) {
 }`;
 register('data:text/javascript,' + encodeURIComponent(hook), import.meta.url);
 const { newPlayer } = await import('../src/domain/player.ts');
-const { BP_SEASON, bpClaim } = await import('../src/domain/battlePass.ts');
+const { BP_SEASON, bpClaim, bpClaimable, bpClaimBonus, bpClaimWelcome, bpBuyPremium } = await import('../src/domain/battlePass.ts');
 const { equipColor, equipSkin } = await import('../src/domain/operations.ts');
 const { migratePlayer } = await import('../src/domain/migrate.ts');
 const { WHEEL, validateWheelConfig } = await import('../src/domain/wheelConfig.ts');
@@ -22,9 +22,27 @@ const t = (name, fn) => { fn(); ok++; console.log('  ✓ ' + name); };
 /** jugador con el pase al máximo (todos los niveles alcanzados) */
 const full = () => {
   const s = newPlayer();
+  s.level = 5;
   s.bp = { ...s.bp, season: BP_SEASON.id, xp: BP_SEASON.tiers.length * BP_SEASON.xpPerTier };
   return s;
 };
+
+t('los niveles 3 y 4 acumulan progreso sin poder reclamar premios ni abrir el Premium', () => {
+  for (const level of [3, 4]) {
+    const s = { ...full(), level };
+    assert.ok(s.bp.xp > 0);
+    assert.equal(bpClaimable(s), 0);
+    assert.equal(bpClaim(s, 'free', 1).error, 'locked');
+    assert.equal(bpClaimWelcome(s, 'free').error, 'locked');
+    assert.equal(bpClaimBonus(s).error, 'locked');
+    assert.equal(bpBuyPremium(s).error, 'locked');
+    assert.deepEqual(s.bp.free, []);
+  }
+  const s = full();
+  assert.ok(bpClaimable(s) > 0);
+  assert.ok(bpClaim(s, 'free', 1).ok);
+  assert.ok(bpClaimWelcome(s, 'free').ok);
+});
 
 t('el nivel 30 entrega a Jun y el premio prémium añade su color Dorado', () => {
   const s = full();

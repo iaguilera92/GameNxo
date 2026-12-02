@@ -17,6 +17,7 @@ import { gameClock } from './timeSource';
 import { newBattlePass } from './battlePassState';
 import { grantBonusSpin } from './dailyWheel';
 import { BP_SEASON, type BpReward, type BpTrack } from './battlePassConfig';
+import { isUnlocked } from './unlocks';
 import type { SkinId } from '../characters/skins';
 
 export { BP_SEASON } from './battlePassConfig';
@@ -45,6 +46,7 @@ export type BpResult<T = object> = ({ ok: true; state: PlayerState } & T) | { ok
 /** ¿Se puede reclamar este premio ahora? */
 export function bpCanClaim(s: PlayerState, track: BpTrack, tier: number): BpError | null {
   if (!Number.isInteger(tier) || tier < 1 || tier > BP_TIERS) return 'invalid';
+  if (!isUnlocked('pass', s.level)) return 'locked';
   const b = s.bp.season === BP_SEASON.id ? s.bp : newBattlePass(BP_SEASON.id);
   if (bpLevel(b.xp).level < tier) return 'locked';
   if (track === 'prem' && !b.premium) return 'not_premium';
@@ -70,6 +72,7 @@ export function bpClaim(s: PlayerState, track: BpTrack, tier: number): BpResult<
 
 /** Cobra una sola vez el regalo de bienvenida del camino elegido. */
 export function bpClaimWelcome(s: PlayerState, track: BpTrack): BpResult<{ given: BpReward; dupCash?: number }> {
+  if (!isUnlocked('pass', s.level)) return { ok: false, error: 'locked' };
   const synced = syncSeason(s);
   const claimed = track === 'free' ? synced.bp.welcomeFreeClaimed : synced.bp.welcomePremClaimed;
   if (claimed) return { ok: false, error: 'already_claimed' };
@@ -133,6 +136,7 @@ function grantBpReward(player: PlayerState, reward: BpReward): { state: PlayerSt
 
 /** Reclama el bonus único compartido por ambos caminos al completar la temporada. */
 export function bpClaimBonus(s: PlayerState): BpResult<{ bonusIndex: number }> {
+  if (!isUnlocked('pass', s.level)) return { ok: false, error: 'locked' };
   const synced = syncSeason(s);
   if (bpLevel(synced.bp.xp).level < BP_TIERS) return { ok: false, error: 'locked' };
   if (synced.bp.bonusClaimed) return { ok: false, error: 'already_claimed' };
@@ -148,6 +152,7 @@ export function bpBonusSpinIndex(s: PlayerState) {
 
 /** Compra del Pase Premium. Hoy se paga solo con dinero real (premiumRealMoney): devuelve 'real_money'. */
 export function bpBuyPremium(s: PlayerState): BpResult {
+  if (!isUnlocked('pass', s.level)) return { ok: false, error: 'locked' };
   const n = clonePlayer(syncSeason(s));
   if (n.bp.premium) return { ok: false, error: 'already_premium' };
   // solo dinero real: la compra la hará la tienda de la app (pendiente de integrar); con dinero virtual no
@@ -160,6 +165,7 @@ export function bpBuyPremium(s: PlayerState): BpResult {
 
 /** Premios listos para reclamar (para el aviso del menú). */
 export function bpClaimable(s: PlayerState): number {
+  if (!isUnlocked('pass', s.level)) return 0;
   const b = syncSeason(s).bp;
   const lvl = bpLevel(b.xp).level;
   let n = 0;

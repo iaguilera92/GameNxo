@@ -46,7 +46,7 @@ import { DailyWheels } from '../ui/DailyWheels';
 import { showSettings } from '../ui/SettingsDialog';
 import { BP_TIERS, bpClaimable, bpLevel, syncSeason } from '../domain/battlePass';
 import { bpSeasonInfo } from '../domain/battlePassConfig';
-import { UNLOCK_LEVEL } from '../domain/unlocks';
+import { UNLOCK_LEVEL, isUnlocked } from '../domain/unlocks';
 import { totalPlayed } from '../logic/Stats';
 import type { PlayerState } from '../domain/player';
 import { WheelScene, openWheel, whenWheelReady } from './WheelScene';
@@ -160,6 +160,7 @@ export class MenuScene extends Phaser.Scene {
   /** (26-11-2026) se está abriendo una ruleta del tutorial pendiente (la guía espera) */
   private pendingWheelOpening = false;
   private refreshGuide() {
+    if (this.rewardsBusy) return;
     this.guideOverlay?.destroy();
     this.guideOverlay = undefined;
     this.gearBtn?.setDepth(0);
@@ -172,6 +173,7 @@ export class MenuScene extends Phaser.Scene {
       const iw = unclaimedTutorialWheel();
       if (iw >= 0) {
         this.pendingWheelOpening = true;
+        this.setRewardsBusy(true);
         markTutorialWheelPresented(iw);
         this.time.delayedCall(400, () => {
           openWheel(this, iw, { bonus: true });
@@ -326,8 +328,25 @@ export class MenuScene extends Phaser.Scene {
 
   /** EXP ganada en la partida que acaba de terminar (MatchEndScene): se anima al volver; 0 = nada pendiente */
   private xpGain = 0;
-  /** (29-11-2026, usuario) entregando los premios de la partida: JUGAR / 2v2 no responden */
+  /** Entregando premios de la partida o de la ruleta. */
   private rewardsBusy = false;
+  private rewardInputLocked = false;
+
+  private setRewardsBusy(busy: boolean) {
+    this.rewardsBusy = busy;
+    if (!busy || isDevMode() || getPlayer().level >= MAX_LEVEL) {
+      if (this.rewardInputLocked && !this.wheelOpenNow()) this.input.enabled = true;
+      this.rewardInputLocked = false;
+      return;
+    }
+    if (!this.rewardInputLocked) {
+      this.guideOverlay?.destroy();
+      this.guideOverlay = undefined;
+      this.rewardInputLocked = true;
+    }
+    // La ruleta es otra escena y conserva sus propios controles.
+    this.input.enabled = false;
+  }
   /** MAESTRÍA ganada en la partida (MatchEndScene): la 3.ª oleada de la presentación va al personaje; null = ninguna */
   private masteryGain: { skin: string; before: number; after: number } | null = null;
   /** el personaje grande del menú (retrato o Character) y su caja en pantalla: destino de la maestría */
@@ -416,7 +435,16 @@ export class MenuScene extends Phaser.Scene {
     this.leagueMode = '1v1'; // la card vuelve a tu LIGA al entrar al menú (las monedas de la liga que bajan al terminar un partido van a ella)
     this.coinRect = this.coinRefresh = this.profileRefresh = this.passRefresh = null;
     // la ruleta se cierra con el menú ya abierto: el premio (monedas, EXP) se ve pasar a las cards
-    const onWheelClosed = () => this.time.delayedCall(120, () => this.wheelClosed());
+    this.setRewardsBusy(false);
+    this.pendingWheelOpening = false;
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.setRewardsBusy(false));
+    const onWheelClosed = () => {
+      const gain = this.registry.get('menu.wheelGain') as { coins?: number; xp?: number; coins2v2?: number } | undefined;
+      if (this.rewardsBusy || (!isDevMode() && getPlayer().level < MAX_LEVEL && ((gain?.coins ?? 0) > 0 || (gain?.xp ?? 0) > 0 || (gain?.coins2v2 ?? 0) > 0))) {
+        this.setRewardsBusy(true);
+      }
+      this.time.delayedCall(120, () => this.wheelClosed());
+    };
     this.game.events.on('wheel-closed', onWheelClosed);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off('wheel-closed', onWheelClosed));
     // SONIDO: clic en cualquier botón del menú (JUGAR suma además su sonido propio al soltar)
@@ -582,9 +610,10 @@ export class MenuScene extends Phaser.Scene {
     const tutorial = (delay: number) => this.time.delayedCall(delay, () => {
       if (tutDone) return;
       tutDone = true;
-      this.rewardsBusy = false; // premios entregados: ya se puede jugar (la guía muestra JUGAR)
+      this.setRewardsBusy(false);
+      this.passRefresh?.();
       this.refreshGuide();
-      maybeShowTutorial(this);
+      if (!this.rewardsBusy) maybeShowTutorial(this);
     });
     // (21-11-2026, usuario) ORDEN al volver de una partida: 1) las MONEDAS, todas juntas en UN solo vuelo al monedero (partida + adicionales + ruleta),
     // 2) las MONEDAS 2V2 (si ganaste), 3) la EXP y 4) la MAESTRÍA (es la 3.ª oleada de la EXP: playXpGain). Con la ruleta abriéndose sola, todo espera a que se cierre
@@ -596,6 +625,7 @@ export class MenuScene extends Phaser.Scene {
       if (seqDone || !this.sys.isActive()) return;
       seqDone = true;
       this.returnSeq = null;
+      tutorial(25000); // respaldo una vez cerrada la ruleta y empezada la entrega
       const coinsTotal = this.matchCoins + this.pendingCoins;
       this.pendingCoins = 0; // ya va dentro del total
       const xpStep = () => (this.xpGain > 0 ? (this.playXpGain(() => tutorial(200)), tutorial(9000)) : tutorial(500)); // 9 s: respaldo
@@ -606,12 +636,12 @@ export class MenuScene extends Phaser.Scene {
     const anyGain = this.matchCoins + this.pendingCoins > 0 || this.coins2v2Gain > 0 || this.xpGain > 0;
     // (29-11-2026, usuario) BUG: durante la entrega de premios (ruleta, monedas, EXP) se podía tocar JUGAR y se rompía el tutorial: bloqueado hasta
     // que termina (tutorial()); respaldo de 25 s por si algo no llegara a avisar
-    this.rewardsBusy = wheelOpened || anyGain;
-    if (this.rewardsBusy) this.time.delayedCall(25000, () => (this.rewardsBusy = false));
+    this.setRewardsBusy(wheelOpened || anyGain);
     if (wheelOpened) {
       this.returnSeq = runSeq; // wheelClosed suma el premio de la ruleta y lo lanza
       // respaldo: si el aviso de la ruleta no llegara, al cerrarse se lanza igual
       this.time.delayedCall(700, () => whenWheelReady(this, (w) => w.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.time.delayedCall(400, runSeq))));
+      this.time.delayedCall(25000, () => { if (!this.wheelOpenNow()) runSeq(); });
     } else if (anyGain) this.time.delayedCall(450, runSeq);
     else {
       // sin premios pendientes: la guía ya (al abrir la app, después del NIVEL N)
@@ -1335,6 +1365,17 @@ export class MenuScene extends Phaser.Scene {
       this.returnSeq();
       return;
     }
+    const tutorialRewards = !isDevMode() && getPlayer().level < MAX_LEVEL && (this.rewardsBusy || coins > 0 || xp > 0 || c2 > 0);
+    if (tutorialRewards) this.setRewardsBusy(true);
+    let finished = false;
+    const finish = () => {
+      if (!tutorialRewards || finished) return;
+      finished = true;
+      this.setRewardsBusy(false);
+      this.passRefresh?.();
+      this.refreshGuide();
+      if (!this.rewardsBusy) maybeShowTutorial(this);
+    };
     // nada que mostrar con orbes: los contadores se ponen al día sin más (por si el premio fue otro)
     if (xp <= 0) {
       this.profileRefresh?.();
@@ -1357,8 +1398,9 @@ export class MenuScene extends Phaser.Scene {
       this.xpAnims = [];
       if (getPlayer().level < MAX_LEVEL && this.profileRefresh) this.xpAnims.push(this.profileRefresh);
       if (this.passRefresh && this.passVisible()) this.xpAnims.push(this.passRefresh);
-      this.time.delayedCall(wait, () => this.playXpGain());
-    }
+      this.time.delayedCall(wait, () => this.playXpGain(finish));
+      if (tutorialRewards) this.time.delayedCall(wait + 9000, finish);
+    } else if (tutorialRewards) this.time.delayedCall(wait, finish);
   }
 
   /**
@@ -2270,6 +2312,7 @@ export class MenuScene extends Phaser.Scene {
     const rh = art ? ay(A.railY1) - by : 10;
     const bar = this.add.graphics();
     c.add(bar);
+    const hit = this.add.rectangle(0, 0, w, h, 0x000000, 0.001).setOrigin(0);
     // dibuja nivel, texto y barra para una EXP del pase dada (se anima al volver de una partida)
     let shownBpLevel = -1; // nivel del pase a la vista: si sube durante la animación, efecto de SUBIDA DE NIVEL
     const drawBp = (xp: number) => {
@@ -2281,7 +2324,13 @@ export class MenuScene extends Phaser.Scene {
       }
       shownBpLevel = b.level;
       lvNum.setText(String(Math.max(1, b.level)));
-      sub.setText(dn ? 'COMPLETADO' : `NIVEL ${b.level + 1} DE ${BP_TIERS}`);
+      const unlocked = isUnlocked('pass', getPlayer().level);
+      if (unlocked && !hit.input?.enabled) hit.setInteractive({ useHandCursor: true });
+      else if (!unlocked && hit.input?.enabled) hit.disableInteractive();
+      sub.setText(!unlocked
+        ? `SE DESBLOQUEA EN EL NIVEL ${UNLOCK_LEVEL.pass}`
+        : dn ? 'COMPLETADO' : `NIVEL ${b.level + 1} DE ${BP_TIERS}`);
+      fitText(sub, tw);
       bar.clear();
       const r2 = rh / 2;
       const fw = Math.max(rh, rw * (dn ? 1 : b.progress));
@@ -2314,7 +2363,10 @@ export class MenuScene extends Phaser.Scene {
     let bpShown = bpNow;
     this.passRefresh = () => {
       const to = syncSeason(getPlayer() as PlayerState).bp.xp;
-      if (to <= bpShown) return;
+      if (to <= bpShown) {
+        drawBp(bpShown);
+        return;
+      }
       const o = { v: bpShown };
       bpShown = to;
       this.registry.set(BP_KEY, to);
@@ -2353,9 +2405,9 @@ export class MenuScene extends Phaser.Scene {
     }
     // zona táctil = TODO el cuadro (un rectángulo hijo con origen arriba-izquierda: el área de un Container
     // se mide desde su centro y dejaba fuera parte del cuadro)
-    const hit = this.add.rectangle(0, 0, w, h, 0x000000, 0.001).setOrigin(0).setInteractive({ useHandCursor: true });
     c.add(hit);
     hit.on('pointerup', () => {
+      if (this.rewardsBusy || !isUnlocked('pass', getPlayer().level)) return;
       this.tweens.add({ targets: c, scale: { from: 0.96, to: 1 }, duration: 160 });
       this.cameras.main.fadeOut(200, 0, 0, 0);
       this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('BattlePass'));

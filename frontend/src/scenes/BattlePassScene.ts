@@ -9,6 +9,7 @@ import { bpSeasonInfo } from '../domain/battlePassConfig';
 import { totalPlayed } from '../logic/Stats';
 import { isDevMode } from '../domain/devMode';
 import { GUIDE, guidedStep } from '../domain/tutorial';
+import { isUnlocked } from '../domain/unlocks';
 import { markTutorialSeen } from '../domain/operations';
 import { guideFocus } from '../ui/guideFocus';
 import { BP_SEASON, BP_TIERS, type BpReward, type BpTrack, bpBonusSpinIndex, bpBuyPremium, bpCanClaim, bpClaim, bpClaimBonus, bpClaimWelcome, bpLevel, syncSeason } from '../domain/battlePass';
@@ -105,8 +106,7 @@ export class BattlePassScene extends Phaser.Scene {
   create() {
     const W = this.scale.width;
     const H = this.scale.height;
-    // Pase terminado: bloqueado hasta que llegue otro (el menú lo muestra con candado)
-    if (bpSeasonInfo().over) {
+    if (!isUnlocked('pass', getPlayer().level) || bpSeasonInfo().over) {
       this.scene.start('Menu');
       return;
     }

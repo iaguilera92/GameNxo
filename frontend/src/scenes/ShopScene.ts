@@ -1,4 +1,5 @@
 import { isDevMode } from '../domain/devMode';
+import { isUnlocked } from '../domain/unlocks';
 import { loadBackViewLater } from '../objects/NxoActor';
 import { GUIDE, guidedStep } from '../domain/tutorial';
 import { addXp, markTutorialSeen } from '../domain/operations';
@@ -256,7 +257,7 @@ export class ShopScene extends Phaser.Scene {
     // ---------------------------------------------------------------- ofertas: el Pase de Batalla, primero y en grande
     // (una sola tarjeta del alto y el ancho de la fila de EFECTO PELOTA)
     // (con el Pase terminado no hay oferta: la sección no sale)
-    if (!bpSeasonInfo().over) {
+    if (isUnlocked('pass', getPlayer().level) && !bpSeasonInfo().over) {
       // (21-11-2026, usuario) sin título OFERTAS: la tarjeta del Pase sube a su lugar
       this.passOffer(30, y, W - 60, ch, syncSeason(getPlayer() as PlayerState).bp.premium);
       this.reg(y, ch);
@@ -817,6 +818,7 @@ export class ShopScene extends Phaser.Scene {
     // toda la tarjeta abre el Pase de Batalla
     const hit = this.add.zone(x + w / 2, y + h / 2, w, h).setInteractive({ useHandCursor: true });
     hit.on('pointerup', this.tap(() => {
+      if (!isUnlocked('pass', getPlayer().level)) return;
       this.cameras.main.fadeOut(180, 0, 0, 0);
       this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('BattlePass'));
     }));

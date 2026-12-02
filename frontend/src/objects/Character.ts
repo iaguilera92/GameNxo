@@ -619,6 +619,10 @@ export class Character extends Phaser.GameObjects.Container {
     return this.nxo?.impactStun(kind, ms, throwRacket) ?? false;
   }
 
+  comboBlock(ms: number): boolean {
+    return this.nxo?.comboBlock(ms) ?? false;
+  }
+
   get racketReleaseMs() {
     return this.nxo?.racketReleaseMs;
   }

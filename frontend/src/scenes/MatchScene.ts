@@ -5912,6 +5912,9 @@ export class MatchScene extends Phaser.Scene {
     const s = this.ball.s;
     const b = this.bot;
     const kind: PowerKind = this.infernoFlight ? 'inferno' : 'smash';
+    const comboResist = this.time.now < (this.comboBotResistUntil.get(b) ?? 0);
+    const stunMs = (resist ? RESIST_STUN_MS : stunMsFor(kind)) * (comboResist ? COMBO.resistStunFactor : 1);
+    const blocked = kind === 'smash' && comboResist && this.playComboBlock(b, stunMs);
     // impacto contra el rival ANTES de botar: este es su efecto (no habrá explosión de suelo)
     this.infernoFlight = false;
     this.infernoBounced = true;
@@ -5924,13 +5927,13 @@ export class MatchScene extends Phaser.Scene {
     // (19-11-2026, usuario) el IMPACTO del golpe recibido se ve NÍTIDO sobre la niebla del aturdido (antes quedaba difuminado):
     // todo lo que se cree en los próximos 0,9 s (explosión, chispas, destellos con retraso) va a la cámara nítida
     this.stunFog.keepNew(new Set(this.children.list), 900);
-    powerImpactFx(this, kind, at.sx, at.sy, feet.s, kind === 'inferno' ? this.infernoEl : this.smashFlightEl, kind === 'inferno' ? feet.sy : undefined); // ULTI: el suelo real bajo sus pies (la huella del impacto)
+    if (!blocked) powerImpactFx(this, kind, at.sx, at.sy, feet.s, kind === 'inferno' ? this.infernoEl : this.smashFlightEl, kind === 'inferno' ? feet.sy : undefined); // ULTI: el suelo real bajo sus pies (la huella del impacto)
     // (19-11-2026, usuario) la bola de la ULTI se acaba en el impacto (como en fireImpact): si no, la devolución floja salía hacia el otro
     // teléfono marcada como ULTI (`inferno` en el golpe) y quien devolvía ese globo quedaba TAMBIÉN aturdido y sin raqueta
     this.infernoFlight = false;
     this.ball.quietFx = false;
     this.fire.clear();
-    b.ch.swing();
+    if (!blocked) b.ch.swing();
     // devolución débil: GLOBO de verdad al centro (genera el círculo del SMASH para quien lanzó el poder)
     let tx = NET_X - (NET_X - COURT.left) * rand(0.45, 0.7);
     let ty = LAT_C + rand(-0.5, 0.5) * HALF_W;
@@ -5958,22 +5961,22 @@ export class MatchScene extends Phaser.Scene {
     this.ai.onBotHit();
 
     // retroceso rápido que frena progresivamente (sin salir de su zona) + aturdimiento
-    const comboResist = this.time.now < (this.comboBotResistUntil.get(b) ?? 0) ? COMBO.resistStunFactor : 1;
-    const stunMs = (resist ? RESIST_STUN_MS : stunMsFor(kind)) * comboResist;
     b.stun = stunMs / 1000;
     if (kind === 'smash' && !(this.lesson === 4 && this.lessonStep === 0)) this.tutMission('t04Stun'); // (24-11-2026) nivel 4 (la demostración no cuenta)
     const kb = POWER_IMPACT.knockback;
     this.tweens.killTweensOf(b);
-    this.tweens.add({ targets: b, x: knockbackX(b.x, B_X[1], KNOCKBACK_DIST), duration: kb.ms, ease: 'Cubic.easeOut' });
-    // con hoja (NXO de espaldas): aturdido / impacto del INFERNO dibujados; si no, el giro de siempre
-    if (!b.ch.impactStun(kind === 'inferno' ? 'inferno' : 'smash', stunMs, kind !== 'inferno')) {
-      this.tweens.add({ targets: b.ch.rig, angle: { from: -POWER_IMPACT.recoilDeg * b.ch.facing, to: 0 }, duration: stunMs, ease: 'Elastic.easeOut' });
+    if (!blocked) {
+      this.tweens.add({ targets: b, x: knockbackX(b.x, B_X[1], KNOCKBACK_DIST), duration: kb.ms, ease: 'Cubic.easeOut' });
+      if (!b.ch.impactStun(kind, stunMs, kind !== 'inferno')) {
+        this.tweens.add({ targets: b.ch.rig, angle: { from: -POWER_IMPACT.recoilDeg * b.ch.facing, to: 0 }, duration: stunMs, ease: 'Elastic.easeOut' });
+      }
     }
-    this.time.delayedCall(kb.ms * 0.85, () => this.sys.isActive() && this.stunPop(b, resist ? '¡RESISTE!' : '¡ATURDIDO!', resist ? '#9ff0ff' : '#ffd23f')); // (02-12-2026) tras el empujón
+    const resisted = resist || blocked;
+    this.time.delayedCall(blocked ? 0 : kb.ms * 0.85, () => this.sys.isActive() && this.stunPop(b, resisted ? '¡RESISTE!' : '¡ATURDIDO!', resisted ? '#9ff0ff' : '#ffd23f'));
     // 2v2 online (host): el compañero ve el aturdido del bot y su devolución floja llega como golpe del bot (sin animación de golpe)
     const tag = this.net2host ? this.net2Tag(b) : null;
     if (tag?.a) {
-      this.net?.sendAction('stunned', { ...tag, ms: stunMs, kind, ...(resist ? { resist: true } : {}) });
+      this.net?.sendAction('stunned', { ...tag, ms: stunMs, kind, ...(resisted ? { resist: true } : {}), ...(blocked ? { block: true } : {}) });
       this.netHit = { charged: false, overhead: false, volley: false, impact: true };
       this.netHitPending = true;
       this.netHitA = tag.a;

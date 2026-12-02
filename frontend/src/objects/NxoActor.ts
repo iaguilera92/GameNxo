@@ -101,7 +101,7 @@ import { runAnimRate } from '../logic/PlayerMotion';
  */
 const V2_DIR = 'nxo-v2';
 const sheetDir = (id: SheetId) => PACKS[id]?.dir ?? `${id}-sprites`;
-type ExtraAnim = keyof typeof nxoExtra.animations | 'combo-passive';
+type ExtraAnim = keyof typeof nxoExtra.animations | 'combo-passive' | 'combo-block';
 const EXTRA = nxoExtra as { cell: { w: number; h: number }; origin: { x: number; y: number }; standHeight: number; animations: Record<keyof typeof nxoExtra.animations, AnimInfo> };
 /** animaciones extra de un pack: cada personaje trae las que tiene su hoja (MAI no trae el bote ni el lanzamiento del saque) */
 type ExtraCfg = Omit<typeof EXTRA, 'animations'> & { animations: Partial<Record<ExtraAnim, AnimInfo>> };
@@ -1136,7 +1136,7 @@ export class NxoActor {
     // volea en la red: clip 'volley' de las hojas nuevas (hoja 4, fila 5) si estÃ¡ cargado
     const volleyInfo = this.P.extra.animations.volley;
     const useVolley = !inferno && !useSpecial && volley && !overhead && this.v2 && this.xr('volley') && !!volleyInfo;
-    const comboInfo = comboStroke && !inferno && !useSpecial && this.v2 && this.xr('combo-passive')
+    const comboInfo = comboStroke && !inferno && !useSpecial && this.v2 && this.xr('combo-passive') && !this.xr('combo-block')
       ? this.P.extra.animations['combo-passive']
       : undefined;
     const { key, info } = inferno
@@ -1522,6 +1522,24 @@ export class NxoActor {
       this.playClip(this.xk('stunned'));
     }
     this.scene.time.delayedCall(ms, () => this.endBusy('stun'));
+    return true;
+  }
+
+  /** Resistencia del COMBO: sostiene la raqueta frente al golpe durante la recuperación. */
+  comboBlock(ms: number): boolean {
+    const info = this.P.extra.animations['combo-block'];
+    if (!this.v2 || !info || !this.xr('combo-block') || this.noRacket || this.state === 'victory') return false;
+    const key = this.xk('combo-block');
+    this.stopShake();
+    this.stopLean();
+    this.sprite.setFlipX(false);
+    this.state = 'stun';
+    this.looseAt = -1;
+    this.sprite.anims.timeScale = 1;
+    this.playClip(key);
+    this.scene.time.delayedCall(Math.max(ms, 1000 * info.frames / info.fps), () => {
+      if (this.sprite.anims.currentAnim?.key === key) this.endBusy('stun');
+    });
     return true;
   }
 

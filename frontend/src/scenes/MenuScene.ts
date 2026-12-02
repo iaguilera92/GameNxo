@@ -2524,16 +2524,46 @@ export class MenuScene extends Phaser.Scene {
     const bh = 12;
     const bar = this.add.graphics();
     card.add(bar);
-    const drawXp = (prog: number) => {
+    const drawXp = (prog: number, color?: number) => {
       const fw = Math.max(bh, tw * Phaser.Math.Clamp(prog, 0, 1));
       bar.clear();
       bar.fillStyle(0x05112c, 1).fillRoundedRect(tx, by, tw, bh, bh / 2);
       bar.lineStyle(1, 0x2a4a8a, 1).strokeRoundedRect(tx, by, tw, bh, bh / 2);
       if (prog <= 0) return;
-      bar.fillStyle(0x1f7bff, 1).fillRoundedRect(tx, by, fw, bh, bh / 2);
-      bar.fillStyle(0x5fd0ff, 1).fillRoundedRect(tx, by, fw, bh * 0.5, { tl: bh / 2, tr: bh / 2, bl: 0, br: 0 });
+      // `color`: la maestría usa el color de la pasiva del personaje (arriba, más claro)
+      const light = color === undefined ? 0x5fd0ff : Phaser.Display.Color.IntegerToColor(color).lighten(25).color;
+      bar.fillStyle(color ?? 0x1f7bff, 1).fillRoundedRect(tx, by, fw, bh, bh / 2);
+      bar.fillStyle(light, 1).fillRoundedRect(tx, by, fw, bh * 0.5, { tl: bh / 2, tr: bh / 2, bl: 0, br: 0 });
       bar.fillStyle(0xffffff, 0.6).fillRoundedRect(tx + 4, by + 2, Math.max(0, fw - 8), 2, 1);
     };
+
+    /**
+     * (02-12-2026, usuario) cuenta en el NIVEL MÁXIMO (20; el modo desarrollador lo está): la card muestra la MAESTRÍA del personaje elegido
+     * (su nivel y la barra hacia el siguiente, del color de su pasiva) para ver cómo sube. Sin pasiva: lo de siempre.
+     */
+    const paintMastery = (): boolean => {
+      if (getPlayer().level < MAX_LEVEL) return false;
+      const pr = getProfile();
+      const pas = passiveOf(pr.skin);
+      if (!pas) return false;
+      const m = masteryProgress(pr.masteryPoints);
+      lvl.setText(m.max ? `Maestría ${m.level} · MÁX` : `Maestría ${m.level}`).setColor(pas.css);
+      drawXp(m.frac, pas.color);
+      return true;
+    };
+    if (paintMastery()) {
+      this.profileRefresh = () => {
+        if (name.active) paintMastery();
+      };
+      const offM = onPlayerChange(() => {
+        if (!name.active) return;
+        name.setText(getPlayer().name);
+        fitText(name, tw);
+        paintMastery();
+      });
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => offM());
+      return;
+    }
 
     // animación suave desde lo último que se mostró (sobrevive a cambiar de escena)
     const KEY = 'profile.xpShown';

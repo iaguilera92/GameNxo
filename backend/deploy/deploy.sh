@@ -1,3 +1,12 @@
+# (02-12-2026, usuario) los logs de partidas SE CONSERVAN al desplegar (antes se borraban y se perdían las partidas recién jugadas).
+# Solo se borran las carpetas de días con más de 7 días. Para borrarlos todos: DEPLOY_CLEAR_LOGS=1
+if [ "${DEPLOY_CLEAR_LOGS:-0}" = "1" ]; then
+  rm -rf "$BACKEND_DIR/logs/matches" "$BACKEND_DIR/logs/LOG-PARTIDO.txt" "$BACKEND_DIR/logs/LOG-PARTIDO-2V2.txt"
+  echo "[$(date -Is)] logs de partidas borrados (DEPLOY_CLEAR_LOGS=1)"
+elif [ -d "$BACKEND_DIR/logs/matches" ]; then
+  find "$BACKEND_DIR/logs/matches" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null || true
+fi
+
 #!/usr/bin/env bash
 # Despliegue: lo lanza el webhook (src/api/deploy.ts) como proceso separado, o a mano:  bash deploy/deploy.sh
 #   git pull --ff-only  →  npm ci  →  (espera a que no haya partidos)  →  pm2 restart

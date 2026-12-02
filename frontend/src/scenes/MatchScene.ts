@@ -14085,6 +14085,7 @@ export class MatchScene extends Phaser.Scene {
     // --- tiempo para sacar (solo el jugador): si se agota, falta
     this.tickGuide();
     this.tickServeClock(dt);
+    this.ballWatchdog(); // (02-12-2026) pelota perdida / punto que no termina
 
     // --- pelota
     const g7BallHeld = this.g7Hold && (this.g7St === 'dwait' || this.g7St === 'dash' || (this.g7St === 'net' && this.g7Point() === 2));
@@ -15287,6 +15288,45 @@ export class MatchScene extends Phaser.Scene {
    * ¿Este teléfono NO decide este resultado? (lo decide el juez y llegará por red). Si lo decide, lo envía.
    * Juez: de la pelota del rival, este teléfono; de la propia, el rival. Faltas de lanzamiento: quien saca.
    */
+  /** (02-12-2026) VIGILANTE: clave del estado del punto (quién golpeó, botes, puntos jugados) y desde cuándo no cambia */
+  private wdKey = '';
+  private wdAt = 0;
+  /**
+   * (02-12-2026, usuario) PELOTA PERDIDA: en un partido online la pelota no apareció tras un SUPER SMASH y el punto no terminó nunca (el
+   * partido quedó trabado). Si en pleno peloteo no hay golpe ni bote en 10 s (4 s si alguien salió volando ¡A LAS ESTRELLAS!), el punto se
+   * cierra: es del que golpeó último (la pelota no volvió), o del equipo contrario al que salió volando. Fuera de cinemáticas, duelos, pausas y
+   * de los partidos guiados (ahí hay pausas largas a propósito). En red lo decide el teléfono que manda en ese punto (el que recibe; en el 2v2
+   * el host); el otro, si sigue trabado 5 s más, lo fuerza. Queda en el log del partido ('ball-lost') con el estado de la pelota.
+   */
+  private ballWatchdog() {
+    const now = this.time.now;
+    if (this.phase !== 'rally' || this.guide || this.spKind() || this.paused || this.duel || this.cine.busy || this.legend) {
+      this.wdKey = '';
+      this.wdAt = now;
+      return;
+    }
+    const key = `${this.lastHitter}|${this.bounces}|${this.score.played}|${this.serving}`;
+    if (key !== this.wdKey) {
+      this.wdKey = key;
+      this.wdAt = now;
+      return;
+    }
+    const idle = now - this.wdAt;
+    const sky = this.player.launched || this.bot.launched;
+    const limit = sky ? 4000 : 10000;
+    if (idle < limit) return;
+    const forced = idle >= limit + 5000;
+    if (this.net2 && !this.net2host) return; // 2v2 online: el host es el juez
+    if (this.net && !this.net2 && this.lastHitter !== 'bot' && !forced) return; // manda el que recibe; el otro espera un poco más
+    this.wdAt = now; // no se repite enseguida
+    const b = this.ball.s;
+    this.diag?.log('ball-lost', { idle: Math.round(idle), sky, lastHitter: this.lastHitter ?? '-', bounces: this.bounces, hidden: this.ballHidden, power: this.ball.power, forced, ball: `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.z)} v ${Math.round(b.vx)},${Math.round(b.vy)},${Math.round(b.vz)}` });
+    const w: Who = sky ? (this.player.launched ? 'bot' : 'player') : this.lastHitter === 'bot' ? 'bot' : 'player';
+    this.netForceAuthority = true;
+    this.pointTo(w, '¡PUNTO!', '#ffd23f');
+    this.netForceAuthority = false;
+  }
+
   private netGate(kind: PointMsg['kind'], w?: Who, reason = '', color = ''): boolean {
     if (!this.net || this.netApplying) return false;
     // 2v2 online: el HOST es el juez único de todos los puntos (simula a los bots); el invitado solo los recibe

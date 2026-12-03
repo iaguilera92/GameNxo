@@ -580,9 +580,12 @@ la imagen, hay que volver a medirlas.
 Las miradas de Mat, Isa, Jun, Net, Zac, Rin y Flo se hicieron con ImageGen usando `pj-nxo-mirada.webp` para el
 encuadre y el retrato de cada personaje para sus rasgos. Cada una se guarda en `public/personajes/<Personaje>/`.
 
-### Primer plano de Nxo en la VS de 2v2
+### Primer plano de los hombres en la VS de 2v2
 
-La hoja `Nxo/pj-nxo-intro-2.png` conserva los ocho cuadros fuente de Nxo de frente. `build-intro-2v2.mjs` toma las poses con los ojos cerrados, entreabiertos y abiertos. En los cuadros 3 a 5, cada pupila lleva un degradado carbón y un reflejo ovalado que gana intensidad. El efecto está incorporado en la tira `assets/characters/intro-2/nxo.webp`, de 1090 × 136 px (cinco celdas de 218 × 136). En la VS queda visible el último cuadro.
+La hoja oficial `Nxo/pj-nxo-intro-2.png` y las de Jun, Zac, Mat y Gus tienen ocho cuadros en dos filas de cuatro.
+El cuadro 4 abre los ojos, el 5 inicia el movimiento con la raqueta aún levantada y el 6 completa el gesto de apuntar.
+Las hojas usan croma verde. La de Mat usa magenta para conservar su raqueta y chaqueta verdes.
+`build-intro-2v2.mjs` genera las tiras transparentes de ocho cuadros en `assets/characters/intro-2/`.
 
 ## 6. Diferencias por personaje y vista
 

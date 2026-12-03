@@ -12,7 +12,7 @@ import Phaser from 'phaser';
  * cada uno tenía su framebuffer del tamaño de la pantalla y una pasada extra a pantalla completa en cada fotograma.
  * No es preFX (que no funciona dentro de un Container): un pipeline de dibujo normal sí funciona dentro de un Container.
  *
- *   rango   tono de origen `from` (0..1 = 0..360°) ± `range`, solo con saturación ≥ `minSat` (la piel queda fuera)
+ *   rango   tono de origen `from` (0..1 = 0..360°) ± `range`, con un umbral de saturación para proteger la piel
  *   cambio  el tono pasa a `to`; además `sat` (×saturación) y `bright` (×brillo) en esos píxeles
  *
  * Uso: applyCharColor(personaje, 'azul', 'nxo')  ·  applyCharColor(personaje, null) lo quita.
@@ -43,26 +43,25 @@ export const CHAR_COLORS: CharColorDef[] = [
 ];
 
 /** Color principal de la ropa de cada personaje (el que se cambia). */
-// medidos en los retratos (11-11-2026): ropa de NXO ≈ 356° (sat. 0,9-0,96); su piel sombreada ≈ 17° queda FUERA del rango
-// `boost` (opcional): brillo extra por estilo para ropas OSCURAS (el azul marino de JUN pasado a dorado salía marrón: ×2,3 lo deja dorado brillante)
-const SOURCE: Record<string, { from: number; range: number; minSat: number; boost?: Partial<Record<CharColorId, number>> }> = {
+interface ColorSource {
+  from: number;
+  range: number;
+  minSat: number;
+  satFloor?: number;
+  hueSpread?: number;
+  boost?: Partial<Record<CharColorId, number>>;
+}
+
+const SOURCE: Record<string, ColorSource> = {
   nxo: { from: 0.9875, range: 0.045, minSat: 0.5 }, // rojo de la chaqueta, el short, las zapatillas y la raqueta
   mai: { from: 0.925, range: 0.07, minSat: 0.45 }, // rosa de la gorra y el vestido
-  // Jun: se restringe más que los demás para que VERDE tome el naranja intenso
-  // de su camiseta/raqueta, sin arrastrar los tonos cálidos de piel.
-  jun: { from: 0.06, range: 0.024, minSat: 0.7, boost: { dorado: 1.4 } },
+  // En Jun el naranja de la camiseta y la raqueta es más saturado que la piel.
+  jun: { from: 0.067, range: 0.05, satFloor: 0.82, minSat: 0.94, boost: { dorado: 1.4 } },
+  // Mat combina ropa verde oscura con una raqueta lima. Acerca ambos tonos al color elegido.
+  mat: { from: 0.33, range: 0.148, satFloor: 0.22, minSat: 0.54, hueSpread: 0.3, boost: { verde: 1.23, dorado: 1.45, gris: 1.4 } },
   gus: { from: 0.967, range: 0.037, minSat: 0.55, boost: { dorado: 1.35 } },
 };
 
-/**
- * Zonas del RETRATO que nunca cambian (px de la imagen original): la boca de NXO es del mismo rojo que su ropa y por color
- * no se puede separar. El retrato es una imagen fija, así que se recolorea en CPU una vez por estilo (recoloredPortrait).
- */
-const PORTRAIT_PROTECT: Record<string, [number, number, number, number][]> = {
-  // Piel expuesta de Jun: el tono naranja de la nueva camiseta se solapa con los tonos cálidos de piel.
-  'portrait-jun': [[245, 0, 715, 450], [125, 500, 365, 950], [645, 500, 865, 825], [215, 925, 725, 1240]],
-  // (21-11-2026) sin zonas protegidas: el retrato nuevo de NXO no tiene la boca roja del anterior (antes: [[474, 396, 584, 452]])
-};
 const PORTRAIT_KEYS = new Set(['portrait-nxo', 'portrait-mai', 'portrait-jun', 'portrait-gus']);
 
 export function charColorDef(id: CharColorId | string | null | undefined): CharColorDef | null {
@@ -83,7 +82,9 @@ precision mediump float;
 uniform sampler2D uMainSampler;
 uniform float uFrom;
 uniform float uRange;
+uniform float uSatFloor;
 uniform float uMinSat;
+uniform float uHueSpread;
 uniform float uTo;
 uniform float uKeepHue;
 uniform float uSat;
@@ -112,12 +113,12 @@ vec4 recolor(vec4 c) {
   vec3 rgb = c.rgb / c.a;
   vec3 hsv = rgb2hsv(rgb);
   // distancia de tono en el círculo (0..0.5)
-  float d = abs(fract(hsv.x - uFrom + 0.5) - 0.5);
-  float w = (1.0 - smoothstep(uRange * 0.6, uRange, d)) * smoothstep(uMinSat * 0.7, uMinSat, hsv.y) * smoothstep(0.08, 0.2, hsv.z);
+  float dh = fract(hsv.x - uFrom + 0.5) - 0.5;
+  float w = (1.0 - smoothstep(uRange * 0.6, uRange, abs(dh))) * smoothstep(uSatFloor, uMinSat, hsv.y) * smoothstep(0.08, 0.2, hsv.z);
   if (w <= 0.0) return c;
   // color YA cambiado del todo; luego se mezcla en RGB con el original según el peso. (Mezclar el TONO a medias pasaba
   // por los tonos intermedios: de rojo a azul, verde en los bordes del rango, contornos y piel rojiza.)
-  float h = mix(fract(hsv.x - uFrom + uTo), hsv.x, uKeepHue);
+  float h = mix(fract(uTo + dh * uHueSpread), hsv.x, uKeepHue);
   vec3 full = hsv2rgb(vec3(h, clamp(hsv.y * uSat, 0.0, 1.0), clamp(hsv.z * uBright, 0.0, 1.0)));
   return vec4(mix(rgb, full, w) * c.a, c.a);
 }
@@ -139,7 +140,9 @@ const PIPE = 'CharColorSprite';
 interface ColorParams {
   from: number;
   range: number;
+  satFloor: number;
   minSat: number;
+  hueSpread: number;
   to: number;
   keepHue: number;
   sat: number;
@@ -155,7 +158,17 @@ function paramsFor(skin: string, def: CharColorDef): ColorParams {
   let p = PARAMS_CACHE.get(key);
   if (!p) {
     const src = SOURCE[skin] ?? SOURCE.nxo;
-    p = { from: src.from, range: src.range, minSat: src.minSat, to: def.to ?? src.from, keepHue: def.to === null ? 1 : 0, sat: def.sat, bright: def.bright * (src.boost?.[def.id] ?? 1) };
+    p = {
+      from: src.from,
+      range: src.range,
+      satFloor: src.satFloor ?? src.minSat * 0.7,
+      minSat: src.minSat,
+      hueSpread: src.hueSpread ?? 1,
+      to: def.to ?? src.from,
+      keepHue: def.to === null ? 1 : 0,
+      sat: def.sat,
+      bright: def.bright * (src.boost?.[def.id] ?? 1),
+    };
     PARAMS_CACHE.set(key, p);
   }
   return p;
@@ -186,7 +199,9 @@ export class CharColorSpritePipeline extends Phaser.Renderer.WebGL.Pipelines.Sin
     this.current = p;
     this.set1f('uFrom', p.from);
     this.set1f('uRange', p.range);
+    this.set1f('uSatFloor', p.satFloor);
     this.set1f('uMinSat', p.minSat);
+    this.set1f('uHueSpread', p.hueSpread);
     this.set1f('uTo', p.to);
     this.set1f('uKeepHue', p.keepHue);
     this.set1f('uSat', p.sat);
@@ -222,7 +237,7 @@ export function applyCharColor(target: Phaser.GameObjects.GameObject, id: CharCo
   const scene = target.scene;
   const def = charColorDef(id);
   const all = spritesOf(target);
-  // RETRATOS (imagen fija): textura recoloreada en CPU, con sus zonas protegidas (la boca de NXO)
+  // Los retratos de PORTRAIT_KEYS reutilizan una textura recoloreada en CPU por estilo.
   const portraits = all.filter((it) => !(it instanceof Phaser.GameObjects.Sprite) && PORTRAIT_KEYS.has(baseKeyOf(it)));
   for (const it of portraits) {
     const base = baseKeyOf(it);
@@ -254,7 +269,7 @@ function baseKeyOf(it: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image): st
 }
 
 /**
- * Copia del retrato `key` con el estilo aplicado (la MISMA fórmula que el shader) y sus zonas protegidas sin tocar.
+ * Copia del retrato `key` con el estilo aplicado (la misma fórmula que el shader).
  * Se crea una vez por retrato y estilo (`<key>~<estilo>`). null = no se pudo (sin canvas).
  */
 function recoloredPortrait(scene: Phaser.Scene, key: string, def: CharColorDef, skin: string): string | null {
@@ -268,9 +283,7 @@ function recoloredPortrait(scene: Phaser.Scene, key: string, def: CharColorDef, 
   ctx.drawImage(src, 0, 0);
   const data = ctx.getImageData(0, 0, src.width, src.height);
   const px = data.data;
-  const S = SOURCE[skin] ?? SOURCE.nxo;
-  const protect = PORTRAIT_PROTECT[key] ?? [];
-  const W = src.width;
+  const p = paramsFor(skin, def);
   const fract = (x: number) => x - Math.floor(x);
   const sm = (a: number, b: number, x: number) => {
     const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -278,12 +291,6 @@ function recoloredPortrait(scene: Phaser.Scene, key: string, def: CharColorDef, 
   };
   for (let i = 0; i < px.length; i += 4) {
     if (px[i + 3] < 2) continue;
-    if (protect.length) {
-      const p = i / 4;
-      const x = p % W;
-      const y = (p - x) / W;
-      if (protect.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)) continue;
-    }
     const r = px[i] / 255;
     const g = px[i + 1] / 255;
     const b = px[i + 2] / 255;
@@ -294,12 +301,12 @@ function recoloredPortrait(scene: Phaser.Scene, key: string, def: CharColorDef, 
     h = fract(h / 6);
     const s = mx > 0 ? d / mx : 0;
     const v = mx;
-    const dh = Math.abs(fract(h - S.from + 0.5) - 0.5);
-    const w = (1 - sm(S.range * 0.6, S.range, dh)) * sm(S.minSat * 0.7, S.minSat, s) * sm(0.08, 0.2, v);
+    const dh = fract(h - p.from + 0.5) - 0.5;
+    const w = (1 - sm(p.range * 0.6, p.range, Math.abs(dh))) * sm(p.satFloor, p.minSat, s) * sm(0.08, 0.2, v);
     if (w <= 0) continue;
-    const nh = def.to === null ? h : fract(h - S.from + def.to);
-    const ns = Math.min(1, s * def.sat);
-    const nv = Math.min(1, v * def.bright * (S.boost?.[def.id] ?? 1));
+    const nh = p.keepHue ? h : fract(p.to + dh * p.hueSpread);
+    const ns = Math.min(1, s * p.sat);
+    const nv = Math.min(1, v * p.bright);
     const f = (n: number) => {
       const k = (n + nh * 6) % 6;
       return nv - nv * ns * Math.max(0, Math.min(k, 4 - k, 1));

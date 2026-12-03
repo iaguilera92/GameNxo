@@ -6099,6 +6099,10 @@ export class MatchScene extends Phaser.Scene {
       }
       run.finalFired = true;
       run.finalVel = { vx: s.vx, vy: s.vy, vz: s.vz }; // (03-12-2026) el tiro real (apuntado como toda ULTI); sale así en legendRelease
+      // (03-12-2026, log AWS sala b21c: ULTI de JUN en el último punto = ¡FUERA! a mitad de la ULTI) el golpe se manda YA, con este tiro: antes
+      // salía en el próximo fotograma, cuando el guion de la cinemática ya había puesto en la pelota la velocidad de SU peloteo (hacia el que la
+      // lanza) y el otro teléfono, que ahora aplica ese golpe al soltar la cinemática, la veía irse hacia el fondo del atacante (FUERA)
+      this.netFlushHit();
       // (21-11-2026, usuario) HURACÁN: tras el golpe se queda en el aire con la pose del golpe (frame 7) hasta caer (legendEnd lo suelta)
       if (run.power === 'hurricane') pl.ch.holdFollowThrough(HURRICANE.finishFrame);
       // (21-11-2026, usuario) BOLA DE ENERGÍA: se queda con el frame 9 del swing de la ULTI (raqueta del último golpe) 1 s y luego siguen sus sprites
@@ -8853,6 +8857,11 @@ export class MatchScene extends Phaser.Scene {
 
   /** Falta de saque sin golpe válido: la pelota cae sin golpearse (golpe en vacío) o se acabó el tiempo. */
   private tossFault() {
+    // (03-12-2026, log AWS sala 7f31) 1v1 online: la falta del LANZAMIENTO (golpe en vacío / tiempo) la juzga SOLO el teléfono que
+    // saca. Antes el que recibe también la juzgaba con su copia del lanzamiento: los dos mandaban 'fault', cada uno aplicaba la
+    // suya y la del otro (= DOBLE FALTA falsa) y, como la 2.ª llegaba por la red, nadie mandaba el PUNTO al servidor: su marcador
+    // quedaba un punto atrás y el partido no se cerraba (terminó por desconexión).
+    if (this.net && !this.net2 && !this.meServes && !this.netApplying) return;
     this.setServeUi(false);
     this.hideServeHint();
     this.serveAim.setVisible(false);
@@ -17525,6 +17534,8 @@ export class MatchScene extends Phaser.Scene {
   private diagNoStateLogged = false;
   /** por qué se movió el rival de golpe en este fotograma (anchor, hit, warp…) */
   private diagCause = '';
+  /** (03-12-2026) último DEFENSIVO del rival (FLASH, RAYO, SOMBRA…): sus saltos a propósito no se confunden en el log con un salto de red */
+  private diagDef: { kind: string; at: number } | null = null;
   /** (02-12-2026) la pausa del juego ya quedó en el log */
   private diagPausedLogged = false;
   private diagStuck: Record<'player' | 'bot', { state: string; t: number; logged: boolean }> = {
@@ -17653,7 +17664,12 @@ export class MatchScene extends Phaser.Scene {
     } else this.diagNoStateLogged = false;
     // salto de posición del rival en un fotograma
     const moved = Math.hypot(bt.x - this.diagPrev.x, bt.y - this.diagPrev.y);
-    if (moved > 60) d.log('teleport', { dist: moved, from: `${Math.round(this.diagPrev.x)},${Math.round(this.diagPrev.y)}`, to: this.diagBotPos(), cause: this.diagCause || '?', phase: this.phase, rival: this.diagActor(bt) });
+    if (moved > 60) {
+      // (03-12-2026, log AWS) causa a propósito: defensivo del rival (hasta 4 s) o su cinemática; si no, la de siempre ('anchor' = golpe recibido)
+      const def = this.diagDef && now - this.diagDef.at < 4000 ? `def-${this.diagDef.kind}` : '';
+      const cause = def || (this.netRemoteCine || this.flashCineActive ? 'cine' : this.diagCause || '?');
+      d.log('teleport', { dist: moved, from: `${Math.round(this.diagPrev.x)},${Math.round(this.diagPrev.y)}`, to: this.diagBotPos(), cause, phase: this.phase, rival: this.diagActor(bt) });
+    }
     this.diagPrev = { x: bt.x, y: bt.y };
     this.diagCause = '';
     // corre sin moverse (clip de carrera y < ~6 u/s durante > 300 ms)
@@ -18740,6 +18756,7 @@ export class MatchScene extends Phaser.Scene {
    * y luego cambian de lugar; SUPERSALTO = salto en parábola con estela y caída con onda de choque.
    */
   private netRemoteDefensive(d: ActionMsg['data']) {
+    if (d?.kind) this.diagDef = { kind: String(d.kind), at: performance.now() };
     if (d?.kind === 'flash') {
       this.netRemoteFlash(this.bot, d);
       return;

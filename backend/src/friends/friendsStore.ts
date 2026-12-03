@@ -73,9 +73,9 @@ interface Player {
   gifts: Gift[];
   giftSent: Record<string, string>; // pid -> día del ciclo
   /** (27-11-2026) retos de duelo recibidos (vencen a los 30 s) */
-  duels?: { id: string; from: string; fromName: string; at: number }[];
+  duels?: { id: string; from: string; fromName: string; at: number; mode?: '2v2' }[];
   /** reto enviado y su respuesta (el que retó la lee una vez) */
-  duelOut?: { id: string; to: string; toName: string; at: number; state: 'pending' | 'accepted' | 'rejected'; key?: string };
+  duelOut?: { id: string; to: string; toName: string; at: number; state: 'pending' | 'accepted' | 'rejected'; key?: string; mode?: '2v2' };
   /** espera para que cada amigo te pueda volver a retar (pid -> rechazos seguidos y hasta cuándo) */
   duelBlock?: Record<string, { strikes: number; until: number; last: number }>;
   /** (30-11-2026) última consulta rápida (duelPoll): está en los menús del juego ahora mismo */
@@ -314,8 +314,12 @@ export class FriendsStore {
 
   // ---------------------------------------------------------------- DUELO (27-11-2026)
 
-  /** Reta a un amigo en línea. Respeta la espera tras sus rechazos (`waitS` = segundos que faltan). */
-  duel(dev: string, pid: unknown) {
+  /**
+   * Reta a un amigo en línea. Respeta la espera tras sus rechazos (`waitS` = segundos que faltan).
+   * (03-12-2026, usuario) `mode` '2v2' = INVITAR AMIGO de compañero: misma invitación y sala privada, pero juegan juntos contra 2 bots.
+   */
+  duel(dev: string, pid: unknown, modeIn?: unknown) {
+    const mode = modeIn === '2v2' ? ('2v2' as const) : undefined;
     const p = this.me(dev);
     if (!p || typeof pid !== 'string') return this.fail('invalid');
     const q = this.byPid.get(pid);
@@ -329,8 +333,8 @@ export class FriendsStore {
     if (b && now < b.until) return { ok: false as const, error: 'duel_wait' as const, waitS: Math.ceil((b.until - now) / 1000) };
     this.dropOut(p); // un reto a la vez: el anterior se retira
     const id = randomBytes(6).toString('hex');
-    q.duels = [...(q.duels ?? []).filter((d) => d.from !== p.pid && now - d.at < DUEL.ttlMs), { id, from: p.pid, fromName: p.name, at: now }];
-    p.duelOut = { id, to: q.pid, toName: q.name, at: now, state: 'pending' };
+    q.duels = [...(q.duels ?? []).filter((d) => d.from !== p.pid && now - d.at < DUEL.ttlMs), { id, from: p.pid, fromName: p.name, at: now, ...(mode ? { mode } : {}) }];
+    p.duelOut = { id, to: q.pid, toName: q.name, at: now, state: 'pending', ...(mode ? { mode } : {}) };
     return { ok: true as const, duelId: id, ttlMs: DUEL.ttlMs };
   }
 
@@ -361,12 +365,12 @@ export class FriendsStore {
     p.lastSeen = now;
     p.liveAt = now;
     if (p.duels) p.duels = p.duels.filter((d) => now - d.at < DUEL.ttlMs && p.friends.includes(d.from));
-    const incoming = (p.duels ?? []).map((d) => ({ id: d.id, fromName: d.fromName, msLeft: DUEL.ttlMs - (now - d.at) }));
-    let out: { id: string; toName: string; state: 'pending' | 'accepted' | 'rejected' | 'expired'; key?: string } | null = null;
+    const incoming = (p.duels ?? []).map((d) => ({ id: d.id, fromName: d.fromName, msLeft: DUEL.ttlMs - (now - d.at), ...(d.mode ? { mode: d.mode } : {}) }));
+    let out: { id: string; toName: string; state: 'pending' | 'accepted' | 'rejected' | 'expired'; key?: string; mode?: '2v2' } | null = null;
     const o = p.duelOut;
     if (o) {
       const state = o.state === 'pending' && now - o.at >= DUEL.ttlMs ? 'expired' : o.state;
-      out = { id: o.id, toName: o.toName, state, ...(o.key ? { key: o.key } : {}) };
+      out = { id: o.id, toName: o.toName, state, ...(o.key ? { key: o.key } : {}), ...(o.mode ? { mode: o.mode } : {}) };
       if (state !== 'pending') this.dropOut(p);
     }
     // (30-11-2026) cuántos regalos, solicitudes y amigos tiene: si cambió, el juego pide la lista al momento (regalo al instante)
@@ -388,7 +392,7 @@ export class FriendsStore {
       const key = randomBytes(8).toString('hex');
       c.duelOut = { ...c.duelOut, state: 'accepted', key };
       this.save();
-      return { ok: true as const, key, name: c.name };
+      return { ok: true as const, key, name: c.name, ...(d.mode ? { mode: d.mode } : {}) };
     }
     const prev = p.duelBlock[c.pid];
     const strikes = prev && now - prev.last < DUEL.forgetMs ? prev.strikes + 1 : 1;

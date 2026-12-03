@@ -4,6 +4,8 @@ import { arcadeButton } from './modeButtons';
 import { coinIcon } from './wheelArt';
 import { LEAGUE_STYLE, fmtCoins } from './leagueStyle';
 import { rankDef } from '../domain/ranks';
+import { getPlayer, onPlayerChange } from '../domain/playerStore';
+import { tutorialStakes } from '../domain/tutorialMatch';
 import { rankedView, syncRanked } from '../logic/Ranked';
 
 const NAVY = 0x0a1638;
@@ -28,7 +30,7 @@ function saveBet(b: number) {
 }
 
 /**
- * Botón JUGAR del menú con la entrada Ranked de tu liga:
+ * Botón JUGAR del menú con la entrada de Liga o la apuesta fija del tutorial.
  *   [ JUGAR   (🪙 500 x1) (i) ]
  * - Tocar el monto abre la elección de apuesta (normal / x2).
  * - Tocar (i) explica cuánto se cobra en la liga y que se puede apostar x2.
@@ -36,17 +38,19 @@ function saveBet(b: number) {
  * - Sin monedas ni para x1: muestra "AMISTOSO" (sin monto ni info) y juega sin apostar (`onPlay(null)`):
  *   rival de Ranked igual, gana EXP y ruleta, pero no monedas de apuesta.
  */
-export function rankedPlayButton(scene: Phaser.Scene, x: number, y: number, w: number, h: number, onPlay: (bet: number | null) => void, opts: { label?: string; compact?: boolean; noShadow?: boolean } = {}) {
+export function rankedPlayButton(scene: Phaser.Scene, x: number, y: number, w: number, h: number, onPlay: (bet: number | null) => void, opts: { label?: string; compact?: boolean; noShadow?: boolean; tutorial?: boolean } = {}) {
   // (21-11-2026, usuario) `compact` = botón CHICO "1v1": el rótulo arriba y la píldora de apuesta debajo, sin la (i) (la apuesta se cambia tocando el monto)
   const compact = !!opts.compact;
   const pillDy = compact ? h * 0.2 : 0;
-  syncRanked();
-  let bet = loadBet();
+  const tutorial = opts.tutorial === true;
+  if (!tutorial) syncRanked();
+  let bet = tutorial ? 1 : loadBet();
   const stakeFor = (b: number) => rankedView().stakes.find((s) => s.bet === b) ?? rankedView().stakes[0];
   // si la apuesta guardada no alcanza, se vuelve a x1
-  if (!stakeFor(bet).affordable) bet = 1;
+  if (!tutorial && !stakeFor(bet).affordable) bet = 1;
 
   const btn = arcadeButton(scene, x, y, w, h, opts.label ?? 'JUGAR', () => {
+    if (tutorial) return onPlay(null);
     const st = stakeFor(bet);
     if (st.affordable) onPlay(bet);
     else if (bet > 1 && stakeFor(1).affordable) onPlay(1);
@@ -68,12 +72,15 @@ export function rankedPlayButton(scene: Phaser.Scene, x: number, y: number, w: n
   let pillBaseX = 0;
 
   /** sin monedas ni para la entrada x1: juega igual, sin apostar (sin ranking) */
-  const unranked = () => !stakeFor(1).affordable;
+  const unranked = () => {
+    if (!tutorial) return !stakeFor(1).affordable;
+    return tutorialStakes(getPlayer().coins).entry === 0;
+  };
   const drawPill = () => {
     pillBody.removeAll(true);
-    const st = stakeFor(bet);
+    const entry = tutorial ? tutorialStakes(getPlayer().coins).entry : stakeFor(bet).entry;
     const ur = unranked();
-    const pw = ur ? drawUnrankedChip(scene, pillBody, pillH) : drawStakePill(scene, pillBody, st.entry, bet, pillH);
+    const pw = ur ? drawUnrankedChip(scene, pillBody, pillH) : drawStakePill(scene, pillBody, entry, bet, pillH);
     info.setVisible(!ur && !compact);
     pill.setSize(pw, pillH + 16);
     if (compact) {
@@ -105,9 +112,20 @@ export function rankedPlayButton(scene: Phaser.Scene, x: number, y: number, w: n
     label.setX(leftEdge + freeW / 2 - x);
   };
   drawPill();
+  if (tutorial) {
+    let friendly = unranked();
+    const off = onPlayerChange(() => {
+      const next = unranked();
+      if (next === friendly) return;
+      friendly = next;
+      drawPill();
+    });
+    btn.once(Phaser.GameObjects.Events.DESTROY, off);
+  }
   pill.setInteractive({ useHandCursor: true });
   pill.on('pointerup', () => {
     scene.tweens.add({ targets: pillBody, scale: { from: 0.9, to: 1 }, duration: 200, ease: 'Back.easeOut' });
+    if (tutorial) return openTutorialBetInfo(scene);
     if (unranked()) return openUnrankedInfo(scene);
     openBetPicker(scene, bet, (b) => {
       bet = b;
@@ -126,7 +144,7 @@ export function rankedPlayButton(scene: Phaser.Scene, x: number, y: number, w: n
   info.setSize(infoR * 2 + 22, infoR * 2 + 30).setInteractive({ useHandCursor: true });
   // latido suave para que se note
   scene.tweens.add({ targets: infoBody, scale: 1.12, duration: 700, yoyo: true, repeat: -1, repeatDelay: 1600, ease: 'Sine.easeInOut' });
-  info.on('pointerup', () => openPlayInfo(scene, () => pill.emit('pointerup')));
+  info.on('pointerup', () => tutorial ? openTutorialBetInfo(scene) : openPlayInfo(scene, () => pill.emit('pointerup')));
 
   // al presionar JUGAR el botón se aplasta (su contenedor interior escala): monto e (i) lo acompañan
   const inner = btn.list[0] as Phaser.GameObjects.Container;
@@ -145,7 +163,19 @@ export function rankedPlayButton(scene: Phaser.Scene, x: number, y: number, w: n
   return btn;
 }
 
-/** Píldora de apuesta "🪙 500 x1" (centrada en 0,0 del contenedor). Devuelve su ancho. */
+function openTutorialBetInfo(scene: Phaser.Scene) {
+  const pw = Math.min(600, scene.scale.width - 40);
+  const ph = 280;
+  const { p, close } = modal(scene, pw, ph, GOLD, undefined, 8200); // Por encima de la guía que enfoca JUGAR.
+  p.add(scene.add.text(0, -ph / 2 + 44, 'APUESTA DEL TUTORIAL', { fontFamily: FONT, fontSize: '30px', color: '#ffffff' }).setOrigin(0.5));
+  const { entry, prize } = tutorialStakes(getPlayer().coins);
+  const cost = entry > 0 ? `La entrada cuesta ${entry} monedas.` : 'La entrada es gratis.';
+  const text = `${cost} Si ganas, recibes ${prize} monedas.`;
+  p.add(scene.add.text(0, -8, text, { fontFamily: FONT, fontSize: '22px', color: '#dbe5ff', align: 'center', wordWrap: { width: pw - 64 } }).setOrigin(0.5));
+  p.add(arcadeButton(scene, 0, ph / 2 - 56, 260, 70, 'ENTENDIDO', close, { palette: 'blue' }));
+}
+
+/** Píldora de apuesta (centrada en 0,0). Devuelve su ancho. */
 export function drawStakePill(scene: Phaser.Scene, into: Phaser.GameObjects.Container, entry: number, bet: number, pillH: number, opts: { icon?: (scene: Phaser.Scene, x: number, y: number, r: number) => Phaser.GameObjects.GameObject; accent?: number } = {}) {
   const x2 = bet > 1;
   const amount = scene.add.text(0, 0, fmtCoins(entry), { fontFamily: FONT, fontSize: `${Math.round(pillH * 0.56)}px`, color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0, 0.5);
@@ -219,11 +249,11 @@ export function infoIcon(scene: Phaser.Scene, x: number, y: number, r: number, o
 }
 
 /** Ventana pequeña común. Devuelve el contenedor del panel y la función para cerrar. */
-export function modal(scene: Phaser.Scene, pw: number, ph: number, line: number, onClose?: () => void) {
+export function modal(scene: Phaser.Scene, pw: number, ph: number, line: number, onClose?: () => void, depth = 8000) {
   const W = scene.scale.width;
   const H = scene.scale.height;
-  const shade = scene.add.rectangle(0, 0, W, H, 0x02060f, 0.72).setOrigin(0).setDepth(8000).setInteractive();
-  const p = scene.add.container(W / 2, H / 2).setDepth(8001);
+  const shade = scene.add.rectangle(0, 0, W, H, 0x02060f, 0.72).setOrigin(0).setDepth(depth).setInteractive();
+  const p = scene.add.container(W / 2, H / 2).setDepth(depth + 1);
   const close = () => {
     if (!p.active) return;
     shade.destroy();

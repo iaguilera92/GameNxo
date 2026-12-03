@@ -31,8 +31,8 @@ import { isDevMode } from '../domain/devMode';
 import { recordPlayed, recordWin } from '../logic/Stats';
 import { showInterstitial } from '../ads/ads';
 import { ambienteEdges, footerDark } from '../view/CourtView';
-import { xpToLevelUp } from '../domain/tutorialMatch';
-import { payTutorialBet, settleTutorialBet, type TutorialBetResult } from '../logic/tutorialBet';
+import { tutorialBetLevel, xpToLevelUp } from '../domain/tutorialMatch';
+import { startTutorialBet, settleTutorialBet, type TutorialBetResult } from '../logic/tutorialBet';
 import type { EndClip } from '../objects/NxoActor';
 import { addPortrait } from '../characters/portrait';
 import type { SkinId } from '../characters/skins';
@@ -61,6 +61,8 @@ function newMatchId(): string {
  */
 export interface MatchEndData {
   guide?: GuidedMatch;
+  /** (03-12-2026, usuario) partido 2v2 de la guía del nivel 11: sin apuesta (no se cobran ni pagan monedas 2v2 y no se muestra) */
+  noBet?: boolean;
   /** pose final de cada lado (textura + frame), para el duelo Ranked */
   poses?: { me?: { key: string; frame: number }; rival?: { key: string; frame: number } };
   /** clips DE FRENTE de cada lado (reposo en bucle; luego victoria o derrota) con su ancla y alto de pie (NxoActor.endClips) */
@@ -280,6 +282,12 @@ export class MatchEndScene extends Phaser.Scene {
 
   create() {
     this.ensureMaiEndAnims();
+    // (03-12-2026, usuario) nivel 11: jugaste el partido 2v2 de la guía (gane o pierda): la guía del 2v2 termina
+    if (this.registry.get('tut.l11Pending')) {
+      this.registry.remove('tut.l11Pending');
+      this.d.noBet = true;
+      commit((s) => markTutorialSeen(s, GUIDE.l11));
+    }
     const W = this.scale.width;
     const H = this.scale.height;
     const d = this.d;
@@ -300,7 +308,7 @@ export class MatchEndScene extends Phaser.Scene {
       if (st && !st.duplicate && pend)
         d.ranked = { delta: st.delta, rank: st.league, level: getPlayer().level, position: myPosition(), promotedTo: st.promotedTo ?? undefined, bet: pend.bet, entry: pend.entry, pot: pend.prize };
       // (03-12-2026, usuario) APUESTA DEL TUTORIAL (niveles 10 a 19): ganar paga 200 (la entrada de 100 ya se pagó al empezar)
-      const tb = settleTutorialBet(this.registry, win && !d.surrendered);
+      const tb = settleTutorialBet(this.registry, d.surrendered ? 'surrender' : win ? 'win' : 'loss');
       if (tb) d.tutBet = tb;
     }
 
@@ -491,6 +499,8 @@ export class MatchEndScene extends Phaser.Scene {
       tag.fillStyle(0xc42536, 1).fillRoundedRect(-50, scoreY + 26, 100, 24, 12);
       c.add(tag);
       c.add(this.add.text(0, scoreY + 38, 'RENDICIÓN', { fontFamily: FONT, fontSize: '13px', color: '#ffffff' }).setOrigin(0.5).setLetterSpacing(1));
+    } else if (d.tutBet?.delta === 0 && d.tutBet.entry > 0) {
+      c.add(this.add.text(0, scoreY + 38, `Se devolvieron ${d.tutBet.entry} monedas`, { fontFamily: FONT, fontSize: '18px', color: '#dbe5ff' }).setOrigin(0.5));
     }
 
     // separador
@@ -521,7 +531,7 @@ export class MatchEndScene extends Phaser.Scene {
     if (!store._coins) store._coins = d.doubles ? { before: getPlayer().coins, gained: 0, after: getPlayer().coins } as ReturnType<typeof addCoins> : addCoins(tutLoss ? 0 : d.surrendered ? COINS_SURRENDER : d.win ? COINS_WIN : COINS_LOSS);
     // MONEDAS 2v2 (domain/coins2v2.ts): contador propio del 2v2 (online y contra bots), una vez por partido
     const c2 = d as MatchEndData & { _c2?: ReturnType<typeof addCoins2v2> };
-    if (d.doubles && !c2._c2 && !tutLoss) c2._c2 = addCoins2v2(d.surrendered ? 'surrender' : d.win ? 'win' : 'loss', loadBet2v2()); // (21-11-2026) con la apuesta x1 / x2 del menú
+    if (d.doubles && !c2._c2 && !tutLoss && !d.noBet) c2._c2 = addCoins2v2(d.surrendered ? 'surrender' : d.win ? 'win' : 'loss', loadBet2v2()); // (21-11-2026) con la apuesta x1 / x2 del menú
     // (21-11-2026, usuario) lo que se GANO en monedas 2v2: el MENU lo hace llegar al monedero 2v2 (tras las monedas y antes de la EXP). Se acumula (REVANCHA no pasa por el menu)
     const c2g = d as MatchEndData & { _c2Gain?: boolean };
     if (c2._c2 && !c2g._c2Gain) {
@@ -545,7 +555,8 @@ export class MatchEndScene extends Phaser.Scene {
       // solo la apuesta Ranked suma a la liga (misiones y premio de partida no): se acumula como menu.coinGain
       const lg = getPlayer().ranked.weekNet - (cst._leagueAtStart ?? getPlayer().ranked.weekNet);
       if (lg > 0) this.registry.set('menu.leagueGain', ((this.registry.get('menu.leagueGain') as number | undefined) ?? 0) + lg);
-      const got = getPlayer().coins - (cst._coinsAtStart ?? getPlayer().coins);
+      const refund = d.tutBet?.delta === 0 ? d.tutBet.entry : 0;
+      const got = getPlayer().coins - (cst._coinsAtStart ?? getPlayer().coins) - refund;
       // se acumula (REVANCHA no pasa por el menú: se ven todas juntas al volver)
       if (got > 0) this.registry.set('menu.coinGain', ((this.registry.get('menu.coinGain') as number | undefined) ?? 0) + got);
     }
@@ -766,6 +777,7 @@ export class MatchEndScene extends Phaser.Scene {
    */
   private duel(): Duel | null {
     const d = this.d;
+    if (d.noBet) return null;
     if (d.doubles) {
       // 2v2 (21-11-2026, usuario): las cards de personajes con el traspaso de MONEDAS 2v2 (domain/coins2v2.ts)
       const c2 = (d as MatchEndData & { _c2?: { before: number; after: number; delta: number; bet: number } })._c2;
@@ -783,7 +795,7 @@ export class MatchEndScene extends Phaser.Scene {
       const entry = r.entry ?? Math.abs(r.delta);
       return { entry, pot: r.pot ?? entry * 2, delta: r.delta, demo: false };
     }
-    if (d.tutBet) return { entry: d.tutBet.entry, pot: d.tutBet.pot, delta: d.tutBet.delta, demo: false };
+    if (d.tutBet && d.tutBet.delta !== 0) return { entry: d.tutBet.entry, pot: d.tutBet.pot, delta: d.tutBet.delta, demo: false };
     if (d.lan && isDevMode()) {
       const { entry, prize } = matchStakes(myLeague(), 1);
       return { entry, pot: prize, delta: d.win ? prize - entry : -entry, demo: true };
@@ -804,7 +816,8 @@ export class MatchEndScene extends Phaser.Scene {
     // cabecera: resultado de la apuesta (rendirse = perderla); la de prueba lo dice
     const hy = y0 + 16; // a media altura entre las 3 tarjetas de arriba y los 2 cuadros de abajo
     const two = !!r.two;
-    const headText = `${two ? (won ? 'Ganaron la apuesta' : 'Perdieron la apuesta') : won ? 'Ganaste la apuesta' : 'Has perdido la apuesta'}${r.demo ? ' (PRUEBA, sin monedas)' : ''}:`;
+    const friendlyWin = d.tutBet?.entry === 0 && won;
+    const headText = friendlyWin ? 'Ganaste las monedas del rival' : `${two ? (won ? 'Ganaron la apuesta' : 'Perdieron la apuesta') : won ? 'Ganaste la apuesta' : 'Has perdido la apuesta'}${r.demo ? ' (PRUEBA, sin monedas)' : ''}:`;
     const head = this.add
       .text(0, hy, headText, { fontFamily: FONT, fontSize: '22px', color: won ? '#ffd23f' : '#ff9aa3', stroke: '#0a1638', strokeThickness: 5 })
       .setOrigin(0.5)
@@ -971,7 +984,9 @@ export class MatchEndScene extends Phaser.Scene {
           ch.setScale(Math.min(1.1, (bh - 30) / (fr.height * 0.94)));
           bc.add(ch);
         } else {
-          const portrait = u.skin && addPortrait(this, u.skin, cx, feetY, two ? 72 : 108);
+          // (03-12-2026, usuario) el compañero/rival 2 del 2v2 solo trae su hoja de espaldas: su retrato va al MISMO alto que los demás
+          const portrait = u.skin && addPortrait(this, u.skin, cx, feetY, two ? bodyPx : 108);
+          if (portrait && two && portrait.displayWidth > maxW) portrait.setScale((portrait.scaleX * maxW) / portrait.displayWidth);
           if (portrait) bc.add(portrait);
           else if (useDefault) bc.add(this.add.image(cx, feetY, 'portrait-nxo').setOrigin(0.5, 1).setDisplaySize(two ? 56 : 84, two ? 72 : 108));
         }
@@ -1386,10 +1401,21 @@ export class MatchEndScene extends Phaser.Scene {
 
     // un solo cambio de pantalla por overlay (un doble toque no abre dos ruletas ni arranca dos veces)
     let leaving = false;
-    // (25-11-2026, usuario) tutorial PERDIDO: CONTINUAR y REINTENTAR (el mismo nivel otra vez)
+    // Para avanzar en el tutorial 1v1 hay que ganar el partido.
     const tutRetry = !!d.tutorial && !d.win && !d.lan && !d.doubles;
-    const single = !!d.guide && !tutRetry;
-    const cont = arcadeButton(this, single ? W / 2 : x0, y, bw, bh, 'CONTINUAR', () => {
+    if (tutRetry) {
+      const retry = arcadeButton(this, W / 2, y, bw, bh, 'REINTENTAR', () => {
+        if (leaving) return;
+        leaving = true;
+        if (tutorialBetLevel(getPlayer().level, isDevMode())) startTutorialBet(this.registry);
+        resetMatchEnd(this.scene.get(matchKey));
+        this.scene.start(matchKey, { botName: d.botName, rivalLevel: d.rivalLevel, guide: d.guide });
+      }, { palette: 'blue' });
+      retry.setAlpha(0).setY(y + 40);
+      this.tweens.add({ targets: retry, alpha: 1, y, duration: 380, delay: 550, ease: 'Back.easeOut' });
+      return;
+    }
+    const cont = arcadeButton(this, d.guide ? W / 2 : x0, y, bw, bh, 'CONTINUAR', () => {
       if (leaving) return;
       leaving = true;
       resetMatchEnd(this.scene.get(matchKey));
@@ -1425,21 +1451,6 @@ export class MatchEndScene extends Phaser.Scene {
       }
       this.scene.start('Menu');
     }, { palette: 'yellow', noShadow: true }); // (21-11-2026, usuario) sin la sombra azul
-    if (tutRetry) {
-      const retry = arcadeButton(this, x1, y, bw, bh, 'REINTENTAR', () => {
-        if (leaving) return;
-        leaving = true;
-        // (03-12-2026) con la apuesta del tutorial, reintentar vuelve a apostar (si alcanzan las monedas; si no, sin apuesta)
-        if (d.tutBet) payTutorialBet(this.registry);
-        resetMatchEnd(this.scene.get(matchKey));
-        this.scene.start(matchKey, { botName: d.botName, rivalLevel: d.rivalLevel, ...(d.guide ? { guide: d.guide } : {}) });
-      }, { palette: 'blue' });
-      for (const [b, delay] of [[cont, 550], [retry, 620]] as const) {
-        b.setAlpha(0).setY(y + 40);
-        this.tweens.add({ targets: b, alpha: 1, y, duration: 380, delay, ease: 'Back.easeOut' });
-      }
-      return;
-    }
     if (d.guide) {
       cont.setAlpha(0).setY(y + 40);
       this.tweens.add({ targets: cont, alpha: 1, y, duration: 380, delay: 550, ease: 'Back.easeOut' });

@@ -89,6 +89,9 @@ y `build-ulti.mjs` (con el registro `tools/characters.mjs`) las cortan en las ti
 Nunca se pone una imagen directo en `assets/characters/`. Todas las tiras van en WebP (detalles en
 `docs/COMO-TRABAJAR-SPRITES-MOVIMIENTOS.md`, sección 0).
 
+**Protección de hojas fuente.** Conserva todas las imágenes de `frontend/public/personajes/`. Solo se pueden borrar
+si el usuario lo pide expresamente. La limpieza de imágenes del juego se limita a los recursos publicados sin uso confirmado.
+
 Qué es cada hoja y cada fila, las reglas de dibujo y los comandos:
 [docs/COMO-TRABAJAR-SPRITES-MOVIMIENTOS.md](docs/COMO-TRABAJAR-SPRITES-MOVIMIENTOS.md). Léelo antes de cambiar o añadir
 una hoja.

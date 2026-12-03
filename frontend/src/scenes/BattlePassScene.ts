@@ -42,6 +42,8 @@ const NEON = 0x3a7bff;
 const GOLD = 0xffc42e;
 /** alto de una fila de nivel; la del último nivel (el personaje nuevo) mide el doble */
 const ROW_H = 200;
+/** (03-12-2026, usuario) la primera fila (XP) un poco más alta: las pestañas GRATIS / PREMIUM se montan sobre ella */
+const FIRST_EXTRA = 34;
 /** alto de la fila del bonus final (ruleta) */
 const BONUS_H = 252; // (18-11-2026, usuario) más alta (antes 140); (21-11-2026, usuario) otra vez más alta (antes 210): la card se sentía apretada
 /** alto de la cabecera (la lista empieza aquí; el escudo del Premium se monta un poco sobre ella) */
@@ -137,7 +139,9 @@ export class BattlePassScene extends Phaser.Scene {
     this.leftW = Math.round(W * 0.47); // GRATIS 47 % · PREMIUM 53 % (03-12-2026: donde se unen las pestañas del dibujo)
 
     // lista: de la cabecera al borde de abajo, recortada
-    this.listTop = headH(W);
+    // (03-12-2026, usuario: "espacios entre las pestañas y las cards") la lista empieza DEBAJO de las pestañas, que se montan sobre las
+    // cards (la cabecera va encima, depth 100): el borde de abajo de las pestañas (pestanas.webp, y ~132 de 158) queda dentro de la 1.ª fila
+    this.listTop = Math.round(headH(W) - 26 * (W / 1002));
     this.listH = H - this.listTop;
     this.list = this.add.container(0, this.listTop);
     const maskG = this.make.graphics({}, false);
@@ -350,11 +354,11 @@ export class BattlePassScene extends Phaser.Scene {
   // ================================================================ filas (solo las visibles)
   /** y (dentro de la lista) donde empieza cada fila: todas miden ROW_H salvo la del último nivel (el doble). */
   private rowTop(row: number) {
-    return row * ROW_H + (row > BP_TIERS ? ROW_H : 0);
+    return row * ROW_H + (row > 0 ? FIRST_EXTRA : 0) + (row > BP_TIERS ? ROW_H : 0);
   }
 
   private rowHeight(row: number) {
-    return row === BP_TIERS ? ROW_H * 2 : row === LAST_ROW ? BONUS_H : ROW_H;
+    return row === 0 ? ROW_H + FIRST_EXTRA : row === BP_TIERS ? ROW_H * 2 : row === LAST_ROW ? BONUS_H : ROW_H;
   }
 
   /** Crea las filas que entran en pantalla (con una fila de margen) y destruye las que salen. La lista solo se mueve. */
@@ -1352,7 +1356,7 @@ export class BattlePassScene extends Phaser.Scene {
     const maxOffset = -this.scrollMin;
     const atBonus = maxOffset > 0 && this.listOffset >= maxOffset - 12;
     if (this.bottomIndicator) {
-      const row = Math.min(BP_TIERS, Math.max(1, Math.floor(this.listOffset / ROW_H) + 1));
+      const row = Math.min(BP_TIERS, Math.max(1, Math.floor((this.listOffset - FIRST_EXTRA) / ROW_H) + 1));
       this.bottomIndicator.setText(atBonus ? 'BONUS' : `NIVEL ${row}`).setVisible(this.listOffset >= ROW_H / 2);
     }
     if (this.bottomArrowGraphics) {

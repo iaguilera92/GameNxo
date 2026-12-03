@@ -82,10 +82,11 @@ const INTRO = INTRO_2V2 as Record<string, IntroMeta>;
  * assets/characters/intro-2/<id>.webp). Solo en la VS del 2v2: cada personaje que la tenga sale AL AZAR con la intro 1 (caminando) o con esta.
  */
 const INTRO2 = INTRO_2 as Record<string, IntroMeta>;
-/** (20-11-2026, usuario) personajes MUJER: en la intro 2 salen primero (desde lo oscuro) */
-const INTRO2_FEMALE = new Set<string>(['mai']);
-const INTRO2_ZOOM: Record<string, number> = { mai: 1.12, nxo: 0.85 }; // (02-12-2026, usuario) NXO (la de los ojos) se veía muy cerca: más lejos
-const INTRO2_HOLD_MS: Record<string, number> = { mai: 200 }; // Mai se queda 0,2 s más en su último cuadro nítido
+/** En una pareja mixta, ella entra primero desde lo oscuro en la intro 2. */
+const INTRO2_FEMALE = new Set<string>(['mai', 'net', 'isa', 'flo', 'rin']);
+/** (03-12-2026, usuario) ms extra en el cuadro 3 de la intro 2 (ojos cerrados) antes de abrirlos */
+const INTRO2_EYES_MS = 550;
+const INTRO2_HOLD_MS: Record<string, number> = { mai: 200, nxo: 200, jun: 200, mat: 200, gus: 200, zac: 200, net: 200, isa: 200, flo: 200, rin: 200 }; // Pausa en el último cuadro nítido
 /** cuánto BAJA el aura respecto al personaje en la intro 2 (fracción del alto del cuadro): MAI */
 const INTRO2_SMOKE: Record<string, number> = { nxo: 18, mai: 28 }; // nubes de humo del aura
 const INTRO2_SMOKE_A: Record<string, number> = { nxo: 0.22, mai: 0.28 }; // su opacidad máxima
@@ -198,17 +199,24 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
   // (tú a la derecha) y arriba los dos rivales (bots u online). Sin las hojas de alguno, esa mitad muestra el personaje de siempre
   const has = (id?: string) => !!id && scene.textures.exists(introKey(id));
   const has2 = (id?: string) => !!id && !!INTRO2[id] && scene.textures.exists(intro2Key(id));
-  const closeUps = (pair?: readonly [string, string]) => {
+  /**
+   * Primeros planos de la pareja, uno a cada lado. Mai y NXO sirven de reemplazo si falta alguna hoja.
+   */
+  const closeUps = (pair?: readonly [string, string]): string[] => {
     if (!pair) return [];
-    if (pair.every(has2)) return [...pair];
-    return pair.includes('nxo') && has2('nxo') ? ['nxo'] : [];
+    // (03-12-2026, usuario) en pruebas: a quien le falte su hoja lo reemplaza Mai (mujer) o NXO (hombre)
+    const out = pair.map((id) => (has2(id) ? id : INTRO2_FEMALE.has(id) ? 'mai' : 'nxo'));
+    return out.every((id) => has2(id)) ? out : [];
   };
   const topCloseUps = closeUps(duo?.rivals);
   const botCloseUps = closeUps(duo && [duo.mateSkin, duo.mySkin]);
-  // Una mitad muestra los primeros planos. Prioriza a Nxo y, si está en ambas, al equipo local.
-  const chooseTop = !botCloseUps.length || (!botCloseUps.includes('nxo') && (topCloseUps.includes('nxo') || Math.random() < 0.5));
-  const twoTop = topCloseUps.length > 0 && chooseTop;
-  const twoBot = botCloseUps.length > 0 && !twoTop;
+  // (03-12-2026, usuario) una mitad (al azar) con la INTRO 1 (caminando) y la otra con la INTRO 2 (primeros planos)
+  // (03-12-2026, usuario) la intro 2 va a la mitad que tenga una MUJER; si son todos hombres (o las dos tienen), al azar
+  const womanTop = !!duo?.rivals?.some((id) => INTRO2_FEMALE.has(id));
+  const womanBot = !!duo && [duo.mateSkin, duo.mySkin].some((id) => INTRO2_FEMALE.has(id));
+  const pickTop = topCloseUps.length > 0 && (!botCloseUps.length || (womanTop !== womanBot ? womanTop : Math.random() < 0.5));
+  const twoTop = pickTop;
+  const twoBot = !pickTop && botCloseUps.length > 0;
   const duoOn = !!duo && (twoBot || (has(duo.mySkin) && has(duo.mateSkin)));
   const rivalsOn = !!duo?.rivals && (twoTop || duo.rivals.every(has));
   if (rivalsOn) duoScene(scene, { left: duo!.rivals![0], right: duo!.rivals![1] }, true, W, H, yL, yR, twoTop ? topCloseUps : []);
@@ -309,8 +317,10 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
   const cx1 = W / 2 + cardW / 2 + 8;
   const cards = duo?.cards;
   if (rivalsOn && cards) {
-    plate(cards.rival1, true, { x: cx0, tag: 'RIVAL', dy: twoTop ? DUO_CARD_SHIFT : 0 });
-    plate(cards.rival2, true, { x: cx1, tag: 'RIVAL', dy: twoTop ? DUO_CARD_SHIFT : 0 });
+    // (03-12-2026, usuario) las cards de los RIVALES (arriba) un poco más abajo
+    const topDy = (twoTop ? DUO_CARD_SHIFT : 0) + 22;
+    plate(cards.rival1, true, { x: cx0, tag: 'RIVAL', dy: topDy });
+    plate(cards.rival2, true, { x: cx1, tag: 'RIVAL', dy: topDy });
   } else plate(rival, true);
   if (duoOn && cards) {
     plate(cards.mate, false, { x: cx0, tag: 'COMPAÑERO', dy: twoBot ? -DUO_CARD_SHIFT : 0 });
@@ -388,27 +398,9 @@ const DUO_CARD_SHIFT = 16; // (21-11-2026, usuario) con la INTRO 2 las cards se 
 const DUO_PLATE_H = 100; // (19-11-2026, usuario) cards del 2v2 más chicas (dos por mitad)
 
 /** (19-11-2026, usuario) color del AURA de cada personaje en la INTRO 2 (fondo oscuro): NXO roja, Mai rosada */
-const INTRO_AURA: Record<string, number> = { nxo: 0xff2a1a, mai: 0xff4fb0 };
+const INTRO_AURA: Record<string, number> = { nxo: 0xff2a1a, mai: 0xff4fb0, net: 0xd45bff, isa: 0xff419d, flo: 0xffb537, rin: 0x32bdfb };
 /** (21-11-2026) color de la PUNTA de las llamas del aura (más claro): NXO naranja, Mai rosa claro */
-const INTRO_AURA_TIP: Record<string, number> = { nxo: 0xff9a3c, mai: 0xffb3dd };
-
-/** (21-11-2026) franja vertical de degradado de un color (opaca arriba, transparente abajo): los huecos sobre y bajo el cuadro de la INTRO 2. Una textura por color. */
-function glowStrip(scene: Phaser.Scene, color: number) {
-  const key = `vs-glow-${color.toString(16)}`;
-  if (scene.textures.exists(key)) return key;
-  const tex = scene.textures.createCanvas(key, 4, 256);
-  const ctx = tex?.getContext();
-  if (!tex || !ctx) return key;
-  const rgb = `${(color >> 16) & 255},${(color >> 8) & 255},${color & 255}`;
-  const g = ctx.createLinearGradient(0, 0, 0, 256);
-  g.addColorStop(0, `rgba(${rgb},0.6)`);
-  g.addColorStop(0.45, `rgba(${rgb},0.22)`);
-  g.addColorStop(1, `rgba(${rgb},0)`);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 4, 256);
-  tex.refresh();
-  return key;
-}
+const INTRO_AURA_TIP: Record<string, number> = { nxo: 0xff9a3c, mai: 0xffb3dd, net: 0xeec2ff, isa: 0xffadd5, flo: 0xffe9ae, rin: 0xb8edff };
 
 /** textura del SOL de la entrada del 2v2 (degradado radial cálido) */
 function ensureSun(scene: Phaser.Scene) {
@@ -513,7 +505,7 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
     // (19-11-2026, usuario) la intro 2 va en OSCURO: sin el cielo, la cancha ni el sol (esa luz es de la intro 1)
     for (const o of [g, shade, rays, sun, sunCore, bloom, floorGlow]) o.setVisible(false);
     const dark = scene.add.graphics();
-    dark.fillStyle(0x05060c, 1).fillRect(-B, skyTop, W + 2 * B, floorEnd - skyTop);
+    dark.fillStyle(0x000000, 1).fillRect(-B, skyTop, W + 2 * B, floorEnd - skyTop);
     bg.add(dark);
     // CUADRO NEGRO de lado a lado (todo el ancho de la VS), entre las cards y la diagonal, con un filo arriba y abajo: ahí salen los dos
     // (19-11-2026, usuario) el cuadro es MÁS BAJO que el espacio libre (72 %, centrado) y los personajes MÁS GRANDES que él: el cuadro les
@@ -528,53 +520,41 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
     const areaBot = freeBot - freeH * (0.18 - sd);
     const boxH = areaBot - areaTop;
     const cy = (areaTop + areaBot) / 2;
-    // (21-11-2026, usuario) los huecos sobre y bajo el cuadro (hasta las cards y la diagonal) eran negro puro: degradado del color del equipo (azul tú, rojo rival)
-    // que nace en el borde del cuadro y se apaga hacia afuera
-    const glowKey = glowStrip(scene, top ? 0xff4f5e : 0x2f7bff);
-    const glowUp = scene.add.image(-B, freeTop, glowKey).setOrigin(0).setDisplaySize(W + 2 * B, Math.max(1, areaTop - freeTop)).setFlipY(true);
-    const glowDn = scene.add.image(-B, areaBot, glowKey).setOrigin(0).setDisplaySize(W + 2 * B, Math.max(1, freeBot - areaBot));
-    bg.add([glowUp, glowDn]);
-    const box = scene.add.graphics();
-    box.fillStyle(0x000000, 1).fillRect(-B, areaTop, W + 2 * B, boxH);
-    box.lineStyle(3, 0x2c3350, 1).lineBetween(-B, areaTop, W + B, areaTop).lineBetween(-B, areaBot, W + B, areaBot);
-    box.lineStyle(1, 0x5a6690, 0.6).lineBetween(-B, areaTop + 4, W + B, areaTop + 4).lineBetween(-B, areaBot - 4, W + B, areaBot - 4);
-    bg.add(box);
+    // (03-12-2026, usuario) sin cuadro: TODO el fondo de la mitad en negro (ni bordes ni degradados del color del equipo)
     // recorte al cuadro: el aura y el personaje no se salen de él
     const boxMaskG = scene.make.graphics({}, false);
-    boxMaskG.fillStyle(0xffffff).fillRect(-B, areaTop, W + 2 * B, boxH);
+    // (03-12-2026, usuario) sin el límite por alto: el cuadro ya no corta a los personajes; solo no pasan a la otra mitad (la diagonal)
+    boxMaskG.fillStyle(0xffffff).fillPoints(poly, true);
     const boxMask = boxMaskG.createGeometryMask();
     bg.once(Phaser.GameObjects.Events.DESTROY, () => boxMaskG.destroy());
-    // (20-11-2026, usuario) si en la pareja hay una MUJER (Mai), sale PRIMERO; si no (o si son dos), el orden es al azar
+    // En una pareja mixta, la jugadora entra primero. En las demás, empieza el lado izquierdo.
     const fem = (id: string) => INTRO2_FEMALE.has(id);
-    const [left, right] = closeUps;
-    const reverse = right !== undefined && (fem(left) !== fem(right) ? fem(right) : Math.random() < 0.5);
-    const [first, second] = reverse ? [right, left] : [left, right];
-    /** `entry`: 'dark' = aparece EN SU SITIO saliendo de lo OSCURO (negro → su color); 'top' = entra RÁPIDO desde arriba */
-    const one = (id: string, at: number, last: boolean, entry: 'dark' | 'top') => {
+    /** `entry`: 'dark' = aparece EN SU SITIO saliendo de lo OSCURO (negro → su color); 'top' = entra RÁPIDO desde arriba. `x`: centro en la VS */
+    const one = (id: string, at: number, last: boolean, entry: 'dark' | 'top', x: number, flip = false) => {
       const m2 = INTRO2[id];
       const key2 = intro2Key(id);
-      const nxoEyes = id === 'nxo';
       const fps = 10;
-      const openingPauseMs = nxoEyes ? 100 : 0;
-      const s2 = Math.min((freeH * 1.15) / m2.cell.h, W / m2.cell.w) * (INTRO2_ZOOM[id] ?? 1);
+      // (03-12-2026, usuario) los dos JUNTOS: cada uno cabe en su mitad de ancho (sin el límite por alto)
+      const s2 = ((W / 2) * 0.98) / m2.cell.w;
       const anim2 = `${key2}-solo`;
       const frames = scene.anims.generateFrameNumbers(key2, { start: 0, end: m2.frames - 1 }).map((frame, i) => ({
         ...frame,
-        duration: nxoEyes && i < 2 ? 1000 / fps + openingPauseMs : i === m2.frames - 2 ? INTRO2_HOLD_MS[id] ?? 0 : 0,
+        // (03-12-2026, usuario) se queda un rato en el cuadro 3 (ojos cerrados) antes de abrirlos
+        duration: i === 2 ? INTRO2_EYES_MS : i === m2.frames - 2 ? INTRO2_HOLD_MS[id] ?? 0 : 0,
       }));
       if (!scene.anims.exists(anim2)) scene.anims.create({ key: anim2, frames, frameRate: fps, repeat: 0 });
       // En la entrada y salida, la estela sigue al sprite mientras se desliza.
       const slideMs = entry === 'dark' ? 0 : 180; // desde arriba, rápido
       const darkMs = 520; // desde lo oscuro
       const exitMs = 300; // salida por abajo
-      const animAt = entry === 'dark' ? (nxoEyes ? 320 : 120) : slideMs;
+      const animAt = entry === 'dark' ? 120 : slideMs;
       const offY = boxH * 0.7;
       const cyc = cy;
       const auraDy = boxH * (INTRO2_AURA_DY[id] ?? 0);
-      const spr = scene.add.sprite(W / 2, entry === 'dark' ? cyc : cyc - offY, key2, 0).setOrigin(0.5).setScale(s2 * 0.96).setDepth(5).setAlpha(0).setMask(boxMask);
-      const trail = [0.45, 0.25, 0.12].map((a) => ({ a, sp: scene.add.sprite(W / 2, cy, key2, 0).setOrigin(0.5).setDepth(4.9).setAlpha(0).setMask(boxMask) }));
+      const spr = scene.add.sprite(x, entry === 'dark' ? cyc : cyc - offY, key2, 0).setOrigin(0.5).setScale(s2 * 0.96).setDepth(5).setAlpha(0).setMask(boxMask).setFlipX(flip);
+      const trail = [0.45, 0.25, 0.12].map((a) => ({ a, sp: scene.add.sprite(W / 2, cy, key2, 0).setOrigin(0.5).setDepth(4.9).setAlpha(0).setMask(boxMask).setFlipX(flip) }));
       let lastY = spr.y;
-      // AURA de su color ALREDEDOR del personaje (NXO roja, Mai rosada; el resto, dorada): copias de su silueta pintadas de ese color, un poco más
+      // Aura del personaje, dorada por defecto: copias de su silueta pintadas de ese color, un poco más
       // grandes y detrás de él, que siguen su cuadro, su tamaño y su brillo (sin preFX/postFX en el sprite), más un brillo suave de fondo
       const auraCol = INTRO_AURA[id] ?? 0xffc42e;
       const glow = scene.add.image(W / 2, cy, sunKey).setTint(auraCol).setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(m2.cell.h * s2 * 1.6, m2.cell.h * s2 * 1.6).setAlpha(0).setDepth(4.7).setMask(boxMask);
@@ -582,10 +562,13 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
       // —la de más afuera, con la punta clara— y, encima, brasas / lenguas de luz que SUBEN desde el cuerpo y se apagan
       const auraTip = INTRO_AURA_TIP[id] ?? 0xfff1b8;
       const rims = [
-        { kx: 1.03, ky: 1.07, dy: -0.01, a: 0.32, col: auraCol, ph: 0 },
-        { kx: 1.06, ky: 1.15, dy: -0.03, a: 0.22, col: auraCol, ph: 2.1 },
-        { kx: 1.09, ky: 1.26, dy: -0.055, a: 0.14, col: auraTip, ph: 4.2 },
-      ].map((r) => ({ ...r, sp: scene.add.sprite(W / 2, cy, key2, 0).setOrigin(0.5).setTintFill(r.col).setBlendMode(Phaser.BlendModes.ADD).setDepth(4.8).setAlpha(0).setMask(boxMask) }));
+        { kx: 1.03, ky: 1.07, dy: -0.01, a: 0.24, col: auraCol, ph: 0 },
+        { kx: 1.06, ky: 1.15, dy: -0.03, a: 0.16, col: auraCol, ph: 2.1 },
+        { kx: 1.09, ky: 1.26, dy: -0.055, a: 0.1, col: auraTip, ph: 4.2 },
+      ]
+        // (03-12-2026, usuario) las MUJERES con 3 capas de aura (sin la llama más grande), no 4
+        .filter((_, i) => !(INTRO2_FEMALE.has(id) && i === 2))
+        .map((r) => ({ ...r, sp: scene.add.sprite(W / 2, cy, key2, 0).setOrigin(0.5).setTintFill(r.col).setBlendMode(Phaser.BlendModes.ADD).setDepth(4.8).setAlpha(0).setMask(boxMask).setFlipX(flip) }));
       interface Ember { sp: Phaser.GameObjects.Image; x: number; y: number; vy: number; life: number; age: number; size: number; seed: number }
       const embers: Ember[] = Array.from({ length: 28 }, (_, i) => ({
         sp: scene.add.image(W / 2, cy, sunKey).setTint(i % 3 ? auraCol : auraTip).setBlendMode(Phaser.BlendModes.ADD).setDepth(4.75).setAlpha(0).setMask(boxMask),
@@ -619,7 +602,7 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
         x: 0, y: 0, vy: 0, vx: 0, life: 1, age: 0, size: 0,
       }));
       const spawnPuff = (p: Puff) => {
-        p.x = (Math.random() - 0.5) * W * 1.05; // todo el ancho del cuadro
+        p.x = (Math.random() - 0.5) * W * 0.55; // su mitad del cuadro
         p.y = boxH * (0.1 + Math.random() * 0.45); // desde la mitad hacia abajo; sube
         p.vy = -boxH * (0.1 + Math.random() * 0.14);
         p.vx = (Math.random() - 0.5) * W * 0.05;
@@ -644,7 +627,7 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
           const sway = Math.sin(_t * 0.004 + r.ph) * spr.displayWidth * 0.012;
           r.sp.setFrame(fr).setPosition(spr.x + sway, ay + dh * r.dy).setScale(spr.scaleX * r.kx, spr.scaleY * r.ky * (1 + 0.035 * Math.sin(_t * 0.013 + r.ph))).setAlpha(spr.alpha * r.a * (0.55 + 0.45 * fl) * pulse);
         }
-        glow.setPosition(spr.x, ay).setAlpha(spr.alpha * 0.4 * pulse);
+        glow.setPosition(spr.x, ay).setAlpha(spr.alpha * 0.3 * pulse); // (03-12-2026, usuario) aura un poco menos
         const dtp = Math.min(dtMs, 50) / 1000;
         for (const p of puffs) {
           p.age += dtp;
@@ -653,7 +636,7 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
           p.x += p.vx * dtp;
           p.y += p.vy * dtp;
           const sz = p.size * (0.7 + 0.8 * q); // crece al subir
-          p.sp.setPosition(W / 2 + p.x, cy + auraDy + p.y).setDisplaySize(sz, sz * 0.8).setAlpha(spr.alpha * (INTRO2_SMOKE_A[id] ?? 0.2) * Math.sin(Math.PI * q) * pulse);
+          p.sp.setPosition(x + p.x, cy + auraDy + p.y).setDisplaySize(sz, sz * 0.8).setAlpha(spr.alpha * 0.75 * (INTRO2_SMOKE_A[id] ?? 0.2) * Math.sin(Math.PI * q) * pulse);
         }
         // brasas / lenguas de luz que suben y se apagan
         const dts = Math.min(dtMs, 50) / 1000;
@@ -664,7 +647,7 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
           e.y += e.vy * dts;
           const px = spr.x + e.x + Math.sin(e.age * 4 + e.seed) * dh * 0.03;
           const sz = e.size * (1 - 0.55 * q);
-          e.sp.setPosition(px, ay + e.y).setDisplaySize(sz, sz * 1.5).setAlpha(spr.alpha * 0.75 * Math.pow(Math.sin(Math.PI * q), 0.8) * pulse);
+          e.sp.setPosition(px, ay + e.y).setDisplaySize(sz, sz * 1.5).setAlpha(spr.alpha * 0.55 * Math.pow(Math.sin(Math.PI * q), 0.8) * pulse);
         }
         // estela: copias detrás en la dirección del movimiento, más fuertes cuanto más rápido va
         const vy = (spr.y - lastY) / Math.max(1, dtMs); // px por ms
@@ -701,12 +684,12 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
       }
       scene.time.delayedCall(at + animAt, () => spr.active && spr.play(anim2));
       // Sale por abajo después de mostrar el último cuadro.
-      const exitAt = animAt + ((frames.length - 1) / fps) * 1000 + (nxoEyes ? 2 * openingPauseMs + 150 : INTRO2_HOLD_MS[id] ?? 0);
+      const exitAt = animAt + ((frames.length - 1) / fps) * 1000 + (INTRO2_HOLD_MS[id] ?? 0) + INTRO2_EYES_MS;
       if (!last) {
         scene.tweens.add({ targets: spr, y: cyc + offY, alpha: 0, delay: at + exitAt, duration: exitMs, ease: 'Cubic.easeIn', onComplete: () => spr.destroy() });
-      } else if (!nxoEyes) {
-        // Mai termina en el último cuadro nítido. Para Nxo, el último ya es nítido.
-        scene.time.delayedCall(at + animAt + ((m2.frames - 2) / fps) * 1000 + (INTRO2_HOLD_MS[id] ?? 0) + 30, () => {
+      } else {
+        // La pose final conserva el último cuadro nítido; el siguiente queda para la salida desenfocada.
+        scene.time.delayedCall(at + animAt + ((m2.frames - 2) / fps) * 1000 + (INTRO2_HOLD_MS[id] ?? 0) + INTRO2_EYES_MS + 30, () => {
           if (!spr.active) return;
           spr.anims.stop();
           spr.setFrame(m2.frames - 2);
@@ -715,9 +698,13 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
       return exitAt;
     };
     const t0 = top ? 150 : 200;
-    // el primero sale de lo OSCURO en su sitio; el segundo entra rápido desde arriba justo cuando el primero sale por abajo
-    const firstExit = one(first, t0, second === undefined, 'dark');
-    if (second !== undefined) one(second, t0 + firstExit + 60, true, 'top');
+    // (03-12-2026, usuario) los DOS a la vez, uno a la izquierda y otro a la derecha, saliendo de lo OSCURO (la mujer un poco antes)
+    const [left, right] = closeUps;
+    const lag = 0; // (03-12-2026, usuario) los dos aparecen AL MISMO TIEMPO
+    // (03-12-2026, usuario) en la intro 2 el de la IZQUIERDA siempre va volteado
+    const flipFirst = right !== undefined;
+    one(left, t0 + (right !== undefined && fem(right) && !fem(left) ? lag : 0), true, 'dark', right === undefined ? W / 2 : W / 4, flipFirst);
+    if (right !== undefined) one(right, t0 + (fem(right) && !fem(left) ? 0 : lag), true, 'dark', (W * 3) / 4);
     return;
   }
   // los DOS, cerca sin tocarse; cada uno con SU hoja (la de su personaje); el gesto mira hacia el compañero
@@ -735,7 +722,9 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
       .setScale(s * 0.9)
       .setFlipX(flip)
       .setDepth(5)
-      .setAlpha(0);
+      .setAlpha(0)
+      // (03-12-2026, usuario) recortado a SU mitad: no pasa por encima de la línea del VS (la diagonal)
+      .setMask(mask);
     // aparece desde la luz: se acerca un poco (crece) mientras camina; el último cuadro se queda
     scene.tweens.add({ targets: spr, alpha: 1, delay, duration: 700, ease: 'Sine.easeOut' });
     scene.tweens.add({ targets: spr, scaleX: s, scaleY: s, delay, duration: 2800, ease: 'Sine.easeOut' });

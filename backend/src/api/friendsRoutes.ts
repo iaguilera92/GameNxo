@@ -8,7 +8,7 @@
  *   POST /api/friends/:deviceId/remove   { friend }
  *   POST /api/friends/:deviceId/gift     { friend }
  *   POST /api/friends/:deviceId/take     { gift } → { gift: { kind, amount, fromName } }
- *   POST /api/friends/:deviceId/duel     { friend } → { duelId, ttlMs }  (429 duel_wait con waitS)
+ *   POST /api/friends/:deviceId/duel     { friend, mode? } → { duelId, ttlMs }  (429 duel_wait con waitS; mode '2v2' = invitar de compañero)
  *   GET  /api/friends/:deviceId/duel     → { incoming: [{ id, fromName, msLeft }], out: { id, toName, state, key? } | null, gifts, requests, friends }
  *        (cada 3 s desde los menús del juego: marca que está ahí para recibir retos; los contadores avisan de regalos y solicitudes nuevos)
  *   POST /api/friends/:deviceId/duel/answer { duel, accept } → { key?, name }
@@ -47,7 +47,7 @@ export function friendsRouter(store: FriendsStore) {
   r.post('/:dev/gift', (req, res) => send(res, store.gift(req.params.dev, body(req).friend)));
   r.post('/:dev/take', (req, res) => send(res, store.take(req.params.dev, body(req).gift)));
   // (27-11-2026) DUELO: retar, consultar (cada pocos segundos), responder y retirar
-  r.post('/:dev/duel', (req, res) => send(res, store.duel(req.params.dev, body(req).friend)));
+  r.post('/:dev/duel', (req, res) => send(res, store.duel(req.params.dev, body(req).friend, body(req).mode))); // (03-12-2026) mode '2v2' = invitar compañero
   r.get('/:dev/duel', (req, res) => {
     const out = store.duelPoll(req.params.dev);
     if (!out) return void res.status(404).json({ ok: false, error: 'not_found' });

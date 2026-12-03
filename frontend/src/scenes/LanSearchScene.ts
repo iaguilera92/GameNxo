@@ -138,7 +138,9 @@ export class LanSearchScene extends Phaser.Scene {
         const onSearching = (m: SearchingMsg) => {
           if (this.done) return;
           // 2v2: "BUSCANDO PARTIDA n/4", que se va llenando de bots mientras se espera al compañero (el servidor espera 10 s)
-          if (duo) this.fill = doublesFill(this, title, m.timeoutMs);
+          // (03-12-2026) 2v2 con un AMIGO invitado (sala privada): se le espera a él, sin llenar con bots
+          if (duo && !this.duelKey) this.fill = doublesFill(this, title, m.timeoutMs);
+          else if (duo) title.setText(`ESPERANDO A ${this.duelName.toUpperCase()}`);
           else title.setText(this.duelKey ? `ESPERANDO A ${this.duelName.toUpperCase()}` : 'BUSCANDO RIVAL 1/2'); // jugadores en la sala
           // La sala ya existe: el servidor decide entre emparejar y agotar la búsqueda.
           fallbackTimer?.remove();

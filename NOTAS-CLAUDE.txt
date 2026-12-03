@@ -2894,3 +2894,48 @@ MAI HD ESPALDAS COMPLETA (16-11-2026): mai-ulti-6 (pickup) instalada; todas las 
 648) 03-12-2026 Tienda: los LEGENDARIOS muestran el icono de MUCHO dinero (cash-3 = dinero-virtual-3, el del paquete de 2000) en sus diálogos: vista previa (botón COMPRAR), COMPRAR (opciones) y ¿COMPRAR? (confirmación). cashIcon/priceButton con parámetro big.
 
 649) 03-12-2026 NUEVO DEFENSIVO LEGENDARIO "ALAS DE FUEGO" (id wings, tienda defensive:wings, solo dinero real como FLASH/TIEMPO LENTO). fx/fireWings.ts: alas de fuego que aletean (FireWings), plumas/brasas, despegue (wingsTakeoff) y caída con explosión de fuego (wingsLand); vuelo en arco más alto que el SUPERSALTO (WINGS). MatchScene.startWings (devolución asegurada con dashHit), aviso online kind wings: rival 1v1 (netRemoteDefensive/netBotFly) y 2v2 (net2Defensive). Demo en powerDemo.execWings, icono en ui/icons, blurb, botón VER en la tienda. El bot no lo usa (legendario).
+
+650) 03-12-2026 Pelota SIN curva de acomodo (usuario): Ball.holdVisual ya no usa ancla a la raqueta ni apaga una diferencia (eso doblaba la pelota); tras el golpe la pelota visible queda quieta en el contacto hasta el impacto del dibujo y luego repite EXACTAMENTE el camino real (historial) a 1,45x hasta alcanzarlo: misma trayectoria, también con efecto. Quitado MatchScene.racketAnchor. forcedHit (golpe asegurado del DEFENSIVO): si la pelota no está junto al personaje (reachDist > 1,2 HIT_RANGE o z > HIT_MAX_Z) NO la golpea. docs/ANALISIS-PRECISION-GOLPES.md P4 actualizado.
+
+651) 03-12-2026 ULTIS LEGENDARIAS (ENERGÍA, HURACÁN, TORNADO): al salir el GOLPE FINAL la cinemática se suelta (MatchScene.legendRelease): el rival se levanta y puede moverse, y la pelota vuela con el tiro REAL de la ULTI (velocidad de infernoImpact guardada en LegendRun.finalVel). Si el rival la alcanza: el impacto de siempre; si no, puede ser punto. Antes el guion la llevaba siempre al rival tendido (legendFinish ya no se usa en ese caso). Rival online: su golpe real diferido se aplica al soltar (netEndRemoteCine(false)).
+652) 03-12-2026 Pase de temporada: la lista empieza debajo de las pestañas GRATIS/PREMIUM (listTop = cabecera - 26*ts), que ahora se montan sobre las cards sin hueco; la 1.ª fila (XP) 34 px más alta (FIRST_EXTRA).
+
+653) 03-12-2026 Menú en 2v2: el compañero ya NO aparece puesto (antes un bot mai/nxo): hueco libre con "+" que late e INVITAR AMIGO (tocarlo abre Amigos; al elegir, sale su retrato). Personajes del 2v2 más grandes (alto tope 465 -> 620, ancho hasta 1,3 del carril). Diálogo 2v2: ELEGIR AMIGO -> INVITAR AMIGO; en Amigos el botón ELEGIR -> INVITAR. Ojo: la invitación real por servidor aún no existe (solo elige el compañero en el menú).
+
+654) 03-12-2026 INVITAR AMIGO al 2v2 de verdad (servidor): se reutiliza el DUELO con mode 2v2. Backend: friendsStore.duel(dev, pid, mode) guarda mode en el reto/salida, duelPoll lo devuelve y duelAnswer también; POST /duel acepta { mode }; socket mm:find con clave ya no fuerza 1v1 (rooms.find con su mode: sala privada 2v2). Frontend: repo.duel(id, mode), DuelDialogs (¡2v2!, "X te invita a jugar 2v2", aceptó/rechazó jugar 2v2) y goDuel -> LanSearch { duelKey, mode 2v2, fallback 2v2 }; LanSearch con amigo invitado espera "ESPERANDO A X" sin llenar con bots (si no llega, vuelve al menú). INVITAR en Amigos y en el menú 2v2 (al enviarse, su retrato queda de compañero). backend tsc + 62 tests OK. HAY QUE DESPLEGAR EL BACKEND.
+
+655) 03-12-2026 2v2 sin invitar = compañero BOT (usuario): JUGAR 2V2 va directo a Matchmaking contra bots (ya no busca un compañero al azar en línea); con amigo se juega desde INVITAR AMIGO. Si el amigo rechaza / no responde / cancelas, el hueco del menú vuelve a quedar libre (challengeFriend onFail).
+
+656) 03-12-2026 Guía NIVEL 11 (usuario): tras subir al 11 y los premios, el menú muestra "¡VAMOS AL 2v2!" grande (bigGuideText) y luego TOCA PARA BUSCAR PARTIDO sobre el botón 2v2 (paso l11, GUIDE.l11). Tocarlo va directo al partido 2v2 con 3 bots (Matchmaking intro2v2). Al terminar la entrada del partido, pausa con "¡TENDRÁS UN COMPAÑERO!" (amarillo) y "Coordínate para jugar y ganar" (blanco), 3,5 s o tocar (MatchScene.show2v2Intro). MatchEndScene marca GUIDE.l11 (gane o pierda).
+
+657) 03-12-2026 Gus (y cualquier compañero/rival 2) pequeño en la card final del 2v2: esos solo cargan su hoja de espaldas, así que no hay clip de frente y caía al retrato a 72 px. Ahora el retrato va al mismo alto que los demás (bodyPx), limitado al ancho de su columna (MatchEndScene.box).
+
+658) 03-12-2026 Partido 2v2 de la guía NIVEL 11 sin apuesta (usuario): MatchEndData.noBet (se pone al ver tut.l11Pending). No se cobran ni pagan monedas 2v2 (sin addCoins2v2) y duel() devuelve null, así que la sección de la apuesta (cards con monedas) no aparece.
+
+659) 03-12-2026 VS 2v2, INTRO 2 nueva de NXO (usuario: pj-nxo-intro-2.png, señala con la raqueta, como la de Mai). tools/build-intro-2v2.mjs ya no recorta sus ojos (NXO_EYES); regenerada assets/characters/intro-2/nxo.webp (8 cuadros, 358x424) e intro-2.json. VersusScreen: sin el caso de los ojos (pausa/brillo), NXO con zoom 1.12 y 0,2 s en su último cuadro nítido como Mai. Si la pareja es Mai + NXO salen LOS DOS (Mai primero desde lo oscuro, NXO entra desde arriba).
+
+660) 03-12-2026 VS 2v2 (usuario, en pruebas: "que salga Mai siempre"): VersusScreen.closeUps = todos los de la pareja con intro 2 (Mai o NXO), y AMBAS mitades pueden mostrar primeros planos a la vez (antes solo una, con prioridad a NXO).
+
+661) 03-12-2026 VS 2v2 corregida (usuario): una mitad AL AZAR sale con la INTRO 1 (los dos caminando, intro-2v2) y la otra con la INTRO 2 (primeros planos). En la intro 2 salen los DOS JUNTOS (izquierda W/4 y derecha 3W/4, desde lo oscuro, la mujer 0,26 s antes), cada uno a la mitad del ancho (sin el límite por alto; se quitó INTRO2_ZOOM); el humo del aura en su mitad. Pruebas: quien no tenga intro 2 se reemplaza por Mai o NXO.
+
+662) 03-12-2026 VS 2v2 intro 2 (usuario): el cuadro negro ya no corta a los personajes (sin límite por alto); el recorte es solo su mitad de la VS (la diagonal), para no pasar a la otra.
+
+663) 03-12-2026 VS 2v2 intro 2 (usuario): sin el cuadro (bordes y degradados del color del equipo, se quitó glowStrip): toda la mitad en negro puro. Aura un poco menos fuerte (llamas ~75 %, brillo 0,3, humo x0,75, brasas 0,55).
+
+664) 03-12-2026 VS intro 2 (usuario): aura de Mai más suave (INTRO2_AURA_K 0,7, humo 20 nubes y 0,2). Cada aura con su color: Mai rosa, NXO rojo, Flo naranja, Mat verde, Jun naranja, Zac amarillo, Net morado, Gus rojo vino, Rin esmeralda/celeste (INTRO_AURA y su punta INTRO_AURA_TIP).
+
+665) 03-12-2026 (usuario) Buscando del 2v2 del tutorial (nivel 11, intro2v2): sin la apuesta ni las monedas (doublesSearchPanel noBet). VS 2v2: la intro 2 va a la mitad que tenga una MUJER (si todos son hombres o las dos tienen, al azar); en pruebas, al que le falta hoja lo reemplaza Mai (mujer) o NXO (hombre); si en la intro 2 salen dos hombres, el primero (izquierda) va volteado (de espaldas, apuntando a otro lado).
+
+666) 03-12-2026 VS intro 2 (usuario): también con dos MUJERES el primero (izquierda) sale volteado (misma regla que con dos hombres).
+
+667) 03-12-2026 VS intro 2 (usuario): las mujeres con 3 capas de aura (brillo + 2 llamas; sin la llama exterior más grande), los hombres siguen con 4.
+
+668) 03-12-2026 VS intro 2 (usuario): el personaje de la IZQUIERDA siempre sale volteado (sin importar hombre/mujer). Solo en la intro 2.
+
+669) 03-12-2026 (usuario: el buscando seguía con AMISTOSO y premio) Matchmaking 2v2 marca intro2v2 también si guidedStep === l11 (se entre por donde se entre, p. ej. el diálogo del 2v2 o modo dev): sin apuesta en el buscando, TENDRÁS UN COMPAÑERO y sin monedas al final.
+
+670) 03-12-2026 VS intro 1 (usuario): los personajes caminando se recortan a su mitad (máscara de la diagonal): el que entra por la derecha ya no pasa sobre la línea del VS.
+
+671) 03-12-2026 VS 2v2 (usuario): las 2 cards de los rivales (arriba) bajan 22 px.
+
+672) 03-12-2026 VS intro 2 (usuario): los dos personajes aparecen al mismo tiempo (sin desfase) y se quedan 0,55 s más en el cuadro 3 (ojos cerrados) antes de abrirlos (INTRO2_EYES_MS).

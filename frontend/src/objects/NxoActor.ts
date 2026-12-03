@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { IDLE_EYES, RUN_EYES, SHEETS, SHEET_IDS, matchSpriteCorrection, type SheetCfg, type SheetId } from '../characters/sheets';
+import { GUS_LATERAL_EYES, IDLE_EYES, RUN_EYES, SHEETS, SHEET_IDS, matchSpriteCorrection, type SheetCfg, type SheetId } from '../characters/sheets';
 import { helicopterArt } from '../characters/helicopter';
 import { sheetFor } from '../characters/catalog';
 import { CHAR_UNITS_H, skinMode } from '../characters/skins';
@@ -885,21 +885,37 @@ export class NxoActor {
     return (SCALE_OF.get(key) ?? 1) * (PACK_SIZE[this.P.key] ?? 1) * correction;
   }
 
-  /** Convierte el anclaje de movimientos-1 a la pose y escala dibujadas en cancha. */
+  /** Convierte el ojo medido en la hoja de movimientos a la posición dibujada en cancha. */
   zoneEye(side: number) {
     const key = this.sprite.texture.key;
     const running = key === this.k('run');
+    const flip = this.sprite.flipX;
+    const matrix = this.sprite.getWorldTransformMatrix();
+    if (this.id === 'gus' || this.id === 'gus-front') {
+      const eyes = GUS_LATERAL_EYES[this.id];
+      const frames = running ? eyes.run
+        : key === this.xk('walk') ? eyes.walk
+        : key === this.k('runstop') ? eyes.runstop
+        : key === ultiKey('run-nr', this.P.key) ? eyes['run-nr']
+        : undefined;
+      const eye = frames?.[Number(this.sprite.frame.name)];
+      if (eye) {
+        const x = eye[0] - this.sprite.displayOriginX;
+        const y = eye[1] - this.sprite.displayOriginY;
+        const point = matrix.transformPoint(flip ? -x : x, y);
+        return { x: point.x, y: point.y, side: flip ? -1 : 1 };
+      }
+    }
     const clip = this.cfg.animations[running ? 'run' : 'idle'];
     const cell = clip.cell ?? this.cfg.cell;
     const origin = clip.origin ?? this.cfg.origin;
     const idle = IDLE_EYES[this.id];
     const back = this.cfg.view === 'back';
     const eye = running ? RUN_EYES[this.id] : { x: (back ? side < 0 : side > 0) ? idle.right : idle.left, y: idle.y };
-    const flip = this.sprite.flipX;
     const ratio = this.geoOf(key).standHeight / this.cfg.standHeight;
     const x = (eye.x - origin.x * cell.w) * ratio;
     const y = (eye.y - origin.y * cell.h) * ratio;
-    const point = this.sprite.getWorldTransformMatrix().transformPoint(flip ? -x : x, y);
+    const point = matrix.transformPoint(flip ? -x : x, y);
     return { x: point.x, y: point.y, side: running ? (flip ? -1 : 1) : side };
   }
   /** reproduce un clip ajustando el ancla (las hojas tienen celdas distintas) */

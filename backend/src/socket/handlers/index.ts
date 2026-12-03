@@ -182,7 +182,8 @@ export function registerSocketHandlers(io: Server) {
         // (27-11-2026) duelo entre amigos: sala privada con la clave que dio el servidor de amigos
         const key = typeof req?.key === 'string' && /^[a-f0-9]{8,32}$/.test(req.key) ? req.key : undefined;
         if (isDeviceId(req?.device)) devices.set(socket.id, req.device);
-        const res = rooms.find(socket.id, clean, key ? '1v1' : mode, key);
+        // (03-12-2026) con clave también 2v2: INVITAR AMIGO de compañero (los dos juntos contra 2 bots en su sala privada)
+        const res = rooms.find(socket.id, clean, mode, key);
         if (res.type === 'error') {
           socket.emit(EV.ERROR, { code: res.code, message: res.code === 'already_searching' ? 'Ya estás buscando partida' : 'Ya estás en una partida' });
           return;

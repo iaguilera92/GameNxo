@@ -1461,9 +1461,9 @@ const ULTI_SOUND_VOL: Record<string, number> = { 'ulti-fuego': 0.8 };
  */
 export function playUltiFile(scene: Phaser.Scene, key: string, volume = 1): boolean {
   if (!scene.cache.audio.exists(key)) return false;
-  // (13-11-2026) ulti-fuego.m4a dura 9,6 s (las otras ~2-3 s): seguía sonando mucho después del golpe. Se corta a
+  // (13-11-2026) ulti-fuego.mp3 dura 9,6 s (las otras ~2-3 s): seguía sonando mucho después del golpe. Se corta a
   // ULTI_SOUND_MAX_MS con un desvanecido corto. Reloj real (la cinemática pausa el reloj de la escena).
-  // ulti-fuego.m4a (14-11-2026): ~1 s de SILENCIO al inicio (sonaba tarde), el fuego REPETIDO dos veces (a los 1 y 5,3 s)
+  // ulti-fuego.mp3 (14-11-2026): ~1 s de SILENCIO al inicio (sonaba tarde), el fuego REPETIDO dos veces (a los 1 y 5,3 s)
   // y más fuerte que los otros. Se salta el silencio (ULTI_SOUND_SEEK) y se corta antes de la repetición.
   const snd = scene.sound.add(key, { volume: (ULTI_SOUND_VOL[key] ?? 1) * volume });
   snd.play({ seek: ULTI_SOUND_SEEK[key] ?? 0 });

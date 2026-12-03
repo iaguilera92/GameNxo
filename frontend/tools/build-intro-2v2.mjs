@@ -1,4 +1,4 @@
-// INTROS de la pantalla VS (19-11-2026): recorta la hoja de cada personaje (8 cuadros en 2 filas de 4, fondo verde croma) en una tira WebP
+// INTROS de la pantalla VS (19-11-2026): recorta la hoja de cada personaje (8 cuadros en 2 filas de 4, fondo croma) en una tira WebP
 // con celdas iguales para Phaser.
 //   node tools/build-intro-2v2.mjs            (todos los que tengan hoja, de las dos intros)
 // Dos tipos de INTRO (19-11-2026, usuario):
@@ -17,7 +17,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
  * correr la herramienta). `GESTURE` = hacia qué lado de SU hoja de la intro 1 hace el gesto (NXO levanta el puño a la derecha de la imagen): en
  * la VS se voltea para que mire al compañero. Sin dato = gesto al centro (no se voltea), como Mai con su muñequera.
  */
-const GESTURE = { nxo: 'right' };
+const GESTURE = { nxo: 'right', mat: 'right', jun: 'right', zac: 'right', gus: 'right' };
 const KINDS = [
   { suffix: 'intro-2v2', out: 'intro-2v2', json: 'intro-2v2.json', gesture: true },
   { suffix: 'intro-2', out: 'intro-2', json: 'intro-2.json', gesture: false },
@@ -80,21 +80,23 @@ for (const KIND of KINDS) {
     const im = decode(src);
     const cw = Math.floor(im.w / COLS);
     const chh = Math.floor(im.h / ROWS);
-    // croma: verde → transparente, sin halo verde en los bordes (los cuadros borrosos: borde suave)
+    // Mat usa magenta en ambas intros. La intro 2 de Flo lo usa para conservar su raqueta y las franjas de su camiseta.
+    const magentaKey = ch.id === 'mat' || (KIND.suffix === 'intro-2' && ch.id === 'flo');
     const px = Buffer.alloc(im.w * im.h * 4);
     for (let i = 0; i < im.w * im.h; i++) {
       const r = im.px[i * 4];
       const g = im.px[i * 4 + 1];
       const b = im.px[i * 4 + 2];
       const m = Math.max(r, b);
-      const green = g - m;
+      const key = magentaKey ? Math.min(r, b) - g : g - m;
       let a = 255;
-      if (green > 100) a = 0;
-      else if (green > 30) a = Math.round(255 * (1 - (green - 30) / 70));
-      px[i * 4] = r;
-      // sin halo verde: en los bordes (y en los cuadros borrosos) el verde se recorta al de los otros canales
-      px[i * 4 + 1] = green > 0 ? Math.min(g, Math.round((r + b) / 2 + (m - (r + b) / 2) * 0.6)) : g;
-      px[i * 4 + 2] = b;
+      if (key > 100) a = 0;
+      else if (key > 30) a = Math.round(255 * (1 - (key - 30) / 70));
+      const magentaSpill = magentaKey ? Math.max(0, key - 30) : 0;
+      px[i * 4] = r - magentaSpill;
+      // Evita el halo verde conservando el borde suave de las hojas anteriores.
+      px[i * 4 + 1] = !magentaKey && key > 0 ? Math.min(g, Math.round((r + b) / 2 + (m - (r + b) / 2) * 0.6)) : g;
+      px[i * 4 + 2] = b - magentaSpill;
       px[i * 4 + 3] = a;
     }
     // Ventana común de los cuadros, relativa a la casilla.
@@ -110,7 +112,8 @@ for (const KIND of KINDS) {
         if (y > y1) y1 = y;
       }
     }
-    const crop = KIND.suffix === 'intro-2' && ch.id === 'nxo' ? NXO_EYES : undefined;
+    // (03-12-2026, usuario) la intro 2 nueva de NXO (señala con la raqueta) es como la de Mai: ya no se recortan sus ojos (NXO_EYES)
+    const crop = /** @type {typeof NXO_EYES | undefined} */ (undefined);
     const frames = crop?.frames ?? Array.from({ length: ROWS * COLS }, (_, i) => i);
     const bw = crop?.w ?? x1 - x0 + 1;
     const bh = crop?.h ?? y1 - y0 + 1;

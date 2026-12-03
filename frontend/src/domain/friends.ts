@@ -160,18 +160,19 @@ export interface FriendsRepository {
   devReceiveGift?(): FriendsSnapshot;
   // (27-11-2026) DUELO entre amigos (solo con servidor; ui/DuelDialogs.ts)
   /** reta a un amigo en línea (`waitS`: segundos que faltan si te rechazó hace poco) */
-  duel?(friendId: string): Promise<{ ok: true; duelId: string; ttlMs: number } | { ok: false; error: string; waitS?: number }>;
+  duel?(friendId: string, mode?: '2v2'): Promise<{ ok: true; duelId: string; ttlMs: number } | { ok: false; error: string; waitS?: number }>;
   /** retos recibidos y la respuesta a tu reto (null = sin conexión) */
   duelPoll?(): Promise<DuelPoll | null>;
   /** acepta (devuelve la clave de la sala privada) o rechaza un reto */
-  duelAnswer?(duelId: string, accept: boolean): Promise<{ ok: true; key?: string; name: string } | { ok: false; error: string }>;
+  duelAnswer?(duelId: string, accept: boolean): Promise<{ ok: true; key?: string; name: string; mode?: '2v2' } | { ok: false; error: string }>;
   /** retira tu reto */
   duelCancel?(): Promise<void>;
 }
 
 export interface DuelPoll {
-  incoming: { id: string; fromName: string; msLeft: number }[];
-  out: { id: string; toName: string; state: 'pending' | 'accepted' | 'rejected' | 'expired'; key?: string } | null;
+  /** (03-12-2026) `mode` '2v2' = invitación de compañero 2v2 (sin él: duelo 1v1) */
+  incoming: { id: string; fromName: string; msLeft: number; mode?: '2v2' }[];
+  out: { id: string; toName: string; state: 'pending' | 'accepted' | 'rejected' | 'expired'; key?: string; mode?: '2v2' } | null;
   /** (30-11-2026) cuántos regalos, solicitudes y amigos tienes en el servidor (si cambia, se pide la lista al momento). Sin ellos: servidor viejo */
   gifts?: number;
   requests?: number;

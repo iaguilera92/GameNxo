@@ -18,7 +18,7 @@ const VOLUME = 0.22;
 /**
  * (26-11-2026, usuario) La música del partido ya NO depende del ambiente: se sortea entre estas en cada partido (1v1 y 2v2). Contra el bot, al
  * azar; ONLINE sale del id de la sala (`trackForRoom`), así los dos (o los cuatro) teléfonos escuchan la MISMA canción.
- * Para sumar una canción: dejarla en public/mp3/<nombre>.m4a (AAC 64 kbps) y añadir su nombre aquí.
+ * Para sumar una canción: dejarla en public/mp3/<nombre>.mp3 (56 kbps) y añadir su nombre aquí.
  */
 export const MATCH_TRACKS = ['soundtrack-1', 'soundtrack-2', 'soundtrack-3', 'soundtrack-6', 'soundtrack-7'];
 /** canción al azar */
@@ -54,7 +54,7 @@ function ensureLoaded(scene: Phaser.Scene, key: string, onReady?: () => void) {
     return;
   }
   requested.add(key);
-  scene.load.audio(key, `mp3/${key}.m4a`);
+  scene.load.audio(key, `mp3/${key}.mp3`);
   // si el archivo falta, COMPLETE llega igual y simplemente no suena (sin error)
   if (onReady) scene.load.once(Phaser.Loader.Events.COMPLETE, onReady);
   if (!scene.load.isLoading()) scene.load.start();

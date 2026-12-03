@@ -70,7 +70,7 @@ export class BootScene extends Phaser.Scene {
     (['normal', 'oro', 'epico'] as const).forEach((n, i) => {
       if (!this.textures.exists(`chest-${i}`)) this.load.image(`chest-${i}`, `assets/cofre-${n}.webp`);
     });
-    this.load.audio('vs', 'mp3/vs.m4a'); // sonido de la pantalla VS (la cache de audio es global)
+    this.load.audio('vs', 'mp3/vs.mp3'); // sonido de la pantalla VS (la cache de audio es global)
     // (25-11-2026) los ambientes ya no se cargan aquí: solo el del partido (MatchmakingScene / MatchScene, queueAmbiente)
     bootRanked(); // partida Ranked a medias = abandono; cierre de semana / mes
     preloadRankBadges(this.load, [myLeague()]); // solo la del rango actual

@@ -7,6 +7,7 @@
  * Tabla completa y explicación: docs/TUTORIAL.md.
  */
 import { UNLOCK_LEVEL } from './unlocks';
+import { TUTORIAL_BET } from './tutorialMatch';
 
 export interface TutorialStep {
   /** id estable (se guarda en la cuenta: no se cambia nunca) */
@@ -111,12 +112,9 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   {
     id: 'l12-cargando',
     level: UNLOCK_LEVEL.charge,
-    title: 'CARGANDO GOLPE',
-    unlock: 'CARGANDO GOLPE',
-    pages: [
-      'Mantén pulsado para cargar un golpe más fuerte.',
-      'Con la carga al máximo, mueve el joystick: arriba lanza un GLOBO DISPARADO y abajo una DEJADA con efecto (DROP SHOT 0).',
-    ],
+    title: 'DISEÑOS DE CARGA',
+    unlock: 'DISEÑOS DE CARGANDO GOLPE',
+    pages: ['En PERSONAJE puedes cambiar el diseño de tu carga. Compra nuevos diseños en la TIENDA.'],
   },
   {
     id: 'l13-poderes',
@@ -206,6 +204,8 @@ export const GUIDE = {
   doubles: 'guide-2v2',
   charge: 'guide-charge',
   bet: 'guide-bet',
+  /** (03-12-2026, usuario) nivel 11: ¡VAMOS AL 2v2! → botón 2v2 → partido 2v2 con 3 bots (TENDRÁS UN COMPAÑERO) */
+  l11: 'guide-l11',
 } as const;
 /** (03-12-2026) nivel con el que se abre el 2v2 (MenuScene) y su guía */
 export const DOUBLES_LEVEL = 10;
@@ -233,10 +233,12 @@ export function guidedStep(level: number, seen: readonly string[] = []) {
   // (27-11-2026, usuario) nivel 8: PERSONAJE › ZONA (deslizar, ver la demostración y EQUIPAR)
   if (level >= UNLOCK_LEVEL.zone && !seen.includes(GUIDE.zone)) return 'zone';
   // (03-12-2026, usuario) nivel 10: 1) el 2v2 queda disponible, 2) PERSONAJE › CARGANDO GOLPE (ver la demostración y EQUIPAR),
-  // 3) JUGAR con el aviso de APOSTAR (100 → 200; se marca al tocar JUGAR)
+  // 3) APOSTAR hasta superar el nivel. Una búsqueda cancelada o un partido abandonado mantienen la guía.
   if (level >= DOUBLES_LEVEL && !seen.includes(GUIDE.doubles)) return 'doubles';
   if (level >= UNLOCK_LEVEL.charge && !seen.includes(GUIDE.charge)) return 'charge';
-  if (level === UNLOCK_LEVEL.charge && !seen.includes(GUIDE.bet)) return 'bet';
+  if (level === TUTORIAL_BET.fromLevel) return 'bet';
+  // (03-12-2026, usuario) nivel 11, tras los premios: ¡VAMOS AL 2v2! y TOCA PARA BUSCAR PARTIDO sobre el botón 2v2 (hasta jugar ese partido)
+  if (level === 11 && !seen.includes(GUIDE.l11)) return 'l11';
   // (27-11-2026, usuario) nivel 7: el menú queda LIBRE (amigos, tienda, pase); al tocar JUGAR sale su partido guiado (MenuScene)
   return null;
 }
@@ -257,6 +259,7 @@ export function tutorialSeenBefore(level: number): string[] {
   if (level >= 9) seen.push(GUIDE.zone, GUIDE.l8);
   if (level >= 10) seen.push(GUIDE.l9);
   if (level >= 11) seen.push(GUIDE.doubles, GUIDE.charge, GUIDE.bet);
+  if (level >= 12) seen.push(GUIDE.l11);
   return seen;
 }
 

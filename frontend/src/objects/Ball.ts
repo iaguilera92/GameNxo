@@ -346,10 +346,11 @@ export function makeBallArt(scene: Phaser.Scene) {
 }
 
 /** Pelota visual: sprite + sombra + estela + fuego. */
-/** (03-12-2026) punto de la cabeza de la raqueta DIBUJADA en pantalla (b = pelota, g = su sombra en el suelo); null = ya no vale */
-export type BallAnchor = () => { bx: number; by: number; gx: number; gy: number } | null;
-/** ms en que la pelota visible, que salió de la raqueta, se junta con la real (se apaga la diferencia, suave) */
-const ANCHOR_RELEASE_MS = 140;
+/**
+ * (03-12-2026, usuario: "la pelota hace una curva para acomodarse") tras el golpe, la pelota visible repite EXACTAMENTE el camino de la real
+ * (mismo recorrido, con su efecto) con un pequeño atraso, y lo recupera yendo un poco más rápido (REPLAY_RATE): nunca se corre hacia un lado.
+ */
+const REPLAY_RATE = 1.45;
 
 export class Ball {
   readonly s: BallState = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
@@ -559,64 +560,48 @@ export class Ball {
    * fotograma de impacto `ms` después. Durante ese tiempo la pelota se dibuja en el punto de contacto y se suelta
    * hasta alcanzar a la real (la trayectoria, la puntuación y las colisiones no cambian).
    */
-  holdVisual(ms: number, x: number, y: number, z: number, anchor?: BallAnchor) {
-    this.lag = ms > 0 || anchor ? { x, y, z, t0: this.scn.time.now, ms: Math.max(0, Math.min(ms, 200)), anchor } : undefined;
+  holdVisual(ms: number, x: number, y: number, z: number) {
+    const now = this.scn.time.now;
+    this.lag = ms > 0 ? { t0: now, ms: Math.min(ms, 200), tau: now, hist: [{ t: now, x, y, z }] } : undefined;
   }
-  private lag?: { x: number; y: number; z: number; t0: number; ms: number; anchor?: BallAnchor; rel?: { bx: number; by: number; gx: number; gy: number }; d?: { x: number; y: number; z: number } };
+  /** atraso visual del golpe: `tau` = instante del camino real que se dibuja; `hist` = camino real desde el contacto */
+  private lag?: { t0: number; ms: number; tau: number; hist: { t: number; x: number; y: number; z: number }[] };
+
+  /** posición del camino real guardado en el instante `t` (interpolada) */
+  private lagAt(t: number) {
+    const h = this.lag!.hist;
+    let i = h.length - 1;
+    while (i > 0 && h[i - 1].t > t) i--;
+    const b = h[i];
+    const a = h[Math.max(0, i - 1)];
+    if (b.t <= a.t || t >= b.t) return b;
+    const f = Math.max(0, (t - a.t) / (b.t - a.t));
+    return { t, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f };
+  }
 
   render(dt = 1 / 60) {
     let { x, y, z } = this.s;
-    if (this.lag && !this.lag.anchor) {
-      // (03-12-2026) quieta en el contacto hasta el impacto del dibujo; luego la diferencia con la real se APAGA suave (antes la alcanzaba
-      // en 45 ms en línea recta: se veía un tirón de ~50 u)
-      const L = this.lag;
-      const elapsed = this.scn.time.now - L.t0;
-      if (elapsed < L.ms) {
-        x = L.x;
-        y = L.y;
-        z = L.z;
-      } else {
-        L.d ??= { x: L.x - x, y: L.y - y, z: L.z - z };
-        const t = (elapsed - L.ms) / ANCHOR_RELEASE_MS;
-        if (t >= 1) this.lag = undefined;
+    const L = this.lag;
+    if (L) {
+      const now = this.scn.time.now;
+      const last = L.hist[L.hist.length - 1];
+      // salto grande (saque nuevo, pelota recolocada): fuera el atraso
+      if (Math.hypot(x - last.x, y - last.y, z - last.z) > 260) this.lag = undefined;
+      else {
+        if (now > last.t) L.hist.push({ t: now, x, y, z });
+        // quieta en el contacto hasta el impacto de la raqueta dibujada; luego recorre el MISMO camino un poco más rápido hasta alcanzarla
+        if (now - L.t0 >= L.ms) L.tau = Math.min(now, L.tau + dt * 1000 * REPLAY_RATE);
+        if (L.tau >= now) this.lag = undefined;
         else {
-          const f = (1 - t) * (1 - t);
-          x += L.d.x * f;
-          y += L.d.y * f;
-          z = Math.max(0, z + L.d.z * f);
+          const p = this.lagAt(L.tau);
+          x = p.x;
+          y = p.y;
+          z = Math.max(0, p.z);
         }
       }
     }
     const ground = project(x, y, 0);
     const air = project(x, y, z);
-    // (03-12-2026, usuario: "más precisos los golpes") con ANCLA (cabeza de la raqueta dibujada): mientras la raqueta llega a su impacto, la
-    // pelota visible va hacia la raqueta; al impacto sale DESDE la raqueta y la diferencia con la real se apaga suave (sin salto). Solo dibujo.
-    const A = this.lag?.anchor ? this.lag : undefined;
-    if (A?.anchor) {
-      const el = this.scn.time.now - A.t0;
-      const pt = A.anchor();
-      if (!pt) this.lag = undefined;
-      else if (el < A.ms) {
-        const q = el / A.ms;
-        const L0 = project(A.x, A.y, A.z);
-        const G0 = project(A.x, A.y, 0);
-        air.sx = L0.sx + (pt.bx - L0.sx) * q;
-        air.sy = L0.sy + (pt.by - L0.sy) * q;
-        ground.sx = G0.sx + (pt.gx - G0.sx) * q;
-        ground.sy = G0.sy + (pt.gy - G0.sy) * q;
-      } else {
-        const ra = project(this.s.x, this.s.y, this.s.z);
-        const rg = project(this.s.x, this.s.y, 0);
-        if (!A.rel) A.rel = { bx: pt.bx - ra.sx, by: pt.by - ra.sy, gx: pt.gx - rg.sx, gy: pt.gy - rg.sy };
-        const t = (el - A.ms) / ANCHOR_RELEASE_MS;
-        if (t >= 1) this.lag = undefined;
-        const f = t >= 1 ? 0 : (1 - t) * (1 - t);
-        air.sx = ra.sx + A.rel.bx * f;
-        air.sy = ra.sy + A.rel.by * f;
-        ground.sx = rg.sx + A.rel.gx * f;
-        ground.sy = rg.sy + A.rel.gy * f;
-      }
-    }
     const k = Math.max(0.5, 1 - z / 320);
     this.shadow.setPosition(ground.sx, ground.sy).setScale(k * ground.s * 0.95).setAlpha(0.55 * k + 0.1);
     this.shadow.setDepth(1 + this.depthBoost); // (25-11-2026, usuario) con el oscurecido del tutorial, la sombra también se ve

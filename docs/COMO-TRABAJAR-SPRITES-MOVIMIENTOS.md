@@ -4,6 +4,11 @@ Contrato de las hojas de sprites. Léelo antes de tocar una imagen de `frontend/
 herramientas `frontend/tools/build-moves.mjs` / `build-ulti.mjs` / `characters.mjs` o las tiras de `frontend/public/assets/characters/`.
 Si cambias una hoja, una fila o una herramienta, actualiza este documento en el mismo cambio.
 
+**Protección de los sprites fuente.** Conserva todos los archivos de `frontend/public/personajes/`, incluidas las
+hojas antiguas, variantes y respaldos. Sirven para generar y rehacer tiras aunque el juego nunca los cargue.
+Solo se pueden borrar si el usuario lo pide expresamente. Para reducir el tamaño de la entrega, Vite excluye
+las hojas fuente de la copia generada en `frontend/dist/personajes/`.
+
 Última actualización: 14-11-2026 (sprites en alta, ver ★ abajo).
 
 ## ★ NUEVO (14-11-2026): sprites en ALTA, UNA IMAGEN POR ANIMACIÓN — LEER PRIMERO (Kiro, Claude)
@@ -408,7 +413,7 @@ está en `_temp/respaldo_oficial/tools-viejas/`.
 | `characters.mjs` | Registro de personajes: qué hojas, filas, columnas y ajustes tiene cada pack. Lo leen las dos herramientas. | **En uso** |
 | `image-out.mjs` | Helper de salida: `saveWebp()` guarda cualquier imagen como WebP (convierte con Chrome, comprueba el tamaño, falla con error claro) y `webpToPng()` para leer un WebP. Lo usan todas las herramientas de imágenes. | **En uso** |
 | `convert-image.mjs` | Convierte PNG ↔ WebP con Chrome headless (puerto al azar y cierra el árbol de procesos). Lo llama `image-out.mjs`. | **En uso** |
-| `build-nxo-sprites.mjs` | Primera generación: la hoja NO tenía rejilla fija, así que mide filas y frames (valles de la proyección, componentes conexas), escala por fila y escribe `<id>-sprites/*.webp` + `<id>-sprites.json`. | **Sin uso** desde el 17-11-2026 (Mai rival pasó a `build-hd.mjs`). Se puede mover a `_temp/respaldo_oficial/tools-viejas/` junto con `assets/characters/mai-front-sprites/`. |
+| `build-nxo-sprites.mjs` | Primera generación: la hoja NO tenía rejilla fija, así que mide filas y frames (valles de la proyección, componentes conexas), escala por fila y escribe `<id>-sprites/*.webp` + `<id>-sprites.json`. | **Sin uso** desde el 17-11-2026 (Mai rival pasó a `build-hd.mjs`). El juego carga sus tiras desde `assets/characters/mai-front-v2/`. |
 | `paste-row.mjs` | Pega una animación suelta (frames en cuadrícula) como fila de una hoja de NXO. | Auxiliar para armar hojas. |
 | `keep-enclosed-green.mjs` | Conserva los detalles verdes encerrados en el personaje (hojas de la gorra de Mai) al quitar el croma. | Auxiliar de `build-moves.mjs`. |
 | `build-end-poses.mjs` | Poses de la pantalla de resultado para un personaje de frente sin hoja nueva (`mai-front-end/`). | En uso para Mai rival. |

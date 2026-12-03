@@ -169,8 +169,7 @@ import { getSettings } from '../logic/Settings';
 import { MOTION, type MotionEvent, createMotion, runAnimRate, stepMotion, stopMotion } from '../logic/PlayerMotion';
 import { DASH, type DashRun, createRun, guaranteeStep, planSprint, sampleTrajectory, shouldCancelRun, stepRun } from '../logic/DashSprint';
 import { DashFx } from '../fx/dashFx';
-import { CONTACT, HitDebug, type HitActor } from '../fx/hitDebug';
-import type { BallAnchor } from '../objects/Ball';
+import { HitDebug, type HitActor } from '../fx/hitDebug';
 import { IceTrail, iceSprayFx } from '../fx/iceTrailFx';
 import { SLOWMO_CINE } from '../fx/slowmoCine';
 import { playDefensiveFlash } from '../fx/flashDefensive';
@@ -194,6 +193,8 @@ type Who = 'player' | 'bot';
 interface LegendRun {
   /** quién la lanza en ESTE teléfono: 'player' (yo) o 'bot' (el rival en red) */
   att: Who;
+  /** (03-12-2026) velocidad REAL del golpe final de la ULTI (infernoImpact): la pelota sale con ella al soltar la cinemática */
+  finalVel?: { vx: number; vy: number; vz: number };
   /** (17-11-2026) qué ULTI LEGENDARIA: 'energy' (BOLA DE ENERGÍA) o 'hurricane' (HURACÁN) */
   power: 'energy' | 'hurricane' | 'helicopter';
   /** (30-11-2026) HELICÓPTERO: ya saltó (salto del smash) / ya empezó a girar (sonido de aspas) / usa la hoja del helicóptero (null = aún no se sabe) */
@@ -1995,13 +1996,13 @@ export class MatchScene extends Phaser.Scene {
     if (!this.doubles && amb === 'ambiente-2') queueSpectators(this.load, 'ambiente-2'); // (22-11-2026, usuario) espectadores y perrito en las gradas de la arcilla
     if (!this.doubles && amb === 'ambiente-3') queueWalkers(this.load, 'ambiente-3'); // (23-11-2026, usuario) autos de la CIUDAD (el 1v1)
     if (!this.doubles && amb === 'ambiente-4') queueWalkers(this.load, 'ambiente-4'); // (21-11-2026, usuario) figuras de la NIEVE (el 1v1)
-    this.load.audio('marcador', 'mp3/marcador.m4a'); // suena completo cada vez que sale el marcador
+    this.load.audio('marcador', 'mp3/marcador.mp3'); // suena completo cada vez que sale el marcador
     // los soundtracks NO se cargan aquí: se pide solo el del ambiente elegido (create) y se libera al salir
-    this.load.audio('cargando', 'mp3/cargando.m4a'); // sonido de carga (tiro cargado e INFERNO)
-    this.load.audio('inferno-hit', 'mp3/inferno.m4a'); // sonido del golpe INFERNO (sustituye al de golpe normal)
-    this.load.audio('golpe-fuerte', 'mp3/golpe-fuerte.m4a'); // sonido de TODO golpe de raqueta a la pelota
-    this.load.audio('especial', 'mp3/especial.m4a'); // sonido genérico al impactar un ESPECIAL
-    this.load.audio('combo', 'mp3/combo.m4a'); // energía que llega al personaje al completar el Combo
+    this.load.audio('cargando', 'mp3/cargando.mp3'); // sonido de carga (tiro cargado e INFERNO)
+    this.load.audio('inferno-hit', 'mp3/inferno.mp3'); // sonido del golpe INFERNO (sustituye al de golpe normal)
+    this.load.audio('golpe-fuerte', 'mp3/golpe-fuerte.mp3'); // sonido de TODO golpe de raqueta a la pelota
+    this.load.audio('especial', 'mp3/especial.mp3'); // sonido genérico al impactar un ESPECIAL
+    this.load.audio('combo', 'mp3/combo.mp3'); // energía que llega al personaje al completar el Combo
     queueButtonArt(this.load); // imágenes de DASH, SMASH y los dos saques (si faltan, se dibujan como antes)
     queueMissionAlertArt(this.load); // placa de la alerta de LOGRO (fx/missionAlert.ts)
     queueScoreboardArt(this.load); // imagen del marcador (ui/ScoreBoard.ts; si falta, se dibuja por código)
@@ -2042,7 +2043,10 @@ export class MatchScene extends Phaser.Scene {
   /** (02-12-2026) datos con que se abrió el partido (para reiniciarlo con otro personaje: botón de pruebas del nivel 9) */
   private initData: Parameters<MatchScene['init']>[0] = {};
   private skinSwapping = false; // reinicio por el botón de cambio de personaje (el personaje original no vuelve todavía)
-  init(data: { botName?: string; rivalLevel?: number; net?: MatchNet; ambiente?: string; mode?: '2v2'; allyName?: string; rival2Name?: string; duo?: DoublesSkins; rivalSkin?: string; cover?: string; guide?: GuidedMatch }) {
+  init(data: { botName?: string; rivalLevel?: number; net?: MatchNet; ambiente?: string; mode?: '2v2'; allyName?: string; rival2Name?: string; duo?: DoublesSkins; rivalSkin?: string; cover?: string; guide?: GuidedMatch; intro2v2?: boolean }) {
+    // (03-12-2026, usuario) nivel 11: partido 2v2 de la guía. Al terminar la entrada: TENDRÁS UN COMPAÑERO (MatchEndScene marca la guía)
+    this.intro2v2 = !!data?.intro2v2 && data?.mode === '2v2' && !data?.net;
+    if (this.intro2v2) this.registry.set('tut.l11Pending', true);
     this.initData = data ?? {};
     this.guide = !isDevMode() && !data?.net && !data?.mode ? data?.guide : undefined;
     this.tutorial = isTutorialMatch(getPlayer().level, isDevMode(), !!data?.net);
@@ -2537,6 +2541,45 @@ export class MatchScene extends Phaser.Scene {
 
   /** entrada al empezar el partido en curso (los personajes caminan hacia su sitio) */
   private entering = false;
+  /** (03-12-2026) nivel 11: falta mostrar TENDRÁS UN COMPAÑERO */
+  private intro2v2 = false;
+
+  /**
+   * (03-12-2026, usuario) nivel 11, partido 2v2 con 3 bots: primera instrucción, con el partido en pausa. Título grande en AMARILLO y el texto en
+   * blanco debajo (como las de la guía). Se cierra sola a los 3,5 s o tocando.
+   */
+  private show2v2Intro() {
+    if (this.phase === 'over') return;
+    const W = this.scale.width;
+    const H = this.scale.height;
+    this.paused = true;
+    this.time.paused = true;
+    this.joy.release();
+    this.joy.enabled = false;
+    const root = this.add.container(0, 0).setDepth(8000).setScrollFactor(0);
+    const dim = this.add.rectangle(0, 0, W, H, 0x02060f, 0.7).setOrigin(0).setInteractive();
+    const t = this.add.text(W / 2, H * 0.4, '¡TENDRÁS UN COMPAÑERO!', { ...textStyle(62, '#ffd23f'), stroke: '#2a1600', strokeThickness: 10, align: 'center' }).setOrigin(0.5);
+    if (t.width > W - 40) t.setScale((W - 40) / t.width);
+    const sub = this.add.text(W / 2, H * 0.4 + 80, 'Coordínate para jugar y ganar', { ...textStyle(30, '#ffffff'), stroke: '#0a1638', strokeThickness: 6, align: 'center', wordWrap: { width: W - 60 } }).setOrigin(0.5);
+    root.add([dim, t, sub]);
+    root.setAlpha(0);
+    const s0 = t.scale;
+    t.setScale(s0 * 0.4);
+    this.tweens.add({ targets: root, alpha: 1, duration: 250 });
+    this.tweens.add({ targets: t, scale: s0, duration: 420, ease: 'Back.easeOut' });
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      this.tweens.add({ targets: root, alpha: 0, duration: 250, onComplete: () => root.destroy() });
+      this.paused = false;
+      this.time.paused = false;
+      this.joy.enabled = true;
+    };
+    // (time en pausa: el cierre automático va con un tween, que sí corre)
+    this.tweens.add({ targets: {}, duration: 3500, onComplete: close });
+    this.tweens.add({ targets: {}, duration: 800, onComplete: () => dim.once('pointerdown', close) });
+  }
   /** pelota oculta durante la presentación del partido (nadie la tiene hasta tener el control) */
   private ballHidden = false;
   /** pelota oculta tras ¡A LAS ESTRELLAS! hasta el punto siguiente */
@@ -2553,6 +2596,10 @@ export class MatchScene extends Phaser.Scene {
     this.entering = true;
     this.time.delayedCall(delay + ms + 60, () => {
       this.entering = false;
+      if (this.intro2v2) {
+        this.intro2v2 = false;
+        this.show2v2Intro();
+      }
       // (red) termina la entrada: el rival real sigue desde su sitio de saque, donde la dejó la caminata local
       if (this.net) this.netAnchor(this.bot.x, this.bot.y);
     });
@@ -3775,7 +3822,7 @@ export class MatchScene extends Phaser.Scene {
     this.stopComboReadyGlow();
     if (this.cache.audio.exists('combo')) this.sound.play('combo', { volume: 0.82 });
     // Confirmación corta y reconocible de "Combo listo", además de la llegada
-    // de la energía que ya usa combo.m4a.
+    // de la energía que ya usa combo.mp3.
     sfx(this, 'power-up', 0.55);
 
     const flash = () => {
@@ -6051,6 +6098,7 @@ export class MatchScene extends Phaser.Scene {
         return;
       }
       run.finalFired = true;
+      run.finalVel = { vx: s.vx, vy: s.vy, vz: s.vz }; // (03-12-2026) el tiro real (apuntado como toda ULTI); sale así en legendRelease
       // (21-11-2026, usuario) HURACÁN: tras el golpe se queda en el aire con la pose del golpe (frame 7) hasta caer (legendEnd lo suelta)
       if (run.power === 'hurricane') pl.ch.holdFollowThrough(HURRICANE.finishFrame);
       // (21-11-2026, usuario) BOLA DE ENERGÍA: se queda con el frame 9 del swing de la ULTI (raqueta del último golpe) 1 s y luego siguen sus sprites
@@ -6083,7 +6131,7 @@ export class MatchScene extends Phaser.Scene {
       const attacker = run.att === 'player' ? this.player : this.bot;
       electricWave(this, p.sx, p.sy, p.s, attacker.ch.depth + 4);
     }
-    if (run.att === 'player') return; // aquí ya lo hizo infernoImpact (efectos del golpe incluidos)
+    if (run.att === 'player') return void this.legendRelease(run, sh); // aquí ya lo hizo infernoImpact (efectos del golpe incluidos)
     shotBallAt(sh, sh.t0, run.pb);
     this.legendLocal(run, run.pb, run.pb);
     if (this.rallyRemaining === 0 && this.net?.role === 'host') {
@@ -6106,6 +6154,36 @@ export class MatchScene extends Phaser.Scene {
     infernoShake(this);
     infernoSound.impact(this, el);
     run.finalFired = true;
+    this.legendRelease(run, sh);
+  }
+
+  /**
+   * (03-12-2026, usuario: "las legendarias casi siempre impactan al rival") al salir el GOLPE FINAL de la ULTI LEGENDARIA (ENERGÍA, HURACÁN,
+   * TORNADO) la cinemática se SUELTA: el rival se levanta y puede moverse, y la pelota vuela con el tiro REAL de la ULTI (apuntado como en toda
+   * ULTI). Si el rival la alcanza, el impacto de siempre (aturdido + raqueta fuera); si no, puede ser punto directo. Antes el guion la llevaba
+   * siempre al rival tendido (legendFinish). Usuario, y rival online (su golpe real, que llegó durante la cinemática, se aplica ahora).
+   */
+  private legendRelease(run: LegendRun, sh: RallyShot) {
+    if (this.legend !== run) return;
+    const s = this.ball.s;
+    if (run.att === 'player') {
+      shotBallAt(sh, sh.t0, run.pb);
+      this.legendLocal(run, run.pb, run.pb);
+      s.x = run.pb.x;
+      s.y = run.pb.y;
+      s.z = run.pb.z;
+      if (run.finalVel) Object.assign(s, run.finalVel);
+    }
+    const V = run.att === 'player' ? this.bot : this.player;
+    this.legendEnd(false);
+    // el rival se levanta (estaba tendido tras sus estiradas / el golpe de viento)
+    this.tweens.killTweensOf(V);
+    V.lift = 0;
+    V.ch.resetPose();
+    const todo = this.legendTodo;
+    this.legendTodo = [];
+    for (const f of todo) f();
+    if (run.att === 'bot') this.netEndRemoteCine(false); // su golpe real de la ULTI (diferido) sale ahora
   }
 
   /** Llegó la BOLA DE ENERGÍA al rival tendido: el impacto de siempre de la ULTI y el partido sigue. */
@@ -6269,6 +6347,13 @@ export class MatchScene extends Phaser.Scene {
    */
   private forcedHit(swingPlayed = false) {
     this.hitDbg?.why('forced');
+    // (03-12-2026, usuario: "si no alcanza la pelota no debe golpearla") el golpe asegurado del DEFENSIVO solo sale con la pelota de verdad junto
+    // al personaje (alcance y altura de golpe); si quedó lejos, NO la golpea (antes lo corría hasta ella y le pegaba con el dibujo lejos)
+    const s0 = this.ball.s;
+    if (this.reachDist(this.player, s0) > HIT_RANGE * 1.2 || s0.z > HIT_MAX_Z) {
+      this.hitDbg?.why('forced-far');
+      return;
+    }
     // (27-11-2026, usuario) DEFENSIVO: devolvía la pelota desde lejos (le pegaba al aire, p. ej. contra un SUPER SMASH): llega JUNTO a la pelota
     if (!swingPlayed) this.snapToBall(this.player);
     const rivalPower = this.ball.power && this.lastHitter === 'bot';
@@ -11250,38 +11335,9 @@ export class MatchScene extends Phaser.Scene {
       const v = a?.snapVis;
       if (v && v.t0 === this.time.now) v.ms = clamp(delayMs, SNAP_VIS_MIN_MS, SNAP_VIS_MAX_MS);
     }
-    this.ball.holdVisual(delayMs, bx, by, bz, this.racketAnchor(bx, by, bz));
+    this.ball.holdVisual(delayMs, bx, by, bz); // (03-12-2026) sin ancla a la raqueta: la pelota no se corre de su camino
     if (delayMs <= 0) this.hitFx(bx, by, bz, power, level, silent, el, snd);
     else this.time.delayedCall(delayMs, () => this.hitFx(bx, by, bz, power, level, silent, el, snd));
-  }
-
-  /**
-   * (03-12-2026, usuario: "más precisos los golpes") cabeza de la raqueta DIBUJADA del que golpeó (el más cercano a la pelota del lado
-   * hacia el que sale), con la tabla CONTACT (fx/hitDebug.ts) sobre el sprite actual: la pelota visible sale de ahí (Ball.holdVisual).
-   * Solo derecha / revés / volea / remate y con sprites; si el punto queda muy lejos de la pelota real (dibujo del otro lado), no se usa.
-   */
-  private racketAnchor(bx: number, by: number, bz: number): BallAnchor | undefined {
-    const vx = this.ball.s.vx;
-    const side = this.hitDbgActors().filter((a) => (vx >= 0 ? a.dir > 0 : a.dir < 0));
-    if (!side.length) return undefined;
-    const a = side.reduce((m, c) => (Math.hypot(c.x - bx, c.y - by) < Math.hypot(m.x - bx, m.y - by) ? c : m));
-    const ch = a.ch;
-    const anim = ch.debugInfo()?.anim ?? '';
-    const clip = anim.includes('smash') ? 'smash' : anim.includes('volley') ? 'volley' : anim.includes('backhand') ? 'backhand' : anim.includes('forehand') ? 'forehand' : '';
-    if (!clip || anim.includes('serve') || anim.includes('ulti') || anim.includes('inferno')) return undefined;
-    const c = (a.dir > 0 ? CONTACT.back : CONTACT.front)[clip];
-    const dx0 = c.side === 'facing' ? c.dx * ch.facing : c.dx;
-    const at = () => {
-      const dx = ch.swingMirror ? -dx0 : dx0; // derecha en espejo de frente: raqueta del otro lado
-      const b = ch.debugPoint(dx, c.z);
-      const g = ch.debugPoint(dx, 0);
-      return b && g ? { bx: b.x, by: b.y, gx: g.x, gy: g.y } : null;
-    };
-    const p0 = at();
-    if (!p0) return undefined;
-    const real = project(bx, by, bz);
-    if (Math.hypot(p0.bx - real.sx, p0.by - real.sy) > 70) return undefined;
-    return at;
   }
 
   // ---------------------------------------------------------------- efectos

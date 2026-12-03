@@ -120,8 +120,8 @@ export function serverFriends(base: string, profile: () => FriendsProfile): Frie
       testGifts = [...testGifts, { id: `test-${++testN}`, fromName: 'Amigo_Test', ...rollFriendGift() }];
       return withTest(snap);
     },
-    duel: async (id) => {
-      const r = await call('/duel', { friend: id });
+    duel: async (id, mode) => {
+      const r = await call('/duel', { friend: id, ...(mode ? { mode } : {}) });
       if (!r) return { ok: false, error: 'net' };
       const d = r.data;
       if (d.ok === true) return { ok: true, duelId: String(d.duelId), ttlMs: Number(d.ttlMs) || 30_000 };
@@ -137,7 +137,7 @@ export function serverFriends(base: string, profile: () => FriendsProfile): Frie
       const r = await call('/duel/answer', { duel: id, accept });
       if (!r) return { ok: false, error: 'net' };
       if (r.data.ok !== true) return { ok: false, error: String(r.data.error ?? 'error') };
-      return { ok: true, name: String(r.data.name ?? ''), ...(typeof r.data.key === 'string' ? { key: r.data.key } : {}) };
+      return { ok: true, name: String(r.data.name ?? ''), ...(typeof r.data.key === 'string' ? { key: r.data.key } : {}), ...(r.data.mode === '2v2' ? { mode: '2v2' as const } : {}) };
     },
     duelCancel: async () => {
       await call('/duel/cancel', {});

@@ -97,9 +97,29 @@ export const RUN_EYES: Record<SheetId, { x: number; y: number }> = {
   'flo-front': { x: 78, y: 42 },
   rin: { x: 104, y: 62 },
   'rin-front': { x: 81, y: 46 },
-  gus: { x: 107, y: 50 },
-  'gus-front': { x: 73, y: 29 },
+  gus: { x: 110, y: 34 },
+  'gus-front': { x: 70, y: 34 },
 };
+
+type LateralClip = 'run' | 'walk' | 'runstop' | 'run-nr';
+
+/** Ojo por fotograma en las tiras laterales de Gus, en píxeles de la celda sin voltear.
+ * En la vista trasera se usa el contorno a la altura del ojo cubierto por el pelo. */
+export const GUS_LATERAL_EYES: Record<'gus' | 'gus-front', Record<LateralClip, readonly (readonly [number, number])[]>> = {
+  gus: {
+    run: [[110, 34], [110, 36], [110, 35], [110, 31], [110, 35], [110, 37], [110, 35], [110, 30]],
+    walk: [[102, 30], [102, 31], [102, 31], [102, 30], [102, 30], [102, 31], [102, 31], [102, 30]],
+    runstop: [[101, 38], [100, 40], [93, 46], [94, 45], [102, 37], [100, 38], [101, 37], [101, 36]],
+    'run-nr': [[110, 36], [109, 36], [107, 36], [110, 48], [110, 49], [107, 47], [110, 36], [110, 37], [107, 37]],
+  },
+  'gus-front': {
+    run: [[70, 34], [69, 35], [70, 34], [69, 34], [70, 33], [70, 34], [69, 34], [69, 34]],
+    walk: [[59, 32], [60, 33], [60, 34], [60, 34], [61, 32], [61, 32], [61, 34], [61, 32]],
+    runstop: [[67, 38], [66, 41], [57, 44], [55, 44], [62, 37], [59, 33], [55, 35], [54, 33]],
+    'run-nr': [[67, 33], [68, 34], [68, 32], [67, 33], [68, 32], [67, 33], [68, 33], [68, 33], [68, 33]],
+  },
+};
+
 export const SHEET_IDS = Object.keys(SHEETS) as SheetId[];
 
 /**

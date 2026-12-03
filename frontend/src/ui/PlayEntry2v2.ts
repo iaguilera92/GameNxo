@@ -242,7 +242,7 @@ export function openDoublesDialog(scene: Phaser.Scene, opts: { plain: boolean; o
   // JUGAR 2V2 arriba (el principal) y ELEGIR AMIGO debajo, con aire entre los dos.
   const jy = plain ? top + HEAD + 70 : top + CARD_Y + CARD_H + 28 + 40;
   p.add(roundBtn(scene, 0, jy, bw, 80, 'JUGAR 2V2', 'yellow', () => { close(); onPlay(); }, 34));
-  p.add(roundBtn(scene, 0, jy + 100, bw, 68, 'ELEGIR AMIGO', 'blue', () => { close(); onChoosePartner(); }, 26));
+  p.add(roundBtn(scene, 0, jy + 100, bw, 68, 'INVITAR AMIGO', 'blue', () => { close(); onChoosePartner(); }, 26));
 }
 
 /** Botón simple de esquinas redondeadas (sin la forma inclinada de los botones arcade): amarillo, azul o fantasma (solo borde). */
@@ -337,10 +337,10 @@ function openDoublesInfo(scene: Phaser.Scene, openPicker: () => void) {
 }
 
 /** (20-11-2026, usuario) Panel de la búsqueda del 2v2 (liga 2v2 arriba; lo invertido y el premio en MONEDAS 2V2 abajo), con la apuesta de ahora. */
-export function doublesSearchPanelNow(scene: Phaser.Scene): Phaser.GameObjects.GameObject[] {
+export function doublesSearchPanelNow(scene: Phaser.Scene, noBet = false): Phaser.GameObjects.GameObject[] {
   const coins = Math.max(0, Math.floor(getPlayer().coins2v2 ?? 0));
   const st = stakeOf(currentBet2v2());
-  return doublesSearchPanel(scene, { bet: st.bet, risk: st.risk, prize: st.prize, friendly: friendly2v2(coins), icon: (x, y, r) => coin2v2Icon(scene, x, y, r), rank: league2v2Of(getPlayer()) });
+  return doublesSearchPanel(scene, { bet: st.bet, risk: st.risk, prize: st.prize, friendly: friendly2v2(coins), icon: (x, y, r) => coin2v2Icon(scene, x, y, r), rank: league2v2Of(getPlayer()), noBet });
 }
 
 /** (21-11-2026) liga 2v2 actual (por tus monedas 2v2): para precargar su emblema en la búsqueda */

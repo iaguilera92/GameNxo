@@ -16,7 +16,7 @@ export function rankedSearchPanel(scene: Phaser.Scene, opts: { bet: number | nul
   const W = scene.scale.width;
   const H = scene.scale.height;
   // (03-12-2026, usuario) APUESTA DEL TUTORIAL (niveles 10 a 19): sin liga (se abre en el nivel 20); solo la cinta y INVERTIDO / PREMIO (100 → 200)
-  if (opts.stakes) return betBoxes(scene, W, H * 0.44 + 290, { bet: 1, entry: opts.stakes.entry, prize: opts.stakes.prize, ribbon: 'ESTAMOS APOSTANDO', icon: (x, y, r) => coinIcon(scene, x, y, r) });
+  if (opts.stakes) return betBoxes(scene, W, H * 0.44 + 290, { bet: 1, entry: opts.stakes.entry, prize: opts.stakes.prize, ribbon: opts.stakes.entry > 0 ? 'ESTAMOS APOSTANDO' : 'AMISTOSO', icon: (x, y, r) => coinIcon(scene, x, y, r) });
   const v = rankedView();
   const bet = opts.bet ?? 1;
   const st = v.stakes.find((s) => s.bet === bet) ?? v.stakes[0];
@@ -98,7 +98,8 @@ function betBoxes(
     const ic = o.icon(cx - tw / 2 + t.displayWidth + 10 + iconR, by + 16, iconR); // (17-11-2026) moneda: imagen moneda-1.webp
     objs.push(t, ic);
   };
-  box(W / 2 - bw / 2 - 8, o.entryLabel ?? 'Invertido:', `−${fmtCoins(o.entry)}`, 0x5a1424, 0xff5a6a, '#ffb0b8', false);
+  const invested = o.entry > 0 ? `−${fmtCoins(o.entry)}` : '0';
+  box(W / 2 - bw / 2 - 8, o.entryLabel ?? 'Invertido:', invested, 0x5a1424, 0xff5a6a, '#ffb0b8', false);
   box(W / 2 + bw / 2 + 8, 'Premio:', `+${fmtCoins(o.prize)}`, 0x17803a, 0x7dff9a, '#ffffff', true);
   return objs;
 }
@@ -142,7 +143,7 @@ function unrankedPanel(scene: Phaser.Scene, W: number, py: number, onInfoOpen: (
  */
 export function doublesSearchPanel(
   scene: Phaser.Scene,
-  o: { bet: number; risk: number; prize: number; friendly: boolean; icon: (x: number, y: number, r: number) => Phaser.GameObjects.GameObject; rank?: RankId },
+  o: { bet: number; risk: number; prize: number; friendly: boolean; icon: (x: number, y: number, r: number) => Phaser.GameObjects.GameObject; rank?: RankId; noBet?: boolean },
 ): Phaser.GameObjects.GameObject[] {
   const W = scene.scale.width;
   const H = scene.scale.height;
@@ -158,6 +159,8 @@ export function doublesSearchPanel(
     objs.push(scene.add.text(W / 2, topY + 78, 'LIGA 2V2', { fontFamily: FONT, fontSize: '26px', color: '#d6b8ff', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5).setLetterSpacing(2));
   }
   const py = H * 0.44 + 290; // (21-11-2026) un poco más abajo: el título lleva ahora línea de luz debajo
+  // (03-12-2026, usuario) partido 2v2 del tutorial (nivel 11): sin apuesta, no se muestran las monedas
+  if (o.noBet) return objs;
   const ribbon = o.friendly ? 'AMISTOSO' : o.bet > 1 ? 'ESTAMOS APOSTANDO x2' : 'ESTAMOS APOSTANDO';
   return [...objs, ...betBoxes(scene, W, py, { bet: o.bet, entry: o.friendly ? 0 : o.risk, prize: o.prize, ribbon, icon: o.icon, entryLabel: o.friendly ? 'Arriesgas:' : 'Invertido:' })];
 }

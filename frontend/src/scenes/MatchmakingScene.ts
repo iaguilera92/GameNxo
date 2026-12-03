@@ -26,9 +26,9 @@ import { startIntroMusic, stopIntroMusic } from '../fx/introMusic';
 import { MAX_LEVEL } from '../config';
 import { isDevMode } from '../domain/devMode';
 import { SINGLES_SEARCH_MS } from '../net/config';
-import type { GuidedMatch } from '../domain/tutorial';
-import { TUTORIAL_BET } from '../domain/tutorialMatch';
-import { payTutorialBet } from '../logic/tutorialBet';
+import { guidedStep, type GuidedMatch } from '../domain/tutorial';
+import { tutorialStakes } from '../domain/tutorialMatch';
+import { startTutorialBet } from '../logic/tutorialBet';
 import { STREAK_LEVEL } from './MatchEndScene';
 
 const charName = (id: string) => skinById(id as SkinId).name.toUpperCase();
@@ -69,8 +69,13 @@ export class MatchmakingScene extends Phaser.Scene {
   /** (03-12-2026, usuario) APUESTA DEL TUTORIAL (niveles 10 a 19): 100 → 200, búsqueda como la real y un bot con nombre de jugador */
   private tutBet = false;
 
-  init(data?: { ranked?: { bet: number }; unranked?: boolean; from?: string; skipSearch?: boolean; mode?: '2v2'; guide?: GuidedMatch; tutorialBet?: boolean }) {
+  /** (03-12-2026) nivel 11: el partido 2v2 de la guía (TENDRÁS UN COMPAÑERO al empezar) */
+  private intro2v2 = false;
+  init(data?: { ranked?: { bet: number }; unranked?: boolean; from?: string; skipSearch?: boolean; mode?: '2v2'; guide?: GuidedMatch; tutorialBet?: boolean; intro2v2?: boolean }) {
     this.guide = data?.guide;
+    // (03-12-2026, usuario) también si se entra al 2v2 por otro camino mientras la guía del nivel 11 sigue pendiente
+    const pl = getPlayer();
+    this.intro2v2 = data?.mode === '2v2' && (!!data?.intro2v2 || guidedStep(pl.level, pl.tutorial) === 'l11');
     this.tutBet = !!data?.tutorialBet && !data?.mode;
     this.doubles = data?.mode === '2v2';
     {
@@ -161,7 +166,7 @@ export class MatchmakingScene extends Phaser.Scene {
 
     const wait = this.doubles ? Phaser.Math.Between(1800, 3000) : SINGLES_SEARCH_MS;
     const fill = this.doubles ? doublesFill(this, label, wait) : null;
-    const ranked = this.doubles ? doublesSearchPanelNow(this) : rk ? rankedSearchPanel(this, { bet: this.rankedBet, unranked: this.unranked, stakes: this.tutBet ? { entry: TUTORIAL_BET.entry, prize: TUTORIAL_BET.prize } : undefined }, () => { found.paused = true; clock.paused = true; }, () => { found.paused = false; clock.paused = false; }) : null;
+    const ranked = this.doubles ? doublesSearchPanelNow(this, this.intro2v2) : rk ? rankedSearchPanel(this, { bet: this.rankedBet, unranked: this.unranked, stakes: this.tutBet ? tutorialStakes(getPlayer().coins) : undefined }, () => { found.paused = true; clock.paused = true; }, () => { found.paused = false; clock.paused = false; }) : null;
     const found = this.time.delayedCall(wait, () => {
       fill?.full(); // 2v2: el compañero bot completa la partida (4/4)
       clock.remove();
@@ -245,9 +250,9 @@ export class MatchmakingScene extends Phaser.Scene {
           if (!res.ok) return this.back(res.error === 'not_enough_coins' ? 'No te alcanzan las monedas' : 'No se pudo entrar a la Liga');
         }
         // (03-12-2026) apuesta del tutorial: la entrada (100) se paga aquí; MatchEndScene la liquida
-        if (this.tutBet && !payTutorialBet(this.registry)) return this.back('No te alcanzan las monedas');
+        if (this.tutBet) startTutorialBet(this.registry);
         this.toMatch = true;
-        this.scene.start('Match', this.doubles ? { botName, rivalLevel, ambiente: this.ambiente, mode: '2v2', allyName: this.allyName, rival2Name: this.rival2Name, duo: this.duo } : { botName, rivalLevel, rivalSkin: this.devRival ?? undefined, ambiente: this.ambiente, guide: this.guide });
+        this.scene.start('Match', this.doubles ? { botName, rivalLevel, ambiente: this.ambiente, mode: '2v2', allyName: this.allyName, rival2Name: this.rival2Name, duo: this.duo, ...(this.intro2v2 ? { intro2v2: true } : {}) } : { botName, rivalLevel, rivalSkin: this.devRival ?? undefined, ambiente: this.ambiente, guide: this.guide });
       });
     }
   }

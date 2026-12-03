@@ -206,16 +206,19 @@ export function openFriendsDialog(
     const b3 = left + pw - 20 - 12 - 52 - 8 - BW / 2; // REGALO (el más a la derecha, junto al ✕)
     const b2 = b3 - BW - BG;
     const b1 = b2 - BW - BG;
-    const soon = (what: string) => () => onToast(`${what} llega pronto`);
     const online = f.status === 'online';
     if (onChoosePartner) {
-      c.add(arcadeButton(scene, b1, by, BW, 44, 'ELEGIR', () => {
+      c.add(arcadeButton(scene, b1, by, BW, 44, 'INVITAR', () => { // (03-12-2026) 2v2: invitar de compañero
         if (closed || scene.time.now - openedAt < 700) return;
         close();
         onChoosePartner(f);
       }, { palette: 'blue', noShadow: true }));
     } else {
-      c.add(arcadeButton(scene, b1, by, BW, 44, 'INVITAR', soon('Invitar'), { palette: online ? 'blue' : 'grey', disabled: f.status === 'offline', noShadow: true }));
+      // (03-12-2026, usuario) INVITAR = de compañero 2v2 (le llega la invitación como el DUELO)
+      c.add(arcadeButton(scene, b1, by, BW, 44, 'INVITAR', () => {
+        if (!snap.available) return noServer();
+        challengeFriend(scene, repo, f, onToast, () => close(), '2v2');
+      }, { palette: online ? 'blue' : 'grey', disabled: f.status === 'offline', noShadow: true }));
     }
     // (27-11-2026, usuario) DUELO: le llega el reto en el medio de la pantalla (ui/DuelDialogs.ts)
     c.add(arcadeButton(scene, b2, by, BW, 44, 'DUELO', () => {

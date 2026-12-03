@@ -18,7 +18,7 @@ import { gameClock } from '../domain/timeSource';
 import { isDevMode } from '../domain/devMode';
 import { clockTimer, maybeShowTutorial } from '../ui/TutorialDialog';
 import { DOUBLES_LEVEL, GUIDE, guidedStep } from '../domain/tutorial';
-import { TUTORIAL_BET, tutorialBetLevel } from '../domain/tutorialMatch';
+import { TUTORIAL_BET, tutorialBetLevel, tutorialStakes } from '../domain/tutorialMatch';
 import { dropTutorialBet } from '../logic/tutorialBet';
 import { grantTutorialGifts, markTutorialSeen } from '../domain/operations';
 import { guideFocus } from '../ui/guideFocus';
@@ -33,7 +33,7 @@ import { doublesPlayButton, league2v2Id, openDoublesDialog } from '../ui/PlayEnt
 import { FRIEND_GIFT_EVENT, FRIENDS_CLOSED_EVENT, friendsRepository, isFriendsDialogOpen, openFriendsDialog } from '../ui/FriendsDialog';
 import { myFriendTag } from '../net/friendsApi';
 import { friendGiftButton } from '../ui/FriendGiftButton';
-import { duelWatch } from '../ui/DuelDialogs';
+import { challengeFriend, duelWatch } from '../ui/DuelDialogs';
 import { COINS_2V2 } from '../domain/coins2v2';
 import { drawProfileFrame, openProfileDialog } from '../ui/ProfileDialog';
 import { equippedFrame, equippedFrame2v2 } from '../domain/profileFrames';
@@ -142,6 +142,21 @@ export class MenuScene extends Phaser.Scene {
     const p = getPlayer();
     return isDevMode() || p.level >= UNLOCK_LEVEL.pass || p.level > 1 || !!p.tutorial?.includes(GUIDE.firstMatch);
   }
+  /** (03-12-2026) nivel 11: el "¡VAMOS AL 2v2!" ya se mostró en este menú */
+  private l11IntroDone = false;
+  /** (03-12-2026, usuario) texto grande en el centro con el fondo oscuro (1,8 s) y luego `done` */
+  private bigGuideText(msg: string, done: () => void) {
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const root = this.add.container(0, 0).setDepth(9300);
+    const dim = this.add.rectangle(0, 0, W, H, 0x02060f, 0.78).setOrigin(0).setInteractive().setAlpha(0);
+    const t = this.add.text(W / 2, H * 0.42, msg, { ...textStyle(72, '#ffd23f'), stroke: '#2a1600', strokeThickness: 10, align: 'center' }).setOrigin(0.5).setScale(0.3).setAlpha(0);
+    const s1 = t.width > W - 40 ? (W - 40) / t.width : 1;
+    root.add([dim, t]);
+    this.tweens.add({ targets: dim, alpha: 1, duration: 300 });
+    this.tweens.add({ targets: t, scale: s1, alpha: 1, duration: 420, ease: 'Back.easeOut' });
+    this.time.delayedCall(1800, () => this.tweens.add({ targets: root, alpha: 0, duration: 300, onComplete: () => { root.destroy(); done(); } }));
+  }
   /** (26-11-2026, usuario) aviso al soltar al jugador de la guía: oscuro, ¡LISTOS PARA CONTINUAR! y el reloj de 2 s */
   private readyToGo() {
     const W = this.scale.width;
@@ -171,6 +186,7 @@ export class MenuScene extends Phaser.Scene {
     const p = getPlayer();
     const step = guidedStep(p.level, p.tutorial);
     if (!step) return;
+    const stakes = step === 'bet' ? tutorialStakes(p.coins) : undefined;
     // (26-11-2026, usuario) antes de la TIENDA (nivel 5): si queda una ruleta del tutorial sin cobrar, se abre para cobrarla primero
     if ((step === 'pass' || step === 'shop') && !this.pendingWheelOpening) {
       const iw = unclaimedTutorialWheel();
@@ -189,14 +205,20 @@ export class MenuScene extends Phaser.Scene {
       }
     }
     const toCustomize = step === 'defensive' || step === 'special' || step === 'ulti' || step === 'zone' || step === 'charge';
-    const target = toCustomize ? this.guideRects.defensive : step === 'profile' ? this.guideRects.profile : step === 'daily' ? this.guideRects.daily : step === 'pass' ? this.guideRects.pass : step === 'shop' ? this.guideRects.shop : step === 'friends' ? this.guideRects.friends : step === 'doubles' ? this.modeRects[1] : this.modeRects[0];
+    const target = toCustomize ? this.guideRects.defensive : step === 'profile' ? this.guideRects.profile : step === 'daily' ? this.guideRects.daily : step === 'pass' ? this.guideRects.pass : step === 'shop' ? this.guideRects.shop : step === 'friends' ? this.guideRects.friends : step === 'doubles' || step === 'l11' ? this.modeRects[1] : this.modeRects[0];
     if (!target) return;
-    const labels = { play: 'TOCA PARA JUGAR', defensive: 'ABRIR PERSONALIZAR PERSONAJE', profile: 'TOCA TU PERFIL', spin: 'TOCA PARA CONTINUAR', daily: 'ABRE TU PREMIO DIARIO', l3: 'TOCA PARA CONTINUAR', special: '¡ESPECIAL DESBLOQUEADO!', ulti: '¡ULTI DESBLOQUEADA!', zone: '¡ZONA DESBLOQUEADA!', l6: 'TOCA PARA CONTINUAR', l7: 'TOCA PARA CONTINUAR', l4: 'TOCA PARA CONTINUAR', pass: 'COBRA TUS PREMIOS DEL PASE', shop: 'ABRE LA TIENDA', friends: 'YA PUEDES JUGAR CON TUS AMIGOS', doubles: '¡2v2 DESBLOQUEADO!', charge: '¡CARGANDO GOLPE DESBLOQUEADO!', bet: 'APOSTAR' } /* (26-11-2026, usuario) TOCA PARA JUGAR solo en el nivel 1 */; // (24-11-2026) nivel 2: solo DEFENSIVO
+    // (03-12-2026, usuario) nivel 11: primero "¡VAMOS AL 2v2!" grande en el centro (una vez) y luego la guía sobre el botón 2v2
+    if (step === 'l11' && !this.l11IntroDone) {
+      this.l11IntroDone = true;
+      this.bigGuideText('¡VAMOS AL 2v2!', () => this.sys.isActive() && this.refreshGuide());
+      return;
+    }
+    const labels = { l11: 'TOCA PARA BUSCAR PARTIDO', play: 'TOCA PARA JUGAR', defensive: 'ABRIR PERSONALIZAR PERSONAJE', profile: 'TOCA TU PERFIL', spin: 'TOCA PARA CONTINUAR', daily: 'ABRE TU PREMIO DIARIO', l3: 'TOCA PARA CONTINUAR', special: '¡ESPECIAL DESBLOQUEADO!', ulti: '¡ULTI DESBLOQUEADA!', zone: '¡ZONA DESBLOQUEADA!', l6: 'TOCA PARA CONTINUAR', l7: 'TOCA PARA CONTINUAR', l4: 'TOCA PARA CONTINUAR', pass: 'COBRA TUS PREMIOS DEL PASE', shop: 'ABRE LA TIENDA', friends: 'YA PUEDES JUGAR CON TUS AMIGOS', doubles: '¡2v2 DESBLOQUEADO!', charge: '¡DISEÑOS DE CARGA DISPONIBLES!', bet: 'APOSTAR' };
     const focus = step === 'play' || step === 'bet' ? { ...target, h: target.h + 24 } : target;
     // (03-12-2026, usuario) nivel 10: JUGAR con APOSTAR grande en amarillo y la explicación en blanco debajo
-    this.guideOverlay = guideFocus(this, focus, labels[step], {
-      centerText: toCustomize || step === 'daily' || step === 'shop' || step === 'friends' || step === 'doubles' || step === 'bet', // (25-11-2026, usuario) centrado: no choca con el personaje ni la mano
-      ...(step === 'bet' ? { big: true, sub: 'Ahora podrás apostar en tus partidas' } : {}),
+    this.guideOverlay = guideFocus(this, focus, stakes?.entry === 0 ? 'AMISTOSO' : labels[step], {
+      centerText: toCustomize || step === 'daily' || step === 'shop' || step === 'friends' || step === 'doubles' || step === 'bet' || step === 'l11', // (25-11-2026, usuario) centrado: no choca con el personaje ni la mano
+      ...(stakes ? { big: true, sub: `Si ganas, recibes ${stakes.prize} monedas` } : {}),
       ...(step === 'doubles' ? { hand: false, sub: 'Juega en equipo' } : {}),
     });
     // (03-12-2026, usuario) nivel 10: el 2v2 se muestra DISPONIBLE (efecto de desbloqueo sobre el botón); 3 s y la guía sigue a PERSONAJE
@@ -328,7 +350,7 @@ export class MenuScene extends Phaser.Scene {
   preload() {
     queueNxoSpriteLoads(this.load, sheetsOf([[getProfile().skin, 'front']])); // (26-11-2026) tu personaje DE FRENTE (el del menú); el de espaldas, en la búsqueda / PERSONALIZAR
     if (!this.textures.exists('menu-bg')) this.load.image('menu-bg', 'assets/menu-bg.webp');
-    if (!this.textures.exists('menu-bg-2v2')) this.load.image('menu-bg-2v2', 'assets/menu-bg-2v2.png');
+    if (!this.textures.exists('menu-bg-2v2')) this.load.image('menu-bg-2v2', 'assets/menu-bg-2v2.webp');
     if (!this.textures.exists('guide-click')) this.load.image('guide-click', 'assets/ui/guide-click.webp'); // mano del tutorial (guideFocus)
     queueProfileFrameArt(this.load); // marcos del perfil por liga (assets/marcos/<liga>.webp)
     if (!this.textures.exists('ruleta-frame')) this.load.image('ruleta-frame', 'assets/ruleta-frame.webp'); // marco de las ruletas pequeñas (DailyWheels)
@@ -573,10 +595,7 @@ export class MenuScene extends Phaser.Scene {
       const p = getPlayer();
       const step = isDevMode() ? null : guidedStep(p.level, p.tutorial);
       const guide = step === 'play' ? 'first' : step === 'spin' ? 'spin' : step === 'l3' ? 'l3' : step === 'l4' ? 'l4' : step === 'l6' ? 'l6' : p.level === 7 && !p.tutorial?.includes(GUIDE.l7) ? 'l7' : p.level === 8 && !p.tutorial?.includes(GUIDE.l8) ? 'l8' : p.level === 9 && !p.tutorial?.includes(GUIDE.l9) ? 'l9' : p.level === 5 && !p.tutorial?.includes(GUIDE.l5) ? 'l5' : undefined; // (26-11-2026) nivel 5 guiado
-      // (03-12-2026, usuario) niveles 10 a 19: JUGAR APUESTA 100 monedas (ganar paga 200), con búsqueda de rival y un bot con nombre de jugador.
-      // Sin monedas suficientes, como antes (sin apuesta). La guía APOSTAR del nivel 10 se da por vista al tocar JUGAR.
-      if (step === 'bet') commit((s) => markTutorialSeen(s, GUIDE.bet));
-      if (!guide && tutorialBetLevel(p.level, isDevMode()) && p.coins >= TUTORIAL_BET.entry) {
+      if (!guide && tutorialBetLevel(p.level, isDevMode())) {
         this.cameras.main.fadeOut(200, 0, 0, 0);
         this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Matchmaking', { tutorialBet: true, from: 'Menu' }));
         return;
@@ -601,11 +620,11 @@ export class MenuScene extends Phaser.Scene {
       if (this.rewardsBusy) return;
       uiSound(this, 'play');
       this.cameras.main.fadeOut(200, 0, 0, 0);
-      // con servidor: primero se busca un COMPAÑERO humano (2 humanos contra 2 bots); sin él, 2v2 contra bots como siempre
+      // (03-12-2026, usuario: "si no invitamos a nadie se asigna un bot como compañero") JUGAR 2V2 sin invitar = compañero BOT (contra 2 bots),
+      // sin buscar un compañero al azar en línea. Con un amigo, se juega desde INVITAR AMIGO (sala privada, ui/DuelDialogs.ts)
       const fb = { unranked: false, from: 'Menu', mode: '2v2' };
-      // (24-11-2026, usuario) en el tutorial (bajo el nivel 20) el 2v2 es contra bots: sin buscar compañero en línea
-      const online = serverUrl() !== null && (isDevMode() || getPlayer().level >= MAX_LEVEL);
-      this.cameras.main.once('camerafadeoutcomplete', () => (online ? this.scene.start('LanSearch', { mode: '2v2', fallback: fb }) : this.scene.start('Matchmaking', fb)));
+      this.previewPartnerSkin = null;
+      this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Matchmaking', fb));
     });
 
     // --- ruletas diarias (encima de JUGAR). Una ruleta recién ganada se abre sola UNA vez.
@@ -2099,6 +2118,16 @@ export class MenuScene extends Phaser.Scene {
   private playRow(W: number, y: number, onPlay: (bet: number | null) => void, onDoubles: () => void) {
     this.playRowArgs = { W, y, onPlay, onDoubles };
     this.layoutPlayRow();
+    if (!isDevMode() && getPlayer().level === TUTORIAL_BET.fromLevel) {
+      let canBet = getPlayer().coins >= TUTORIAL_BET.entry;
+      const off = onPlayerChange((s) => {
+        const next = s.coins >= TUTORIAL_BET.entry;
+        if (next === canBet) return;
+        canBet = next;
+        if (guidedStep(s.level, s.tutorial) === 'bet') this.refreshGuide();
+      });
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
+    }
   }
 
   /** datos de la fila JUGAR / 2v2 (para rearmarla al cambiar la liga elegida en la card) y sus objetos */
@@ -2137,15 +2166,15 @@ export class MenuScene extends Phaser.Scene {
       // 2v2 grande: con la apuesta en MONEDAS 2V2 (x1 / x2); tocarlo abre el diálogo ELEGIR AMIGO / JUGAR
       this.doublesBtn = doublesPlayButton(this, rx, y, rw, h, () => this.openDoublesMenu(), !dev);
     } else {
-      // JUGAR grande: la partida de Liga con su apuesta (monto tocable + info). Modo desarrollo apagado: sin entrada
-      if (dev) rankedPlayButton(this, lx, y, lw, h, onPlay, { noShadow: true });
+      // JUGAR grande: Liga en desarrollo y apuesta fija en los niveles correspondientes del tutorial.
+      const tutorialBet = tutorialBetLevel(getPlayer().level, dev);
+      if (dev || tutorialBet) rankedPlayButton(this, lx, y, lw, h, onPlay, { noShadow: true, tutorial: tutorialBet });
       else arcadeButton(this, lx, y, lw, h, 'JUGAR', () => onPlay(null), { palette: 'yellow', noShadow: true });
       // 2v2 chico: solo el texto; elige la LIGA 2V2
       // (21-11-2026, usuario) un solo toque: cambia a la LIGA 2V2 (el botón se agranda) Y abre ya el diálogo (antes hacían falta dos toques)
       const locked = !dev && getPlayer().level < DOUBLES_LEVEL;
       const b2 = arcadeButton(this, rx, y, rw, h, '2v2', () => {
         if (locked) return this.toast(`Se desbloquea en el nivel ${DOUBLES_LEVEL}`);
-        this.setLeagueMode('2v2');
         this.openDoublesMenu();
       }, { palette: locked ? 'grey' : 'purple' });
       this.doublesSmallBtn = b2;
@@ -2180,20 +2209,44 @@ export class MenuScene extends Phaser.Scene {
 
   /** Diálogo del 2v2 (INVITAR AMIGO / JUGAR 2V2 con la apuesta en monedas 2v2). Lo abren el botón 2v2 grande y, de un solo toque, el 2v2 chico. */
   private openDoublesMenu() {
-    if (!isDevMode() && getPlayer().level < DOUBLES_LEVEL) return this.toast(`2v2 desde el nivel ${DOUBLES_LEVEL}`);
+    const p = getPlayer();
+    if (!isDevMode() && p.level < DOUBLES_LEVEL) return this.toast(`2v2 desde el nivel ${DOUBLES_LEVEL}`);
+    if (!isDevMode() && guidedStep(p.level, p.tutorial) === 'bet') return this.toast('Completa la apuesta del tutorial en 1v1');
+    // (03-12-2026, usuario) nivel 11 (guía): directo al partido 2v2 con 3 bots (compañero y 2 rivales); al empezar, TENDRÁS UN COMPAÑERO
+    if (!isDevMode() && guidedStep(p.level, p.tutorial) === 'l11') {
+      if (this.rewardsBusy) return;
+      uiSound(this, 'play');
+      this.guideOverlay?.destroy();
+      this.guideOverlay = undefined;
+      this.cameras.main.fadeOut(200, 0, 0, 0);
+      this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Matchmaking', { unranked: false, from: 'Menu', mode: '2v2', intro2v2: true }));
+      return;
+    }
+    this.setLeagueMode('2v2');
     const a = this.playRowArgs;
     if (!a) return;
     openDoublesDialog(this, {
       plain: !isDevMode(),
       onPlay: a.onDoubles,
-      onChoosePartner: () => {
-        openFriendsDialog(this, (m) => this.toast(m), friendsRepository(), (friend) => {
-          this.previewPartnerSkin = friend.skin;
-          this.refreshLeagueStage?.();
-          this.toast(`Vista previa con ${friend.name}`);
-        });
-      },
+      onChoosePartner: () => this.invitePartner(),
       onChange: () => (this.doublesBtn?.getData('redraw') as (() => void) | undefined)?.(),
+    });
+  }
+
+  /** (03-12-2026, usuario) INVITAR AMIGO de compañero 2v2 (desde el diálogo 2v2 o tocando el hueco libre junto a tu personaje) */
+  private invitePartner() {
+    const repo = friendsRepository();
+    openFriendsDialog(this, (m) => this.toast(m), repo, (friend) => {
+      // la invitación le llega al amigo (ui/DuelDialogs.ts); si acepta, los dos van juntos a la búsqueda 2v2 (sala privada)
+      challengeFriend(this, repo, friend, (m) => this.toast(m), () => {
+        this.previewPartnerSkin = friend.skin;
+        this.refreshLeagueStage?.();
+      }, '2v2', () => {
+        // rechazó, no respondió o cancelaste: el hueco vuelve a quedar libre (sin compañero)
+        if (this.previewPartnerSkin !== friend.skin || !this.sys.isActive()) return;
+        this.previewPartnerSkin = null;
+        this.refreshLeagueStage?.();
+      });
     });
   }
 
@@ -2219,7 +2272,9 @@ export class MenuScene extends Phaser.Scene {
     const playerX = partnerX + laneWidth;
     const duoWidth = laneWidth - 14;
     const soloHeight = Math.min(HERO_H, feetY + 8 - 170);
-    const duoHeight = Math.min(soloHeight, 465);
+    // (03-12-2026, usuario: "los personajes más grandes") en 2v2 más altos (antes tope 465) y pueden montarse un poco sobre el carril del lado
+    const duoHeight = Math.min(soloHeight, 620);
+    const duoFitW = laneWidth * 1.3;
     const shadow = this.add.ellipse(soloX, feetY, 460, 90, 0x0a1a3a, 0.5).setDepth(-1);
     const partnerShadow = this.add.ellipse(partnerX, feetY, duoWidth, 40, 0x0a1a3a, 0.5).setDepth(-1);
 
@@ -2232,7 +2287,23 @@ export class MenuScene extends Phaser.Scene {
     const soloScale = player.scaleX;
     const playerBox = portraitDef(p.skin)?.box;
     const soloWidth = portrait && playerBox ? (playerBox.x1 - playerBox.x0) * soloScale : 120 * soloScale;
-    const duoScale = soloScale * Math.min(1, duoWidth / soloWidth, duoHeight / (portrait ? soloHeight : 180 * soloScale));
+    const duoScale = soloScale * Math.min(1, duoFitW / soloWidth, duoHeight / (portrait ? soloHeight : 180 * soloScale));
+    // (03-12-2026, usuario) el compañero NO viene puesto (nada de bot): hueco libre para INVITAR AMIGO, que es lo bueno del 2v2
+    const invite = this.add.container(partnerX, feetY - Math.min(duoHeight, 420) * 0.45).setDepth(-0.5).setVisible(false);
+    {
+      const r = Math.min(70, laneWidth * 0.32);
+      const g = this.add.graphics();
+      g.fillStyle(0x0a1a3a, 0.55).fillCircle(0, 0, r + 10);
+      g.lineStyle(5, 0xffffff, 0.9).strokeCircle(0, 0, r);
+      g.fillStyle(0xffffff, 1).fillRoundedRect(-r * 0.45, -6, r * 0.9, 12, 6).fillRoundedRect(-6, -r * 0.45, 12, r * 0.9, 6);
+      const t = this.add.text(0, r + 34, 'INVITAR\nAMIGO', { fontFamily: FONT, fontSize: '26px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6, align: 'center' }).setOrigin(0.5, 0);
+      fitText(t, laneWidth - 10);
+      invite.add([g, t]);
+      invite.setSize(laneWidth, r * 2 + 120).setInteractive({ useHandCursor: true });
+      invite.input!.hitArea.setTo(-laneWidth / 2, -r - 10, laneWidth, r * 2 + 120);
+      invite.on('pointerup', () => this.invitePartner());
+      this.tweens.add({ targets: g, scale: { from: 0.94, to: 1.06 }, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
 
     let partner: Phaser.GameObjects.Image | undefined;
     let displayedPartnerSkin: string | undefined;
@@ -2256,18 +2327,19 @@ export class MenuScene extends Phaser.Scene {
         this.hero = { obj: actor, rect: { x: actor.x - 60 * scale, y: feetY - 180 * scale, w: 120 * scale, h: 180 * scale } };
       }
 
-      const partnerSkin = this.previewPartnerSkin ?? (p.skin === 'mai' ? 'nxo' : 'mai');
-      if (doubles && displayedPartnerSkin !== partnerSkin) {
+      const partnerSkin = this.previewPartnerSkin;
+      invite.setVisible(doubles && !partnerSkin);
+      if (doubles && partnerSkin && displayedPartnerSkin !== partnerSkin) {
         partner?.destroy();
         partner = undefined;
         const box = portraitDef(partnerSkin)?.box;
         if (box) {
-          const height = Math.min(duoHeight, duoWidth * (box.y1 - box.y0) / (box.x1 - box.x0));
+          const height = Math.min(duoHeight, duoFitW * (box.y1 - box.y0) / (box.x1 - box.x0));
           partner = addPortrait(this, partnerSkin as SkinId, partnerX, feetY + 8, height)?.setDepth(-0.5);
         }
         displayedPartnerSkin = partnerSkin;
       }
-      partner?.setVisible(doubles);
+      partner?.setVisible(doubles && !!partnerSkin);
       partnerShadow.setVisible(doubles && !!partner);
     };
     this.refreshLeagueStage();

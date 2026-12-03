@@ -227,7 +227,7 @@ export class CustomizeScene extends Phaser.Scene {
     for (const art of Object.values(ABILITY_ART)) if (art && !this.textures.exists(art.key)) this.load.image(art.key, art.file);
     queueInfernoArt(this.load); // bolas de los poderes del INFERNO (vista previa del selector)
     // sonidos del partido que usan las demostraciones del ESPECIAL y la ULTI (fx/powerDemo.ts): carga, golpe y golpe de la ULTI
-    for (const [k, file] of [['cargando', 'mp3/cargando.m4a'], ['inferno-hit', 'mp3/inferno.m4a'], ['golpe-fuerte', 'mp3/golpe-fuerte.m4a']] as const) if (!this.cache.audio.exists(k)) this.load.audio(k, file);
+    for (const [k, file] of [['cargando', 'mp3/cargando.mp3'], ['inferno-hit', 'mp3/inferno.mp3'], ['golpe-fuerte', 'mp3/golpe-fuerte.mp3']] as const) if (!this.cache.audio.exists(k)) this.load.audio(k, file);
     queueChargeFxArt(this.load, ['fire', 'energy', 'hielo', 'light', 'wild', 'glitch', 'tulip', 'shadow', 'luz', 'time']); // aros de carga (vista previa del diálogo CARGANDO GOLPE)
   }
 
@@ -1679,7 +1679,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       bigTv: true,
       requireDemoBeforeEquip: guided,
       // (03-12-2026, usuario) nivel 10: antes de deslizar, qué es (reloj para leer)
-      ...(guided ? { guideIntro: 'Mantén pulsado para CARGAR un golpe más fuerte', guideIntroHi: 'CARGAR' } : {}),
+      ...(guided ? { guideIntro: 'Cambia el diseño de tu carga. Compra nuevos diseños en la TIENDA.', guideIntroHi: 'TIENDA' } : {}),
       demo: { create: (parent, outer, inner, id) => createSpecialDemo(this, parent, outer, inner, getProfile().skin, 'charge', id ?? cur) },
       onShop: () => {
         this.cameras.main.fadeOut(180, 0, 0, 0);

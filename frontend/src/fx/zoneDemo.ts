@@ -32,7 +32,8 @@ const DEMO_EYE_ADJUST: Record<string, { up: number; dx: number }> = {
  * de las llamas) y el ojo IZQUIERDO de la pantalla en esa pose (unidades del personaje, ya con su escala: 150 / standHeight y PACK_SIZE de Isa 1,14).
  * Medido sobre cada celda ampliada con la misma referencia que NXO. JUN: su hoja va un fotograma adelantada (frame 2). Si cambia una hoja, volver a medir.
  */
-const ULTI_POSE: Record<string, { frame: number; eye: { up: number; dx: number } }> = {
+type DemoEye = { up: number; dx: number };
+const ULTI_POSE: Record<string, { frame: number; eye: DemoEye; idleEye?: DemoEye }> = {
   nxo: { frame: 3, eye: { up: 95, dx: -16 } },
   mai: { frame: 3, eye: { up: 97, dx: -20 } },
   mat: { frame: 3, eye: { up: 100, dx: -19 } },
@@ -43,6 +44,8 @@ const ULTI_POSE: Record<string, { frame: number; eye: { up: number; dx: number }
   zac: { frame: 3, eye: { up: 126, dx: -8 } },
   flo: { frame: 3, eye: { up: 102, dx: -15 } },
   rin: { frame: 3, eye: { up: 98, dx: -6 } },
+  // Gus levanta la raqueta en el frame 2 (índice base cero). Ojo en (74, 53), pies en (86, 160).
+  gus: { frame: 2, eye: { up: 107, dx: -12 }, idleEye: { up: 124, dx: -10 } },
 };
 class ZoneDemo implements PowerDemo {
   /** true = el personaje se ve con el fotograma de la ULTI (ULTI_POSE) */
@@ -203,7 +206,9 @@ class ZoneDemo implements PowerDemo {
     const o = DEMO_EYE_ADJUST[this.skin] ?? DEMO_EYE_ADJUST.nxo;
     // (21-11-2026, usuario: "los rayos no salen de los ojos") el ojo de la pose congelada de la demo, medido sobre captura ampliada: ZONE_EYES (del partido)
     // + el ajuste propio de la demo por personaje. Antes: up − 4 y dx + 3 para todos, que ya no cuadraban tras remedir los ojos (quedaba en la sien / la mejilla)
-    this.fx.update(dt, head, { x: this.ch.x, y: this.ch.y }, k, this.ch.depth, 1, false, this.ultiPose ? ULTI_POSE[this.skin].eye : { up: e.up + o.up, dx: -e.dx + o.dx });
+    const pose = ULTI_POSE[this.skin];
+    const eye = this.ultiPose ? pose.eye : (pose?.idleEye ?? { up: e.up + o.up, dx: -e.dx + o.dx });
+    this.fx.update(dt, head, { x: this.ch.x, y: this.ch.y }, k, this.ch.depth, 1, false, eye);
   }
 
   /** (29-11-2026, usuario) fotograma de la ULTI de frente en la entrada en ZONA (los anteriores a la pose de la demo) */

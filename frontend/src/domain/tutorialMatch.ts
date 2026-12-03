@@ -27,6 +27,12 @@ export const COACH = {
  */
 export const TUTORIAL_BET = { fromLevel: 10, entry: 100, prize: 200 } as const;
 
+export function tutorialStakes(coins: number): { entry: number; prize: number } {
+  return coins >= TUTORIAL_BET.entry
+    ? { entry: TUTORIAL_BET.entry, prize: TUTORIAL_BET.prize }
+    : { entry: 0, prize: TUTORIAL_BET.prize - TUTORIAL_BET.entry };
+}
+
 /** ¿JUGAR va con la apuesta del tutorial en este nivel? (sin modo desarrollo; las monedas se comprueban al pagar) */
 export function tutorialBetLevel(level: number, devMode: boolean): boolean {
   return !devMode && level >= TUTORIAL_BET.fromLevel && level < MAX_LEVEL;

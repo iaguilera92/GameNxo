@@ -52,13 +52,13 @@ const R = Phaser.Math.FloatBetween;
  * fuego. `size` = alto en pantalla respecto a la escala de la pelota; `lead` = cuánto se adelanta la imagen para que la CABEZA quede en la pelota.
  */
 export const DRAGON_BALL = { key: 'ball-dragon', file: 'assets/ball-dragon.webp', cell: 256, frames: 8, fps: 14, anim: 'ball-dragon-fly', size: 73, lead: 0.28 };
-export const KRAKEN_BALL = { key: 'ball-kraken', file: 'assets/ball-kraken.png', cell: 256, frames: 8, fps: 14, anim: 'ball-kraken-fly', size: 83, lead: 0.29 };
-export const PRISM_BALL = { key: 'prisma', file: 'assets/prisma.png', cell: 256, frames: 4, fps: 10, anim: 'prisma-fly', size: 54, lead: 0 };
-export const PAINT_BALL = { key: 'pintura', file: 'assets/pintura.png', cell: 256, frames: 4, fps: 12, anim: 'pintura-fly', size: 81, lead: 0, rotationOffset: -Math.PI / 5 };
-const KRAKEN_IMPACT = { key: 'kraken-impact', file: 'assets/kraken-impact.png', w: 384, h: 256, anchorY: 185 / 256, scale: 0.52 };
-const KRAKEN_PLAYER_HIT = { key: 'kraken-player-hit', file: 'assets/kraken-player-hit.png', w: 384, h: 288, anchorY: 0.5, scale: 0.70 };
-const DRAGON_IMPACT = { key: 'dragon-impact', file: 'assets/dragon-impact.png', w: 384, h: 256, anchorY: 185 / 256, scale: 0.58 };
-const DRAGON_PLAYER_HIT = { key: 'dragon-player-hit', file: 'assets/dragon-player-hit.png', w: 384, h: 288, anchorY: 0.5, scale: 0.70 };
+export const KRAKEN_BALL = { key: 'ball-kraken', file: 'assets/ball-kraken.webp', cell: 256, frames: 8, fps: 14, anim: 'ball-kraken-fly', size: 83, lead: 0.29 };
+export const PRISM_BALL = { key: 'prisma', file: 'assets/prisma.webp', cell: 256, frames: 4, fps: 10, anim: 'prisma-fly', size: 54, lead: 0 };
+export const PAINT_BALL = { key: 'pintura', file: 'assets/pintura.webp', cell: 256, frames: 4, fps: 12, anim: 'pintura-fly', size: 81, lead: 0, rotationOffset: -Math.PI / 5 };
+const KRAKEN_IMPACT = { key: 'kraken-impact', file: 'assets/kraken-impact.webp', w: 384, h: 256, anchorY: 185 / 256, scale: 0.52 };
+const KRAKEN_PLAYER_HIT = { key: 'kraken-player-hit', file: 'assets/kraken-player-hit.webp', w: 384, h: 288, anchorY: 0.5, scale: 0.70 };
+const DRAGON_IMPACT = { key: 'dragon-impact', file: 'assets/dragon-impact.webp', w: 384, h: 256, anchorY: 185 / 256, scale: 0.58 };
+const DRAGON_PLAYER_HIT = { key: 'dragon-player-hit', file: 'assets/dragon-player-hit.webp', w: 384, h: 288, anchorY: 0.5, scale: 0.70 };
 export const SMASH_IMPACT_ART = [KRAKEN_IMPACT, KRAKEN_PLAYER_HIT, DRAGON_IMPACT, DRAGON_PLAYER_HIT];
 const KRAKEN_STRIKE = {
   ...KRAKEN_PLAYER_HIT,

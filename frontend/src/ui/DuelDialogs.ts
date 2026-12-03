@@ -32,9 +32,9 @@ interface Live {
   game: Phaser.Game;
   repo: FriendsRepository;
   /** reto enviado esperando respuesta (`ui` = su panel en la pantalla actual) */
-  waiting: { id: string; name: string; until: number; ttlMs: number; ui?: Phaser.GameObjects.Container } | null;
+  waiting: { id: string; name: string; until: number; ttlMs: number; mode?: '2v2'; failed?: () => void; ui?: Phaser.GameObjects.Container } | null;
   /** reto recibido en pantalla */
-  invite: { id: string; fromName: string; until: number; ttlMs: number; done: boolean; ui?: Phaser.GameObjects.Container } | null;
+  invite: { id: string; fromName: string; until: number; ttlMs: number; done: boolean; mode?: '2v2'; ui?: Phaser.GameObjects.Container } | null;
   busy: boolean;
   last: number;
   /** sin pantalla de menú desde (para retirar tu reto si te fuiste a jugar) */
@@ -66,11 +66,12 @@ function toast(scene: Phaser.Scene, m: string) {
   scene.tweens.add({ targets: t, alpha: 0, delay: 1800, duration: 400, onComplete: () => t.destroy() });
 }
 
-/** Al aceptar: los dos van a la sala privada. */
-function goDuel(scene: Phaser.Scene, key: string, name: string) {
+/** Al aceptar: los dos van a la sala privada (2v2: juntos, del mismo equipo, contra 2 bots). */
+function goDuel(scene: Phaser.Scene, key: string, name: string, mode?: '2v2') {
   if (!scene.sys.isActive()) return;
   scene.cameras.main.fadeOut(200, 0, 0, 0);
-  scene.cameras.main.once('camerafadeoutcomplete', () => scene.scene.start('LanSearch', { duelKey: key, duelName: name, fallback: {} }));
+  const fallback = mode === '2v2' ? { unranked: false, from: 'Menu', mode: '2v2' } : {};
+  scene.cameras.main.once('camerafadeoutcomplete', () => scene.scene.start('LanSearch', { duelKey: key, duelName: name, fallback, ...(mode ? { mode } : {}) }));
 }
 
 /** Panel centrado (oscuro detrás, toques bloqueados). */
@@ -109,18 +110,18 @@ const closeUi = (ui: Phaser.GameObjects.Container | undefined) => {
 };
 
 /** DUELO desde la ventana AMIGOS. `closeFriends` cierra la ventana si el reto salió. */
-export function challengeFriend(scene: Phaser.Scene, repo: FriendsRepository, friend: { id: string; name: string }, onToast: (m: string) => void, closeFriends: () => void) {
-  if (!repo.duel) return onToast('El duelo necesita el modo en línea');
+export function challengeFriend(scene: Phaser.Scene, repo: FriendsRepository, friend: { id: string; name: string }, onToast: (m: string) => void, closeFriends: () => void, mode?: '2v2', onFail?: () => void) {
+  if (!repo.duel) return onToast(mode ? 'Invitar necesita el modo en línea' : 'El duelo necesita el modo en línea');
   const L = startLive(scene, repo);
   if (L.waiting) return onToast(`Ya estás esperando a ${L.waiting.name}`);
-  void repo.duel(friend.id).then((r) => {
+  void repo.duel(friend.id, mode).then((r) => {
     if (!scene.sys.isActive()) return;
     if (!r.ok) {
-      if (r.error === 'duel_wait' && r.waitS) return onToast(`Espera ${fmtWait(r.waitS)} para retar otra vez a ${friend.name}`);
+      if (r.error === 'duel_wait' && r.waitS) return onToast(`Espera ${fmtWait(r.waitS)} para ${mode ? 'invitar' : 'retar'} otra vez a ${friend.name}`);
       return onToast(friendsErrorText(r.error));
     }
     closeFriends();
-    L.waiting = { id: r.duelId, name: friend.name, until: Date.now() + r.ttlMs + 4000, ttlMs: r.ttlMs };
+    L.waiting = { id: r.duelId, name: friend.name, until: Date.now() + r.ttlMs + 4000, ttlMs: r.ttlMs, ...(mode ? { mode } : {}), ...(onFail ? { failed: onFail } : {}) };
     drawWaiting(L, scene);
     L.last = 0; // la primera consulta enseguida
   });
@@ -133,7 +134,7 @@ function drawWaiting(L: Live, scene: Phaser.Scene) {
   if (!wt) return;
   const { root, W, H, pw } = panel(scene, 340);
   const cy = H / 2;
-  const t = scene.add.text(W / 2, cy - 110, '¡DUELO!', { fontFamily: FONT, fontSize: '44px', color: '#ffd23f', stroke: '#2a0a00', strokeThickness: 8 }).setOrigin(0.5);
+  const t = scene.add.text(W / 2, cy - 110, wt.mode ? '¡2v2!' : '¡DUELO!', { fontFamily: FONT, fontSize: '44px', color: '#ffd23f', stroke: '#2a0a00', strokeThickness: 8 }).setOrigin(0.5);
   const sub = scene.add.text(W / 2, cy - 44, `Esperando a ${wt.name}…`, { fontFamily: FONT, fontSize: '26px', color: '#ffffff' }).setOrigin(0.5);
   fitText(sub, pw - 60);
   root.add([t, sub]);
@@ -144,6 +145,7 @@ function drawWaiting(L: Live, scene: Phaser.Scene) {
     arcadeButton(scene, W / 2, cy + 90, 260, 64, 'CANCELAR', () => {
       if (L.waiting?.id !== wt.id) return;
       L.waiting = null;
+      wt.failed?.();
       closeUi(root);
       void L.repo.duelCancel?.();
     }, { palette: 'grey' }),
@@ -158,9 +160,9 @@ function drawInvite(L: Live, scene: Phaser.Scene) {
   const { root, W, H, pw } = panel(scene, 380);
   const cy = H / 2;
   sfx(scene, 'equipar');
-  const t = scene.add.text(W / 2, cy - 130, '¡DUELO!', { fontFamily: FONT, fontSize: '48px', color: '#ffd23f', stroke: '#2a0a00', strokeThickness: 8 }).setOrigin(0.5);
+  const t = scene.add.text(W / 2, cy - 130, inv.mode ? '¡2v2!' : '¡DUELO!', { fontFamily: FONT, fontSize: '48px', color: '#ffd23f', stroke: '#2a0a00', strokeThickness: 8 }).setOrigin(0.5);
   scene.tweens.add({ targets: t, scale: { from: 1, to: 1.08 }, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-  const sub = scene.add.text(W / 2, cy - 58, `${inv.fromName} te reta a un duelo`, { fontFamily: FONT, fontSize: '28px', color: '#ffffff' }).setOrigin(0.5);
+  const sub = scene.add.text(W / 2, cy - 58, inv.mode ? `${inv.fromName} te invita a jugar 2v2` : `${inv.fromName} te reta a un duelo`, { fontFamily: FONT, fontSize: '28px', color: '#ffffff' }).setOrigin(0.5);
   fitText(sub, pw - 50);
   root.add([t, sub]);
   const left = Math.max(500, inv.until - Date.now());
@@ -174,7 +176,7 @@ function drawInvite(L: Live, scene: Phaser.Scene) {
       const host = hostScene(L.game);
       if (!r || !host) return;
       if (!r.ok) return toast(host, friendsErrorText(r.error));
-      if (accept && r.key) goDuel(host, r.key, inv.fromName);
+      if (accept && r.key) goDuel(host, r.key, inv.fromName, r.mode ?? inv.mode);
     });
   };
   root.add(arcadeButton(scene, W / 2 - 125, cy + 90, 220, 70, 'ACEPTAR', () => answer(true), { palette: 'green', pulse: true }));
@@ -194,13 +196,15 @@ async function poll(L: Live) {
     L.waiting = null;
     closeUi(wt.ui);
     if (r.out.state === 'accepted' && r.out.key) {
-      toast(host, `¡${wt.name} aceptó el duelo!`);
-      goDuel(host, r.out.key, wt.name);
+      toast(host, wt.mode ? `¡${wt.name} aceptó jugar 2v2!` : `¡${wt.name} aceptó el duelo!`);
+      goDuel(host, r.out.key, wt.name, r.out.mode ?? wt.mode);
       return;
     }
-    toast(host, r.out.state === 'rejected' ? `${wt.name} rechazó el duelo` : `${wt.name} no respondió`);
+    wt.failed?.();
+    toast(host, r.out.state === 'rejected' ? `${wt.name} rechazó ${wt.mode ? 'jugar 2v2' : 'el duelo'}` : `${wt.name} no respondió`);
   } else if (wt && Date.now() > wt.until) {
     L.waiting = null;
+    wt.failed?.();
     closeUi(wt.ui);
     toast(host, `${wt.name} no respondió`);
   }
@@ -209,7 +213,7 @@ async function poll(L: Live) {
     const inv = r.incoming.find((x) => !L.seen.has(x.id) && x.msLeft > 1500);
     if (inv) {
       L.seen.add(inv.id);
-      L.invite = { id: inv.id, fromName: inv.fromName, until: Date.now() + inv.msLeft, ttlMs: 30_000, done: false };
+      L.invite = { id: inv.id, fromName: inv.fromName, until: Date.now() + inv.msLeft, ttlMs: 30_000, done: false, ...(inv.mode === '2v2' ? { mode: '2v2' as const } : {}) };
       drawInvite(L, host);
     }
   }

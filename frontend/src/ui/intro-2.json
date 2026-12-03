@@ -1,4 +1,40 @@
 {
+  "flo": {
+    "file": "assets/characters/intro-2/flo.webp",
+    "cell": {
+      "w": 347,
+      "h": 446
+    },
+    "frames": 8,
+    "feetPad": 3
+  },
+  "gus": {
+    "file": "assets/characters/intro-2/gus.webp",
+    "cell": {
+      "w": 371,
+      "h": 424
+    },
+    "frames": 8,
+    "feetPad": 3
+  },
+  "isa": {
+    "file": "assets/characters/intro-2/isa.webp",
+    "cell": {
+      "w": 367,
+      "h": 446
+    },
+    "frames": 8,
+    "feetPad": 3
+  },
+  "jun": {
+    "file": "assets/characters/intro-2/jun.webp",
+    "cell": {
+      "w": 371,
+      "h": 409
+    },
+    "frames": 8,
+    "feetPad": 3
+  },
   "mai": {
     "file": "assets/characters/intro-2/mai.webp",
     "cell": {
@@ -8,13 +44,49 @@
     "frames": 8,
     "feetPad": 3
   },
+  "mat": {
+    "file": "assets/characters/intro-2/mat.webp",
+    "cell": {
+      "w": 365,
+      "h": 438
+    },
+    "frames": 8,
+    "feetPad": 3
+  },
+  "net": {
+    "file": "assets/characters/intro-2/net.webp",
+    "cell": {
+      "w": 358,
+      "h": 446
+    },
+    "frames": 8,
+    "feetPad": 3
+  },
   "nxo": {
     "file": "assets/characters/intro-2/nxo.webp",
     "cell": {
-      "w": 218,
-      "h": 136
+      "w": 358,
+      "h": 424
     },
-    "frames": 5,
+    "frames": 8,
+    "feetPad": 3
+  },
+  "rin": {
+    "file": "assets/characters/intro-2/rin.webp",
+    "cell": {
+      "w": 364,
+      "h": 446
+    },
+    "frames": 8,
+    "feetPad": 3
+  },
+  "zac": {
+    "file": "assets/characters/intro-2/zac.webp",
+    "cell": {
+      "w": 390,
+      "h": 421
+    },
+    "frames": 8,
     "feetPad": 3
   }
 }

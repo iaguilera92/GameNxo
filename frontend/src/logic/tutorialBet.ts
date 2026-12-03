@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
-import { commit } from '../domain/playerStore';
+import { commit, getPlayer } from '../domain/playerStore';
 import { spendCoins } from '../domain/operations';
-import { TUTORIAL_BET } from '../domain/tutorialMatch';
+import { tutorialStakes } from '../domain/tutorialMatch';
 import { addCoins } from './Profile';
 
 /**
@@ -14,25 +14,26 @@ const KEY = 'tutorial.bet';
 export interface TutorialBetResult {
   entry: number;
   pot: number;
-  /** neto del jugador: +entrada si ganó, −entrada si perdió */
+  /** Neto del jugador: premio menos entrada al ganar, cero al perder, menos la entrada al rendirse. */
   delta: number;
 }
 
-/** Paga la entrada (100). false = no alcanzan las monedas (se juega sin apuesta). */
-export function payTutorialBet(reg: Phaser.Data.DataManager): boolean {
-  const res = commit((s) => spendCoins(s, TUTORIAL_BET.entry));
-  if (!res.ok) return false;
-  reg.set(KEY, { entry: TUTORIAL_BET.entry, prize: TUTORIAL_BET.prize });
-  return true;
+/** Registra la entrada una vez. Con saldo insuficiente, el rival pone todo el premio. */
+export function startTutorialBet(reg: Phaser.Data.DataManager) {
+  if (reg.has(KEY)) return;
+  const stakes = tutorialStakes(getPlayer().coins);
+  if (stakes.entry > 0) commit((s) => spendCoins(s, stakes.entry));
+  reg.set(KEY, stakes);
 }
 
-/** Liquida la apuesta pendiente (una vez): ganar paga el premio (200). null = no había apuesta. */
-export function settleTutorialBet(reg: Phaser.Data.DataManager, won: boolean): TutorialBetResult | null {
+/** Liquida una vez: ganar paga el premio y perder devuelve la entrada. */
+export function settleTutorialBet(reg: Phaser.Data.DataManager, result: 'win' | 'loss' | 'surrender'): TutorialBetResult | null {
   const b = reg.get(KEY) as { entry: number; prize: number } | undefined;
   if (!b) return null;
   reg.remove(KEY);
-  if (won) addCoins(b.prize);
-  return { entry: b.entry, pot: b.prize, delta: won ? b.prize - b.entry : -b.entry };
+  const payout = result === 'win' ? b.prize : result === 'loss' ? b.entry : 0;
+  if (payout > 0) addCoins(payout);
+  return { entry: b.entry, pot: b.prize, delta: payout - b.entry };
 }
 
 /** Descarta una apuesta que quedó sin liquidar (se salió del partido sin terminarlo). */

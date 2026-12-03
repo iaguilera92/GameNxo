@@ -104,18 +104,20 @@ const MATCH_SCALE: Partial<Record<SheetId, { otherClips?: number; clips?: Record
     clips: {
       runstop: 0.96, 'brake-turn': 0.9, forehand: 0.94, backhand: 0.97,
       'forehand-power': 0.96, 'serve-spin': 0.96, volley: 0.98,
+      'walk-intro': 1.15, // (02-12-2026, usuario) caminata de entrada medida ~12 % más chica que idle (movimientos-1)
     },
   },
   'nxo-front': {
     otherClips: 1.06,
     clips: { run: 1.03, walk: 1, 'walk-intro': 1, 'serve-bounce': 1, 'run-nr': 1.03 },
   },
-  mai: { clips: { run: 1.04, runstop: 1.04 } },
+  mai: { clips: { run: 1.15, runstop: 1.15, 'walk-intro': 1.16 } }, // (02-12-2026) run/runstop 1.04 -> 1.15: la gorra se veia ~12 % mas chica que en idle; // (02-12-2026) walk-intro medida ~14 % más chica que idle
   'mai-front': { clips: { smash: 1.06 } },
   mat: { otherClips: 0.9 },
   isa: { otherClips: 0.9 },
   jun: { otherClips: 0.9 },
   net: { otherClips: 0.9 },
+  zac: { clips: { walk: 0.9, run: 0.95 } }, // run: ~5 % mas grande que idle (cabeza/hombros; idle esta agachado, el alto no sirve). // (02-12-2026, usuario) su walk medía ~11 % más grande que idle (movimientos-1)
   flo: { otherClips: 0.9 },
   'flo-front': { otherClips: 0.9, clips: { walk: 0.87 } },
 };

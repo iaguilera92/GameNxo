@@ -22,8 +22,9 @@ export class ServeAI {
   /**
    * @param faults 0 = primer saque, 1 = segundo saque
    * @param skill 0..1 (dificultad del bot)
+   * @param noWhiff (02-12-2026) sin golpe al aire (saque seguro: el rival no hace doble falta)
    */
-  plan(faults: number, skill: number): BotServePlan {
+  plan(faults: number, skill: number, noWhiff = false): BotServePlan {
     const second = faults > 0 ? 1 : 0;
     const kind: ServeKind = Math.random() < BOT_SERVE.spinChance[second] ? 'spin' : 'normal';
     const goesPerfect = Math.random() < BOT_SERVE.perfectChance[second] + 0.2 * skill;
@@ -39,7 +40,7 @@ export class ServeAI {
     // golpear antes de este instante sería "demasiado pronto" (la pelota aún no sube lo bastante): el rival no lo hace
     const lock = Math.max(SERVE.tossLock + 0.03, 0.24);
     let pressAt: number;
-    if (Math.random() < BOT_SERVE.whiffChance[second]) {
+    if (!noWhiff && Math.random() < BOT_SERVE.whiffChance[second]) {
       pressAt = 1.25 + Math.random() * 0.1; // tarde: golpea en vacío antes de que la pelota llegue a la mano
     } else if (goesPerfect) {
       pressAt = w.from + (w.to - w.from) * (0.25 + Math.random() * 0.5);

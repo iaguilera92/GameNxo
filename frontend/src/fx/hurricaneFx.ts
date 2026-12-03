@@ -13,52 +13,24 @@ import { HALF_BODY, type PoseActor } from './actorPose';
  * Cada efecto usa UN Graphics que se redibuja (sin crear objetos por fotograma).
  */
 export const HURRICANE_COL = { core: 0xffffff, light: 0xfff6b0, gold: 0xffd23f, deep: 0xe0a400, wind: 0xe8fff0, mint: 0x9cf5c8 };
-/** Espiral eléctrica trasera de los cuatro cuadros de giro del Tornado. */
-export const TORNADO_SPIN_LIGHTNING = { key: 'tornado-spin-lightning', sourceKey: 'tornado-spin-lightning-source', file: 'assets/tornado-spin-lightning.webp', w: 543, h: 724 } as const;
+/** Arcos superior e inferior de los cuatro cuadros de giro del Tornado. */
+export const TORNADO_SPIN_LIGHTNING = { key: 'tornado-spin-lightning', file: 'assets/tornado-spin-lightning.webp', w: 543, h: 724 } as const;
+// Centro de los arcos visibles en cada celda, sin contar el margen transparente.
+const TORNADO_SPIN_CENTERS = [[271, 371], [271, 371], [274, 361], [275, 361]] as const;
 
-/** Conserva el arco principal de cada cuadro de la hoja, con el origen original de la raqueta. */
-export function prepareTornadoSpinLightning(scene: Phaser.Scene) {
-  const { key, sourceKey, w, h } = TORNADO_SPIN_LIGHTNING;
-  if (scene.textures.exists(key) || !scene.textures.exists(sourceKey)) return;
-  const source = scene.textures.get(sourceKey).getSourceImage();
-  if (!(source instanceof HTMLImageElement)) return;
-  const texture = scene.textures.createCanvas(key, w * 4, h);
-  if (!texture) return;
-  const ctx = texture.getContext();
-  for (let frame = 0; frame < 4; frame++) {
-    const x = frame * w;
-    ctx.save();
-    ctx.translate(x, 0);
-    ctx.beginPath();
-    ctx.moveTo(0, 375);
-    ctx.lineTo(100, 310);
-    ctx.lineTo(215, 315);
-    ctx.lineTo(455, 460);
-    ctx.lineTo(455, h);
-    ctx.lineTo(0, h);
-    ctx.closePath();
-    ctx.clip();
-    ctx.drawImage(source, x, 0, w, h, 0, 0, w, h);
-    ctx.restore();
-    texture.add(frame, 0, x, 0, w, h);
-  }
-  texture.refresh();
-  scene.textures.remove(sourceKey);
-}
-
-/** Coloca la espiral vertical detrás del cordaje del Tornado. */
-export function drawTornadoSpinLightning(scene: Phaser.Scene, actor: PoseActor, elapsed: number, mirrored: boolean, image?: Phaser.GameObjects.Image, racket?: { x: number; y: number }) {
-  if (!image && !scene.textures.exists(TORNADO_SPIN_LIGHTNING.key)) return;
+/** Coloca la espiral en el eje de giro del cuerpo, a su altura de vuelo. */
+export function drawTornadoSpinLightning(scene: Phaser.Scene, actor: PoseActor, elapsed: number, mirrored: boolean, image?: Phaser.GameObjects.Image) {
+  const art = TORNADO_SPIN_LIGHTNING;
+  if (!image && !scene.textures.exists(art.key)) return;
   const p = project(actor.x, actor.y, actor.lift ?? 0);
   const k = p.s * VIEW.CHAR_K;
-  const angle = actor.spin ?? 0;
-  const cos = Math.cos(angle), sin = Math.sin(angle);
-  const x = racket?.x ?? 0;
-  const y = (racket?.y ?? -HALF_BODY) + HALF_BODY;
-  image ??= scene.add.image(0, 0, TORNADO_SPIN_LIGHTNING.key, 0).setBlendMode(Phaser.BlendModes.ADD);
-  return image.setFrame(helicopterSpinFrame(elapsed))
-    .setPosition(p.sx + (x * cos - y * sin) * k, p.sy + (x * sin + y * cos - HALF_BODY) * k)
-    .setScale(k * 0.42)
+  const frame = helicopterSpinFrame(elapsed);
+  const [cx, cy] = TORNADO_SPIN_CENTERS[frame];
+  image ??= scene.add.image(0, 0, art.key, frame).setBlendMode(Phaser.BlendModes.ADD);
+  return image.setFrame(frame)
+    .setOrigin((mirrored ? art.w - cx : cx) / art.w, cy / art.h)
+    .setPosition(p.sx, p.sy - HALF_BODY * k)
+    .setScale(k * 0.34, k * 0.29)
     .setAngle(mirrored ? 48 : -48)
     .setFlipX(mirrored)
     .setDepth(project(actor.x, actor.y).sy - 0.4);
@@ -179,27 +151,129 @@ export function addHurricanePreview(scene: Phaser.Scene, c: Phaser.GameObjects.C
 
 
 // ---------------------------------------------------------------- golpes
+/*
+ * (02-12-2026, rendimiento: "la ULTI de HURACÁN a veces se pega") los efectos de golpe ya NO crean un Graphics ni una figura (círculo / elipse /
+ * estrella con borde) por cada ráfaga, línea o aro: Phaser vuelve a teselar esos trazos EN CADA FOTOGRAMA y el 1.er golpe creaba ~30 de una vez
+ * (en el teléfono, el tirón). Ahora son IMÁGENES teñidas de texturas blancas que se dibujan una sola vez (ensureHurricaneFx): van en el mismo
+ * lote de la GPU y moverlas o escalarlas no cuesta nada. Mismas formas, colores, tiempos y tamaños.
+ */
+const GUST_TEX = 'fx-hur-gust';
+const STREAK_TEX = 'fx-hur-streak';
+const RING_THICK = 'fx-hur-ring';
+const RING_THIN = 'fx-hur-ring-thin';
+const STAR_TEX = 'fx-hur-star';
+/** la ráfaga se dibuja para L = 100 (arco de radio 45 con centro en x = 40, de -0,9 a 0,9 rad); el punto de salida es el borde izquierdo */
+const GUST = { w: 100, h: 84, line: 4 };
+/** aros: radio 64; grosor grueso (~0,23 del radio) y fino (~0,08) */
+const RING_R = 64;
+const RING_LINE = { [RING_THICK]: 15, [RING_THIN]: 5 } as const;
+const ringSide = (line: number) => Math.ceil((RING_R + line / 2) * 2 + 2);
+
+/** Crea (una vez) las texturas de los golpes del HURACÁN. Llamarlo en la carga de la ULTI evita crearlas en pleno golpe. */
+export function ensureHurricaneFx(scene: Phaser.Scene) {
+  ensureDisc(scene);
+  const tex = scene.textures;
+  const make = (key: string, w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) => {
+    if (tex.exists(key)) return;
+    const t = tex.createCanvas(key, w, h);
+    if (!t) return;
+    const ctx = t.getContext();
+    ctx.strokeStyle = '#ffffff';
+    ctx.fillStyle = '#ffffff';
+    ctx.lineCap = 'round';
+    draw(ctx);
+    t.refresh();
+  };
+  make(GUST_TEX, GUST.w, GUST.h, (ctx) => {
+    ctx.lineWidth = GUST.line;
+    ctx.beginPath();
+    ctx.arc(40, GUST.h / 2, 45, -0.9, 0.9);
+    ctx.stroke();
+  });
+  make(STREAK_TEX, 128, 12, (ctx) => {
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(4, 6);
+    ctx.lineTo(124, 6);
+    ctx.stroke();
+  });
+  for (const key of [RING_THICK, RING_THIN] as const) {
+    const line = RING_LINE[key];
+    const side = ringSide(line);
+    make(key, side, side, (ctx) => {
+      ctx.lineWidth = line;
+      ctx.beginPath();
+      ctx.arc(side / 2, side / 2, RING_R, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+  }
+  make(STAR_TEX, 64, 64, (ctx) => {
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 4;
+      const r = i % 2 ? 9 : 30;
+      ctx.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+  });
+}
+
+/** Aro (antes: círculo / elipse con borde) de radio `r` (vertical `ry`); `line` elige la textura gruesa o la fina. */
+function ringImg(scene: Phaser.Scene, x: number, y: number, r: number, line: number, col: number, alpha: number, depth: number, ry = r) {
+  const key = line / Math.max(1, r) < 0.15 ? RING_THIN : RING_THICK;
+  const side = ringSide(RING_LINE[key]);
+  return scene.add
+    .image(x, y, key)
+    .setDisplaySize((side * r) / RING_R, (side * ry) / RING_R)
+    .setTint(col)
+    .setAlpha(alpha)
+    .setDepth(depth)
+    .setBlendMode(Phaser.BlendModes.ADD);
+}
+
+/** Disco relleno (antes: círculo / elipse macizos) de radios `rx`, `ry`. */
+function discImg(scene: Phaser.Scene, x: number, y: number, rx: number, ry: number, col: number, alpha: number, depth: number, add = true) {
+  const o = scene.add.image(x, y, DISC).setDisplaySize(rx * 2, ry * 2).setTint(col).setAlpha(alpha).setDepth(depth);
+  return add ? o.setBlendMode(Phaser.BlendModes.ADD) : o;
+}
+
+/** Tween de escala relativo a la escala inicial (las imágenes ya traen la suya por setDisplaySize). */
+function grow(scene: Phaser.Scene, o: Phaser.GameObjects.Image, kx: number, ky: number, cfg: Omit<Phaser.Types.Tweens.TweenBuilderConfig, 'targets'>) {
+  scene.tweens.add({ targets: o, scaleX: o.scaleX * kx, scaleY: o.scaleY * ky, ...cfg, onComplete: kill(o) });
+}
+
 /** Golpe del HURACÁN en la raqueta: aros amarillos y ráfagas de viento curvas que salen. */
 export function hurricaneBurst(scene: Phaser.Scene, x: number, y: number, k: number) {
+  ensureHurricaneFx(scene);
   const kk = Math.max(0.6, k);
   const C = HURRICANE_COL;
   for (let i = 0; i < 2; i++) {
-    const ring = scene.add.circle(x, y, 18 * kk, 0xffffff, 0).setStrokeStyle((5 - i * 2) * kk, i ? C.gold : C.light, 0.95).setDepth(3651).setBlendMode(Phaser.BlendModes.ADD);
-    scene.tweens.add({ targets: ring, scale: 4 + i, alpha: 0, delay: i * 60, duration: 360, ease: 'Cubic.easeOut', onComplete: kill(ring) });
+    const ring = ringImg(scene, x, y, 18 * kk, (5 - i * 2) * kk, i ? C.gold : C.light, 0.95, 3651);
+    grow(scene, ring, 4 + i, 4 + i, { alpha: 0, delay: i * 60, duration: 360, ease: 'Cubic.easeOut' });
   }
   gusts(scene, x, y, kk, 3652, 10, 70, 150);
 }
 
 /** `n` ráfagas de viento (arcos que se abren girando y se apagan) desde (x, y). */
 function gusts(scene: Phaser.Scene, x: number, y: number, k: number, depth: number, n: number, d0: number, d1: number) {
+  ensureHurricaneFx(scene);
   const C = HURRICANE_COL;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 + R(-0.2, 0.2);
-    const g = scene.add.graphics({ x, y }).setDepth(depth).setBlendMode(Phaser.BlendModes.ADD).setRotation(a);
-    const L = R(d0, d1) * k;
-    g.lineStyle(R(2.5, 4.5) * k, pick([C.wind, C.light, C.mint]), 0.9).beginPath().arc(L * 0.4, 0, L * 0.45, -0.9, 0.9).strokePath();
-    g.setScale(0.3);
-    scene.tweens.add({ targets: g, scale: 1.3, alpha: 0, rotation: a + R(0.6, 1.2), duration: R(320, 480), ease: 'Cubic.easeOut', onComplete: kill(g) });
+    const base = (R(d0, d1) * k) / GUST.w;
+    // grosor de antes (2,5-4,5 px * k): la textura se estira un poco más o menos en alto
+    const sy = Phaser.Math.Clamp((R(2.5, 4.5) * k) / (GUST.line * base), 0.6, 1.8);
+    const g = scene.add
+      .image(x, y, GUST_TEX)
+      .setOrigin(0, 0.5)
+      .setTint(pick([C.wind, C.light, C.mint]))
+      .setAlpha(0.9)
+      .setDepth(depth)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setRotation(a)
+      .setScale(base * 0.3, base * 0.3 * sy);
+    scene.tweens.add({ targets: g, scaleX: base * 1.3, scaleY: base * 1.3 * sy, alpha: 0, rotation: a + R(0.6, 1.2), duration: R(320, 480), ease: 'Cubic.easeOut', onComplete: kill(g) });
   }
 }
 
@@ -208,44 +282,55 @@ function gusts(scene: Phaser.Scene, x: number, y: number, k: number, depth: numb
  * `dx, dy`), ráfagas alrededor y polvo. `k` = escala de la perspectiva en el contacto.
  */
 export function windShotFx(scene: Phaser.Scene, x: number, y: number, k: number, dx: number, dy: number) {
+  ensureHurricaneFx(scene);
   const kk = Math.max(0.7, k);
   const C = HURRICANE_COL;
   const ang = Math.atan2(dy, dx);
   // cono de viento: líneas largas que salen hacia el rival
   for (let i = 0; i < 16; i++) {
     const a = ang + R(-0.4, 0.4);
-    const g = scene.add.graphics({ x, y }).setDepth(3652).setBlendMode(Phaser.BlendModes.ADD).setRotation(a);
-    const L = R(110, 230) * kk;
-    g.lineStyle(R(2.5, 5) * kk, pick([C.wind, C.mint, C.light]), 0.9).lineBetween(R(10, 30) * kk, R(-6, 6) * kk, L, R(-12, 12) * kk);
-    g.setScale(0.2, 1);
-    scene.tweens.add({ targets: g, scaleX: 1.8, alpha: 0, duration: R(300, 500), ease: 'Cubic.easeOut', onComplete: kill(g) });
+    const x0 = R(10, 30) * kk;
+    const len = R(110, 230) * kk - x0;
+    const sx = len / 128;
+    const g = scene.add
+      .image(x + Math.cos(a) * x0, y + Math.sin(a) * x0, STREAK_TEX)
+      .setOrigin(0, 0.5)
+      .setTint(pick([C.wind, C.mint, C.light]))
+      .setAlpha(0.9)
+      .setDepth(3652)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setRotation(a + R(-0.05, 0.05))
+      .setScale(sx * 0.2, (R(2.5, 5) * kk) / 6);
+    scene.tweens.add({ targets: g, scaleX: sx * 1.8, alpha: 0, duration: R(300, 500), ease: 'Cubic.easeOut', onComplete: kill(g) });
   }
   gusts(scene, x, y, kk, 3652, 12, 70, 160);
   // (21-11-2026, usuario) este golpe derriba al rival: onda de choque (2 aros amarillos) y un destello. El destello NO tapa la raqueta ni la pelota
   // (con el primero, a escala grande, cubría toda la pantalla): chico, translúcido y rápido
   for (let i = 0; i < 2; i++) {
-    const ring = scene.add.circle(x, y, 22 * kk, 0xffffff, 0).setStrokeStyle((6 - i * 2.5) * kk, i ? C.gold : C.wind, 0.95).setDepth(3652).setBlendMode(Phaser.BlendModes.ADD);
-    scene.tweens.add({ targets: ring, scale: 3.4 + i * 1.1, alpha: 0, delay: i * 70, duration: 420, ease: 'Cubic.easeOut', onComplete: kill(ring) });
+    const ring = ringImg(scene, x, y, 22 * kk, (6 - i * 2.5) * kk, i ? C.gold : C.wind, 0.95, 3652);
+    grow(scene, ring, 3.4 + i * 1.1, 3.4 + i * 1.1, { alpha: 0, delay: i * 70, duration: 420, ease: 'Cubic.easeOut' });
   }
-  const flash = scene.add.circle(x, y, 22 * kk, C.light, 0.5).setDepth(3653).setBlendMode(Phaser.BlendModes.ADD);
-  scene.tweens.add({ targets: flash, scale: 1.9, alpha: 0, duration: 200, ease: 'Quad.easeOut', onComplete: kill(flash) });
+  const flash = discImg(scene, x, y, 22 * kk, 22 * kk, C.light, 0.5, 3653);
+  grow(scene, flash, 1.9, 1.9, { alpha: 0, duration: 200, ease: 'Quad.easeOut' });
 }
 
 /** El rival choca contra el FONDO (o la pared): destello, polvo que se abre, onda a ras de suelo y ráfagas. (x, y) = sus pies. */
 export function wallKnockFx(scene: Phaser.Scene, x: number, y: number, k: number) {
+  ensureHurricaneFx(scene);
   const kk = Math.max(0.7, k);
   const C = HURRICANE_COL;
   const D = y + 4;
-  const flash = scene.add.ellipse(x, y - 50 * kk, 120 * kk, 160 * kk, C.light, 0.75).setDepth(D + 2).setBlendMode(Phaser.BlendModes.ADD);
-  scene.tweens.add({ targets: flash, scaleX: 1.8, alpha: 0, duration: 220, ease: 'Quad.easeOut', onComplete: kill(flash) });
+  const flash = discImg(scene, x, y - 50 * kk, 60 * kk, 80 * kk, C.light, 0.75, D + 2);
+  grow(scene, flash, 1.8, 1, { alpha: 0, duration: 220, ease: 'Quad.easeOut' });
   for (let i = 0; i < 2; i++) {
-    const w = scene.add.ellipse(x, y, 70 * kk, 22 * kk).setStrokeStyle((5 - i * 2) * kk, i ? C.gold : C.wind, 0.9).setDepth(y - 1).setBlendMode(Phaser.BlendModes.ADD);
-    scene.tweens.add({ targets: w, scaleX: 4.4 + i, scaleY: 3 + i, alpha: 0, delay: i * 70, duration: 460, ease: 'Cubic.easeOut', onComplete: kill(w) });
+    const w = ringImg(scene, x, y, 35 * kk, (5 - i * 2) * kk, i ? C.gold : C.wind, 0.9, y - 1, 11 * kk);
+    grow(scene, w, 4.4 + i, 3 + i, { alpha: 0, delay: i * 70, duration: 460, ease: 'Cubic.easeOut' });
   }
   for (let i = 0; i < 10; i++) {
     const a = Math.PI + R(0, Math.PI);
-    const p = scene.add.circle(x + R(-20, 20) * kk, y, R(8, 16) * kk, pick([0xd8d2c4, 0xc4bca8, 0xeee8da]), 0.75).setDepth(D);
-    scene.tweens.add({ targets: p, x: p.x + Math.cos(a) * R(40, 110) * kk, y: p.y + Math.sin(a) * R(20, 60) * kk, scale: 2.2, alpha: 0, duration: R(500, 800), ease: 'Cubic.easeOut', onComplete: kill(p) });
+    const r = R(8, 16) * kk;
+    const p = discImg(scene, x + R(-20, 20) * kk, y, r, r, pick([0xd8d2c4, 0xc4bca8, 0xeee8da]), 0.75, D, false);
+    scene.tweens.add({ targets: p, x: p.x + Math.cos(a) * R(40, 110) * kk, y: p.y + Math.sin(a) * R(20, 60) * kk, scale: p.scaleX * 2.2, alpha: 0, duration: R(500, 800), ease: 'Cubic.easeOut', onComplete: kill(p) });
   }
   gusts(scene, x, y - 40 * kk, kk, D + 1, 7, 50, 110);
 }
@@ -350,17 +435,23 @@ export class TornadoFx {
  * (x, y) = centro de la esfera; `r` = su radio en pantalla.
  */
 export function sphereBreakFx(scene: Phaser.Scene, x: number, y: number, r: number, depth: number) {
+  ensureHurricaneFx(scene);
   const C = HURRICANE_COL;
-  const ADD = Phaser.BlendModes.ADD;
-  const flash = scene.add.circle(x, y, r, C.light, 0.9).setDepth(depth + 1).setBlendMode(ADD);
-  scene.tweens.add({ targets: flash, scale: 1.8, alpha: 0, duration: 220, ease: 'Quad.easeOut', onComplete: kill(flash) });
+  const flash = discImg(scene, x, y, r, r, C.light, 0.9, depth + 1);
+  grow(scene, flash, 1.8, 1.8, { alpha: 0, duration: 220, ease: 'Quad.easeOut' });
   for (let i = 0; i < 2; i++) {
-    const ring = scene.add.circle(x, y, r, 0xffffff, 0).setStrokeStyle(Math.max(2, r * (0.09 - i * 0.03)), i ? C.gold : C.core, 0.95).setDepth(depth + 1).setBlendMode(ADD);
-    scene.tweens.add({ targets: ring, scale: 2.2 + i * 0.6, alpha: 0, delay: i * 60, duration: 380, ease: 'Cubic.easeOut', onComplete: kill(ring) });
+    const ring = ringImg(scene, x, y, r, Math.max(2, r * (0.09 - i * 0.03)), i ? C.gold : C.core, 0.95, depth + 1);
+    grow(scene, ring, 2.2 + i * 0.6, 2.2 + i * 0.6, { alpha: 0, delay: i * 60, duration: 380, ease: 'Cubic.easeOut' });
   }
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2 + R(-0.2, 0.2);
-    const sh = scene.add.star(x + Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7, 4, r * 0.05, r * 0.16, pick([C.gold, C.light, C.core]), 1).setDepth(depth + 1).setBlendMode(ADD);
+    // estrella de 4 puntas (antes scene.add.star: radio exterior 0,16 r)
+    const sh = scene.add
+      .image(x + Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7, STAR_TEX)
+      .setDisplaySize(r * 0.34, r * 0.34)
+      .setTint(pick([C.gold, C.light, C.core]))
+      .setDepth(depth + 1)
+      .setBlendMode(Phaser.BlendModes.ADD);
     scene.tweens.add({ targets: sh, x: x + Math.cos(a) * r * R(1.8, 2.6), y: y + Math.sin(a) * r * R(1.8, 2.6), angle: R(-180, 180), alpha: 0, duration: R(320, 520), ease: 'Cubic.easeOut', onComplete: kill(sh) });
   }
   gusts(scene, x, y, Math.max(0.6, r / 60), depth + 1, 6, 40, 90);

@@ -3,6 +3,7 @@ import { C } from '../ui/theme';
 import { CHAR_UNITS_H, getSkin, skinMode, type SkinId } from '../characters/skins';
 import { NxoActor, nxoSpritesReady, SKY_LAUNCH_ART } from './NxoActor';
 import { rivalFor, sheetFor } from '../characters/catalog';
+import { helicopterArt } from '../characters/helicopter';
 import { HALF_BODY, type PoseActor } from '../fx/actorPose';
 import { project, VIEW } from '../view/projection';
 
@@ -20,14 +21,6 @@ export interface CharacterLook {
   /** personaje con imágenes (si están disponibles); si no, se dibuja el vectorial */
   id?: SkinId;
 }
-
-export const HELICOPTER_ART = { key: 'nxo-helicopter', file: 'assets/characters/nxo-v2/helicopter.webp', cell: 260, scale: 1, originY: 0.9 } as const;
-/** Hoja frontal exclusiva del Tornado para NXO rival. */
-export const HELICOPTER_FRONT_ART = { key: 'nxo-front-helicopter', file: 'assets/characters/nxo-front-v2/helicopter.webp', cell: 260, scale: 0.65, originY: 0.98 } as const;
-/** Centro del cordaje en la celda 7 de la hoja trasera (píxeles de textura). */
-const HELICOPTER_CONTACT = { x: 171, y: 61 };
-/** Centros del cordaje en las cuatro celdas de giro de la hoja trasera. */
-const HELICOPTER_SPIN_RACKET = [{ x: 203, y: 132 }, { x: 198, y: 130 }, { x: 58, y: 131 }, { x: 58, y: 131 }];
 
 export const PLAYER_LOOK: CharacterLook = {
   id: 'nxo',
@@ -130,6 +123,7 @@ export class Character extends Phaser.GameObjects.Container {
   /** Animaciones por sprites (solo NXO de espaldas en el partido); undefined = dibujo de siempre. */
   private nxo?: NxoActor;
   private helicopter?: Phaser.GameObjects.Image;
+  private readonly helicopterSheet?: ReturnType<typeof helicopterArt>;
   private skyLaunchSprite?: Phaser.GameObjects.Image;
   private readonly view: CharacterView;
 
@@ -138,7 +132,8 @@ export class Character extends Phaser.GameObjects.Container {
   }
 
   get hasUprightHelicopterSheet(): boolean {
-    return this.view === 'back' && this.skinId === 'nxo' && !!this.nxo && this.scene.textures.exists(HELICOPTER_ART.key);
+    const art = this.helicopterSheet;
+    return !!(this.nxo && art?.anchors && this.scene.textures.exists(art.key));
   }
 
   setHelicopterFrame(frame?: number): boolean {
@@ -149,8 +144,8 @@ export class Character extends Phaser.GameObjects.Container {
       }
       return false;
     }
-    const art = this.view === 'front' ? HELICOPTER_FRONT_ART : HELICOPTER_ART;
-    if (!this.nxo || !this.scene.textures.exists(art.key)) return false;
+    const art = this.helicopterSheet;
+    if (!this.nxo || !art || !this.scene.textures.exists(art.key)) return false;
     if (!this.helicopter) {
       this.helicopter = this.scene.add.image(0, 0, art.key, frame).setOrigin(0.5, art.originY).setScale(art.scale);
       this.rig.add(this.helicopter);
@@ -160,24 +155,15 @@ export class Character extends Phaser.GameObjects.Container {
     return true;
   }
 
-  helicopterRacketOffset(frame: number) {
-    const sprite = this.helicopter;
-    const racket = HELICOPTER_SPIN_RACKET[frame];
-    if (this.view !== 'back' || !sprite?.visible || !racket) return;
-    return {
-      x: sprite.x + (racket.x - sprite.displayOriginX) * sprite.scaleX,
-      y: sprite.y + (racket.y - sprite.displayOriginY) * sprite.scaleY,
-    };
-  }
-
   /** Alinea el cordaje del golpe invertido con la pelota sin desplazar la sombra ni al actor de cancha. */
   alignHelicopterContact(actor: PoseActor, ball: { x: number; y: number; z: number }, weight: number) {
-    if (!this.helicopter || weight <= 0) return;
+    const contact = this.helicopterSheet?.anchors?.contact;
+    if (!this.helicopter?.visible || !contact || weight <= 0) return;
     const feet = project(actor.x, actor.y, actor.lift ?? 0);
     const target = project(ball.x, ball.y, ball.z);
     const k = feet.s * VIEW.CHAR_K;
-    const contactX = (HELICOPTER_CONTACT.x - this.helicopter.displayOriginX) * this.helicopter.scaleX;
-    const contactY = (HELICOPTER_CONTACT.y - this.helicopter.displayOriginY) * this.helicopter.scaleY;
+    const contactX = (contact[0] - this.helicopter.displayOriginX) * this.helicopter.scaleX;
+    const contactY = (contact[1] - this.helicopter.displayOriginY) * this.helicopter.scaleY;
     const dx = ((target.sx - feet.sx) / k + contactX) * weight;
     const dy = ((target.sy - feet.sy) / k + 2 * HALF_BODY + contactY) * weight;
     const angle = actor.spin ?? 0;
@@ -192,6 +178,7 @@ export class Character extends Phaser.GameObjects.Container {
 
     // NXO de espaldas (partido): spritesheet animado, si cargó y las skins no están desactivadas
     const spriteId = sheetFor(look.id, view);
+    if (spriteId) this.helicopterSheet = helicopterArt(spriteId);
     const useSprites = !!spriteId && skinMode() !== 'off' && nxoSpritesReady(scene, spriteId);
     // imágenes si el set está completo; si no, el personaje vectorial de siempre
     const skin = useSprites ? null : getSkin(scene, look.id, view);
@@ -526,6 +513,18 @@ export class Character extends Phaser.GameObjects.Container {
   /** Guardia: la pelota viene hacia el jugador y está cerca. */
   setReady(on: boolean) {
     this.nxo?.setReady(on);
+  }
+
+  holdComboCharge(kind: 'precision' | 'strength' | 'spin'): boolean {
+    return this.nxo?.holdComboCharge(kind) ?? false;
+  }
+
+  releaseComboCharge() {
+    this.nxo?.releaseComboCharge();
+  }
+
+  get comboAdvance(): number {
+    return this.nxo?.comboAdvance ?? 0;
   }
 
   /** INFERNO DRIVE: pose de espera de su hoja propia (congelada). false = no hay hoja: se usa la guardia de siempre. */

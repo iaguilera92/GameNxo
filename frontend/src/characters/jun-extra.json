@@ -174,12 +174,12 @@
       "fps": 8,
       "loop": true,
       "cell": {
-        "w": 194,
-        "h": 200
+        "w": 156,
+        "h": 199
       },
       "origin": {
         "x": 0.5,
-        "y": 0.98
+        "y": 0.9799
       }
     },
     "point-doubt": {
@@ -223,6 +223,20 @@
       "origin": {
         "x": 0.5,
         "y": 0.9798
+      }
+    },
+    "combo-block": {
+      "file": "combo-block.webp",
+      "frames": 3,
+      "fps": 12,
+      "loop": false,
+      "cell": {
+        "w": 124,
+        "h": 182
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.97802
       }
     }
   }

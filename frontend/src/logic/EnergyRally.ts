@@ -64,6 +64,7 @@ export const ENERGY_MATCH_CINE: CineProfile = {
 /** (17-11-2026) carga del HURACÁN: la misma (1,8 s) con su color (oro y viento) */
 export const HURRICANE_MATCH_CINE: CineProfile = {
   ...ENERGY_MATCH_CINE,
+  ultiCharge: true,
   colors: { core: 0xffffff, gold: 0xffd23f, hot: 0xe0a400, cyan: 0x9cf5c8 },
   aura: [
     [1.6, 0xe0a400, 0.24],
@@ -285,7 +286,7 @@ export function planHurricane(a: P2, v: P2, seed: number, helicopter = false): E
  * ULTI LEGENDARIA HELICÓPTERO (sobre el guion del HURACÁN). `hopX` / `hopY`: el globito cae adelante y a la
  * derecha de la T (hopY × medio ancho de la cancha) y el salto va en diagonal hasta él. `zoom`: acercamiento de la cámara mientras gira.
  */
-export const HELICOPTER = { jumpLeadMs: 450, spinLeadMs: 220, spinMs: 2500, turnMs: 168, tiltMs: 70, windupMs: 220, swing1Ms: 35, landingHoldMs: 1000, flightMs: 560, hopX: 60, hopY: 0.5, zoom: 1.4, zoomInMs: 700, zoomOutMs: 450 } as const;
+export const HELICOPTER = { jumpLeadMs: 450, spinLeadMs: 220, spinMs: 2280, turnMs: 190, tiltMs: 70, windupMs: 220, swing1Ms: 35, landingHoldMs: 1000, flightMs: 560, hopX: 60, hopY: 0.5, zoom: 1.4, zoomInMs: 700, zoomOutMs: 450 } as const;
 export const HELICOPTER_GUARD_LEAD_MS = 120;
 
 function helicopterHopProgress(t: number, hop: NonNullable<EnergyRallyPlan['hop']>) {

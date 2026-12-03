@@ -5,6 +5,7 @@ import { project } from '../view/projection';
 import type { SmashPower } from '../domain/smashPowers';
 import { SMASH_LOOK } from '../fx/smashFx';
 import { type TrailFx, type TrailLook, TrailParticles, drawRibbon } from '../fx/ballTrailFx';
+import { shapeDisc, shapeStar } from '../fx/shapeTex';
 
 export interface BallState {
   x: number;
@@ -253,6 +254,8 @@ const TRAIL_COLOR: Record<ShotKind, number> = {
   power: 0xff7a1e, // smash: naranja
 };
 const COMBO_SPIN_COLOR = 0x63ffc2;
+/** (02-12-2026) estela del COMBO de FUERZA (rojo de la pasiva) */
+const COMBO_STRENGTH_COLOR = 0xff4d5e;
 
 /** Color base del fieltro (amarillo verdoso de pelota de tenis). */
 const BALL_FELT = 0xd7f53a;
@@ -367,6 +370,13 @@ export class Ball {
   spinExtra = 0;
   private comboSpinDirection = 0;
   private comboSpinRings: Phaser.GameObjects.Graphics;
+  /** (02-12-2026, usuario) COMBO de FUERZA: estela roja el DOBLE de ancha, brasas y la pelota algo más grande (hasta el próximo golpe) */
+  private comboStrength = false;
+  private strengthTimer = 0;
+  setComboStrength(on: boolean) {
+    if (on !== this.comboStrength) this.history = [];
+    this.comboStrength = on;
+  }
 
   get comboSpinActive() {
     return this.comboSpinDirection !== 0;
@@ -468,6 +478,7 @@ export class Ball {
    */
   setKind(k: ShotKind, charged = false, look?: TrailLook) {
     this.setComboSpin(false);
+    this.setComboStrength(false);
     this.kind = k;
     this.charged = charged;
     this.look = look ?? null;
@@ -564,11 +575,14 @@ export class Ball {
     this.prevVz = this.s.vz;
     this.squash = Math.max(0, this.squash - dt * 9);
     const sq = this.squash * 0.28;
-    this.sprite.setScale(scale * (1 + sq), scale * (1 - sq));
+    const big = this.comboStrength ? 1.3 : 1;
+    this.sprite.setScale(scale * big * (1 + sq), scale * big * (1 - sq));
     // efecto: el fieltro gira según la velocidad (y el sentido) de la pelota
     const v = Math.hypot(this.s.vx, this.s.vy, this.s.vz);
     const spinDir = this.comboSpinDirection || Math.sign(this.s.vx || 1);
-    const spinSpeed = Math.min(v, 1600) / 70 + (this.comboSpinActive ? 56 : 0);
+    // (02-12-2026, usuario: "que gire bastante") COMBO de EFECTO: giro fijo y rápido que SE VE (a 56 rad/s, ~1 rad por cuadro, el ojo lo leía lento
+    // o al revés)
+    const spinSpeed = this.comboSpinActive ? 26 : Math.min(v, 1600) / 70;
     this.felt.rotation += (spinDir * spinSpeed + this.spinExtra) * dt;
     if (this.comboSpinActive) this.drawComboSpin();
     const depth = ground.sy + 2 + this.depthBoost;
@@ -609,7 +623,7 @@ export class Ball {
     this.boost = Math.max(0, this.boost - dt * 1.3);
     const styled = this.look && (this.kind === 'normal' || this.kind === 'side') ? this.look.trail : null;
     // golpe NORMAL sin estilo equipado (POR DEFECTO): sin estela
-    if (!this.power && this.kind === 'normal' && !this.look && !this.comboSpinActive) {
+    if (!this.power && this.kind === 'normal' && !this.look && !this.comboSpinActive && !this.comboStrength) {
       this.history = [];
       this.trail.clear();
       this.fxParts.tick(null, air.sx, sy, scale, dt); // deja que se apaguen solas las partículas del golpe anterior
@@ -618,18 +632,35 @@ export class Ball {
     }
     // globo y cortita conservan SIEMPRE su color (el refuerzo del golpe solo ensancha la estela, no la tiñe)
     const fixed = !this.power && (this.kind === 'lob' || this.kind === 'drop');
-    const col = this.comboSpinActive ? COMBO_SPIN_COLOR : fixed ? TRAIL_COLOR[this.kind] : this.boost > 0.2 ? this.boostColor : this.power ? SMASH_LOOK[this.el].ball.trail : styled ?? TRAIL_COLOR[this.kind];
+    const col = this.comboStrength ? COMBO_STRENGTH_COLOR : this.comboSpinActive ? COMBO_SPIN_COLOR : fixed ? TRAIL_COLOR[this.kind] : this.boost > 0.2 ? this.boostColor : this.power ? SMASH_LOOK[this.el].ball.trail : styled ?? TRAIL_COLOR[this.kind];
     if (this.look?.sparkle && !this.power && this.sprite.visible) this.emitSparks(dt, air.sx, sy, scale, ground.sy);
     this.history.push({ x: air.sx, y: sy, col });
     if (this.history.length > 20) this.history.shift();
     this.trail.clear();
     // efecto de pelota del estilo equipado (fx/ballTrailFx.ts): solo en los golpes normales con estilo, no en globos ni poderes
-    const fx: TrailFx = styled !== null && !fixed && !this.power && !this.comboSpinActive ? this.look?.fx ?? 'plain' : 'plain';
-    const boost = this.comboSpinActive ? Math.max(this.boost, 0.78) : this.boost;
-    drawRibbon(this.trail, this.history, { scale, charged: this.charged, boost, fx, now: this.scn.time.now });
+    const fx: TrailFx = styled !== null && !fixed && !this.power && !this.comboSpinActive && !this.comboStrength ? this.look?.fx ?? 'plain' : 'plain';
+    const boost = this.comboStrength ? Math.max(this.boost, 0.9) : this.comboSpinActive ? Math.max(this.boost, 0.78) : this.boost;
+    // FUERZA: el doble de ancha
+    drawRibbon(this.trail, this.history, { scale: scale * (this.comboStrength ? 2 : 1), charged: this.charged, boost, fx, now: this.scn.time.now });
+    if (this.comboStrength && this.sprite.visible) this.emitStrength(dt, air.sx, sy, scale, ground.sy);
     if (this.fxParts.g.depth !== depth) this.fxParts.g.setDepth(depth);
     this.fxParts.tick(fx !== 'plain' && this.sprite.visible ? fx : null, air.sx, sy, scale, dt);
     if (this.fire && this.sprite.visible) this.emitFire(dt, air.sx, sy, scale, ground.sy);
+  }
+
+  /** COMBO de FUERZA: brasas rojas / naranjas / blancas que se quedan atrás y se apagan */
+  private emitStrength(dt: number, x: number, y: number, scale: number, depth: number) {
+    this.strengthTimer -= dt;
+    if (this.strengthTimer > 0) return;
+    this.strengthTimer = 0.03;
+    for (let i = 0; i < 2; i++) {
+      const r = Phaser.Math.FloatBetween(3, 7) * scale;
+      // (02-12-2026, rendimiento) disco cacheado (imagen) en vez de add.circle
+      const f = shapeDisc(this.scn, x + Phaser.Math.FloatBetween(-10, 10) * scale, y + Phaser.Math.FloatBetween(-8, 8) * scale, r, Phaser.Math.RND.pick([0xff4d5e, 0xff8a3a, 0xffffff, 0xff2a3a]), 0.95)
+        .setDepth(depth + 1)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      this.scn.tweens.add({ targets: f, scale: f.scale * 0.15, alpha: 0, x: f.x + Phaser.Math.FloatBetween(-10, 10) * scale, y: f.y + Phaser.Math.FloatBetween(-14, 6) * scale, duration: Phaser.Math.Between(220, 380), onComplete: () => f.destroy() });
+    }
   }
 
   /** Chispas del estilo Oro: estrellitas que se quedan atrás en la estela. */
@@ -637,11 +668,10 @@ export class Ball {
     this.sparkTimer -= dt;
     if (this.sparkTimer > 0) return;
     this.sparkTimer = 0.05;
-    const st = this.scn.add
-      .star(x + Phaser.Math.FloatBetween(-8, 8) * scale, y + Phaser.Math.FloatBetween(-6, 6) * scale, 4, 2 * scale, 6 * scale, Phaser.Math.RND.pick([0xfff1b8, 0xffd23f, 0xffffff]))
+    const st = shapeStar(this.scn, x + Phaser.Math.FloatBetween(-8, 8) * scale, y + Phaser.Math.FloatBetween(-6, 6) * scale, 4, 2 * scale, 6 * scale, Phaser.Math.RND.pick([0xfff1b8, 0xffd23f, 0xffffff]))
       .setDepth(depth + 1)
       .setBlendMode(Phaser.BlendModes.ADD);
-    this.scn.tweens.add({ targets: st, angle: 180, scale: 0.1, alpha: 0, y: st.y + Phaser.Math.FloatBetween(4, 14) * scale, duration: Phaser.Math.Between(260, 420), onComplete: () => st.destroy() });
+    this.scn.tweens.add({ targets: st, angle: 180, scale: st.scale * 0.1, alpha: 0, y: st.y + Phaser.Math.FloatBetween(4, 14) * scale, duration: Phaser.Math.Between(260, 420), onComplete: () => st.destroy() });
   }
 
   /** Partículas de fuego (llamas que suben y se apagan). */
@@ -658,13 +688,14 @@ export class Ball {
       const px = x + Phaser.Math.FloatBetween(-6, 6) * scale;
       const py = y + Phaser.Math.FloatBetween(-4, 4) * scale;
       const col = Phaser.Utils.Array.GetRandom(L.flames);
-      const f = L.shards ? this.scn.add.star(px, py, 4, r * 0.28, r * 0.85, col, 0.95) : this.scn.add.circle(px, py, r, col, 0.9);
+      // (02-12-2026, rendimiento) formas cacheadas (imágenes): salen 25 por segundo mientras vuela la pelota con poder
+      const f = L.shards ? shapeStar(this.scn, px, py, 4, r * 0.28, r * 0.85, col, 0.95) : shapeDisc(this.scn, px, py, r, col, 0.9);
       f.setDepth(depth + (Math.random() < 0.5 ? 1 : 3)).setBlendMode(Phaser.BlendModes.ADD);
       this.scn.tweens.add({
         targets: f,
         y: f.y - Phaser.Math.FloatBetween(14, big ? 40 : 24) * scale * L.rise,
         x: f.x + Phaser.Math.FloatBetween(-8, 8) * scale,
-        scale: 0.2,
+        scale: f.scale * 0.2,
         alpha: 0,
         ...(L.shards ? { angle: Phaser.Math.Between(-140, 140) } : {}),
         duration: Phaser.Math.Between(big ? 260 : 200, big ? 420 : 320) * (L.shards ? 1.25 : 1),
@@ -675,6 +706,7 @@ export class Ball {
 
   clearTrail() {
     this.setComboSpin(false);
+    this.setComboStrength(false);
     this.history = [];
     this.trail.clear();
     this.fxParts.clear();

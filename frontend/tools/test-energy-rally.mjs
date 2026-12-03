@@ -162,8 +162,10 @@ test('HELICÓPTERO: aproximación, cuadro de impacto y caída en ambas hojas', (
   const { hop } = p;
   assert.equal(hop.t1, lob.t1);
   assert.ok(hop.t0 < hop.spinAt && hop.spinAt < (hop.t0 + hop.t1) / 2);
-  assert.equal(hop.t1 - hop.spinAt, 2500);
-  assert.equal(smash.t0 - hop.spinAt - E.HELICOPTER.windupMs, 2500);
+  const { turnMs, spinMs, windupMs, swing1Ms } = E.HELICOPTER;
+  assert.equal(turnMs, 190);
+  assert.equal(hop.t1 - hop.spinAt, 2280);
+  assert.equal(smash.t0 - hop.spinAt, spinMs + windupMs);
   const halfway = (hop.t0 + hop.t1) / 2;
   const at = E.attackerAt(p, halfway, {});
   assert.equal(at.x, hop.from.x + (hop.to.x - hop.from.x) * 0.75);
@@ -173,7 +175,6 @@ test('HELICÓPTERO: aproximación, cuadro de impacto y caída en ambas hojas', (
   assert.equal(E.attackerLiftAt(p, smash.t0 - 1), p.lift.z);
   assert.deepEqual(lob.to, smash.from);
   assert.equal(p.endMs, smash.t1);
-  const { turnMs, spinMs, windupMs, swing1Ms } = E.HELICOPTER;
   assert.equal(p.lift.down0, smash.t0 + swing1Ms);
   assert.equal(p.lift.down1 - p.lift.down0, 1000);
   assert.ok(E.attackerLiftAt(p, p.endMs) > 0);

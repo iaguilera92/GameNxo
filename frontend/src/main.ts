@@ -1,4 +1,6 @@
 import './platformStarter'; // primero: personaje inicial según plataforma (web = Mai, app = Nxo)
+import { commit } from './domain/playerStore';
+import type { InfernoPower } from './domain/infernoPowers';
 import Phaser from 'phaser';
 import '@fontsource/lilita-one';
 import { BootScene } from './scenes/BootScene';
@@ -76,6 +78,12 @@ orientation?.lock?.('portrait').catch(() => undefined);
 
 // solo en desarrollo (npm run dev): el juego queda en window.__game para probar mecánicas desde la consola del navegador
 if (import.meta.env.DEV) (window as unknown as { __game: Phaser.Game }).__game = game;
+// (02-12-2026) también en desarrollo: cambiar la ULTI equipada sin pasar por la Tienda (para medir las ULTIS en el navegador)
+if (import.meta.env.DEV) {
+  (window as unknown as { __dev: object }).__dev = {
+    setInferno: (id: InfernoPower) => commit((s) => ({ ok: true as const, state: { ...s, equipped: { ...s.equipped, inferno: id } } })),
+  };
+}
 
 export default game;
 

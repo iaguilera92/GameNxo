@@ -209,4 +209,10 @@ export const BOT_SERVE = {
   perfectChance: [0.2, 0.1],
   /** Probabilidad de fallar el golpe en vacío (muy baja). */
   whiffChance: [0.03, 0.01],
+  /**
+   * (02-12-2026, usuario) el rival NUNCA hace DOBLE FALTA: sus saques salen siempre buenos (sin golpe al aire, ni bajo / flojo, ni defectuoso,
+   * y dentro del cuadro). Como mucho `maxFaultsPerMatch` FALTA por partido, solo en el 1.er servicio y con `faultChance` en cada uno (poco).
+   */
+  maxFaultsPerMatch: 1,
+  faultChance: 0.04,
 };

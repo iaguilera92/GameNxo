@@ -6,6 +6,7 @@ import { barrageSlam } from './barrageFx';
 import { SMASH_LOOK } from './smashFx';
 import { smashPowerOf, type SmashPower } from '../domain/smashPowers';
 import { sfx } from './sfx';
+import { shapeStar } from './shapeTex';
 import { cometBlast, cometCrater, dragonBlast, dragonScorch, flicker, zap, iceBlast, lightningBlast, lightningGroundFx, shadowBlast, lightBlast, windBlast, windGroundFx } from './elementImpactFx';
 
 const FB = Phaser.Math.FloatBetween;
@@ -518,7 +519,7 @@ function sparks(scene: Phaser.Scene, x: number, y: number, s: number, cols: numb
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2;
     const d = Phaser.Math.FloatBetween(90, 190) * s;
-    const p = scene.add.star(x, y, 4, 2, 6 * s, Phaser.Utils.Array.GetRandom(cols)).setDepth(depth + 1).setBlendMode(Phaser.BlendModes.ADD);
-    scene.tweens.add({ targets: p, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.7, angle: 280, alpha: 0, scale: 0.3, duration: Phaser.Math.Between(320, 520), ease: 'Cubic.easeOut', onComplete: () => p.destroy() });
+    const p = shapeStar(scene, x, y, 4, 2, 6 * s, Phaser.Utils.Array.GetRandom(cols)).setDepth(depth + 1).setBlendMode(Phaser.BlendModes.ADD); // (02-12-2026) imagen cacheada
+    scene.tweens.add({ targets: p, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.7, angle: 280, alpha: 0, scale: p.scale * 0.3, duration: Phaser.Math.Between(320, 520), ease: 'Cubic.easeOut', onComplete: () => p.destroy() });
   }
 }

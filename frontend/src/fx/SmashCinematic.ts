@@ -50,6 +50,8 @@ export interface CineProfile {
   rayStyle?: 'beam' | 'ice';
   /** color del destello en la raqueta al golpear (por defecto, blanco cálido) */
   flashTint?: number;
+  /** Usa el sprite de concentración de las ULTI antes del primer golpe. */
+  ultiCharge?: boolean;
   /** (18-11-2026) ESPECIAL LEGENDARIO DRAGÓN: un dragón gigante de fuego se alza detrás del que golpea y ruge (drawDragon) */
   dragon?: boolean;
 }
@@ -76,6 +78,9 @@ export const SMASH_CINE: CineProfile & { enabled: boolean } = {
 
 /** textura de brillo suave (sin bordes) para aura, raqueta y destellos */
 const SOFT = 'fx-cine-soft';
+export const ULTI_CHARGE_ART = {
+  key: 'ulti-charge', file: 'assets/ulti-charge.webp', w: 192, h: 256, frames: 8, fps: 14,
+} as const;
 
 export function smashCineEnabled() {
   if (!SMASH_CINE.enabled) return false;
@@ -142,6 +147,7 @@ export class SmashCinematic {
   private auraImgs: Phaser.GameObjects.Image[];
   private racketGlow: Phaser.GameObjects.Image;
   private flashImg: Phaser.GameObjects.Image;
+  private ultiCharge?: Phaser.GameObjects.Image;
   private front: Phaser.GameObjects.Graphics;
   private parts: Particle[] = [];
   private lastE = 0;
@@ -244,6 +250,7 @@ export class SmashCinematic {
   /** Golpe: restaura la simulación y ejecuta el golpe pendiente (una vez). */
   private finish() {
     const o = this.opts;
+    this.ultiCharge?.setVisible(false);
     this.lastMs = performance.now() - this.t0;
     if (o) this.lastFocus = o.focus();
     this.unfreeze();
@@ -299,6 +306,7 @@ export class SmashCinematic {
     this.auraImgs.forEach((o) => o.setVisible(false));
     this.racketGlow.setVisible(false);
     this.flashImg.setVisible(false);
+    this.ultiCharge?.setVisible(false);
     this.dragonBody?.clear().setVisible(false);
     this.dragonFire?.clear().setVisible(false);
     this.parts = [];
@@ -468,6 +476,17 @@ export class SmashCinematic {
 
     // --- aura CEÑIDA al cuerpo, detrás del personaje (sin discos grandes sobre la cancha)
     const hh = f.hh ?? 60 * k; // medio alto del personaje en pantalla
+    const art = ULTI_CHARGE_ART;
+    const useChargeArt = P.ultiCharge && this.scene.textures.exists(art.key);
+    if (useChargeArt && e < P.hitAtMs) {
+      this.ultiCharge ??= this.scene.add.image(0, 0, art.key, 0).setBlendMode(Phaser.BlendModes.ADD);
+      const height = hh * (2.9 + 0.65 * energy);
+      const fade = clamp01((P.hitAtMs - e) / 120);
+      this.ultiCharge.setFrame(Math.floor(e * art.fps / 1000) % art.frames)
+        .setPosition(f.x, f.y).setDisplaySize(height * art.w / art.h, height)
+        .setDepth(f.depth + 0.5).setTint(C.gold)
+        .setAlpha((0.2 + 0.7 * energy) * darkK * fade).setVisible(true);
+    } else this.ultiCharge?.setVisible(false);
     const throb = 1 + Math.sin(e / 38) * 0.06;
     const aura: [number, number, number][] = P.aura ?? [
       [1.25, C.hot, 0.16],
@@ -492,7 +511,7 @@ export class SmashCinematic {
     //     núcleo brillante + halo suave; se detienen antes del cuerpo para no taparlo
     const g = this.front;
     g.clear();
-    if (e >= P.activateMs * 0.6 && e < P.raysUntilMs) {
+    if (!useChargeArt && e >= P.activateMs * 0.6 && e < P.raysUntilMs) {
       const n = P.rays;
       const v = this.scene.cameras.main.worldView;
       const far = Math.max(v.width, v.height) * 0.46; // desde los bordes de la pantalla
@@ -527,7 +546,7 @@ export class SmashCinematic {
       }
     }
     // partículas: nacen lejos y caen hacia el punto de concentración
-    const partsOn = e >= P.activateMs && e < P.raysUntilMs;
+    const partsOn = !useChargeArt && e >= P.activateMs && e < P.raysUntilMs;
     if (partsOn && this.parts.length < P.particles) {
       const want = Math.round(P.particles * clamp01((e - P.activateMs) / (P.focusMs - P.activateMs)));
       while (this.parts.length < want)

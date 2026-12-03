@@ -209,6 +209,20 @@
         "x": 0.5,
         "y": 0.97484
       }
+    },
+    "combo-precision-hold": {
+      "file": "combo-precision-hold.webp",
+      "frames": 1,
+      "fps": 8,
+      "loop": false,
+      "cell": {
+        "w": 150,
+        "h": 160
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.975
+      }
     }
   }
 }

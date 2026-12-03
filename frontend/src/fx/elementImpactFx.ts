@@ -17,6 +17,104 @@ const LEAF = [0x5fd16f, 0x3fa85a, 0xb8ff9a, 0x8fdc6a] as const;
 const GUST = [0xe0ffe8, 0x9cf0b0, 0xffffff] as const;
 const kill = (o: Phaser.GameObjects.GameObject) => () => o.destroy();
 
+// (02-12-2026, rendimiento) TEXTURAS CACHEADAS: arcos del remolino, ráfagas y piezas de hielo se dibujan UNA vez en un canvas y luego son
+// imágenes (teñidas). Antes cada golpe creaba decenas de Graphics, que se re-teselan en cada fotograma y daban tirones.
+const ARC_R = 64;
+const ICE_L = 128;
+const ICE_W = 40;
+const ICE_OX = 20;
+const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
+function canvasTex(scene: Phaser.Scene, key: string, w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) {
+  if (scene.textures.exists(key)) return;
+  const t = scene.textures.createCanvas(key, w, h);
+  if (!t) return;
+  draw(t.getContext());
+  t.refresh();
+}
+/** Crea las texturas de los efectos de viento / hielo (llamar al empezar una ULTI: así no se crean en el fotograma del golpe). */
+export function ensureElementFx(scene: Phaser.Scene) {
+  if (scene.textures.exists('fx-ice-flake')) return;
+  for (const [key, lw] of [['fx-el-arc', 6], ['fx-el-arc-thick', 12]] as const) {
+    canvasTex(scene, key, 2 * ARC_R + 16, 2 * ARC_R + 16, (ctx) => {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = lw;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(ARC_R + 8, ARC_R + 8, ARC_R, 0, 1.8);
+      ctx.stroke();
+    });
+  }
+  canvasTex(scene, 'fx-el-gust', 132, 16, (ctx) => {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(2, 12);
+    ctx.lineTo(66, 4);
+    ctx.lineTo(130, 12);
+    ctx.stroke();
+  });
+  // cristales de hielo (uno por color del cuerpo: el brillo blanco y el filo azul no se pueden teñir)
+  [ICE.pale, ICE.mid, ICE.white].forEach((body, i) => {
+    canvasTex(scene, `fx-ice-shard-${i}`, ICE_OX + ICE_L + 4, ICE_W + 4, (ctx) => {
+      const ox = ICE_OX;
+      const cy = ICE_W / 2 + 2;
+      const w = ICE_W;
+      const L = ICE_L;
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = hex(body);
+      ctx.beginPath();
+      ctx.moveTo(ox, cy - w / 2);
+      ctx.lineTo(ox + L, cy);
+      ctx.lineTo(ox, cy + w / 2);
+      ctx.lineTo(ox - w * 0.4, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(ox, cy - w * 0.18);
+      ctx.lineTo(ox + L * 0.85, cy);
+      ctx.lineTo(ox, cy + w * 0.05);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = hex(ICE.deep);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(ox, cy - w / 2);
+      ctx.lineTo(ox + L, cy);
+      ctx.lineTo(ox, cy + w / 2);
+      ctx.stroke();
+    });
+  });
+  // esquirla (rombo) y copo de nieve, blancos para teñir
+  canvasTex(scene, 'fx-ice-chip', 28, 12, (ctx) => {
+    const L = 16;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(10 + L, 6);
+    ctx.lineTo(10, 6 - L * 0.35);
+    ctx.lineTo(10 - L * 0.6, 6);
+    ctx.lineTo(10, 6 + L * 0.35);
+    ctx.closePath();
+    ctx.fill();
+  });
+  canvasTex(scene, 'fx-ice-flake', 26, 26, (ctx) => {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let k = 0; k < 3; k++) {
+      const a = (k * Math.PI) / 3;
+      ctx.moveTo(13 - Math.cos(a) * 10, 13 - Math.sin(a) * 10);
+      ctx.lineTo(13 + Math.cos(a) * 10, 13 + Math.sin(a) * 10);
+    }
+    ctx.stroke();
+  });
+}
+
 /** Rayo en zigzag (con `branches` ramas cortas) sobre un Graphics: halo azul, cuerpo celeste y núcleo blanco. */
 export function zap(g: Phaser.GameObjects.Graphics, x0: number, y0: number, x1: number, y1: number, jag: number, w: number, branches = 0, alpha = 1) {
   const n = 7;
@@ -256,9 +354,10 @@ export function lightningBlast(scene: Phaser.Scene, x: number, y: number, s0: nu
 // ---------------------------------------------------------------- VIENTO
 /** Brazo de remolino (arco) dentro de un contenedor aplastado: gira sobre el suelo sin deformarse al rotar. */
 function swirlArc(scene: Phaser.Scene, c: Phaser.GameObjects.Container, r: number, w: number, col: number, a0: number) {
-  const g = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
-  g.lineStyle(w, col, 0.9).beginPath().arc(0, 0, r, a0, a0 + FB(1.4, 2.2)).strokePath();
-  c.add(g);
+  ensureElementFx(scene);
+  // (02-12-2026, rendimiento) imagen del arco cacheado (antes un Graphics por arco: hasta 23 por golpe)
+  const img = scene.add.image(0, 0, w / r > 0.14 ? 'fx-el-arc-thick' : 'fx-el-arc').setScale(r / ARC_R).setRotation(a0).setTint(col).setAlpha(0.9);
+  c.add(img.setBlendMode(Phaser.BlendModes.ADD));
 }
 
 /** Hoja que sube en espiral alrededor de (x, y). */
@@ -288,6 +387,7 @@ function spiralLeaf(scene: Phaser.Scene, x: number, y: number, s: number, depth:
  * ras de suelo, polvo que se abre, hojas que suben en espiral y ráfagas laterales. Sin fuego ni marca quemada.
  */
 export function windGroundFx(scene: Phaser.Scene, x: number, y: number, k: number) {
+  ensureElementFx(scene);
   const s = Math.max(0.7, k) * 1.2;
   const D = y + 3;
   gustSound(scene);
@@ -337,11 +437,10 @@ export function windGroundFx(scene: Phaser.Scene, x: number, y: number, k: numbe
   // ráfagas laterales: trazos curvos que salen hacia los lados
   for (let i = 0; i < 6; i++) {
     const dir = i % 2 ? 1 : -1;
-    const g = scene.add.graphics({ x, y: y - FB(4, 40) * s }).setDepth(D + 1).setBlendMode(Phaser.BlendModes.ADD);
     const L = FB(50, 90) * s;
-    g.lineStyle(FB(2, 3.5) * s, pick(GUST), 0.85).beginPath().moveTo(0, 0);
-    g.lineTo((dir * L) / 2, -6 * s).lineTo(dir * L, 0).strokePath();
-    scene.tweens.add({ targets: g, x: x + dir * FB(90, 170) * s, alpha: 0, scaleX: 1.6, delay: IB(0, 120), duration: IB(320, 460), ease: 'Cubic.easeOut', onComplete: kill(g) });
+    const g = scene.add.image(x, y - FB(4, 40) * s, 'fx-el-gust').setOrigin(2 / 132, 0.75).setDepth(D + 1).setBlendMode(Phaser.BlendModes.ADD);
+    g.setScale((dir * L) / 128, FB(0.6, 1) * s).setTint(pick(GUST)).setAlpha(0.85);
+    scene.tweens.add({ targets: g, x: x + dir * FB(90, 170) * s, alpha: 0, scaleX: g.scaleX * 1.6, delay: IB(0, 120), duration: IB(320, 460), ease: 'Cubic.easeOut', onComplete: kill(g) });
   }
 }
 
@@ -767,6 +866,7 @@ const ICE = { white: 0xffffff, pale: 0xd8f6ff, mid: 0x8fdcff, deep: 0x4aa8ff } a
  * quiebran), escarcha que se abre en el suelo, esquirlas disparadas, bruma fría y copos que caen despacio.
  */
 export function iceBlast(scene: Phaser.Scene, x: number, y: number, s0: number, D: number) {
+  ensureElementFx(scene);
   const s = s0 * 1.2;
   const ADD = Phaser.BlendModes.ADD;
   const flash = softGlow(scene, x, y, ICE.white, 140 * s, 140 * s, D + 3);
@@ -780,13 +880,13 @@ export function iceBlast(scene: Phaser.Scene, x: number, y: number, s0: number, 
     const a = (i / n) * Math.PI * 2 + FB(-0.2, 0.2);
     const L = FB(85, 135) * s;
     const w = FB(18, 28) * s;
-    const g = scene.add.graphics({ x, y }).setDepth(D + 2).setRotation(a);
-    g.fillStyle(pick([ICE.pale, ICE.mid, ICE.white]), 0.92).fillPoints([{ x: 0, y: -w / 2 }, { x: L, y: 0 }, { x: 0, y: w / 2 }, { x: -w * 0.4, y: 0 }], true);
-    g.fillStyle(ICE.white, 0.85).fillPoints([{ x: 0, y: -w * 0.18 }, { x: L * 0.85, y: 0 }, { x: 0, y: w * 0.05 }], true); // brillo del filo
-    g.lineStyle(1.5 * s, ICE.deep, 0.9).strokePoints([{ x: 0, y: -w / 2 }, { x: L, y: 0 }, { x: 0, y: w / 2 }], false);
-    g.setScale(0.1, 0.4);
-    scene.tweens.add({ targets: g, scaleX: 1, scaleY: 1, duration: 110, ease: 'Back.easeOut' });
-    scene.tweens.add({ targets: g, alpha: 0, scaleX: 1.15, delay: 260 + i * 8, duration: 160, ease: 'Quad.easeIn', onComplete: kill(g) });
+    // (02-12-2026, rendimiento) cristal cacheado (antes un Graphics con relleno + trazo por cristal)
+    const sx = L / ICE_L;
+    const sy = w / ICE_W;
+    const g = scene.add.image(x, y, `fx-ice-shard-${IB(0, 2)}`).setOrigin(ICE_OX / (ICE_OX + ICE_L + 4), 0.5).setDepth(D + 2).setRotation(a);
+    g.setScale(sx * 0.1, sy * 0.4);
+    scene.tweens.add({ targets: g, scaleX: sx, scaleY: sy, duration: 110, ease: 'Back.easeOut' });
+    scene.tweens.add({ targets: g, alpha: 0, scaleX: sx * 1.15, delay: 260 + i * 8, duration: 160, ease: 'Quad.easeIn', onComplete: kill(g) });
   }
   // escarcha en anillo (dos aros que se abren)
   for (let i = 0; i < 2; i++) {
@@ -799,20 +899,14 @@ export function iceBlast(scene: Phaser.Scene, x: number, y: number, s0: number, 
       const a = Math.random() * Math.PI * 2;
       const d = FB(80, 170) * s;
       const L = FB(6, 11) * s;
-      const sh = scene.add.graphics({ x, y }).setDepth(D + 2).setRotation(a);
-      sh.fillStyle(pick([ICE.white, ICE.pale, ICE.mid]), 1).fillPoints([{ x: L, y: 0 }, { x: 0, y: -L * 0.35 }, { x: -L * 0.6, y: 0 }, { x: 0, y: L * 0.35 }], true);
+      const sh = scene.add.image(x, y, 'fx-ice-chip').setOrigin(10 / 28, 0.5).setScale(L / 16).setTint(pick([ICE.white, ICE.pale, ICE.mid])).setDepth(D + 2).setRotation(a);
       scene.tweens.add({ targets: sh, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.75 + 30 * s, rotation: a + FB(-6, 6), alpha: 0, duration: IB(380, 560), ease: 'Cubic.easeOut', onComplete: kill(sh) });
     }
   });
   // copos de nieve que caen despacio
   for (let i = 0; i < 8; i++) {
     const r = FB(4, 7) * s;
-    const f = scene.add.graphics({ x: x + FB(-70, 70) * s, y: y + FB(-60, 10) * s }).setDepth(D + 1).setBlendMode(ADD).setAlpha(0);
-    f.lineStyle(1.6 * s, ICE.white, 1);
-    for (let k = 0; k < 3; k++) {
-      const a = (k * Math.PI) / 3;
-      f.lineBetween(-Math.cos(a) * r, -Math.sin(a) * r, Math.cos(a) * r, Math.sin(a) * r);
-    }
+    const f = scene.add.image(x + FB(-70, 70) * s, y + FB(-60, 10) * s, 'fx-ice-flake').setScale(r / 10).setDepth(D + 1).setBlendMode(ADD).setAlpha(0);
     scene.tweens.add({ targets: f, alpha: { from: 1, to: 0 }, y: f.y + FB(40, 80) * s, x: f.x + FB(-20, 20) * s, angle: FB(-180, 180), delay: IB(150, 350), duration: IB(700, 1000), ease: 'Sine.easeIn', onComplete: kill(f) });
   }
   burstSparks(scene, x, y, s, [ICE.white, ICE.pale, ICE.mid], 10, D);

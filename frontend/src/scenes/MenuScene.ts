@@ -42,6 +42,7 @@ import { matchStakes } from '../domain/rankedConfig';
 import { serverUrl } from '../net/config';
 import { MAX_LEVEL } from '../config';
 import { commit, getPlayer, onPlayerChange } from '../domain/playerStore';
+import { restoreTutorialSkin } from '../domain/tutorialSkinSwap';
 import { DailyWheels } from '../ui/DailyWheels';
 import { showSettings } from '../ui/SettingsDialog';
 import { BP_TIERS, bpClaimable, bpLevel, syncSeason } from '../domain/battlePass';
@@ -399,6 +400,7 @@ export class MenuScene extends Phaser.Scene {
     registerNxoAnims(this);
     const busy = ['Match', 'MatchEnd'].some((k) => this.scene.isActive(k) || this.scene.isPaused(k) || this.scene.isSleeping(k));
     if (!busy) {
+      restoreTutorialSkin(); // (02-12-2026) PRUEBAS del nivel 9: si se cambió de personaje en el partido, vuelve el original (también si la app se cerró en medio)
       releaseCharacterSprites(this, sheetsOf([[getProfile().skin, 'back'], [getProfile().skin, 'front']]));
       releaseAmbientes(this); // (25-11-2026) el fondo de cancha del partido que terminó
     }

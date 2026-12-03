@@ -180,6 +180,11 @@ export class BotBrain {
   netPractice = false;
   /** (02-12-2026, usuario) tutorial nivel 9, P1 (COMBO): siempre devuelve bien, suave y hacia el jugador, sin habilidades ni errores */
   safeFeed = false;
+  /**
+   * (02-12-2026, usuario) tutorial nivel 8, P2 (DESCONCENTRACIÓN): juega normal pero NUNCA falla por su cuenta (ni fuera, ni a la red,
+   * ni imprecisión por mal contacto, ni DROP SHOT 0). Solo falla cuando la cuenta llega a 0 (eso lo fuerza MatchScene: rallyForcedShot).
+   */
+  noErrors = false;
   /** (24-11-2026) probabilidad 0..1 de tirar FUERA el próximo golpe (tutorial que se gana siempre; MatchScene.tutorialGuardPoint) */
   forceOut = 0;
   /** enfriamientos restantes de las habilidades (s) */
@@ -574,7 +579,7 @@ export class BotBrain {
         margin = 8;
         kind = 'drop';
         // (14-11-2026) DROP SHOT 0: con buen contacto, a veces la tira con efecto hacia atrás (más los rivales buenos)
-        if (allowDropZero && !this.netPractice && q >= STRAT.dropZero.minQuality && Math.random() < STRAT.dropZero.chance * Math.min(1, 0.4 + this.abil.smash)) {
+        if (allowDropZero && !this.netPractice && !this.noErrors && q >= STRAT.dropZero.minQuality && Math.random() < STRAT.dropZero.chance * Math.min(1, 0.4 + this.abil.smash)) {
           dropZero = true;
           tx = NET_X - ownLen * rand(0.1, 0.2);
           speed = SHOT_SPEED * 0.9;
@@ -592,6 +597,7 @@ export class BotBrain {
         tx = NET_X - ownLen * rand(0.55, 0.9);
         ty = aimed();
     }
+    if (this.noErrors) return { tx, ty, speed, kind, margin: Math.max(margin, 24), intent, quality: q }; // (02-12-2026) nivel 8, P2: sin errores propios
     // imprecisión por mal contacto
     tx += (1 - q) * rand(-60, 60);
     ty += (1 - q) * rand(-90, 90);

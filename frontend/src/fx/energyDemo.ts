@@ -38,7 +38,6 @@ import type { PoseActor } from './actorPose';
 
 /** carga de la demostración = la del partido (ENERGY_CINE de 6 s acortada a 1,8 s); energyBallCine se dibuja con el tiempo reescalado */
 // (17-11-2026, usuario) la MISMA carga que en el partido (ENERGY_MATCH_CINE, 1,8 s): Tienda, PERSONALIZAR y partido iguales
-const CINE_K = ENERGY_MATCH_K;
 const DEMO_CINE: CineProfile = ENERGY_MATCH_CINE;
 /** (18-11-2026, usuario) HURACÁN en la demo: la carga 0,5 s más corta (1,8 → 1,3 s) para que se vea más el salto del smash */
 const H_CHARGE_K = 1300 / 1800;
@@ -476,7 +475,6 @@ export class EnergyDemo {
     const h = this.h;
     const pl = h.pl;
     const cp = this.power === 'helicopter' ? ENERGY_MATCH_CINE : this.hur ? H_CINE : DEMO_CINE;
-    const ck = this.power === 'hurricane' ? CINE_K * H_CHARGE_K : CINE_K;
     this.phase = 'cine';
     if (!pl.infernoHold()) pl.setCharging(true);
     h.playCharge(0.8);
@@ -500,9 +498,7 @@ export class EnergyDemo {
         const dt = Math.min(0.05, (now - this.lastCine) / 1000);
         this.lastCine = now;
         if (e >= cp.hitAtMs - 45) pl.infernoPre();
-        const f = h.focus();
-        const feet = project(h.pa.x, h.pa.y);
-        this.cineFx.drawCharge(e / ck, { x: f.x, y: f.y, racketX: f.racketX, racketY: f.racketY, s: f.s, hh: f.hh, depth: f.depth, feetY: feet.sy });
+        if (!cp.ultiCharge) this.cineFx.drawCharge(e / ENERGY_MATCH_K, { ...h.focus(), feetY: project(h.pa.x, h.pa.y).sy });
         this.aura?.update(dt);
       },
       onHit: () => {
@@ -766,6 +762,7 @@ export class EnergyDemo {
     const plan = this.helicopterPlan!;
     const [first, lob, final] = plan.shots;
     const lift = plan.lift!;
+    const hop = plan.hop!;
     const move = plan.move!;
     const h = this.h;
     const { pa, pl } = h;
@@ -799,10 +796,10 @@ export class EnergyDemo {
     if (!this.jumped && t >= lift.t0) {
       this.jumped = true;
       if (!pl.remateJump()) pl.remateHold();
-      helicopterTakeoff(h.st, pa.x, pa.y);
+      helicopterTakeoff(h.st, hop.from.x, hop.from.y, t - lift.t0);
       h.snd('dash-jump');
     }
-    const spinAt = plan.hop!.spinAt;
+    const spinAt = hop.spinAt;
     if (t >= spinAt) {
       const spinT = t - spinAt;
       if (this.helicopterRigScale === undefined) {
@@ -817,16 +814,15 @@ export class EnergyDemo {
         pl.setHelicopterFrame();
         pl.releaseRemate();
       } else if (this.helicopterCustom === undefined) {
-        this.helicopterCustom = pl.skinId === 'nxo' && pl.setHelicopterFrame(pose.frame);
+        this.helicopterCustom = pl.setHelicopterFrame(pose.frame);
         if (this.helicopterCustom) {
           const { color } = getProfile();
-          if (color !== 'classic') applyCharColor(pl, color, 'nxo');
+          if (color !== 'classic') applyCharColor(pl, color, pl.skinId);
         }
       } else if (this.helicopterCustom) pl.setHelicopterFrame(pose.frame);
       if (this.helicopterCustom && pose.align) pl.alignHelicopterContact(pa, final.from, pose.align);
       if (spinT < HELICOPTER.spinMs) {
-        const racket = this.helicopterCustom ? pl.helicopterRacketOffset(pose.frame) : undefined;
-        this.helicopterLightning = drawTornadoSpinLightning(h.st, pa, spinT, false, this.helicopterLightning, racket);
+        this.helicopterLightning = drawTornadoSpinLightning(h.st, pa, spinT, false, this.helicopterLightning);
       } else if (this.helicopterLightning) {
         this.helicopterLightning.destroy();
         this.helicopterLightning = undefined;

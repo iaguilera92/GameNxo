@@ -1,6 +1,6 @@
 // SPRITES EN ALTA (14-11-2026): una imagen POR ANIMACIÓN (2 filas × 4 frames, 8 frames en orden de lectura) en vez de las 4
 // hojas de 8 × 8. Cada personaje sale ~2,5 veces más grande en la fuente y se ve nítido en el teléfono.
-//   node tools/build-hd.mjs <pack> [--stand=190]       p. ej. nxo
+//   node tools/build-hd.mjs <pack> [--stand=190] [--clip=<clip>]       p. ej. nxo
 // Entrada: public/personajes/<dir>/jugador/<clip>.png (vista de espaldas; otras vistas: <dir>/hd/)  (fondo verde croma liso; un frame por casilla de la rejilla 4 × 2)
 //          Los clips que aún NO tengan imagen HD se reaprovechan de las tiras actuales (agrandadas), así se puede ir de a poco.
 // Salida:  public/assets/characters/<pack>-v2/<clip>.webp (las mismas tiras que usa el juego) y, en src/characters/<pack>-*.json,
@@ -31,6 +31,7 @@ const STAND = arg('stand', CHAR.view === 'front' ? 150 : 190);
  * 5 run-nr, 6 pickup). Salida en assets/characters/<infDir>/ y `<pack>-inferno.json` (celda propia por tira, como el resto).
  */
 const ULTI = process.argv.includes('--ulti');
+const ONLY_CLIP = process.argv.find((s) => s.startsWith('--clip='))?.slice('--clip='.length);
 const ULTI_CLIPS = ['inferno-swing', 'ulti-hit', 'ulti-stun', 'idle-nr', 'run-nr', 'pickup'];
 /**
  * Rejilla de la imagen HD (14-11-2026): se deduce de su FORMATO: horizontal = 2 filas × 4 (8 frames, el de siempre);
@@ -67,8 +68,11 @@ const NEW_CLIPS = {
   'point-cheer': { json: 'extra', fps: 10, loop: false },
   'combo-agility': { json: 'extra', fps: 8, loop: false },
   'combo-passive': { json: 'extra', fps: 8, loop: false, impact: 4 },
+  'combo-precision-hold': { json: 'extra', fps: 8, loop: false, grid: [1, 1], standRatio: 1.02 },
+  'combo-block': { json: 'extra', fps: 12, loop: false, grid: [3, 1], standRatio: 0.92 },
 };
 const CLIPS = ULTI ? ULTI_CLIPS : [...Object.values(ROWS_NXO).flatMap((r) => Object.values(r)), ...Object.keys(NEW_CLIPS)];
+if (ONLY_CLIP !== undefined && !CLIPS.includes(ONLY_CLIP)) fail(`clip desconocido: ${ONLY_CLIP}`);
 /** clips que NO empiezan de pie: se miden con la carrera (frame 1) o con su último frame (recuperaciones) */
 const RUN_LIKE = new Set(['runstop', 'brake-turn', 'run-left', 'dash']);
 const LAST_STAND = new Set(['recover-right', 'recover-left']);
@@ -124,10 +128,11 @@ function clearGridLines(px, w, h, cw, ch) {
 }
 
 /** Imagen HD de un clip -> 8 frames { px, w, h, ax, ay, top, bottom } (ancla = centro de su casilla, suelo común del clip). */
-function framesHd(path) {
+function framesHd(path, grid) {
   const img = decode(path);
   const { w, h } = img;
-  [COLS, ROWS, NF] = h > w ? [3, 3, 9] : [4, 2, 8];
+  [COLS, ROWS] = grid ?? (h > w ? [3, 3] : [4, 2]);
+  NF = COLS * ROWS;
   const px = Buffer.from(img.px);
   for (let i = 0; i < w * h * 4; i += 4) {
     const c = chroma(px, i);
@@ -223,7 +228,7 @@ function framesHd(path) {
     cells[best].push(c);
   }
   const frames = cells.map((cs, i) => {
-    if (!cs.length) fail(`${path}: la casilla ${i + 1} está vacía (¿la rejilla no es de 4 × 2?)`);
+    if (!cs.length) fail(`${path}: la casilla ${i + 1} está vacía (rejilla esperada: ${COLS} × ${ROWS})`);
     const main = cs.reduce((a, b) => (b.n > a.n ? b : a));
     let x0 = w, y0 = h, x1 = 0, y1 = 0;
     for (const c of cs) {
@@ -289,7 +294,7 @@ function standOf(clip, frames) {
 const JSONS = (ULTI ? ['inferno'] : ['sprites', 'hits', 'move', 'special', 'extra']).map((k) => join(JSON_DIR, `${ID}-${k}.json`)).filter(existsSync);
 const cfgs = JSONS.map((p) => ({ p, j: JSON.parse(readFileSync(p, 'utf8')) }));
 const cfgOf = (clip) => cfgs.find((c) => c.j.animations?.[clip]);
-const missing = CLIPS.filter((c) => !cfgOf(c));
+const missing = CLIPS.filter((c) => !cfgOf(c) && !NEW_CLIPS[c]);
 if (missing.length) console.log(`(sin JSON, se ignoran: ${missing.join(', ')})`);
 
 /**
@@ -344,9 +349,15 @@ function hdFile(clip) {
 
 const data = {};
 const hdUsed = [];
-for (const clip of CLIPS) {
+const selected = ONLY_CLIP ? new Set([
+  ONLY_CLIP,
+  SCALE_AS[ONLY_CLIP],
+  RUN_LIKE.has(ONLY_CLIP) ? 'run' : undefined,
+  ['dive-right', 'dive-left'].includes(ONLY_CLIP) ? 'idle' : undefined,
+]) : new Set(CLIPS);
+for (const clip of CLIPS.filter((clip) => selected.has(clip))) {
   let c = cfgOf(clip);
-  if (!c && NEW_CLIPS[clip] && hdFile(clip)) {
+  if (!c && NEW_CLIPS[clip] && (!ONLY_CLIP || clip === ONLY_CLIP) && hdFile(clip)) {
     // clip nuevo: se da de alta en su JSON (celda y ancla las pone el resto de la herramienta)
     const nc = NEW_CLIPS[clip];
     c = cfgs.find((x) => x.p.endsWith(`${ID}-${nc.json}.json`));
@@ -362,13 +373,14 @@ for (const clip of CLIPS) {
     const old = !process.argv.includes('--no-old') && existsSync(join(OUT, `${clip}.webp`))
       ? framesOld(clip, ai.cell ?? c.j.cell, ai.origin ?? c.j.origin, ai.frames ?? 8)
       : null;
-    data[clip] = { frames: framesHd(hd), hd: true, old, oldStand: c.j.standHeight };
+    data[clip] = { frames: framesHd(hd, NEW_CLIPS[clip]?.grid), hd: true, old, oldStand: c.j.standHeight };
     hdUsed.push(clip);
   } else if (existsSync(join(OUT, `${clip}.webp`))) {
     const ai = c.j.animations[clip];
     data[clip] = { frames: framesOld(clip, ai.cell ?? c.j.cell, ai.origin ?? c.j.origin, ai.frames ?? 8), hd: false, oldStand: c.j.standHeight };
   }
 }
+if (ONLY_CLIP && !data[ONLY_CLIP]?.hd) fail(`no hay imagen HD para ${ONLY_CLIP} en ${SRC}`);
 if (!hdUsed.length) fail(`no hay imágenes HD en ${SRC} (<clip>.png). Nada que hacer.`);
 // escala de cada clip
 for (const [clip, d] of Object.entries(data)) {
@@ -386,7 +398,7 @@ for (const [clip, d] of Object.entries(data)) {
   if (d.old) d.k = (medH(d.old) * (STAND / d.oldStand)) / medH(d.frames);
   else {
     const ref = SCALE_AS[clip] && data[SCALE_AS[clip]]?.hd ? SCALE_AS[clip] : null;
-    d.k = ref ? null : STAND / standOf(clip, d.frames);
+    d.k = ref ? null : STAND * (NEW_CLIPS[clip]?.standRatio ?? 1) / standOf(clip, d.frames);
     d.ref = ref;
   }
 }
@@ -469,6 +481,7 @@ function blit(dst, dw, f, k, ox, oy) {
 
 mkdirSync(OUT, { recursive: true });
 for (const [clip, d] of Object.entries(data)) {
+  if (ONLY_CLIP && clip !== ONLY_CLIP) continue;
   const { HALF, OW, AY, OH } = d.c;
   const nf = d.frames.length;
   const gc = d.gc, gr = Math.ceil(nf / gc); // columnas y filas de la textura (1 fila casi siempre)
@@ -482,18 +495,22 @@ for (const [clip, d] of Object.entries(data)) {
 // JSON: cada animación con su celda y ancla; el grupo conserva una (la del reposo) para lo que no traiga la suya
 const ref = data.idle ?? Object.values(data)[0];
 for (const { p, j } of cfgs) {
+  if (ONLY_CLIP && !j.animations[ONLY_CLIP]) continue;
   for (const [clip, a] of Object.entries(j.animations)) {
-    if (!data[clip]) continue;
-    a.frames = data[clip].frames.length; // 8 (2 × 4) o 9 (3 × 3)
+    if (!data[clip]?.cell) continue;
+    a.frames = data[clip].frames.length;
     a.cell = data[clip].cell;
     a.origin = data[clip].origin;
   }
-  j.cell = ref.cell;
-  j.origin = ref.origin;
-  j.standHeight = STAND;
+  if (!ONLY_CLIP) {
+    j.cell = ref.cell;
+    j.origin = ref.origin;
+    j.standHeight = STAND;
+  }
   writeFileSync(p, JSON.stringify(j, null, 2) + '\n');
 }
 rmSync(TMP, { recursive: true, force: true });
-const redraw = hdUsed.filter((c) => ['serve', 'serve-spin', 'serve-bounce'].includes(c));
+const written = Object.keys(data).filter((clip) => data[clip].cell);
+const redraw = written.filter((c) => data[c].hd && ['serve', 'serve-spin', 'serve-bounce'].includes(c));
 if (redraw.length) console.log(`OJO: cambió ${redraw.join(', ')}: volver a medir serveRacket (hits.json) y/o BOUNCE en NxoActor.ts (docs/COMO-TRABAJAR-SPRITES-MOVIMIENTOS.md §5).`);
-console.log(`listo: ${Object.keys(data).length} tiras en ${OUT}`);
+console.log(`listo: ${written.length} tiras en ${OUT}`);

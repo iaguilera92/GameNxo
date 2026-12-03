@@ -48,10 +48,39 @@ export function jumpTakeoff(st: FxStage, x: number, y: number) {
   st.tweens.add({ targets: col, scaleX: 0.2, scaleY: 1.6, y: col.y - 40 * k, alpha: 0, duration: 260, ease: 'Quad.easeOut', onComplete: () => col.destroy() });
 }
 
-/** El Helicóptero levanta polvo desde los pies al despegar. */
-export function helicopterTakeoff(st: FxStage, x: number, y: number) {
-  jumpTakeoff(st, x, y);
-  dust(st, x, y);
+export const TORNADO_TAKEOFF_DUST = {
+  key: 'tornado-takeoff-dust', file: 'assets/tornado-takeoff-dust.webp', w: 256, h: 128, frames: 4, frameMs: 40,
+} as const;
+
+/** Ráfaga corta anclada al suelo donde despega el Tornado. */
+export function helicopterTakeoff(scene: Phaser.Scene, x: number, y: number, elapsed: number) {
+  playTakeoffDust(scene, x, y, elapsed, 0.85, 1);
+}
+
+/** Polvo más suave para el salto del Super Smash del círculo. */
+export function superSmashTakeoff(scene: Phaser.Scene, x: number, y: number) {
+  // El remate ralentiza los tweens de la escena. El polvo mantiene su duración real.
+  playTakeoffDust(scene, x, y, 0, 0.65, 0.72)?.setTimeScale(1 / scene.tweens.timeScale);
+}
+
+function playTakeoffDust(scene: Phaser.Scene, x: number, y: number, elapsed: number, size: number, opacity: number) {
+  const art = TORNADO_TAKEOFF_DUST;
+  const duration = art.frames * art.frameMs;
+  if (elapsed >= duration || !scene.textures.exists(art.key)) return;
+  const p = project(x, y);
+  const frameAt = (ms: number) => Math.min(art.frames - 1, Math.floor(ms / art.frameMs));
+  const puff = scene.add.image(p.sx, p.sy, art.key, frameAt(elapsed))
+    .setOrigin(0.5, 0.75).setScale(p.s * VIEW.CHAR_K * size).setDepth(p.sy + 1).setAlpha(opacity);
+  return scene.tweens.addCounter({
+    from: elapsed,
+    to: duration,
+    duration: duration - elapsed,
+    onUpdate: (tween) => {
+      const ms = tween.getValue() ?? elapsed;
+      puff.setFrame(frameAt(ms)).setAlpha(opacity * Math.min(1, (duration - ms) / art.frameMs));
+    },
+    onComplete: () => puff.destroy(),
+  });
 }
 
 /** SUPERSALTO (aterrizaje): dos ondas de choque, polvo, grietas y trozos de cancha. */

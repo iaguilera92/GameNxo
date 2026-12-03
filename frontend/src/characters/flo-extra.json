@@ -224,6 +224,20 @@
         "x": 0.5,
         "y": 0.9798
       }
+    },
+    "combo-block": {
+      "file": "combo-block.webp",
+      "frames": 3,
+      "fps": 12,
+      "loop": false,
+      "cell": {
+        "w": 118,
+        "h": 182
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.97802
+      }
     }
   }
 }

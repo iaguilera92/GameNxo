@@ -188,12 +188,12 @@
       "fps": 8,
       "loop": true,
       "cell": {
-        "w": 160,
-        "h": 200
+        "w": 146,
+        "h": 197
       },
       "origin": {
         "x": 0.5,
-        "y": 0.98
+        "y": 0.9797
       }
     },
     "point-doubt": {
@@ -228,6 +228,7 @@
       "file": "combo-passive.webp",
       "frames": 8,
       "fps": 8,
+      "comboHold": 3,
       "loop": false,
       "impact": 4,
       "cell": {

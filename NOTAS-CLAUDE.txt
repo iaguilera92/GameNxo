@@ -2394,3 +2394,205 @@ MAI HD ESPALDAS COMPLETA (16-11-2026): mai-ulti-6 (pickup) instalada; todas las 
 [cambio 531] 02-12-2026 - NIVEL 9, P1: en la pausa con la barra llena (ready/tap) el rival queda congelado (sprites y sus tweens en pausa; g9cRivalStill). COMBO: al golpear con el combo (cualquier pasiva) sale el nombre de la pasiva sobre tu personaje ('¡AGILIDAD!', en su color; comboNameText), solo si el golpe sale. Sin probar.
 [cambio 532] 02-12-2026 - TUTORIAL, NIVEL 8: el rival nunca entra en ZONA en ese partido (zone.locked.bot = true). Sin probar.
 [cambio 533] 02-12-2026 - VS del 2v2, INTRO 2 de NXO (la de los ojos): mas lejos (INTRO2_ZOOM nxo 0.85). Sin probar.
+[Codex] 02-12-2026 - ULTI TORNADO: se carga la hoja tornado-spin-lightning completa para mostrar los arcos superior e inferior durante el giro. El arco inferior conserva su posición. Aplica al partido y a la demostración. Sin probar en juego.
+[cambio 534] 02-12-2026 - TUTORIAL, NIVEL 8, P2 (DESCONCENTRACION): el rival ya no falla por su cuenta; solo falla cuando la cuenta llega a 0 (eso ya lo forzaba rallyForcedShot). BotBrain.noErrors (nuevo, encendido en startPoint con g8Point() === 1): sin tiros fuera / a la red al azar (ni forceOut), sin imprecision por mal contacto, sin DROP SHOT 0 y margen minimo 24. tsc OK. Sin probar.
+[cambio 535] 02-12-2026 - SAQUE DEL RIVAL (bot, todos los partidos): ya NO hace DOBLE FALTA. Sus saques salen siempre buenos: sin golpe al aire (ServeAI.plan noWhiff), la calidad baja / floja / al aire pasa a 'normal' (no a la red), sin golpe defectuoso (flawChance) y el destino se ajusta dentro del cuadro de saque (18 px de las lineas). Como mucho 1 FALTA por partido (BOT_SERVE.maxFaultsPerMatch), solo en el 1.er servicio y con 4 % en cada uno (BOT_SERVE.faultChance): ese saque va a la red (aimNetFault). Contador botServeFaults (se reinicia al crear el partido; suma en serviceFault). Los saques guiados del tutorial no cambian. tsc OK. Sin probar.
+[cambio 536] 02-12-2026 - NIVEL 9, P1, 1.a pausa (¡COMBO PASIVA! y el traslado de la barra): el rival ya no camina 700 ms hacia la pelota con su animacion: se coloca al instante junto a ella al empezar la pausa (con el oscuro; botRun off, setMoving false) y queda QUIETO en un cuadro (g9cRivalStill ahora tambien en 'intro' y 'fly': sprites y tweens en pausa). Regla del usuario: en TODAS las pausas los sprites quedan quietos. tsc OK. Sin probar.
+[Codex] 02-12-2026 - JUN: hoja de espaldas del bloqueo de Resistencia, tres cuadros a 12 fps. Se genera con build-hd.mjs jun --clip=combo-block. Tira y registro verificados; sin probar en juego.
+[Codex] 02-12-2026 - FLO: bloqueo de Resistencia de espaldas y de frente, tres cuadros a 12 fps. El partido usa el clip que tenga cargado el personaje y conserva la reacción habitual si no puede reproducirlo. Tiras y registros verificados; sin probar en juego.
+[Codex] 02-12-2026 - ISA: golpe del combo de Efecto de espaldas rehecho con la secuencia de Mat como referencia. Ocho cuadros a 8 fps, contacto en el quinto. Tira verificada; sin probar en juego.
+[Codex] 02-12-2026 - PRECISIÓN: en la pausa, la mira sale del centro de las cuatro zonas y se desliza hacia la que se elija con toque, joystick o teclado. Si no se elige zona, el objetivo queda al centro. MAI de espaldas muestra la pose adjunta como cuadro independiente durante la pausa del combo. Al reanudar, usa la derecha original de mai-golpes-3 desde el cuadro 5, con contacto en el 6. Sprite verificado; sin probar en juego.
+[Codex] 02-12-2026 - ZAC: nueva pose aprobada en el cuadro 4 del combo de Fuerza de espaldas, orientada a la red. Hoja y tira verificadas; sin probar en juego.
+[Codex] 02-12-2026 - ZAC: hoja completa de Fuerza rehecha a partir del cuadro 4 aprobado. El 5 muestra el impulso y el impacto, y el 6 amplía el giro y el arco dorado. Se conserva el cuadro 4 en la fuente. Tira verificada; sin probar en juego.
+[Codex] 02-12-2026 - ZAC: cuadro 7 del combo de Fuerza sustituido por el recorte adjunto. Los otros siete cuadros de la hoja se verificaron píxel a píxel. Sin probar en juego.
+[Codex] 02-12-2026 - ZAC en partido: el combo de Fuerza congela el cuadro 4, golpea en el 5 y desplaza el dibujo hacia la red en los cuadros 6 y 7. Se sincroniza también con la vista del bot y del rival online. Sin probar en juego.
+[Codex] 02-12-2026 - ZAC RIVAL: hoja de Fuerza de frente rehecha con la misma carga en el cuadro 4, impacto en el 5 y seguimiento en el 6 y el 7. Tira y registro verificados; sin probar en juego.
+[Codex] 02-12-2026 - ZAC RIVAL: dientes apretados en los cuadros 4, 5 y 6 del combo de Fuerza. Edición limitada a la boca de esos cuadros. Tira verificada; sin probar en juego.
+[Codex] 02-12-2026 - NET: combo de Fuerza rehecho de espaldas y de frente. Se congela en el cuadro 4, golpea en el 5 y avanza visualmente en el 6 y el 7. De frente aprieta los dientes en 4–6. Ambas tiras verificadas; sin probar en juego.
+[Codex] 02-12-2026 - MAI RIVAL: cuadro independiente de Precisión de frente, con índice izquierdo apuntando y raqueta en mano derecha. Se muestra durante la pausa del bot y en línea; después sigue la derecha cargada de frente desde el cuadro 5. Tira verificada; sin probar en juego.
+[cambio 537] 02-12-2026 - PAUSAS DEL TUTORIAL, rival QUIETO (regla del usuario: en todas las pausas los sprites quietos). Revisadas las pausas de los niveles 1-8; el rival se animaba en: (1) NIVEL 1, pausa 'wait' (MUEVE EL JOYSTICK A LA IZQUIERDA / HACIA ARRIBA, la pelota en su raqueta): su pose de cargar se congela a los 300 ms (l1WaitAt, como el nivel 4). (2) NIVEL 1, APUNTA CON EL JOYSTICK (6 zonas), (3) NIVEL 2, P1, su saque parado (l2Stage 'held'), (4) la pausa del ARO del remate (niveles 5 y 6, G5_TEXT.ring / G6_TEXT.ring) y (5) NIVEL 8, P2, la explicacion de la DESCONCENTRACION: el rival congelado con g8FreezeActor (rivalPause); en (5) ademas sin el cerebro durante la explicacion (g8BotScripted con g8ServeHold), antes se acomodaba para restar. (6) NIVEL 4, P3 'charge3': el rival ya no se desliza 250 ms hacia tu pelota en la pausa; se coloca al instante. NO se tocan a proposito: nivel 7 SUBE A LA RED (el rival corre a su red, es el guion) y el aturdido del nivel 6 (en camara lenta). Ojo: en (2) el cerebro sigue colocando al rival para restar (si se nota deslizarse congelado, hacerlo guion). tsc OK. Sin probar.
+[cambio 538] 02-12-2026 - NIVEL 9, P1, 1.a pausa (¡COMBO PASIVA!) (corrige el 536: el rival se paraba y luego aparecia junto a la pelota). Ahora: mientras va tu saque el rival corre a donde le llegara la pelota (steerBotToBall, guion g9cSteering: sin cerebro ni golpe automatico); en la pausa se queda DONDE ESTABA y con el CUADRO que tenia (g9cRivalStill + botPoseLocked: con el rival congelado no se llama setMoving, asi no cambia de clip); al seguir termina de llegar (estado nuevo 'meet') y la devuelve cuando la pelota esta a su lado (applyBotShot de siempre). Sin teletransporte. botPoseLocked vale para todas las pausas que congelan al rival (se reinicia en g8Reset). tsc OK. Sin probar.
+[cambio 539] 02-12-2026 - NIVEL 9, P1, COMBO de AGILIDAD: el SUPER SMASH del rival bota mas cerca de la RED, ANTES de tu T (g9cSmashSpot: x = linea de saque + G9C_SMASH_PAST_T 55; antes pl.x + 70, ya pasada la T). La pausa (barra llena) sale al subir del bote, asi la pelota queda quieta antes de la T y la estirada del COMBO llega mas lejos. El lado (G9C_SMASH_DY) no cambia. tsc OK. Sin probar.
+[cambio 540] 02-12-2026 - NIVEL 9, P1, peloteo AUTOMATICO: (1) todo OPACO salvo los dos jugadores, la pelota y la barra del COMBO (g9cAutoDim: estados meet / auto y el guion de AGILIDAD wide / lob / smash; el rival con depthBoost y la barra a 5610) hasta la pausa con la barra llena ('Tu barra está llena'), que sigue como antes. (2) Ya no te puedes mover desde el anuncio del COMBO hasta tu golpe con el (inputVector devuelve 0 con g9cLocked si no hay AUTO): el candado del joystick solo frenaba el toque nuevo, asi que con el joystick ya apretado o con el teclado el jugador se movia al apagarse el AUTO (p. ej. en la estirada de AGILIDAD). tsc OK. Sin probar.
+[cambio 541] 02-12-2026 - NIVEL 9, P1: tu golpe con el COMBO (al tocar a la derecha) va a una ESQUINA del fondo del rival, derecha o izquierda: la del lado contrario a donde esta el (g9cComboCorner: 88-93 % de profundidad, 85-92 % del lado). Vale para los tres caminos: el golpe del COMBO en playerHit (despues del ajuste por timing; precision con su objetivo elegido no cambia), la estirada del COMBO de AGILIDAD (lungeShot(true)) y la devolucion fuerte de RESISTENCIA. tsc OK. Sin probar.
+[cambio 542] 02-12-2026 - NIVEL 9, P1 con AGILIDAD: el golpe que LLENA la barra del COMBO (el 3.o) ya sale como el GLOBO con circulo (smashableLob, tipo lob) y pasa directo al estado 'lob': el rival va a su SUPER SMASH y al botar sale la pausa. Se quita la vuelta de antes (con la barra llena el rival tiraba lejos y te estirabas para dejar el globo): un turno menos mirando. La rama 'wide' queda solo de respaldo. tsc OK. Sin probar.
+[cambio 543] 02-12-2026 - NIVEL 9, P1 (COMBO): el rival tiraba FUERA su devolucion. El P1 no era punto guiado (g9Point solo cubre el P2), asi que corrian: la cuenta de la DESCONCENTRACION (sigue durante las pausas del anuncio / barra y en 0 el que golpea falla: rallyForcedShot), la guardia de red del tutorial (tutNetGuard: el rival falla si te acercas a la red) y el duelo en la red. Ahora doingGuidePoint() incluye g9cPoint(): sin reloj del peloteo, sin guardia de red, sin duelo, sin let ni tiros fuera al azar del tutorial. El fallo a proposito del rival tras tu golpe con el COMBO (botMissAt) sigue. tsc OK. Sin probar.
+[cambio 544] 02-12-2026 - BUG del cambio 542 (NIVEL 9, P1, AGILIDAD): al mandar el globo el rival se paraba en el circulo y hacia un 'cargando golpe' en vez del SUPER SMASH. Causa: el seguidor del globo (LobTracker) evalua cada golpe en el fotograma en que empieza; el golpe que llena la barra salia normal y se convertia en globo un fotograma despues, asi que lo tomaba como golpe normal y al cambiar la trayectoria lo descartaba (sin globo activo el rival no remata). Ahora LobTracker.restart() (nuevo) hace que el proximo update lo tome como golpe nuevo con su tipo (lob) y trayectoria; tambien se reinicia botRemateRoll. tsc OK. Sin probar.
+[cambio 545] 02-12-2026 - PRUEBAS, TUTORIAL NIVEL 9: boton 'PJ' (morado, donde va AUTO, bajo los emotes; '› Nombre' = el siguiente) para cambiar de personaje en el partido y probar todas las pasivas. Cicla por los 9 del catalogo (CATALOG, aunque no los tengas). Al pulsarlo el partido se reinicia desde el P1 (scene.restart con los mismos datos, sin el rival del menu: tutorialRivalFor elige uno distinto al tuyo). El cambio es solo en memoria (domain/tutorialSkinSwap.ts: tutorialSkinSwap / restoreTutorialSkin); el personaje con que pulsaste JUGAR queda en localStorage 'tut.skinOriginal' y vuelve (y se guarda) al cerrarse el partido (fin, rendirse, salir: evento shutdown de MatchScene, salvo el reinicio por el boton) o al abrir el menu (si la app se cerro en medio). Ojo: si en el partido se guarda algo (misiones, premios), la maestria / EXP va al personaje de prueba. Solo visible con guide 'l9' (no en modo desarrollador, que no tiene guias). Profundidad 6100: se puede usar tambien en las pausas. tsc OK. Sin probar.
+[cambio 546] 02-12-2026 - NIVEL 9, P2 (ULTI): antes de usar la ULTI (g9St 'serve' / 'feed', sin la ULTI armada) al ir a la pelota y esperarla tu jugador sigue en REPOSO (idle = hoja movimientos-1), sin pasar a la guardia con la raqueta atras (setReady); en la pausa USA LA ULTI se congela el cuadro de ese reposo en que quedo (g8FreezeActor). Antes la pausa forzaba la guardia y la pose cambiaba. La pausa del ESPECIAL (¡RIVAL SIN RAQUETA!) sigue en guardia. tsc OK. Sin probar.
+[cambio 547] 02-12-2026 - (1) NIVEL 9, P2: la ULTI va mas fuerte y casi plana, directo al cuerpo del rival (tickG9 ultiAim: SHOT_SPEED 2,1 y margen 5 sobre la red; antes 1,35 y 16, subia lenta sobre la red). El ESPECIAL del rival sin raqueta no cambia. (2) SPRITE COMBO DE AGILIDAD DE NXO (de espaldas, assets/characters/nxo-v2/combo-agility.png): en el cuadro 1 el pie derecho pasaba el borde de su celda (384) y se veia cortado (la punta caia en la celda del cuadro 2). Hoja rearmada con celdas de 448 x 512 (4 x 2 = 1792 x 1024): cada trozo de dibujo va al cuadro donde esta la mayor parte de el (componentes conectados) y todos los cuadros se corren 32 px (centro 224 = el 192 de antes: misma alineacion, origin y escala iguales). nxo-extra.json cell.w 384 -> 448. OJO: la fuente personajes/Nxo/jugador/nxo-combo-agilidad.png tiene el mismo cruce; si se regenera la tira desde ella, repetir. Aparte: nxo-front-extra.json pide combo-agility.png pero en nxo-front-v2 solo existe combo-agility.webp (no se toco). tsc OK. Sin probar.
+[cambio 548] 02-12-2026 - NXO RIVAL (de frente), COMBO DE AGILIDAD: nxo-front-extra.json pedia combo-agility.png pero en assets/characters/nxo-front-v2 solo existe combo-agility.webp (el cargador usa el nombre tal cual: la animacion no cargaba). Ahora apunta a combo-agility.webp. La tira esta bien (1488 x 199 = 8 cuadros de 186 x 199, ninguno toca el borde de su celda). Sin probar.
+[Codex] 02-12-2026 - NXO de espaldas: destello azul y blanco añadido en la raqueta del cuadro 5 de Agilidad. La pose y los demás cuadros se conservan en la fuente y en la textura de juego. Sin probar en cancha.
+[Codex] 02-12-2026 - NXO de espaldas: quitado el punto rojo del cordaje en los ocho cuadros de Agilidad, en la fuente y la textura de juego. Se verificó que el destello del cuadro 5 quedó idéntico píxel a píxel. Sin probar en cancha.
+[Codex] 02-12-2026 - NET jugador: guardia con los pies apoyados y caminatas de arranque y de entrada con pasos alternados. NET y Zac mantienen la raqueta en la mano derecha durante las caminatas en ambas vistas. Tiras verificadas; sin probar en cancha.
+
+[cambio 549] 02-12-2026 - Bot: "cargando golpe" una sola vez por pelota (usuario: "parece spam o error", nivel 9 P1/P2).
+  MatchScene.botChargeTick: antes la pose de carga se encendía cada vez que el bot quedaba quieto con la pelota viniendo y se apagaba al moverse,
+  así que acomodándose a pasitos (steerBotToBall / botRun en el nivel 9) parpadeaba. Ahora: empieza tras 0,2 s quieto; si se mueve más de 0,15 s
+  mientras carga, la suelta y no vuelve a cargar con esa misma pelota (clave = punto + golpe del punto). La espera del nivel 1 (guideWait) sigue igual.
+  Verificado con tsc (sin errores).
+[cambio 550] 02-12-2026 - NIVEL 9, P1: en el peloteo AUTOMATICO siempre respondes (usuario: "no respondi el punto cuando estaba en el auto responder").
+  MatchScene.g9cAssureReturn (estados 'auto' y 'go'): cada golpe normal del rival se reorienta hacia ti (pl.x + 60, a tu altura +-35, 0,8 x SHOT_SPEED,
+  margen 30; tipo normal y LobTracker.restart) para que el AUTO llegue. Red de seguridad: si la pelota ya te pasa o va a botar 2 veces y la tienes
+  a mano (2 x HIT_RANGE), golpeas igual. No toca el ESPECIAL del rival (resistencia) ni la rama de AGILIDAD. tsc OK. Sin probar.
+[cambio 551] 02-12-2026 - NIVEL 9, P1: el rival ya no tira "globos" en el peloteo automatico (usuario: "golpes normales y un poco mas rapido").
+  Causa: su golpe apuntaba a botar a pl.x + 60 (a tus pies) desde su fondo, a 0,8 x SHOT_SPEED y 30 de margen sobre la red: salia bombeado.
+  Ahora (primer golpe 'meet' y los de g9cAssureReturn): bota G9C_FEED_AHEAD = 190 por delante de ti (g9cFeedX), a G9C_FEED_SPEED = 1,1 x SHOT_SPEED
+  y G9C_FEED_MARGIN = 12. tsc OK. Sin probar.
+[cambio 552] 02-12-2026 - COMBO de PRECISION (Mai, Gus): 2,5 s para elegir lado y mira nueva (usuario: "mira un poco pequena; del color de la pasiva y algo mejor").
+  logic/Combo.ts: COMBO.precisionPauseMs = 2500 (solo la pausa del JUGADOR con PRECISION; el resto sigue con pauseMs = 1000) y
+  precisionTargetHalfSize 12 -> 22. MatchScene: comboPause.total (duracion de esa pausa; onProgress y la cuenta usan total), toque a 48 px (antes 30).
+  drawPrecisionAim rehecho en el color de PRECISION (0xa66bff, de PASSIVES): halo, cuadro, esquinas de visor y punto central; el elegido late y su
+  borde blanco exterior se va gastando con el tiempo que queda; mira mas grande (radio 17, brazos 27) morada con contorno oscuro. tsc OK. Sin probar.
+  Online: netRemoteComboPause espera precisionPauseMs + 250 si el rival remoto es de PRECISION (los demas, pauseMs + 250 como antes).
+[cambio 553] 02-12-2026 - COMBO de PRECISION: golpe rapido y plano, solo con la pelota cerca, cuadros de la T por fuera (usuario).
+  - Golpe: COMBO.precisionSpeed = 1,45 x SHOT_SPEED y precisionMargin = 6 sobre la red (antes SHOT_SPEED y 18 -> salia bombeado). Jugador (playerHit)
+    y rival (applyBotShot).
+  - Alcance: en playerHit, con COMBO (no AGILIDAD) armado y la pelota a mas de HIT_RANGE que aun viene hacia el: no arma la pausa (espera). Si la tiene a
+    mas de 0,75 x HIT_RANGE al armarla, snapToBall(force) para que la pausa quede con la pelota junto a la raqueta. La red de seguridad del nivel 9
+    (g9cAssureReturn) con COMBO armado solo golpea a HIT_RANGE (antes 2 x HIT_RANGE: armaba la pausa con la pelota lejos).
+  - Cuadros de la T (precisionTargets): del lado del FONDO de la linea de saque (halfCourt * 0,538 + 30; antes - 14, dentro del cuadro de saque).
+  tsc OK. Sin probar.
+[cambio 554] 02-12-2026 - COMBO de PRECISION: pausa en la T, cuadros en las esquinas externas y zoom a la cancha rival (usuario).
+  - Nivel 9, P1 (tickG9c 'auto'): con PRECISION la pausa de la barra llena sale cuando la pelota del rival llega a tu linea de saque (guideServiceLine),
+    no recien pasada la red (NET_X - 40, que sigue para las demas pasivas).
+  - precisionTargets: los 2 cuadros de delante ahora en la MISMA columna que los del fondo (y = top + 22 / bottom - 22: esquinas externas de los cuadros
+    de saque), por dentro de la linea de saque (halfCourt * 0,538 - 24). Antes junto a la T (centro +-35).
+  - Zoom (solo el jugador): comboPause.cam encuadra los 4 cuadros (margen 220 x 260 px), hasta COMBO.precisionZoomMax = 1,7 x el zoom actual; entra en
+    0,3 s y vuelve en los ultimos 0,3 s de la pausa; clearComboPause deja la camara como estaba. tsc OK. Sin probar.
+[cambio 555] 02-12-2026 - Nivel 9, P1: la pausa de la barra llena en la T tambien para EFECTO y FUERZA (usuario: "el COMBO es como un especial, la pelota
+  cerca; todos menos agilidad y resistencia"). tickG9c: pauseX = guideServiceLine() salvo AGILIDAD y RESISTENCIA (NET_X - 40). El limite de alcance de
+  playerHit (cambio 553) ya valia para todas las pasivas menos AGILIDAD. tsc OK. Sin probar.
+[cambio 556] 02-12-2026 - Nivel 9, P1 (COMBO): si el punto se pierde (doble falta, pelota fuera...) o termina antes del guion, REPITAMOS EL PUNTO
+  (usuario: "si perdemos el P1 por doble falta no se muestra el tutorial"). pointTo: g9cRedo = g9cPoint() && (g9cSt !== 'done' || w === 'bot');
+  usa el mismo aviso que el P2 (popText + startPoint a 1,3 s, sin contar el punto). Limpia el reloj guia, la pelota retenida y el AUTO. tsc OK. Sin probar.
+[cambio 557] 02-12-2026 - COMBOS de AGILIDAD, PRECISION y EFECTO (usuario).
+  - AGILIDAD (startComboAgilityCine): la estirada llega a la pelota al 70 % de la pausa con Cubic.Out (antes Sine.InOut en toda la pausa: llegaba justo al final).
+  - PRECISION: mira mas grande (radio 24, hueco 9, brazos 38; antes 17 / 7 / 27). Nivel 9, P1: la pausa de la barra llena sale G9C_PRECISION_PAST_T = 70
+    por detras de tu T (la pelota avanza un poco mas); EFECTO y FUERZA siguen en la T.
+  - EFECTO: el lado (solo izquierda / derecha, sin cortita ni globo) se elige con el joystick o A / D DURANTE la pausa (comboSpinSide; se queda el ultimo).
+    Antes se tomaba al armar la pausa y, con el AUTO del nivel 9, era su direccion al azar; ademas el nivel 9 lo mandaba a la esquina contraria al rival
+    (g9cComboCorner): ahora solo si no elegiste lado. g9cLocked() es false durante la pausa de tu COMBO (el joystick apunta).
+    Pelota (Ball.ts): con el COMBO de EFECTO gira fijo a 26 rad/s (antes velocidad + 56 rad/s: ~1 rad por cuadro, se veia lento o al reves).
+  tsc OK. Sin probar.
+[cambio 558] 02-12-2026 - COMBO de RESISTENCIA (Jun, Flo): sprite combo-block, acercamiento y solo en rango (usuario).
+  - Sprite: el clip combo-block (3 cuadros) solo salia al impacto y, en el tutorial (aturdido 0), duraba 0,25 s: no se veia. Ahora startComboPause lo pone
+    desde el inicio de la pausa del jugador y lo sostiene la pausa + COMBO.resistBlockHoldMs (900 ms); el impacto no lo reinicia (comboBlockHeld).
+  - Acercamiento: la pausa del jugador con RESISTENCIA dura COMBO.resistPauseMs = 1300 y usa la camara de TIEMPO LENTO (slowCam + slowmoCamera, sobre el
+    jugador); al seguir, la camara normal la suelta sola (~0,45 s).
+  - Rango: playerImpact solo arma el COMBO con la pelota a COMBO.resistReach = 0,875 x HIT_RANGE (la mitad del 1,75 de AGILIDAD). Si aun viene, espera;
+    si se pasa sin llegar, impacto normal y el COMBO sigue armado.
+  - AUTO (autoTick): en el nivel 9, P1 ya no usa el DEFENSIVO (el golpe forzado desde lejos adelantaba la pausa).
+  tsc OK. Sin probar.
+[cambio 559] 02-12-2026 - ESCUDO de RESISTENCIA nuevo (usuario: "un circulo que se vea mas protector; al devolver que explote con particulas hacia afuera").
+  resistAuraFx: contenedor con halo, cuerpo, anillo grueso del color de la pasiva + anillo blanco, circulo interior, brillo y 6 placas que giran por fuera;
+  entra con Back.easeOut y late. Sale al empezar la pausa del COMBO del jugador (antes solo en el impacto del tutorial; ya no se queda "mientras sigas quieto").
+  resistShieldBurst (60 ms tras devolver en playerImpact): destello, onda expansiva y 30 particulas/fragmentos hacia afuera + temblor corto.
+  resistShieldClear: sin explosion (pausa cortada, punto nuevo). tickResistAura: sigue al jugador y a los 4 s se rompe igual. tsc OK. Sin probar.
+[cambio 560] 02-12-2026 - Boton PJ (pruebas, nivel 9): elegir cualquiera de los 9 personajes y empezar en el peloteo del COMBO (usuario).
+  - makeSkinSwapButton: "PJ / elegir" abre toggleSkinPicker: panel 3 x 3 con los 9 de CATALOG (nombre y pasiva, tarjeta del color de la pasiva; el actual
+    con borde blanco). Tocar fuera cierra; tocar el actual cierra; otro: tutorialSkinSwap + reinicio (como antes, vuelve el original al terminar).
+  - Empieza en el peloteo: flag de modulo tutSkipToCombo -> startPoint (P1) pone g9cSkipPending; tickG9c ('serve'), ya colocado (0,45 s), llama
+    g9cStartAtCombo: punto en juego sin saque, el rival te tira la pelota (g9cFeedX, golpe normal), estado 'auto' con el AUTO: la barra se va cargando.
+    Se salta el anuncio "COMBO PASIVA" (se ve en el partido normal).
+  - create(): skinPicker = undefined y g9cSkipPending = false (la escena se reutiliza al reiniciar). tsc OK. Sin probar.
+[cambio 561] 02-12-2026 - Arreglo: el juego se pegaba al cambiar de personaje con el boton PJ ("[step] TypeError ... reading 'isPaused'" en g8FreezeActor).
+  La escena se reutiliza al reiniciar y los Set g8PausedPlayerSprites / g8PausedRivalSprites guardaban sprites del partido anterior ya destruidos
+  (sin anims). create() ahora los vacia (y g9cBotTweensPaused, resistAura, comboBlockHeld); g8FreezeActor usa sp.anims?. tsc OK. Sin probar.
+[cambio 562] 02-12-2026 - COMBO de FUERZA: se nota la fuerza (usuario: "verse fuerte al golpear, efectos en la pausa, pegar duro, pelota el doble de ancha").
+  - Pausa (strengthChargeFx, jugador y rival): aura roja y naranja que late alrededor del personaje, onda en el suelo, energia que sube desde los pies,
+    bordes de la pantalla en rojo latiendo y temblor leve de camara durante la pausa. Se limpia con comboPause.cleanup (clearComboPause).
+  - Golpe (strengthHitFx): smashHitImpact + 2 ondas rojas, 22 particulas hacia afuera, destello rojo de pantalla, temblor fuerte (200 ms) y vibracion.
+  - Pelota (Ball.setComboStrength, hasta el proximo golpe): estela roja el DOBLE de ancha, brasas que quedan atras y la pelota 1,3 x mas grande.
+  tsc OK. Sin probar.
+[cambio 563] 02-12-2026 - COMBO de FUERZA (Zac, Net): paso al golpear, cuadro 7 sostenido y arrastre largo al rival (usuario).
+  - strengthFollow (jugador y rival): tras el contacto (fxDelay) avanza STRENGTH_COMBO.step = 45 hacia la red en 250 ms (cuadros 5-6) y holdFollowThrough
+    en el indice 6 (7.o cuadro) durante holdMs = 1000 mientras la pelota avanza; queda quieto ese tiempo (stun sin estrellas: softUntil).
+  - Si el rival la devuelve: arrastre de la ZONA (zonePush) con extraMs = pushExtraMs (1000): 2 s en vez de 1 s. Reemplaza el empujon leve (maxPushOn)
+    que tenia antes. zonePushLong marca el arrastre pendiente (se borra con zonePushOn). Igual cuando el rival usa su COMBO de FUERZA contra ti.
+  tsc OK. Sin probar.
+[cambio 564] 02-12-2026 - COMBO de FUERZA: el borde rojo de la pausa se cambia por LINEAS DE VELOCIDAD de comic (usuario, con imagen de ejemplo).
+  drawSpeedLines (en strengthChargeFx, camara de interfaz): centro libre (ovalo 36 % x 33 %), 54 cunas oscuras finas desde los bordes hacia el centro
+  (1 de cada 7 roja), tramas de puntos en dos esquinas opuestas (mas grandes hacia la esquina) y 7 rayitos en zigzag (oscuro con filo rojo). Se redibuja
+  al azar cada 80 ms (parpadea). tsc OK. Sin probar.
+[cambio 565] 02-12-2026 - COMBO de RESISTENCIA: pausa en la T, texto ¡RESISTENCIA!, pelota contra el escudo y circulo interior mas grande (usuario).
+  - Nivel 9, P1: la pausa de la barra llena tambien en la T para RESISTENCIA (antes NET_X - 40, recien pasada la red). Solo AGILIDAD sigue ahi.
+  - Texto: con el COMBO de RESISTENCIA (jugador o rival) sale "¡RESISTENCIA!" en el color CSS de la pasiva; la ZONA sigue diciendo "¡RESISTE!".
+  - resistBallOnShield (al empezar la pausa del jugador): la pelota se lleva hacia atras por su trayectoria hasta tocar en pantalla el anillo del escudo
+    (busqueda binaria, hasta 0,6 s) + destello y 3 ondas del color de la pasiva en el punto de impacto. Se ve con el acercamiento de la camara lenta.
+  - Escudo: circulo interior 0,62 -> 0,84 del radio (los pies quedaban fuera). tsc OK. Sin probar.
+[cambio 566] 02-12-2026 - COMBO de FUERZA: acercamiento suave, chispas y humo en los pies, pelota por delante y golpe recto (usuario).
+  - Pausa: sin los ovalos rojo / naranja ni la onda del suelo; ahora CHISPAS en los pies y HUMO gris que se va hacia ATRAS (hacia su fondo). Siguen las
+    lineas de velocidad y el temblor leve. Camara: comboPause.zoomPlayer ahora es un numero (hasta donde llega slowCam): FUERZA 0,5, RESISTENCIA 1.
+  - strengthBallAhead: en la pausa la pelota queda STRENGTH_COMBO.step (45) por delante (hacia atras por su trayectoria). strengthFollow: el paso
+    hacia la pelota empieza con el golpe y llega al contacto (antes despues del golpe); luego el cuadro 7 sostenido 1 s como antes.
+  - Golpe: el momento (applyTiming) ya no lo desvia (vuelve al punto apuntado), x STRENGTH_COMBO.speedMult (1,35) sobre lo de antes, margen 4 y
+    siempre aplanado (flattenShot). La estela doble de ancha sigue (cambio 562). tsc OK. Sin probar.
+[cambio 567] 02-12-2026 - COMBO de EFECTO (Mat): espera en el cuadro 4, impacto de raqueta, cuadro 7 sostenido, camara alejada y tiro mas de lado (usuario).
+  - mat-extra.json combo-passive: "comboHold": 3 (cuadro 4). comboActivate('spin') pone al jugador en combo-passive congelado en ese cuadro al usar el
+    COMBO (holdComboCharge acepta 'spin'); startComboPause lo mantiene; el golpe sigue desde el cuadro 5 (impacto). comboReset suelta la pose si queda armado.
+    (Isa no tiene comboHold: sigue como antes.)
+  - Golpe: bote a SPIN_COMBO.side = 0,85 de media cancha hacia el lado elegido (o el del apunte), margen 8 y aplanado (flattenShot) antes de la curva
+    (applyComboSpin): antes subia mucho. spinHitFx en el contacto: impacto + onda verde + 16 chispas en espiral + temblor corto.
+  - Cuadro 7 (indice 6) sostenido SPIN_COMBO.holdMs = 1000 (quieto, sin estrellas). spinCamOut: la camara se aleja como en el GLOBO DISPARADO mientras
+    vuela (hasta que bota o la devuelven). tsc OK. Sin probar.
+[cambio 568] 02-12-2026 - COMBO de FUERZA: arreglo del acercamiento, la estela roja se apaga al terminar y paso mas largo (usuario).
+  - startComboPause: "pause.zoomPlayer = resistMine ? 1 : 0" iba DESPUES del bloque de FUERZA y le pisaba el 0,5: no se acercaba. Ahora va antes.
+  - update(): fuera del peloteo (punto terminado: choca con la pared, con un jugador, doble bote...) ball.setComboStrength(false) (antes seguia hasta el
+    proximo golpe).
+  - STRENGTH_COMBO.step 45 -> 80: avanza mas al golpear (y la pelota espera esa distancia por delante en la pausa). tsc OK. Sin probar.
+[cambio 569] 02-12-2026 - COMBO de EFECTO: mas lento y con curva mas abierta (usuario: "fue muy rapida; mas efecto, mas parabola").
+  playerHit (spinCombo): velocidad fija SPIN_COMBO.speed = 0,9 x SHOT_SPEED (antes la del golpe normal + flattenShot, que la aceleraba), margen 16
+  (antes 8) y sin aplanar. COMBO.spinAy 1100 -> 1700 y spinMaxBend 135 -> 230: la curva lateral es mas amplia (tambien la del rival). tsc OK. Sin probar.
+[cambio 570] 02-12-2026 - COMBO de AGILIDAD: el golpe sale 0,5 s antes (usuario).
+  COMBO.agilityPauseMs = 500 (antes la pausa general de 1000) para la estirada del COMBO de AGILIDAD (jugador y rival). El clip combo-agility va a
+  500 / agilityPauseMs (x1, antes x0,5) y la estirada de respaldo (lunge) se sincroniza a 0,5 s; el desplazamiento sigue llegando al 70 % de la pausa.
+  Online: la espera del COMBO remoto de AGILIDAD tambien 500 + 250 ms. tsc OK. Sin probar.
+[cambio 571] 02-12-2026 - Caminatas de espaldas (jugador) con el mismo tamano que idle / movimientos-1 (usuario).
+  Medido con PIL (alto con pies anclados y ancho de cabeza, contando las correcciones de partido) walk y walk-intro contra idle en los 9 PJ.
+  Fuera de rango: zac walk ~1,11x (MATCH_SCALE zac.clips.walk = 0.9), mai walk-intro ~0,86x (1.16) y, al final, nxo walk-intro ~0,86x (1.15).
+  El resto (mat, isa, jun, net, flo, rin y las demas caminatas) queda dentro de +-2 %. Solo en characters/sheets.ts. tsc OK. Sin probar.
+[cambio 572] 02-12-2026 - Carrera de Zac y Mai a la medida del idle + prueba de los 5 COMBOS en el navegador (usuario: "prueba tu ahora").
+  sheets.ts (MATCH_SCALE): mai run/runstop 1.04 -> 1.15 (la gorra se veia ~12 % mas chica que en idle) y zac run 0.95 (~5 % mas grande;
+  su idle esta agachado, se midio por cabeza y hombros).
+  Probado en el navegador (vista telefono, nivel 9, P1, con el boton PJ): FUERZA (Zac), EFECTO (Mat), RESISTENCIA (Jun), PRECISION (Mai) y
+  AGILIDAD (Rin) llegan a la pausa, se usan y terminan el punto bien. Ajustes:
+  - popText queda dentro de la pantalla ("¡RESISTENCIA!" con el jugador pegado a la banda salia cortado).
+  - Estallido del escudo de RESISTENCIA: destello blanco mas suave (0.85 -> 0.45, mas chico y corto); el texto ¡RESISTENCIA! va encima (depth 20000).
+  - main.ts: solo en vite dev, window.__game para probar desde la consola (no va en el build).
+  Visto de paso (ya estaba): zac-helicopter / zac-front-helicopter no existen y la carga da error en consola (sin efecto en el juego).
+  tsc OK.
+[cambio 573] 02-12-2026 - ULTI LEGENDARIA ENERGIA y HURACAN: rendimiento (usuario: "a veces se pega").
+  Medido en el navegador (CPU por fotograma, llamadas de dibujo, subidas de texturas, objetos vivos): sin errores ni objetos perdidos; la logica
+  del guion cuesta < 1 ms. El peso estaba en los EFECTOS DE GOLPE del HURACAN: cada rafaga, linea y aro era un Graphics / figura nueva (Phaser
+  los vuelve a teselar cada fotograma) y el 1.er golpe creaba ~30 a la vez.
+  - fx/hurricaneFx.ts: hurricaneBurst, gusts, windShotFx, wallKnockFx y sphereBreakFx ahora usan IMAGENES tenidas de texturas blancas dibujadas
+    una sola vez (ensureHurricaneFx: rafaga, linea, aro grueso, aro fino, estrella; discos con DISC). Mismas formas, colores y tiempos.
+    En PC: peor fotograma del peloteo 8,2 -> ~4,5 ms.
+  - MatchScene.legendCharge: ensureHurricaneFx al empezar la carga (las texturas no se crean en pleno golpe) y ensureLooseRacket de la victima
+    (la raqueta que suelta se dibujaba en el fotograma del impacto final). ENERGIA, 1.a vez del partido: peor fotograma ~12 -> ~7 ms en PC.
+  Sin probar en telefono (alli cada ms de PC son varios). tsc OK.
+
+[cambio 574] 02-12-2026 - Optimizacion del resto de ULTIS (usuario: "ve si puedes optimizar el resto de ultis").
+  - Medicion previa (PC, peor fotograma / Graphics creados): viento 6,7 ms / 37, hielo 7,2 ms / 31; el resto (fuego, rayo, tulipan,
+    sombra, luz, ultra, rafaga, helicoptero) entre 5 y 10 ms con pocos Graphics sueltos: no se tocaron.
+  - fx/elementImpactFx.ts: nuevo ensureElementFx(scene) con texturas de canvas dibujadas una vez: arco del remolino (fino y grueso),
+    rafaga lateral, cristal de hielo (3 colores), esquirla y copo. swirlArc, las rafagas de windGroundFx y los cristales / esquirlas /
+    copos de iceBlast ahora son imagenes (tenidas). Viento y hielo ya no crean ningun Graphics por golpe.
+    Costo de crear el efecto: windGroundFx ~2,3 ms, windBlast ~2 ms, iceBlast ~0,7 ms.
+  - MatchScene.ultiStart: llama a ensureElementFx (jugador y bot) para que las texturas no se creen en el fotograma del golpe.
+  - El barrido de los arcos ahora es fijo (1,8 rad; antes al azar 1,4-2,2). Mismos colores y tiempos.
+  Tiempos por fotograma no medibles esta vez (ventana en segundo plano, ~3 fps). tsc: solo fallan errores de energyBallCine.ts
+  ('absorb'), archivo editado fuera de esta sesion a la vez.
+
+[cambio 575] 02-12-2026 - Optimizacion del partido normal con formas cacheadas (usuario: "Si, las tres").
+  - Nuevo fx/shapeTex.ts: disco, estrella (por n.o de puntas y proporcion) y aro (por grosor/radio) blancos dibujados una vez en canvas;
+    shapeDisc / shapeStar / shapeRing devuelven imagenes tenidas (los tweens de escala pasan a ser relativos: o.scale * k).
+    MatchScene.create llama a ensureShapeTex.
+  - 1) Ball.emitFire / emitStrength / emitSparks: las particulas de la pelota con poder (unas 25 por segundo en vuelo) son imagenes.
+  - 2) ImpactFx.sparks, MatchScene.hitFx (aro + 10 estrellas del golpe con poder) y WallFx.impact (destello, aro, chispas; ondas de
+    la valla): imagenes. Mismos colores, tamanos y tiempos.
+  - 3) AbilityButton.update: redibuja solo cuando el anillo avanza 1/120 de vuelta o cambia el segundo (antes cada fotograma):
+    16 redibujos en 60 fotogramas con 8 s de recarga.
+  - Probado en navegador (avanzando el bucle a mano, la ventana estaba oculta): sin errores, ya no se crean add.circle/add.star en esos
+    efectos y se ven igual. Tiempos por fotograma no medidos. tsc OK.

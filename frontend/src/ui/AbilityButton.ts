@@ -384,9 +384,17 @@ export class AbilityButton extends Phaser.GameObjects.Container {
         // listo: rebote + destello
         this.scene.tweens.add({ targets: this.face, scale: { from: 1.25, to: 1 }, duration: 380, ease: 'Back.easeOut' });
       }
-      this.redraw();
+      // (02-12-2026, rendimiento) antes se redibujaba en CADA fotograma (3 Graphics con arco y porción); ahora solo cuando el anillo avanza
+      // un paso visible (1/120 de vuelta), cambia el segundo o termina
+      const q = this.remaining === 0 ? -1 : Math.ceil((this.remaining / this.cooldown) * 120) * 1000 + Math.ceil(this.remaining);
+      if (q !== this.lastStep) {
+        this.lastStep = q;
+        this.redraw();
+      }
     }
   }
+  /** último paso dibujado de la recarga (ver update) */
+  private lastStep = -2;
 
   private redraw() {
     const R = this.radius;

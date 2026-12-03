@@ -215,14 +215,15 @@
       "frames": 8,
       "fps": 8,
       "loop": false,
+      "comboHold": 3,
       "impact": 4,
       "cell": {
-        "w": 130,
-        "h": 157
+        "w": 150,
+        "h": 164
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97452
+        "y": 0.97561
       }
     }
   }

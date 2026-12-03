@@ -1,13 +1,14 @@
 import Phaser from 'phaser';
 import { queueUiSounds } from '../fx/uiSound';
 import { queueSfx } from '../fx/sfx';
-import { prepareTornadoSpinLightning, TORNADO_ART, TORNADO_SPIN_LIGHTNING } from '../fx/hurricaneFx';
+import { TORNADO_ART, TORNADO_SPIN_LIGHTNING } from '../fx/hurricaneFx';
+import { TORNADO_TAKEOFF_DUST } from '../fx/defensiveFx';
+import { ULTI_CHARGE_ART } from '../fx/SmashCinematic';
 import { FONT } from '../ui/theme';
 import { prepareWheelFaces, queueWheelFrames } from '../ui/wheelArt';
 import { bakeSkins, queueSkinLoads } from '../characters/skins';
 import { queuePortraitLoads } from '../characters/portrait';
 import { queueNxoSpriteLoads, registerNxoAnims, sheetsOf } from '../objects/NxoActor';
-import { HELICOPTER_ART, HELICOPTER_FRONT_ART } from '../objects/Character';
 import { getProfile } from '../logic/Profile';
 import { preloadRankBadges } from '../ui/RankBadge';
 import { bootRanked, myLeague } from '../logic/Ranked';
@@ -50,9 +51,17 @@ export class BootScene extends Phaser.Scene {
     if (!this.textures.exists('coin-1')) this.load.image('coin-1', 'assets/moneda-1.webp');
     // (18-11-2026) TORNADO de la ULTI LEGENDARIA HURACÁN (8 cuadros de 192 × 256, fx/hurricaneFx.ts TornadoSprite)
     if (!this.textures.exists(TORNADO_ART.key)) this.load.spritesheet(TORNADO_ART.key, TORNADO_ART.file, { frameWidth: TORNADO_ART.w, frameHeight: TORNADO_ART.h });
-    if (!this.textures.exists(TORNADO_SPIN_LIGHTNING.key)) this.load.image(TORNADO_SPIN_LIGHTNING.sourceKey, TORNADO_SPIN_LIGHTNING.file);
-    for (const art of [HELICOPTER_ART, HELICOPTER_FRONT_ART]) {
-      if (!this.textures.exists(art.key)) this.load.spritesheet(art.key, art.file, { frameWidth: art.cell, frameHeight: art.cell });
+    const lightning = TORNADO_SPIN_LIGHTNING;
+    if (!this.textures.exists(lightning.key)) {
+      this.load.spritesheet(lightning.key, lightning.file, { frameWidth: lightning.w, frameHeight: lightning.h });
+    }
+    const takeoff = TORNADO_TAKEOFF_DUST;
+    if (!this.textures.exists(takeoff.key)) {
+      this.load.spritesheet(takeoff.key, takeoff.file, { frameWidth: takeoff.w, frameHeight: takeoff.h });
+    }
+    const charge = ULTI_CHARGE_ART;
+    if (!this.textures.exists(charge.key)) {
+      this.load.spritesheet(charge.key, charge.file, { frameWidth: charge.w, frameHeight: charge.h });
     }
     // (17-11-2026) DINERO: billete (1) y fardo chico (más de 1), globales (ruleta, menú, tienda)
     if (!this.textures.exists('cash-1')) this.load.image('cash-1', 'assets/dinero-virtual-1.webp');
@@ -86,7 +95,6 @@ export class BootScene extends Phaser.Scene {
   }
 
   create() {
-    prepareTornadoSpinLightning(this);
     prepareWheelFaces(this);
     bakeSkins(this);
     registerNxoAnims(this);

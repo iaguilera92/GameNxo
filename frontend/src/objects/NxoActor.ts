@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { IDLE_EYES, RUN_EYES, SHEETS, SHEET_IDS, matchSpriteCorrection, type SheetCfg, type SheetId } from '../characters/sheets';
+import { helicopterArt } from '../characters/helicopter';
 import { sheetFor } from '../characters/catalog';
 import { CHAR_UNITS_H, skinMode } from '../characters/skins';
 import nxoHits from '../characters/nxo-hits.json';
@@ -101,7 +102,7 @@ import { runAnimRate } from '../logic/PlayerMotion';
  */
 const V2_DIR = 'nxo-v2';
 const sheetDir = (id: SheetId) => PACKS[id]?.dir ?? `${id}-sprites`;
-type ExtraAnim = keyof typeof nxoExtra.animations | 'combo-passive' | 'combo-block';
+type ExtraAnim = keyof typeof nxoExtra.animations | 'combo-passive' | 'combo-block' | 'combo-precision-hold';
 const EXTRA = nxoExtra as { cell: { w: number; h: number }; origin: { x: number; y: number }; standHeight: number; animations: Record<keyof typeof nxoExtra.animations, AnimInfo> };
 /** animaciones extra de un pack: cada personaje trae las que tiene su hoja (MAI no trae el bote ni el lanzamiento del saque) */
 type ExtraCfg = Omit<typeof EXTRA, 'animations'> & { animations: Partial<Record<ExtraAnim, AnimInfo>> };
@@ -185,6 +186,8 @@ const JUMP_H = CHAR_UNITS_H * 0.22;
 const WALK_MS = 500;
 /** caminata lenta de la ENTRADA al partido (sprites HD, `<pack>-extras-1`); no todos los packs la traen */
 const WALK_INTRO = 'walk-intro' as ExtraAnim;
+const LEFT_FACING_WALK_INTROS = new Set<SpriteCharId>(['isa', 'jun', 'mai', 'mat', 'nxo', 'zac']);
+const RIGHT_HANDED_WALKS = new Set<SpriteCharId>(['net', 'net-front', 'zac', 'zac-front']);
 /** (18-11-2026, usuario) reacción TRISTE al perder un punto (`<pack>-extras-5`); se alterna con point-lost (enojado) si el pack la trae */
 const POINT_SAD = 'point-sad' as ExtraAnim;
 /** (18-11-2026, usuario) 3.ª reacción al perder un punto: incrédulo (`<pack>-reacciones-4`) */
@@ -205,7 +208,7 @@ const CFGS = SHEETS;
 const IDS = SHEET_IDS;
 export const NXO_ANIMS = Object.keys(SHEETS.nxo.animations) as NxoAnim[];
 const spriteKey = (id: SpriteCharId, a: NxoAnim) => `${id}-${a}`;
-type AnimInfo = { file: string; frames: number; fps: number; loop: boolean; impact?: number; scale?: number; cell?: { w: number; h: number }; origin?: { x: number; y: number } };
+type AnimInfo = { file: string; frames: number; fps: number; loop: boolean; impact?: number; comboHold?: number; scale?: number; cell?: { w: number; h: number }; origin?: { x: number; y: number } };
 /**
  * (14-11-2026) CELDA POR ANIMACIÓN (sprites en alta, tools/build-hd.mjs): cada tira puede traer su propia celda y ancla
  * (`cell` / `origin` en su entrada del JSON) en vez de la del grupo. Ahorra mucha memoria: una tira de reposo no paga el
@@ -542,6 +545,8 @@ export function sheetsOf(list: [string | undefined, 'back' | 'front'][]): SheetI
 export function queueNxoSpriteLoads(load: Phaser.Loader.LoaderPlugin, ids: SheetId[]) {
   for (const id of ids) {
     for (const e of sheetEntries(id)) if (!load.textureManager.exists(e.key)) loadStrip(load, id, e);
+    const art = helicopterArt(id);
+    if (!load.textureManager.exists(art.key)) load.spritesheet(art.key, art.file, { frameWidth: art.cell, frameHeight: art.cell });
   }
 }
 
@@ -564,6 +569,8 @@ export function releaseCharacterSprites(scene: Phaser.Scene, keep: SheetId[]) {
       if (scene.anims.exists(e.key)) scene.anims.remove(e.key);
       if (scene.textures.exists(e.key)) scene.textures.remove(e.key);
     }
+    const art = helicopterArt(id);
+    if (scene.textures.exists(art.key)) scene.textures.remove(art.key);
   }
 }
 
@@ -875,6 +882,9 @@ export class NxoActor {
   /** reproduce un clip ajustando el ancla (las hojas tienen celdas distintas) */
   private playClip(key: string, startFrame = 0) {
     this.fitTo(key);
+    this.comboAdvanceTween?.remove();
+    this.comboAdvanceTween = undefined;
+    this.comboAdvance = 0;
     this.sprite.y = 0; // sin salto por cÃ³digo salvo en los clips que lo llevan (jumpAt)
     // sin deslizamiento por código salvo en la celebración de rodillas (slideAt)
     if (this.slide) {
@@ -886,6 +896,8 @@ export class NxoActor {
   }
 
   private slide?: Phaser.Tweens.Tween;
+  comboAdvance = 0;
+  private comboAdvanceTween?: Phaser.Tweens.Tween;
   /**
    * (18-11-2026, usuario) Celebración de rodillas (`point-cheer`): en los frames 3-5 (índices 2-4) se DESLIZA un poco de rodillas y al
    * levantarse (índices 6-7) vuelve a su sitio. Cada tramo dura un frame (suave, no a saltos).
@@ -920,6 +932,15 @@ export class NxoActor {
     this.sprite.setFlipX(on);
   }
 
+  private flipMovement(key?: string) {
+    if (LEFT_FACING_WALK_INTROS.has(this.id) && key === this.xk(WALK_INTRO)) {
+      this.flip(this.runDir > 0);
+      return;
+    }
+    const keepsRacketHand = RIGHT_HANDED_WALKS.has(this.id) && (key === this.xk('walk') || key === this.xk(WALK_INTRO));
+    this.flip(this.runDir < 0 && !keepsRacketHand);
+  }
+
   constructor(private scene: Phaser.Scene, parent: Phaser.GameObjects.Container, private id: SpriteCharId = 'nxo', private inMatch = false) {
     this.cfg = CFGS[id];
     this.pk = PACKS[id];
@@ -950,7 +971,7 @@ export class NxoActor {
     this.refresh();
     // hojas nuevas: cambiar de lado corriendo cambia de clip (derecha â‡„ izquierda), sin volteo
     if (this.v2 && this.state === 'run' && this.sprite.anims.currentAnim?.key !== this.runKey()) this.enter('run');
-    else if (this.state === 'run' || this.state === 'runstop') this.flip(this.runDir < 0);
+    else if (this.state === 'run' || this.state === 'runstop') this.flipMovement(this.sprite.anims.currentAnim?.key);
     // carrera al ritmo de la velocidad real (sin patinar al ir despacio)
     if (this.state === 'run' && !this.legacyMove) this.sprite.anims.timeScale = runAnimRate(this.speedK);
   }
@@ -1101,6 +1122,24 @@ export class NxoActor {
     this.refresh();
   }
 
+  holdComboCharge(kind: 'precision' | 'strength' | 'spin'): boolean {
+    const anim = kind === 'precision' ? 'combo-precision-hold' : 'combo-passive';
+    const frame = kind === 'precision' ? 0 : this.P.extra.animations['combo-passive']?.comboHold;
+    if (frame === undefined || !this.v2 || !this.xr(anim) || this.state === 'victory') return false;
+    this.stopLean();
+    this.sprite.setFlipX(false);
+    this.state = 'remate';
+    this.sprite.anims.timeScale = 1;
+    this.playClip(this.xk(anim), frame);
+    this.freezePose();
+    return true;
+  }
+
+  releaseComboCharge() {
+    const key = this.sprite.anims.currentAnim?.key;
+    if (key === this.xk('combo-precision-hold') || key === this.xk('combo-passive')) this.releaseRemate();
+  }
+
   setFacing(f: number) {
     this.facing = f >= 0 ? 1 : -1;
     if (this.state === 'hold') this.enterHold(); // cambia de forehand a backhand sin soltar la pose
@@ -1136,22 +1175,28 @@ export class NxoActor {
     // volea en la red: clip 'volley' de las hojas nuevas (hoja 4, fila 5) si estÃ¡ cargado
     const volleyInfo = this.P.extra.animations.volley;
     const useVolley = !inferno && !useSpecial && volley && !overhead && this.v2 && this.xr('volley') && !!volleyInfo;
-    const comboInfo = comboStroke && !inferno && !useSpecial && this.v2 && this.xr('combo-passive') && !this.xr('combo-block')
+    // Precisión sustituye la carga visual y continúa con la derecha cargada original.
+    const precisionRelease = comboStroke && !inferno && !useSpecial && this.state === 'remate' && this.sprite.anims.currentAnim?.key === this.xk('combo-precision-hold');
+    const comboInfo = comboStroke && !inferno && !useSpecial && !precisionRelease && this.v2 && this.xr('combo-passive') && !this.xr('combo-block')
       ? this.P.extra.animations['combo-passive']
       : undefined;
     const { key, info } = inferno
       ? { key: infernoKey(this.P.key), info: this.P.inf.animations['inferno-swing'] }
       : useSpecial
         ? { key: this.sk('smash-power'), info: this.P.special.animations['smash-power'] }
-        : comboInfo
-          ? { key: this.xk('combo-passive'), info: comboInfo }
-          : useVolley && volleyInfo
-            ? { key: this.xk('volley'), info: volleyInfo }
-            : this.clip(anim);
+        : precisionRelease
+          ? this.clip('forehand-power')
+          : comboInfo
+            ? { key: this.xk('combo-passive'), info: comboInfo }
+            : useVolley && volleyInfo
+              ? { key: this.xk('volley'), info: volleyInfo }
+              : this.clip(anim);
     const geo = this.geo;
     // desde la preparaciÃ³n se continÃºa justo despuÃ©s; sin ella se arranca EN la preparaciÃ³n (se ve la raqueta atrÃ¡s)
     // ESPECIAL (cinemática): se congela en la pose de carga (frame 4) aunque viniera corriendo o de la guardia
-    const start = inferno ? this.P.inf.strikeFrom : useSpecial ? this.P.special.start : comboInfo ? 0 : useVolley ? 1 : overhead ? geo.smashStart : chargePose ? holdFrame : wasHold ? holdFrame + 1 : holdFrame;
+    const comboStart = comboInfo?.comboHold === undefined ? 0 : comboInfo.comboHold + 1;
+    const start = precisionRelease ? this.holdOf('forehand', true) + 1
+      : inferno ? this.P.inf.strikeFrom : useSpecial ? this.P.special.start : comboInfo ? comboStart : useVolley ? 1 : overhead ? geo.smashStart : chargePose ? holdFrame : wasHold ? holdFrame + 1 : holdFrame;
     const impact = inferno ? this.P.inf.impact : Math.max(start, info.impact ?? start + 2);
     this.stopShake();
     this.stopLean();
@@ -1171,6 +1216,8 @@ export class NxoActor {
     const accel = Math.max(power ? SWING.accelPower : SWING.accel, need);
     this.sprite.anims.timeScale = accel;
     this.playClip(key, start);
+    const firstFrame = this.sprite.anims.currentFrame;
+    if (comboInfo?.comboHold !== undefined && start === impact && firstFrame && !this.swingHitDone) this.onFrame(firstFrame);
     return Math.min(SWING.maxImpactMs, ((impact - start) / (info.fps * accel)) * 1000);
   }
 
@@ -1898,8 +1945,10 @@ export class NxoActor {
     }
     this.skidArmed = false;
     // solo la carrera (y su frenada) se voltea segÃºn la direcciÃ³n; el reposo mira siempre igual (hojas nuevas: nunca)
-    this.flip((s === 'run' || s === 'runstop') && this.runDir < 0);
-    if (s === 'run') this.playClip(this.runKey());
+    const runKey = s === 'run' ? this.runKey() : undefined;
+    if (s === 'run' || s === 'runstop') this.flipMovement(runKey);
+    else this.flip(false);
+    if (runKey) this.playClip(runKey);
     else if (s === 'idle' && this.noRacketClips) this.playClip(ultiKey('idle-nr', this.P.key));
     else if (s === 'idle' && this.serveIdle && this.v2 && this.P.bounce && this.xr('serve-bounce')) this.playClip(this.xk('serve-bounce'));
     else this.playClip(this.k(s));
@@ -2123,6 +2172,15 @@ export class NxoActor {
       return;
     }
     if (this.state !== 'swing') return;
+    const anim = this.sprite.anims.currentAnim;
+    const advancingCombo = anim?.key === this.xk('combo-passive')
+      && this.P.extra.animations['combo-passive']?.comboHold !== undefined;
+    if (anim && advancingCombo && frame >= 5) {
+      const distance = frame === 5 ? 14 : frame === 6 ? 24 : 0;
+      const duration = 1000 / (anim.frameRate * this.sprite.anims.timeScale);
+      this.comboAdvanceTween?.remove();
+      this.comboAdvanceTween = this.scene.tweens.add({ targets: this, comboAdvance: distance, duration, ease: 'Sine.easeOut' });
+    }
     if (!this.swingHitDone && frame >= this.swingImpact) {
       // Impacto: pausa breve y latigazo. Las demos mantienen su deformación de escala.
       this.swingHitDone = true;
@@ -2159,7 +2217,7 @@ export class NxoActor {
       }
       return;
     }
-    if (this.swingHitDone && frame >= Math.min(this.swingFrames - 1, this.swingImpact + SWING.followLock)) this.swingInterruptible = true;
+    if (!advancingCombo && this.swingHitDone && frame >= Math.min(this.swingFrames - 1, this.swingImpact + SWING.followLock)) this.swingInterruptible = true;
     // recuperaciÃ³n: los dos Ãºltimos frames algo mÃ¡s lentos (no salta de golpe al reposo)
     if (frame >= this.swingFrames - 2) this.sprite.anims.timeScale = SWING.recover;
     // si el jugador ya se mueve o carga, sale de la recuperaciÃ³n sin esperar al final

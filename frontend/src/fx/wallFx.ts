@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { FxElement } from './InfernoFx';
+import { shapeDisc, shapeRing } from './shapeTex';
 import { ballSpray } from './barrageFx';
 
 /** Colores del choque de una pelota con poder según su elemento (destello y onda). */
@@ -52,16 +53,17 @@ export class WallFx {
       // marca del golpe en la pared (se queda un momento)
       const mark = sc.add.ellipse(x, y + 2 * k, 30 * k, 22 * k, 0x0a1638, 0.45).setDepth(1.5); // marca (sombra) pegada a la pared: SIEMPRE detrás de los personajes y la pelota
       this.fade(mark, { alpha: 0 }, 300, 900);
-      const flash = sc.add.circle(x, y, 14 * k, hot, 0.95).setDepth(depth + 1).setBlendMode(Phaser.BlendModes.ADD);
-      this.fade(flash, { scale: power ? 2.6 : 1.9, alpha: 0 }, 180);
-      const r = sc.add.circle(x, y, 12 * k, ring, 0).setStrokeStyle((power ? 6 : 4) * k, ring).setDepth(depth + 1).setBlendMode(Phaser.BlendModes.ADD);
-      this.fade(r, { scale: power ? 4.2 : 3.2, alpha: 0 }, power ? 340 : 260);
+      // (02-12-2026, rendimiento) destello, aro y chispas con formas cacheadas (imágenes); escalas relativas a la base
+      const flash = shapeDisc(sc, x, y, 14 * k, hot, 0.95).setDepth(depth + 1).setBlendMode(Phaser.BlendModes.ADD);
+      this.fade(flash, { scale: flash.scale * (power ? 2.6 : 1.9), alpha: 0 }, 180);
+      const r = shapeRing(sc, x, y, 12 * k, (power ? 6 : 4) * k, ring).setDepth(depth + 1).setBlendMode(Phaser.BlendModes.ADD);
+      this.fade(r, { scale: r.scale * (power ? 4.2 : 3.2), alpha: 0 }, power ? 340 : 260);
       const n = power ? 12 : 8;
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + Math.random() * 0.4;
         const d = (power ? 70 : 46) * k * (0.6 + Math.random() * 0.6);
-        const p = sc.add.circle(x, y, (power ? 4 : 3) * k, i % 2 ? ring : hot, 1).setDepth(depth + 1).setBlendMode(Phaser.BlendModes.ADD);
-        this.fade(p, { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.7, scale: 0.2, alpha: 0 }, 240 + Math.random() * 120);
+        const p = shapeDisc(sc, x, y, (power ? 4 : 3) * k, i % 2 ? ring : hot, 1).setDepth(depth + 1).setBlendMode(Phaser.BlendModes.ADD);
+        this.fade(p, { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.7, scale: p.scale * 0.2, alpha: 0 }, 240 + Math.random() * 120);
       }
       // (21-11-2026, usuario) el ESPECIAL (y la ULTI) dejan en el muro una MARCA DE IMPACTO con los colores de su poder (no destructiva: sin grietas ni escombros)
       if (power) this.impactMark(x, y, k, hot, ring);
@@ -69,11 +71,11 @@ export class WallFx {
     } else {
       // valla: la malla vibra (ondas finas) y unas chispas pequeñas
       for (const [size, delay] of [[2.4, 0], [3.6, 70]] as const) {
-        const e = sc.add.ellipse(x, y, 26 * k, 18 * k, ring, 0).setStrokeStyle(2 * k, ring, 0.9).setDepth(depth + 1);
-        this.fade(e, { scale: size, alpha: 0 }, 300, delay);
+        const e = shapeRing(sc, x, y, 13 * k, 2 * k, ring, 0.9, 9 * k).setDepth(depth + 1);
+        this.fade(e, { scaleX: e.scaleX * size, scaleY: e.scaleY * size, alpha: 0 }, 300, delay);
       }
       for (let i = 0; i < 5; i++) {
-        const p = sc.add.circle(x, y, 2.5 * k, hot, 1).setDepth(depth + 1);
+        const p = shapeDisc(sc, x, y, 2.5 * k, hot, 1).setDepth(depth + 1);
         this.fade(p, { x: x + (Math.random() - 0.5) * 50 * k, y: y + Math.random() * 30 * k, alpha: 0 }, 260);
       }
       sc.cameras.main.shake(60, power ? 0.006 : 0.002);

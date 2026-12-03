@@ -245,12 +245,12 @@
       "fps": 8,
       "loop": true,
       "cell": {
-        "w": 146,
-        "h": 207
+        "w": 154,
+        "h": 198
       },
       "origin": {
         "x": 0.5,
-        "y": 0.98068
+        "y": 0.9798
       }
     },
     "point-doubt": {
@@ -294,6 +294,20 @@
       "origin": {
         "x": 0.5,
         "y": 0.9798
+      }
+    },
+    "combo-precision-hold": {
+      "file": "combo-precision-hold.webp",
+      "frames": 1,
+      "fps": 8,
+      "loop": false,
+      "cell": {
+        "w": 188,
+        "h": 202
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.97525
       }
     }
   }

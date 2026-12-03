@@ -113,6 +113,16 @@ export class LobTracker {
   }
 
   /**
+   * (02-12-2026) El golpe en curso cambió de trayectoria DESPUÉS de detectarse (p. ej. el tutorial lo convierte en globo un fotograma
+   * más tarde): en el próximo update se toma como golpe nuevo y se vuelve a evaluar (con su tipo y su trayectoria nuevos).
+   */
+  restart() {
+    this.cancel();
+    this.lastHitter = null;
+    this.lastVxSign = 0;
+  }
+
+  /**
    * Llamar cada fotograma después de mover la pelota. Detecta golpes nuevos por el cambio de golpeador
    * o de sentido de la pelota (no hace falta engancharse a cada golpe).
    */

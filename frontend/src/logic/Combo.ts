@@ -13,9 +13,26 @@ export const COMBO = {
   maxLob: 6,
   selectMs: 5000,
   pauseMs: 1000,
-  precisionTargetHalfSize: 12,
-  spinAy: 1100,
-  spinMaxBend: 135,
+  /** (02-12-2026, usuario: "que el golpe sea 0,5 s más rápido") AGILIDAD: su estirada del COMBO (jugador y rival) */
+  agilityPauseMs: 500,
+  /** (02-12-2026, usuario) PRECISIÓN: tiempo para elegir el lado (antes el mismo pauseMs, 1 s) */
+  precisionPauseMs: 2500,
+  /** (02-12-2026, usuario: "la mira un poco pequeña") 12 -> 22 (mitad del lado de cada cuadro, unidades de cancha) */
+  precisionTargetHalfSize: 22,
+  /** (02-12-2026, usuario: "más rápida y no tan globo") golpe del COMBO de PRECISIÓN: velocidad sobre SHOT_SPEED y margen sobre la red */
+  precisionSpeed: 1.45,
+  precisionMargin: 6,
+  /** (02-12-2026, usuario) zoom a la cancha rival mientras eliges (máximo, sobre el zoom de la cámara) */
+  precisionZoomMax: 1.7,
+  /** (02-12-2026, usuario) RESISTENCIA: pausa del jugador (con acercamiento y el sprite combo-block) y alcance para activarla: la MITAD del de
+   *  AGILIDAD (1,75 / 2 x HIT_RANGE). Más lejos no se activa */
+  resistPauseMs: 1300,
+  resistReach: 0.875,
+  /** tras la pausa, cuánto más sigue el bloqueo (ms) */
+  resistBlockHoldMs: 900,
+  // (02-12-2026, usuario: "más efecto, más parábola, más abierta") 1100 / 135 -> 1700 / 230
+  spinAy: 1700,
+  spinMaxBend: 230,
   resistMs: (effectiveness: number) => 2200 + 1800 * effectiveness,
   resistStunFactor: 0.45,
   /** maestría 0 = 70 %, maestría 10 = 100 % */
@@ -33,18 +50,19 @@ export function applyComboSpin(ball: { x: number; y: number; vx: number; vy: num
   ball.ay = ay;
 }
 
-/** En orden: esquinas izquierda/derecha, lados izquierdo/derecho de la T. */
+/** En orden: esquinas del fondo izquierda/derecha, esquinas externas de los cuadros de saque izquierda/derecha. */
 export function precisionTargets(dir: 1 | -1, court: { left: number; right: number; top: number; bottom: number }): readonly [PrecisionTarget, PrecisionTarget, PrecisionTarget, PrecisionTarget] {
   const net = (court.left + court.right) / 2;
   const halfCourt = court.right - net;
   const deep = net + dir * (halfCourt - 22);
-  const service = net + dir * (halfCourt * 0.538 - 14);
-  const center = (court.top + court.bottom) / 2;
+  // (02-12-2026, usuario: "en la columna de los de atrás") esquinas EXTERNAS de los cuadros de saque: junto a la línea de saque (por dentro) y
+  // pegadas a la línea lateral, igual que las del fondo (antes junto a la T, al centro)
+  const service = net + dir * (halfCourt * 0.538 - 24);
   return [
     { x: deep, y: court.top + 22 },
     { x: deep, y: court.bottom - 22 },
-    { x: service, y: center - 35 },
-    { x: service, y: center + 35 },
+    { x: service, y: court.top + 22 },
+    { x: service, y: court.bottom - 22 },
   ];
 }
 

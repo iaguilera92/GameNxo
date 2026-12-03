@@ -12,7 +12,7 @@ import { fitText } from './fitText';
 
 /**
  * (21-11-2026, usuario) Entrada del 2v2 en el menú: el botón GRANDE "2v2" con la apuesta en MONEDAS 2V2 (la píldora "🪙 15 x1", con posibilidad de x2, igual
- * que el 1v1) y el diálogo que sale al tocarlo con dos opciones: INVITAR AMIGO y JUGAR. La apuesta (x1 / x2) se guarda en este dispositivo y se aplica al
+ * que el 1v1) y el diálogo que sale al tocarlo con dos opciones: ELEGIR AMIGO y JUGAR. La apuesta (x1 / x2) se guarda en este dispositivo y se aplica al
  * terminar el partido (domain/coins2v2.ts: lo que arriesgas y lo que ganas se multiplican; el x2 solo si tienes monedas 2v2 para cubrirlo).
  */
 const NAVY = 0x0a1638;
@@ -122,11 +122,11 @@ export function doublesPlayButton(scene: Phaser.Scene, x: number, y: number, w: 
  *   - CABECERA morada con la moneda 2v2, "2V2" y la pareja contra 2 bots;
  *   - tarjeta de APUESTA: "TU APUESTA" y "TIENES <monedas 2v2>", el monto GRANDE con su moneda, un INTERRUPTOR x1 | x2 con las dos opciones a la vista (el x2
  *     se atenúa con candado si no hay monedas para cubrirlo) y dos recuadros: SI GANAS (verde) y SI PIERDES (rojo);
- *   - los dos botones (JUGAR 2V2 e INVITAR AMIGO), con el mismo ancho que la tarjeta (20-11-2026).
+ *   - los dos botones (JUGAR 2V2 y ELEGIR AMIGO), con el mismo ancho que la tarjeta (20-11-2026).
  * `plain` (modo desarrollo apagado) = solo cabecera y botones. `onChange` avisa de un cambio de apuesta (el botón del menú repinta su píldora).
  */
-export function openDoublesDialog(scene: Phaser.Scene, opts: { plain: boolean; onPlay: () => void; onInvite: () => void; onChange?: () => void }) {
-  const { plain, onPlay, onInvite, onChange } = opts;
+export function openDoublesDialog(scene: Phaser.Scene, opts: { plain: boolean; onPlay: () => void; onChoosePartner: () => void; onChange?: () => void }) {
+  const { plain, onPlay, onChoosePartner, onChange } = opts;
   const pw = Math.min(560, scene.scale.width - 48);
   const HEAD = 100;
   const CARD_Y = HEAD + 22;
@@ -239,10 +239,10 @@ export function openDoublesDialog(scene: Phaser.Scene, opts: { plain: boolean; o
     };
     paint();
   }
-  // JUGAR 2V2 arriba (el principal) e INVITAR AMIGO debajo, con aire entre los dos (los botones no cambian)
+  // JUGAR 2V2 arriba (el principal) y ELEGIR AMIGO debajo, con aire entre los dos.
   const jy = plain ? top + HEAD + 70 : top + CARD_Y + CARD_H + 28 + 40;
   p.add(roundBtn(scene, 0, jy, bw, 80, 'JUGAR 2V2', 'yellow', () => { close(); onPlay(); }, 34));
-  p.add(roundBtn(scene, 0, jy + 100, bw, 68, 'INVITAR AMIGO', 'blue', () => { close(); onInvite(); }, 26));
+  p.add(roundBtn(scene, 0, jy + 100, bw, 68, 'ELEGIR AMIGO', 'blue', () => { close(); onChoosePartner(); }, 26));
 }
 
 /** Botón simple de esquinas redondeadas (sin la forma inclinada de los botones arcade): amarillo, azul o fantasma (solo borde). */

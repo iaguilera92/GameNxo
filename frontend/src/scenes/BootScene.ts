@@ -150,8 +150,9 @@ export class BootScene extends Phaser.Scene {
     rail.lineStyle(2, 0xeeb653, 0.9).strokeRoundedRect(bx - 3, by - 3, bw + 6, bh + 6, r + 3);
 
     const bar = this.add.graphics();
-    const pct = this.add.text(W / 2, by + bh + 30, '0%', {
-      fontFamily: FONT, fontSize: '28px', color: '#ffce62', stroke: '#050d2c', strokeThickness: 4,
+    // (03-12-2026, usuario) el % más grande (antes 28 px)
+    const pct = this.add.text(W / 2, by + bh + 38, '0%', {
+      fontFamily: FONT, fontSize: '40px', color: '#ffce62', stroke: '#050d2c', strokeThickness: 6,
     }).setOrigin(0.5);
     const state = { p: 0 };
     const drawBar = () => {

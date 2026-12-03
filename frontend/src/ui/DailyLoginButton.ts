@@ -44,8 +44,15 @@ export function dailyLoginButton(scene: Phaser.Scene, x: number, y: number, onTo
     g.lineStyle(3, line, 1).strokePoints(shape, true, true);
     g.lineStyle(2, 0xffffff, 0.22).lineBetween(-w / 2 + k + 12, -h / 2 + 4, w / 2 - 12, -h / 2 + 4);
     // icono arriba y texto abajo (como TIENDA)
-    const ic = scene.add.graphics({ y: -h * 0.14 });
-    drawGiftIcon(ic, Math.min(20, h * 0.24));
+    // (03-12-2026, usuario) el regalo es nuestra imagen (assets/regalo.webp); sin ella, el dibujo de siempre
+    let ic: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+    if (scene.textures.exists('daily-gift-art')) {
+      const gs = Math.min(52, h * 0.6);
+      ic = scene.add.image(0, -h * 0.13, 'daily-gift-art').setDisplaySize(gs, gs);
+    } else {
+      ic = scene.add.graphics({ y: -h * 0.14 });
+      drawGiftIcon(ic, Math.min(20, h * 0.24));
+    }
     if (!ready) ic.setAlpha(0.55);
     const t = scene.add.text(0, h / 2 - 15, 'DIARIO', { fontFamily: FONT, fontSize: '17px', color: ready ? '#ffd23f' : '#ffffff' }).setOrigin(0.5);
     fitText(t, w - 14, 0.55); // se achica antes que cortarse
@@ -283,7 +290,7 @@ export function openDailyLogin(scene: Phaser.Scene, onChange: () => void, onToas
           return true;
         }, false, !!guide));
       };
-    claimBtn = arcadeButton(scene, 0, by, 330, 78, 'RECLAMAR', () => doClaim?.(), { palette: 'yellow' });
+    claimBtn = arcadeButton(scene, 0, by, 330, 78, 'RECLAMAR', () => doClaim?.(), { palette: 'yellow', noShadow: true }); // (03-12-2026, usuario) sin el 3D
     // (25-11-2026, usuario) tutorial del nivel 3: la mano en RECLAMAR y "COBRA TU PREMIO" sobre el botón
     let guideHand: Phaser.GameObjects.Container | undefined;
     let guideText: Phaser.GameObjects.Text | undefined;
@@ -298,10 +305,10 @@ export function openDailyLogin(scene: Phaser.Scene, onChange: () => void, onToas
     p.add(claimBtn);
   }
   if (scene.textures.exists('daily-coins-art')) {
-    p.add(scene.add.image(-pw / 2 + 82, ph / 2 - 61, 'daily-coins-art').setDisplaySize(88, 88));
+    p.add(scene.add.image(-pw / 2 + 80, ph / 2 - 63, 'daily-coins-art').setDisplaySize(108, 108)); // (03-12-2026, usuario) más grandes (antes 88)
   }
   if (scene.textures.exists('daily-cash-art')) {
-    p.add(scene.add.image(pw / 2 - 82, ph / 2 - 61, 'daily-cash-art').setDisplaySize(120, 80));
+    p.add(scene.add.image(pw / 2 - 80, ph / 2 - 63, 'daily-cash-art').setDisplaySize(144, 96)); // (antes 120 x 80)
   }
   p.setScale(0.9).setAlpha(0);
   scene.tweens.add({ targets: p, scale: 1, alpha: 1, duration: 280, ease: 'Back.easeOut' });

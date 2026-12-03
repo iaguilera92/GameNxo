@@ -5,7 +5,7 @@ import { getProfile, levelProgress } from '../logic/Profile';
 import { makeHeroTurnable } from '../ui/heroTurn';
 import { queueNxoSpriteLoads, registerNxoAnims, releaseCharacterSprites, sheetsOf } from '../objects/NxoActor';
 import { releaseAmbientes } from '../view/CourtView';
-import { addPortrait } from '../characters/portrait';
+import { addPortrait, portraitDef } from '../characters/portrait';
 import { applyCharColor } from '../fx/CharColorFx';
 import type { SkinId } from '../characters/skins';
 import { roundedPoly } from '../ui/shapes';
@@ -17,7 +17,9 @@ import { chestStatus } from '../domain/chest';
 import { gameClock } from '../domain/timeSource';
 import { isDevMode } from '../domain/devMode';
 import { clockTimer, maybeShowTutorial } from '../ui/TutorialDialog';
-import { GUIDE, guidedStep } from '../domain/tutorial';
+import { DOUBLES_LEVEL, GUIDE, guidedStep } from '../domain/tutorial';
+import { TUTORIAL_BET, tutorialBetLevel } from '../domain/tutorialMatch';
+import { dropTutorialBet } from '../logic/tutorialBet';
 import { grantTutorialGifts, markTutorialSeen } from '../domain/operations';
 import { guideFocus } from '../ui/guideFocus';
 import { fitText } from '../ui/fitText';
@@ -74,6 +76,7 @@ const PROFILE_H = 100;
 /** alto de las cards del PASE y de la LIGA (21-11-2026, usuario: 76 -> 88) */
 const PASS_H = 88;
 const PASS_BOTTOM = 58 + PROFILE_H + 12 + PASS_H;
+const LEAGUE_TAB_H = 30;
 /** alto de cada contador: la columna de 2 (MONEDAS · DINERO) cabe en el alto de la card del perfil, con aire entre ellos */
 const COUNTER_H = 40;
 const COUNTER_GAP = 10;
@@ -111,7 +114,6 @@ const RISK_TAP_MS = 280;
 const RISK_FILL_MS = 2000;
 const RISK_HOLD_MS = RISK_TAP_MS + RISK_FILL_MS;
 const RISK_LEVEL = 20;
-const DOUBLES_LEVEL = 10;
 const RISK_MSG: Record<RiskActivateError, string> = {
   offline: 'Necesitas conexión para activar el MODO RIESGO',
   not_monday: 'El MODO RIESGO solo se activa los lunes',
@@ -186,11 +188,28 @@ export class MenuScene extends Phaser.Scene {
         return;
       }
     }
-    const target = step === 'defensive' || step === 'special' || step === 'ulti' || step === 'zone' ? this.guideRects.defensive : step === 'profile' ? this.guideRects.profile : step === 'daily' ? this.guideRects.daily : step === 'pass' ? this.guideRects.pass : step === 'shop' ? this.guideRects.shop : step === 'friends' ? this.guideRects.friends : this.modeRects[0];
+    const toCustomize = step === 'defensive' || step === 'special' || step === 'ulti' || step === 'zone' || step === 'charge';
+    const target = toCustomize ? this.guideRects.defensive : step === 'profile' ? this.guideRects.profile : step === 'daily' ? this.guideRects.daily : step === 'pass' ? this.guideRects.pass : step === 'shop' ? this.guideRects.shop : step === 'friends' ? this.guideRects.friends : step === 'doubles' ? this.modeRects[1] : this.modeRects[0];
     if (!target) return;
-    const labels = { play: 'TOCA PARA JUGAR', defensive: 'ABRIR PERSONALIZAR PERSONAJE', profile: 'TOCA TU PERFIL', spin: 'TOCA PARA CONTINUAR', daily: 'ABRE TU PREMIO DIARIO', l3: 'TOCA PARA CONTINUAR', special: '¡ESPECIAL DESBLOQUEADO!', ulti: '¡ULTI DESBLOQUEADA!', zone: '¡ZONA DESBLOQUEADA!', l6: 'TOCA PARA CONTINUAR', l7: 'TOCA PARA CONTINUAR', l4: 'TOCA PARA CONTINUAR', pass: 'COBRA TUS PREMIOS DEL PASE', shop: 'ABRE LA TIENDA', friends: 'YA PUEDES JUGAR CON TUS AMIGOS' } /* (26-11-2026, usuario) TOCA PARA JUGAR solo en el nivel 1 */; // (24-11-2026) nivel 2: solo DEFENSIVO
-    const focus = step === 'play' ? { ...target, h: target.h + 24 } : target;
-    this.guideOverlay = guideFocus(this, focus, labels[step], { centerText: step === 'defensive' || step === 'special' || step === 'ulti' || step === 'zone' || step === 'daily' || step === 'shop' || step === 'friends' }); // (25-11-2026, usuario) centrado: no choca con el personaje ni la mano
+    const labels = { play: 'TOCA PARA JUGAR', defensive: 'ABRIR PERSONALIZAR PERSONAJE', profile: 'TOCA TU PERFIL', spin: 'TOCA PARA CONTINUAR', daily: 'ABRE TU PREMIO DIARIO', l3: 'TOCA PARA CONTINUAR', special: '¡ESPECIAL DESBLOQUEADO!', ulti: '¡ULTI DESBLOQUEADA!', zone: '¡ZONA DESBLOQUEADA!', l6: 'TOCA PARA CONTINUAR', l7: 'TOCA PARA CONTINUAR', l4: 'TOCA PARA CONTINUAR', pass: 'COBRA TUS PREMIOS DEL PASE', shop: 'ABRE LA TIENDA', friends: 'YA PUEDES JUGAR CON TUS AMIGOS', doubles: '¡2v2 DESBLOQUEADO!', charge: '¡CARGANDO GOLPE DESBLOQUEADO!', bet: 'APOSTAR' } /* (26-11-2026, usuario) TOCA PARA JUGAR solo en el nivel 1 */; // (24-11-2026) nivel 2: solo DEFENSIVO
+    const focus = step === 'play' || step === 'bet' ? { ...target, h: target.h + 24 } : target;
+    // (03-12-2026, usuario) nivel 10: JUGAR con APOSTAR grande en amarillo y la explicación en blanco debajo
+    this.guideOverlay = guideFocus(this, focus, labels[step], {
+      centerText: toCustomize || step === 'daily' || step === 'shop' || step === 'friends' || step === 'doubles' || step === 'bet', // (25-11-2026, usuario) centrado: no choca con el personaje ni la mano
+      ...(step === 'bet' ? { big: true, sub: 'Ahora podrás apostar en tus partidas' } : {}),
+      ...(step === 'doubles' ? { hand: false, sub: 'Juega en equipo' } : {}),
+    });
+    // (03-12-2026, usuario) nivel 10: el 2v2 se muestra DISPONIBLE (efecto de desbloqueo sobre el botón); 3 s y la guía sigue a PERSONAJE
+    if (step === 'doubles') {
+      // el botón no se puede tocar mientras se presenta (la guía sigue a CARGANDO GOLPE)
+      this.guideOverlay.add(this.add.rectangle(target.x, target.y, target.w + 12, target.h + 12, 0x000000, 0.001).setInteractive());
+      this.time.delayedCall(350, () => this.sys.isActive() && this.profileEquipFx(target, this.doublesSmallBtn ?? undefined));
+      this.time.delayedCall(3000, () => {
+        if (!this.sys.isActive() || guidedStep(getPlayer().level, getPlayer().tutorial) !== 'doubles') return;
+        commit((s) => markTutorialSeen(s, GUIDE.doubles));
+        this.refreshGuide();
+      });
+    }
     // (26-11-2026, usuario) AMIGOS aún no está listo: solo se avisa (3 s) y la guía sigue
     if (step === 'friends') {
       const finish = () => {
@@ -271,11 +290,12 @@ export class MenuScene extends Phaser.Scene {
   }
 
   /** efecto de EQUIPADO (como en PERSONAJE) sobre el cuadro del perfil, y el cuadro vibra */
-  private profileEquipFx(c: { x: number; y: number; w: number; h: number }) {
+  /** (03-12-2026) `obj` = lo que vibra (por defecto el cuadro del perfil; en el nivel 10, el botón 2v2) */
+  private profileEquipFx(c: { x: number; y: number; w: number; h: number }, obj: Phaser.GameObjects.Container | undefined = this.profileCardObj) {
     sfx(this, 'equipar');
     const r = { x: c.x - c.w / 2, y: c.y - c.h / 2, w: c.w, h: c.h };
     const GOLD = 0xffd23f, RAD = 20, D = 9002;
-    const card = this.profileCardObj;
+    const card = obj;
     if (card) {
       const x0 = card.x;
       this.tweens.add({ targets: card, x: x0 + 5, duration: 45, yoyo: true, repeat: 5, onComplete: () => card.setX(x0) });
@@ -308,23 +328,27 @@ export class MenuScene extends Phaser.Scene {
   preload() {
     queueNxoSpriteLoads(this.load, sheetsOf([[getProfile().skin, 'front']])); // (26-11-2026) tu personaje DE FRENTE (el del menú); el de espaldas, en la búsqueda / PERSONALIZAR
     if (!this.textures.exists('menu-bg')) this.load.image('menu-bg', 'assets/menu-bg.webp');
+    if (!this.textures.exists('menu-bg-2v2')) this.load.image('menu-bg-2v2', 'assets/menu-bg-2v2.png');
     if (!this.textures.exists('guide-click')) this.load.image('guide-click', 'assets/ui/guide-click.webp'); // mano del tutorial (guideFocus)
     queueProfileFrameArt(this.load); // marcos del perfil por liga (assets/marcos/<liga>.webp)
     if (!this.textures.exists('ruleta-frame')) this.load.image('ruleta-frame', 'assets/ruleta-frame.webp'); // marco de las ruletas pequeñas (DailyWheels)
     if (!this.textures.exists('daily-coins-art')) this.load.image('daily-coins-art', 'assets/monedas.webp');
+    if (!this.textures.exists('daily-gift-art')) this.load.image('daily-gift-art', 'assets/regalo.webp'); // (03-12-2026) regalo del botón DIARIO
     if (!this.textures.exists('daily-cash-art')) this.load.image('daily-cash-art', 'assets/billetes.webp');
     // icono del contador de DINERO (16-11-2026, usuario): el fardo chico (sin fondo; original magenta en dinero-virtual-2.webp)
     if (!this.textures.exists('cash-pack')) this.load.image('cash-pack', 'assets/dinero-fardo-chico.webp');
     if (!this.textures.exists('daily-title-art')) this.load.image('daily-title-art', 'assets/premio-diario.webp');
     if (!this.textures.exists(NAV.key)) this.load.image(NAV.key, NAV.file);
     if (!this.textures.exists('battle-pass-insignia')) this.load.image('battle-pass-insignia', 'assets/insignia-pase-batalla.webp'); // escudo del nivel del PASE (el mismo de su pantalla)
-    if (!this.textures.exists('menu-liga')) this.load.image('menu-liga', 'assets/liga.webp'); // trofeo de la card de LIGA
     if (!this.textures.exists('coin-2v2')) this.load.image('coin-2v2', 'assets/moneda-2v2.webp'); // MONEDA 2V2 (morada); si el archivo no está, se dibuja una
     preloadRankBadges(this.load, [myLeague()]);
     // (21-11-2026, usuario) cards del PASE y de la LIGA con imagen (assets/menu/); la de la liga lleva el emblema de tu liga (normal o 2v2)
     preloadRankBadges(this.load, [league2v2Id()], true);
-    for (const [k, f] of [['menu-pass-card', 'pase-batalla'], ['menu-liga-card', 'liga-card'], ['menu-liga-card-2v2', 'liga-card-2v2']] as const)
-      if (!this.textures.exists(k)) this.load.image(k, `assets/menu/${f}.webp`);
+    if (!this.textures.exists('menu-pass-card')) this.load.image('menu-pass-card', 'assets/menu/pase-temporada.webp'); // (03-12-2026) sin el escudo viejo (tools/build-menu-pass-card.mjs)
+    if (!this.textures.exists('pase-escudo')) this.load.image('pase-escudo', 'assets/pase/escudo.webp'); // escudo nuevo (el de la pantalla del PASE)
+    if (!this.textures.exists('menu-liga-card-neon')) this.load.image('menu-liga-card-neon', 'assets/menu/liga-card-neon.webp');
+    // (03-12-2026, usuario) pestañas 1v1 / 2v2 de la card de liga con imagen (tools/build-league-tabs.mjs): off = sin seleccionar, on = seleccionada
+    for (const k of ['1v1-off', '1v1-on', '2v2-off', '2v2-on']) if (!this.textures.exists(`menu-tab-${k}`)) this.load.image(`menu-tab-${k}`, `assets/menu/tab-${k}.webp`);
   }
 
   /** EXP ganada en la partida que acaba de terminar (MatchEndScene): se anima al volver; 0 = nada pendiente */
@@ -382,8 +406,10 @@ export class MenuScene extends Phaser.Scene {
   private coinSet: ((v: number) => void) | null = null;
   /** monedas de la LIGA (apuesta Ranked ganada) que la card de la liga aún no muestra: bajan al llegar cada moneda */
   private leagueHold = 0;
-  /** qué liga muestra la card de la fila del PASE: la de siempre ('1v1') o la LIGA 2V2 (se alterna al tocarla) */
+  /** Liga elegida en las pestañas de la tarjeta junto al Pase. */
   private leagueMode: '1v1' | '2v2' = '1v1';
+  private previewPartnerSkin: string | null = null;
+  private refreshLeagueStage?: () => void;
   /** pasa el contador de MONEDAS del menú a las MONEDAS 2V2 (true) o a las de la cuenta (false); lo crea coinCounter */
   private coinModeFn: ((m2: boolean) => void) | null = null;
   private leagueObj: Phaser.GameObjects.Container | null = null;
@@ -403,6 +429,7 @@ export class MenuScene extends Phaser.Scene {
       restoreTutorialSkin(); // (02-12-2026) PRUEBAS del nivel 9: si se cambió de personaje en el partido, vuelve el original (también si la app se cerró en medio)
       releaseCharacterSprites(this, sheetsOf([[getProfile().skin, 'back'], [getProfile().skin, 'front']]));
       releaseAmbientes(this); // (25-11-2026) el fondo de cancha del partido que terminó
+      dropTutorialBet(this.registry); // (03-12-2026) apuesta del tutorial de un partido que no se terminó: se pierde (como rendirse)
     }
     const W = this.scale.width;
     const H = this.scale.height;
@@ -456,7 +483,6 @@ export class MenuScene extends Phaser.Scene {
     this.cameras.main.fadeIn(250, 0, 0, 0);
 
     const p = getProfile();
-    this.drawBg(W, H);
 
     const go = (key: string) => {
       this.cameras.main.fadeOut(200, 0, 0, 0);
@@ -471,26 +497,7 @@ export class MenuScene extends Phaser.Scene {
     const playY = navTop - 96; // botón JUGAR sobre la barra
     const feetY = playY - 175;  // pies del personaje sobre JUGAR
 
-    // --- personaje (pies anclados; se apoya sobre un disco de luz)
-    // desplazado a la derecha para no chocar con los botones PERSONAJE y TIENDA
-    const px = W / 2 + HERO_SHIFT_X;
-    this.add.ellipse(px, feetY, 460, 90, 0x0a1a3a, 0.5);
-    // retrato estático si la skin lo tiene; si no, el personaje animado de siempre
-    // pantallas bajas (Safari de iPhone con sus barras): el retrato se achica para no meterse bajo el PASE;
-    // en pantallas altas (APK) el mínimo no aplica y queda como siempre
-    const portrait = addPortrait(this, p.skin as SkinId, px, feetY + 8, Math.min(HERO_H, feetY + 8 - 170));
-    if (portrait) {
-      applyCharColor(portrait, p.color, p.skin); // tu ESTILO DE COLOR (PERSONALIZACIÓN)
-      const b = portrait.getBounds();
-      this.hero = { obj: portrait, rect: { x: b.x, y: b.y, w: b.width, h: b.height } };
-      // (28-11-2026, usuario) como en PERSONALIZAR: tocarlo o arrastrarlo lo gira hacia el otro lado (el cuerpo no se mueve de sitio)
-      makeHeroTurnable(this, portrait, px, -portrait.displayHeight * 0.035); // (medido: así el cuerpo no se corre al girar)
-    } else {
-      const hero = new Character(this, px - 10, feetY, playerLook(p.skin), 'front').setScale(4.8);
-      this.hero = { obj: hero, rect: { x: px - 10 - 60 * 4.8, y: feetY - 180 * 4.8, w: 120 * 4.8, h: 180 * 4.8 } };
-      applyCharColor(hero, p.color, p.skin);
-      this.time.addEvent({ delay: 2800, loop: true, callback: () => hero.swing() });
-    }
+    this.setupLeagueStage(W, H, feetY, p);
 
     this.profileBar(W, p);    // botones laterales a media altura, sin chocar con el personaje
     // nunca encima del widget del PASE (termina en PASS_BOTTOM): si no, en pantallas bajas/anchas lo tapan
@@ -548,7 +555,8 @@ export class MenuScene extends Phaser.Scene {
       this.guideRects = { ...this.guideRects, friends: { x: 128 - 214 / 2 + dailyW + dailyGap + dailyW / 2, y: dailyY, w: dailyW, h: dailyH } };
       // (27-11-2026, usuario) REGALO DE UN AMIGO: card verde a la derecha, bajo la fila del PASE (solo si te llegó alguno)
       // (27-11-2026, usuario) al cerrar la lista de regalos, cada premio vuela a su card (como el premio de la ruleta: monedas, 2V2 y EXP)
-      friendGiftButton(this, W - 22 - 102 / 2, 58 + PROFILE_H + 12 + PASS_H + 14 + 84 / 2, (t) => {
+      const giftsY = PASS_BOTTOM + (this.leagueObj ? LEAGUE_TAB_H : 0) + 14 + 84 / 2;
+      friendGiftButton(this, W - 22 - 102 / 2, giftsY, (t) => {
         const cur = (this.registry.get('menu.wheelGain') as { coins: number; xp: number; coins2v2?: number } | undefined) ?? { coins: 0, xp: 0 };
         this.registry.set('menu.wheelGain', { coins: cur.coins + t.coins, xp: cur.xp + t.xp, coins2v2: (cur.coins2v2 ?? 0) + t.coins2v2 });
         this.wheelClosed();
@@ -563,9 +571,18 @@ export class MenuScene extends Phaser.Scene {
       if (this.rewardsBusy) return; // (29-11-2026, usuario) mientras llegan los premios de la partida, JUGAR no responde
       uiSound(this, 'play'); // arranque del partido: golpe + whoosh + acorde
       const p = getPlayer();
+      const step = isDevMode() ? null : guidedStep(p.level, p.tutorial);
+      const guide = step === 'play' ? 'first' : step === 'spin' ? 'spin' : step === 'l3' ? 'l3' : step === 'l4' ? 'l4' : step === 'l6' ? 'l6' : p.level === 7 && !p.tutorial?.includes(GUIDE.l7) ? 'l7' : p.level === 8 && !p.tutorial?.includes(GUIDE.l8) ? 'l8' : p.level === 9 && !p.tutorial?.includes(GUIDE.l9) ? 'l9' : p.level === 5 && !p.tutorial?.includes(GUIDE.l5) ? 'l5' : undefined; // (26-11-2026) nivel 5 guiado
+      // (03-12-2026, usuario) niveles 10 a 19: JUGAR APUESTA 100 monedas (ganar paga 200), con búsqueda de rival y un bot con nombre de jugador.
+      // Sin monedas suficientes, como antes (sin apuesta). La guía APOSTAR del nivel 10 se da por vista al tocar JUGAR.
+      if (step === 'bet') commit((s) => markTutorialSeen(s, GUIDE.bet));
+      if (!guide && tutorialBetLevel(p.level, isDevMode()) && p.coins >= TUTORIAL_BET.entry) {
+        this.cameras.main.fadeOut(200, 0, 0, 0);
+        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Matchmaking', { tutorialBet: true, from: 'Menu' }));
+        return;
+      }
       if (!isDevMode() && p.level <= 15) {
-        const step = guidedStep(p.level, p.tutorial);
-        this.scene.start('Matchmaking', { skipSearch: true, from: 'Menu', guide: step === 'play' ? 'first' : step === 'spin' ? 'spin' : step === 'l3' ? 'l3' : step === 'l4' ? 'l4' : step === 'l6' ? 'l6' : p.level === 7 && !p.tutorial?.includes(GUIDE.l7) ? 'l7' : p.level === 8 && !p.tutorial?.includes(GUIDE.l8) ? 'l8' : p.level === 9 && !p.tutorial?.includes(GUIDE.l9) ? 'l9' : p.level === 5 && !p.tutorial?.includes(GUIDE.l5) ? 'l5' : undefined }); // (26-11-2026) nivel 5 guiado
+        this.scene.start('Matchmaking', { skipSearch: true, from: 'Menu', guide });
         return;
       }
       // (24-11-2026, usuario) niveles 16 a 19: partido COMPLETO amistoso contra el bot (sin apuesta: las ligas se abren en el nivel 20)
@@ -2092,7 +2109,7 @@ export class MenuScene extends Phaser.Scene {
    * (19-11-2026, usuario) La fila depende de la LIGA elegida en la card de la derecha del PASE (`leagueMode`):
    *  - LIGA (1v1, al entrar al menú): JUGAR GRANDE a la izquierda con la apuesta (moneda, x1) y la (i), como siempre; "2v2" chico a la derecha, solo el texto.
    *  - LIGA 2V2: "1v1" chico a la izquierda, solo el texto (sin moneda ni x1); 2v2 GRANDE a la derecha con su apuesta en monedas 2v2.
-   * Tocar el botón chico elige esa liga (como tocar la card): el botón crece con su apuesta y desde ahí se juega.
+   * Tocar el botón chico elige esa liga (como tocar su pestaña): el botón crece con su apuesta y desde ahí se juega.
    */
   private layoutPlayRow() {
     const a = this.playRowArgs;
@@ -2117,7 +2134,7 @@ export class MenuScene extends Phaser.Scene {
     if (two) {
       // 1v1 chico: solo el texto; elige la LIGA de siempre
       arcadeButton(this, lx, y, lw, h, '1v1', () => this.setLeagueMode('1v1'), { palette: 'yellow' });
-      // 2v2 grande: con la apuesta en MONEDAS 2V2 (x1 / x2); tocarlo abre el diálogo INVITAR AMIGO / JUGAR
+      // 2v2 grande: con la apuesta en MONEDAS 2V2 (x1 / x2); tocarlo abre el diálogo ELEGIR AMIGO / JUGAR
       this.doublesBtn = doublesPlayButton(this, rx, y, rw, h, () => this.openDoublesMenu(), !dev);
     } else {
       // JUGAR grande: la partida de Liga con su apuesta (monto tocable + info). Modo desarrollo apagado: sin entrada
@@ -2131,6 +2148,7 @@ export class MenuScene extends Phaser.Scene {
         this.setLeagueMode('2v2');
         this.openDoublesMenu();
       }, { palette: locked ? 'grey' : 'purple' });
+      this.doublesSmallBtn = b2;
       // (28-11-2026, usuario) en el tutorial, bloqueado: candado y "NIVEL 10" sobre el botón
       if (locked) this.lockTag(b2, rw, h, `NIVEL ${DOUBLES_LEVEL}`);
     }
@@ -2157,6 +2175,8 @@ export class MenuScene extends Phaser.Scene {
 
   /** el botón 2v2 grande de la fila (en LIGA 2V2): su píldora de apuesta se repinta cuando la apuesta cambia desde el diálogo */
   private doublesBtn: Phaser.GameObjects.Container | null = null;
+  /** (03-12-2026) el 2v2 chico de la fila (LIGA 1v1): vibra al presentarse disponible en el nivel 10 */
+  private doublesSmallBtn: Phaser.GameObjects.Container | null = null;
 
   /** Diálogo del 2v2 (INVITAR AMIGO / JUGAR 2V2 con la apuesta en monedas 2v2). Lo abren el botón 2v2 grande y, de un solo toque, el 2v2 chico. */
   private openDoublesMenu() {
@@ -2166,7 +2186,13 @@ export class MenuScene extends Phaser.Scene {
     openDoublesDialog(this, {
       plain: !isDevMode(),
       onPlay: a.onDoubles,
-      onInvite: () => openFriendsDialog(this, (m) => this.toast(m)),
+      onChoosePartner: () => {
+        openFriendsDialog(this, (m) => this.toast(m), friendsRepository(), (friend) => {
+          this.previewPartnerSkin = friend.skin;
+          this.refreshLeagueStage?.();
+          this.toast(`Vista previa con ${friend.name}`);
+        });
+      },
       onChange: () => (this.doublesBtn?.getData('redraw') as (() => void) | undefined)?.(),
     });
   }
@@ -2176,19 +2202,75 @@ export class MenuScene extends Phaser.Scene {
     if (m === '2v2' && !isDevMode() && getPlayer().level < DOUBLES_LEVEL) return;
     if (this.leagueMode === m) return;
     this.leagueMode = m;
+    this.refreshLeagueStage?.();
     this.leagueRepaint?.();
     this.coinModeFn?.(m === '2v2'); // el contador de monedas de arriba pasa a las MONEDAS 2V2 (y vuelve)
     this.layoutPlayRow();
   }
 
-  // ---------------------------------------------------------------- fondo
-  private drawBg(W: number, H: number) {
-    // un poco más grande y anclado abajo: sube la cancha para que el personaje pise el suelo
-    const bg = this.add.image(W / 2, H, 'menu-bg').setOrigin(0.5, 1);
-    const s = Math.max(W / bg.width, H / bg.height) * BG_ZOOM;
-    bg.setScale(s).setScrollFactor(0);
-    // oscurecido sutil para que resalte la UI
-    this.add.rectangle(0, 0, W, H, 0x04122e, 0.25).setOrigin(0);
+  private setupLeagueStage(W: number, H: number, feetY: number, p: ReturnType<typeof getProfile>) {
+    const bg = this.add.image(W / 2, H, 'menu-bg').setOrigin(0.5, 1).setScrollFactor(0).setDepth(-3);
+    this.add.rectangle(0, 0, W, H, 0x04122e, 0.25).setOrigin(0).setDepth(-2);
+
+    const soloX = W / 2 + HERO_SHIFT_X;
+    const leftEdge = Math.min(244, W * 0.35);
+    const laneWidth = (W - 24 - leftEdge) / 2;
+    const partnerX = leftEdge + laneWidth / 2;
+    const playerX = partnerX + laneWidth;
+    const duoWidth = laneWidth - 14;
+    const soloHeight = Math.min(HERO_H, feetY + 8 - 170);
+    const duoHeight = Math.min(soloHeight, 465);
+    const shadow = this.add.ellipse(soloX, feetY, 460, 90, 0x0a1a3a, 0.5).setDepth(-1);
+    const partnerShadow = this.add.ellipse(partnerX, feetY, duoWidth, 40, 0x0a1a3a, 0.5).setDepth(-1);
+
+    const portrait = addPortrait(this, p.skin as SkinId, soloX, feetY + 8, soloHeight);
+    const actor = portrait ? undefined : new Character(this, soloX - 10, feetY, playerLook(p.skin), 'front').setScale(4.8);
+    const player = portrait ?? actor!;
+    applyCharColor(player, p.color, p.skin);
+    if (actor) this.time.addEvent({ delay: 2800, loop: true, callback: () => actor.swing() });
+    const movePortrait = portrait && makeHeroTurnable(this, portrait, soloX, -portrait.displayHeight * 0.035);
+    const soloScale = player.scaleX;
+    const playerBox = portraitDef(p.skin)?.box;
+    const soloWidth = portrait && playerBox ? (playerBox.x1 - playerBox.x0) * soloScale : 120 * soloScale;
+    const duoScale = soloScale * Math.min(1, duoWidth / soloWidth, duoHeight / (portrait ? soloHeight : 180 * soloScale));
+
+    let partner: Phaser.GameObjects.Image | undefined;
+    let displayedPartnerSkin: string | undefined;
+    this.refreshLeagueStage = () => {
+      const doubles = this.leagueMode === '2v2';
+      const bgKey = doubles && this.textures.exists('menu-bg-2v2') ? 'menu-bg-2v2' : 'menu-bg';
+      if (bg.texture.key !== bgKey) bg.setTexture(bgKey);
+      bg.setScale(Math.max(W / bg.width, H / bg.height) * BG_ZOOM);
+
+      const x = doubles ? playerX : soloX;
+      const scale = doubles ? duoScale : soloScale;
+      shadow.setX(x).setScale(doubles ? duoWidth / 460 : 1, doubles ? 40 / 90 : 1);
+      player.setScale(scale);
+      if (portrait && movePortrait) {
+        movePortrait(x, -portrait.displayHeight * 0.035);
+        const b = portrait.getBounds();
+        this.hero = { obj: portrait, rect: { x: b.x, y: b.y, w: b.width, h: b.height } };
+      } else if (actor) {
+        actor.setX(x - 10);
+        actor.shadow.setVisible(!doubles);
+        this.hero = { obj: actor, rect: { x: actor.x - 60 * scale, y: feetY - 180 * scale, w: 120 * scale, h: 180 * scale } };
+      }
+
+      const partnerSkin = this.previewPartnerSkin ?? (p.skin === 'mai' ? 'nxo' : 'mai');
+      if (doubles && displayedPartnerSkin !== partnerSkin) {
+        partner?.destroy();
+        partner = undefined;
+        const box = portraitDef(partnerSkin)?.box;
+        if (box) {
+          const height = Math.min(duoHeight, duoWidth * (box.y1 - box.y0) / (box.x1 - box.x0));
+          partner = addPortrait(this, partnerSkin as SkinId, partnerX, feetY + 8, height)?.setDepth(-0.5);
+        }
+        displayedPartnerSkin = partnerSkin;
+      }
+      partner?.setVisible(doubles);
+      partnerShadow.setVisible(doubles && !!partner);
+    };
+    this.refreshLeagueStage();
   }
 
   // ---------------------------------------------------------------- barra de perfil
@@ -2246,7 +2328,7 @@ export class MenuScene extends Phaser.Scene {
     c.add(g);
     const tx = lx + 43 + 10;
     const tw = w - tx - 16;
-    const title = this.add.text(tx, 14, 'PASE DE BATALLA', { fontFamily: FONT, fontSize: '23px', color: '#c8d2ea', stroke: '#1c2232', strokeThickness: 5 }).setOrigin(0, 0);
+    const title = this.add.text(tx, 14, 'PASE DE TEMPORADA', { fontFamily: FONT, fontSize: '23px', color: '#c8d2ea', stroke: '#1c2232', strokeThickness: 5 }).setOrigin(0, 0);
     fitText(title, tw);
     c.add(title);
     const sub = this.add.text(tx, 46, 'TERMINADO · PRÓXIMO PASE PRONTO', { fontFamily: FONT, fontSize: '14px', color: '#9aa6c2' }).setOrigin(0, 0).setLetterSpacing(1);
@@ -2254,7 +2336,7 @@ export class MenuScene extends Phaser.Scene {
     c.add(sub);
     const hit = this.add.rectangle(0, 0, w, h, 0x000000, 0.001).setOrigin(0).setInteractive({ useHandCursor: true });
     c.add(hit);
-    hit.on('pointerup', () => this.toast('El Pase de Batalla terminó. Pronto llega uno nuevo'));
+    hit.on('pointerup', () => this.toast('El Pase de Temporada terminó. Pronto llega uno nuevo'));
   }
 
   /** Acceso al PASE DE BATALLA: nivel del pase, barra de progreso y aviso de premios por reclamar. */
@@ -2271,7 +2353,7 @@ export class MenuScene extends Phaser.Scene {
     // encima van el nivel en el escudo, los textos y el relleno de la barra (en su riel). Sin la imagen, la card dibujada de siempre.
     const art = this.textures.exists('menu-pass-card');
     // medidas de la imagen (px de la imagen original 2000x667): cuerpo del marco, escudo y riel de la barra
-    const A = { bx: 21, by: 126, bw: 1958, bh: 431, shieldX: 290, nivY: 345, numY: 420, textX: 530, railX0: 537, railX1: 1698, railY0: 420, railY1: 490 };
+    const A = { bx: 21, by: 126, bw: 1958, bh: 431, shieldX: 290, nivY: 345, numY: 420, textX: 594, railX0: 601, /* (03-12-2026) texto y riel +64: el escudo nuevo es más ancho */ railX1: 1698, railY0: 420, railY1: 490 };
     const sx = w / A.bw;
     const sy = h / A.bh;
     const ax = (px: number) => (px - A.bx) * sx;
@@ -2284,6 +2366,15 @@ export class MenuScene extends Phaser.Scene {
       // (25-11-2026) medidas en px del original (2000): la escala se corrige si el archivo está achicado
       const pk = 2000 / (this.textures.get('menu-pass-card').getSourceImage() as { width: number }).width;
       c.add(this.add.image(-A.bx * sx, -A.by * sy, 'menu-pass-card').setOrigin(0).setScale(sx * pk, sy * pk));
+    }
+    // (03-12-2026, usuario) el escudo NUEVO del pase (el de su pantalla) en vez del viejo; NV y nivel en negro, como allá
+    const shH = 500 * sy; // alto del escudo (px de la imagen de 2000)
+    const shCy = ay(320);
+    const shBody = shCy - shH / 2 + shH * 0.56; // centro del ESCUDO del dibujo (arriba va la corona)
+    const newShield = art && this.textures.exists('pase-escudo');
+    if (newShield) {
+      const sh = this.add.image(ax(A.shieldX), shCy, 'pase-escudo');
+      c.add(sh.setScale(shH / sh.height));
     }
     const bx0 = art ? ax(A.shieldX) : 10 + 43;
     if (!art) {
@@ -2301,8 +2392,11 @@ export class MenuScene extends Phaser.Scene {
       if (this.textures.exists('battle-pass-insignia')) c.add(this.add.image(bx0, h / 2 + 1, 'battle-pass-insignia').setDisplaySize((BH * 240) / 287, BH));
     }
     // "NIV" y el nivel sobre el escudo (el de la imagen o el de la insignia)
-    c.add(this.add.text(bx0, art ? ay(A.nivY) : h / 2 - 5, 'NIV', { fontFamily: FONT, fontSize: '9px', color: '#3a2200', stroke: '#fff0a8', strokeThickness: 2 }).setOrigin(0.5));
-    const lvNum = this.add.text(bx0, art ? ay(A.numY) : h / 2 + 9, String(Math.max(1, level)), { /* (26-11-2026, usuario) desde el inicio se ve NIVEL 1 */ fontFamily: FONT, fontSize: '21px', color: '#3a2200', stroke: '#fff0a8', strokeThickness: 3 }).setOrigin(0.5);
+    if (newShield) c.add(this.add.text(bx0, shBody - shH * 0.13, 'NV', { fontFamily: FONT, fontSize: `${Math.round(shH * 0.105)}px`, color: '#111111', stroke: '#fff0a8', strokeThickness: 2 }).setOrigin(0.5));
+    else c.add(this.add.text(bx0, art ? ay(A.nivY) : h / 2 - 5, 'NIV', { fontFamily: FONT, fontSize: '9px', color: '#3a2200', stroke: '#fff0a8', strokeThickness: 2 }).setOrigin(0.5));
+    const lvNum = newShield
+      ? this.add.text(bx0, shBody + shH * 0.07, String(Math.max(1, level)), { fontFamily: FONT, fontSize: `${Math.round(shH * 0.3)}px`, color: '#111111', stroke: '#fff0a8', strokeThickness: 3 }).setOrigin(0.5)
+      : this.add.text(bx0, art ? ay(A.numY) : h / 2 + 9, String(Math.max(1, level)), { /* (26-11-2026, usuario) desde el inicio se ve NIVEL 1 */ fontFamily: FONT, fontSize: '21px', color: '#3a2200', stroke: '#fff0a8', strokeThickness: 3 }).setOrigin(0.5);
     c.add(lvNum);
     if (!art) {
       // chevron que empuja hacia la derecha (la imagen ya trae el suyo)
@@ -2314,7 +2408,7 @@ export class MenuScene extends Phaser.Scene {
     // textos + barra (con imagen: sobre el hueco liso y en el riel de la imagen)
     const tx = art ? ax(A.textX) : bx0 + 43 + 10;
     const tw = art ? ax(A.railX1) - tx : w - tx - 40;
-    const title = this.add.text(tx, art ? 8 : 12, 'PASE DE BATALLA', { fontFamily: FONT, fontSize: '23px', color: '#ffffff', stroke: '#7a4a00', strokeThickness: 5 }).setOrigin(0, 0);
+    const title = this.add.text(tx, art ? 8 : 12, 'PASE DE TEMPORADA', { fontFamily: FONT, fontSize: '23px', color: '#ffffff', stroke: '#7a4a00', strokeThickness: 5 }).setOrigin(0, 0);
     fitText(title, tw);
     c.add(title);
     const sub = this.add.text(tx, art ? 37 : 40, '', { fontFamily: FONT, fontSize: '14px', color: '#5a3200' }).setOrigin(0, 0).setLetterSpacing(1);
@@ -2801,105 +2895,150 @@ export class MenuScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => off());
   }
 
-  /**
-   * MONEDAS GANADAS EN LA LIGA esta semana (neto del Ranking Liga, docs/RANKED-V2.md): card de la fila del PASE, a su
-   * derecha (21-11-2026), `h` de alto. Fondo del color de la liga con brillo (más importante que los contadores de la cuenta). Tocarla abre LIGA.
-   */
+  /** Recolorea el fondo una vez para usar la misma variante morada en Canvas y WebGL. */
+  private leagueDoublesArt(sourceKey: string, key: string) {
+    if (this.textures.exists(key)) return;
+    const source = this.textures.get(sourceKey).getSourceImage() as HTMLImageElement;
+    const texture = this.textures.createCanvas(key, source.width, source.height);
+    if (!texture) return;
+    const ctx = texture.getContext();
+    ctx.drawImage(source, 0, 0);
+    const frame = ctx.getImageData(0, 0, source.width, source.height);
+    const pixels = frame.data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const light = (pixels[i] * 0.25 + pixels[i + 1] * 0.55 + pixels[i + 2] * 0.2) / 255;
+      pixels[i] = 18 + 260 * light;
+      pixels[i + 1] = 5 + 220 * light ** 1.65;
+      pixels[i + 2] = 39 + 360 * light;
+    }
+    ctx.putImageData(frame, 0, 0);
+    texture.refresh();
+  }
+
+  /** Tarjeta de Liga junto al Pase. El arte trae el marco, el divisor y el riel vacío. */
   private leagueCoins(left: number, right: number, y: number, h: number) {
     const w = right - left;
-    const R = 20; // mismas esquinas que el PASE
+    const soloArt = 'menu-liga-card-neon';
+    const doublesArt = 'menu-liga-card-neon-2v2';
     const c = this.add.container(left, y);
+    const panel = this.add.container(0, 0);
+    const barY = h * 0.75;
+    const barX = w * 0.267;
+    const barW = w * 0.671;
+    const barH = h * 0.096;
+    const textResolution = this.renderer.type === Phaser.WEBGL ? 2 : 1;
+    // con imagen: la pestaña (840x250, con su brillo) a 3,36:1 y casi pegadas (la caja trae margen)
+    const tabArt = this.textures.exists('menu-tab-1v1-on');
+    const tabW = tabArt ? 110 : 74;
+    const tabH = LEAGUE_TAB_H;
+    const tabGap = tabArt ? -2 : 6; // (03-12-2026, usuario) juntas (la imagen trae margen)
+    if (tabArt) {
+      // bandeja detrás de las pestañas, como si salieran de abajo de la card: fondo azul oscuro y borde azul que brilla
+      const trayW = tabW * 2 + tabGap; // (03-12-2026) ajustada a las pestañas
+      const trayY = h - 12;
+      const trayH = 12 + tabH + 2;
+      // (03-12-2026, usuario) pestañas rectas: bandeja rectangular con las esquinas de abajo redondeadas
+      const tx0 = w / 2 - trayW / 2;
+      const rr = { tl: 0, tr: 0, bl: 10, br: 10 };
+      const tray = this.add.graphics();
+      tray.fillStyle(0x000000, 0.35).fillRoundedRect(tx0 + 2, trayY + 4, trayW, trayH, rr);
+      tray.fillStyle(0x0a2560, 1).fillRoundedRect(tx0, trayY, trayW, trayH, rr);
+      tray.lineStyle(5, 0x3fa8ff, 0.25).strokeRoundedRect(tx0, trayY, trayW, trayH, rr);
+      tray.lineStyle(2, 0x5cc0ff, 1).strokeRoundedRect(tx0, trayY, trayW, trayH, rr);
+      c.add(tray);
+    }
+    const cardHit = this.add.zone(w / 2, h / 2, w, h).setInteractive({ useHandCursor: true });
+    cardHit.on('pointerup', () => this.setLeagueMode(this.leagueMode === '1v1' ? '2v2' : '1v1'));
+    c.add(cardHit);
+
+    const tabs = (['1v1', '2v2'] as const).map((mode, i) => {
+      const tabX = w / 2 + (i - 0.5) * (tabW + tabGap);
+      const tab = this.add.container(tabX, h - 3 + tabH / 2);
+      const frame = this.add.graphics();
+      const label = this.add.text(0, 1, mode, {
+        fontFamily: FONT, fontSize: '17px',
+      }).setOrigin(0.5).setResolution(textResolution);
+      const img = tabArt ? this.add.image(0, 2, `menu-tab-${mode}-off`).setDisplaySize(tabW, (tabW * 256) / 880) : null;
+      tab.add(img ? [img] : ([frame, label] as Phaser.GameObjects.GameObject[])).setSize(tabW, tabH).setInteractive({ useHandCursor: true });
+      tab.on('pointerup', () => this.setLeagueMode(mode));
+      c.add(tab);
+      return { mode, frame, label, img };
+    });
+    c.add(panel);
+
     const paint = () => {
-      c.removeAll(true);
-      const r = rankedView(); // al día (cierre de semana incluido)
-      // (21-11-2026, usuario) tocar la card ALTERNA entre la LIGA de siempre y la LIGA 2V2 (monedas 2v2 y rango 2v2); antes abría el TOP 100
+      panel.removeAll(true);
+      const solo = rankedView();
+      const doubles = leagueView2v2();
       const m2 = this.leagueMode === '2v2';
-      const accent = m2 ? 0xb06bff : 0x3a7bff;
-      // LIGA 2V2 (21-11-2026): igual que la liga normal, el NETO de la semana en MONEDAS 2v2 hacia la meta de ascenso (domain/league2v2.ts)
-      const v2 = leagueView2v2();
-      const net2 = Math.max(0, v2.weekNet - this.hold2v2); // menos lo que aún no llegó (playCoins2v2)
-      // (21-11-2026, 3.er diseño, referencia del usuario) card azul del menú con trofeo dorado a la izquierda, "LIGA <NOMBRE> · SEMANAL" en
-      // dorado y UNA barra con las monedas que llevas esta semana en la liga. La barra se llena hacia la meta de ascenso (15.000 de 30.000 =
-      // mitad) SIN escribir la meta, para no llenar la card de datos. Liga máxima o meta cumplida: llena.
-      // (21-11-2026, usuario) CARD CON IMAGEN (assets/menu/liga-card[-2v2].webp: azul LIGA / morada LIGA 2V2, hueco a la izquierda y riel vacío):
-      // en el hueco, el EMBLEMA de tu liga (2v2: el emblema 2v2); encima el título, tus monedas y el relleno de la barra. Sin imagen, la card dibujada.
-      const artKey = m2 ? 'menu-liga-card-2v2' : 'menu-liga-card';
-      const art = this.textures.exists(artKey);
-      const A = { bx: 17, by: 127, bw: 1739, bh: 653, embX: 262, railX0: 506, railX1: 1660, railY0: 567, railY1: 667 };
-      const sx = w / A.bw;
-      const sy = h / A.bh;
-      const ax = (px: number) => (px - A.bx) * sx;
-      const ay = (py: number) => (py - A.by) * sy;
+      const view = m2 ? doubles : solo;
+      const rank = m2 ? league2v2Id() : solo.league;
+
+      const corners = { tl: 0, tr: 0, bl: 9, br: 9 };
+      for (const { mode, frame, label, img } of tabs) {
+        const active = mode === this.leagueMode;
+        if (img) {
+          img.setTexture(`menu-tab-${mode}-${active ? 'on' : 'off'}`).setDisplaySize(tabW, (tabW * 256) / 880);
+          continue;
+        }
+        const accent = m2 ? 0xc3a4ff : 0xffdc55;
+        frame.clear();
+        frame.fillStyle(active ? (m2 ? 0x462481 : 0x59400e) : 0x161c34)
+          .fillRoundedRect(-tabW / 2, -tabH / 2, tabW, tabH, corners);
+        frame.lineStyle(active ? 2 : 1, active ? accent : 0x535b7b)
+          .strokeRoundedRect(-tabW / 2, -tabH / 2, tabW, tabH, corners);
+        label.setColor(active ? (m2 ? '#f6eaff' : '#fff3cb') : '#a0a2b7');
+      }
+
       const g = this.add.graphics();
-      g.fillStyle(0x000000, 0.35).fillRoundedRect(3, 6, w, h, R);
-      if (art) {
-        c.add(g);
-        // (25-11-2026) medidas en px del original (1774): la escala se corrige si el archivo está achicado
-        const lk = 1774 / (this.textures.get(artKey).getSourceImage() as { width: number }).width;
-        c.add(this.add.image(-A.bx * sx, -A.by * sy, artKey).setOrigin(0).setScale(sx * lk, sy * lk));
+      g.fillStyle(0x000000, 0.35).fillRoundedRect(2, 4, w, h, 17);
+      panel.add(g);
+      if (this.textures.exists(soloArt)) {
+        if (m2) this.leagueDoublesArt(soloArt, doublesArt);
+        const art = m2 && this.textures.exists(doublesArt) ? doublesArt : soloArt;
+        panel.add(this.add.image(0, 0, art).setOrigin(0).setDisplaySize(w, h));
       } else {
-        g.lineStyle(8, accent, 0.2).strokeRoundedRect(0, 0, w, h, R);
-        g.fillStyle(0x0b1733, 0.96).fillRoundedRect(0, 0, w, h, R);
-        g.fillStyle(m2 ? 0x2a1d5c : 0x1b2d5c, 0.55).fillRoundedRect(3, 3, w - 6, h * 0.45, { tl: R - 3, tr: R - 3, bl: 0, br: 0 });
-        g.lineStyle(3, accent, 1).strokeRoundedRect(0, 0, w, h, R);
-        c.add(g);
+        g.fillStyle(m2 ? 0x241245 : 0x0b1733).fillRoundedRect(0, 0, w, h, 17);
+        g.lineStyle(2, m2 ? 0xb06bff : 0x27ccff).strokeRoundedRect(0, 0, w, h, 17);
+        g.lineStyle(2, m2 ? 0xc3a4ff : 0xffc24a).strokeRoundedRect(barX - 2, barY - barH / 2 - 2, barW + 4, barH + 4, barH / 2 + 2);
       }
-      // dos puntos arriba a la derecha: indican que la card cambia al tocarla (el encendido es la liga que se ve)
-      const dots = this.add.graphics();
-      for (let i = 0; i < 2; i++) dots.fillStyle(0x05112c, 0.7).fillCircle(w - 30 + i * 13, 15, 5.5).fillStyle(i === (m2 ? 1 : 0) ? 0xffc24a : 0x4a5f93, 1).fillCircle(w - 30 + i * 13, 15, 4);
-      c.add(dots);
-      // izquierda: con imagen, el EMBLEMA de la liga; sin ella, el trofeo (assets/liga.webp)
-      const tcx = art ? ax(A.embX) : 14 + 26;
-      if (art) {
-        const emb = m2 ? league2v2Id() : r.league;
-        c.add(new RankBadge(this, tcx, h / 2 + 1, { rank: emb, level: 99, size: h - 12, doubles: m2 }));
-      } else if (this.textures.exists('menu-liga')) {
-        const tro = this.add.image(tcx, h / 2 + 1, 'menu-liga');
-        tro.setScale(Math.min(58 / tro.width, (h - 12) / tro.height));
-        c.add(tro);
+
+      panel.add(new RankBadge(this, w * 0.133, h / 2, { rank, level: 99, size: Math.min(w * 0.218, h * 0.74), doubles: m2 }));
+      // (03-12-2026, usuario) "LIGA" en blanco + el nombre en amarillo (morado claro en 2v2), borde oscuro grueso; si no cabe
+      // (DIAMANTE, CHALLENGER...) se achica el texto entero
+      const nameStyle = { fontFamily: FONT, fontSize: '27px', stroke: '#061638', strokeThickness: 6, shadow: { offsetX: 0, offsetY: 2, color: '#000000', blur: 0, fill: true, stroke: true } };
+      const n1 = this.add.text(0, h * 0.40, 'LIGA ', { ...nameStyle, color: '#ffffff' }).setOrigin(0, 0.5).setResolution(textResolution);
+      const n2 = this.add.text(0, h * 0.40, rankDef(rank).name.toUpperCase(), { ...nameStyle, color: m2 ? '#e1c8ff' : '#ffd23f' }).setOrigin(0, 0.5).setResolution(textResolution);
+      const nk = Math.min(1, (barW - 8) / (n1.width + n2.width));
+      n1.setScale(nk);
+      n2.setScale(nk);
+      const nw = (n1.width + n2.width) * nk;
+      n1.setX(barX + barW / 2 - nw / 2);
+      n2.setX(n1.x + n1.width * nk);
+      panel.add([n1, n2]);
+
+      // Las monedas que siguen en vuelo se incorporan al llegar a la tarjeta.
+      const held = m2 ? this.hold2v2 : this.leagueHold;
+      const progress = view.target == null ? 1 : Phaser.Math.Clamp((view.weekNet - held) / view.target, 0, 1);
+      const fillW = barW * progress;
+      if (fillW > 0) {
+        const overlay = this.add.graphics();
+        panel.add(overlay);
+        const full = view.promoting && progress === 1;
+        const radius = Math.min(barH, fillW) / 2;
+        overlay.fillStyle(full ? 0x2fbf6a : m2 ? 0x7a3dff : 0xffbd0a)
+          .fillRoundedRect(barX, barY - barH / 2, fillW, barH, radius);
+        const shineH = barH * 0.47;
+        const shineRadius = Math.min(radius, shineH);
+        overlay.fillStyle(full ? 0x7ff0a8 : m2 ? 0xb98aff : 0xffea66)
+          .fillRoundedRect(barX, barY - barH / 2, fillW, shineH, { tl: shineRadius, tr: shineRadius, bl: 0, br: 0 });
       }
-      const tx = art ? ax(A.railX0) : tcx + 26 + 12;
-      const tw = art ? ax(A.railX1) - tx : w - tx - 14;
-      // (21-11-2026, usuario) el texto de la liga ("LIGA BRONCE") CENTRADO horizontalmente en su banda; ya no se muestra la cifra de monedas (el "número")
-      const lblTxt = m2 ? `LIGA 2V2 ${rankDef(league2v2Id()).name.toUpperCase()}` : `LIGA ${rankDef(r.league).name.toUpperCase()}`;
-      const lbl = this.add.text(tx + tw / 2, art ? 16 : 13, lblTxt, { fontFamily: FONT, fontSize: '17px', color: '#ffc24a', stroke: '#2a1600', strokeThickness: 4 }).setOrigin(0.5, 0).setLetterSpacing(1);
-      fitText(lbl, tw - 16);
-      c.add(lbl);
-      // la barra: lo que llevas, hacia la meta (sin mostrarla). Con imagen: en su riel (más fino; las monedas van sobre la barra)
-      const bh = art ? ay(A.railY1) - ay(A.railY0) : 24;
-      const by = art ? ay(A.railY0) : h - 14 - bh;
-      const net = Math.max(0, r.weekNet - this.leagueHold); // (monedas de la liga aún en vuelo: playMatchCoins)
-      // LIGA 2V2: la barra va del rango 2v2 actual al siguiente (monedas 2v2 acumuladas); rango máximo: llena
-      const tgt = m2 ? v2.target : r.target;
-      const prog = tgt == null || (m2 ? v2.promoting : r.promoting) ? 1 : Math.max(0, Math.min(1, (m2 ? net2 : net) / tgt));
-      const full = m2 ? v2.promoting : r.promoting;
-      const bar = this.add.graphics();
-      if (!art) bar.fillStyle(0x05112c, 1).fillRoundedRect(tx, by, tw, bh, bh / 2);
-      if (prog > 0) {
-        const fw = Math.max(bh, tw * prog);
-        // (21-11-2026, usuario) barra de la liga normal AMARILLA (como JUGAR) y la de la liga 2v2 MORADA
-        bar.fillStyle(full ? 0x2fbf6a : m2 ? 0x7a3dff : 0xffcc1f, 1).fillRoundedRect(tx, by, fw, bh, bh / 2);
-        bar.fillStyle(full ? 0x7ff0a8 : m2 ? 0xb98aff : 0xffe55a, 1).fillRoundedRect(tx, by, fw, bh * 0.5, { tl: bh / 2, tr: bh / 2, bl: 0, br: 0 });
-        bar.fillStyle(0xffffff, 0.35).fillRoundedRect(tx + 6, by + 3, Math.max(0, fw - 12), 3, 1.5);
-      }
-      if (!art) bar.lineStyle(2, m2 ? 0x4a2a8a : 0x8a6a1a, 1).strokeRoundedRect(tx, by, tw, bh, bh / 2);
-      c.add(bar);
-      // (21-11-2026, usuario) ya NO se dibuja la cifra de monedas sobre la barra: solo el texto de la liga, centrado arriba
     };
     paint();
     this.leagueObj = c;
     this.leagueRect = { x: left, y, w, h };
     this.leagueRepaint = () => c.active && paint();
-    // (21-11-2026) zona táctil sobre TODA la card: el contenedor tiene su centro en la esquina de arriba-izquierda de la card, así que su zona táctil
-    // (Rectangle(0, 0, w, h) en coordenadas de su caja centrada) solo cubría el cuarto de arriba-izquierda: tocarla en el resto no hacía nada
-    const hit = this.add.zone(left + w / 2, y + h / 2, w, h).setInteractive({ useHandCursor: true });
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => hit.destroy());
-    // (21-11-2026, usuario) tocarla ya NO abre el TOP 100: la card cambia entre tu LIGA y la LIGA 2V2 (cómo vas en el 2v2). El TOP 100 sigue en LIGA
-    hit.on('pointerup', () => {
-      this.setLeagueMode(this.leagueMode === '1v1' ? '2v2' : '1v1'); // (19-11-2026) también cambia los botones JUGAR / 2v2
-      this.tweens.killTweensOf(c);
-      this.tweens.add({ targets: c, scale: { from: 0.96, to: 1 }, duration: 200, ease: 'Back.easeOut' });
-    });
+
     const off = onPlayerChange(() => c.active && paint());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => off());
   }
@@ -3033,10 +3172,10 @@ export class MenuScene extends Phaser.Scene {
       section(-ph / 2 + 290, 'CÓMO CONSEGUIRLAS', `Ganando partidas 2v2: +${COINS_2V2.win}. Perder resta ${COINS_2V2.loss} y rendirte ${COINS_2V2.surrender}. Nunca bajan de 0.`);
     } else if (coin) {
       section(-ph / 2 + 172, 'PARA QUÉ SIRVEN', 'Son tu oro competitivo: pagan la entrada de las partidas de Liga y deciden tu puesto en el RANKING GLOBAL. No se usan en la Tienda.');
-      section(-ph / 2 + 290, 'CÓMO CONSEGUIRLAS', 'Ganando partidas de Liga, en las ruletas diarias, el premio diario, el pase de batalla y la recompensa semanal de tu liga.');
+      section(-ph / 2 + 290, 'CÓMO CONSEGUIRLAS', 'Ganando partidas de Liga, en las ruletas diarias, el premio diario, el pase de temporada y la recompensa semanal de tu liga.');
     } else {
       section(-ph / 2 + 172, 'PARA QUÉ SIRVE', 'Es la moneda de la Tienda: compra estilos y el Pase Premium.');
-      section(-ph / 2 + 290, 'CÓMO CONSEGUIRLO', 'En el pase de batalla (también el gratis), el premio diario y la recompensa semanal de tu liga (desde Plata).');
+      section(-ph / 2 + 290, 'CÓMO CONSEGUIRLO', 'En el pase de temporada (también el gratis), el premio diario y la recompensa semanal de tu liga (desde Plata).');
     }
     p.add(arcadeButton(this, 0, ph / 2 - 52, 240, 66, 'ENTENDIDO', close, { palette: coin ? 'yellow' : 'blue' }));
     p.setScale(0.85).setAlpha(0);

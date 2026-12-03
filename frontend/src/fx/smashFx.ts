@@ -22,7 +22,7 @@ export interface SmashLook {
   blast: { flash: number; core: number; ring: number; lines: [number, number]; sparks: number[]; shards?: number[] };
   ring: number;
   /** aspecto de la cinemática (los poderes que no existen en la ULTI; si no, se usa INFERNO_LOOK[el].cine) */
-  cine?: Pick<CineProfile, 'colors' | 'aura' | 'rayStyle' | 'flashTint' | 'dragon'>;
+  cine?: Pick<CineProfile, 'colors' | 'aura' | 'rayStyle' | 'flashTint' | 'dragon' | 'krakenWater'>;
 }
 
 /** (18-11-2026) cinemática con el DRAGÓN gigante (SmashCinematic.drawDragon, por código): apagada hasta reemplazarla por imágenes */
@@ -187,6 +187,40 @@ export const SMASH_LOOK: Record<SmashPower, SmashLook> = {
       flashTint: 0xcfe2ff,
     },
   },
+  prism: {
+    ball: { core: 0xf9edff, trail: 0xac6cff, flames: [0xe9bdff, 0x75dbff, 0xffd283, 0xac6cff], rise: 0, shards: true },
+    smoke: {
+      normal: { colors: [0x5643af, 0x63cadb], alpha: 0.2 },
+      strong: { colors: [0x6a4cbe, 0xaf63db, 0x70c8f4], alpha: 0.32 },
+      sparks: [0xeabaff, 0x8cf1ff, 0xffdc96],
+      additive: true,
+    },
+    aura: { col: 0x6925ac, hot: 0x75dbff, core: 0xf9edff },
+    blast: { flash: 0xf9edff, core: 0x9cdfff, ring: 0xac6cff, lines: [0xac6cff, 0x75dbff], sparks: [0xeabaff, 0x8cf1ff, 0xffdc96] },
+    ring: 0xac6cff,
+    cine: {
+      colors: { core: 0xf9edff, gold: 0xffdc96, hot: 0xac6cff, cyan: 0x75dbff },
+      aura: [[1.25, 0x6925ac, 0.32], [1.05, 0xac6cff, 0.26], [0.86, 0x75dbff, 0.22]],
+      flashTint: 0xf0deff,
+    },
+  },
+  paint: {
+    ball: { core: 0xffe76c, trail: 0xff3e9b, flames: [0xffe76c, 0xff488d, 0xed0b79, 0xb81563], rise: -0.2, shards: false },
+    smoke: {
+      normal: { colors: [0x781547, 0xe83491], alpha: 0.18 },
+      strong: { colors: [0x781547, 0xe83491, 0xffcf41], alpha: 0.28 },
+      sparks: [0xff60aa, 0xffdc52],
+      additive: false,
+    },
+    aura: { col: 0x8a1851, hot: 0xff3e9b, core: 0xffe76c },
+    blast: { flash: 0xfff1bd, core: 0xffcf41, ring: 0xff3e9b, lines: [0xff3e9b, 0xffcf41], sparks: [0xff8cc2, 0xffe76c] },
+    ring: 0xff3e9b,
+    cine: {
+      colors: { core: 0xfff1bd, gold: 0xffcf41, hot: 0xe83491, cyan: 0xff75ba },
+      aura: [[1.25, 0x8a1851, 0.32], [1.05, 0xff3e9b, 0.28], [0.86, 0xffcf41, 0.24]],
+      flashTint: 0xffc6e5,
+    },
+  },
   // (18-11-2026) DRAGÓN (LEGENDARIA): fuego rojo y dorado; la pelota es la cabeza de un dragón (fx/smashElementFx.ts drawDragon) y en la
   // cinemática un dragón gigante se alza detrás del que golpea (SmashCinematic, `dragon`)
   dragon: {
@@ -210,6 +244,24 @@ export const SMASH_LOOK: Record<SmashPower, SmashLook> = {
       flashTint: 0xffd8a0,
       // (18-11-2026, usuario: "el dragón no me gustó") el dragón dibujado con código queda APAGADO hasta tener su animación en imágenes
       dragon: DRAGON_CINE_ON,
+    },
+  },
+  kraken: {
+    ball: { core: 0xd4ffff, trail: 0x16cbea, flames: [0xeaffff, 0x7ff2ff, 0x17bfeb, 0x07649b], rise: -0.4, shards: false },
+    smoke: {
+      normal: { colors: [0x0d6393, 0x23a6ce, 0xa5f7ff], alpha: 0.33 },
+      strong: { colors: [0x114b86, 0x2498cf, 0x47d8f5, 0xd1ffff], alpha: 0.46 },
+      sparks: [0x47d8f5, 0xd1ffff, 0xffffff],
+      additive: true,
+    },
+    aura: { col: 0x075381, hot: 0x16cbea, core: 0xc4ffff },
+    blast: { flash: 0xd4ffff, core: 0x7ff2ff, ring: 0x16cbea, lines: [0x16cbea, 0xeaffff], sparks: [0x1687bc, 0x66e5fa, 0xffffff] },
+    ring: 0x16cbea,
+    cine: {
+      colors: { core: 0xd4ffff, gold: 0x7ff2ff, hot: 0x1178ad, cyan: 0x16cbea },
+      aura: [[1.3, 0x075381, 0.35], [1.05, 0x16cbea, 0.26], [0.85, 0xc4ffff, 0.22]],
+      flashTint: 0xb8fbff,
+      krakenWater: true,
     },
   },
 };
@@ -241,7 +293,7 @@ export function smashCine(el: SmashPower): CineProfile {
   let p = CINES[el];
   if (!p) {
     // los poderes que no existen en la ULTI (sombra, luz, cometa) traen su propio cine en SMASH_LOOK
-    const own = el === 'fire' ? undefined : (SMASH_LOOK[el].cine ?? INFERNO_LOOK[el as Exclude<SmashPower, 'shadow' | 'light' | 'comet' | 'dragon' | 'default'>].cine);
+    const own = el === 'fire' ? undefined : (SMASH_LOOK[el].cine ?? INFERNO_LOOK[el as keyof typeof INFERNO_LOOK]?.cine);
     // (17-11-2026, usuario) las PARTÍCULAS que caen hacia el punto de concentración solo en lo ÉPICO y LEGENDARIO; el resto (fuego gratis y los de
     // rareza especial) conserva solo las tiras de energía (rayos)
     const r = itemRarity(`smash:${el}`);

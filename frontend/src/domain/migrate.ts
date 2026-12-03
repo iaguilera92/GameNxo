@@ -131,7 +131,7 @@ export function migratePlayer(raw: unknown, starter: StarterSkin = 'nxo'): Playe
     // poder del defensivo elegido: solo si lo tiene (el DASH es de todos)
     if (isDefensivePower(eq.defensive) && defensiveOwned(s.owned, eq.defensive)) s.equipped.defensive = eq.defensive;
     // estilo de ZONA: solo si lo tiene
-    if ((eq.zone === 'fire' || eq.zone === 'shadow') && s.owned.includes(`zone:${eq.zone}` as ItemId)) s.equipped.zone = eq.zone;
+    if (typeof eq.zone === 'string' && ['fire', 'shadow', 'ice', 'toxic', 'divine'].includes(eq.zone) && s.owned.includes(`zone:${eq.zone}` as ItemId)) s.equipped.zone = eq.zone as NonNullable<typeof s.equipped.zone>;
     // marco del perfil: id de liga válido (si está desbloqueado lo decide profileFrames.equippedFrame al mostrarlo)
     if (isFrameId(eq.frame)) s.equipped.frame = eq.frame;
     if (isFrameId(eq.frame2v2)) s.equipped.frame2v2 = eq.frame2v2; // marco 2v2 (se muestra solo si la liga 2v2 ya se alcanzó)

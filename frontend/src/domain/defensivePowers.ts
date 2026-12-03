@@ -7,7 +7,7 @@
  * - Se elige en PERSONALIZACIÓN (tarjeta DEFENSIVO › PODERES) y se guarda en `PlayerState.equipped.defensive`.
  *   Todos usan el mismo botón y la misma recarga (DASH_COOLDOWN); solo cambia lo que hace al activarse.
  */
-export type DefensivePower = 'dash' | 'blink' | 'shadow' | 'jump' | 'flip' | 'skate' | 'lightning' | 'slowmo' | 'flash';
+export type DefensivePower = 'dash' | 'blink' | 'shadow' | 'jump' | 'flip' | 'skate' | 'lightning' | 'slowmo' | 'flash' | 'wings';
 
 export interface DefensivePowerDef {
   id: DefensivePower;
@@ -32,6 +32,8 @@ export const DEFENSIVE_POWERS: DefensivePowerDef[] = [
   // (18-11-2026) TIEMPO LENTO: DEFENSIVO LEGENDARIO (precio de toda legendaria)
   { id: 'slowmo', name: 'TIEMPO LENTO', desc: 'El tiempo se frena mientras corres a la pelota; al llegar, la cámara se acerca y la devuelves con una estirada y un golpe a máxima potencia.', color: 0x9be7ff, css: '#e3f8ff' },
   { id: 'flash', name: 'FLASH', desc: 'Congela la jugada, envuelve la pelota con un círculo de luz y reaparece para devolverla de revés.', color: 0xe9ccff, css: '#f6eaff' },
+  // (03-12-2026, usuario) ALAS DE FUEGO: DEFENSIVO LEGENDARIO (fx/fireWings.ts)
+  { id: 'wings', name: 'ALAS DE FUEGO', desc: 'Te salen alas de fuego y vuelas en arco hasta la pelota soltando plumas encendidas; caes con una explosión de fuego y la devuelves.', color: 0xff7a1a, css: '#ffd0a0' },
 ];
 
 const IDS = new Set<string>(DEFENSIVE_POWERS.map((p) => p.id));

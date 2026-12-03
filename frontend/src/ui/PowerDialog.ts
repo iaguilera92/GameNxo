@@ -4,6 +4,7 @@ import type { ArcadePalette } from './modeButtons';
 import { sfx } from '../fx/sfx';
 import { RARITY_LABEL, type ItemRarity } from '../domain/shopCatalog';
 import { RARITY_STYLE, drawRarityFrame } from './rarity';
+import { fillCircleLite, fillRoundRect, strokeRoundRect } from './roundRect';
 import { swipeHint, tapHint } from './guideFocus';
 import { clockTimer } from './TutorialDialog';
 import { reportError } from '../debug/errorGuard';
@@ -60,6 +61,8 @@ export interface PowerSlot {
   showLocked?: boolean;
   /** rareza del poder: su marco en el hueco (ausente = sin marco: gratis o sin clasificar) */
   rarity?: ItemRarity;
+  /** (03-12-2026) está a la venta AHORA en la Tienda (los poderes rotan): el botón dice EN TIENDA */
+  inShop?: boolean;
   /** rótulo de la columna RAREZA de la televisión grande cuando el poder no tiene rareza (por defecto, INCLUIDO), p. ej. 'DEL PASE' */
   badge?: string;
   /** equipar este hueco (solo si lo tiene); el diálogo marca el cambio y llama a `onClose({ changed })` al cerrar */
@@ -309,7 +312,8 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     tv.fillStyle(0x1b2a52, 1).fillRoundedRect(tvX, tvY, tvW, tvH, 26);
     tv.lineStyle(3, 0x3a4f86, 1).strokeRoundedRect(tvX, tvY, tvW, tvH, 26);
   }
-  tv.fillStyle(0x040a1a, 1).fillRoundedRect(sx, sy, sw, sh, sr);
+  // (03-12-2026, rendimiento) con radio 0 (televisión grande) fillRoundedRect igual teselaba 4 arcos (~400 puntos) en cada fotograma: rectángulo
+  fillRoundRect(tv.fillStyle(0x040a1a, 1), sx, sy, sw, sh, sr);
   if (!bigTv) {
     tv.lineStyle(3, 0x0a1230, 1).strokeRoundedRect(sx, sy, sw, sh, sr);
     // botoncitos y rejilla del frente
@@ -323,7 +327,8 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
   const screen = scene.add.container(0, 0);
   panel.add(screen);
   const maskG = scene.make.graphics({}, false);
-  maskG.fillRoundedRect(sx, sy, sw, sh, sr);
+  // (03-12-2026, rendimiento) la máscara se dibuja una vez por cada capa enmascarada y por fotograma: liviana (con radio 0, un rectángulo)
+  fillRoundRect(maskG, sx, sy, sw, sh, sr);
   const tvMask = maskG.createGeometryMask();
   screen.setMask(tvMask);
   root.once(Phaser.GameObjects.Events.DESTROY, () => maskG.destroy());
@@ -362,7 +367,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     cine.add([barG, capDot, cap]);
     panel.add(cine);
     // barrido de luz que cruza la pantalla al cambiar de página
-    const fxLayer = scene.add.container(0, 0);
+    const fxLayer = scene.add.container(0, 0).setVisible(false); // solo durante el cambio de página (setOffset)
     fxLayer.setMask(tvMask);
     const sweep = scene.add.rectangle(0, 0, 150, sh * 1.8, 0xffffff, 0.3).setAngle(16).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
     fxLayer.add(sweep);
@@ -408,8 +413,11 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       const u = Phaser.Math.Clamp(-o / sw, 0, 1);
       const s1 = 1 - 0.07 * u; // la página que sale se aleja un poco…
       const s2 = 1.1 - 0.1 * u; // …y la que entra llega desde más cerca
-      screen.setScale(s1).setPosition(o + (1 - s1) * mid.x, (1 - s1) * mid.y).setAlpha(1 - 0.55 * u);
+      // (03-12-2026, rendimiento) con la demostración a pantalla completa, la página de INFORMACIÓN (fuera de la máscara) se esconde: dejaba de
+      // verse pero se seguía dibujando y animando (la bola del poder se redibujaba, brillos y rayos girando). Igual el barrido de luz fuera de la transición
+      screen.setVisible(u < 0.999).setScale(s1).setPosition(o + (1 - s1) * mid.x, (1 - s1) * mid.y).setAlpha(1 - 0.55 * u);
       demoRoot.setVisible(u > 0.001).setScale(s2).setPosition(o + sw + (1 - s2) * mid.x, (1 - s2) * mid.y).setAlpha(0.3 + 0.7 * u);
+      fxLayer.setVisible(u > 0.001 && u < 0.999);
       sweep.setPosition(sx + (u * 1.5 - 0.25) * sw, mid.y).setAlpha(Math.sin(Math.PI * u) * 0.9);
       hintR.setAlpha(1 - u);
       hintL.setAlpha(u);
@@ -550,7 +558,8 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
    * Botón de acción: UN solo estilo para todos los estados (rectángulo liso, mismo tamaño y letra, sin la forma inclinada del botón arcade).
    *   EQUIPAR          amarillo vivo y quieto (sin latido), con respuesta al pulsar: se nota que se puede tocar
    *   EQUIPADO         verde plano con ✓, quieto: ya está puesto (sin interacción)
-   *   IR A LA TIENDA   azul, también tocable (misma respuesta)
+   *   IR A LA TIENDA   azul, tocable (no está a la venta ahora: los poderes rotan)
+   *   EN TIENDA        del color de su RAREZA con brillo leve (legendaria: destellos); lleva a su sección de la Tienda
    *   BLOQUEADO        gris, quieto
    * `onTap` = tocable; sin él es un estado.
    */
@@ -569,7 +578,19 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     action.removeAll(true).setScale(1);
     const bw = Math.min(380, pw - 110);
     const bh = 80;
-    const f = FLAT[palette as string] ?? FLAT.blue;
+    const rare = (palette as string).startsWith('shop-') ? ((palette as string).slice(5) as ItemRarity) : null;
+    const RSx = rare ? RARITY_STYLE[rare] : null;
+    const f = RSx
+      ? { fill: rare === 'default' ? 0x2f6fe0 : RSx.main, band: RSx.light, bandA: 0.4, stroke: '#' + RSx.dark.toString(16).padStart(6, '0'), text: '#ffffff' }
+      : FLAT[palette as string] ?? FLAT.blue;
+    if (RSx) {
+      // (03-12-2026, usuario) EN TIENDA: brillo leve del color de la rareza que respira detrás del botón
+      const glow = scene.add.graphics();
+      const gc = rare === 'default' ? 0x6fa8ff : RSx.main;
+      for (let k = 3; k >= 1; k--) glow.fillStyle(gc, 0.12).fillRoundedRect(-bw / 2 - k * 5, -bh / 2 - k * 5, bw + k * 10, bh + k * 10, 8 + k * 5);
+      action.add(glow);
+      scene.tweens.add({ targets: glow, alpha: { from: 0.45, to: 1 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
 
     const rg = scene.add.graphics();
     rg.fillStyle(f.fill, 1).fillRoundedRect(-bw / 2, -bh / 2, bw, bh, 8);
@@ -577,6 +598,14 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     const lab = scene.add.text(0, 0, label, { fontFamily: FONT, fontSize: '34px', color: f.text, stroke: f.stroke, strokeThickness: 5 }).setOrigin(0.5).setLetterSpacing(2);
     if (lab.width > bw - 40) lab.setScale((bw - 40) / lab.width);
     action.add([rg, lab]);
+    if (rare === 'legendaria') {
+      // legendaria: destellos que titilan sobre el botón (shiny)
+      for (const [sx0, sy0, d0] of [[-0.38, -0.28, 0], [0.33, -0.3, 350], [0.42, 0.22, 700], [-0.3, 0.26, 1050]] as const) {
+        const st = scene.add.star(sx0 * bw, sy0 * bh, 4, 3, 11, 0xffffff).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+        action.add(st);
+        scene.tweens.add({ targets: st, alpha: { from: 0, to: 1 }, scale: { from: 0.4, to: 1.2 }, angle: 45, duration: 450, delay: d0, yoyo: true, repeat: -1, repeatDelay: 900, ease: 'Sine.easeInOut' });
+      }
+    }
     if (check) {
       // ✓ delante del texto; el conjunto ✓ + texto queda centrado en el botón
       const ckW = 30;
@@ -600,7 +629,12 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       });
       action.add(hit);
     }
-  };  const clearAction = () => {
+  };  /** (03-12-2026, usuario) sin tenerlo: EN TIENDA (está a la venta ahora, color de su rareza) o IR A LA TIENDA (no está: los poderes rotan) */
+  const shopTag = (s: PowerSlot) => {
+    if (s.inShop) tag('EN TIENDA', `shop-${s.rarity ?? 'default'}` as ArcadePalette, () => onShop?.());
+    else tag(shopLabel, 'blue', () => onShop?.());
+  };
+  const clearAction = () => {
     actionPulse?.remove();
     actionPulse = null;
     for (const o of action.list) scene.tweens.killTweensOf(o);
@@ -621,29 +655,33 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       const cx = cellX(i);
       const cy = cellY(i);
       g.clear();
-      if (on) g.fillStyle(color, 0.18).fillRoundedRect(cx - slot / 2 - 4, cy - slot / 2 - 4, slot + 8, slot + 8, 20);
-      g.fillStyle(s?.owned ? 0x10224d : 0x08122b, 1).fillRoundedRect(cx - slot / 2, cy - slot / 2, slot, slot, 16);
+      // (03-12-2026, rendimiento) esquinas y círculos LIVIANOS (ui/roundRect.ts): la cuadrícula se ve todo el rato y Phaser la vuelve a teselar en
+      // cada fotograma (con fillRoundedRect, ~400 puntos por rectángulo). Mismo dibujo
+      const x0 = cx - slot / 2;
+      const y0 = cy - slot / 2;
+      if (on) fillRoundRect(g.fillStyle(color, 0.18), x0 - 4, y0 - 4, slot + 8, slot + 8, 20);
+      fillRoundRect(g.fillStyle(s?.owned ? 0x10224d : 0x08122b, 1), x0, y0, slot, slot, 16);
       if (s?.rarity) {
         // el marco de su rareza; lo equipado se marca con un aro exterior del color del diálogo
-        drawRarityFrame(g, cx - slot / 2, cy - slot / 2, slot, slot, 16, s.rarity, false, true);
-        if (s.equipped) g.lineStyle(4, EQUIP_GREEN, 1).strokeRoundedRect(cx - slot / 2 - 5, cy - slot / 2 - 5, slot + 10, slot + 10, 20);
-      } else g.lineStyle(on || s?.equipped ? 4 : 2, s?.equipped ? EQUIP_GREEN : on ? 0x6f86bd : 0x24365f, 1).strokeRoundedRect(cx - slot / 2, cy - slot / 2, slot, slot, 16);
+        drawRarityFrame(g, x0, y0, slot, slot, 16, s.rarity, false, true);
+        if (s.equipped) strokeRoundRect(g.lineStyle(4, EQUIP_GREEN, 1), x0 - 5, y0 - 5, slot + 10, slot + 10, 20);
+      } else strokeRoundRect(g.lineStyle(on || s?.equipped ? 4 : 2, s?.equipped ? EQUIP_GREEN : on ? 0x6f86bd : 0x24365f, 1), x0, y0, slot, slot, 16);
       // equipado: fondo con un toque verde y borde verde (con rareza, el aro verde de fuera)
-      if (s?.equipped) g.fillStyle(EQUIP_GREEN, 0.14).fillRoundedRect(cx - slot / 2, cy - slot / 2, slot, slot, 16);
+      if (s?.equipped) fillRoundRect(g.fillStyle(EQUIP_GREEN, 0.14), x0, y0, slot, slot, 16);
       // los que no se ven ni están equipados, oscurecidos (deshabilitados a la vista)
-      if (!on && !s?.equipped && s) g.fillStyle(0x040a1a, 0.5).fillRoundedRect(cx - slot / 2, cy - slot / 2, slot, slot, 16);
+      if (!on && !s?.equipped && s) fillRoundRect(g.fillStyle(0x040a1a, 0.5), x0, y0, slot, slot, 16);
       // (17-11-2026) el que se está VIENDO: aro blanco con brillo del color del diálogo y fondo más claro (los demás se apagan un poco)
       if (on) {
-        g.fillStyle(0xffffff, 0.1).fillRoundedRect(cx - slot / 2, cy - slot / 2, slot, slot, 16);
-        g.lineStyle(10, color, 0.4).strokeRoundedRect(cx - slot / 2 - 4, cy - slot / 2 - 4, slot + 8, slot + 8, 20);
-        g.lineStyle(4, 0xffffff, 1).strokeRoundedRect(cx - slot / 2 - 4, cy - slot / 2 - 4, slot + 8, slot + 8, 20);
+        fillRoundRect(g.fillStyle(0xffffff, 0.1), x0, y0, slot, slot, 16);
+        strokeRoundRect(g.lineStyle(10, color, 0.4), x0 - 4, y0 - 4, slot + 8, slot + 8, 20);
+        strokeRoundRect(g.lineStyle(4, 0xffffff, 1), x0 - 4, y0 - 4, slot + 8, slot + 8, 20);
       }
       // el que está EQUIPADO: sello verde con ✓ en la esquina (además de su aro de color)
       if (s?.equipped) {
         const bx = cx + slot / 2 - 4;
         const by = cy - slot / 2 + 4;
-        g.fillStyle(0x06112b, 1).fillCircle(bx, by, 16);
-        g.fillStyle(EQUIP_GREEN, 1).fillCircle(bx, by, 13);
+        fillCircleLite(g.fillStyle(0x06112b, 1), bx, by, 16);
+        fillCircleLite(g.fillStyle(EQUIP_GREEN, 1), bx, by, 13);
         g.lineStyle(4, 0xffffff, 1).beginPath().moveTo(bx - 6, by).lineTo(bx - 2, by + 4.5).lineTo(bx + 6.5, by - 5).strokePath();
       }
       // apaga lo que no está seleccionado (el equipado, algo menos) para que se note cuál es
@@ -753,7 +791,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
             close();
           });
         }
-      } else if (onShop) tag(shopLabel, 'blue', () => onShop());
+      } else if (onShop) shopTag(s);
       else tag('BLOQUEADO', 'grey');    } else if (s && s.owned) {
       if (special && !side) {
         // rayos de luz que giran despacio detrás del dibujo
@@ -817,7 +855,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
         screen.add(nm);
         screen.add(scene.add.text(tx, ty + (side ? 24 : 32), `${s.desc}\n${s.lockedNote ?? lockedNote}`, { fontFamily: FONT, fontSize: '14px', color: '#8ea3ce', align, wordWrap: { width: tw } }).setOrigin(origin, 0));
       }
-      if (onShop) tag(shopLabel, 'blue', () => onShop());
+      if (onShop) shopTag(s);
       else tag('BLOQUEADO', 'grey');
     } else {
       // hueco vacío: estática con un candado

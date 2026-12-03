@@ -23,6 +23,8 @@ export interface FriendEntry {
   /** personaje elegido (skin) */
   skin: string;
   league: RankId;
+  /** (03-12-2026) marco del perfil que tiene puesto: 'gold' o '2v2:gold' (sin él = sin marco) */
+  frame?: string;
   status: FriendStatus;
   /** hace cuántos minutos se conectó por última vez (solo con status 'offline') */
   lastSeenMin?: number;
@@ -41,6 +43,7 @@ export interface FriendRequest {
   level: number;
   skin: string;
   league: RankId;
+  frame?: string;
 }
 
 export interface FriendsSnapshot {
@@ -211,13 +214,13 @@ export function sampleFriends(): FriendsRepository {
     available: true,
     code: 'Demo#111',
     friends: [
-      { id: 'a1', name: 'Mai_Fan', level: 14, skin: 'mai', league: 'gold', status: 'online' },
-      { id: 'a2', name: 'Rodri', level: 20, skin: 'nxo', league: 'diamond', status: 'match' },
-      { id: 'a3', name: 'Cata', level: 9, skin: 'mai', league: 'silver', status: 'online' },
+      { id: 'a1', name: 'Mai_Fan', level: 14, skin: 'mai', league: 'gold', frame: 'gold', status: 'online' },
+      { id: 'a2', name: 'Rodri', level: 20, skin: 'nxo', league: 'diamond', frame: 'diamond', status: 'match' },
+      { id: 'a3', name: 'Cata', level: 9, skin: 'mai', league: 'silver', frame: '2v2:silver', status: 'online' },
       { id: 'a4', name: 'Tomás', level: 17, skin: 'nxo', league: 'platinum', status: 'offline', lastSeenMin: 25 },
-      { id: 'a5', name: 'Fer', level: 6, skin: 'nxo', league: 'bronze', status: 'offline', lastSeenMin: 300 },
+      { id: 'a5', name: 'Fer', level: 6, skin: 'nxo', league: 'bronze', frame: 'bronze', status: 'offline', lastSeenMin: 300 },
       { id: 'a6', name: 'Javi', level: 12, skin: 'nxo', league: 'gold', status: 'offline', lastSeenMin: 3000 },
-      { id: 'a7', name: 'Pau', level: 20, skin: 'mai', league: 'challenger', status: 'online' },
+      { id: 'a7', name: 'Pau', level: 20, skin: 'mai', league: 'challenger', frame: 'challenger', status: 'online' },
       { id: 'a8', name: 'Nacho', level: 3, skin: 'nxo', league: 'bronze', status: 'offline', lastSeenMin: 9000 },
     ],
     requests: [

@@ -768,6 +768,48 @@ Personaje nuevo: las mismas 4 hojas, la ULTI y la mirada, con este contrato. Pas
 
 ## 8. Pendiente de arte (hojas por redibujar)
 
+**Gus (03-12-2026).** Las hojas fuente de reposo en guardia son `Gus/jugador/gus-movimientos-1.png` y
+`Gus/rival/hd/gus-rival-movimientos-1.png`. Cada una tiene ocho cuadros en 4 × 2, con croma verde y la raqueta en la derecha.
+El retrato `gus_portrait_v4.webp` define el uniforme crema y burdeos, la gorra al revés y el pelo canoso.
+En ambas carpetas, `movimientos-2` es la carrera en bucle hacia la derecha y `movimientos-3` es la frenada hacia ese mismo
+lado, con polvo en los apoyos y regreso a la guardia. Las cuatro hojas miden 1536 × 1024 y tienen ocho cuadros en 4 × 2.
+`movimientos-4` es la celebración de partido ganado, con salto corto, raqueta levantada en la derecha y puño izquierdo en alto
+en el cuadro final. `movimientos-5` empieza corriendo a la derecha, frena con polvo en los cuadros 2–5 y sale corriendo a la
+izquierda en los cuadros 7–8. Las dos animaciones tienen hojas de frente y de espaldas con la misma rejilla y croma.
+`movimientos-6` es el dash en bucle hacia la derecha, con el cuerpo inclinado y trazos celestes detrás. En `movimientos-7`,
+Gus baja la raqueta en la mano derecha, se arrodilla y mantiene la cabeza baja en la pose final. Las dos animaciones
+tienen ocho cuadros HD por vista.
+**Jugador.** `Gus/jugador/` contiene las 32 hojas base (10 movimientos, ocho golpes, cinco reacciones, tres extras y seis clips
+de ULTI), además de `combo-precision-hold.png` y `gus-golpe-helicoptero.png`. Las hojas nuevas se generaron con ImageGen a
+partir de la guardia de Gus y las poses de NXO, con cámara de espaldas, uniforme crema y burdeos, y raqueta burdeos con cordaje
+claro en la mano derecha. Se pidió que la caminata y las estiradas con levantada conservaran la escala de la guardia, que las
+poses de espera de los golpes quedaran limpias y que las hojas de ULTI respetaran la salida y la recogida de la raqueta.
+Las horizontales tienen ocho cuadros de 4 × 2 a 1536 × 1024. `gus-ulti-2` a `gus-ulti-6` tienen nueve cuadros de 3 × 3 a
+1024 × 1536. Precisión es un solo cuadro. La fuente de ¡A LAS ESTRELLAS!, `frontend/art/gus-aturdido-espaldas.png`, tiene tres
+giros en una fila de celdas cuadradas con croma verde.
+
+En ambos saques el destello de contacto aparece en el cuadro 5. El golpe de la ULTI conserva la espera limpia en el cuadro 4
+y el impacto en el 7. En los pelotazos `extras-2` y `ulti-2`, Gus queda sin raqueta desde el cuadro 3. En `ulti-6`, la
+raqueta aparece junto al zapato derecho en el cuadro 3 y Gus toma el mango en el 4. La raqueta del juego se oculta desde el
+cuadro 3 en ambas vistas.
+
+**Muestra de rival.** `Gus/rival/hd/gus-rival-golpes-1.png` muestra la derecha de frente para revisión. Se generó a partir
+de la guardia frontal, la derecha de Gus Jugador y la referencia frontal de NXO. Gus carga con la raqueta a la izquierda de
+la imagen, hace contacto en el cuadro 7 y cruza la raqueta al terminar. La carpeta también contiene las demás hojas de
+movimientos, golpes, reacciones, extras, ULTI, Precisión y Tornado usadas en cancha.
+
+**Integración.** Gus se reclama en el nivel 30 del Pase de Batalla y se equipa en CAMBIAR PERSONAJE. El tramo Premium añade
+el color Dorado. Las cuentas que ya habían reclamado el premio reciben lo que les corresponde al cargar su perfil. Las
+vistas `gus` y `gus-front` se cargan desde el catálogo. Regenerar sus tiras base con `node tools/build-hd.mjs <pack> --no-old`,
+las de ULTI con `node tools/build-hd.mjs <pack> --ulti --no-old` y Tornado con
+`node tools/build-helicopter-rival.mjs <back|front> gus`. Las dos fuentes de ¡A LAS ESTRELLAS! se convierten de verde croma
+a tiras WebP transparentes de 1536 × 512, con altura visible de 374 px de espaldas y 352 px de frente.
+El centro del cordaje en el cuadro 5 se midió en `{dx: 21, z: 161}` y `{dx: 38, z: 145}` para los dos saques de jugador,
+y en `{dx: -21, z: 170}` y `{dx: -18, z: 167}` para los de rival.
+Gus se dibuja en cancha al 116 % de la escala base en ambas vistas, incluido Tornado y ¡A LAS ESTRELLAS! El reposo
+de espaldas se normaliza primero para igualarlo a la escala de sus otras tiras. El saque usa el mismo factor al ubicar
+el contacto en el cordaje.
+
 **JUN (25-11-2026).** Se desbloquea en el nivel 30 del Pase de Batalla y se equipa en CAMBIAR PERSONAJE. El premio Premium incluye su color Dorado. Al cargar un perfil que ya reclamó el nivel 30, `bpGrantClaimedItemsInPlace` entrega los ítems que falten según el tramo reclamado. Sus dos vistas están en el catálogo de personajes y su retrato WebP se carga desde `characters/portrait.ts`. La pasiva de Jun es Resistencia.
 
 Anotado el 12-11-2026. Ninguna de estas hojas se instala hasta que cumpla el contrato (�4 y �5); mientras tanto el juego sigue con lo que ya tiene.

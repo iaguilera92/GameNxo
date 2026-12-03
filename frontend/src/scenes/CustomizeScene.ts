@@ -22,6 +22,8 @@ import { roundedPoly } from '../ui/shapes';
 import { arcadeButton } from '../ui/modeButtons';
 import { hyperTexture } from '../ui/AbilityButton';
 import { commit, getPlayer } from '../domain/playerStore';
+import { shopOffers } from '../domain/shopRotation';
+import type { ItemKind } from '../domain/player';
 import { isDevMode } from '../domain/devMode';
 import { GUIDE, guidedStep } from '../domain/tutorial';
 import { markTutorialSeen } from '../domain/operations';
@@ -31,7 +33,8 @@ import type { StyleId } from '../domain/player';
 import { STYLE_LOOK, styleLook } from '../ui/styleLook';
 import { createTrailPreview, drawTrailStatic } from '../fx/ballTrailFx';
 import { rankedState } from '../logic/Ranked';
-import { LEAGUE_ORDER } from '../domain/rankedConfig';
+import { LEAGUE_ORDER, RANKED } from '../domain/rankedConfig';
+import { LEAGUE_2V2 } from '../domain/league2v2';
 import { ZONE_STAT_KEYS, ZONE_STAT_MAX, type ZoneStatKey, zoneStatsOf } from '../domain/zoneProgress';
 import { INFERNO_POWERS, infernoOwned, infernoPowerDef, isLegendaryInferno, type InfernoPower } from '../domain/infernoPowers';
 import { addBallPreview, ensureBallAnims, queueInfernoArt } from '../fx/InfernoFx';
@@ -172,12 +175,18 @@ const PASSIVES: Record<'spin' | 'charge', PassiveDef> = {
  * Pantalla PERSONAJE (vertical): vitrina del personaje, nivel + XP, habilidades, poder del Inferno (selector) y Zona.
  * Mientras no haya base de datos el personaje es siempre Nxo (logic/Profile FORCED_SKIN).
  */
+/** (03-12-2026, usuario) el poder está a la venta AHORA en la Tienda (la selección rota): botón EN TIENDA en vez de IR A LA TIENDA */
+function inShopNow(id: string): boolean {
+  const kind = id.split(':')[0] as ItemKind;
+  return shopOffers(kind, Date.now(), getPlayer()).some((it) => it.id === id);
+}
+
 export class CustomizeScene extends Phaser.Scene {
   private guideOverlay?: Phaser.GameObjects.Container;
   private guideDefensiveRect?: { x: number; y: number; w: number; h: number };
 
   /** (25-11-2026, usuario) la guía de la tarjeta: DEFENSIVO (nivel 2) o ESPECIAL (nivel 4, recién desbloqueado) */
-  private guideCard: 'defensive' | 'special' | 'ulti' | 'zone' = 'defensive';
+  private guideCard: 'defensive' | 'special' | 'ulti' | 'zone' | 'charge' = 'defensive';
   private focusDefensiveGuide(equipped: boolean) {
     this.guideOverlay?.destroy();
     const target = equipped ? { x: 54, y: 64, w: 78, h: 78 } : this.guideDefensiveRect;
@@ -327,9 +336,9 @@ export class CustomizeScene extends Phaser.Scene {
     y += L.titleToCard + L.ability + L.gapFeatures;
     this.featureCards(W, y, L.features);
     // (27-11-2026, usuario) nivel 6: la guía va a la tarjeta de la ULTI (igual que el ESPECIAL del nivel 4)
-    if ((gStep === 'ulti' && this.cardRects.ulti) || (gStep === 'zone' && this.cardRects.zone)) {
-      // (27-11-2026, usuario) nivel 8: también la ZONA
-      this.guideCard = gStep === 'zone' ? 'zone' : 'ulti';
+    if ((gStep === 'ulti' && this.cardRects.ulti) || (gStep === 'zone' && this.cardRects.zone) || (gStep === 'charge' && this.cardRects.charge)) {
+      // (27-11-2026, usuario) nivel 8: también la ZONA; (03-12-2026, usuario) nivel 10: CARGANDO GOLPE
+      this.guideCard = gStep;
       const r = this.cardRects[this.guideCard];
       this.guideDefensiveRect = { x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h }; // cardRects: esquina; la guía: centro
       this.focusDefensiveGuide(false);
@@ -713,7 +722,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       name: STYLE_NAME[id] ?? id.toUpperCase(),
       desc: STYLE_LOOK[id].perk,
       owned: id === 'classic' || p.owned.includes(`style:${id}` as never),
-      rarity: itemRarity(`style:${id}`),
+      rarity: itemRarity(`style:${id}`), inShop: inShopNow(`style:${id}`),
       equipped: id === cur,
       preview: (x, y, size) => preview(x, y, size, id),
       thumb: (x, y, size) => thumb(x, y, size, id),
@@ -732,7 +741,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       demo: { create: (parent, outer, inner, id) => createStyleDemo(this, parent, outer, inner, getProfile().skin, styleLook((id as StyleId | undefined) ?? cur), (i) => styleLook(i as StyleId)) },
       onShop: () => {
         this.cameras.main.fadeOut(180, 0, 0, 0);
-        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Shop'));
+        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Shop', { scrollTo: 'style' }));
       },
       onClose: ({ changed }) => {
         if (changed) this.restartEquipped('style'); // al instante: la pantalla ya muestra lo que se equipó
@@ -773,7 +782,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       pulse: 0.3,
       slots,
       shopLabel: 'IR AL PASE',
-      lockedNote: 'Se gana en el PASE DE BATALLA.',
+      lockedNote: 'Se gana en el PASE DE TEMPORADA.',
       onShop: () => {
         this.cameras.main.fadeOut(180, 0, 0, 0);
         this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('BattlePass'));
@@ -857,7 +866,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       { id: 'jun', name: 'Jun', playable: true },
       { id: 'mat', name: 'Mat', playable: true },
       { id: 'zac', name: 'Zac', playable: true },
-      { ...GUS, playable: false },
+      { ...GUS, playable: true },
       { id: 'mai', name: 'Mai', playable: true },
       { id: 'net', name: 'Net', playable: true },
       { id: 'isa', name: 'Isa', playable: true },
@@ -871,9 +880,10 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
         id: c.id,
         name: c.name,
         desc: c.playable ? passiveDesc ?? 'Personaje jugable.' : ['Tenista veterano de estilo clásico.', passiveDesc].filter(Boolean).join('\n'),
-        badge: !c.playable ? 'PRÓXIMAMENTE' : c.id === passHero ? 'DEL PASE' : undefined,
+        // (03-12-2026, usuario) GUS es el del Pase (antes Jun, que pasa a la Tienda)
+        badge: c.id === passHero ? 'DEL PASE' : !c.playable ? 'PRÓXIMAMENTE' : undefined,
         showLocked: true,
-        lockedNote: c.id === 'zac' ? 'Consíguelo en la Tienda.' : c.id === 'isa' || c.id === 'net' || c.id === 'flo' || c.id === 'rin' ? 'Consíguela en la Tienda.' : c.id === 'jun' ? 'Desbloquéalo en el nivel 30 del Pase de Batalla.' : undefined,
+        lockedNote: c.id === passHero ? 'Desbloquéalo en el nivel 30 del Pase de Temporada.' : c.id === 'zac' || c.id === 'jun' ? 'Consíguelo en la Tienda.' : c.id === 'isa' || c.id === 'net' || c.id === 'flo' || c.id === 'rin' ? 'Consíguela en la Tienda.' : undefined,
         owned: c.playable && owned.includes(`skin:${c.id}` as never),
         equipped: c.id === skin,
         preview: (x, y, size) => portrait(c.id, x, y, size * 1.15 * 1.2),
@@ -926,7 +936,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       this.tweens.add({ targets: ic, scale: { from: 1, to: 1.2 }, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
     const hit = this.add.zone(x0 + w / 2, cy, w, h + 10).setInteractive({ useHandCursor: true });
-    hit.on('pointerup', () => this.toast('RAYOS: se ganan en la Liga y en el Pase de Batalla · 1 rayo = +1% a un atributo de la ZONA'));
+    hit.on('pointerup', () => this.raysInfoDialog()); // (03-12-2026, usuario) diálogo: cómo conseguir Rayos
     return w;
   }
 
@@ -1038,6 +1048,22 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     return c;
   }
 
+  /** RAYOS (contador de arriba a la derecha): cómo se consiguen y para qué sirven. Textos cortos. */
+  private raysInfoDialog() {
+    const text = [
+      'Los RAYOS mejoran tu ZONA.',
+      '',
+      `LIGA 1v1: gana ${RANKED.minWinsForReward} partidos en la semana y cobra 1 Rayo.`,
+      '',
+      `LIGA 2v2: gana ${LEAGUE_2V2.minWinsForReward} partidos en la semana y cobra ${LEAGUE_2V2.rays} Rayo.`,
+      '',
+      'PASE DE TEMPORADA: algunos niveles dan Rayos.',
+      '',
+      'Cada Rayo = +1 % a un atributo de la ZONA (botones +).',
+    ].join('\n');
+    this.infoDialog('RAYOS', '#ffe14a', 0xffc42e, text);
+  }
+
   /** ZONA (i): qué es la Zona (estado de remontada), cuándo se activa y cómo se usan los Rayos. */
   private zoneInfoDialog() {
     const text = [
@@ -1047,7 +1073,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       '',
       'En Zona eres más rápido, golpeas más fuerte, llegas más lejos y resistes el ESPECIAL rival.',
       '',
-      'RAYOS: los ganas jugando (Pase de Batalla y recompensas semanales de Ranked). Cada Rayo sube un atributo un 1 % mientras estás en Zona, hasta un 20 %. ¡Úsalos con los botones +!',
+      'RAYOS: los ganas jugando (Pase de Temporada y recompensas semanales de Ranked). Cada Rayo sube un atributo un 1 % mientras estás en Zona, hasta un 20 %. ¡Úsalos con los botones +!',
       '',
       'La ZONA es POR PERSONAJE: los Rayos son de tu cuenta, pero cada atributo sube solo en el personaje que tengas elegido. Cambia de personaje para mejorar el otro.',
     ].join('\n');
@@ -1288,7 +1314,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       demoName: d.name,
       ...byDefault(d.id === 'default', d.name, `${d.ball}. ${d.desc}`),
       owned: infernoOwned(p.owned, d.id, p.equipped.skin),
-      rarity: itemRarity(`inferno:${d.id}`),
+      rarity: itemRarity(`inferno:${d.id}`), inShop: inShopNow(`inferno:${d.id}`),
       equipped: !guided && d.id === cur,
       preview: (ix, iy, size) => this.ballIcon(d.id, ix, iy, size, true),
       thumb: (ix, iy, size) => this.ballIcon(d.id, ix, iy, size, false),
@@ -1305,7 +1331,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       demo: { create: (parent, outer, inner, id) => createSpecialDemo(this, parent, outer, inner, getProfile().skin, 'inferno', id ?? cur) },
       onShop: () => {
         this.cameras.main.fadeOut(180, 0, 0, 0);
-        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Shop'));
+        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Shop', { scrollTo: 'inferno' }));
       },
       onClose: ({ changed }) => {
         if (guided) {
@@ -1434,7 +1460,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       demoName: d.name,
       ...byDefault(d.id === 'default', d.name, d.desc),
       owned: smashOwned(p.owned, d.id),
-      rarity: itemRarity(`smash:${d.id}`),
+      rarity: itemRarity(`smash:${d.id}`), inShop: inShopNow(`smash:${d.id}`),
       equipped: !guided && d.id === cur,
       preview: (ix, iy, size) => this.abilityIcon(a, ix, iy, size, d.id),
       onEquip: () => setSmash(d.id),
@@ -1449,7 +1475,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       demo: { create: (parent, outer, inner, id) => createSpecialDemo(this, parent, outer, inner, getProfile().skin, 'smash', id ?? cur) },
       onShop: () => {
         this.cameras.main.fadeOut(180, 0, 0, 0);
-        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Shop'));
+        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Shop', { scrollTo: 'smash' }));
       },
       onClose: ({ changed }) => {
         if (guided) {
@@ -1467,7 +1493,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
 
   /**
    * ZONA › ESTILOS (16-11-2026): televisión con el estilo de Zona elegido y los disponibles (domain/zoneSkins.ts), como el DEFENSIVO.
-   * Solo cómo se ve: los atributos (Rayos) siguen en la tarjeta. La SOMBRA (legendaria, no se ve en la Tienda) solo aparece si es tuya.
+   * Solo cómo se ve: los atributos (Rayos) siguen en la tarjeta. Todos los estilos se ven (los que no tienes, bloqueados).
    */
   private openZoneDialog() {
     if (this.guideDone) return; // (27-11-2026, usuario) tras equipar en la guía: solo VOLVER AL MENÚ
@@ -1479,7 +1505,8 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       this.guideOverlay?.destroy();
       this.guideOverlay = undefined;
     }
-    const ids = ZONE_SKIN_IDS.filter((id) => (id !== 'shadow' || zoneSkinOwned(p, id)) && (!guided || id === cur));
+    // (03-12-2026, usuario: "no veo sombra") la SOMBRA ya se vende en la Tienda: se ve siempre (bloqueada si no es tuya)
+    const ids = ZONE_SKIN_IDS.filter((id) => !guided || id === cur);
     const slots: PowerSlot[] = ids.map((id) => {
       const d = ZONE_SKINS[id];
       return {
@@ -1487,7 +1514,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
         demoName: d.name.toUpperCase(),
         ...byDefault(id === 'electric', d.name.toUpperCase(), d.desc),
         owned: zoneSkinOwned(p, id),
-        rarity: id === 'electric' ? undefined : itemRarity(`zone:${id}`),
+        rarity: id === 'electric' ? undefined : itemRarity(`zone:${id}`), inShop: inShopNow(`zone:${id}`),
         equipped: !guided && id === cur,
         preview: (ix, iy, size) => this.zoneIcon(d, ix, iy, size),
         onEquip: () => {
@@ -1507,7 +1534,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       demo: { create: (parent, outer, inner, id) => createZoneDemo(this, parent, outer, inner, getProfile().skin, ZONE_SKINS[(id as ZoneSkinId | undefined) ?? cur]) },
       onShop: () => {
         this.cameras.main.fadeOut(180, 0, 0, 0);
-        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Shop'));
+        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Shop', { scrollTo: 'zone' }));
       },
       onClose: ({ changed }) => {
         if (guided) {
@@ -1563,7 +1590,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       demoName: d.name,
       ...byDefault(d.id === 'dash', d.name, d.desc),
       owned: defensiveOwned(p.owned, d.id),
-      rarity: itemRarity(`defensive:${d.id}`),
+      rarity: itemRarity(`defensive:${d.id}`), inShop: inShopNow(`defensive:${d.id}`),
       equipped: !guided && d.id === cur,
       preview:
         d.id === 'dash'
@@ -1586,7 +1613,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       demo: { create: (parent, outer, inner, id) => createDefensiveDemo(this, parent, outer, inner, getProfile().skin, (id as DefensivePower | undefined) ?? cur) },
       onShop: () => {
         this.cameras.main.fadeOut(180, 0, 0, 0);
-        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Shop'));
+        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Shop', { scrollTo: 'defensive' }));
       },
       // (faltaba) al equipar otro poder, la pantalla se rehace al instante y la tarjeta DEFENSIVO lo muestra
       onClose: ({ changed }) => {
@@ -1626,13 +1653,19 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     const p = getPlayer();
     const skin = p.equipped.skin;
     const cur = chargeFxOf(p.equipped.charge, skin);
-    const slots: PowerSlot[] = CHARGE_FX.map((d) => ({
+    // (03-12-2026, usuario) nivel 10 (tutorial): como la ZONA del nivel 8: solo tu efecto, ver la demostración y EQUIPAR
+    const guided = !isDevMode() && guidedStep(p.level, p.tutorial) === 'charge';
+    if (guided) {
+      this.guideOverlay?.destroy();
+      this.guideOverlay = undefined;
+    }
+    const slots: PowerSlot[] = CHARGE_FX.filter((d) => !guided || d.id === cur).map((d) => ({
       id: d.id,
       demoName: d.name,
       ...byDefault(d.id === 'classic', d.name, d.desc),
       owned: chargeFxOwned(p.owned, d.id, skin),
-      rarity: itemRarity(`charge:${d.id}`),
-      equipped: d.id === cur,
+      rarity: itemRarity(`charge:${d.id}`), inShop: inShopNow(`charge:${d.id}`),
+      equipped: !guided && d.id === cur,
       preview: (x, y, size) => this.chargePreview(d.id, x, y, size, true),
       thumb: (x, y, size) => this.chargePreview(d.id, x, y + 18, size * 1.1),
       onEquip: () => setCharge(d.id),
@@ -1644,12 +1677,23 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       // televisión grande como el DEFENSIVO: información y, deslizando, tu personaje cargando el golpe con ese aro contra la máquina
       // (fx/powerDemo.ts, modo 'charge'; el mismo de VER en la Tienda)
       bigTv: true,
+      requireDemoBeforeEquip: guided,
+      // (03-12-2026, usuario) nivel 10: antes de deslizar, qué es (reloj para leer)
+      ...(guided ? { guideIntro: 'Mantén pulsado para CARGAR un golpe más fuerte', guideIntroHi: 'CARGAR' } : {}),
       demo: { create: (parent, outer, inner, id) => createSpecialDemo(this, parent, outer, inner, getProfile().skin, 'charge', id ?? cur) },
       onShop: () => {
         this.cameras.main.fadeOut(180, 0, 0, 0);
-        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Shop'));
+        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Shop', { scrollTo: 'charge' }));
       },
       onClose: ({ changed }) => {
+        if (guided) {
+          if (changed) {
+            commit((s) => markTutorialSeen(s, GUIDE.charge));
+            commit((s) => markTutorialSeen(s, 'l12-cargando'));
+            this.equipDefensiveGuide();
+          } else this.focusDefensiveGuide(false);
+          return;
+        }
         if (changed) this.restartEquipped('charge'); // al instante: la pantalla ya muestra lo que se equipó
       },
     });

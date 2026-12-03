@@ -156,6 +156,14 @@ export function drawDefensiveIcon(g: Phaser.GameObjects.Graphics, id: string, R:
   else if (id === 'skate') drawSkateIcon(g, R);
   else if (id === 'lightning') drawLightningIcon(g, R);
   else if (id === 'slowmo') drawSlowmoIcon(g, R);
+  else if (id === 'wings') {
+    // (03-12-2026) ALAS DE FUEGO: dos alas de llama abiertas (rojo, naranja y amarillo) con el centro brillante
+    const wing = [[0, 0], [0.2, -0.3], [0.5, -0.55], [0.82, -0.62], [0.68, -0.4], [0.8, -0.3], [0.6, -0.18], [0.66, -0.04], [0.36, 0.06], [0.14, 0.12]];
+    for (const [sc, col] of [[1, 0xff4a12], [0.74, 0xff9a24], [0.46, 0xffe27a]] as const) {
+      for (const side of [-1, 1]) g.fillStyle(col, 1).fillPoints(wing.map(([x, y]) => ({ x: side * x * R * sc, y: (y + 0.16) * R * sc })), true);
+    }
+    g.fillStyle(0xffffff, 1).fillCircle(0, R * 0.12, R * 0.12);
+  }
   else if (id === 'flash') {
     g.lineStyle(R * 0.08, 0xe2bcff, 0.9).strokeCircle(0, 0, R * 0.72);
     g.fillStyle(0xffffff, 1).fillPoints([

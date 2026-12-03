@@ -45,8 +45,16 @@ const ROW_H = 200;
 /** alto de la fila del bonus final (ruleta) */
 const BONUS_H = 252; // (18-11-2026, usuario) más alta (antes 140); (21-11-2026, usuario) otra vez más alta (antes 210): la card se sentía apretada
 /** alto de la cabecera (la lista empieza aquí; el escudo del Premium se monta un poco sobre ella) */
-const HEAD_H = 280;
-/** filas: 0 = regalo de bienvenida, 1..BP_TIERS = niveles, BP_TIERS + 1 = bonus */
+/**
+ * (03-12-2026, usuario) la cabecera sigue las medidas del MOCKUP del PASE DE TEMPORADA (397 x 221 px) escaladas al ancho de la pantalla
+ * (hasta 1,8x); su alto es el de la lista.
+ */
+const headScale = (W: number) => Math.min(W / 397, 1.8);
+const headH = (W: number) => Math.round(221 * headScale(W));
+/** piezas del arte del PASE DE TEMPORADA (texturas 'pase-<pieza>') */
+const PASS_ART = ['pestanas', 'ticket', 'card', 'barra-hueco', 'barra-relleno', 'escudo', 'laurel-izq', 'laurel-der', 'pill'] as const;
+const MONTHS = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
+/** Tras los niveles se muestra el bonus. */
 const LAST_ROW = BP_TIERS + 1;
 
 const STYLE_SWATCH: Record<string, number> = {
@@ -84,6 +92,8 @@ export class BattlePassScene extends Phaser.Scene {
   private st!: { s: PlayerState; level: number; progress: number };
   /** ancho de la franja GRATIS (la PREMIUM ocupa el resto) */
   private leftW = 0;
+  /** giro del minutero del reloj de "Quedan N días" (se rehace con la cabecera) */
+  private clockTw?: Phaser.Tweens.Tween;
 
   constructor() {
     super('BattlePass');
@@ -92,11 +102,13 @@ export class BattlePassScene extends Phaser.Scene {
   preload() {
     releaseSceneTexturesOnExit(this); // (25-11-2026) sus imágenes propias se liberan al salir (ui/sceneTextures.ts)
     if (!this.textures.exists('menu-bg')) this.load.image('menu-bg', 'assets/menu-bg.webp');
+    if (!this.textures.exists('pase-fondo')) this.load.image('pase-fondo', 'assets/fondo-pase.webp'); // (03-12-2026, usuario) fondo del PASE
     if (!this.textures.exists(WHEEL_FRAME.key)) this.load.image(WHEEL_FRAME.key, 'assets/ruleta-frame.webp'); // (26-11-2026) la ruleta del menú
-    if (!this.textures.exists('battle-pass-title')) this.load.image('battle-pass-title', 'assets/titulo-pase-batalla.webp');
     if (!this.textures.exists('battle-pass-insignia')) this.load.image('battle-pass-insignia', 'assets/insignia-pase-batalla.webp');
+    // (03-12-2026, usuario) arte del PASE DE TEMPORADA (assets/pase/, de art/pase/ con tools/build-pass-art.mjs)
+    for (const k of PASS_ART) if (!this.textures.exists(`pase-${k}`)) this.load.image(`pase-${k}`, `assets/pase/${k}.webp`);
     // retrato de Mai: ya lo carga BootScene (characters/portrait.ts); solo se descarga si falta (1,3 MB)
-    queuePassPortraits(this); // retratos del personaje del Pase (JUN; Mai por si algún premio suyo queda guardado)
+    queuePassPortraits(this);
     queueEmoteArt(this.load); // premios: emotes (miniaturas de ~32 KB)
     // (16-11-2026) premio de 1 DINERO: un solo billete (assets/dinero-virtual-1.webp, sin fondo; original con croma magenta en dinero-virtual.webp)
     if (!this.textures.exists('bp-cash-1')) this.load.image('bp-cash-1', 'assets/dinero-virtual-1.webp');
@@ -114,14 +126,18 @@ export class BattlePassScene extends Phaser.Scene {
     restartOnResize(this);
     installTapSound(this); // clic de interfaz en cada botón / diálogo
     this.cameras.main.fadeIn(200, 0, 0, 0);
-    stadiumBg(this, 0.6);
+    // (03-12-2026, usuario) fondo propio del pase (fondo-pase.webp) cubriendo la pantalla
+    if (this.textures.exists('pase-fondo')) {
+      const fb = this.add.image(W / 2, H / 2, 'pase-fondo');
+      fb.setScale(Math.max(W / fb.width, H / fb.height));
+    } else stadiumBg(this, 0.6);
     // temporada al día (si cambió, el pase empieza de cero)
     commit((s) => ({ ok: true as const, state: syncSeason(s) }));
     this.rows.clear();
-    this.leftW = Math.round(W * 0.46); // GRATIS 46 % · PREMIUM 54 %
+    this.leftW = Math.round(W * 0.47); // GRATIS 47 % · PREMIUM 53 % (03-12-2026: donde se unen las pestañas del dibujo)
 
     // lista: de la cabecera al borde de abajo, recortada
-    this.listTop = HEAD_H;
+    this.listTop = headH(W);
     this.listH = H - this.listTop;
     this.list = this.add.container(0, this.listTop);
     const maskG = this.make.graphics({}, false);
@@ -200,64 +216,134 @@ export class BattlePassScene extends Phaser.Scene {
     const { level, into, progress } = bpLevel(s.bp.xp);
     const done = level >= BP_TIERS;
 
-    // fondo de la cabecera con borde inferior almenado (como la muralla de Clash Royale)
-    const bg = this.add.graphics();
-    bg.fillStyle(0x0d2a66, 1).fillRect(0, 0, W, HEAD_H);
-    bg.fillStyle(0x163f8f, 1).fillRect(0, 0, W, HEAD_H * 0.55);
-    bg.fillStyle(0x0a1f4d, 1).fillRect(0, HEAD_H - 14, W, 14);
-    for (let x = 0; x < W; x += 36) bg.fillStyle(0x0d2a66, 1).fillRect(x + 4, HEAD_H - 14, 22, 8);
-    this.top.add(bg);
-    const titleW = Math.min(420, W - 170);
-    if (this.textures.exists('battle-pass-title')) this.top.add(this.add.image(W / 2, 62, 'battle-pass-title').setDisplaySize(titleW, titleW / 3));
+    // fondo de la cabecera
+    // (03-12-2026) sin relleno: se ve el fondo del pase (solo si no cargó, el azul de antes)
+    if (!this.textures.exists('pase-fondo')) {
+      const bg = this.add.graphics();
+      const HH = headH(W);
+      bg.fillStyle(0x0d2a66, 1).fillRect(0, 0, W, HH);
+      bg.fillStyle(0x163f8f, 1).fillRect(0, 0, W, HH * 0.55);
+      this.top.add(bg);
+    }
+    const has = (k: (typeof PASS_ART)[number]) => this.textures.exists(`pase-${k}`);
+    /** pieza del arte estirada a w x h (esquina arriba izquierda en x, y) */
+    const art = (k: (typeof PASS_ART)[number], x: number, y: number, w: number, h: number) => this.add.image(x, y, `pase-${k}`).setOrigin(0).setDisplaySize(w, h);
+    /** pieza a su proporción, centrada, de alto h */
+    const artH = (k: (typeof PASS_ART)[number], x: number, y: number, h: number) => {
+      const im = this.add.image(x, y, `pase-${k}`);
+      return im.setScale(h / im.height);
+    };
+    // (03-12-2026, usuario: "no cuadran con el dibujo") todo en las medidas del MOCKUP (397 x 221) escaladas al ancho: u(n) = n px del mockup
+    const k = headScale(W);
+    const u = (n: number) => n * k;
+    const fs = (n: number) => `${Math.round(n * k)}px`;
+    const H0 = headH(W);
 
-    // progreso (izquierda): insignia con el nivel + barra de EXP
-    const shieldW = Math.min(300, W * 0.42);
-    const px = 24;
-    const pw = W - shieldW - 60 - px;
-    const py = 176;
-    if (this.textures.exists('battle-pass-insignia')) this.top.add(this.add.image(px + 40, py + 20, 'battle-pass-insignia').setDisplaySize(80, 96));
-    this.top.add(this.add.text(px + 40, py + 14, 'NIV', { fontFamily: FONT, fontSize: '12px', color: '#0a1638', stroke: '#fff0a8', strokeThickness: 2 }).setOrigin(0.5));
-    this.top.add(this.add.text(px + 40, py + 34, String(level), { fontFamily: FONT, fontSize: '28px', color: '#0a1638', stroke: '#fff0a8', strokeThickness: 3 }).setOrigin(0.5));
-    const bx = px + 90;
-    const bw = Math.max(80, pw - 90);
-    const lvl = this.add.text(bx + bw / 2, py - 6, done ? '¡PASE COMPLETADO!' : `NIVEL ${level + 1} DE ${BP_TIERS}`, { fontFamily: FONT, fontSize: '20px', color: '#ffffff', stroke: '#061431', strokeThickness: 4 }).setOrigin(0.5);
+    // título con laureles
+    const t1 = this.add.text(0, u(21), 'PASE DE ', { fontFamily: FONT, fontSize: fs(22), color: '#ffffff', stroke: '#0a1638', strokeThickness: u(4) }).setOrigin(0, 0.5);
+    const t2 = this.add.text(0, u(21), 'TEMPORADA', { fontFamily: FONT, fontSize: fs(22), color: '#ffd23f', stroke: '#3a2200', strokeThickness: u(4) }).setOrigin(0, 0.5);
+    const tk = Math.min(1, u(240) / (t1.width + t2.width));
+    t1.setScale(tk);
+    t2.setScale(tk);
+    const tw0 = (t1.width + t2.width) * tk;
+    t1.setX(W / 2 - tw0 / 2);
+    t2.setX(W / 2 - tw0 / 2 + t1.width * tk);
+    if (has('laurel-izq') && has('laurel-der')) {
+      this.top.add(artH('laurel-izq', W / 2 - tw0 / 2 - u(16), u(24), u(42)));
+      this.top.add(artH('laurel-der', W / 2 + tw0 / 2 + u(16), u(24), u(42)));
+    }
+    this.top.add([t1, t2]);
+    // píldora con el mes de la temporada y los días que quedan
+    const se = bpSeasonInfo();
+    // (03-12-2026, usuario) la píldora del mes un poco más abajo
+    if (has('pill')) this.top.add(art('pill', W / 2 - u(78), u(35), u(156), u(25)));
+    this.top.add(this.add.text(W / 2, u(47.5), `${MONTHS[se.month - 1]} ${se.year}`, { fontFamily: FONT, fontSize: fs(13), color: '#ffffff', stroke: '#061431', strokeThickness: u(2.5) }).setOrigin(0.5).setLetterSpacing(1));
+    // (03-12-2026, usuario) "Quedan N días" en una cajita con borde redondeado y un RELOJ que se mueve a la izquierda del texto
+    const dy = u(70);
+    const dt = this.add.text(0, dy, se.daysLeft <= 1 ? '¡ÚLTIMO DÍA!' : `Quedan ${se.daysLeft} días`, { fontFamily: FONT, fontSize: fs(10), color: se.daysLeft <= 3 ? '#ffb0b8' : '#dfe8ff', stroke: '#061431', strokeThickness: u(2) }).setOrigin(0, 0.5);
+    const cr = u(5);
+    const boxW = cr * 2 + u(5) + dt.width + u(14);
+    const boxH = u(15);
+    const bx0 = W / 2 - boxW / 2;
+    const box = this.add.graphics();
+    box.fillStyle(0x061431, 0.75).fillRoundedRect(bx0, dy - boxH / 2, boxW, boxH, boxH / 2);
+    box.lineStyle(Math.max(1.5, u(1)), 0x4aa8ff, 0.9).strokeRoundedRect(bx0, dy - boxH / 2, boxW, boxH, boxH / 2);
+    const ccx = bx0 + u(7) + cr;
+    const clock = this.add.graphics({ x: ccx, y: dy });
+    clock.fillStyle(0xdfe8ff, 1).fillCircle(0, 0, cr);
+    clock.fillStyle(0x0b1f4f, 1).fillCircle(0, 0, cr * 0.72);
+    clock.lineStyle(Math.max(1.5, u(0.9)), 0xdfe8ff, 1).lineBetween(0, 0, cr * 0.42, 0); // horario (quieto)
+    const hand = this.add.graphics({ x: ccx, y: dy });
+    hand.lineStyle(Math.max(1.5, u(0.9)), 0xffd23f, 1).lineBetween(0, 0, 0, -cr * 0.6); // minutero (gira)
+    this.clockTw?.remove();
+    this.clockTw = this.tweens.add({ targets: hand, angle: 360, duration: 3000, repeat: -1 });
+    dt.setX(ccx + cr + u(5));
+    this.top.add([box, clock, hand, dt]);
+
+    // card del progreso (x 5..393, y 82..152) con el escudo del nivel a la izquierda (sobresale por abajo)
+    if (has('card')) this.top.add(art('card', u(5), u(78), W - u(9), u(81)));
+    else {
+      const cg = this.add.graphics();
+      cg.fillStyle(0x0b1f4f, 1).fillRoundedRect(u(5), u(82), W - u(10), u(70), u(10)).lineStyle(3, 0x3fa0ff, 1).strokeRoundedRect(u(5), u(82), W - u(10), u(70), u(10));
+      this.top.add(cg);
+    }
+    // (03-12-2026, usuario: "el emblema está descuadrado") el escudo entero a la vista (antes se salía por la izquierda); el texto va en el
+    // centro del ESCUDO del dibujo (63 % del alto: arriba está la corona), no en el centro de la imagen
+    const shx = u(66); // (03-12-2026, usuario) más a la derecha y más grande, como el mockup
+    const shH = u(102);
+    const shTop = u(58); // (03-12-2026, usuario: "está más abajo") más arriba
+    const shBody = shTop + shH * 0.56; // el NV y el nivel más arriba en el escudo
+    if (has('escudo')) this.top.add(artH('escudo', shx, shTop + shH / 2, shH));
+    else if (this.textures.exists('battle-pass-insignia')) this.top.add(this.add.image(shx, u(122), 'battle-pass-insignia').setDisplaySize(u(70), u(84)));
+    this.top.add(this.add.text(shx, shBody - u(13), 'NV', { fontFamily: FONT, fontSize: fs(10.5), color: '#111111', stroke: '#fff0a8', strokeThickness: u(2) }).setOrigin(0.5));
+    this.top.add(this.add.text(shx, shBody + u(7), String(level), { fontFamily: FONT, fontSize: fs(31), color: '#111111', stroke: '#fff0a8', strokeThickness: u(2.5) }).setOrigin(0.5));
+    const bx = u(120);
+    const bw = W - u(120) - u(28);
+    const lvl = this.add.text(bx + bw / 2, u(104), done ? '¡PASE COMPLETADO!' : `NIVEL ${level + 1} DE ${BP_TIERS}`, { fontFamily: FONT, fontSize: fs(17), color: '#ffffff', stroke: '#061431', strokeThickness: u(3) }).setOrigin(0.5);
     fitText(lvl, bw);
     this.top.add(lvl);
-    const g = this.add.graphics();
-    g.fillStyle(0x05112c, 1).fillRoundedRect(bx, py + 14, bw, 26, 13).lineStyle(2, 0x2a4a8a, 1).strokeRoundedRect(bx, py + 14, bw, 26, 13);
-    const fw = Math.max(26, bw * (done ? 1 : progress));
-    g.fillStyle(0xf2a51f, 1).fillRoundedRect(bx, py + 14, fw, 26, 13);
-    g.fillStyle(0xffd86a, 1).fillRoundedRect(bx, py + 14, fw, 12, { tl: 13, tr: 13, bl: 0, br: 0 });
-    this.top.add(g);
-    this.top.add(this.add.text(bx + bw / 2, py + 27, done ? 'COMPLETO' : `${into} / ${BP_SEASON.xpPerTier}`, { fontFamily: FONT, fontSize: '17px', color: '#ffffff', stroke: '#3a2400', strokeThickness: 4 }).setOrigin(0.5));
-    // fecha de término (fin de mes) y días que quedan
-    const se = bpSeasonInfo();
-    const ends = this.add.text(bx + bw / 2, py + 62, se.daysLeft <= 1 ? '¡ÚLTIMO DÍA!' : `QUEDAN ${se.daysLeft} DÍAS`, { fontFamily: FONT, fontSize: '21px', color: se.daysLeft <= 3 ? '#ffb0b8' : '#ffe9a8', stroke: '#061431', strokeThickness: 4 }).setOrigin(0.5);
-    fitText(ends, bw);
-    this.top.add(ends);
-
-    // escudo del PREMIUM (derecha): baja sobre la lista, con la corona arriba
-    const sx = W - 24 - shieldW / 2;
-    const sTop = 110;
-    const sBot = HEAD_H + 46;
-    const sh = this.add.graphics();
-    const shield = (inset: number) => [
-      { x: sx - shieldW / 2 + inset, y: sTop + inset },
-      { x: sx + shieldW / 2 - inset, y: sTop + inset },
-      { x: sx + shieldW / 2 - inset, y: sBot - 50 },
-      { x: sx, y: sBot - inset },
-      { x: sx - shieldW / 2 + inset, y: sBot - 50 },
-    ];
-    sh.fillStyle(0x000000, 0.35).fillPoints(shield(0).map((p) => ({ x: p.x + 3, y: p.y + 6 })), true);
-    sh.fillStyle(0x8a5a00, 1).fillPoints(shield(0), true);
-    sh.fillStyle(0xf2b52a, 1).fillPoints(shield(5), true);
-    sh.fillStyle(0xffd86a, 1).fillRect(sx - shieldW / 2 + 5, sTop + 5, shieldW - 10, 34);
-    this.top.add(sh);
-    this.top.add(this.add.text(sx, sTop + 42, 'PASE PREMIUM', { fontFamily: FONT, fontSize: '24px', color: '#ffffff', stroke: '#5a3200', strokeThickness: 6 }).setOrigin(0.5));
-    if (s.bp.premium) {
-      this.top.add(this.add.text(sx, sTop + 88, '¡ACTIVO!', { fontFamily: FONT, fontSize: '28px', color: '#9fe8a0', stroke: '#0a3a18', strokeThickness: 6 }).setOrigin(0.5));
+    const by = u(122);
+    const bh = u(26);
+    const fk = done ? 1 : Math.max(0.03, progress);
+    if (has('barra-hueco') && has('barra-relleno')) {
+      this.top.add(art('barra-hueco', bx, by, bw, bh));
+      const fill = art('barra-relleno', bx, by, bw, bh);
+      fill.setCrop(0, 0, fill.width * fk, fill.height);
+      this.top.add(fill);
     } else {
-      this.top.add(this.priceButton(sx, sTop + 96, Math.min(220, shieldW - 50), 62, BP_SEASON.premiumRealPrice, () => this.buyPremium()));
+      const g = this.add.graphics();
+      g.fillStyle(0x05112c, 1).fillRoundedRect(bx, by, bw, bh, bh / 2);
+      g.fillStyle(0xf2a51f, 1).fillRoundedRect(bx, by, Math.max(bh, bw * fk), bh, bh / 2);
+      this.top.add(g);
+    }
+    this.top.add(this.add.text(bx + bw / 2, by + bh / 2, done ? '100%' : `${into} / ${BP_SEASON.xpPerTier}`, { fontFamily: FONT, fontSize: fs(12), color: '#ffffff', stroke: '#3a2400', strokeThickness: u(2.5) }).setOrigin(0.5));
+
+    // pestañas sobre las columnas: (03-12-2026, usuario: "no había que cortarlas") UNA imagen con las dos, tal cual la hoja
+    // (pestanas.webp, 1002 x 158: GRATIS azul x 10..490, PREMIUM dorada x 470..1000 con la corona en x ~595 y su pico abajo hasta y 148),
+    // a todo el ancho; el pico de la PREMIUM llega justo al borde de la lista
+    const ts = W / 1002;
+    const tY = H0 - 148 * ts;
+    const ax = (n: number) => n * ts;
+    const ay = (n: number) => tY + n * ts;
+    if (has('pestanas')) this.top.add(this.add.image(0, tY, 'pase-pestanas').setOrigin(0).setScale(ts));
+    if (has('ticket')) this.top.add(artH('ticket', ax(100), ay(66), ax(64)));
+    const fr = this.add.text(ax(150), ay(66), 'PASE GRATIS', { fontFamily: FONT, fontSize: fs(14.5), color: '#ffffff', stroke: '#061431', strokeThickness: u(2.5) }).setOrigin(0, 0.5);
+    fitText(fr, ax(470) - ax(150));
+    this.top.add(fr);
+    const ptx = ax(670);
+    const pMid = ay(64);
+    const pw0 = ax(1000) - ptx;
+    if (s.bp.premium) {
+      const p1 = this.add.text(ptx, pMid - u(8), 'PASE PREMIUM', { fontFamily: FONT, fontSize: fs(12.5), color: '#ffffff', stroke: '#5a3200', strokeThickness: u(3) }).setOrigin(0, 0.5);
+      fitText(p1, pw0 - u(6));
+      this.top.add(p1);
+      this.top.add(this.add.text(ptx + p1.displayWidth / 2, pMid + u(8), '¡ACTIVO!', { fontFamily: FONT, fontSize: fs(12.5), color: '#ffe066', stroke: '#5a3200', strokeThickness: u(3) }).setOrigin(0.5));
+    } else {
+      const p1 = this.add.text(ptx, pMid - u(9), 'PASE PREMIUM', { fontFamily: FONT, fontSize: fs(12), color: '#ffffff', stroke: '#5a3200', strokeThickness: u(3) }).setOrigin(0, 0.5);
+      fitText(p1, pw0 - u(6));
+      this.top.add(p1);
+      const bw2 = Math.min(pw0 * 0.8, u(100));
+      this.top.add(this.priceButton(ptx + p1.displayWidth / 2, pMid + u(10), bw2, u(20), BP_SEASON.premiumRealPrice, () => this.buyPremium()));
     }
   }
 
@@ -348,7 +434,10 @@ export class BattlePassScene extends Phaser.Scene {
     }
     bg.fillStyle(0x16233d, 1).fillRect(0, h - 4, L, 4);
     bg.fillStyle(0x05432b, 1).fillRect(L, h - 4, W - L, 4);
-    bg.fillStyle(0x06173d, 0.5).fillRect(L - 2, 0, 4, h);
+    // (03-12-2026, usuario) línea dorada continua por el centro (une los rombos de nivel)
+    bg.fillStyle(0x3a2400, 1).fillRect(L - 7, 0, 14, h);
+    bg.fillStyle(reached ? GOLD : 0xb08a2a, 1).fillRect(L - 5, 0, 10, h);
+    bg.fillStyle(0xffffff, reached ? 0.35 : 0.18).fillRect(L - 5, 0, 3, h);
     c.add(bg);
     // destello que titila en la esmeralda (solo en las filas visibles: se para al salir)
     if (reached) {
@@ -363,12 +452,12 @@ export class BattlePassScene extends Phaser.Scene {
 
     // rombo con el número de nivel
     const node = this.add.graphics({ x: L, y: h / 2 });
-    const d = 30;
+    const d = 34;
     node.fillStyle(0x3a2400, 1).fillPoints([{ x: 0, y: -d - 4 }, { x: d + 4, y: 0 }, { x: 0, y: d + 4 }, { x: -d - 4, y: 0 }], true);
     node.fillStyle(reached ? GOLD : 0x7a86a6, 1).fillPoints([{ x: 0, y: -d }, { x: d, y: 0 }, { x: 0, y: d }, { x: -d, y: 0 }], true);
     node.fillStyle(0xffffff, 0.3).fillPoints([{ x: 0, y: -d }, { x: d, y: 0 }, { x: 0, y: 0 }, { x: -d, y: 0 }], true);
     c.add(node);
-    c.add(this.add.text(L, h / 2, row === 0 ? 'XP' : String(row), { fontFamily: FONT, fontSize: row === 0 ? '16px' : '24px', color: reached ? '#3a2400' : '#1c2440' }).setOrigin(0.5));
+    c.add(this.add.text(L, h / 2, row === 0 ? 'XP' : String(row), { fontFamily: FONT, fontSize: row === 0 ? '20px' : '32px', color: reached ? '#3a2400' : '#1c2440' }).setOrigin(0.5));
     if (welcomeLocked) {
       // aviso en UNA fila, entre las dos celdas y a la altura del rombo XP (centro de la fila), que late para que se lea
       const note = this.add.text(0, h / 2, 'JUEGA UNA PARTIDA PARA DESBLOQUEAR', { fontFamily: FONT, fontSize: '25px', color: '#ffe36b', stroke: '#06122e', strokeThickness: 6 }).setOrigin(0.5);
@@ -510,7 +599,8 @@ export class BattlePassScene extends Phaser.Scene {
     const img = this.add.image(0, feetY - cy, pp.key);
     img.setOrigin(((box.x0 + box.x1) / 2) / img.width, box.y1 / img.height);
     img.setScale(vh / (box.y1 - box.y0));
-    if (reward.color) applyCharColor(img, reward.color, reward.skin); // premium de JUN: su ropa en el color DORADO
+    // El tramo Premium muestra el color Dorado del personaje.
+    if (reward.color && (COLOR_SKINS as readonly string[]).includes(reward.skin)) applyCharColor(img, reward.color, reward.skin);
     cell.add(img);
 
     const spark: [number, number, number][] = [[-0.4, -0.36, 8], [0.36, -0.4, 6], [0.42, -0.06, 7], [-0.44, 0.06, 5], [0.3, 0.22, 5]];
@@ -523,7 +613,9 @@ export class BattlePassScene extends Phaser.Scene {
     const name = this.add.text(0, h * 0.31, reward.name.split(' · ')[0].toUpperCase(), { fontFamily: FONT, fontSize: '40px', color: '#ffffff', stroke: prem ? '#04392a' : '#06122e', strokeThickness: 7 }).setOrigin(0.5);
     fitText(name, w - 20);
     cell.add(name);
-    const tagY = h * 0.42;
+    const def = passiveOf(reward.skin);
+    const unknownPassive = reward.soon && !def;
+    const tagY = h * (unknownPassive ? 0.405 : 0.42);
     const tagW = Math.min(w - 20, 170);
     const tag = this.add.graphics();
     tag.fillStyle(0x06122e, 1).fillRoundedRect(-tagW / 2 - 2, tagY - 16, tagW + 4, 32, 16);
@@ -532,10 +624,16 @@ export class BattlePassScene extends Phaser.Scene {
     const tagText = this.add.text(0, tagY, characterTag(reward), { fontFamily: FONT, fontSize: '15px', color: prem ? '#3b2600' : '#ffffff' }).setOrigin(0.5);
     fitText(tagText, tagW - 12);
     cell.add(tagText);
+    if (unknownPassive) {
+      const pending = this.add.text(0, h * 0.473, 'PASIVA DESCONOCIDA', {
+        fontFamily: FONT, fontSize: '15px', color: '#e7e1ff', stroke: '#06122e', strokeThickness: 3,
+      }).setOrigin(0.5);
+      fitText(pending, w - 20);
+      cell.add(pending);
+    }
 
     // PASIVA del personaje (docs/MAESTRIAS.md): (16-11-2026, usuario) sin franja ni frase: solo un icono (i) a la derecha de la etiqueta
     // (PERSONAJE NUEVO / ESTILO ORO) que abre el detalle
-    const def = passiveOf(reward.skin);
     if (!def) return null;
     const ix = tagW / 2 + 22;
     const info = this.add.graphics({ x: ix, y: tagY });
@@ -1002,7 +1100,7 @@ export class BattlePassScene extends Phaser.Scene {
     if (this.textures.exists(key)) {
       const ph = Math.min(H * 0.56, 520);
       const img = add(this.add.image(cx, cy, key));
-      if (r.color) applyCharColor(img, r.color, r.skin); // JUN premium: en dorado
+      if (r.color && (COLOR_SKINS as readonly string[]).includes(r.skin)) applyCharColor(img, r.color, r.skin);
       const k = ph / img.height;
       img.setScale(0);
       this.tweens.add({
@@ -1015,8 +1113,8 @@ export class BattlePassScene extends Phaser.Scene {
       });
     }
     // textos
-    // (21-11-2026, usuario) siempre "PERSONAJE DESBLOQUEADO" (antes "GANADO" si aún no es jugable), más grande y más cerca del personaje
-    const t1 = add(this.add.text(cx, H * 0.15, '¡PERSONAJE DESBLOQUEADO!', { fontFamily: FONT, fontSize: '44px', color: '#ffe36b', stroke: '#5a3200', strokeThickness: 9, align: 'center' }).setOrigin(0.5).setAlpha(0));
+    const title = r.soon ? '¡PERSONAJE RESERVADO!' : '¡PERSONAJE DESBLOQUEADO!';
+    const t1 = add(this.add.text(cx, H * 0.15, title, { fontFamily: FONT, fontSize: '44px', color: '#ffe36b', stroke: '#5a3200', strokeThickness: 9, align: 'center' }).setOrigin(0.5).setAlpha(0));
     fitText(t1, W - 40);
     const s1 = t1.scale;
     t1.setScale(s1 * 3);
@@ -1028,7 +1126,7 @@ export class BattlePassScene extends Phaser.Scene {
     this.tweens.add({ targets: sub, alpha: 1, delay: 950, duration: 300 });
     if (r.soon) {
       // aún no se puede jugar: se avisa para que no se espere poder elegirlo ya
-      const soon = add(this.add.text(cx, H * 0.77 + 94, 'DISPONIBLE MUY PRONTO PARA JUGAR', { fontFamily: FONT, fontSize: '20px', color: '#ffffff', stroke: '#061431', strokeThickness: 5 }).setOrigin(0.5).setLetterSpacing(1).setAlpha(0));
+      const soon = add(this.add.text(cx, H * 0.77 + 94, 'PODRÁS JUGAR CUANDO SE PUBLIQUE', { fontFamily: FONT, fontSize: '20px', color: '#ffffff', stroke: '#061431', strokeThickness: 5 }).setOrigin(0.5).setLetterSpacing(1).setAlpha(0));
       fitText(soon, W - 40);
       this.tweens.add({ targets: soon, alpha: 1, delay: 1150, duration: 300 });
     }

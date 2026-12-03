@@ -4,6 +4,7 @@ import { CHAR_UNITS_H, getSkin, skinMode, type SkinId } from '../characters/skin
 import { NxoActor, nxoSpritesReady, SKY_LAUNCH_ART } from './NxoActor';
 import { rivalFor, sheetFor } from '../characters/catalog';
 import { helicopterArt } from '../characters/helicopter';
+import { matchBodyScale } from '../characters/sheets';
 import { HALF_BODY, type PoseActor } from '../fx/actorPose';
 import { project, VIEW } from '../view/projection';
 
@@ -126,6 +127,7 @@ export class Character extends Phaser.GameObjects.Container {
   private readonly helicopterSheet?: ReturnType<typeof helicopterArt>;
   private skyLaunchSprite?: Phaser.GameObjects.Image;
   private readonly view: CharacterView;
+  private readonly bodyScale: number;
 
   zoneEye(side: number) {
     return this.nxo?.zoneEye(side);
@@ -147,7 +149,7 @@ export class Character extends Phaser.GameObjects.Container {
     const art = this.helicopterSheet;
     if (!this.nxo || !art || !this.scene.textures.exists(art.key)) return false;
     if (!this.helicopter) {
-      this.helicopter = this.scene.add.image(0, 0, art.key, frame).setOrigin(0.5, art.originY).setScale(art.scale);
+      this.helicopter = this.scene.add.image(0, 0, art.key, frame).setOrigin(0.5, art.originY).setScale(art.scale * this.bodyScale);
       this.rig.add(this.helicopter);
     }
     this.torso.setVisible(false);
@@ -178,6 +180,7 @@ export class Character extends Phaser.GameObjects.Container {
 
     // NXO de espaldas (partido): spritesheet animado, si cargó y las skins no están desactivadas
     const spriteId = sheetFor(look.id, view);
+    this.bodyScale = inMatch && spriteId ? matchBodyScale(spriteId) : 1;
     if (spriteId) this.helicopterSheet = helicopterArt(spriteId);
     const useSprites = !!spriteId && skinMode() !== 'off' && nxoSpritesReady(scene, spriteId);
     // imágenes si el set está completo; si no, el personaje vectorial de siempre
@@ -578,6 +581,10 @@ export class Character extends Phaser.GameObjects.Container {
   debugPoint(dx: number, z: number) {
     return this.nxo?.debugPoint(dx, z) ?? null;
   }
+  /** (03-12-2026) el golpe en curso va en espejo (rival de frente, derecha volteada para la pelota a la derecha) */
+  get swingMirror() {
+    return !!this.nxo?.swingMirror && !!this.nxo?.sprite.flipX;
+  }
 
   /** Camina (en vez de correr) durante `ms`: entrada a la cancha al empezar el partido. */
   walkFor(ms: number) {
@@ -626,8 +633,12 @@ export class Character extends Phaser.GameObjects.Container {
   }
 
   /** (18-11-2026) Salto del remate: clip del smash desde el inicio, congelado en la pose de pies atrás (ver NxoActor.remateJump). */
-  remateJump(): boolean {
-    return this.nxo?.remateJump() ?? false;
+  remateJump(onTakeoff?: () => void): boolean {
+    return this.nxo?.remateJump(onTakeoff) ?? false;
+  }
+
+  rivalRemateStrike(fall: () => void): number | undefined {
+    return this.nxo?.rivalRemateStrike(fall);
   }
 
   /** (20-11-2026) el golpe en curso se queda `ms` en su frame de impacto (ESPECIAL; ver NxoActor.holdImpact) */
@@ -747,7 +758,7 @@ export class Character extends Phaser.GameObjects.Container {
         this.skyLaunchSprite = this.scene.add.image(0, centerY, art.key, 0);
         this.add(this.skyLaunchSprite);
       }
-      this.skyLaunchSprite.setY(centerY).setScale(CHAR_UNITS_H / art.height).setVisible(true);
+      this.skyLaunchSprite.setY(centerY).setScale((CHAR_UNITS_H / art.height) * this.bodyScale).setVisible(true);
       this.setSkyLaunchAngle(0);
       this.rig.setVisible(false);
       return true;

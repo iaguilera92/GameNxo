@@ -27,7 +27,10 @@ const BLURBS: Record<BlurbKind, Record<string, string>> = {
     shadow: 'Esfera de sombra',
     light: 'Esfera de luz',
     comet: 'Meteorito con cráter',
+    prism: 'Cristal que se refracta',
+    paint: 'Brochazos de dos colores',
     dragon: 'Dragón de fuego',
+    kraken: 'Tentáculos y espuma',
   },
   defensive: {
     dash: 'Sprint explosivo',
@@ -39,6 +42,7 @@ const BLURBS: Record<BlurbKind, Record<string, string>> = {
     lightning: 'Rayo con estela',
     slowmo: 'Tiempo lento',
     flash: 'Círculo de luz y revés',
+    wings: 'Vuela con alas de fuego',
   },
   charge: {
     classic: 'Aro de energía',
@@ -57,6 +61,9 @@ const BLURBS: Record<BlurbKind, Record<string, string>> = {
     electric: 'Rayo en los ojos',
     fire: 'Aura de llamas',
     shadow: 'Oscuridad y humo',
+    ice: 'Aura de escarcha',
+    toxic: 'Aura de veneno',
+    divine: 'Aura de luz dorada',
   },
 };
 /** Texto breve de la card; si un poder nuevo aún no lo tiene, sus primeras 4 palabras. */

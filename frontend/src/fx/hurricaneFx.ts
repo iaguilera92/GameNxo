@@ -3,6 +3,7 @@ import { DISC, GLOW, ensureDisc, ensureEnergyGlow, previewTicker } from './energ
 import { helicopterSpinFrame } from '../logic/EnergyRally';
 import { VIEW, project } from '../view/projection';
 import { HALF_BODY, type PoseActor } from './actorPose';
+import { fillCircleLite, strokeArcLite, strokeCircleLite } from '../ui/roundRect';
 
 /**
  * (17-11-2026) ULTI LEGENDARIA HURACÁN (`hurricane`, sin hoja de sprites: todo por código). Guion en logic/EnergyRally.ts
@@ -422,7 +423,7 @@ export class TornadoFx {
       const h = (b.h + this.t * b.sp * 0.6) % 1;
       const th = b.a + this.t * 8 * b.sp;
       const rr = (18 + 52 * h * h) * k * open;
-      g.fillStyle(h > 0.5 ? C.light : C.wind, 0.85 * a * (1 - h * 0.4)).fillCircle(x + Math.cos(th) * rr, feetY - H * h + Math.sin(th) * rr * 0.3, Math.max(1.4, 2.6 * k));
+      fillCircleLite(g.fillStyle(h > 0.5 ? C.light : C.wind, 0.85 * a * (1 - h * 0.4)), x + Math.cos(th) * rr, feetY - H * h + Math.sin(th) * rr * 0.3, Math.max(1.4, 2.6 * k));
     }
   }
   hide() {
@@ -500,7 +501,8 @@ export class WindSphereFx {
       this.put(this.d2, x, y, r * 1.8 * p2, 0.95 * k, D + 0.01);
       this.put(this.d3, x, y, r * 1.32 * p2, 0.95 * k, D + 0.02);
       this.put(this.core, x, y, r * 1.2 * p2, 0.9 * k, D + 0.03);
-      g.lineStyle(Math.max(2, r * 0.05), C.light, 0.9 * k).strokeCircle(x, y, r * p2);
+      // (03-12-2026, rendimiento) bordes con pocos tramos (ui/roundRect.ts): este Graphics se redibuja en cada fotograma y cada arco de Phaser son 100 puntos
+      strokeCircleLite(g.lineStyle(Math.max(2, r * 0.05), C.light, 0.9 * k), x, y, r * p2);
       return;
     }
     const pulse = 1 + 0.05 * Math.sin(this.t * 14);
@@ -509,12 +511,12 @@ export class WindSphereFx {
     this.d2.setVisible(false);
     this.put(this.d3, x, y, r * 2 * pulse, 0.16 * a, D);
     this.core.setVisible(false);
-    g.lineStyle(Math.max(2, r * 0.06), C.gold, 0.9 * a).strokeCircle(x, y, r * pulse);
-    g.lineStyle(Math.max(1, r * 0.025), C.core, 0.8 * a).strokeCircle(x, y, r * 0.93 * pulse);
+    strokeCircleLite(g.lineStyle(Math.max(2, r * 0.06), C.gold, 0.9 * a), x, y, r * pulse);
+    strokeCircleLite(g.lineStyle(Math.max(1, r * 0.025), C.core, 0.8 * a), x, y, r * 0.93 * pulse);
     // viento que corre por el borde
     for (let i = 0; i < 3; i++) {
       const a0 = this.t * (6 + i) + (i * Math.PI * 2) / 3;
-      g.lineStyle(Math.max(1.5, r * 0.05), i === 1 ? C.wind : C.light, 0.85 * a).beginPath().arc(x, y, r * (1.05 + 0.07 * i), a0, a0 + 1.4).strokePath();
+      strokeArcLite(g.lineStyle(Math.max(1.5, r * 0.05), i === 1 ? C.wind : C.light, 0.85 * a), x, y, r * (1.05 + 0.07 * i), a0, a0 + 1.4);
     }
   }
   private hideFills() {

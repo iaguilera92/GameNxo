@@ -205,7 +205,7 @@ export class HitDebug {
     const c = tbl[rec.clip] ?? tbl.other;
     rec.frame = ch.debugInfo()?.frame ?? -1;
     rec.drawnContact = c.frame ?? -1;
-    const dx = c.side === 'facing' ? c.dx * ch.facing : c.dx;
+    const dx = (c.side === 'facing' ? c.dx * ch.facing : c.dx) * (ch.swingMirror ? -1 : 1);
     const pt = ch.debugPoint(dx, c.z) ?? { x: ch.x + dx * 150 * ch.scaleX, y: ch.y - c.z * 150 * ch.scaleY };
     const rx = pt.x;
     const ry = pt.y;

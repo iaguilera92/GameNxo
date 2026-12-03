@@ -25,6 +25,8 @@ interface Part {
 }
 
 const MAX_PARTS = 90;
+const TRAIL_HISTORY: Partial<Record<SmashPower, number>> = { prism: 8, paint: 12, comet: 18 };
+const METEOR_TAIL_LENGTH = 1.3;
 
 /** Colores [externo, interno] del charco del suelo y de la cola de cometa de cada poder. */
 const GLOW: Record<SmashPower, [number, number]> = {
@@ -36,7 +38,10 @@ const GLOW: Record<SmashPower, [number, number]> = {
   shadow: [0x9b4dff, 0xd0a8ff],
   light: [0xffd86a, 0xffffff],
   comet: [0x2f6bff, 0xcfe2ff], // (17-11-2026) COMETA
+  prism: [0xb047eb, 0x61e8ff],
+  paint: [0xc30b73, 0xffd545],
   dragon: [0xd6201e, 0xffd23f], // (18-11-2026) DRAGÓN
+  kraken: [0x087ab9, 0x9dfaff],
 };
 
 const R = Phaser.Math.FloatBetween;
@@ -46,7 +51,111 @@ const R = Phaser.Math.FloatBetween;
  * (tools/build-dragon-ball.mjs → public/assets/ball-dragon.webp, 8 frames en bucle). Se gira hacia donde vuela y lleva detrás el rastro de
  * fuego. `size` = alto en pantalla respecto a la escala de la pelota; `lead` = cuánto se adelanta la imagen para que la CABEZA quede en la pelota.
  */
-export const DRAGON_BALL = { key: 'ball-dragon', file: 'assets/ball-dragon.webp', cell: 256, frames: 8, fps: 14, anim: 'ball-dragon-fly', size: 64, lead: 0.28 };
+export const DRAGON_BALL = { key: 'ball-dragon', file: 'assets/ball-dragon.webp', cell: 256, frames: 8, fps: 14, anim: 'ball-dragon-fly', size: 73, lead: 0.28 };
+export const KRAKEN_BALL = { key: 'ball-kraken', file: 'assets/ball-kraken.png', cell: 256, frames: 8, fps: 14, anim: 'ball-kraken-fly', size: 83, lead: 0.29 };
+export const PRISM_BALL = { key: 'prisma', file: 'assets/prisma.png', cell: 256, frames: 4, fps: 10, anim: 'prisma-fly', size: 54, lead: 0 };
+export const PAINT_BALL = { key: 'pintura', file: 'assets/pintura.png', cell: 256, frames: 4, fps: 12, anim: 'pintura-fly', size: 81, lead: 0, rotationOffset: -Math.PI / 5 };
+const KRAKEN_IMPACT = { key: 'kraken-impact', file: 'assets/kraken-impact.png', w: 384, h: 256, anchorY: 185 / 256, scale: 0.52 };
+const KRAKEN_PLAYER_HIT = { key: 'kraken-player-hit', file: 'assets/kraken-player-hit.png', w: 384, h: 288, anchorY: 0.5, scale: 0.70 };
+const DRAGON_IMPACT = { key: 'dragon-impact', file: 'assets/dragon-impact.png', w: 384, h: 256, anchorY: 185 / 256, scale: 0.58 };
+const DRAGON_PLAYER_HIT = { key: 'dragon-player-hit', file: 'assets/dragon-player-hit.png', w: 384, h: 288, anchorY: 0.5, scale: 0.70 };
+export const SMASH_IMPACT_ART = [KRAKEN_IMPACT, KRAKEN_PLAYER_HIT, DRAGON_IMPACT, DRAGON_PLAYER_HIT];
+const KRAKEN_STRIKE = {
+  ...KRAKEN_PLAYER_HIT,
+  scale: 0.32,
+  animation: { key: 'kraken-strike', frames: [0, 1, 3, 5], fps: 20 },
+};
+const DRAGON_STRIKE = {
+  ...DRAGON_PLAYER_HIT,
+  scale: 0.32,
+  animation: { key: 'dragon-strike', frames: [0, 1, 4, 5], fps: 20 },
+};
+
+type SmashImpactArt = typeof KRAKEN_IMPACT & { animation?: { key: string; frames: number[]; fps: number } };
+const PRISM_IMPACT = { key: PRISM_BALL.key, file: PRISM_BALL.file, w: PRISM_BALL.cell, h: PRISM_BALL.cell, anchorY: 0.5, scale: 0.65 };
+const PAINT_IMPACT = { key: PAINT_BALL.key, file: PAINT_BALL.file, w: PAINT_BALL.cell, h: PAINT_BALL.cell, anchorY: 0.5, scale: 0.7 };
+const STRIKE_ART: Partial<Record<SmashPower, SmashImpactArt>> = {
+  kraken: KRAKEN_STRIKE,
+  dragon: DRAGON_STRIKE,
+  paint: { ...PAINT_IMPACT, scale: 0.36, animation: { key: 'pintura-strike', frames: [8, 9, 10, 11], fps: 20 } },
+  prism: { ...PRISM_IMPACT, scale: 0.36, animation: { key: 'prisma-strike', frames: [8, 9, 10, 11], fps: 20 } },
+};
+const COMET_STRIKE_STARS = [
+  { x: 0, y: 0, r: 10, color: 0xe0f5ff },
+  { x: -19, y: -7, r: 6, color: 0x63a3ff },
+  { x: 17, y: -13, r: 7, color: 0x92d6ff },
+  { x: -8, y: 18, r: 4.5, color: 0x468aff },
+  { x: 21, y: 12, r: 5, color: 0x70b8ff },
+  { x: -3, y: -24, r: 4, color: 0xa3ddff },
+];
+const COMET_STRIKE_STAR_POINTS = Array.from({ length: 10 }, (_, i) => {
+  const angle = i * Math.PI / 5 - Math.PI / 2;
+  const radius = i % 2 ? 0.42 : 1;
+  return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
+});
+const BOUNCE_ART: Partial<Record<SmashPower, SmashImpactArt>> = {
+  dragon: DRAGON_IMPACT,
+  kraken: KRAKEN_IMPACT,
+  prism: { ...PRISM_IMPACT, animation: { key: 'prisma-bounce', frames: [4, 5, 6, 7], fps: 11 } },
+  paint: { ...PAINT_IMPACT, animation: { key: 'pintura-bounce', frames: [4, 5, 6, 7], fps: 11 } },
+};
+const PLAYER_HIT_ART: Partial<Record<SmashPower, SmashImpactArt>> = {
+  dragon: DRAGON_PLAYER_HIT,
+  kraken: KRAKEN_PLAYER_HIT,
+  prism: { ...PRISM_IMPACT, scale: 1.05, animation: { key: 'prisma-player-hit', frames: [8, 9, 10, 11], fps: 13 } },
+  paint: { ...PAINT_IMPACT, scale: 1.05, animation: { key: 'pintura-player-hit', frames: [8, 9, 10, 11], fps: 13 } },
+};
+
+/** El ancla coincide con el contacto en el suelo en los seis fotogramas. */
+export function smashBounceImpactFx(scene: Phaser.Scene, power: SmashPower, x: number, y: number, scale: number, depth: number) {
+  const art = BOUNCE_ART[power];
+  return art ? playSmashImpact(scene, art, x, y, scale, depth) : false;
+}
+
+export function smashPlayerImpactFx(scene: Phaser.Scene, power: SmashPower, x: number, y: number, scale: number, depth: number) {
+  const art = PLAYER_HIT_ART[power];
+  return art ? playSmashImpact(scene, art, x, y, scale, depth) : false;
+}
+
+export function smashStrikeFx(scene: Phaser.Scene, power: SmashPower, x: number, y: number, scale: number, depth: number) {
+  if (power === 'comet') {
+    const burst = scene.add.graphics({ x, y }).setDepth(depth)
+      .setBlendMode(Phaser.BlendModes.ADD).setScale(scale * 0.45);
+    for (const star of COMET_STRIKE_STARS) {
+      const points = COMET_STRIKE_STAR_POINTS.map((p) => ({ x: star.x + p.x * star.r, y: star.y + p.y * star.r }));
+      burst.fillStyle(star.color, 0.9).fillPoints(points, true);
+    }
+    scene.tweens.add({
+      targets: burst, scale: scale * 2, alpha: 0, duration: 200,
+      ease: 'Cubic.easeOut', onComplete: () => burst.destroy(),
+    });
+    return true;
+  }
+  const art = STRIKE_ART[power];
+  return art ? playSmashImpact(scene, art, x, y, scale, depth) : false;
+}
+
+function playSmashImpact(
+  scene: Phaser.Scene,
+  art: SmashImpactArt,
+  x: number, y: number, scale: number, depth: number,
+) {
+  if (!scene.textures.exists(art.key)) return false;
+  const animation = art.animation;
+  const key = animation?.key ?? art.key;
+  if (!scene.anims.exists(key)) {
+    scene.anims.create({
+      key,
+      frames: scene.anims.generateFrameNumbers(art.key, animation ? { frames: animation.frames } : { start: 0, end: 5 }),
+      frameRate: animation?.fps ?? 14,
+    });
+  }
+  const splash = scene.add.sprite(x, y, art.key, 0)
+    .setOrigin(0.5, art.anchorY).setScale(scale * art.scale).setDepth(depth);
+  splash.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => splash.destroy());
+  splash.play(key);
+  return true;
+}
 
 export class SmashElementFx {
   private g: Phaser.GameObjects.Graphics;
@@ -63,10 +172,9 @@ export class SmashElementFx {
   /** capa NORMAL (no aditiva) para lo oscuro de la SOMBRA (lo aditivo no puede oscurecer) */
   private dark: Phaser.GameObjects.Graphics;
 
-  /** sprite de la PELOTA DRAGÓN (se crea al primer uso si su hoja cargó) */
-  private dragonImg?: Phaser.GameObjects.Sprite;
-  /** (20-11-2026, usuario) tamaño extra del sprite del dragón (la vista previa de PERSONALIZAR lo agranda; el partido usa 1) */
-  dragonScale = 1;
+  private projectile?: Phaser.GameObjects.Sprite;
+  /** La vista previa agranda las pelotas con sprite propio. */
+  projectileScale = 1;
 
   constructor(private scene: Phaser.Scene) {
     this.g = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
@@ -87,7 +195,7 @@ export class SmashElementFx {
     const g = this.g;
     this.t += dt;
     const active = on && visible;
-    if (!active && !this.parts.length && !this.hist.length && !this.bolts.length && !g.commandBuffer.length && !this.dark.commandBuffer.length && !this.dragonImg?.visible) return;
+    if (!active && !this.parts.length && !this.hist.length && !this.bolts.length && !g.commandBuffer.length && !this.dark.commandBuffer.length && !this.projectile?.visible) return;
     g.clear();
     this.dark.clear();
     let k = 1;
@@ -95,6 +203,7 @@ export class SmashElementFx {
     let by = 0;
     let dx = 1;
     let dy = 0;
+    this.projectile?.setVisible(false);
     if (active) {
       const air = project(ball.x, ball.y, ball.z);
       const back = project(ball.x - ball.vx * 0.03, ball.y - ball.vy * 0.03, Math.max(0, ball.z - ball.vz * 0.03));
@@ -107,7 +216,8 @@ export class SmashElementFx {
       dy = (by - back.sy) / l;
       g.setDepth(ground.sy + 3);
       this.hist.unshift({ x: bx, y: by });
-      if (this.hist.length > 14) this.hist.length = 14;
+      const trailLength = TRAIL_HISTORY[this.el] ?? 14;
+      if (this.hist.length > trailLength) this.hist.length = trailLength;
       const S = strong ? 1.25 : 1;
       this.dark.setDepth(ground.sy + 2.9);
       this.drawGroundGlow(ground.sx, ground.sy, k * S, ball.z);
@@ -120,14 +230,18 @@ export class SmashElementFx {
       else if (this.el === 'default') {
         // (24-11-2026) ESPECIAL DEFAULT: solo el brillo del suelo y la cola blanca (drawComet), sin partículas propias
       } else if (this.el === 'comet') this.drawMeteor(bx, by, k * S, dx, dy, dt, strong);
+      else if (this.el === 'prism') this.drawProjectile(PRISM_BALL, bx, by, k * S, dx, dy, ground.sy);
+      else if (this.el === 'paint') this.drawProjectile(PAINT_BALL, bx, by, k * S, dx, dy, ground.sy);
       else if (this.el === 'dragon') {
         if (!this.drawDragonSprite(bx, by, k * S, dx, dy, dt, strong, ground.sy)) this.drawDragon(bx, by, k * S, dx, dy, dt, strong);
+      } else if (this.el === 'kraken') {
+        this.drawProjectile(KRAKEN_BALL, bx, by, k * S, dx, dy, ground.sy);
+        this.drawFoam(bx, by, k * S, dx, dy, dt);
       } else this.drawLightning(bx, by, k * S, dt);
     } else {
       this.hist.length = 0;
       this.bolts.length = 0;
     }
-    if (!(active && this.el === 'dragon')) this.dragonImg?.setVisible(false);
     // partículas sueltas (esquirlas / ráfagas / chispas)
     for (let i = this.parts.length - 1; i >= 0; i--) {
       const p = this.parts[i];
@@ -146,6 +260,7 @@ export class SmashElementFx {
       else if (this.el === 'shadow') p.vy -= 30 * dt; // el humo y las esquirlas suben un poco
       else if (this.el === 'comet') p.vy += 40 * dt; // las estrellas de la cola caen despacio
       else if (this.el === 'dragon') p.vy -= 60 * dt; // las brasas del dragón suben
+      else if (this.el === 'kraken') p.vy += 160 * dt;
       const a = 1 - f;
       this.drawPart(p, a);
     }
@@ -192,8 +307,10 @@ export class SmashElementFx {
       layer.fillStyle(col, alpha).fillPoints([...left, ...right.reverse()], true);
     };
     if (this.el === 'shadow') draw(13 * k, 0x0c0614, 0.45, this.dark);
-    draw(11 * k, C[0], 0.22);
-    draw(5.5 * k, C[1], 0.5);
+    const widthScale = this.el === 'comet' ? 2 * k : k;
+    draw(11 * widthScale, C[0], 0.22);
+    draw(5.5 * widthScale, C[1], 0.5);
+    if (this.el === 'prism') draw(1.8 * k, 0xffdc96, 0.72);
   }
 
   private add(p: Omit<Part, 'age'>) {
@@ -539,8 +656,8 @@ export class SmashElementFx {
     ];
     for (let li = 0; li < layers.length; li++) {
       const L = layers[li];
-      const len = L.len * k * (strong ? 1.2 : 1) * (0.9 + 0.1 * Math.sin(this.t * 20 + li));
-      const w = L.w * k;
+      const len = L.len * k * METEOR_TAIL_LENGTH * (strong ? 1.2 : 1) * (0.9 + 0.1 * Math.sin(this.t * 20 + li));
+      const w = L.w * k * 2;
       const wob = Math.sin(this.t * 13 + li * 0.8) * w * 0.35;
       const pt = (u: number, side: number) => {
         // ancho que se afina hacia la punta; la línea central ondula un poco
@@ -569,8 +686,9 @@ export class SmashElementFx {
     while (this.emit <= 0) {
       this.emit += strong ? 0.028 : 0.04;
       const u = R(0.2, 0.9);
-      const off = R(-12, 12) * k;
-      this.add({ x: x + ca * 95 * k * u - sa * off, y: y + sa * 95 * k * u + ca * off, vx: ca * R(10, 40) + R(-20, 20), vy: sa * R(10, 40) + R(-10, 20), life: R(0.45, 0.8), rot: R(0, 6.28), vr: R(-6, 6), size: R(3.5, 6.5) * k, col: Phaser.Utils.Array.GetRandom([0xffffff, 0xeaf4ff, 0xcfe2ff, 0x9cc4ff]) });
+      const off = R(-24, 24) * k;
+      const along = 95 * k * METEOR_TAIL_LENGTH * u;
+      this.add({ x: x + ca * along - sa * off, y: y + sa * along + ca * off, vx: ca * R(10, 40) + R(-20, 20), vy: sa * R(10, 40) + R(-10, 20), life: R(0.45, 0.8), rot: R(0, 6.28), vr: R(-6, 6), size: R(3.5, 6.5) * k, col: Phaser.Utils.Array.GetRandom([0xffffff, 0xeaf4ff, 0xcfe2ff, 0x9cc4ff]) });
     }
   }
 
@@ -653,15 +771,7 @@ export class SmashElementFx {
    * pelota de fuego (lenguas, resplandor y brasas) más brasas doradas que quedan por el camino. false = la hoja no cargó (se dibuja por código).
    */
   private drawDragonSprite(x: number, y: number, k: number, dx: number, dy: number, dt: number, strong: boolean, groundY: number): boolean {
-    const sc = this.scene;
-    if (!sc.textures.exists(DRAGON_BALL.key)) return false;
-    if (!sc.anims.exists(DRAGON_BALL.anim)) {
-      sc.anims.create({ key: DRAGON_BALL.anim, frames: sc.anims.generateFrameNumbers(DRAGON_BALL.key, { start: 0, end: DRAGON_BALL.frames - 1 }), frameRate: DRAGON_BALL.fps, repeat: -1 });
-    }
-    if (!this.dragonImg || !this.dragonImg.active) {
-      this.dragonImg = sc.add.sprite(0, 0, DRAGON_BALL.key, 0);
-      this.dragonImg.play(DRAGON_BALL.anim);
-    }
+    if (!this.drawProjectile(DRAGON_BALL, x, y, k, dx, dy, groundY)) return false;
     // rastro: el fuego de la pelota de fuego (más largo) y brasas que se quedan atrás
     this.drawFire(x, y, k * 1.25, dx, dy, dt, true);
     this.emit -= dt;
@@ -670,18 +780,41 @@ export class SmashElementFx {
       const b = this.hist.length ? this.hist[Math.floor(R(0, Math.min(this.hist.length, 12)))] : { x, y };
       this.add({ x: b.x + R(-10, 10) * k, y: b.y + R(-10, 10) * k, vx: R(-30, 30), vy: -R(20, 70), life: R(0.45, 0.85), rot: 0, vr: 0, size: R(3, 6) * k, col: Phaser.Utils.Array.GetRandom([0xfff1a0, 0xffd23f, 0xff7a1a, 0xd6201e]) });
     }
-    // cabeza: el hocico (arriba en la imagen) apunta hacia donde vuela; se adelanta para que la cabeza quede sobre la pelota
-    const img = this.dragonImg.setVisible(true);
-    const hgt = DRAGON_BALL.size * k * this.dragonScale;
-    img.setScale(hgt / DRAGON_BALL.cell);
-    img.setRotation(Math.atan2(dy, dx) + Math.PI / 2);
-    img.setPosition(x - dx * hgt * DRAGON_BALL.lead, y - dy * hgt * DRAGON_BALL.lead);
+    return true;
+  }
+
+  private drawProjectile(art: typeof DRAGON_BALL & { rotationOffset?: number }, x: number, y: number, k: number, dx: number, dy: number, groundY: number) {
+    const sc = this.scene;
+    if (!sc.textures.exists(art.key)) return false;
+    if (!sc.anims.exists(art.anim)) {
+      sc.anims.create({ key: art.anim, frames: sc.anims.generateFrameNumbers(art.key, { start: 0, end: art.frames - 1 }), frameRate: art.fps, repeat: -1 });
+    }
+    if (!this.projectile?.active) this.projectile = sc.add.sprite(0, 0, art.key, 0);
+    const img = this.projectile.play(art.anim, true).setVisible(true);
+    const hgt = art.size * k * this.projectileScale;
+    img.setScale(hgt / art.cell);
+    img.setRotation(Math.atan2(dy, dx) + Math.PI / 2 + (art.rotationOffset ?? 0));
+    img.setPosition(x - dx * hgt * art.lead, y - dy * hgt * art.lead);
     img.setDepth(groundY + 3.2);
     return true;
   }
 
+  private drawFoam(x: number, y: number, k: number, dx: number, dy: number, dt: number) {
+    this.emit -= dt;
+    while (this.emit <= 0) {
+      this.emit += 0.026;
+      const side = R(-13, 13) * k;
+      this.add({
+        x: x - dx * 26 * k - dy * side, y: y - dy * 26 * k + dx * side,
+        vx: -dx * 42 + R(-25, 25), vy: -dy * 42 + R(-35, 15),
+        life: R(0.25, 0.46), rot: 0, vr: 0, size: R(2, 5) * k,
+        col: Phaser.Utils.Array.GetRandom([0xa4fbff, 0x36c9f2, 0xffffff]),
+      });
+    }
+  }
+
   clear() {
-    this.dragonImg?.setVisible(false);
+    this.projectile?.setVisible(false);
     this.dark.clear();
     this.parts.length = 0;
     this.hist.length = 0;

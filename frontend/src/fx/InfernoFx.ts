@@ -4,9 +4,9 @@ import { project } from '../view/projection';
 import { INFERNO, INFERNO_CINE, shakeLevel } from '../logic/InfernoDrive';
 import { type InfernoPower, infernoPowerOf } from '../domain/infernoPowers';
 import type { CineProfile } from './SmashCinematic';
-import { DRAGON_BALL, DropZeroFx } from './smashElementFx';
+import { DRAGON_BALL, KRAKEN_BALL, PRISM_BALL, PAINT_BALL, SMASH_IMPACT_ART, DropZeroFx } from './smashElementFx';
 import { BarrageTrail, addBarragePreview, barrageFan, isShown } from './barrageFx';
-import { EnergyBallFx, addEnergyPreview, energyBurst } from './energyBallFx';
+import { EnergyBallFx, addEnergyPreview, energyBurst, previewTicker } from './energyBallFx';
 import { HurricaneBallFx, addHurricanePreview, hurricaneBurst } from './hurricaneFx';
 
 /**
@@ -134,17 +134,21 @@ const TULIPBALL_ART: BallArt = {
 /** Elemento de la bola del INFERNO = el poder que eligió el jugador (domain/infernoPowers.ts). */
 export type InfernoElement = InfernoPower;
 /** Elemento de CUALQUIER bola de poder: los de la ULTI más los que solo existen en el ESPECIAL (sombra, estrella). */
-export type FxElement = InfernoElement | 'shadow' | 'light' | 'comet' | 'dragon'; // comet = COMETA (solo ESPECIAL, 17-11-2026); dragon = DRAGÓN (solo ESPECIAL, 18-11-2026)
+type SpecialFxElement = 'shadow' | 'light' | 'comet' | 'prism' | 'paint' | 'dragon' | 'kraken';
+export type FxElement = InfernoElement | SpecialFxElement;
 /** Colores del destello de golpe de SOMBRA y LUZ (ESPECIAL y ULTI; los demás, INFERNO_LOOK[el].hit). OJO: INFERNO_LOOK.shadow.hit y .light.hit no se usan: el destello se cambia aquí. */
-const EXTRA_HIT: Record<'shadow' | 'light' | 'comet' | 'dragon', { ring: number; star: number; flash: [number, number, number] }> = {
+const EXTRA_HIT: Record<SpecialFxElement, { ring: number; star: number; flash: [number, number, number] }> = {
   shadow: { ring: 0x9b4dff, star: 0xd0a8ff, flash: [170, 110, 255] },
   light: { ring: 0xfff0b0, star: 0xffffff, flash: [255, 250, 220] },
   comet: { ring: 0x4f8dff, star: 0xeaf4ff, flash: [150, 190, 255] }, // (17-11-2026) COMETA: aro azul y estrellas blancas
+  prism: { ring: 0xac6cff, star: 0xbbeaff, flash: [204, 168, 255] },
+  paint: { ring: 0xff3e9b, star: 0xffe05d, flash: [255, 176, 216] },
   dragon: { ring: 0xff3b1e, star: 0xffd23f, flash: [255, 120, 50] }, // (18-11-2026) DRAGÓN: aro rojo y chispas doradas
+  kraken: { ring: 0x16cbea, star: 0xc4ffff, flash: [100, 215, 255] },
 };
 /** Destello de golpe de un poder (ULTI o ESPECIAL). */
 export function hitLookOf(el: FxElement = 'fire') {
-  return el === 'shadow' || el === 'light' || el === 'comet' || el === 'dragon' ? EXTRA_HIT[el] : INFERNO_LOOK[el].hit;
+  return EXTRA_HIT[el as SpecialFxElement] ?? INFERNO_LOOK[el as InfernoElement].hit;
 }
 /**
  * (17-11-2026) Bolas SIN hoja de sprites (se dibujan por código): ULTRA EFECTO = pelota normal + aire de ventilador gigante;
@@ -223,6 +227,122 @@ function addDefaultPreview(scene: Phaser.Scene, c: Phaser.GameObjects.Container,
   if (animate) scene.tweens.add({ targets: halo, alpha: 0.4, scale: halo.scale * 1.12, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 }
 
+/**
+ * (03-12-2026, usuario: "ese tornado se ve muy feo con el rayo") Vista previa del TORNADO: embudo de viento azul (ancho arriba, punta abajo que
+ * se mece) con franjas blancas que giran a su alrededor y unas briznas, y en la punta la pelota ELÉCTRICA (la misma hoja de la del RAYO) con
+ * chispas cortas. Antes: una espiral de línea con un rayo amarillo. Medidas en una caja de 100 × 100 (centro 0, 0).
+ */
+function addTornadoPreview(scene: Phaser.Scene, c: Phaser.GameObjects.Container, maxW: number, maxH: number, animate: boolean) {
+  const m = Math.min(maxW, maxH);
+  const s = m / 100;
+  const ADD = Phaser.BlendModes.ADD;
+  ensureRadial(scene, GLOW, 64, [
+    [0, 1],
+    [0.35, 0.85],
+    [0.7, 0.3],
+    [1, 0],
+  ]);
+  const TOP = -44; // boca del embudo
+  const TIP = 17; // punta (toca la pelota)
+  const BY = 30; // centro de la pelota
+  const halo = scene.add.image(0, -8 * s, GLOW).setTint(0x3d7dff).setBlendMode(ADD).setDisplaySize(m * 1.05, m * 1.05).setAlpha(0.3);
+  const body = scene.add.graphics().setScale(s);
+  const swirl = scene.add.graphics().setScale(s);
+  const ballGlow = scene.add.image(0, BY * s, GLOW).setTint(0x7fd4ff).setBlendMode(ADD).setDisplaySize(m * 0.46, m * 0.46).setAlpha(0.85);
+  let ball: Phaser.GameObjects.GameObject;
+  const art = LIGHTNINGBALL_ART;
+  if (scene.textures.exists(art.key)) {
+    const [aw, ah] = ballDims(art, 1);
+    const k = (m * 0.36) / ah;
+    const sp = scene.add.sprite(0, BY * s, art.key, 0).setDisplaySize(aw * k, ah * k);
+    if (animate && scene.anims.exists(art.anim)) sp.play(art.anim);
+    ball = sp;
+  } else {
+    const g = scene.add.graphics({ x: 0, y: BY * s }).setScale(s);
+    drawTennisBall(g, 10);
+    ball = g;
+  }
+  const sparks = scene.add.graphics().setScale(s).setBlendMode(ADD);
+  c.add([halo, body, swirl, ballGlow, ball, sparks]);
+
+  const ring = (u: number, t: number) => ({ y: TOP + (TIP - TOP) * u, w: 6 + 40 * Math.pow(1 - u, 1.5), cx: Math.sin(t * 2.2 + u * 2.6) * 5 * u });
+  const draw = (t: number) => {
+    // silueta: oscuro por fuera, más claro por dentro y la boca arriba
+    const N = 16;
+    const L: { x: number; y: number }[] = [];
+    const R: { x: number; y: number }[] = [];
+    for (let i = 0; i <= N; i++) {
+      const r = ring(i / N, t);
+      L.push({ x: r.cx - r.w, y: r.y });
+      R.push({ x: r.cx + r.w, y: r.y });
+    }
+    body.clear();
+    body.fillStyle(0x16357e, 0.92).fillPoints([...L, ...[...R].reverse()], true);
+    const Li = L.map((p, i) => ({ x: p.x * 0.62 + R[i].x * 0.38, y: p.y }));
+    const Ri = R.map((p, i) => ({ x: p.x * 0.62 + L[i].x * 0.38, y: p.y }));
+    body.fillStyle(0x3f7fd8, 0.85).fillPoints([...Li, ...Ri.reverse()], true);
+    const top = ring(0, t);
+    body.fillStyle(0x2a5cc0, 1).fillEllipse(top.cx, top.y, top.w * 2, top.w * 0.56);
+    body.lineStyle(3, 0xbfe8ff, 0.9).strokeEllipse(top.cx, top.y, top.w * 2, top.w * 0.56);
+    // franjas de viento que giran (delante gruesas y claras; detrás finas y tenues)
+    swirl.clear();
+    const LAYERS = 8;
+    for (let i = 0; i < LAYERS; i++) {
+      const u = (i + 0.5) / LAYERS;
+      const r = ring(u, t);
+      for (let j = 0; j < 2; j++) {
+        const a0 = t * 5 - i * 0.55 + j * Math.PI;
+        for (let q = 0; q < 14; q++) {
+          const a = a0 + q * 0.11;
+          const b = a + 0.11;
+          const front = Math.sin(a) > 0;
+          const fade = Math.sin((q / 14) * Math.PI); // la franja nace y muere fina
+          swirl.lineStyle((front ? 2.4 + 2.6 * (1 - u) : 1.4) * (0.5 + 0.5 * fade), front ? 0xeaf8ff : 0x9fd4ff, front ? 0.95 : 0.3);
+          swirl.lineBetween(r.cx + Math.cos(a) * r.w, r.y + Math.sin(a) * r.w * 0.28, r.cx + Math.cos(b) * r.w, r.y + Math.sin(b) * r.w * 0.28);
+        }
+      }
+    }
+    // briznas que dan vueltas cerca de la boca
+    for (let k = 0; k < 4; k++) {
+      const a = t * 3.4 + k * 1.6;
+      const r = ring(0.12 + 0.1 * k, t);
+      const front = Math.sin(a) > 0;
+      swirl.fillStyle(0xd8f0ff, front ? 1 : 0.35).fillCircle(r.cx + Math.cos(a) * (r.w + 5), r.y + Math.sin(a) * (r.w + 5) * 0.28, front ? 2.4 : 1.6);
+    }
+  };
+  // chispas cortas alrededor de la pelota eléctrica (no un rayo grande)
+  const zapAll = (seed: number) => {
+    sparks.clear();
+    for (let k = 0; k < 3; k++) {
+      const a = seed * 2.3 + k * 2.1;
+      let x = Math.cos(a) * 11;
+      let y = BY + Math.sin(a) * 11;
+      sparks.lineStyle(2.2, k % 2 ? 0xffffff : 0x8fdcff, 0.95).beginPath().moveTo(x, y);
+      for (let st = 0; st < 3; st++) {
+        x += Math.cos(a) * 4.5 + (st % 2 ? 2.5 : -2.5);
+        y += Math.sin(a) * 4.5 + (st % 2 ? -2.5 : 2.5);
+        sparks.lineTo(x, y);
+      }
+      sparks.strokePath();
+    }
+  };
+  draw(0.4);
+  zapAll(0.4);
+  if (!animate) return;
+  let t = 0.4;
+  let nextZap = 0;
+  // (03-12-2026, rendimiento) a ~30 fps y solo si se ve (previewTicker, como las demás vistas previas por código)
+  previewTicker(scene, c, (dt) => {
+    t += dt;
+    draw(t);
+    if (t >= nextZap) {
+      nextZap = t + 0.12;
+      zapAll(Math.random() * 10);
+    }
+    ballGlow.setAlpha(0.7 + 0.25 * Math.sin(t * 9));
+  });
+}
+
 /** Tamaño en pantalla [ancho, alto] de una bola de alto `h` (las cuadradas, h × h). */
 export function ballDims(art: BallArt, h: number): [number, number] {
   return [art.cellH ? (h * art.cell) / art.cellH : h, h];
@@ -236,19 +356,7 @@ export function ballDims(art: BallArt, h: number): [number, number] {
 export function addBallPreview(scene: Phaser.Scene, x: number, y: number, el: InfernoElement, maxW: number, maxH: number, animate: boolean, color: number) {
   const c = scene.add.container(x, y);
   if (el === 'helicopter') {
-    const g = scene.add.graphics().setScale(Math.min(maxW, maxH) / 100);
-    const funnel = Array.from({ length: 51 }, (_, i) => {
-      const u = i / 50;
-      const a = u * 7 * Math.PI;
-      return { x: Math.cos(a) * (39 - 34 * u) + 9 * u, y: -34 + 72 * u + Math.sin(a) * (9 - 7 * u) };
-    });
-    g.lineStyle(11, 0x284daa, 0.65).strokePoints(funnel);
-    g.lineStyle(5, 0x8bdeff, 1).strokePoints(funnel);
-    g.fillStyle(0xffe486, 1).fillPoints([
-      { x: 25, y: -11 }, { x: 42, y: -11 }, { x: 33, y: 2 }, { x: 43, y: 2 },
-      { x: 21, y: 25 }, { x: 27, y: 9 }, { x: 19, y: 9 },
-    ], true);
-    c.add(g);
+    addTornadoPreview(scene, c, maxW, maxH, animate);
     return c;
   }
   const art = ballArtOf(el);
@@ -505,7 +613,12 @@ export function queueInfernoArt(load: Phaser.Loader.LoaderPlugin) {
     if (art.trail && !load.scene.textures.exists(art.trail.key)) load.spritesheet(art.trail.key, art.trail.file, size);
   }
   // (18-11-2026) PELOTA DRAGÓN del ESPECIAL LEGENDARIO (fx/smashElementFx.ts): partido y vistas previas
-  if (!load.scene.textures.exists(DRAGON_BALL.key)) load.spritesheet(DRAGON_BALL.key, DRAGON_BALL.file, { frameWidth: DRAGON_BALL.cell, frameHeight: DRAGON_BALL.cell });
+  for (const art of [DRAGON_BALL, KRAKEN_BALL, PRISM_BALL, PAINT_BALL]) {
+    if (!load.scene.textures.exists(art.key)) load.spritesheet(art.key, art.file, { frameWidth: art.cell, frameHeight: art.cell });
+  }
+  for (const art of SMASH_IMPACT_ART) {
+    if (!load.scene.textures.exists(art.key)) load.spritesheet(art.key, art.file, { frameWidth: art.w, frameHeight: art.h });
+  }
 }
 
 // ---------------------------------------------------------------- sombras

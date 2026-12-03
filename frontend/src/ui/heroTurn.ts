@@ -50,4 +50,11 @@ export function makeHeroTurnable(scene: Phaser.Scene, hero: Phaser.GameObjects.I
     scene.input.off('pointermove', onMove);
     scene.input.off('pointerup', onUp);
   });
+  return (x: number, shift: number) => {
+    back?.stop();
+    down = false;
+    baseX = x;
+    flipShift = shift;
+    hero.setX(homeX()).setAngle(0);
+  };
 }

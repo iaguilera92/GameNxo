@@ -4,7 +4,7 @@ import type { SmashPower } from '../domain/smashPowers';
 import { SMASH_LOOK } from '../fx/smashFx';
 
 /** Colores de la "hipercarga" por poder del SMASH: fuego = morado/rosa eléctrico (el de siempre); hielo = azul y cian (SMASH_LOOK). */
-export type Pal = { col: number; hot: number; core: number };
+export type Pal = { col: number; hot: number; core: number; /** (03-12-2026) aura más grande y densa (1 = normal): Sombra y Luz */ size?: number };
 
 /** Altura aproximada del personaje en unidades locales (antes de escalar). */
 const BODY_H = 150;
@@ -69,19 +69,20 @@ export class HyperAura {
   private build(el: SmashPower) {
     const scene = this.scene;
     const { col: COL, hot: COL_HOT, core: COL_CORE }: Pal = this.pal ?? SMASH_LOOK[el].aura;
+    const big = Math.max(1, this.pal?.size ?? 1);
     this.el = el;
     // llamas de energía (detrás del personaje)
     this.flames = scene.add.particles(0, 0, 'fx-glow', {
       lifespan: { min: 380, max: 650 },
       speedY: { min: -170, max: -90 },
       speedX: { min: -25, max: 25 },
-      scaleX: { start: 0.45, end: 0.08 },
-      scaleY: { start: 0.9, end: 0.15 },
+      scaleX: { start: 0.45 * big, end: 0.08 },
+      scaleY: { start: 0.9 * big, end: 0.15 },
       alpha: { start: 0.85, end: 0 },
       tint: [COL, COL, COL_HOT],
       blendMode: Phaser.BlendModes.ADD,
-      frequency: 28,
-      quantity: 2,
+      frequency: 28 / big,
+      quantity: big > 1.2 ? 3 : 2,
       emitZone: new Phaser.GameObjects.Particles.Zones.RandomZone(zoneSource(this.flameZone)),
       emitting: false,
     });
@@ -95,7 +96,7 @@ export class HyperAura {
       rotate: { min: 0, max: 90 },
       tint: [COL_CORE, COL_HOT],
       blendMode: Phaser.BlendModes.ADD,
-      frequency: 90,
+      frequency: 90 / big,
       emitZone: new Phaser.GameObjects.Particles.Zones.RandomZone(zoneSource(this.sparkZone)),
       emitting: false,
     });

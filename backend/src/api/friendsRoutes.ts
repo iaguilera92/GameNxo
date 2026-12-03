@@ -1,6 +1,6 @@
 /**
  * API de AMIGOS (src/friends/friendsStore.ts). `:deviceId` = id secreto del teléfono (invitado).
- *   POST /api/friends/:deviceId/sync     { name, level, league, skin } → crea/actualiza y devuelve { code, friends, requests, gifts, giftSent }
+ *   POST /api/friends/:deviceId/sync     { name, level, league, skin, frame? } → crea/actualiza y devuelve { code, friends, requests, gifts, giftSent }
  *   GET  /api/friends/:deviceId          → lo mismo sin actualizar (404 si nunca sincronizó)
  *   POST /api/friends/:deviceId/request  { code: "Nombre#111" } o { friend: pid }
  *   GET  /api/friends/:deviceId/suggest  → { list: [{ id, name, tag, level, league, skin, status, lastSeenMin }] } (hasta 10)
@@ -28,7 +28,7 @@ export function friendsRouter(store: FriendsStore) {
   const send = (res: express.Response, out: { ok: true } | { ok: false; error: FriendsError }) => res.status(out.ok ? 200 : STATUS[out.error]).json(out);
   r.post('/:dev/sync', (req, res) => {
     const b = body(req);
-    res.json({ ok: true, snap: store.sync(req.params.dev, { name: String(b.name ?? ''), level: Number(b.level), league: String(b.league ?? ''), skin: String(b.skin ?? '') }) });
+    res.json({ ok: true, snap: store.sync(req.params.dev, { name: String(b.name ?? ''), level: Number(b.level), league: String(b.league ?? ''), skin: String(b.skin ?? ''), frame: typeof b.frame === 'string' ? b.frame : undefined }) });
   });
   r.get('/:dev', (req, res) => {
     const snap = store.view(req.params.dev);

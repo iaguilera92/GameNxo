@@ -404,10 +404,14 @@ export class BotBrain {
     }
     this.vel.x += ax;
     this.vel.y += ay;
+    const x0 = body.x;
+    const y0 = body.y;
     body.x += this.vel.x * dt;
     body.y += this.vel.y * dt;
-    const cx = clamp(body.x, this.bounds.xMin, this.bounds.xMax);
-    const cy = clamp(body.y, this.bounds.yMin, this.bounds.yMax);
+    // (03-12-2026) fuera de sus límites (p. ej. tras el paso hasta una pelota abierta al golpear) no sale más, pero VUELVE CAMINANDO (antes saltaba
+    // de golpe al borde)
+    const cx = clamp(body.x, Math.min(this.bounds.xMin, x0), Math.max(this.bounds.xMax, x0));
+    const cy = clamp(body.y, Math.min(this.bounds.yMin, y0), Math.max(this.bounds.yMax, y0));
     if (cx !== body.x) this.vel.x = 0;
     if (cy !== body.y) this.vel.y = 0;
     body.x = cx;

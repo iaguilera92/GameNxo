@@ -21,6 +21,17 @@ export const COACH = {
   tryMs: 10000,
 };
 
+/**
+ * (03-12-2026, usuario) APUESTA DEL TUTORIAL: desde el nivel 10 (hasta el 19) JUGAR apuesta 100 monedas y ganar paga 200 (búsqueda de
+ * rival y un bot con nombre de jugador). En el nivel 20 ya es la Liga (Bronce: 500 → 1000, domain/rankedConfig.ts).
+ */
+export const TUTORIAL_BET = { fromLevel: 10, entry: 100, prize: 200 } as const;
+
+/** ¿JUGAR va con la apuesta del tutorial en este nivel? (sin modo desarrollo; las monedas se comprueban al pagar) */
+export function tutorialBetLevel(level: number, devMode: boolean): boolean {
+  return !devMode && level >= TUTORIAL_BET.fromLevel && level < MAX_LEVEL;
+}
+
 /** ¿Es un partido del tutorial? (`net` = partido en red, que nunca lo es) */
 export function isTutorialMatch(level: number, devMode: boolean, net: boolean): boolean {
   return !devMode && !net && level < MAX_LEVEL;

@@ -973,23 +973,19 @@ export function cometBlast(scene: Phaser.Scene, x: number, y: number, s0: number
     star5(st, FB(5, 9) * s, pick([COMET.white, COMET.star, COMET.pale]));
     scene.tweens.add({ targets: st, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.7 + 30 * s, angle: FB(-360, 360), scale: 0.3, alpha: 0, delay: IB(0, 80), duration: IB(500, 800), ease: 'Cubic.easeOut', onComplete: kill(st) });
   }
-  // (18-11-2026, usuario) EFECTO EXTRA de lo ÉPICO: tras el estallido, un COMETA sale disparado del impacto hacia el CIELO
-  scene.time.delayedCall(120, () => cometToSky(scene, x, y, s0, D));
+  cometToSky(scene, x, y, s0, D);
 }
 
 /**
- * (18-11-2026, usuario) Remate visual del ESPECIAL ÉPICO COMETA: al impactar, la MISMA energía de la pelota (el meteorito de
- * smashElementFx.drawMeteor: halo, cola de fuego azul en 4 capas y la roca con grietas) pero al DOBLE de tamaño sale disparada del rival
- * hacia el CIELO, rápido (~0,45 s), dejando estrellas; arriba, un destello en estrella y se va. El partido sigue normal.
+ * Un cometa grande sale del punto de impacto en vertical y deja una estela de estrellas.
  */
 function cometToSky(scene: Phaser.Scene, x: number, y: number, s0: number, D: number) {
   if (!scene.sys.isActive()) return;
-  const k = 1.6 * s0; // el doble de la pelota en vuelo (≈ 0,8 · escala)
+  const k = 2.1 * s0;
   const s = s0 * 1.1;
   const ADD = Phaser.BlendModes.ADD;
   const v = scene.cameras.main.worldView;
-  const ty = v.y - 140 * k; // hasta salir por arriba (con su cola)
-  const tx = x + (Math.random() - 0.5) * 80 * k; // casi recto hacia arriba
+  const ty = Math.min(v.y - 140 * k, y - 240 * k);
   const dark = scene.add.graphics().setDepth(D + 3.9);
   const g = scene.add.graphics().setDepth(D + 4).setBlendMode(ADD);
   const st = { u: 0 };
@@ -998,68 +994,60 @@ function cometToSky(scene: Phaser.Scene, x: number, y: number, s0: number, D: nu
   scene.tweens.add({
     targets: st,
     u: 1,
-    duration: 450,
+    duration: 520,
     ease: 'Quad.easeIn',
     onUpdate: () => {
+      if (!g.scene) return;
       t += 1 / 60;
       const u = st.u;
-      const hx = x + (tx - x) * u;
       const hy = y + (ty - y) * u;
-      // la cola apunta hacia atrás (hacia el impacto)
-      const bx = x - hx;
-      const by = y - hy;
-      const bl = Math.hypot(bx, by) || 1;
-      const ca = bl > 1 ? bx / bl : 0;
-      const sa = bl > 1 ? by / bl : 1;
+      const distance = y - hy;
       g.clear();
       dark.clear();
       const pulse = 1 + Math.sin(t * 16) * 0.07;
-      g.fillStyle(0x2f6bff, 0.22).fillCircle(hx, hy, 30 * k * pulse);
-      g.fillStyle(0x9cc4ff, 0.3).fillCircle(hx, hy, 19 * k * pulse);
+      g.fillStyle(0x2f6bff, 0.22).fillCircle(x, hy, 30 * k * pulse);
+      g.fillStyle(0x9cc4ff, 0.3).fillCircle(x, hy, 19 * k * pulse);
       // cola: 4 capas como la de la pelota, más larga cuanto más rápido sube
       const stretch = 1 + u * 0.8;
-      for (const [li, len0, w0, col, a] of [
-        [0, 120, 20, 0x1f3fd6, 0.42],
-        [1, 95, 15, 0x4f8dff, 0.55],
-        [2, 66, 10, 0x9cc4ff, 0.7],
-        [3, 38, 6, 0xffffff, 0.85],
+      for (const [len0, w0, col, a] of [
+        [120, 20, 0x1f3fd6, 0.42],
+        [95, 15, 0x4f8dff, 0.55],
+        [66, 10, 0x9cc4ff, 0.7],
+        [38, 6, 0xffffff, 0.85],
       ] as const) {
-        const len = Math.min(bl + 30 * k, len0 * k * stretch);
+        const len = Math.min(distance + 30 * k, len0 * k * stretch);
         const w = w0 * k;
-        const wob = Math.sin(t * 13 + li * 0.8) * w * 0.35;
         const pts: { x: number; y: number }[] = [];
-        const pt = (q: number, side: number) => {
-          const ww = w * (1 - q) ** 0.7 * side + wob * q;
-          return { x: hx + ca * len * q - sa * ww, y: hy + sa * len * q + ca * ww };
-        };
+        const pt = (q: number, side: number) => ({ x: x + w * (1 - q) ** 0.7 * side, y: hy + len * q });
         for (let i = 0; i <= 6; i++) pts.push(pt(i / 6, 1));
         for (let i = 6; i >= 0; i--) pts.push(pt(i / 6, -1));
         g.fillStyle(col, a).fillPoints(pts, true);
       }
       // cabeza: la roca oscura con grietas azules y brillo blanco por delante
       const r = 11 * k;
-      dark.fillStyle(0x141a33, 0.95).fillCircle(hx, hy, r);
-      dark.fillStyle(0x283258, 1).fillCircle(hx - ca * r * 0.25, hy - sa * r * 0.25, r * 0.7);
+      dark.fillStyle(0x141a33, 0.95).fillCircle(x, hy, r);
+      dark.fillStyle(0x283258, 1).fillCircle(x, hy - r * 0.25, r * 0.7);
       g.lineStyle(1.6 * k, 0x6fa4ff, 0.95);
       for (let i = 0; i < 3; i++) {
         const a0 = t * 3 + (i * Math.PI * 2) / 3;
-        g.lineBetween(hx + Math.cos(a0) * r * 0.15, hy + Math.sin(a0) * r * 0.15, hx + Math.cos(a0 + 0.4) * r * 0.85, hy + Math.sin(a0 + 0.4) * r * 0.85);
+        g.lineBetween(x + Math.cos(a0) * r * 0.15, hy + Math.sin(a0) * r * 0.15, x + Math.cos(a0 + 0.4) * r * 0.85, hy + Math.sin(a0 + 0.4) * r * 0.85);
       }
-      g.fillStyle(0xffffff, 0.85).fillCircle(hx - ca * r * 0.55, hy - sa * r * 0.55, r * 0.42);
-      g.lineStyle(2 * k, 0xcfe2ff, 0.9).strokeCircle(hx, hy, r * 1.05);
+      g.fillStyle(0xffffff, 0.85).fillCircle(x, hy - r * 0.55, r * 0.42);
+      g.lineStyle(2 * k, 0xcfe2ff, 0.9).strokeCircle(x, hy, r * 1.05);
       // estrellas que se quedan titilando por el camino
       if (scene.time.now - lastStar > 40) {
         lastStar = scene.time.now;
-        const sg = scene.add.graphics({ x: hx + FB(-20, 20) * s, y: hy + FB(10, 60) * s }).setDepth(D + 3).setBlendMode(ADD);
+        const sg = scene.add.graphics({ x: x + FB(-20, 20) * s, y: hy + FB(10, 60) * s }).setDepth(D + 3).setBlendMode(ADD);
         star5(sg, FB(3, 6) * s, pick([COMET.white, COMET.star, COMET.pale]));
         scene.tweens.add({ targets: sg, alpha: 0, scale: 0.3, angle: FB(-120, 120), duration: IB(400, 700), onComplete: kill(sg) });
       }
     },
     onComplete: () => {
+      if (!g.scene) return;
       g.destroy();
       dark.destroy();
       // destello en el cielo al irse
-      const tw = scene.add.graphics({ x: tx, y: v.y + 30 }).setDepth(D + 4).setBlendMode(ADD).setScale(0.2);
+      const tw = scene.add.graphics({ x, y: v.y + 30 }).setDepth(D + 4).setBlendMode(ADD).setScale(0.2);
       star5(tw, 18 * s, COMET.white);
       scene.tweens.add({ targets: tw, scale: 1.4, angle: 90, alpha: 0, duration: 380, ease: 'Cubic.easeOut', onComplete: kill(tw) });
     },

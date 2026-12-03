@@ -24,7 +24,8 @@ export type BpReward =
    * al reclamarlo no se entrega `skin:<id>` (no se puede elegir para jugar) y se guarda solo que el nivel está reclamado. `style` = estilo de la
    * pelota (Oro); `color` = estilo de COLOR del personaje (domain/charColors.ts: el premium de JUN lo trae DORADO) y se entrega como ítem `color:<id>`.
    */
-  | { kind: 'character'; skin: SkinId; style?: StyleId; color?: CharColorId; soon?: true; name: string }
+  | ({ kind: 'character'; style?: StyleId; color?: CharColorId; name: string }
+    & ({ skin: SkinId; soon?: true } | { skin: 'ant'; soon: true }))
   /** Rayos de la ZONA (zone.rays): se gastan en sus atributos (PERSONALIZACIÓN) */
   | { kind: 'rays'; amount: number }
   /**
@@ -53,6 +54,7 @@ const coins = (amount: number): BpReward => ({ kind: 'coins', amount });
 const coins2v2 = (amount: number): BpReward => ({ kind: 'coins2v2', amount });
 const chest: BpReward = { kind: 'chest' };
 const mystery = (cat: MysteryCat, legend?: true): BpReward => ({ kind: 'mystery', cat, ...(legend ? { legend } : {}) });
+const ant: BpReward = { kind: 'character', skin: 'ant', name: 'Ant', soon: true };
 
 export const BP_SEASON = {
   id: 'S1',
@@ -130,8 +132,7 @@ export const BP_SEASON = {
     { free: $(2), prem: mystery('emote', true) }, // 27
     { free: $(3), prem: $(3) }, // 28
     { free: $(3), prem: $(4) }, // 29
-    // Jun se desbloquea en el nivel 30. El premio prémium también incluye su color Dorado.
-    { free: { kind: 'character', skin: 'jun', name: 'Jun' }, prem: { kind: 'character', skin: 'jun', color: 'dorado', name: 'Jun · Color Dorado' } },
+    { free: ant, prem: ant },
   ] as BpTier[],
 };
 

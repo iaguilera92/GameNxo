@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import type { ItemRarity } from '../domain/shopCatalog';
+import { strokeRoundRect } from './roundRect';
 
 /**
  * MARCO DE RAREZA (usuario, 14-11-2026): la rareza se ve con el marco (sin escribir "normal / especial / épica / legendaria").
@@ -73,15 +74,17 @@ export function drawRarityFrame(g: Phaser.GameObjects.Graphics, x: number, y: nu
     g.fillStyle(S.light, 0.07 + t * 0.02).fillRoundedRect(x + 4, y + 4, w - 8, Math.min(30, h * 0.16), { tl: r - 4, tr: r - 4, bl: 6, br: 6 });
   }
   // brillo exterior (doble en la legendaria)
+  // (03-12-2026, rendimiento) bordes LIVIANOS (ui/roundRect.ts): Phaser vuelve a teselar los Graphics en cada fotograma y strokeRoundedRect usa
+  // ~400 tramos por borde (aquí van hasta 5 por hueco). Mismo dibujo
   if (S.glow) {
-    g.lineStyle(S.width + 8, S.main, S.glow * 0.6).strokeRoundedRect(x - 2, y - 2, w + 4, h + 4, r + 2);
-    if (t === 3) g.lineStyle(S.width + 16, S.main, 0.12).strokeRoundedRect(x - 4, y - 4, w + 8, h + 8, r + 4);
+    strokeRoundRect(g.lineStyle(S.width + 8, S.main, S.glow * 0.6), x - 2, y - 2, w + 4, h + 4, r + 2);
+    if (t === 3) strokeRoundRect(g.lineStyle(S.width + 16, S.main, 0.12), x - 4, y - 4, w + 8, h + 8, r + 4);
   }
   // borde de 3 capas: sombra, color y filo claro
-  g.lineStyle(S.width + 3, S.dark, 1).strokeRoundedRect(x, y, w, h, r);
-  g.lineStyle(S.width, S.main, 1).strokeRoundedRect(x, y, w, h, r);
+  strokeRoundRect(g.lineStyle(S.width + 3, S.dark, 1), x, y, w, h, r);
+  strokeRoundRect(g.lineStyle(S.width, S.main, 1), x, y, w, h, r);
   const o = S.width / 2 + 1.5;
-  if (S.inner) g.lineStyle(1.5, S.light, 0.85).strokeRoundedRect(x + o, y + o, w - o * 2, h - o * 2, Math.max(2, r - o));
+  if (S.inner) strokeRoundRect(g.lineStyle(1.5, S.light, 0.85), x + o, y + o, w - o * 2, h - o * 2, Math.max(2, r - o));
   // brillo del borde de arriba
   g.lineStyle(Math.max(1.5, S.width * 0.45), 0xffffff, 0.35 + t * 0.08).lineBetween(x + r, y - S.width * 0.15, x + w - r, y - S.width * 0.15);
 

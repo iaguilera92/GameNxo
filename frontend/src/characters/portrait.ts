@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { SkinId } from './skins';
-import { FLO_PORTRAIT, ISA_PORTRAIT, JUN_PORTRAIT, MAT_PORTRAIT, NET_PORTRAIT, RIN_PORTRAIT, ZAC_PORTRAIT } from './passPortrait';
+import { FLO_PORTRAIT, GUS_PORTRAIT, ISA_PORTRAIT, JUN_PORTRAIT, MAT_PORTRAIT, NET_PORTRAIT, RIN_PORTRAIT, ZAC_PORTRAIT } from './passPortrait';
 
 /**
  * Retratos estáticos de los personajes (menú, PERSONAJE y VS). Si una skin no tiene retrato,
@@ -24,6 +24,7 @@ const PORTRAITS: Partial<Record<SkinId, PortraitDef>> = {
   zac: ZAC_PORTRAIT,
   flo: FLO_PORTRAIT,
   rin: RIN_PORTRAIT,
+  gus: GUS_PORTRAIT,
   nxo: {
     key: 'portrait-nxo',
     file: 'personajes/Nxo/pj-nxo.webp',
@@ -57,4 +58,9 @@ export function addPortrait(scene: Phaser.Scene, skin: SkinId, x: number, feetY:
   img.setOrigin((x0 + x1) / 2 / p.w, y1 / p.h);
   img.setScale(height / (y1 - y0));
   return img;
+}
+
+/** (03-12-2026) datos del retrato de una skin (undefined = no tiene): el PERFIL lo recorta a su manera */
+export function portraitDef(skin: string): PortraitDef | undefined {
+  return PORTRAITS[skin as SkinId];
 }

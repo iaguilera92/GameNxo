@@ -3,7 +3,7 @@ import type { SheetId } from './sheets';
 
 export type PlayableSkinId = Exclude<SkinId, 'player' | 'rival'>;
 
-/** Personaje anunciado en los selectores y la Tienda mientras se preparan sus sprites de juego. */
+/** Identidad de Gus en los selectores y el Pase. */
 export const GUS = { id: 'gus', name: 'Gus' } as const;
 
 /** Personaje del catálogo: lo que el jugador elige en PERSONAJE y lo que puede ser rival. */
@@ -26,6 +26,7 @@ export const CATALOG: SkinDef[] = [
   { id: 'zac', name: 'Zac', sex: 'm', sheets: { back: 'zac', front: 'zac-front' } },
   { id: 'flo', name: 'Flo', sex: 'f', sheets: { back: 'flo', front: 'flo-front' } },
   { id: 'rin', name: 'Rin', sex: 'f', sheets: { back: 'rin', front: 'rin-front' } },
+  { ...GUS, sex: 'm', sheets: { back: 'gus', front: 'gus-front' } },
 ];
 
 const RIVALS = CATALOG.filter((skin) => skin.sheets.front);

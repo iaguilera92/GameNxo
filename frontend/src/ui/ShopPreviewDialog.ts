@@ -1,3 +1,4 @@
+import { slideAlert } from './slideAlert';
 import Phaser from 'phaser';
 import { FONT } from './theme';
 import { fitText } from './fitText';
@@ -34,6 +35,8 @@ export interface ShopPreviewOpts {
   priceDim: boolean;
   clp: number;
   onBuyCash: () => void;
+  /** (03-12-2026, usuario) sin dinero suficiente: COMPRAR no cierra el diálogo, solo avisa (alerta desde abajo) */
+  noCash?: () => boolean;
   onBuyReal: () => void;
   /** (26-11-2026, usuario) guía de la tienda (tutorial): la mano de clic en COMPRAR con dinero virtual */
   guideCash?: boolean;
@@ -175,7 +178,12 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
       g.lineStyle(3, dim ? 0x8a7840 : 0xffe680, 1).strokeCircle(bx, 0, h / 2 - 7);
       let icon: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
       const ck = o.price! > 1 && scene.textures.exists('cash-pack') ? 'cash-pack' : 'cash-1';
-      if (scene.textures.exists(ck)) icon = scene.add.image(bx, 0, ck).setDisplaySize(36, 36);
+      if (o.rarity === 'legendaria' && scene.textures.exists('cash-3')) {
+        // (03-12-2026, usuario) LEGENDARIO (muy caro): el icono de MUCHO dinero (el del paquete de 2000), algo más grande que la insignia
+        const src = scene.textures.get('cash-3').getSourceImage() as { width: number; height: number };
+        const k = 50 / Math.max(src.width, src.height);
+        icon = scene.add.image(bx, -2, 'cash-3').setDisplaySize(src.width * k, src.height * k);
+      } else if (scene.textures.exists(ck)) icon = scene.add.image(bx, 0, ck).setDisplaySize(36, 36);
       else drawCashIcon((icon = scene.add.graphics({ x: bx, y: 0 })), 0.85);
       const tx = bx + h / 2 - 2;
       const area = bw - (tx + bw / 2) - 16;
@@ -184,6 +192,7 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
       fitText(t2, area);
       c.add([g, icon, t1, t2]);
       press(c, () => {
+        if (o.noCash?.()) return void slideAlert(scene, 'No tienes dinero suficiente');
         close();
         o.onBuyCash();
       });

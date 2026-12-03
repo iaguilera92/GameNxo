@@ -15,6 +15,11 @@ export function queueServeTagArt(load: Phaser.Loader.LoaderPlugin) {
 const TAG_SCALE = 1.35;
 /** separación sobre el punto de la cabeza (unidades de la etiqueta, antes de escalar) */
 const TAG_LIFT = 78;
+/**
+ * (03-12-2026, usuario) la del RIVAL (lejos, se ve más chico): más baja, para que no quede tan arriba. El pico del globo baja ~38 unidades bajo
+ * su centro: con 60 la punta queda ~29 px sobre la cabeza (no la toca).
+ */
+const TAG_LIFT_RIVAL = 60;
 /** unidades de la etiqueta por píxel del arte original (el globo mide ~196 unidades de ancho) */
 const ART_K = 0.1; // (21-11-2026, usuario) más grande (antes 0,0822): el texto y la pelota quedaban muy juntos
 /** recorte de la imagen cargada respecto del arte original, y el centro del globo en el arte (origen del contenedor) */
@@ -31,6 +36,7 @@ export class ServeTurnTag {
   private who: 'player' | 'bot' | null = null;
   private t = 0;
   private alpha = 0;
+  private lift = TAG_LIFT;
   constructor(scene: Phaser.Scene, _rivalName: string) {
     this.c = scene.add.container(0, 0).setDepth(4600).setAlpha(0).setScale(TAG_SCALE);
     this.pill = scene.add.graphics();
@@ -51,13 +57,14 @@ export class ServeTurnTag {
   }
   /** Altura del ancla del emote para dejar visible la etiqueta del servidor. */
   emoteY(x: number, y: number): number | undefined {
-    if (this.alpha <= 0 || Math.abs(x - this.c.x) > 8 || Math.abs(y - this.c.y - TAG_LIFT * TAG_SCALE) > 8) return undefined;
+    if (this.alpha <= 0 || Math.abs(x - this.c.x) > 8 || Math.abs(y - this.c.y - this.lift * TAG_SCALE) > 8) return undefined;
     return this.c.y - 66;
   }
   update(dt: number, who: 'player' | 'bot' | null, x: number, y: number) {
     this.t += dt;
     if (who && who !== this.who) this.build(who);
     if (who) this.who = who;
+    this.lift = this.who === 'bot' ? TAG_LIFT_RIVAL : TAG_LIFT;
     this.alpha = Phaser.Math.Clamp(this.alpha + (who ? dt * 7 : -dt * 9), 0, 1);
     this.c.setAlpha(this.alpha).setVisible(this.alpha > 0);
     if (this.alpha <= 0) {
@@ -67,7 +74,7 @@ export class ServeTurnTag {
     const bob = Math.sin(this.t * 7) * 5;
     // más arriba: la flecha (que rebota) termina por encima del pelo, sin tocar la cabeza
     // la etiqueta entera (con su pico) sube y baja suave; el pico nunca se separa de la píldora
-    this.c.setPosition(x, y - TAG_LIFT * TAG_SCALE + bob * 0.5);
+    this.c.setPosition(x, y - this.lift * TAG_SCALE + bob * 0.5);
   }
   private build(who: 'player' | 'bot') {
     const mine = who === 'player';

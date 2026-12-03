@@ -161,7 +161,7 @@ function openGlobalRankingPlain(scene: Phaser.Scene) {
     maskG.destroy();
     root.destroy();
   };
-  const btn = arcadeButton(scene, W / 2, top + ph - 56, Math.min(300, pw - 60), 64, 'CERRAR', close, { palette: 'yellow' });
+  const btn = arcadeButton(scene, W / 2, top + ph - 56, Math.min(300, pw - 60), 64, 'CERRAR', close, { palette: 'yellow', noShadow: true });
   root.add(btn);
   dim.once('pointerup', close);
   root.setAlpha(0);
@@ -324,7 +324,8 @@ function openGlobalRankingArt(scene: Phaser.Scene) {
   const top3 = board.slice(0, 3);
   const rest = board.slice(3);
   const pinMe = !!meEntry && meEntry.position > 3;
-  const pinnedY = pinMe ? btnY - btnH / 2 - 16 - rowH / 2 : btnY;
+  const BTN_GAP = 34; // (03-12-2026, usuario) CERRAR más separado del listado (antes 16)
+  const pinnedY = pinMe ? btnY - btnH / 2 - BTN_GAP - rowH / 2 : btnY;
   const top3Top = Math.max(inT + 8, plateY + plateH / 2 + 14);
   top3.forEach((e, i) => {
     const row = globalRowArt(scene, e, rw);
@@ -335,7 +336,7 @@ function openGlobalRankingArt(scene: Phaser.Scene) {
   sepTop.fillStyle(GOLD, 0.45).fillRect(W / 2 - rw / 2, top3Top + top3.length * step + 3, rw, 2);
   root.add(sepTop);
   const listTop = top3Top + top3.length * step + 10;
-  const listBottom = pinMe ? pinnedY - rowH / 2 - 16 : btnY - btnH / 2 - 16;
+  const listBottom = pinMe ? pinnedY - rowH / 2 - 16 : btnY - btnH / 2 - BTN_GAP;
   const list = scene.add.container(W / 2, listTop);
   rest.forEach((e, i) => {
     const row = globalRowArt(scene, e, rw);
@@ -382,7 +383,7 @@ function openGlobalRankingArt(scene: Phaser.Scene) {
     maskG.destroy();
     root.destroy();
   };
-  root.add(arcadeButton(scene, W / 2, btnY, Math.min(320, pw - 80), btnH, 'CERRAR', close, { palette: 'yellow' }));
+  root.add(arcadeButton(scene, W / 2, btnY, Math.min(320, pw - 80), btnH, 'CERRAR', close, { palette: 'yellow', noShadow: true })); // (03-12-2026, usuario) sin la sombra 3D
   dim.once('pointerup', close);
   root.setAlpha(0);
   scene.tweens.add({ targets: root, alpha: 1, duration: 180 });

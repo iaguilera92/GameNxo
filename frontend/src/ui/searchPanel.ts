@@ -12,9 +12,11 @@ import { coinIcon } from './wheelArt';
  * invertido / el premio. Lo usan las dos búsquedas: contra el BOT (MatchmakingScene) y online (LanSearchScene), así se ven igual.
  * Devuelve sus objetos (para quitarlos al encontrar rival). Las dos pantallas ponen el título en y = H*0.44 + 196.
  */
-export function rankedSearchPanel(scene: Phaser.Scene, opts: { bet: number | null; unranked: boolean }, onInfoOpen: () => void, onInfoClose: () => void): Phaser.GameObjects.GameObject[] {
+export function rankedSearchPanel(scene: Phaser.Scene, opts: { bet: number | null; unranked: boolean; stakes?: { entry: number; prize: number } }, onInfoOpen: () => void, onInfoClose: () => void): Phaser.GameObjects.GameObject[] {
   const W = scene.scale.width;
   const H = scene.scale.height;
+  // (03-12-2026, usuario) APUESTA DEL TUTORIAL (niveles 10 a 19): sin liga (se abre en el nivel 20); solo la cinta y INVERTIDO / PREMIO (100 → 200)
+  if (opts.stakes) return betBoxes(scene, W, H * 0.44 + 290, { bet: 1, entry: opts.stakes.entry, prize: opts.stakes.prize, ribbon: 'ESTAMOS APOSTANDO', icon: (x, y, r) => coinIcon(scene, x, y, r) });
   const v = rankedView();
   const bet = opts.bet ?? 1;
   const st = v.stakes.find((s) => s.bet === bet) ?? v.stakes[0];

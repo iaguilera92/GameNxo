@@ -97,7 +97,7 @@
       }
     },
     "combo-agility": {
-      "file": "combo-agility.png",
+      "file": "combo-agility.webp",
       "frames": 8,
       "fps": 8,
       "loop": false,

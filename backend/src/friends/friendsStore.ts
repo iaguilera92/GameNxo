@@ -64,6 +64,8 @@ interface Player {
   tag: string; // (27-11-2026, usuario) número del jugador: 111, 112, 113… (único, nunca cambia)
   level: number;
   league: League;
+  /** (03-12-2026) MARCO del perfil que tiene puesto: id de liga ('gold') o '2v2:gold' (los de la LIGA 2V2); sin él = sin marco */
+  frame?: string;
   skin: string;
   lastSeen: number;
   friends: string[]; // pids
@@ -86,6 +88,8 @@ export interface Profile {
   level: number;
   league: string;
   skin: string;
+  /** (03-12-2026) marco del perfil ('gold' o '2v2:gold'); vacío o desconocido = sin marco */
+  frame?: string;
 }
 export type FriendsError = 'invalid' | 'not_found' | 'self' | 'already_friends' | 'already_sent' | 'full' | 'not_friend' | 'gift_sent' | 'no_request' | 'duel_wait' | 'offline' | 'away' | 'expired';
 
@@ -148,16 +152,20 @@ export class FriendsStore {
     const level = Number.isFinite(prof.level) ? Math.max(1, Math.min(999, Math.floor(prof.level))) : 1;
     const league = (LEAGUES as readonly string[]).includes(prof.league) ? (prof.league as League) : 'bronze';
     const skin = typeof prof.skin === 'string' && /^[a-z0-9_-]{1,20}$/.test(prof.skin) ? prof.skin : 'nxo';
+    const fid = typeof prof.frame === 'string' ? prof.frame.replace(/^2v2:/, '') : '';
+    const frame = (LEAGUES as readonly string[]).includes(fid) ? (prof.frame as string) : undefined;
     let p = this.me(dev);
     if (!p) {
       let pid = '';
       do pid = randomBytes(8).toString('hex');
       while (this.byPid.has(pid));
-      p = { pid, name, tag: this.newTag(name), level, league, skin, lastSeen: now, friends: [], requests: [], gifts: [], giftSent: {} };
+      p = { pid, name, tag: this.newTag(name), level, league, ...(frame ? { frame } : {}), skin, lastSeen: now, friends: [], requests: [], gifts: [], giftSent: {} };
       this.index(dev, p);
     } else {
       if (norm(p.name) !== norm(name)) p.tag = this.newTag(name); // otro nombre: su siguiente número libre
       Object.assign(p, { name, level, league, skin, lastSeen: now });
+      if (frame) p.frame = frame;
+      else delete p.frame;
     }
     this.save();
     return this.view(dev)!;
@@ -169,7 +177,7 @@ export class FriendsStore {
     if (!p) return null;
     const now = this.clock();
     const today = cycleIdAt(now);
-    const card = (q: Player) => ({ id: q.pid, name: q.name, level: q.level, league: q.league, skin: q.skin });
+    const card = (q: Player) => ({ id: q.pid, name: q.name, level: q.level, league: q.league, skin: q.skin, ...(q.frame ? { frame: q.frame } : {}) });
     return {
       code: `${p.name}#${p.tag}`,
       friends: p.friends.map((id) => this.byPid.get(id)).filter((q): q is Player => !!q).map((q) => {
@@ -232,7 +240,7 @@ export class FriendsStore {
     const online = (q: Player) => now - q.lastSeen < FRIENDS.onlineMs;
     const card = (q: Player, met?: 'rival' | 'mate') => {
       const ago = now - q.lastSeen;
-      return { id: q.pid, name: q.name, tag: q.tag, level: q.level, league: q.league, skin: q.skin, status: online(q) ? ('online' as const) : ('offline' as const), lastSeenMin: Math.max(0, Math.floor(ago / 60_000)), ...(met ? { met } : {}) };
+      return { id: q.pid, name: q.name, tag: q.tag, level: q.level, league: q.league, skin: q.skin, ...(q.frame ? { frame: q.frame } : {}), status: online(q) ? ('online' as const) : ('offline' as const), lastSeenMin: Math.max(0, Math.floor(ago / 60_000)), ...(met ? { met } : {}) };
     };
     // (27-11-2026, usuario) SIEMPRE primero los que jugaron contigo (rivales del 1v1 y compañeros del 2v2), el más reciente primero, sin importar cuándo
     const metList = (p.met ?? []).map((m) => ({ m, q: this.byPid.get(m.pid) })).filter((x): x is { m: NonNullable<Player['met']>[number]; q: Player } => ok(x.q));

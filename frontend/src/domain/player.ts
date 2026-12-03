@@ -43,7 +43,7 @@ export const newLoginState = (): LoginState => ({ last: '', streak: 0, adBonusDa
 export type StyleId = 'classic' | 'blue' | 'red' | 'green' | 'gold' | 'pink' | 'rainbow' | 'ember' | 'frost' | 'tulip' | 'hearts' | 'stars' | 'neon' | 'smoke';
 export type ItemKind = 'ability' | 'skin' | 'style' | 'inferno' | 'charge' | 'defensive' | 'smash' | 'emote' | 'color' | 'zone';
 /** Id único de ítem. Los emotes legendarios también llevan el id del personaje. */
-export type ItemId = `ability:${AbilityId}` | `skin:${SkinId}` | 'skin:rin' | 'skin:zac' | 'skin:flo' | `style:${StyleId}` | `inferno:${InfernoPower}` | `charge:${ChargeFxId}` | `defensive:${DefensivePower}` | `smash:${SmashPower}` | `emote:${Exclude<EmoteKind, LegendaryEmoteKind>}` | LegendaryEmoteItem | `color:${CharColorId}` | `color:${CharColorId}:${ColorSkin}` | `zone:${'fire' | 'shadow'}`;
+export type ItemId = `ability:${AbilityId}` | `skin:${SkinId}` | 'skin:rin' | 'skin:zac' | 'skin:flo' | `style:${StyleId}` | `inferno:${InfernoPower}` | `charge:${ChargeFxId}` | `defensive:${DefensivePower}` | `smash:${SmashPower}` | `emote:${Exclude<EmoteKind, LegendaryEmoteKind>}` | LegendaryEmoteItem | `color:${CharColorId}` | `color:${CharColorId}:${ColorSkin}` | `zone:${'fire' | 'shadow' | 'ice' | 'toxic' | 'divine'}`;
 
 export interface Loadout {
   skin: SkinId;
@@ -60,7 +60,7 @@ export interface Loadout {
   /** ESTILO DE COLOR del personaje (domain/charColors.ts); sin elegir = clásico */
   color?: CharColorId;
   /** ESTILO DE ZONA (domain/zoneSkins.ts): cómo se ve tu ZONA; sin elegir = Eléctrica */
-  zone?: 'fire' | 'shadow';
+  zone?: 'fire' | 'shadow' | 'ice' | 'toxic' | 'divine';
   /** MARCO del perfil (domain/profileFrames.ts: el de una liga ya alcanzada); sin elegir = borde azul */
   frame?: RankId;
   /** MARCO 2v2 del perfil (domain/profileFrames.ts: el de una liga 2v2 ya alcanzada); si está, manda sobre `frame` en la card del perfil */

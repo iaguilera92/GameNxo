@@ -93,6 +93,16 @@ import rinFrontSpecial from '../characters/rin-front-special.json';
 import rinFrontMove from '../characters/rin-front-move.json';
 import rinFrontExtra from '../characters/rin-front-extra.json';
 import rinFrontInferno from '../characters/rin-front-inferno.json';
+import gusHits from '../characters/gus-hits.json';
+import gusSpecial from '../characters/gus-special.json';
+import gusMove from '../characters/gus-move.json';
+import gusExtra from '../characters/gus-extra.json';
+import gusInferno from '../characters/gus-inferno.json';
+import gusFrontHits from '../characters/gus-front-hits.json';
+import gusFrontSpecial from '../characters/gus-front-special.json';
+import gusFrontMove from '../characters/gus-front-move.json';
+import gusFrontExtra from '../characters/gus-front-extra.json';
+import gusFrontInferno from '../characters/gus-front-inferno.json';
 import { runAnimRate } from '../logic/PlayerMotion';
 
 /**
@@ -116,7 +126,7 @@ const ZONE_SHOVE_GROUND_FRAME = 4;
 /** cuadro (índice) de la recuperación desde el que se sigue: de rodillas con la mano en el suelo (sin el de tumbado) */
 const RECOVER_FROM = 1;
 /** clips de estirada que ya terminan de pie (se ven enteros, sin recover-*): ver NxoActor.diveSelfRecover */
-const DIVE_SELF_RECOVER = new Set(['nxo', 'mai', 'maif', 'nxof', 'mat', 'matf', 'isa', 'isaf', 'jun', 'junf', 'net', 'netf', 'zac', 'zacf', 'flo', 'flof', 'rin', 'rinf']);
+const DIVE_SELF_RECOVER = new Set(['nxo', 'mai', 'maif', 'nxof', 'mat', 'matf', 'isa', 'isaf', 'jun', 'junf', 'net', 'netf', 'zac', 'zacf', 'flo', 'flof', 'rin', 'rinf', 'gus', 'gusf']);
 
 /** Raqueta suelta (sale volando al recibir el INFERNO): imagen generada por cÃ³digo. */
 const LOOSE_RACKET_PALETTES = {
@@ -128,6 +138,7 @@ const LOOSE_RACKET_PALETTES = {
   zac: { neck: 0xe7ad14, outline: 0x65400e, rim: 0xffd438 },
   flo: { neck: 0x11796f, outline: 0x103b3e, rim: 0x46cbb8 },
   rin: { neck: 0x1184b6, outline: 0x06354e, rim: 0x28d4f1 },
+  gus: { neck: 0x96213f, outline: 0x390e1e, rim: 0xb72c52 },
 };
 
 /**
@@ -186,7 +197,7 @@ const JUMP_H = CHAR_UNITS_H * 0.22;
 const WALK_MS = 500;
 /** caminata lenta de la ENTRADA al partido (sprites HD, `<pack>-extras-1`); no todos los packs la traen */
 const WALK_INTRO = 'walk-intro' as ExtraAnim;
-const LEFT_FACING_WALK_INTROS = new Set<SpriteCharId>(['isa', 'jun', 'mai', 'mat', 'nxo', 'zac']);
+const LEFT_FACING_WALK_INTROS = new Set<SpriteCharId>(['isa', 'jun', 'mai', 'mat', 'nxo', 'zac', 'gus', 'gus-front']);
 const RIGHT_HANDED_WALKS = new Set<SpriteCharId>(['net', 'net-front', 'zac', 'zac-front']);
 /** (18-11-2026, usuario) reacción TRISTE al perder un punto (`<pack>-extras-5`); se alterna con point-lost (enojado) si el pack la trae */
 const POINT_SAD = 'point-sad' as ExtraAnim;
@@ -444,6 +455,16 @@ const PACKS: Record<SheetId, Pack> = {
     move: rinFrontMove, extra: rinFrontExtra, bounce: null, ownToss: false,
     inf: rinFrontInferno, infDir: 'rin-front-inferno',
   },
+  gus: {
+    dir: 'gus-v2', key: 'gus', hits: gusHits, special: gusSpecial,
+    move: gusMove, extra: gusExtra, bounce: null, ownToss: false,
+    inf: gusInferno, infDir: 'gus-inferno',
+  },
+  'gus-front': {
+    dir: 'gus-front-v2', key: 'gusf', hits: gusFrontHits, special: gusFrontSpecial,
+    move: gusFrontMove, extra: gusFrontExtra, bounce: null, ownToss: false,
+    inf: gusFrontInferno, infDir: 'gus-front-inferno',
+  },
 };
 const PACK_LIST = Object.values(PACKS) as Pack[];
 /** (25-11-2026, usuario) retoque de tamaño de TODO un personaje (por la clave de su pack): ISA de frente (rival) se veía algo más chica */
@@ -484,6 +505,8 @@ export const SKY_LAUNCH_ART: Partial<Record<SheetId, { key: string; height: numb
   'rin-front': { key: 'rin-front-sky-launch', height: 452 },
   flo: { key: 'flo-sky-launch', height: 452 },
   'flo-front': { key: 'flo-front-sky-launch', height: 452 },
+  gus: { key: 'gus-sky-launch', height: 374 },
+  'gus-front': { key: 'gus-front-sky-launch', height: 352 },
 };
 const SKY_LAUNCH_CELL = { w: 512, h: 512 };
 
@@ -1151,7 +1174,7 @@ export class NxoActor {
    * impacto, para que la escena sincronice el destello (la fÃ­sica NO se retrasa).
    */
   /** `chargePose`: el golpe arranca SIEMPRE en su pose de carga (frame 4 de las filas 3-4), venga de correr o de la guardia */
-  swing(overhead: boolean, power = false, special = false, volley = false, chargePose = false, comboStroke = false): number {
+  swing(overhead: boolean, power = false, special = false, volley = false, chargePose = false, comboStroke = false, rivalRemateFall?: () => void): number {
     if (this.state === 'victory') return 0;
     if (this.state === 'serve') {
       // el saque ya está en marcha: asegurar que termina el golpe. serveRelease (no releaseServe): si aún está en el
@@ -1162,7 +1185,12 @@ export class NxoActor {
     }
     if (this.state === 'swing' && !this.swingInterruptible) return 0;
     const wasHold = this.state === 'hold' || this.scene.time.now - this.lastHoldAt < 150;
-    const side = this.facing > 0 ? 'forehand' : 'backhand';
+    // (03-12-2026, usuario; docs/ANALISIS-PRECISION-GOLPES.md C1/P3) DE FRENTE el revés dibujado toca la pelota a la IZQUIERDA de la pantalla,
+    // igual que la derecha: con la pelota a la DERECHA (facing > 0) no podía verse el contacto. Ahí va la DERECHA EN ESPEJO (raqueta a la
+    // derecha de la pantalla); con la pelota a la izquierda, la derecha normal. De espaldas, como siempre.
+    const front = this.cfg.view === 'front';
+    const side = front ? 'forehand' : this.facing > 0 ? 'forehand' : 'backhand';
+    const mirror = front && this.facing > 0;
     // normal: derecha = hoja 2 fila 1 (forehand), reves = fila 2 (backhand). Cargado: fila 3 (forehand-power) / fila 4 (backhand-power),
     // cada una con su propia pose de carga (holdPower)
     const anim: HitAnim = overhead ? 'smash' : power ? (side === 'forehand' ? 'forehand-power' : 'backhand-power') : side;
@@ -1195,12 +1223,14 @@ export class NxoActor {
     // desde la preparaciÃ³n se continÃºa justo despuÃ©s; sin ella se arranca EN la preparaciÃ³n (se ve la raqueta atrÃ¡s)
     // ESPECIAL (cinemática): se congela en la pose de carga (frame 4) aunque viniera corriendo o de la guardia
     const comboStart = comboInfo?.comboHold === undefined ? 0 : comboInfo.comboHold + 1;
-    const start = precisionRelease ? this.holdOf('forehand', true) + 1
+    const start = rivalRemateFall ? 4 : precisionRelease ? this.holdOf('forehand', true) + 1
       : inferno ? this.P.inf.strikeFrom : useSpecial ? this.P.special.start : comboInfo ? comboStart : useVolley ? 1 : overhead ? geo.smashStart : chargePose ? holdFrame : wasHold ? holdFrame + 1 : holdFrame;
     const impact = inferno ? this.P.inf.impact : Math.max(start, info.impact ?? start + 2);
     this.stopShake();
     this.stopLean();
-    this.sprite.setFlipX(false); // los golpes nunca van volteados (derecha/revÃ©s los decide `facing`)
+    const plain = !inferno && !useSpecial && !precisionRelease && !comboInfo && !useVolley && !overhead;
+    this.swingMirror = mirror && plain;
+    this.sprite.setFlipX(this.swingMirror); // de espaldas nunca volteados; de frente, la derecha en espejo para la pelota a la derecha
     this.state = 'swing';
     this.swingImpact = impact;
     this.swingFrames = info.frames;
@@ -1209,15 +1239,17 @@ export class NxoActor {
     this.swingHitDone = false;
     this.swingInterruptible = false;
     this.impactHoldMs = 0;
-    this.followHold = -1; // (cada golpe empieza sin congelado: lo pide quien lo necesita DESPUES de llamar a swing)
+    this.rivalRemateFall = rivalRemateFall;
+    this.followHold = rivalRemateFall ? 5 : -1;
     this.followHeld = false;
+    this.followMs = 0;
     // la velocidad sube lo justo para que el contacto llegue dentro de maxImpactMs aunque el golpe arranque lejos del impacto
     const need = (impact - start) / (info.fps * (SWING.maxImpactMs / 1000));
     const accel = Math.max(power ? SWING.accelPower : SWING.accel, need);
     this.sprite.anims.timeScale = accel;
     this.playClip(key, start);
     const firstFrame = this.sprite.anims.currentFrame;
-    if (comboInfo?.comboHold !== undefined && start === impact && firstFrame && !this.swingHitDone) this.onFrame(firstFrame);
+    if ((rivalRemateFall || comboInfo?.comboHold !== undefined) && start === impact && firstFrame && !this.swingHitDone) this.onFrame(firstFrame);
     return Math.min(SWING.maxImpactMs, ((impact - start) / (info.fps * accel)) * 1000);
   }
 
@@ -1241,9 +1273,9 @@ export class NxoActor {
 
   /**
    * (18-11-2026, usuario) SALTO del remate: el clip del smash (smash-power) desde su PRIMER frame (se agacha y salta) y se CONGELA al llegar al
-   * frame de arranque del golpe (pies atrás, raqueta arriba), el mismo de remateHold; swing(…, special) sigue desde ahí. false = sin hoja.
+   * frame de arranque del golpe. El rival con hoja propia hace la preparación rápida y despega al llegar al cuadro 4.
    */
-  remateJump(): boolean {
+  remateJump(onTakeoff?: () => void): boolean {
     if (this.state === 'victory') return false;
     const useSpecial = !!this.pk && this.specialOk();
     if (!useSpecial && !this.v2) return false;
@@ -1251,15 +1283,17 @@ export class NxoActor {
     this.stopLean();
     this.sprite.setFlipX(false);
     this.state = 'remate';
-    this.sprite.anims.timeScale = 1;
+    const quick = !!onTakeoff && useSpecial;
+    this.sprite.anims.timeScale = quick ? 5 : 1;
     const key = useSpecial ? this.sk('smash-power') : this.clip('smash').key;
-    const hold = useSpecial ? this.P.special.start : this.geo.smashStart;
+    const hold = quick ? 3 : useSpecial ? this.P.special.start : this.geo.smashStart;
     this.playClip(key, 0);
     const onUpdate = (a: Phaser.Animations.Animation, f: Phaser.Animations.AnimationFrame) => {
       if (this.state !== 'remate' || a.key !== key) return void this.sprite.off(Phaser.Animations.Events.ANIMATION_UPDATE, onUpdate);
       if (Number(f.textureFrame) >= hold) {
         this.sprite.anims.pause();
         this.sprite.off(Phaser.Animations.Events.ANIMATION_UPDATE, onUpdate);
+        onTakeoff?.();
       }
     };
     this.sprite.on(Phaser.Animations.Events.ANIMATION_UPDATE, onUpdate);
@@ -1282,6 +1316,15 @@ export class NxoActor {
     this.impactHoldMs = ms;
   }
   private impactHoldMs = 0;
+  private rivalRemateFall?: () => void;
+
+  /** El remate frontal de globo entra en el cuadro 5 al contacto y espera el suelo en el 6. */
+  rivalRemateStrike(fall: () => void): number | undefined {
+    if (this.state !== 'remate' || this.cfg.view !== 'front' || !this.pk || !this.specialOk()) return undefined;
+    return this.swing(true, true, true, false, false, false, fall);
+  }
+  /** (03-12-2026) el golpe en curso es la derecha EN ESPEJO (rival de frente, pelota a la derecha de la pantalla) */
+  swingMirror = false;
   /** (25-11-2026) diagnóstico de precisión de golpes (fx/hitDebug.ts, solo con dev.hitDebug): se llama al llegar al frame de impacto */
   onSwingImpact?: () => void;
   /** (25-11-2026) diagnóstico (fx/hitDebug.ts): punto del dibujo a `dx` (+ = derecha de la pantalla) y `z` (sobre los pies), en
@@ -1847,6 +1890,7 @@ export class NxoActor {
   }
   /** Vuelve a la pose neutra (nuevo punto: el jugador se recoloca). */
   resetPose() {
+    this.rivalRemateFall = undefined;
     this.followHold = -1; // nuevo punto: sin golpe congelado
     this.followHeld = false;
     this.pendingPoint = null; // (18-11-2026) nuevo punto: la reacción pendiente ya no vale
@@ -2208,6 +2252,7 @@ export class NxoActor {
     if (this.swingHitDone && this.followHold >= 0 && !this.followHeld && frame >= this.followHold) {
       this.followHeld = true;
       this.sprite.anims.pause();
+      this.rivalRemateFall?.();
       if (this.followMs > 0) {
         // se suelta solo pasado ese tiempo (si nadie lo soltó antes: la marca cambia al soltar)
         const tok = ++this.followTok;
@@ -2217,7 +2262,7 @@ export class NxoActor {
       }
       return;
     }
-    if (!advancingCombo && this.swingHitDone && frame >= Math.min(this.swingFrames - 1, this.swingImpact + SWING.followLock)) this.swingInterruptible = true;
+    if (!this.rivalRemateFall && !advancingCombo && this.swingHitDone && frame >= Math.min(this.swingFrames - 1, this.swingImpact + SWING.followLock)) this.swingInterruptible = true;
     // recuperaciÃ³n: los dos Ãºltimos frames algo mÃ¡s lentos (no salta de golpe al reposo)
     if (frame >= this.swingFrames - 2) this.sprite.anims.timeScale = SWING.recover;
     // si el jugador ya se mueve o carga, sale de la recuperaciÃ³n sin esperar al final

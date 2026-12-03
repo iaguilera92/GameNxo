@@ -84,7 +84,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     level: UNLOCK_LEVEL.styles,
     title: 'ESTILOS DE COLOR',
     unlock: 'ESTILOS',
-    pages: ['En PERSONAJE puedes cambiar el color de la ropa de tu personaje. Algunos estilos se ganan en el Pase de Batalla.'],
+    pages: ['En PERSONAJE puedes cambiar el color de la ropa de tu personaje. Algunos estilos se ganan en el Pase de Temporada.'],
   },
   {
     id: 'l09-estirada-tienda',
@@ -127,7 +127,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   {
     id: 'l14-pase',
     level: UNLOCK_LEVEL.pass,
-    title: 'PASE DE BATALLA',
+    title: 'PASE DE TEMPORADA',
     pages: ['El PASE da premios por jugar: gratis y premium. Toda la EXP que ganas lo llena.'],
   },
   {
@@ -202,7 +202,13 @@ export const GUIDE = {
   l6: 'guide-l6', // (27-11-2026, usuario) partido guiado del nivel 6: 2-2, tu ULTI y la del rival
   ulti: 'guide-ulti', // (27-11-2026, usuario) nivel 6: PERSONAJE › ULTI desbloqueada (como el ESPECIAL del nivel 4)
   special: 'guide-special', // (25-11-2026, usuario) nivel 4, tras los premios: PERSONAJE › ESPECIAL desbloqueado (como el DEFENSIVO del nivel 2)
+  // (03-12-2026, usuario) nivel 10, tras los premios: el botón 2v2 queda disponible, PERSONAJE › CARGANDO GOLPE y JUGAR ahora APUESTA
+  doubles: 'guide-2v2',
+  charge: 'guide-charge',
+  bet: 'guide-bet',
 } as const;
+/** (03-12-2026) nivel con el que se abre el 2v2 (MenuScene) y su guía */
+export const DOUBLES_LEVEL = 10;
 export type GuidedMatch = 'first' | 'spin' | 'l3' | 'l4' | 'l5' | 'l6' | 'l7' | 'l8' | 'l9';
 export const GUIDE_FIRST_WHEEL = 'guide-first-wheel';
 export function guidedStep(level: number, seen: readonly string[] = []) {
@@ -226,6 +232,11 @@ export function guidedStep(level: number, seen: readonly string[] = []) {
   if (level === UNLOCK_LEVEL.ulti && !seen.includes(GUIDE.l6)) return 'l6';
   // (27-11-2026, usuario) nivel 8: PERSONAJE › ZONA (deslizar, ver la demostración y EQUIPAR)
   if (level >= UNLOCK_LEVEL.zone && !seen.includes(GUIDE.zone)) return 'zone';
+  // (03-12-2026, usuario) nivel 10: 1) el 2v2 queda disponible, 2) PERSONAJE › CARGANDO GOLPE (ver la demostración y EQUIPAR),
+  // 3) JUGAR con el aviso de APOSTAR (100 → 200; se marca al tocar JUGAR)
+  if (level >= DOUBLES_LEVEL && !seen.includes(GUIDE.doubles)) return 'doubles';
+  if (level >= UNLOCK_LEVEL.charge && !seen.includes(GUIDE.charge)) return 'charge';
+  if (level === UNLOCK_LEVEL.charge && !seen.includes(GUIDE.bet)) return 'bet';
   // (27-11-2026, usuario) nivel 7: el menú queda LIBRE (amigos, tienda, pase); al tocar JUGAR sale su partido guiado (MenuScene)
   return null;
 }
@@ -245,6 +256,7 @@ export function tutorialSeenBefore(level: number): string[] {
   if (level >= 8) seen.push(GUIDE.l7);
   if (level >= 9) seen.push(GUIDE.zone, GUIDE.l8);
   if (level >= 10) seen.push(GUIDE.l9);
+  if (level >= 11) seen.push(GUIDE.doubles, GUIDE.charge, GUIDE.bet);
   return seen;
 }
 

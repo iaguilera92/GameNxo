@@ -8,6 +8,7 @@ type BackAnchors = {
 // Centros del cordaje en el cuadro de impacto de cada tira de 260 × 260.
 const BACK_ANCHORS: Partial<Record<SheetId, BackAnchors>> = {
   flo: { contact: [172, 50] },
+  gus: { contact: [172, 68] },
   isa: { contact: [172, 54] },
   jun: { contact: [172, 54] },
   mai: { contact: [171, 55] },

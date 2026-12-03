@@ -256,6 +256,8 @@ const TRAIL_COLOR: Record<ShotKind, number> = {
 const COMBO_SPIN_COLOR = 0x63ffc2;
 /** (02-12-2026) estela del COMBO de FUERZA (rojo de la pasiva) */
 const COMBO_STRENGTH_COLOR = 0xff4d5e;
+/** (03-12-2026) estela del COMBO de PRECISIÓN: el morado de su pasiva (characterPassives) */
+const COMBO_PRECISION_COLOR = 0xa66bff;
 
 /** Color base del fieltro (amarillo verdoso de pelota de tenis). */
 const BALL_FELT = 0xd7f53a;
@@ -344,6 +346,11 @@ export function makeBallArt(scene: Phaser.Scene) {
 }
 
 /** Pelota visual: sprite + sombra + estela + fuego. */
+/** (03-12-2026) punto de la cabeza de la raqueta DIBUJADA en pantalla (b = pelota, g = su sombra en el suelo); null = ya no vale */
+export type BallAnchor = () => { bx: number; by: number; gx: number; gy: number } | null;
+/** ms en que la pelota visible, que salió de la raqueta, se junta con la real (se apaga la diferencia, suave) */
+const ANCHOR_RELEASE_MS = 140;
+
 export class Ball {
   readonly s: BallState = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
   readonly shadow: Phaser.GameObjects.Ellipse;
@@ -376,6 +383,13 @@ export class Ball {
   setComboStrength(on: boolean) {
     if (on !== this.comboStrength) this.history = [];
     this.comboStrength = on;
+  }
+
+  /** (03-12-2026, usuario) COMBO de PRECISIÓN: estela del color de su pasiva (morado) hasta el próximo golpe */
+  private comboPrecision = false;
+  setComboPrecision(on: boolean) {
+    if (on !== this.comboPrecision) this.history = [];
+    this.comboPrecision = on;
   }
 
   get comboSpinActive() {
@@ -479,6 +493,7 @@ export class Ball {
   setKind(k: ShotKind, charged = false, look?: TrailLook) {
     this.setComboSpin(false);
     this.setComboStrength(false);
+    this.setComboPrecision(false);
     this.kind = k;
     this.charged = charged;
     this.look = look ?? null;
@@ -544,26 +559,64 @@ export class Ball {
    * fotograma de impacto `ms` después. Durante ese tiempo la pelota se dibuja en el punto de contacto y se suelta
    * hasta alcanzar a la real (la trayectoria, la puntuación y las colisiones no cambian).
    */
-  holdVisual(ms: number, x: number, y: number, z: number) {
-    this.lag = ms > 0 ? { x, y, z, t0: this.scn.time.now, ms: Math.min(ms, 200) } : undefined;
+  holdVisual(ms: number, x: number, y: number, z: number, anchor?: BallAnchor) {
+    this.lag = ms > 0 || anchor ? { x, y, z, t0: this.scn.time.now, ms: Math.max(0, Math.min(ms, 200)), anchor } : undefined;
   }
-  private lag?: { x: number; y: number; z: number; t0: number; ms: number };
+  private lag?: { x: number; y: number; z: number; t0: number; ms: number; anchor?: BallAnchor; rel?: { bx: number; by: number; gx: number; gy: number }; d?: { x: number; y: number; z: number } };
 
   render(dt = 1 / 60) {
     let { x, y, z } = this.s;
-    if (this.lag) {
-      const elapsed = this.scn.time.now - this.lag.t0;
-      const q = Math.max(0, (elapsed - this.lag.ms) / 45);
-      if (q >= 1) this.lag = undefined;
-      else {
-        const L = this.lag;
-        x = L.x + (x - L.x) * q;
-        y = L.y + (y - L.y) * q;
-        z = L.z + (z - L.z) * q;
+    if (this.lag && !this.lag.anchor) {
+      // (03-12-2026) quieta en el contacto hasta el impacto del dibujo; luego la diferencia con la real se APAGA suave (antes la alcanzaba
+      // en 45 ms en línea recta: se veía un tirón de ~50 u)
+      const L = this.lag;
+      const elapsed = this.scn.time.now - L.t0;
+      if (elapsed < L.ms) {
+        x = L.x;
+        y = L.y;
+        z = L.z;
+      } else {
+        L.d ??= { x: L.x - x, y: L.y - y, z: L.z - z };
+        const t = (elapsed - L.ms) / ANCHOR_RELEASE_MS;
+        if (t >= 1) this.lag = undefined;
+        else {
+          const f = (1 - t) * (1 - t);
+          x += L.d.x * f;
+          y += L.d.y * f;
+          z = Math.max(0, z + L.d.z * f);
+        }
       }
     }
     const ground = project(x, y, 0);
     const air = project(x, y, z);
+    // (03-12-2026, usuario: "más precisos los golpes") con ANCLA (cabeza de la raqueta dibujada): mientras la raqueta llega a su impacto, la
+    // pelota visible va hacia la raqueta; al impacto sale DESDE la raqueta y la diferencia con la real se apaga suave (sin salto). Solo dibujo.
+    const A = this.lag?.anchor ? this.lag : undefined;
+    if (A?.anchor) {
+      const el = this.scn.time.now - A.t0;
+      const pt = A.anchor();
+      if (!pt) this.lag = undefined;
+      else if (el < A.ms) {
+        const q = el / A.ms;
+        const L0 = project(A.x, A.y, A.z);
+        const G0 = project(A.x, A.y, 0);
+        air.sx = L0.sx + (pt.bx - L0.sx) * q;
+        air.sy = L0.sy + (pt.by - L0.sy) * q;
+        ground.sx = G0.sx + (pt.gx - G0.sx) * q;
+        ground.sy = G0.sy + (pt.gy - G0.sy) * q;
+      } else {
+        const ra = project(this.s.x, this.s.y, this.s.z);
+        const rg = project(this.s.x, this.s.y, 0);
+        if (!A.rel) A.rel = { bx: pt.bx - ra.sx, by: pt.by - ra.sy, gx: pt.gx - rg.sx, gy: pt.gy - rg.sy };
+        const t = (el - A.ms) / ANCHOR_RELEASE_MS;
+        if (t >= 1) this.lag = undefined;
+        const f = t >= 1 ? 0 : (1 - t) * (1 - t);
+        air.sx = ra.sx + A.rel.bx * f;
+        air.sy = ra.sy + A.rel.by * f;
+        ground.sx = rg.sx + A.rel.gx * f;
+        ground.sy = rg.sy + A.rel.gy * f;
+      }
+    }
     const k = Math.max(0.5, 1 - z / 320);
     this.shadow.setPosition(ground.sx, ground.sy).setScale(k * ground.s * 0.95).setAlpha(0.55 * k + 0.1);
     this.shadow.setDepth(1 + this.depthBoost); // (25-11-2026, usuario) con el oscurecido del tutorial, la sombra también se ve
@@ -623,7 +676,7 @@ export class Ball {
     this.boost = Math.max(0, this.boost - dt * 1.3);
     const styled = this.look && (this.kind === 'normal' || this.kind === 'side') ? this.look.trail : null;
     // golpe NORMAL sin estilo equipado (POR DEFECTO): sin estela
-    if (!this.power && this.kind === 'normal' && !this.look && !this.comboSpinActive && !this.comboStrength) {
+    if (!this.power && this.kind === 'normal' && !this.look && !this.comboSpinActive && !this.comboStrength && !this.comboPrecision) {
       this.history = [];
       this.trail.clear();
       this.fxParts.tick(null, air.sx, sy, scale, dt); // deja que se apaguen solas las partículas del golpe anterior
@@ -632,14 +685,14 @@ export class Ball {
     }
     // globo y cortita conservan SIEMPRE su color (el refuerzo del golpe solo ensancha la estela, no la tiñe)
     const fixed = !this.power && (this.kind === 'lob' || this.kind === 'drop');
-    const col = this.comboStrength ? COMBO_STRENGTH_COLOR : this.comboSpinActive ? COMBO_SPIN_COLOR : fixed ? TRAIL_COLOR[this.kind] : this.boost > 0.2 ? this.boostColor : this.power ? SMASH_LOOK[this.el].ball.trail : styled ?? TRAIL_COLOR[this.kind];
+    const col = this.comboStrength ? COMBO_STRENGTH_COLOR : this.comboPrecision ? COMBO_PRECISION_COLOR : this.comboSpinActive ? COMBO_SPIN_COLOR : fixed ? TRAIL_COLOR[this.kind] : this.boost > 0.2 ? this.boostColor : this.power ? SMASH_LOOK[this.el].ball.trail : styled ?? TRAIL_COLOR[this.kind];
     if (this.look?.sparkle && !this.power && this.sprite.visible) this.emitSparks(dt, air.sx, sy, scale, ground.sy);
     this.history.push({ x: air.sx, y: sy, col });
     if (this.history.length > 20) this.history.shift();
     this.trail.clear();
     // efecto de pelota del estilo equipado (fx/ballTrailFx.ts): solo en los golpes normales con estilo, no en globos ni poderes
-    const fx: TrailFx = styled !== null && !fixed && !this.power && !this.comboSpinActive && !this.comboStrength ? this.look?.fx ?? 'plain' : 'plain';
-    const boost = this.comboStrength ? Math.max(this.boost, 0.9) : this.comboSpinActive ? Math.max(this.boost, 0.78) : this.boost;
+    const fx: TrailFx = styled !== null && !fixed && !this.power && !this.comboSpinActive && !this.comboStrength && !this.comboPrecision ? this.look?.fx ?? 'plain' : 'plain';
+    const boost = this.comboStrength ? Math.max(this.boost, 0.9) : this.comboPrecision ? Math.max(this.boost, 0.8) : this.comboSpinActive ? Math.max(this.boost, 0.78) : this.boost;
     // FUERZA: el doble de ancha
     drawRibbon(this.trail, this.history, { scale: scale * (this.comboStrength ? 2 : 1), charged: this.charged, boost, fx, now: this.scn.time.now });
     if (this.comboStrength && this.sprite.visible) this.emitStrength(dt, air.sx, sy, scale, ground.sy);
@@ -707,6 +760,7 @@ export class Ball {
   clearTrail() {
     this.setComboSpin(false);
     this.setComboStrength(false);
+    this.setComboPrecision(false);
     this.history = [];
     this.trail.clear();
     this.fxParts.clear();

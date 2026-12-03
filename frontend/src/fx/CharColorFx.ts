@@ -51,6 +51,7 @@ const SOURCE: Record<string, { from: number; range: number; minSat: number; boos
   // Jun: se restringe más que los demás para que VERDE tome el naranja intenso
   // de su camiseta/raqueta, sin arrastrar los tonos cálidos de piel.
   jun: { from: 0.06, range: 0.024, minSat: 0.7, boost: { dorado: 1.4 } },
+  gus: { from: 0.967, range: 0.037, minSat: 0.55, boost: { dorado: 1.35 } },
 };
 
 /**
@@ -62,7 +63,7 @@ const PORTRAIT_PROTECT: Record<string, [number, number, number, number][]> = {
   'portrait-jun': [[245, 0, 715, 450], [125, 500, 365, 950], [645, 500, 865, 825], [215, 925, 725, 1240]],
   // (21-11-2026) sin zonas protegidas: el retrato nuevo de NXO no tiene la boca roja del anterior (antes: [[474, 396, 584, 452]])
 };
-const PORTRAIT_KEYS = new Set(['portrait-nxo', 'portrait-mai', 'portrait-jun']);
+const PORTRAIT_KEYS = new Set(['portrait-nxo', 'portrait-mai', 'portrait-jun', 'portrait-gus']);
 
 export function charColorDef(id: CharColorId | string | null | undefined): CharColorDef | null {
   return CHAR_COLORS.find((c) => c.id === id) ?? null;

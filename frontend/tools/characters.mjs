@@ -85,6 +85,8 @@ export const CHARACTERS = {
   'flo-front': { view: 'front', dir: 'Flo/rival', prefix: 'pj-flo-rival' },
   rin: { view: 'back', dir: 'Rin', prefix: 'pj-rin' },
   'rin-front': { view: 'front', dir: 'Rin/rival', prefix: 'pj-rin-rival' },
+  gus: { view: 'back', dir: 'Gus', prefix: 'pj-gus' },
+  'gus-front': { view: 'front', dir: 'Gus/rival', prefix: 'pj-gus-rival' },
   mat: {
     view: 'back',
     dir: 'Mat',

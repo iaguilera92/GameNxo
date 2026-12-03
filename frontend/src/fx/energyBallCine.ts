@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { ENERGY_CINE } from '../logic/EnergyRally';
 import { ENERGY_COL, EnergyBallFx, ensureEnergyGlow } from './energyBallFx';
+import { fillCircleLite } from '../ui/roundRect';
 
 /**
  * (17-11-2026) CINEMÁTICA EXTRA de la ULTI LEGENDARIA BOLA DE ENERGÍA (lo que se dibuja; el guion está en logic/EnergyRally.ts y
@@ -166,7 +167,7 @@ export class EnergyCineFx {
         g.lineStyle((5 - i) * k + 1, i === 1 ? this.C.core : this.C.cyan, 0.75 * ringsK);
         g.strokeEllipse(f.x, cy, rx * 2, ry * 2, 24);
         // destello que recorre cada aro
-        g.fillStyle(this.C.core, 0.95 * ringsK).fillCircle(f.x + Math.cos(a0) * rx, cy + Math.sin(a0) * ry, (4 + 2 * i) * k);
+        fillCircleLite(g.fillStyle(this.C.core, 0.95 * ringsK), f.x + Math.cos(a0) * rx, cy + Math.sin(a0) * ry, (4 + 2 * i) * k);
       }
       const beat = (e % 900) / 900;
       g.lineStyle(6 * k * (1 - beat) + 1, this.C.cyan, 0.7 * (1 - beat) * ringsK);

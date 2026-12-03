@@ -27,6 +27,8 @@ import { MAX_LEVEL } from '../config';
 import { isDevMode } from '../domain/devMode';
 import { SINGLES_SEARCH_MS } from '../net/config';
 import type { GuidedMatch } from '../domain/tutorial';
+import { TUTORIAL_BET } from '../domain/tutorialMatch';
+import { payTutorialBet } from '../logic/tutorialBet';
 import { STREAK_LEVEL } from './MatchEndScene';
 
 const charName = (id: string) => skinById(id as SkinId).name.toUpperCase();
@@ -64,8 +66,12 @@ export class MatchmakingScene extends Phaser.Scene {
   private devRival: SkinId | null = null;
   private guide?: GuidedMatch;
 
-  init(data?: { ranked?: { bet: number }; unranked?: boolean; from?: string; skipSearch?: boolean; mode?: '2v2'; guide?: GuidedMatch }) {
+  /** (03-12-2026, usuario) APUESTA DEL TUTORIAL (niveles 10 a 19): 100 → 200, búsqueda como la real y un bot con nombre de jugador */
+  private tutBet = false;
+
+  init(data?: { ranked?: { bet: number }; unranked?: boolean; from?: string; skipSearch?: boolean; mode?: '2v2'; guide?: GuidedMatch; tutorialBet?: boolean }) {
     this.guide = data?.guide;
+    this.tutBet = !!data?.tutorialBet && !data?.mode;
     this.doubles = data?.mode === '2v2';
     {
       // (25-11-2026, usuario) 2v2: compañero y rivales, tres personajes distintos al azar (doublesSkinsFor); se pasan al partido
@@ -133,7 +139,7 @@ export class MatchmakingScene extends Phaser.Scene {
 
     // Ranked: contador arriba del título y sin subtítulo (la liga ya se ve arriba)
     // (20-11-2026, usuario) el 2v2 se presenta como la búsqueda con apuesta (sus MONEDAS 2V2) y cuenta los jugadores n/4
-    const rk = !!this.rankedBet || this.unranked || this.doubles;
+    const rk = !!this.rankedBet || this.unranked || this.doubles || this.tutBet;
     const label = this.add
       .text(0, rk ? 216 : 150, rk ? 'BUSCANDO RIVAL' : 'BUSCANDO PARTIDA', { fontFamily: FONT, fontSize: '40px', color: UI.text })
       .setOrigin(0.5)
@@ -155,7 +161,7 @@ export class MatchmakingScene extends Phaser.Scene {
 
     const wait = this.doubles ? Phaser.Math.Between(1800, 3000) : SINGLES_SEARCH_MS;
     const fill = this.doubles ? doublesFill(this, label, wait) : null;
-    const ranked = this.doubles ? doublesSearchPanelNow(this) : rk ? rankedSearchPanel(this, { bet: this.rankedBet, unranked: this.unranked }, () => { found.paused = true; clock.paused = true; }, () => { found.paused = false; clock.paused = false; }) : null;
+    const ranked = this.doubles ? doublesSearchPanelNow(this) : rk ? rankedSearchPanel(this, { bet: this.rankedBet, unranked: this.unranked, stakes: this.tutBet ? { entry: TUTORIAL_BET.entry, prize: TUTORIAL_BET.prize } : undefined }, () => { found.paused = true; clock.paused = true; }, () => { found.paused = false; clock.paused = false; }) : null;
     const found = this.time.delayedCall(wait, () => {
       fill?.full(); // 2v2: el compañero bot completa la partida (4/4)
       clock.remove();
@@ -238,6 +244,8 @@ export class MatchmakingScene extends Phaser.Scene {
           const res = enterRanked(newMatchId(), this.rankedBet);
           if (!res.ok) return this.back(res.error === 'not_enough_coins' ? 'No te alcanzan las monedas' : 'No se pudo entrar a la Liga');
         }
+        // (03-12-2026) apuesta del tutorial: la entrada (100) se paga aquí; MatchEndScene la liquida
+        if (this.tutBet && !payTutorialBet(this.registry)) return this.back('No te alcanzan las monedas');
         this.toMatch = true;
         this.scene.start('Match', this.doubles ? { botName, rivalLevel, ambiente: this.ambiente, mode: '2v2', allyName: this.allyName, rival2Name: this.rival2Name, duo: this.duo } : { botName, rivalLevel, rivalSkin: this.devRival ?? undefined, ambiente: this.ambiente, guide: this.guide });
       });
@@ -247,7 +255,8 @@ export class MatchmakingScene extends Phaser.Scene {
   /** El nombre elegido se conserva desde el VS hasta el resultado. */
   private rival1Name() {
     const p = getProfile();
-    if (this.doubles || (!isDevMode() && p.level <= 15)) return charName(this.rival1Skin());
+    // (03-12-2026, usuario) con la apuesta del tutorial el bot parece un jugador real (nombre de jugador, no el del personaje)
+    if (this.doubles || (!this.tutBet && !isDevMode() && p.level <= 15)) return charName(this.rival1Skin());
     return Phaser.Math.RND.pick(RIVAL_NAMES.filter((name) => name.toLowerCase() !== p.name.trim().toLowerCase()));
   }
 

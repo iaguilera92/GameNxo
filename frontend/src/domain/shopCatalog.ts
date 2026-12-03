@@ -8,7 +8,6 @@
  */
 import type { ItemId, ItemKind } from './player';
 import { isInfernoPower, isLegendaryInferno } from './infernoPowers';
-import { UNLOCK_LEVEL, type UnlockKey } from './unlocks';
 import { passiveOf } from './characterPassives';
 
 /**
@@ -51,6 +50,7 @@ const BASE_ITEMS: ShopItem[] = [
   { id: 'skin:mat', kind: 'skin', name: 'Mat', ...CHARACTER_PRICE, minLevel: 1, available: true },
   { id: 'skin:isa', kind: 'skin', name: 'Isa', ...CHARACTER_PRICE, minLevel: 1, available: true },
   { id: 'skin:rin', kind: 'skin', name: 'Rin', ...CHARACTER_PRICE, minLevel: 1, available: true },
+  { id: 'skin:jun', kind: 'skin', name: 'Jun', ...CHARACTER_PRICE, minLevel: 1, available: true }, // (03-12-2026) sale del Pase (ahora GUS): se vende como los demás
   // estilos (estela de los golpes)
   { id: 'style:blue', kind: 'style', name: 'Azul', price: 40, clp: 490, minLevel: 1, available: true }, // (24-11-2026) regalo del tutorial (nivel 10)
   { id: 'style:red', kind: 'style', name: 'Rojo', price: 40, clp: 490, minLevel: 1, available: true },
@@ -97,8 +97,11 @@ const BASE_ITEMS: ShopItem[] = [
   { id: 'smash:light', kind: 'smash', name: 'Luz', price: 60, clp: 1990, minLevel: 1, available: true },
   // (17-11-2026) COMETA: primer ESPECIAL ÉPICO (más rareza, más precio): solo dinero real; su price en dinero queda de referencia
   { id: 'smash:comet', kind: 'smash', name: 'Cometa', price: 85, clp: 2490, minLevel: 1, available: true },
+  { id: 'smash:prism', kind: 'smash', name: 'Prisma', price: 85, clp: 2490, minLevel: 1, available: true },
+  { id: 'smash:paint', kind: 'smash', name: 'Pintura', price: 85, clp: 2490, minLevel: 1, available: true },
   // (18-11-2026) DRAGÓN: primer ESPECIAL LEGENDARIO (precio de toda legendaria: LEGENDARY_PRICE)
   { id: 'smash:dragon', kind: 'smash', name: 'Dragón', price: 130, clp: 2990, minLevel: 1, available: true },
+  { id: 'smash:kraken', kind: 'smash', name: 'Kraken', price: 130, clp: 2990, minLevel: 1, available: true },
   // efectos de CARGA (el aro bajo el jugador al cargar un golpe). Nxo trae el de fuego y Mai el de tulipán; el clásico es de todos
   { id: 'charge:fire', kind: 'charge', name: 'Fuego', price: 35, clp: 1290, minLevel: 1, available: true },
   { id: 'charge:energy', kind: 'charge', name: 'Energía', price: 35, clp: 1290, minLevel: 1, available: true },
@@ -121,9 +124,14 @@ const BASE_ITEMS: ShopItem[] = [
   // (18-11-2026) TIEMPO LENTO: primer DEFENSIVO LEGENDARIO (precio de toda legendaria: LEGENDARY_PRICE)
   { id: 'defensive:slowmo', kind: 'defensive', name: 'Tiempo Lento', price: 130, clp: 2990, minLevel: 1, available: true },
   { id: 'defensive:flash', kind: 'defensive', name: 'Flash', price: 130, clp: 2990, minLevel: 1, available: true },
+  { id: 'defensive:wings', kind: 'defensive', name: 'Alas de Fuego', price: 130, clp: 2990, minLevel: 1, available: true }, // (03-12-2026) LEGENDARIO
   // ESTILOS DE ZONA (16-11-2026, domain/zoneSkins.ts; la ELÉCTRICA es de todos): FUEGO épica y SOMBRA legendaria = solo dinero real
   { id: 'zone:fire', kind: 'zone', name: 'Fuego', price: 80, clp: 1990, minLevel: 1, available: true },
   { id: 'zone:shadow', kind: 'zone', name: 'Sombra', price: 100, clp: 2490, minLevel: 1, available: true },
+  // (03-12-2026, usuario) HIELO y TÓXICO épicas (como FUEGO), LUZ legendaria (como SOMBRA)
+  { id: 'zone:ice', kind: 'zone', name: 'Hielo', price: 80, clp: 1990, minLevel: 1, available: true },
+  { id: 'zone:toxic', kind: 'zone', name: 'Tóxico', price: 80, clp: 1990, minLevel: 1, available: true },
+  { id: 'zone:divine', kind: 'zone', name: 'Luz', price: 100, clp: 2490, minLevel: 1, available: true },
 ];
 /** Rareza de un ítem de la Tienda por su id (undefined = sin clasificar o no está en la Tienda: FUEGO, DASH). */
 export function itemRarity(id: string): ItemRarity | undefined {
@@ -139,7 +147,6 @@ const DEFAULT_ITEMS = new Set<string>(['smash:default', 'inferno:default', 'defe
  * un jugador de nivel 1 compraba poderes del ESPECIAL, el DEFENSIVO o la ULTI que aún no puede usar. El nivel de cada ítem es el mayor
  * entre el suyo y el de su habilidad; el nivel de desbloqueo se cambia solo en unlocks.ts.
  */
-const KIND_UNLOCK: Partial<Record<ItemKind, UnlockKey>> = { defensive: 'defensive', smash: 'special', inferno: 'ulti', charge: 'charge', style: 'trail', zone: 'zone' };
 /**
  * (17-11-2026, usuario) PRECIO DE TODA LEGENDARIA: $59.990 CLP (solo dinero real). Su `price` en dinero queda de referencia y alto (3.500):
  * así la regla de precios en CLP se cumple (juntar 3.500 de dinero con paquetes cuesta más que $59.990).
@@ -166,8 +173,8 @@ export const SHOP_ITEMS: ShopItem[] = BASE_ITEMS.map(withRarity).map((it) => {
   return fixed === undefined ? legend : { ...legend, price: fixed };
 });
 function withRarity(it: (typeof BASE_ITEMS)[number]): ShopItem {
-  const key = KIND_UNLOCK[it.kind];
-  const base = key ? { ...it, minLevel: Math.max(it.minLevel, UNLOCK_LEVEL[key]) } : it;
+  // (03-12-2026, usuario) en la Tienda TODO se puede comprar desde cualquier nivel (antes: el nivel de desbloqueo de su tipo y el de algunos estilos)
+  const base = { ...it, minLevel: 1 };
   // (21-11-2026) REGLA DEL DINERO VIRTUAL: normal, especial y ÉPICA se compran con dinero virtual y con dinero real (la épica cuesta EPIC_PRICE); solo la LEGENDARIA es solo dinero real
   // (más abajo: ULTIS, y CARGANDO GOLPE según su rareza).
   // (14-11-2026) TODAS las ULTIS cuestan dinero real y son de rareza ESPECIAL (aún no hay ULTIS gratuitas). Su price en dinero virtual
@@ -180,13 +187,13 @@ function withRarity(it: (typeof BASE_ITEMS)[number]): ShopItem {
     return { ...base, rarity };
   }
   // (16-11-2026) ESTILOS DE ZONA (decisión del usuario): FUEGO épica, SOMBRA legendaria; las dos, solo dinero real
-  if (it.kind === 'zone') return { ...base, rarity: it.id === 'zone:shadow' ? ('legendaria' as const) : ('epica' as const) };
+  if (it.kind === 'zone') return { ...base, rarity: it.id === 'zone:shadow' || it.id === 'zone:divine' ? ('legendaria' as const) : ('epica' as const) };
   // (14-11-2026) ESPECIAL y DEFENSIVO: todos especiales, menos el DESTELLO (normal)
   // (17-11-2026) COMETA: ÉPICA (solo dinero real)
-  if (it.id === 'defensive:slowmo' || it.id === 'defensive:flash') return { ...base, rarity: 'legendaria' as const, realMoneyOnly: true };
+  if (it.id === 'defensive:slowmo' || it.id === 'defensive:flash' || it.id === 'defensive:wings') return { ...base, rarity: 'legendaria' as const, realMoneyOnly: true };
   if (it.id === 'defensive:lightning') return { ...base, rarity: 'epica' as const }; // (18-11-2026) RELÁMPAGO
-  if (it.id === 'smash:comet') return { ...base, rarity: 'epica' as const };
-  if (it.id === 'smash:dragon') return { ...base, rarity: 'legendaria' as const, realMoneyOnly: true }; // (18-11-2026) DRAGÓN
+  if (it.id === 'smash:comet' || it.id === 'smash:prism' || it.id === 'smash:paint') return { ...base, rarity: 'epica' as const };
+  if (it.id === 'smash:dragon' || it.id === 'smash:kraken') return { ...base, rarity: 'legendaria' as const, realMoneyOnly: true };
   if (it.kind === 'smash' || it.kind === 'defensive') return { ...base, rarity: 'especial' as const }; // (24-11-2026) DESTELLO: de normal a especial
   // CARGANDO GOLPE: Fuego normal; Energía, Hielo, Rayo y Viento especiales; Glitch, Tulipán, Sombra y Luz épicos; Tiempo legendario.
   if (it.kind === 'charge') {
@@ -240,13 +247,23 @@ export function priceFor(item: ShopItem, level: number, owned: readonly string[]
   if (item.kind === 'skin') return characterPrice(item.id, owned);
   return level < 20 && TUTORIAL_DEFENSIVES.includes(item.id) ? Math.min(item.price, TUTORIAL_PRICE) : item.price;
 }
-/** (02-12-2026, usuario) PERSONAJE: 100 de dinero si ya tienes un personaje con su misma pasiva; 120 si no (el CLP no cambia) */
+/** (02-12-2026, usuario) PERSONAJE: 100 de dinero si ya tienes un personaje con su misma pasiva; 120 si no */
 export const CHARACTER_PRICE_SAME = 100;
 export const CHARACTER_PRICE_NEW = 120;
 export function characterPrice(id: string, owned: readonly string[]): number {
   const pas = passiveOf(id.split(':')[1] ?? '')?.id;
   const same = !!pas && owned.some((o) => o !== id && o.startsWith('skin:') && passiveOf(o.slice(5))?.id === pas);
   return same ? CHARACTER_PRICE_SAME : CHARACTER_PRICE_NEW;
+}
+/**
+ * (03-12-2026, usuario) el precio REAL del personaje también baja con el virtual: 120 → $6.990 (CHARACTER_PRICE.clp) y 100 → $5.990
+ * (~6.990 × 100/120, redondeado a un precio de tienda).
+ */
+export const CHARACTER_CLP_SAME = 5990;
+/** precio en CLP que paga el jugador (los personajes según su pasiva; el resto, el del catálogo) */
+export function clpFor(item: ShopItem, owned: readonly string[] = []): number {
+  if (item.kind === 'skin' && characterPrice(item.id, owned) === CHARACTER_PRICE_SAME) return CHARACTER_CLP_SAME;
+  return item.clp;
 }
 export function shopItem(id: ItemId): ShopItem | undefined {
   return SHOP_ITEMS.find((i) => i.id === id);

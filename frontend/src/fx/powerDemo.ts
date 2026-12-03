@@ -7,7 +7,7 @@ import { SmashCinematic } from './SmashCinematic';
 import { ChargeSpriteFx, chargeFxReady, isSpriteCharge } from './chargeFx';
 import type { ChargeFxId } from '../domain/chargeFx';
 import { SmokeTrail } from './SmokeTrail';
-import { SmashElementFx } from './smashElementFx';
+import { SmashElementFx, smashBounceImpactFx, smashStrikeFx } from './smashElementFx';
 import { INFERNO, INFERNO_CINE, planInfernoContact } from '../logic/InfernoDrive';
 import { lightDashFlash, shadowDashFlash, lightningBodyFx, lightningDashFlash, lightningFloorTrail } from './elementImpactFx';
 import { VIEW, project } from '../view/projection';
@@ -19,6 +19,7 @@ import { EnergyCineFx } from './energyBallCine';
 import { runAnimRate } from '../logic/PlayerMotion';
 import { BLINK, FLIP, JUMP, LIGHTNING, SLOWMO, SHADOW, SKATE, flipPose, skateEase, skateLean } from '../logic/DefensiveMoves';
 import * as defFx from './defensiveFx';
+import { FireWings, WINGS, wingsLand, wingsTakeoff } from './fireWings';
 import { type PoseActor, placeActor } from './actorPose';
 import { IceTrail, iceSprayFx } from './iceTrailFx';
 import { spritesIn } from './SmashCinematic';
@@ -29,7 +30,7 @@ import type { DefensivePower } from '../domain/defensivePowers';
 import type { SmashPower } from '../domain/smashPowers';
 import { SMASH_LOOK, smashCine } from './smashFx';
 import { INFERNO_LOOK, InfernoFire, type FxElement, type InfernoElement, infernoCine, infernoImpactFx, infernoSound, playUltiFile } from './InfernoFx';
-import { powerImpactFx } from './ImpactFx';
+import { infernoGroundFx, powerImpactFx } from './ImpactFx';
 import type { DemoRect, PowerDemo } from '../ui/PowerDialog';
 import { type TrailFx, type TrailLook, TrailParticles, drawRibbon } from './ballTrailFx';
 import { EnergyDemo } from './energyDemo';
@@ -73,6 +74,40 @@ const WAIT_S = 0.85;
 const AFTER_S = 0.7;
 /** cuánto antes del contacto arranca el golpe (el sprite tarda en llegar a su fotograma de impacto) */
 const SWING_LEAD = 0.14;
+
+/**
+ * (03-12-2026, rendimiento) Máquina de pelotas dibujada UNA vez en una textura (antes, un Graphics que Phaser volvía a teselar en cada fotograma).
+ * Caja del dibujo en unidades de la máquina (w × h) con su base (ox, oy) = los pies; se guarda a `res` veces para que no pierda nitidez con el zoom.
+ */
+const MACHINE_ART = { key: 'demo-ball-machine', w: 136, h: 176, ox: 68, oy: 160, res: 2 } as const;
+function machineTexture(scene: Phaser.Scene): string {
+  const A = MACHINE_ART;
+  if (scene.textures.exists(A.key)) return A.key;
+  const S = A.res;
+  const X = (x: number) => (A.ox + x) * S;
+  const Y = (y: number) => (A.oy + y) * S;
+  const P = (pts: readonly (readonly [number, number])[]) => pts.map(([x, y]) => ({ x: X(x), y: Y(y) }));
+  const g = scene.make.graphics({}, false);
+  g.fillStyle(0x000000, 0.35).fillEllipse(X(0), Y(0), 124 * S, 30 * S);
+  for (const wx of [-40, 40]) {
+    g.fillStyle(0x0b1224, 1).fillCircle(X(wx), Y(-11), 14 * S).lineStyle(3 * S, 0x6b7a9e, 1).strokeCircle(X(wx), Y(-11), 14 * S);
+    g.fillStyle(0x6b7a9e, 1).fillCircle(X(wx), Y(-11), 4 * S);
+  }
+  g.fillStyle(0x16224a, 1).fillRoundedRect(X(-50), Y(-48), 100 * S, 30 * S, 8 * S).lineStyle(3 * S, 0x0a1638, 1).strokeRoundedRect(X(-50), Y(-48), 100 * S, 30 * S, 8 * S);
+  g.fillStyle(0x2f56b8, 1).fillRoundedRect(X(-44), Y(-114), 88 * S, 74 * S, 12 * S).lineStyle(4 * S, 0x0a1638, 1).strokeRoundedRect(X(-44), Y(-114), 88 * S, 74 * S, 12 * S);
+  g.fillStyle(0xffffff, 0.14).fillRoundedRect(X(-38), Y(-110), 76 * S, 22 * S, 8 * S);
+  g.fillStyle(0x45d9ff, 1).fillRoundedRect(X(-44), Y(-62), 88 * S, 6 * S, 3 * S);
+  // tolva con pelotas
+  const hopper = P([[-36, -114], [36, -114], [27, -136], [-27, -136]]);
+  g.fillStyle(0x1c2f66, 1).fillPoints(hopper, true).lineStyle(3 * S, 0x0a1638, 1).strokePoints(hopper, true);
+  for (const [bx, by] of [[-13, -141], [9, -144], [-1, -136]] as const) g.fillStyle(0x0a1638, 1).fillCircle(X(bx), Y(by), 9 * S).fillStyle(0xd7f53a, 1).fillCircle(X(bx), Y(by), 7.4 * S);
+  // boca
+  g.fillStyle(0x070d22, 1).fillCircle(X(0), Y(-76), 23 * S).lineStyle(5 * S, 0x45d9ff, 1).strokeCircle(X(0), Y(-76), 23 * S);
+  g.fillStyle(0x02060f, 1).fillCircle(X(0), Y(-76), 14 * S);
+  g.generateTexture(A.key, A.w * S, A.h * S);
+  g.destroy();
+  return A.key;
+}
 
 /** modos con pelota del partido: ESPECIAL (smash), ULTI (inferno) y CARGANDO GOLPE (charge, 21-11-2026) */
 type DemoKind = 'smash' | 'inferno' | 'charge';
@@ -133,6 +168,7 @@ class DefensiveDemo implements PowerDemo {
   private afterBounces = 0;
   /** botes de la pelota del ESPECIAL en el lado de la máquina antes de alcanzarla (como en el partido: bota y luego llega al rival) */
   private specialBounces = 0;
+  private fireGroundImpactShown = false;
   private settle = 0;
   private ballOn = false;
   private activated = false;
@@ -279,7 +315,7 @@ class DefensiveDemo implements PowerDemo {
       if (special.kind === 'smash') {
         this.smoke = new SmokeTrail(this.st);
         this.elFx = new SmashElementFx(this.st);
-        this.elFx.dragonScale = 1.8; // en la vista previa el dragón se muestra más grande
+        this.elFx.projectileScale = 1.8;
       }
       if (special.kind === 'inferno') this.fireBall = new InfernoFire(this.st);
       if (special.kind !== 'charge') this.cine = new SmashCinematic(this.st);
@@ -505,6 +541,7 @@ class DefensiveDemo implements PowerDemo {
     this.bounces = 0;
     this.afterBounces = 0;
     this.specialBounces = 0;
+    this.fireGroundImpactShown = false;
     this.settle = 0;
     this.activated = false;
     this.swung = false;
@@ -602,8 +639,15 @@ class DefensiveDemo implements PowerDemo {
       else if (real && this.ball.x < NET_X) this.bounces++;
       if (real) {
         const p = project(this.ball.x, this.ball.y);
-        const r = this.st.add.ellipse(p.sx, p.sy, 34 * p.s, 11 * p.s).setStrokeStyle(2.5 * p.s, 0xffffff, 0.8).setDepth(p.sy - 0.4);
-        this.scene.tweens.add({ targets: r, scale: 2.4, alpha: 0, duration: 300, ease: 'Cubic.easeOut', onComplete: () => r.destroy() });
+        if (this.infernoFlight && this.el === 'fire' && !this.fireGroundImpactShown) {
+          this.fireGroundImpactShown = true;
+          infernoGroundFx(this.st, p.sx, p.sy, p.s, 'fire');
+        } else if (!(this.rb?.power && !this.infernoFlight && this.special?.kind === 'smash'
+          && this.ball.x > NET_X && this.specialBounces === 1
+          && smashBounceImpactFx(this.st, this.el as SmashPower, p.sx, p.sy, p.s, p.sy - 0.4))) {
+          const r = this.st.add.ellipse(p.sx, p.sy, 34 * p.s, 11 * p.s).setStrokeStyle(2.5 * p.s, 0xffffff, 0.8).setDepth(p.sy - 0.4);
+          this.scene.tweens.add({ targets: r, scale: 2.4, alpha: 0, duration: 300, ease: 'Cubic.easeOut', onComplete: () => r.destroy() });
+        }
       }
       if (ev === 'net') {
         this.netView.hit(this.ball.y, this.ball.z, vx0);
@@ -753,6 +797,8 @@ class DefensiveDemo implements PowerDemo {
         return this.execFlash();
       case 'shadow':
         return this.execShadow();
+      case 'wings':
+        return this.execWings();
       case 'jump':
         return this.execJump();
       case 'flip':
@@ -1165,6 +1211,52 @@ class DefensiveDemo implements PowerDemo {
     };
   }
 
+  /** (03-12-2026) ALAS DE FUEGO: alas de fuego que aletean, vuelo en arco alto con plumas encendidas y caída con explosión de fuego. */
+  private execWings(): Run | null {
+    const plan = this.plan(WINGS.airMin + 0.06);
+    if (!plan) return null;
+    const from = { x: this.pa.x, y: this.pa.y };
+    const tx = clamp(plan.x - 18, P_X[0], P_X[1]);
+    const ty = clamp(plan.y, Y_MIN, Y_MAX);
+    const dur = clamp(plan.t - 0.06, WINGS.airMin, WINGS.airMax);
+    this.pl.setMoving(false, 0);
+    wingsTakeoff(this.st, from.x, from.y);
+    this.takeoffSquash();
+    this.snd('dash-jump');
+    const wings = new FireWings(this.st, this.pl);
+    let landed = false;
+    let t = 0;
+    return {
+      hitAt: plan.t,
+      swingAt: plan.t - SWING_LEAD,
+      facing: 0,
+      update: (dt) => {
+        t += dt;
+        if (landed) return;
+        const k = Math.min(1, t / dur);
+        this.pa.x = from.x + (tx - from.x) * k;
+        this.pa.y = from.y + (ty - from.y) * k;
+        this.pa.lift = 4 * WINGS.height * k * (1 - k);
+        placeActor(this.pl, this.pa);
+        wings.update(dt);
+        if (k >= 1) {
+          landed = true;
+          wings.stop();
+          this.pa.lift = 0;
+          this.pa.x = tx;
+          this.pa.y = ty;
+          wingsLand(this.st, tx, ty);
+          this.landSquash();
+          this.shake(5);
+        }
+      },
+      cleanup: () => {
+        wings.stop();
+        this.pa.lift = 0;
+      },
+    };
+  }
+
   /** VOLTERETA: dos volteretas laterales en arco, toque de suelo entre las dos, cae agachado y devuelve de revés. */
   private execFlip(): Run | null {
     const plan = this.plan(FLIP.airMin + FLIP.lead);
@@ -1557,6 +1649,10 @@ class DefensiveDemo implements PowerDemo {
       this.elFx?.setElement(el);
       rb.setPower(true);
       rb.setKind('normal', true);
+      if (el === 'kraken' || el === 'dragon' || el === 'paint' || el === 'prism' || el === 'comet') {
+        const p = project(b.x, b.y, b.z);
+        smashStrikeFx(this.st, el, p.sx, p.sy, p.s, 3500);
+      }
       // (18-11-2026, usuario) ESPECIAL de SOMBRA o de LUZ: su propio golpe (especial-sombra-luz)
       const own = (el === 'shadow' || el === 'light') && this.scene.cache.audio.exists('especial-sombra-luz');
       // (20-11-2026, usuario) ESPECIAL DRAGÓN: ulti-fuego recortado como en la ULTI
@@ -1683,7 +1779,7 @@ class DefensiveDemo implements PowerDemo {
     const ks = mp.s * VIEW.CHAR_K;
     const my = mp.sy - 70 * ks;
     powerImpactFx(this.st, 'inferno', mp.sx, my, mp.s * 1.2, el as FxElement, mp.sy);
-    infernoImpactFx(this.st, mp.sx, my, mp.s * 1.3, el);
+    if (el !== 'fire') infernoImpactFx(this.st, mp.sx, my, mp.s * 1.3, el);
     this.shake(12);
     this.flash(120, INFERNO_LOOK[el].cine.flashTint ?? 0xfff1c8);
     this.snd('golpe-fuerte', 1);
@@ -1852,23 +1948,12 @@ class DefensiveDemo implements PowerDemo {
     const foot = project(x, y);
     const ks = foot.s * VIEW.CHAR_K;
     const c = this.st.add.container(foot.sx, foot.sy).setScale(ks).setDepth(foot.sy);
-    const g = this.st.add.graphics();
-    c.add(g);
-    g.fillStyle(0x000000, 0.35).fillEllipse(0, 0, 124, 30);
-    for (const wx of [-40, 40]) {
-      g.fillStyle(0x0b1224, 1).fillCircle(wx, -11, 14).lineStyle(3, 0x6b7a9e, 1).strokeCircle(wx, -11, 14);
-      g.fillStyle(0x6b7a9e, 1).fillCircle(wx, -11, 4);
-    }
-    g.fillStyle(0x16224a, 1).fillRoundedRect(-50, -48, 100, 30, 8).lineStyle(3, 0x0a1638, 1).strokeRoundedRect(-50, -48, 100, 30, 8);
-    g.fillStyle(0x2f56b8, 1).fillRoundedRect(-44, -114, 88, 74, 12).lineStyle(4, 0x0a1638, 1).strokeRoundedRect(-44, -114, 88, 74, 12);
-    g.fillStyle(0xffffff, 0.14).fillRoundedRect(-38, -110, 76, 22, 8);
-    g.fillStyle(0x45d9ff, 1).fillRoundedRect(-44, -62, 88, 6, 3);
-    // tolva con pelotas
-    g.fillStyle(0x1c2f66, 1).fillPoints([{ x: -36, y: -114 }, { x: 36, y: -114 }, { x: 27, y: -136 }, { x: -27, y: -136 }], true).lineStyle(3, 0x0a1638, 1).strokePoints([{ x: -36, y: -114 }, { x: 36, y: -114 }, { x: 27, y: -136 }, { x: -27, y: -136 }], true);
-    for (const [bx, by] of [[-13, -141], [9, -144], [-1, -136]] as const) g.fillStyle(0x0a1638, 1).fillCircle(bx, by, 9).fillStyle(0xd7f53a, 1).fillCircle(bx, by, 7.4);
-    // boca
-    g.fillStyle(0x070d22, 1).fillCircle(0, -76, 23).lineStyle(5, 0x45d9ff, 1).strokeCircle(0, -76, 23);
-    g.fillStyle(0x02060f, 1).fillCircle(0, -76, 14);
+    // (03-12-2026, rendimiento: "se pega la demo de la ULTI legendaria") la máquina era un Graphics con ~20 círculos y esquinas redondeadas:
+    // Phaser vuelve a teselar cada arco (100 puntos) EN CADA FOTOGRAMA, y las legendarias tienen 4 máquinas. Ahora se dibuja UNA vez en una
+    // textura (machineTexture) y cada máquina es una imagen: mismo dibujo, casi sin costo
+    const key = machineTexture(this.scene);
+    const img = this.st.add.image(0, 0, key).setOrigin(MACHINE_ART.ox / MACHINE_ART.w, MACHINE_ART.oy / MACHINE_ART.h).setScale(1 / MACHINE_ART.res);
+    c.add(img);
     const light = this.st.add.circle(30, -100, 5, 0x35c85a, 1);
     c.add(light);
     return { container: c, light };

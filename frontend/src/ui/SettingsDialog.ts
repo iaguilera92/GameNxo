@@ -219,7 +219,7 @@ export function showSettings(scene: Phaser.Scene, o: { depth?: number; onClose?:
   const btnY = y + ph - 92;
   const btn = arcadeButton(scene, 0, btnY, Math.min(320, pw - 120), 84, 'CERRAR', close, { palette: 'blue' });
   panel.add(btn);
-  panel.add(scene.add.text(0, y + ph - 30, `NXO GAMES · v${VERSION}`, { fontFamily: FONT, fontSize: '15px', color: '#5d6f99' }).setOrigin(0.5).setLetterSpacing(1));
+  panel.add(scene.add.text(0, y + ph - 30, `RACKETS FURY V${VERSION}`, { fontFamily: FONT, fontSize: '15px', color: '#5d6f99' }).setOrigin(0.5).setLetterSpacing(1));
 
   panel.setScale(0.85).setAlpha(0);
   scene.tweens.add({ targets: panel, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });

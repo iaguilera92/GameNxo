@@ -2596,3 +2596,301 @@ MAI HD ESPALDAS COMPLETA (16-11-2026): mai-ulti-6 (pickup) instalada; todas las 
     16 redibujos en 60 fotogramas con 8 s de recarga.
   - Probado en navegador (avanzando el bucle a mano, la ventana estaba oculta): sin errores, ya no se crean add.circle/add.star en esos
     efectos y se ven igual. Tiempos por fotograma no medidos. tsc OK.
+
+[cambio 576] 03-12-2026 - El rival bot golpeaba con la pelota lejos (usuario: saque a la esquina, la pelota se abrio al ambiente y el bot,
+  quieto en el borde de la cancha, le pego desde lejos).
+  - Causa: el bot no podia pasar de Y_MIN / Y_MAX (linea lateral + 50) y su alcance (78) le dejaba golpear la pelota ya afuera.
+  - MatchScene: BOT_WIDE_RUN = 45. En 1v1 el cerebro del bot puede correr 45 mas afuera de cada lado (2v2 sin cambio).
+  - Al golpear, el bot da el paso rapido hasta la pelota (snapToBall) en TODOS los 1v1 (antes solo tutorial / DEFENSIVO / ESPECIAL),
+    y ese paso (y el del DEFENSIVO, dashBall) puede salir de la cancha hasta la pelota.
+  - BotBrain.tick: si queda fuera de sus limites ya no salta de golpe al borde: no sale mas, pero vuelve caminando.
+  - Usuario y rival online sin cambio (el golpe del rival online lo decide su telefono).
+  Sin probar en telefono ni navegador. tsc OK.
+
+[cambio 577] 03-12-2026 - Lo del cambio 576 tambien para los bots del 2v2 (usuario: "aplicalo tambien a los bots del 2v2").
+  - Los dos rivales del 2v2: su cerebro tambien puede correr BOT_WIDE_RUN (45) fuera de la cancha y al golpear dan el paso hasta la pelota
+    (snapToBall forzado; antes en 2v2 solo con DEFENSIVO o ESPECIAL).
+  - Aliado bot: va a por la pelota abierta hasta 45 fuera de la cancha (allyMove / su punto de bote); ahora espera a tener la pelota junto a
+    la raqueta (atContact, como el rival; antes golpeaba apenas entraba en su alcance) y da el paso hasta ella (snapToBall ya lo trata como
+    de tu campo).
+  - followTo (aliado y rival que no recibe): si queda fuera de sus limites vuelve caminando, no salta al borde.
+  - Usuario, compañero humano y rival online sin cambio. En 2v2 online los rivales bot los mueve el host (el invitado solo los ve).
+  Sin probar en telefono ni navegador. tsc OK.
+
+[cambio 578] 03-12-2026 - Entrada de ZONA del RIVAL (el personaje con el rayo en el ojo que entra por la derecha): estaba muy al medio
+  (cy 0,4 H). Ahora a la altura de los botones RENDIRSE / EMOTES: centrado entre ambos (y = surrenderBtn.y + 38 = 188). La tuya sigue igual.
+  Ojo: en el cambio 486 se habia bajado porque arriba chocaba con los avisos laterales (franja y 226); si molesta, avisar.
+  Sin probar en telefono ni navegador. tsc OK.
+
+[cambio 579] 03-12-2026 - PASE DE BATALLA: el nivel 30 ahora es GUS (antes JUN) (usuario: "el pase de batalla sigue teniendo a JUN, dejemos a GUS").
+  - battlePassConfig: nivel 30 gratis = Gus, premium = Gus · Color Dorado, los dos con `soon` (Gus aun no tiene sprites de juego): al reclamarlo
+    queda reclamado ("DISPONIBLE MUY PRONTO PARA JUGAR") y se entrega al publicarlo sin `soon`. El tipo del premio acepta skin 'gus'.
+  - passPortrait: el retrato de Gus entra en PASS_PORTRAITS (celda del nivel 30, tarjeta del Pase en la Tienda y celebracion).
+  - BattlePassScene: el color Dorado solo se pinta si el personaje tiene colores (COLOR_SKINS); Gus se ve con su ropa normal.
+  - JUN pasa a la Tienda como los demas personajes (shopCatalog skin:jun, mismo precio). PERSONAJE: Jun "Consiguelo en la Tienda.";
+    Gus con la etiqueta DEL PASE y "Desbloquealo en el nivel 30 del Pase de Batalla.". Quien ya reclamo a Jun lo conserva.
+  Sin probar en telefono ni navegador. tsc OK.
+
+[cambio 580] 03-12-2026 - (usuario) La entrada de ZONA del rival chocaba con el marcador, y el globo SERVICIO del rival quedaba muy arriba.
+  - Entrada de ZONA del rival: sigue junto a RENDIRSE / EMOTES pero con la cabeza bajo el marcador:
+    cy = max(surrenderBtn.y + 38, ZONE_ENTRY_BOARD_BOTTOM (165) + 0,38 h). En 720 x 1280: cy ~291 (antes 188), cabeza en ~165.
+  - ui/ServeTurnTag: el globo del RIVAL va mas bajo (TAG_LIFT_RIVAL 60, antes 78 como el tuyo): la punta del pico queda ~29 px sobre su
+    cabeza, sin tocarla. El tuyo igual. emoteY usa la altura que corresponde.
+  Sin probar en telefono ni navegador. tsc OK.
+
+[cambio 581] 03-12-2026 - (usuario) Nivel 9, P1 (COMBO):
+  - Titulo de la instruccion "mira como se llena la barra": 'COMPLETAR BARRA' (antes 'ENERGIA DEL COMBO') en GUIDE_TITLES.
+  - Con la pasiva PRECISION (MAI) no se podia mover la mira del COMBO: el candado del joystick (joy.setLocked con g9cLocked) solo se
+    refresca en el bucle normal, que no corre durante la pausa del COMBO, y quedaba bloqueado por el guion ('go'). tickComboPause ahora
+    libera el joystick en TU pausa de PRECISION / EFECTO; al seguir el juego el bucle lo vuelve a poner como corresponda.
+  Sin probar en telefono ni navegador. tsc OK.
+
+[cambio 582] 03-12-2026 - Pantalla VS: al temblar seguian viendose bordes / fondo negro (usuario: "si vibra deben seguirse viendo los
+  fondos rojo o azul"). El arreglo del 02-12 (acercar la camara un 3 % durante el temblor) iba muy justo.
+  - ui/VersusScreen.ts: VS_BLEED = 80 px. Las mitades roja y azul (y su banda clara) se dibujan 80 px mas alla de cada borde, con la
+    diagonal prolongada; entran desde +-(W + 160). El corte diagonal, el destello del impacto y el de entrada tambien.
+  - 2v2 (duoScene): el recorte de cada mitad, el cielo, la cancha, las sombras del suelo, el fondo oscuro de la intro 2, las franjas de
+    color y el cuadro negro (y su recorte) tambien llegan 80 px fuera de la pantalla.
+  - Se mantiene el acercamiento del 3 % durante el temblor.
+  Sin probar en telefono ni navegador. tsc OK.
+
+[cambio 583] 03-12-2026 - Nivel 9, P1: titulos de las instrucciones (GUIDE_TITLES): 'JUNTA ENERGIA' (antes 'COMPLETAR BARRA') y
+  'USA EL COMBO' (antes 'USA COMBO'). Sin probar en telefono ni navegador. tsc OK.
+
+[cambio 584] 03-12-2026 - Nivel 9, P2: la ULTI se veia igual de potente que el ESPECIAL (usuario: "que vaya un poco mas fuerte").
+  - Causa: aimShot apuntaba a los PIES del rival; una pelota rapida y baja no pasaba la red, asi que alargaba el vuelo (x1,08 cada vez)
+    hasta dejarla casi tan lenta como el ESPECIAL.
+  - MatchScene.g9UltiShot: la ULTI va DIRECTA al pecho del rival (G9_ULTI_CHEST_Z = 60) a SHOT_SPEED x 2,4 (G9_ULTI_SPEED; antes 2,1
+    nominal, frenada); sube solo lo justo para pasar la red. El ESPECIAL sigue igual (1,35).
+  - g9CheckHit: la ULTI revienta al rival al llegar a su cuerpo (x >= rival - 8 y de lado cerca), sin exigir el alcance de la raqueta
+    (con la pelota mas rapida no se lo pasa de largo).
+  Sin probar en telefono ni navegador. tsc OK.
+
+[cambio 585] 03-12-2026 - Nivel 10: tutorial del menu (2v2, CARGANDO GOLPE y APOSTAR) y apuesta del tutorial 100 -> 200.
+  - domain/tutorial.ts: guias nuevas GUIDE.doubles / charge / bet y DOUBLES_LEVEL = 10 (MenuScene lo importa). guidedStep, tras la ZONA:
+    'doubles' (nivel >= 10), 'charge' (nivel >= 10) y 'bet' (solo nivel 10). tutorialSeenBefore(11+) las da por vistas.
+  - MenuScene.refreshGuide (despues de los premios del nivel 9):
+    1) 'doubles': foco en el boton 2v2 con '¡2v2 DESBLOQUEADO!' / 'Juega en equipo', efecto de EQUIPADO sobre el boton (vibra) y sin poder
+       tocarlo; a los 3 s se marca y sigue.
+    2) 'charge': foco en PERSONAJE con '¡CARGANDO GOLPE DESBLOQUEADO!'. En PERSONALIZAR la guia va a la tarjeta CARGANDO GOLPE: solo tu
+       efecto, intro 'Mantén pulsado para CARGAR un golpe más fuerte' (CARGAR en amarillo), ver la demostracion, EQUIPAR y VUELVE AL MENU
+       (como la ZONA del nivel 8). Al equipar se marca tambien 'l12-cargando'.
+    3) 'bet': foco en JUGAR con 'APOSTAR' grande en amarillo y 'Ahora podrás apostar en tus partidas' en blanco (guideFocus: opcion big).
+       Se marca al tocar JUGAR.
+  - APUESTA DEL TUTORIAL (domain/tutorialMatch.ts TUTORIAL_BET; logic/tutorialBet.ts): niveles 10 a 19 sin partido guiado, JUGAR apuesta
+    100 monedas y ganar paga 200. Busqueda de rival real (BUSCANDO RIVAL, cronometro, cinta ESTAMOS APOSTANDO con INVERTIDO -100 /
+    PREMIO +200, sin liga) y el bot con nombre de jugador (RIVAL_NAMES). La entrada se paga al empezar el partido (MatchmakingScene);
+    MatchEndScene la liquida (duelo de apuestas como la Liga; las 200 vuelan al monedero del menu). REINTENTAR vuelve a apostar. Sin 100
+    monedas: como antes (sin apuesta). Si se sale del partido sin terminarlo, el menu descarta la apuesta (se pierde).
+    Niveles 16 a 19 tambien apuestan 100 (antes amistoso sin apuesta). Nivel 20: la Liga Bronce de siempre (500 -> 1000).
+  - Amistosos con jugadores reales en estos niveles: pendiente, hasta tener el modo online.
+  Sin probar en telefono ni navegador. tsc OK.
+
+[cambio 586] 03-12-2026 - Tienda, PERSONAJES: el precio REAL baja junto con el virtual (usuario: "no debe costar lo mismo un 100 que un 120
+  dinero virtual en dinero real").
+  - shopCatalog: CHARACTER_CLP_SAME = 5990 y clpFor(item, owned): personaje a 100 de dinero (ya tienes uno con su pasiva) -> $5.990 CLP;
+    a 120 -> $6.990 CLP (CHARACTER_PRICE.clp, sin cambios). El resto de los articulos, su CLP del catalogo.
+  - ShopScene.characterCard: la tarjeta usa clpFor (junto al priceFor de 100/120).
+  Sin probar en telefono ni navegador. tsc OK.
+
+[cambio 587] 03-12-2026 - Icono de la ULTI TORNADO (Tienda y PERSONAJE) rehecho (usuario: "ese tornado se ve muy feo con el rayo").
+  - fx/InfernoFx.addTornadoPreview (lo usa addBallPreview para 'helicopter'): embudo de viento azul (silueta oscura, interior mas claro y
+    boca con borde celeste) cuya punta se mece; franjas blancas que giran alrededor (gruesas delante, tenues detras) y briznas cerca de la
+    boca; en la punta la pelota ELECTRICA (hoja inferno-ball-lightning) con brillo que late y chispas cortas. Sin el rayo amarillo.
+    Antes: una espiral de linea con un rayo amarillo.
+  Sin probar en telefono ni navegador. tsc OK.
+
+[cambio 588] 03-12-2026 - Rendimiento de PERSONALIZAR con la demo EN ACCION de las ULTIs legendarias (empezando por HURACAN; usuario: "se
+  siente muy pegado").
+  - CAUSA: Phaser 3.90 (WebGL) vuelve a teselar TODOS los Graphics visibles en CADA fotograma, y cada arco (fillCircle, strokeCircle,
+    fillRoundedRect = 4 arcos) lo hace con 100 puntos (+ triangulacion). Las legendarias tienen 4 maquinas, cada una un Graphics con ~20
+    circulos y esquinas redondeadas (~4.000 puntos por maquina por fotograma), y el dialogo sumaba la cuadricula (hasta 5 bordes
+    redondeados por hueco), la mascara de la tele y la pagina de INFORMACION, que seguia dibujandose y animandose detras de la demo.
+  - fx/powerDemo: la maquina se dibuja UNA vez en una textura (machineTexture, 'demo-ball-machine', a 2x) y cada maquina es una imagen.
+    Mismo dibujo; sirve para todas las demos con maquina.
+  - ui/roundRect.ts (nuevo): rectangulos redondeados, circulos y arcos con pocos tramos (6 por esquina; error < 0,2 px).
+    Se usan en la cuadricula del dialogo (PowerDialog.paint), en los marcos de rareza (rarity.drawRarityFrame; tambien la Tienda) y en la
+    esfera del HURACAN (WindSphereFx; tambien en el partido, solo visual).
+  - PowerDialog: la pantalla y la mascara de la tele grande (radio 0) son rectangulos (antes 4 arcos de radio 0 por fotograma y por capa
+    enmascarada); con la demo a pantalla completa se esconde la pagina de INFORMACION (deja de redibujar la bola del poder, brillos y
+    rayos) y el barrido de luz solo existe durante el cambio de pagina.
+  - Vista previa del TORNADO (cambio 587): a ~30 fps y solo si se ve (previewTicker).
+  Pendiente si sigue pesado: postes de la red (NetView, 6 circulos por fotograma) y los efectos de golpe que crean figuras sueltas.
+  Sin probar en telefono ni navegador. tsc OK.
+
+[cambio 589] 03-12-2026 - Rendimiento de las demos EN ACCION de BOLA DE ENERGIA y TORNADO (sigue del 588).
+  - Las 3 legendarias comparten fx/energyDemo (con la maquina horneada del 588). Faltaban los circulos que se redibujan en cada fotograma
+    (100 puntos cada uno en Phaser): ahora usan ui/roundRect (fillCircleLite / strokeCircleLite / strokeArcLite). Mismo dibujo.
+    · energyBallFx: aro de la bola cargada (2 circulos + 2 arcos) y las 16 brasas del impacto.
+    · energyBallCine: destellos de los 3 aros de la carga.
+    · hurricaneFx TornadoFx: las 16 motas del tornado.
+    Son las mismas clases del partido (solo visual, igual para jugador, bot y rival online).
+  - Revisado sin cambios: la red (NetView) ya hornea postes y sombra y solo redibuja si se mueve; la pista se dibuja con cuadros y lineas.
+  Sin probar en telefono ni navegador. tsc OK.
+
+[cambio 590] 03-12-2026 - PERFIL con el arte de ChatGPT (usuario: "mejoremos la card del perfil"; mockup de ChatGPT).
+  - Hojas originales en frontend/art/perfil/ (perfil-piezas.png 1254x1254, perfil-iconos.png 1448x1086; antes en public/assets).
+    `node tools/build-profile-art.mjs [pieza ...]` (nuevo) las corta en public/assets/perfil/: card-azul/verde/morada/dorada/celeste,
+    tab-liga, tab-2v2, panel, coleccion, barra-relleno, pill-azul/naranja/morada e ico-* (calendario, trofeo, personas, corona, fuego,
+    lapiz, cerrar, candado, check, diamante, mas). Las cajas son px de las hojas (medir de nuevo si se rehacen).
+  - ui/ProfileDialog.ts (openProfileDialog reescrito): tarjetas y pildoras en nineslice, iconos por dato, aro de % de VICTORIAS en
+    PARTIDAS GANADAS, pestañas LIGA / LIGA 2V2 con su imagen, panel de marcos, candado y check con iconos, COLECCION con su barra.
+    Retrato del personaje arriba a la derecha si tiene (rosterPortrait; NXO no tiene). Se cierra con la X de arriba (o tocando fuera):
+    ya no hay boton CERRAR; la mano de la guia del nivel 2 apunta a la X. El arte se carga al abrir (como el RANKING GLOBAL); lo que
+    falte se dibuja con rectangulos.
+  - BORDE = el MARCO equipado (usuario): profileFrameArt.addProfileFrameTall usa la misma imagen de la liga: arriba y abajo a su tamaño,
+    dos tiras finas estiradas a lo ancho (la gema del centro queda igual) y los lados con un corte del borde de arriba girado.
+    Diamante y Challenger se parten bajo las alas (TALL_CUT). Sin marco: el borde azul de siempre.
+  - Sin usar: ico-lapiz (no hay cambio de nombre en el perfil) e ico-mas.
+  Sin probar en telefono ni navegador. tsc OK.
+
+[cambio 591] 03-12-2026 - PERFIL (usuario: "la X quitala... solo la X" y "no veo la cara del pj"):
+  - Cerrar: solo una X blanca con borde oscuro (Graphics), sin el boton azul (ico-cerrar ya no se carga). Zona de toque 64x64.
+  - Retrato: el personaje EN USO con su estilo de color (characters/portrait.ts portraitDef: los retratos del menu, que SI incluyen a
+    NXO; antes usaba rosterPortrait, que no lo tiene). Cabeza y pecho, apoyado en la linea de la cabecera, a la izquierda de la X.
+  Sin probar en telefono ni navegador. tsc OK.
+
+[cambio 592] 03-12-2026 - PERFIL, retrato (usuario: "que el personaje sobresalga del dialog, pero no de las etiquetas... voltealo"):
+  mas grande (alto cabecera + 46: sobresale ~54 px por arriba), volteado (flipX; el origen se refleja con el recorte) y por encima del
+  marco; el nombre, las pildoras (NIVEL, LIGA, MEJOR 2V2) y la X van encima de el (bringToTop al final de paint).
+  En pantallas muy bajas (top = 12) la cabeza puede quedar cortada arriba. Sin probar en telefono ni navegador. tsc OK.
+
+[cambio 593] 03-12-2026 - PERFIL: retrato 30 px mas a la derecha (usuario: "nxo un poco mas a la derecha"). tsc OK. Sin probar.
+
+[cambio 594] 03-12-2026 - PERFIL: retrato otros 40 px a la derecha (usuario: "mas a la derecha"). tsc OK. Sin probar.
+
+[cambio 595] 03-12-2026 - PERFIL: el retrato se DESVANECE abajo (usuario: "que no desaparezca tan de golpe... la raqueta"): mascara BitmapMask con degradado (textura canvas pf-fade: opaco hasta la mitad, transparente abajo), en coordenadas de pantalla (body escalado); se destruye al cerrar o repintar. tsc OK. Sin probar.
+
+[cambio 596] 03-12-2026 - PERFIL: el marco de la lista salia grande y corrido (usuario). Causa: addProfileFrameTall agrega cuadros (cortes) a la textura del marco y Phaser cambia su cuadro por defecto al primero agregado; addProfileFrameArt ahora pide el cuadro __BASE explicito. tsc OK. Sin probar.
+
+[cambio 597] 03-12-2026 - PERFIL: el retrato tambien se desvanece a la IZQUIERDA (usuario: "la izquierda debe desaparecer mas suave"): mascara pf-fade-2 (256x256: abajo desde la mitad y a la izquierda en el primer 45 %), del ancho exacto del recorte. tsc OK. Sin probar.
+
+[cambio 598] 03-12-2026 - AMIGOS: cada card con el MARCO que tiene puesto el amigo y el ESCUDO de su liga (usuario, mockup de ChatGPT).
+  - Servidor (backend/src/friends/friendsStore.ts + api/friendsRoutes.ts): /sync acepta `frame` ('gold' o '2v2:gold'; validado
+    contra las ligas) y lo guarda en el jugador; amigos, solicitudes y sugerencias lo devuelven (sin marco = sin el campo). Hay que
+    SUBIR EL BACKEND para que se vea con amigos reales (con el servidor viejo las cards salen sin marco). test friends 11 OK.
+  - Juego: FriendEntry/FriendRequest.frame; friendsRepository envia el marco puesto (equippedFrame2v2 ?? equippedFrame).
+    FriendsDialog: rowBg pone la imagen del marco (addProfileFrameArt, la misma de la card del menu; sin marco = solo el fondo, sin
+    borde) y en vez del muñeco va el escudo de la liga (RankBadge 62 px; bloqueado si aun no llega a la liga). Amigos de ejemplo
+    (modo desarrollo) con marcos.
+  - Falta el resto del mockup (pestañas, botones DUELO / INVITAR / REGALO, caja TU CODIGO, AÑADIR AMIGO, iconos): prompts entregados;
+    el borde del dialogo reusara assets/ranking/marco-ranking.webp.
+  Sin probar en telefono ni navegador. tsc (frontend y backend) OK.
+
+[cambio 599] 03-12-2026 - PERFIL: la X da una vuelta al abrir (360 grados, 600 ms, como en AMIGOS); solo la primera vez (paint se repite al cambiar el jugador). tsc OK. Sin probar.
+
+[cambio 600] 03-12-2026 - PERFIL: sin el texto "Llega a una liga para ganar su marco" / "Sube de liga 2V2..." del panel de marcos; los marcos mas altos (sh = min(70, ancho/2.75), antes min(56, ancho/3.3)). El aviso al tocar uno bloqueado sigue (toast). tsc OK. Sin probar.
+
+[cambio 601] 03-12-2026 - PERFIL: el retrato se desvanece mas abajo (degradado de abajo desde el 75 % del alto, antes 50 %; textura pf-fade-3). tsc OK. Sin probar.
+
+[cambio 602] 03-12-2026 - PERFIL: emblema de liga mas grande (RankBadge 120 -> 140 px, halo acorde). tsc OK. Sin probar.
+
+[cambio 603] 03-12-2026 - AMIGOS: en MODO DESARROLLO (aunque haya servidor) 3 amigos de prueba en cada pestaña (DEV_FRIENDS / DEV_REQUESTS / DEV_SUGGEST en ui/FriendsDialog.ts; ligas y marcos distintos, uno sin marco, estados en linea / en partida / desconectado). Ids dev-*: una zona tapa sus botones y solo avisa "Amigo de prueba". Sin servidor siguen los de ejemplo de siempre (sampleFriends). Fuera de desarrollo no aparecen. tsc OK. Sin probar.
+
+[cambio 604] 03-12-2026 - AMIGOS, cards (usuario): solo el NOMBRE (sin "NV x · LIGA" ni "en linea / hace 1 h / jugaron en contra";
+  en sugerencias sin el #numero), centrado. ESCUDOS que no salian (Oro, Diamante...): el menu solo carga el de tu liga; el dialogo
+  ahora carga los que falten (preloadRankBadges) y repinta. Botones DUELO / INVITAR / REGALO / ACEPTAR / ✕ / AGREGAR sin la sombra
+  3D (noShadow). REGALO = icono de regalo (Graphics, caja dorada con cinta morada) en boton morado; enviado hoy = gris y apagado.
+  tsc OK. Sin probar.
+
+[cambio 605] 03-12-2026 - PORTADA: el % de CARGANDO mas grande (BootScene: 28 -> 40 px, 8 px mas abajo). RANKING GLOBAL: CERRAR sin la sombra 3D (noShadow; tambien en el dialogo sin arte) y mas separado del listado (34 px, antes 16). tsc OK. Sin probar.
+
+[cambio 606] 03-12-2026 - PASE DE BATALLA -> PASE DE TEMPORADA (usuario). Textos visibles cambiados (13 lineas: menu, tienda, tutorial,
+  personalizar, onboarding; comentarios sin tocar). BattlePassScene: el titulo era la imagen titulo-pase-batalla.webp (decia PASE DE
+  BATALLA): ahora texto "PASE DE" blanco + "TEMPORADA" amarillo (ya no se carga esa imagen). Ids internos (bp, battlePass) iguales.
+  Prompt a ChatGPT entregado: pestañas GRATIS / PREMIUM, card de progreso, escudo del nivel y laureles del titulo, sin textos
+  (art/pase/pase-piezas.png -> se cortaran como el perfil). tsc OK. Sin probar.
+
+[cambio 607] 03-12-2026 - PASE DE TEMPORADA con el arte de ChatGPT (usuario: "listo pase-piezas, hagamos los cambios").
+  - Hoja original en frontend/art/pase/pase-piezas.png (1254x1254). `node tools/build-pass-art.mjs [pieza ...]` (nuevo) la corta en
+    public/assets/pase/: tab-gratis, tab-premium, ticket, card, barra-hueco, barra-relleno, escudo, laurel-izq, laurel-der, pill.
+  - BattlePassScene.buildTop (cabecera, HEAD_H 280 igual): titulo "PASE DE" + "TEMPORADA" con laureles; pildora con el MES y año de la
+    temporada (la temporada es mensual) y "Quedan N dias"; card del progreso con el escudo dorado (NV + nivel encima, en texto) y la
+    barra (hueco + relleno recortado al progreso; "into / xpPorNivel" o 100%%); pestañas sobre las columnas: PASE GRATIS (ticket) y
+    PASE PREMIUM (corona del arte) con ¡ACTIVO! o el boton del precio dentro de la pestaña. Se quito el escudo grande del PREMIUM que
+    bajaba sobre la lista. Sin el arte, se dibuja lo basico. Las filas de premios no cambian.
+  Sin probar en telefono ni navegador. tsc OK.
+
+[cambio 608] 03-12-2026 - PASE DE TEMPORADA: cabecera rehecha con las MEDIDAS DEL MOCKUP (usuario: "las pestañas estan muy chicas, no cuadran con el dibujo, tampoco el emblema y la card"). Todo en px del mockup (397 x 221) escalado al ancho (headScale = min(W/397, 1.8)); el alto de la cabecera (headH, antes 280 fijo) sale de ahi y la lista empieza debajo. Pestaña GRATIS x 3..190 y 167..208; PREMIUM mas alta (y 158 al fondo) y por delante, texto a la derecha de la corona con ¡ACTIVO! (o el precio) debajo; card y 80..152 con el escudo grande (96) sobresaliendo; barra x 98..379. Sin las almenas del fondo. tsc OK. Sin probar.
+
+[cambio 609] 03-12-2026 - PASE: emblema y pestañas cuadrados (usuario: "descuadrado"). Escudo: alto 90u, centro x 48u (antes se salia por la izquierda), NV y nivel en el centro del ESCUDO del dibujo (63 % del alto; arriba va la corona), no de la imagen. Pestañas: el borde de abajo de las dos a la misma altura (8u sobre la lista), midiendo donde termina cada dibujo (GRATIS 87 %, PREMIUM 84 % + su pico); textos centrados en el cuerpo de cada pestaña. tsc OK. Sin probar.
+
+[cambio 610] 03-12-2026 - PASE: las pestañas ya no van cortadas (usuario: "no habia que cortarlas, como venian en el sprite"): nueva pieza pestanas.webp (las dos juntas, sheet x 30..1024 y 32..182; build-pass-art.mjs pestanas) a todo el ancho, con el pico de la PREMIUM tocando la lista; ticket y textos medidos sobre ese dibujo (GRATIS desde x 150, PREMIUM desde x 670 de 1002). Columnas de la lista 47/53 (antes 46/54) para que coincidan con la union de las pestañas. tab-gratis / tab-premium ya no se cargan. tsc OK. Sin probar.
+
+[cambio 611] 03-12-2026 - PASE (usuario): escudo 7u mas arriba (shTop 66u) y el NV / nivel mas arriba en el (56 % del alto, antes 63 %); pildora del mes 4u mas abajo; "Quedan N dias" en una cajita con borde redondeado (azul) y un RELOJ a la izquierda cuyo minutero gira (tween de 3 s, clockTw, se corta al rehacer la cabecera). tsc OK. Sin probar.
+
+612) 03-12-2026 Pase: línea dorada continua en la unión de las columnas (detrás de los rombos); rombo de nivel 34 (era 30) y número 32px (era 24; XP 20).
+
+613) 03-12-2026 Pase cabecera: escudo más a la derecha y grande (x 60, alto 102, NV 14 / nivel 24); barra desde x 112; card más alta (78..159); píldora del mes más alta (25); PASE GRATIS 14.5.
+
+614) 03-12-2026 Pase cabecera: escudo x 66; NV 10.5 y nivel 31 en negro; barra más alta (26) y más corta (x 120 .. W-28).
+
+615) 03-12-2026 Pase: fondo assets/fondo-pase.webp (de png 1,47 MB -> 24 KB) a pantalla completa; la cabecera sin relleno. Auditoría de pesados en public (fuera de personajes/, que el build ya quita): pasados a webp liga-card-neon (268->22 KB, ref en MenuScene) y nxo-v2/combo-agility (1,15 MB->206 KB, ref en nxo-extra.json); jun-front-v2 idle/serve-spin .png sobraban (ya había webp). Los PNG originales movidos a _temp/respaldo_oficial/png-convertidos/. Solo queda icons/icon-192.png (6 KB, lo pide el manifest).
+
+616) 03-12-2026 Menú, card del PASE DE TEMPORADA: imagen nueva assets/menu/pase-temporada.webp sin el escudo viejo (tools/build-menu-pass-card.mjs, desde pase-batalla.webp) y encima el escudo nuevo assets/pase/escudo.webp (alto 500 px de la imagen 2000, centro y 320); NV y nivel en negro como en la pantalla del pase. Sin escudo nuevo cargado se ve lo de antes.
+
+617) 03-12-2026 ANT (personaje del Pase): retrato con el diseño nuevo en HD, assets/characters/ant_portrait.webp 1024x1536 (de personajes/Ant/pj-ant.png sin croma verde, con despill); passPortrait.ts w/h/box actualizados. El webp de 512 anterior en el scratchpad.
+
+618) 03-12-2026 Menú card del pase: el hueco de la barra corrido 32 px (de 1000) a la derecha en pase-temporada.webp (build-menu-pass-card.mjs) y en MenuScene textX 594 / railX0 601 (antes 530 / 537): el escudo nuevo tapaba el inicio del texto y la barra.
+
+619) 03-12-2026 Menú card del pase: arreglado lo raro detrás del escudo (costuras abajo a izq/der). build-menu-pass-card.mjs ahora rellena cada fila con el color de UNA columna lisa (x 300) desde el filo del marco (x 28), conservando las esquinas redondeadas originales; sin rayas ni bordes corridos.
+
+620) 03-12-2026 Menú card de LIGA: pestañas 1v1/2v2 con imagen (art/liga/pestanas-liga.webp -> tools/build-league-tabs.mjs -> assets/menu/tab-{1v1,2v2}-{off,on}.webp, 840x250 c/u). Seleccionada = on (dorada 1v1 / morada 2v2), si no = off. Ancho 110, sin hueco; sin las imágenes, las dibujadas de antes.
+
+621) 03-12-2026 Menú card de liga: "LIGA " blanco + nombre amarillo (#ffd23f; 2v2 #e1c8ff), 27px, borde 6 y sombra; si no cabe se achican ambos juntos. Web en escritorio: index.html, la columna del juego pasa de 9:16 a 9:19,5 (como la APK): 720x1560 en vez de 720x1280, la UI entra igual que en el teléfono (con o sin pantalla completa).
+
+622) 03-12-2026 Menú card de liga: bandeja detrás de las pestañas 1v1/2v2 (sale de abajo de la card, fondo 0x0a2560, borde azul con brillo, esquinas de abajo redondeadas) y pestañas más juntas (gap -10).
+
+623) 03-12-2026 Menú card de liga: la bandeja de las pestañas con lados en diagonal (paralelogramo "/", corrimiento 0,27 del alto, esquinas de abajo achaflanadas) como las pestañas.
+
+624) 03-12-2026 Menú card de liga: bandeja de pestañas más ajustada (ancho = pestañas + 2, alto 12 + tabH - 1).
+
+625) 03-12-2026 Menú card de liga: bandeja de pestañas más angosta (pestañas - 8; la imagen trae margen transparente) y un poco más alta (12 + tabH + 2).
+
+626) 03-12-2026 Menú card de liga: pestañas 1v1/2v2 nuevas SIN lados diagonales (art/liga/pestanas-liga.webp; la diagonal quedó en pestanas-liga-diagonal.webp), cajas 880x256; bandeja rectangular con esquinas de abajo redondeadas, ancho pestañas + 6, gap -2.
+
+627) 03-12-2026 Menú card de liga: bandeja de pestañas más ajustada a los lados (ancho = pestañas, antes + 6).
+
+628) 03-12-2026 Precisión de golpes (P4 aprox., solo dibujo, usuario/bot/online/aliado): la pelota visible va hacia la CABEZA DE LA RAQUETA dibujada mientras el sprite llega a su impacto y sale desde ahí; la diferencia con la pelota real se apaga suave en 140 ms (antes quedaba quieta en el punto físico y la alcanzaba en 45 ms en línea recta: tirón de ~50 u). Punto = tabla CONTACT de fx/hitDebug.ts sobre el sprite (MatchScene.racketAnchor; solo derecha/revés/volea/remate; si queda a >70 px de la pelota real no se usa). Sin ancla (saque, ULTI...) también se apaga suave en vez del tirón. Sombra junto con la pelota. Física, alcance y puntos sin cambios.
+
+629) 03-12-2026 Rival DE FRENTE (bot, online y rivales 2v2): su revés dibujado tocaba la pelota a la izquierda de la pantalla igual que la derecha. Ahora: pelota a la DERECHA de la pantalla = derecha EN ESPEJO (flipX, raqueta a la derecha); pelota a la izquierda = derecha normal. Solo golpes normales/cargados (no remate, volea, combo, especial ni ULTI). NxoActor.swingMirror / Character.swingMirror; racketAnchor y hitDebug usan el punto espejado. Solo dibujo. Definitivo: redibujar la fila del revés de frente.
+
+630) 03-12-2026 COMBO de PRECISIÓN: la pelota deja estela MORADA (0xa66bff, color de la pasiva) hasta el próximo golpe, como la roja de FUERZA y la verde de EFECTO. Ball.setComboPrecision (se apaga en setKind y fuera del peloteo); usuario, bot y rival online (h.combo + su pasiva).
+
+631) 03-12-2026 PERSONALIZAR, diálogos de poderes (ULTI, ESPECIAL, DEFENSIVO, CARGANDO, EFECTO PELOTA, ZONA): el botón de lo que no tienes pasa de "IR A LA TIENDA" azul a "EN TIENDA" fucsia (0xff2e88) que late; abre la Tienda bajando a la sección de ese poder (ShopScene.init({ scrollTo: charge|inferno|smash|defensive|style|zone }), sectionY por sección, mismo scroll animado que el del dinero).
+
+632) 03-12-2026 (corrige 631) Diálogos de poderes de PERSONALIZAR: si el poder que no tienes está a la venta AHORA (shopOffers de su tipo, la rotación) dice "EN TIENDA" con el color de su RAREZA (RARITY_STYLE; sin rareza, azul) y un brillo leve que respira; legendaria con destellos que titilan (shiny). Si no está en la rotación: "IR A LA TIENDA" azul como antes. Ambos llevan a la sección de la Tienda (scrollTo). PowerSlot.inShop; CustomizeScene.inShopNow.
+
+633) 03-12-2026 PERSONALIZAR › ESTILOS · ZONA: ahora sale también SOMBRA (legendaria) aunque no la tengas (bloqueada, con EN TIENDA / IR A LA TIENDA); antes se ocultaba si no era tuya.
+
+634) 03-12-2026 ESTILOS DE ZONA: 3 nuevos (domain/zoneSkins.ts, por datos): HIELO épica (aura ice, celeste), TÓXICA épica (aura wind con paleta verde), DIVINA legendaria (aura light, dorada). FUEGO sigue épica y SOMBRA legendaria. Tienda: zone:ice/zone:toxic 80 (1990 CLP), zone:divine 100 (2490 CLP) en shopCatalog + rareza + shopBlurbs; rotación semanal de 2 entre las 5. player.ts tipos, migrate.ts acepta los nuevos equipados, backend (socket handlers) acepta los ids para el rival online (hay que desplegar). test-shop-rotation falla en un caso previo de Isa (precio, no de zonas).
+
+635) 03-12-2026 ZONA: Tóxica -> TÓXICO y Divina -> LUZ (nombres; ids toxic/divine sin cambio). SOMBRA y LUZ con más aura: HyperAura Pal.size (1,4: llamas más grandes, más densas y 3 por tanda, más chispas); Sombra con paleta propia más brillante (0x7a2cff / 0xc58bff / 0xf0e0ff), antes la del SMASH de sombra (muy oscura con ADD).
+
+636) 03-12-2026 PREMIO DIARIO: botón del menú con la imagen del regalo (assets/regalo.webp 512 px, de regalo.png 1254 px; png respaldado en _temp/respaldo_oficial/png-convertidos/assets/); en el diálogo RECLAMAR sin 3D (noShadow) y las imágenes junto al botón más grandes (monedas 88 -> 108, dinero 120x80 -> 144x96).
+
+637) 03-12-2026 Tienda, REGALO GRATIS: el icono es la imagen del regalo (assets/regalo.webp, 118 px; se carga en ShopScene.preload), como el botón DIARIO del menú.
+
+638) 03-12-2026 Tienda: botón COMPRAR de las cards con imagen (assets/btn-comprar.webp azul; legendarias btn-comprar-oro.webp dorado con brillo que cruza y destellos). tools/build-buy-button.mjs recorta y tiñe a dorado (luego 640 px). OJO: saveWebp borró el btn-comprar.png original (PNG temporal con el mismo nombre); se rehízo desde el recorte a tamaño completo en _temp/respaldo_oficial/png-convertidos/assets/btn-comprar.png (sin pérdida visible) y la herramienta ya no lee de public/. NIVEL X y COMPRADO siguen con el botón dibujado.
+
+639) 03-12-2026 Tienda: el botón COMPRAR con imagen 8 px más abajo en la card. (El "NIVEL 10" es CARGANDO GOLPE, que se desbloquea en el nivel 10: UNLOCK_LEVEL.)
+
+640) 03-12-2026 Tienda: CARGANDO GOLPE se puede comprar antes del nivel 10 (shopCatalog KIND_UNLOCK sin charge: su minLevel ya no sube a UNLOCK_LEVEL.charge). La tarjeta de PERSONALIZAR sigue saliendo en el nivel 10.
+
+641) 03-12-2026 Tienda: TODO se compra desde cualquier nivel (shopCatalog.withRarity minLevel 1; fuera KIND_UNLOCK y los mínimos de estilos). Botón COMPRAR nuevo (verde, btn-comprar.png del usuario, fuente en _temp/respaldo_oficial/png-convertidos/assets/btn-comprar.png; el azul anterior como btn-comprar-v1.png); el dorado de las legendarias ahora tiñe cualquier color (no solo azules), más claro.
+
+642) 03-12-2026 Tienda: el COMPRAR de las cards que usan viewButton (ULTI, especiales, zona, etc.) también sale DORADO con brillo si son legendarias.
+
+643) 03-12-2026 Tienda, cards de NUEVOS PERSONAJES: el icono del dinero + precio centrados en su mitad (antes pegados a la izquierda).
+
+644) 03-12-2026 Tienda: mismo fondo que el pase de temporada (assets/fondo-pase.webp), también en la franja de la cabecera (sin velo). Si no carga, el estadio de antes.
+
+645) 03-12-2026 Tienda: botón COMPRAR (imagen) más pequeño: alto 52 -> 44, ancho máx w+8 -> w-6.
+
+646) 03-12-2026 Personalizar: tocar el contador de RAYOS (arriba a la derecha) abre un diálogo RAYOS (infoDialog) con cómo conseguirlos: Liga 1v1 y 2v2 (recompensa semanal con el mínimo de victorias) y Pase de Temporada; antes era un toast.
+
+647) 03-12-2026 Tienda: COMPRAR sin dinero suficiente ya NO cierra el diálogo (vista previa del poder, COMPRAR con opciones, confirmación): sale una alerta roja (ui/slideAlert.ts) que sube desde abajo, dura 2 s y baja: "No tienes dinero suficiente".
+
+648) 03-12-2026 Tienda: los LEGENDARIOS muestran el icono de MUCHO dinero (cash-3 = dinero-virtual-3, el del paquete de 2000) en sus diálogos: vista previa (botón COMPRAR), COMPRAR (opciones) y ¿COMPRAR? (confirmación). cashIcon/priceButton con parámetro big.
+
+649) 03-12-2026 NUEVO DEFENSIVO LEGENDARIO "ALAS DE FUEGO" (id wings, tienda defensive:wings, solo dinero real como FLASH/TIEMPO LENTO). fx/fireWings.ts: alas de fuego que aletean (FireWings), plumas/brasas, despegue (wingsTakeoff) y caída con explosión de fuego (wingsLand); vuelo en arco más alto que el SUPERSALTO (WINGS). MatchScene.startWings (devolución asegurada con dashHit), aviso online kind wings: rival 1v1 (netRemoteDefensive/netBotFly) y 2v2 (net2Defensive). Demo en powerDemo.execWings, icono en ui/icons, blurb, botón VER en la tienda. El bot no lo usa (legendario).

@@ -12,6 +12,8 @@ export interface FriendsProfile {
   level: number;
   league: string;
   skin: string;
+  /** (03-12-2026) marco del perfil puesto: 'gold' o '2v2:gold' (sin él = sin marco) */
+  frame?: string;
 }
 
 type ServerSnap = Omit<FriendsSnapshot, 'available' | 'offline'>;

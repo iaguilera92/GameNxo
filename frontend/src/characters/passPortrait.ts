@@ -17,9 +17,14 @@ export interface PassPortrait {
 
 export const JUN_PORTRAIT: PassPortrait = { key: 'portrait-jun', file: 'assets/characters/jun_portrait.webp', w: 1122, h: 1402, box: { x0: 155, y0: 16, x1: 1075, y1: 1384 } };
 
+export const GUS_PORTRAIT: PassPortrait = { key: 'portrait-gus', file: 'assets/characters/gus_portrait_v4.webp', w: 1024, h: 1536, box: { x0: 32, y0: 3, x1: 1016, y1: 1536 } };
+
+export const ANT_PORTRAIT: PassPortrait = { key: 'portrait-ant', file: 'assets/characters/ant_portrait.webp', w: 1024, h: 1536, box: { x0: 75, y0: 32, x1: 975, y1: 1486 } }; // (03-12-2026) diseño nuevo, en HD (de personajes/Ant/pj-ant.png)
+
 export const PASS_PORTRAITS: Record<string, PassPortrait> = {
   mai: { key: 'portrait-mai', file: 'assets/characters/mai_portrait.webp', w: 1122, h: 1402, box: { x0: 110, y0: 7, x1: 1078, y1: 1374 } },
-  jun: JUN_PORTRAIT,
+  jun: JUN_PORTRAIT, // (03-12-2026) ya no es del Pase (está en la Tienda): se deja por si algún premio suyo queda guardado
+  ant: ANT_PORTRAIT,
 };
 
 export const MAT_PORTRAIT: PassPortrait = { key: 'portrait-mat', file: 'assets/characters/mat_portrait.webp', w: 1024, h: 1536, box: { x0: 129, y0: 65, x1: 972, y1: 1475 } };
@@ -29,7 +34,6 @@ export const ZAC_PORTRAIT: PassPortrait = { key: 'portrait-zac', file: 'assets/c
 export const FLO_PORTRAIT: PassPortrait = { key: 'portrait-flo', file: 'assets/characters/flo_portrait.webp', w: 1122, h: 1402, box: { x0: 185, y0: 6, x1: 1004, y1: 1388 } };
 
 export const RIN_PORTRAIT: PassPortrait = { key: 'portrait-rin', file: 'assets/characters/rin_portrait.webp', w: 1122, h: 1402, box: { x0: 77, y0: 0, x1: 1043, y1: 1388 } };
-const GUS_PORTRAIT: PassPortrait = { key: 'portrait-gus', file: 'assets/characters/gus_portrait_v4.webp', w: 1024, h: 1536, box: { x0: 32, y0: 3, x1: 1016, y1: 1536 } };
 
 /** Retrato alternativo para los selectores (undefined = no tiene). */
 export function rosterPortrait(skin: string): PassPortrait | undefined {

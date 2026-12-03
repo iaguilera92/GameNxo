@@ -2,9 +2,11 @@ import Phaser from 'phaser';
 import { FONT } from './theme';
 import { fitText } from './fitText';
 import { arcadeButton } from './modeButtons';
-import { LEAGUE_STYLE } from './leagueStyle';
-import { rankDef } from '../domain/ranks';
-import { type FriendEntry, type FriendRequest, type FriendSuggestion, type FriendsReply, type FriendsRepository, type FriendsSnapshot, friendStatusText, friendsErrorText, giftSentToday, offlineFriends, sampleFriends, sortFriends } from '../domain/friends';
+import { RankBadge, preloadRankBadges } from './RankBadge';
+import { type FrameSet, addProfileFrameArt } from './profileFrameArt';
+import { drawProfileFrame } from './ProfileDialog';
+import { FRAME_IDS, type FrameId, equippedFrame, equippedFrame2v2 } from '../domain/profileFrames';
+import { type FriendEntry, type FriendRequest, type FriendSuggestion, type FriendsReply, type FriendsRepository, type FriendsSnapshot, friendsErrorText, giftSentToday, offlineFriends, sampleFriends, sortFriends } from '../domain/friends';
 import { serverFriendsRepo } from '../net/friendsApi';
 import { getPlayer } from '../domain/playerStore';
 import { myLeague } from '../logic/Ranked';
@@ -15,8 +17,6 @@ import { isDevMode } from '../domain/devMode';
 
 const NAVY = 0x0b1733;
 const NEON = 0x3a7bff;
-/** color del círculo de cada personaje (sin retrato pequeño para ahorrar memoria) */
-const SKIN_COLOR: Record<string, number> = { nxo: 0xff4f5e, mai: 0xff8fc4 };
 const STATUS_COLOR: Record<FriendEntry['status'], number> = { online: 0x62ef89, match: 0xffc42e, offline: 0x56607a };
 const ROW_H = 84;
 
@@ -28,12 +28,36 @@ let devRepo: FriendsRepository | null = null;
 export function friendsRepository(): FriendsRepository {
   const srv = serverFriendsRepo(() => {
     const p = getPlayer();
-    return { name: p.name, level: p.level, league: myLeague(), skin: p.equipped.skin };
+    // (03-12-2026) su marco, para que sus amigos lo vean en su card
+    const f2 = equippedFrame2v2(p);
+    const f1 = equippedFrame(p);
+    return { name: p.name, level: p.level, league: myLeague(), skin: p.equipped.skin, ...(f2 ? { frame: `2v2:${f2}` } : f1 ? { frame: f1 } : {}) };
   });
   if (srv) return srv;
   if (!isDevMode()) return offlineFriends;
   return (devRepo ??= sampleFriends());
 }
+
+/**
+ * (03-12-2026, usuario) En MODO DESARROLLO, aunque haya servidor, 3 amigos de prueba en cada pestaña (con marcos y ligas distintas) para
+ * ver cómo se ven las cards. Ids 'dev-…': sus botones solo avisan (no van al servidor).
+ */
+const DEV_FRIENDS: FriendEntry[] = [
+  { id: 'dev-f1', name: 'Bot_Rayo', level: 24, skin: 'nxo', league: 'gold', frame: 'gold', status: 'online' },
+  { id: 'dev-f2', name: 'Bot_Luna', level: 31, skin: 'mai', league: 'diamond', frame: '2v2:diamond', status: 'match' },
+  { id: 'dev-f3', name: 'Bot_Tito', level: 8, skin: 'nxo', league: 'bronze', status: 'offline', lastSeenMin: 90 },
+];
+const DEV_REQUESTS: FriendRequest[] = [
+  { id: 'dev-r1', name: 'Bot_Sol', level: 21, skin: 'mai', league: 'silver', frame: 'silver' },
+  { id: 'dev-r2', name: 'Bot_Kai', level: 40, skin: 'nxo', league: 'challenger', frame: 'challenger' },
+  { id: 'dev-r3', name: 'Bot_Mia', level: 12, skin: 'mai', league: 'bronze' },
+];
+const DEV_SUGGEST: FriendSuggestion[] = [
+  { id: 'dev-s1', name: 'Bot_Leo', tag: '901', level: 26, skin: 'nxo', league: 'platinum', frame: 'platinum', status: 'online', met: 'rival' },
+  { id: 'dev-s2', name: 'Bot_Ana', tag: '902', level: 22, skin: 'mai', league: 'gold', frame: '2v2:gold', status: 'offline', lastSeenMin: 30, met: 'mate' },
+  { id: 'dev-s3', name: 'Bot_Pepe', tag: '903', level: 5, skin: 'nxo', league: 'bronze', status: 'online' },
+];
+const isDevFake = (id: string) => id.startsWith('dev-');
 
 type Tab = 'friends' | 'requests' | 'suggest';
 /** evento de la escena: llegó un regalo de un amigo (la card del menú se rehace) */
@@ -53,7 +77,12 @@ export function isFriendsDialogOpen() {
  * Todo sale de un `FriendsRepository` (domain/friends.ts). (27-11-2026) Con servidor: amigos reales entre invitados; abajo TU CÓDIGO (NOMBRE#111,
  * tocarlo lo copia) y AÑADIR AMIGO pide el código del otro. DUELO reta al amigo (ui/DuelDialogs.ts); INVITAR aún solo avisa.
  */
-export function openFriendsDialog(scene: Phaser.Scene, onToast: (m: string) => void, repo: FriendsRepository = friendsRepository()) {
+export function openFriendsDialog(
+  scene: Phaser.Scene,
+  onToast: (m: string) => void,
+  repo: FriendsRepository = friendsRepository(),
+  onChoosePartner?: (friend: FriendEntry) => void,
+) {
   const W = scene.scale.width;
   const H = scene.scale.height;
   const root = scene.add.container(0, 0).setDepth(9000);
@@ -112,65 +141,94 @@ export function openFriendsDialog(scene: Phaser.Scene, onToast: (m: string) => v
     list.y = listTop - scroll;
   };
 
-  const avatar = (x: number, y: number, skin: string, r: number) => {
-    const g = scene.add.graphics({ x, y });
-    g.fillStyle(0x0a1638, 1).fillCircle(0, 0, r + 3);
-    g.fillStyle(SKIN_COLOR[skin] ?? 0x3a7bff, 1).fillCircle(0, 0, r);
-    g.fillStyle(0x0a1638, 0.85).fillCircle(0, -r * 0.22, r * 0.34).fillRoundedRect(-r * 0.5, r * 0.18, r, r * 0.46, { tl: r * 0.4, tr: r * 0.4, bl: 2, br: 2 });
-    return g;
-  };
+  /** (03-12-2026, usuario) en vez del muñeco, el ESCUDO de su liga (el mismo del perfil; bloqueado si aún no llega a la liga) */
+  const leagueIcon = (x: number, y: number, e: { league: FriendEntry['league']; level: number }) => new RankBadge(scene, x, y, { rank: e.league, level: e.level, size: 62 });
 
-  const rowBg = (y: number, hot: boolean) => {
+  /**
+   * Fondo de la card. (03-12-2026, usuario) Con el MARCO que tiene puesto el amigo (el de su liga, imagen de assets/marcos/ o marcos2v2/);
+   * sin marco, solo el fondo (sin borde).
+   */
+  const rowBg = (y: number, hot: boolean, frame?: string) => {
+    const c = scene.add.container(0, 0);
+    const w = pw - 40;
+    const h = ROW_H - 10;
     const g = scene.add.graphics();
-    g.fillStyle(hot ? 0x14284f : 0x101c3e, 0.96).fillRoundedRect(left + 20, y, pw - 40, ROW_H - 10, 16);
-    g.lineStyle(2, hot ? 0x3a5fa8 : 0x24386b, 1).strokeRoundedRect(left + 20, y, pw - 40, ROW_H - 10, 16);
-    return g;
+    g.fillStyle(hot ? 0x14284f : 0x101c3e, 0.96).fillRoundedRect(left + 20, y, w, h, 16);
+    c.add(g);
+    const set: FrameSet = frame?.startsWith('2v2:') ? '2v2' : '1v1';
+    const id = frame?.replace(/^2v2:/, '') as FrameId | undefined;
+    if (id && (FRAME_IDS as readonly string[]).includes(id)) {
+      const img = addProfileFrameArt(scene, w, h, id, set);
+      if (img) c.add(scene.add.container(left + 20, y, [img]));
+      else {
+        const fg = scene.add.graphics({ x: left + 20, y });
+        drawProfileFrame(fg, w, h, 16, id);
+        c.add(fg);
+      }
+    }
+    return c;
   };
 
-  const nameBlock = (c: Phaser.GameObjects.Container, y: number, e: { name: string; level: number; league: FriendEntry['league'] }, sub: string, subColor: string, maxW: number) => {
-    const nx = left + 20 + 78;
-    const nm = scene.add.text(nx, y + 22, e.name, { fontFamily: FONT, fontSize: '22px', color: '#ffffff' }).setOrigin(0, 0.5);
+  /** (03-12-2026, usuario) solo el NOMBRE (sin nivel, liga ni "en línea hace…"), centrado en la card */
+  const nameBlock = (c: Phaser.GameObjects.Container, y: number, name: string, maxW: number) => {
+    const nm = scene.add.text(left + 20 + 84, y + (ROW_H - 10) / 2, name, { fontFamily: FONT, fontSize: '24px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 4 }).setOrigin(0, 0.5);
     fitText(nm, maxW);
-    const lg = scene.add.text(nx, y + 43, `NV ${e.level} · ${rankDef(e.league).name.toUpperCase()}`, { fontFamily: FONT, fontSize: '13px', color: LEAGUE_STYLE[e.league].css }).setOrigin(0, 0.5).setLetterSpacing(1);
-    fitText(lg, maxW, 0.6);
-    const st = scene.add.text(nx, y + 59, sub, { fontFamily: FONT, fontSize: '12px', color: subColor }).setOrigin(0, 0.5).setLetterSpacing(1);
-    c.add([nm, lg, st]);
+    c.add(nm);
+  };
+
+  /** (03-12-2026, usuario) el botón de REGALO lleva un ícono de regalo (no texto); enviado hoy = apagado */
+  const giftIcon = (btn: Phaser.GameObjects.Container, dim: boolean) => {
+    const g = scene.add.graphics();
+    const a = dim ? 0.45 : 1;
+    g.fillStyle(0x0a1638, a).fillRect(-14, -6, 28, 20).fillRect(-16, -12, 32, 9);
+    g.fillStyle(0xffc42e, a).fillRect(-12, -4, 24, 16).fillRect(-14, -10, 28, 5);
+    g.fillStyle(0xb06bff, a).fillRect(-3, -10, 6, 22);
+    g.fillStyle(0xb06bff, a).fillTriangle(0, -11, -11, -19, -9, -9).fillTriangle(0, -11, 11, -19, 9, -9);
+    g.fillStyle(0xffffff, 0.35 * a).fillRect(-12, -4, 24, 3);
+    (btn.list[0] as Phaser.GameObjects.Container).add(g);
+    return btn;
   };
 
   const friendRow = (f: FriendEntry, i: number) => {
     const y = i * ROW_H;
     const c = scene.add.container(0, 0);
-    c.add(rowBg(y, f.status !== 'offline'));
-    c.add(avatar(left + 20 + 38, y + (ROW_H - 10) / 2, f.skin, 24));
-    // punto de estado sobre el avatar
+    c.add(rowBg(y, f.status !== 'offline', f.frame));
+    c.add(leagueIcon(left + 20 + 40, y + (ROW_H - 10) / 2, f));
+    // punto de estado sobre el escudo
     const dot = scene.add.graphics({ x: left + 20 + 56, y: y + (ROW_H - 10) / 2 + 17 });
     dot.fillStyle(0x0a1638, 1).fillCircle(0, 0, 9).fillStyle(STATUS_COLOR[f.status], 1).fillCircle(0, 0, 6);
     c.add(dot);
-    const stColor = '#' + STATUS_COLOR[f.status].toString(16).padStart(6, '0');
     // (27-11-2026, usuario) tres botones: INVITAR (a jugar juntos), DUELO (1 contra 1) y REGALO (uno por amigo y día)
     const BW = 92;
     const BG = 6;
-    nameBlock(c, y, f, friendStatusText(f), f.status === 'offline' ? '#7f8aa6' : stColor, pw - 40 - 78 - (BW * 3 + BG * 2 + 64));
+    nameBlock(c, y, f.name, pw - 40 - 84 - (BW * 3 + BG * 2 + 64));
     const by = y + (ROW_H - 10) / 2;
     const b3 = left + pw - 20 - 12 - 52 - 8 - BW / 2; // REGALO (el más a la derecha, junto al ✕)
     const b2 = b3 - BW - BG;
     const b1 = b2 - BW - BG;
     const soon = (what: string) => () => onToast(`${what} llega pronto`);
     const online = f.status === 'online';
-    // INVITAR: aún solo avisa
-    c.add(arcadeButton(scene, b1, by, BW, 44, 'INVITAR', soon('Invitar'), { palette: online ? 'blue' : 'grey', disabled: f.status === 'offline' }));
+    if (onChoosePartner) {
+      c.add(arcadeButton(scene, b1, by, BW, 44, 'ELEGIR', () => {
+        if (closed || scene.time.now - openedAt < 700) return;
+        close();
+        onChoosePartner(f);
+      }, { palette: 'blue', noShadow: true }));
+    } else {
+      c.add(arcadeButton(scene, b1, by, BW, 44, 'INVITAR', soon('Invitar'), { palette: online ? 'blue' : 'grey', disabled: f.status === 'offline', noShadow: true }));
+    }
     // (27-11-2026, usuario) DUELO: le llega el reto en el medio de la pantalla (ui/DuelDialogs.ts)
     c.add(arcadeButton(scene, b2, by, BW, 44, 'DUELO', () => {
       if (!snap.available) return noServer();
       challengeFriend(scene, repo, f, onToast, () => close());
-    }, { palette: online ? 'yellow' : 'grey', disabled: f.status === 'offline' }));
+    }, { palette: online ? 'yellow' : 'grey', disabled: f.status === 'offline', noShadow: true }));
     // REGALO: se puede enviar aunque esté desconectado (le llega al entrar)
     const sent = giftSentToday(snap, f.id, gameClock.now());
-    c.add(arcadeButton(scene, b3, by, BW, 44, sent ? 'ENVIADO' : 'REGALO', () => {
+    c.add(giftIcon(arcadeButton(scene, b3, by, BW, 44, '', () => {
       if (!snap.available) return noServer();
       if (giftSentToday(snap, f.id, gameClock.now())) return onToast(`Ya le enviaste un regalo hoy a ${f.name}`);
       void repo.sendGift(f.id, gameClock.now()).then((r) => apply(r, `¡Regalo enviado a ${f.name}!`));
-    }, { palette: sent ? 'grey' : 'green' }));
+    }, { palette: sent ? 'grey' : 'purple', noShadow: true }), sent));
     // quitar: doble toque (el primero pone ¿QUITAR?)
     const qx = left + pw - 20 - 30;
     const isArmed = armed === f.id;
@@ -199,24 +257,36 @@ export function openFriendsDialog(scene: Phaser.Scene, onToast: (m: string) => v
       render();
     });
     c.add(qh);
+    if (isDevFake(f.id)) {
+      // amigo de prueba: tapa sus botones (solo avisa)
+      const fz = scene.add.zone(left + pw - 20 - 170, y + (ROW_H - 10) / 2, 340, ROW_H - 10).setInteractive();
+      fz.on('pointerup', () => onToast('Amigo de prueba (modo desarrollo)'));
+      c.add(fz);
+    }
     return c;
   };
 
   const requestRow = (r: FriendRequest, i: number) => {
     const y = i * ROW_H;
     const c = scene.add.container(0, 0);
-    c.add(rowBg(y, true));
-    c.add(avatar(left + 20 + 38, y + (ROW_H - 10) / 2, r.skin, 24));
-    nameBlock(c, y, r, 'QUIERE SER TU AMIGO', '#ffd9a0', pw - 40 - 78 - 230);
+    c.add(rowBg(y, true, r.frame));
+    c.add(leagueIcon(left + 20 + 40, y + (ROW_H - 10) / 2, r));
+    nameBlock(c, y, r.name, pw - 40 - 84 - 230);
     const cy = y + (ROW_H - 10) / 2;
     c.add(arcadeButton(scene, left + pw - 20 - 12 - 62 - 56, cy, 118, 44, 'ACEPTAR', () => {
       if (!snap.available) return noServer();
       void repo.answer(r.id, true).then((x) => apply(x, `${r.name} ya es tu amigo`));
-    }, { palette: 'green' }));
+    }, { palette: 'green', noShadow: true }));
     c.add(arcadeButton(scene, left + pw - 20 - 12 - 22, cy, 44, 44, '✕', () => {
       if (!snap.available) return noServer();
       void repo.answer(r.id, false).then((x) => apply(x));
-    }, { palette: 'grey' }));
+    }, { palette: 'grey', noShadow: true }));
+    if (isDevFake(r.id)) {
+      // amigo de prueba: tapa sus botones (solo avisa)
+      const fz = scene.add.zone(left + pw - 20 - 170, y + (ROW_H - 10) / 2, 340, ROW_H - 10).setInteractive();
+      fz.on('pointerup', () => onToast('Amigo de prueba (modo desarrollo)'));
+      c.add(fz);
+    }
     return c;
   };
 
@@ -236,14 +306,13 @@ export function openFriendsDialog(scene: Phaser.Scene, onToast: (m: string) => v
   const suggestRow = (f: FriendSuggestion, i: number) => {
     const y = i * ROW_H;
     const c = scene.add.container(0, 0);
-    c.add(rowBg(y, f.status !== 'offline'));
-    c.add(avatar(left + 20 + 38, y + (ROW_H - 10) / 2, f.skin, 24));
+    c.add(rowBg(y, f.status !== 'offline', f.frame));
+    c.add(leagueIcon(left + 20 + 40, y + (ROW_H - 10) / 2, f));
     const dot = scene.add.graphics({ x: left + 20 + 56, y: y + (ROW_H - 10) / 2 + 17 });
     dot.fillStyle(0x0a1638, 1).fillCircle(0, 0, 9).fillStyle(STATUS_COLOR[f.status], 1).fillCircle(0, 0, 6);
     c.add(dot);
     // (27-11-2026, usuario) los que jugaron contigo van primero y lo dicen
-    const sub = f.met === 'rival' ? `JUGARON EN CONTRA · ${friendStatusText(f)}` : f.met === 'mate' ? `FUERON COMPAÑEROS 2V2 · ${friendStatusText(f)}` : friendStatusText(f);
-    nameBlock(c, y, { ...f, name: `${f.name} #${f.tag}` }, sub, f.met ? '#ffd23f' : f.status === 'offline' ? '#7f8aa6' : '#62ef89', pw - 40 - 78 - 170);
+    nameBlock(c, y, f.name, pw - 40 - 84 - 170);
     c.add(arcadeButton(scene, left + pw - 20 - 12 - 70, y + (ROW_H - 10) / 2, 140, 44, 'AGREGAR', () => {
       if (!repo.addById) return;
       void repo.addById(f.id).then((r) => {
@@ -251,7 +320,13 @@ export function openFriendsDialog(scene: Phaser.Scene, onToast: (m: string) => v
         const now = r.ok && r.snap.friends.some((x) => x.id === f.id);
         apply(r, r.ok ? (now ? `${f.name} ya es tu amigo` : `Solicitud enviada a ${f.name}`) : undefined);
       });
-    }, { palette: 'green' }));
+    }, { palette: 'green', noShadow: true }));
+    if (isDevFake(f.id)) {
+      // amigo de prueba: tapa sus botones (solo avisa)
+      const fz = scene.add.zone(left + pw - 20 - 170, y + (ROW_H - 10) / 2, 340, ROW_H - 10).setInteractive();
+      fz.on('pointerup', () => onToast('Amigo de prueba (modo desarrollo)'));
+      c.add(fz);
+    }
     return c;
   };
 
@@ -304,16 +379,30 @@ export function openFriendsDialog(scene: Phaser.Scene, onToast: (m: string) => v
     return c;
   };
 
+  const askedBadges = new Set<string>();
   const render = () => {
     if (closed) return;
     dyn.removeAll(true);
     list.removeAll(true);
     // (27-11-2026) tres pestañas: AMIGOS · SOLICITUDES · SUGERENCIAS
     const tw = (pw - 48 - 16) / 3;
-    tabButton(left + 24, tw, 'friends', 'AMIGOS', snap.friends.length, false);
-    tabButton(left + 24 + tw + 8, tw, 'requests', 'SOLICITUDES', snap.requests.length, snap.requests.length > 0);
+    // (03-12-2026) modo desarrollo con servidor: se suman los amigos de prueba (sin servidor ya se ven los de ejemplo)
+    const dev = isDevMode() && repo !== devRepo;
+    const vFriends = dev ? [...snap.friends, ...DEV_FRIENDS] : snap.friends;
+    const vRequests = dev ? [...snap.requests, ...DEV_REQUESTS] : snap.requests;
+    const vSugg = dev ? [...(snap.available ? (sugg ?? []) : []), ...DEV_SUGGEST] : snap.available ? (sugg ?? []) : [];
+    tabButton(left + 24, tw, 'friends', 'AMIGOS', vFriends.length, false);
+    tabButton(left + 24 + tw + 8, tw, 'requests', 'SOLICITUDES', vRequests.length, vRequests.length > 0);
     tabButton(left + 24 + (tw + 8) * 2, tw, 'suggest', 'SUGERENCIAS', 0, false);
-    const rows = tab === 'friends' ? sortFriends(snap.friends).map(friendRow) : tab === 'requests' ? snap.requests.map(requestRow) : snap.available ? (sugg ?? []).map(suggestRow) : [];
+    // (03-12-2026) los escudos de liga de las cards: el menú solo carga el tuyo; los que falten se cargan y se repinta
+    const need = [...new Set([...vFriends, ...vRequests, ...vSugg].map((e) => e.league))].filter((id) => !scene.textures.exists(`rank-${id}`) && !askedBadges.has(id));
+    if (need.length) {
+      need.forEach((id) => askedBadges.add(id));
+      preloadRankBadges(scene.load, need);
+      scene.load.once(Phaser.Loader.Events.COMPLETE, () => !closed && render());
+      scene.load.start();
+    }
+    const rows = tab === 'friends' ? sortFriends(vFriends).map(friendRow) : tab === 'requests' ? vRequests.map(requestRow) : vSugg.map(suggestRow);
     rows.forEach((r) => list.add(r));
     maxScroll = Math.max(0, rows.length * ROW_H - (listBottom - listTop) + 6);
     setScroll(scroll);

@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
 import { POWER_IMPACT, type PowerKind } from '../logic/PowerImpact';
 import { BALL_ART, ballArtOf, ballDims, type FxElement, type InfernoElement } from './InfernoFx';
-import { dropZeroBounceFx } from './smashElementFx';
+import { dropZeroBounceFx, smashBounceImpactFx, smashPlayerImpactFx } from './smashElementFx';
 import { barrageSlam } from './barrageFx';
 import { SMASH_LOOK } from './smashFx';
 import { smashPowerOf, type SmashPower } from '../domain/smashPowers';
 import { sfx } from './sfx';
-import { shapeStar } from './shapeTex';
+import { shapeRing, shapeStar } from './shapeTex';
 import { cometBlast, cometCrater, dragonBlast, dragonScorch, flicker, zap, iceBlast, lightningBlast, lightningGroundFx, shadowBlast, lightBlast, windBlast, windGroundFx } from './elementImpactFx';
 
 const FB = Phaser.Math.FloatBetween;
@@ -54,13 +54,27 @@ export function powerImpactFx(scene: Phaser.Scene, kind: PowerKind, x: number, y
   scene.time.delayedCall(180, () => sfx(scene, 'stun'));
   const D = 3800; // por encima de personajes y pelota
   const s = Math.max(0.7, k);
+  const sp = kind === 'smash' ? smashPowerOf(el) : null;
+  const sh = POWER_IMPACT.shake[kind];
+  if (kind === 'inferno' && el === 'fire' && smashPlayerImpactFx(scene, 'dragon', x, y, s * 2, D)) {
+    const ring = shapeRing(scene, x, y, 28 * s, 5 * s, BLAST.fire.wave)
+      .setDepth(D - 1).setBlendMode(Phaser.BlendModes.ADD);
+    scene.tweens.add({ targets: ring, scale: ring.scale * 4.5, alpha: 0, duration: 260, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+    sparks(scene, x, y, s * 1.3, BLAST.fire.frags, 8, D);
+    scene.cameras.main.shake(sh.ms, sh.intensity);
+    return;
+  }
+  if (sp && smashPlayerImpactFx(scene, sp, x, y, s, D)) {
+    if (sp === 'prism') prismImpactGlint(scene, x, y, s, D - 1);
+    scene.cameras.main.shake(sh.ms, sh.intensity);
+    return;
+  }
   const ADD = Phaser.BlendModes.ADD;
   const fade = (o: Phaser.GameObjects.GameObject & { setScale(v: number): unknown }, props: Phaser.Types.Tweens.TweenBuilderConfig | object, ms: number, delay = 0) =>
     scene.tweens.add({ targets: o, ...props, delay, duration: ms, onComplete: () => o.destroy() });
 
   // (14-11-2026) ESPECIAL de HIELO / VIENTO / RAYO: impacto PROPIO de su elemento (cristales que brotan y se quiebran /
   // torbellino con hojas / descarga eléctrica), más chico que el de la ULTI. El de fuego sigue con su estallido de siempre.
-  const sp = kind === 'smash' ? smashPowerOf(el) : null;
   if (sp === 'ice') iceBlast(scene, x, y, s * 0.85, D);
   else if (sp === 'wind') windBlast(scene, x, y, s * 0.75, D);
   else if (sp === 'lightning') lightningBlast(scene, x, y, s * 0.75, D);
@@ -134,8 +148,21 @@ export function powerImpactFx(scene: Phaser.Scene, kind: PowerKind, x: number, y
   // (17-11-2026) ULTI: lo MISMO que deja el ESPECIAL de ese elemento, pero más grande y que dura más (la ULTI tiene que verse mejor)
   else if (kind === 'inferno' && ULTI_AFTER.has(el)) smashAftermath(scene, el, x, y, s * 1.25, D, feetY, true);
 
-  const sh = POWER_IMPACT.shake[kind];
   scene.cameras.main.shake(sh.ms, sh.intensity);
+}
+
+/** Un destello abierto que acompaña la rotura del cristal sin tapar al jugador. */
+function prismImpactGlint(scene: Phaser.Scene, x: number, y: number, scale: number, depth: number) {
+  const glint = scene.add.graphics({ x, y }).setDepth(depth)
+    .setBlendMode(Phaser.BlendModes.ADD).setScale(scale * 0.55);
+  glint.lineStyle(4, 0x70e9ff, 0.9).beginPath();
+  glint.moveTo(-12, -40).lineTo(-52, -14).lineTo(-52, 12).lineTo(-14, 39).strokePath();
+  glint.lineStyle(4, 0xe4afff, 0.9).beginPath();
+  glint.moveTo(12, -40).lineTo(52, -14).lineTo(52, 12).lineTo(14, 39).strokePath();
+  scene.tweens.add({
+    targets: glint, scale: scale * 1.7, alpha: 0, duration: 220,
+    ease: 'Cubic.easeOut', onComplete: () => glint.destroy(),
+  });
 }
 
 /** Colores [principal, claro, destello de pantalla RGB o null] del golpe del ESPECIAL de cada poder. */
@@ -149,7 +176,10 @@ const AFTER: Record<SmashPower | 'tulip', { main: number; light: number; flash: 
   light: { main: 0xffd86a, light: 0xffffff, flash: [255, 250, 225] },
   tulip: { main: 0xff6fae, light: 0xffe6f2, flash: [255, 205, 228] }, // (17-11-2026) solo la ULTI de TULIPÁN
   comet: { main: 0x4f8dff, light: 0xcfe2ff, flash: null }, // (17-11-2026) COMETA: cometBlast ya da su destello
+  prism: { main: 0xac6cff, light: 0xbbeaff, flash: null },
+  paint: { main: 0xff3e9b, light: 0xffe05d, flash: null },
   dragon: { main: 0xff3b1e, light: 0xffd23f, flash: null }, // (18-11-2026) DRAGÓN: dragonBlast ya da su destello
+  kraken: { main: 0x16cbea, light: 0xc4ffff, flash: [100, 215, 255] },
 };
 
 /** Elementos de la ULTI que dejan también la huella del ESPECIAL (suelo y cuerpo). Ultra efecto, ráfaga y energía tienen la suya propia. */
@@ -349,6 +379,7 @@ function infernoBlast(scene: Phaser.Scene, x: number, y: number, s0: number, D: 
  * Sin círculos planos ni anillos: todo con texturas de fuego suaves (las de InfernoFx) y lenguas de fuego.
  */
 export function infernoGroundFx(scene: Phaser.Scene, x: number, y: number, k: number, el: InfernoElement = 'fire') {
+  if (el === 'fire' && smashBounceImpactFx(scene, 'dragon', x, y, k, y + 3)) return;
   // RAYO y VIENTO tienen su propio impacto (descarga eléctrica / torbellino), no las llamas teñidas
   if (el === 'lightning' || el === 'helicopter') return lightningGroundFx(scene, x, y, k, el === 'helicopter');
   if (el === 'wind') return windGroundFx(scene, x, y, k);

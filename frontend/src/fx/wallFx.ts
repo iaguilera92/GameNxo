@@ -19,7 +19,10 @@ const POWER_WALL: Record<FxElement, { hot: number; ring: number }> = {
   energy: { hot: 0xffffff, ring: 0x5fe8ff }, // (17-11-2026) BOLA DE ENERGÍA: blanco y celeste
   hurricane: { hot: 0xfff6b0, ring: 0xffd23f }, // (17-11-2026) HURACÁN: amarillo y viento
   comet: { hot: 0xeaf4ff, ring: 0x2f6bff }, // (17-11-2026) COMETA: azul y blanco
+  prism: { hot: 0xf8ebff, ring: 0xac6cff },
+  paint: { hot: 0xffe05d, ring: 0xff3e9b },
   dragon: { hot: 0xffd23f, ring: 0xd6201e }, // (18-11-2026) DRAGÓN: rojo y dorado (con las brasas del fuego)
+  kraken: { hot: 0xdbffff, ring: 0x16cbea },
 };
 
 /**

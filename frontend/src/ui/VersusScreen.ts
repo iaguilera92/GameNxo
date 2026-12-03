@@ -63,6 +63,9 @@ function drawPlateFrame(g: Phaser.GameObjects.Graphics, shape: { x: number; y: n
   }
 }
 
+/** (03-12-2026, usuario) cuánto se salen los fondos de la VS por cada borde (px): más que lo que mueve el temblor de la cámara */
+const VS_BLEED = 80;
+
 const BLUE = { main: 0x2f7bff, deep: 0x0b2a78, glow: 0x6fb2ff, text: '#9fd0ff' };
 const RED = { main: 0xff3b4e, deep: 0x6e0c1c, glow: 0xff8a96, text: '#ffb3ba' };
 
@@ -114,21 +117,27 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
   const yL = H * 0.56;
   const yR = H * 0.44;
   const midY = (yL + yR) / 2;
+  // (03-12-2026, usuario: "cuando tiembla la VS se ven bordes negros") los fondos se dibujan VS_BLEED más allá de cada borde de la pantalla
+  // (la diagonal prolongada): el temblor y el acercamiento de la cámara nunca dejan ver lo de atrás
+  const B = VS_BLEED;
+  const dB = ((yL - yR) * B) / W;
+  const yLx = yL + dB; // la diagonal en x = -B
+  const yRx = yR - dB; // la diagonal en x = W + B
 
   // ---------------------------------------------------------------- mitades de color
   const half = (top: boolean) => {
     // (18-11-2026, usuario) RIVAL arriba (rojo) y TÚ abajo (azul), como empieza el partido
     const pal = top ? RED : BLUE;
-    const c = scene.add.container(top ? -W : W, 0).setDepth(2);
+    const c = scene.add.container(top ? -W - 2 * B : W + 2 * B, 0).setDepth(2);
     const g = scene.add.graphics();
     const poly = top
-      ? [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: yR }, { x: 0, y: yL }]
-      : [{ x: 0, y: yL }, { x: W, y: yR }, { x: W, y: H }, { x: 0, y: H }];
+      ? [{ x: -B, y: -B }, { x: W + B, y: -B }, { x: W + B, y: yRx }, { x: -B, y: yLx }]
+      : [{ x: -B, y: yLx }, { x: W + B, y: yRx }, { x: W + B, y: H + B }, { x: -B, y: H + B }];
     g.fillStyle(pal.deep, 0.88).fillPoints(poly, true);
     // degradado: banda más clara junto a la diagonal
     const band = top
-      ? [{ x: 0, y: yL - H * 0.16 }, { x: W, y: yR - H * 0.16 }, { x: W, y: yR }, { x: 0, y: yL }]
-      : [{ x: 0, y: yL }, { x: W, y: yR }, { x: W, y: yR + H * 0.16 }, { x: 0, y: yL + H * 0.16 }];
+      ? [{ x: -B, y: yLx - H * 0.16 }, { x: W + B, y: yRx - H * 0.16 }, { x: W + B, y: yRx }, { x: -B, y: yLx }]
+      : [{ x: -B, y: yLx }, { x: W + B, y: yRx }, { x: W + B, y: yRx + H * 0.16 }, { x: -B, y: yLx + H * 0.16 }];
     g.fillStyle(pal.main, 0.28).fillPoints(band, true);
     c.add(g);
 
@@ -310,9 +319,9 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
 
   // ---------------------------------------------------------------- corte diagonal + VS
   const slash = scene.add.graphics().setDepth(10).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
-  slash.lineStyle(26, 0xffffff, 0.12).lineBetween(0, yL, W, yR);
-  slash.lineStyle(12, 0xffe08a, 0.35).lineBetween(0, yL, W, yR);
-  slash.lineStyle(4, 0xffffff, 1).lineBetween(0, yL, W, yR);
+  slash.lineStyle(26, 0xffffff, 0.12).lineBetween(-B, yLx, W + B, yRx);
+  slash.lineStyle(12, 0xffe08a, 0.35).lineBetween(-B, yLx, W + B, yRx);
+  slash.lineStyle(4, 0xffffff, 1).lineBetween(-B, yLx, W + B, yRx);
 
   // detrás del VS: disco oscuro con aro dorado (sin rayos giratorios) + ondas de choque al impactar
   const burst = scene.add.graphics({ x: W / 2, y: midY }).setDepth(11).setScale(0);
@@ -357,7 +366,7 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
       cam.setZoom(z0 * 1.03);
       cam.shake(220, 0.012);
       scene.tweens.add({ targets: cam, zoom: z0, delay: 240, duration: 220, ease: 'Sine.easeOut' });
-      const f = scene.add.rectangle(0, 0, W, H, 0xffffff, 0.45).setOrigin(0).setDepth(30);
+      const f = scene.add.rectangle(-B, -B, W + 2 * B, H + 2 * B, 0xffffff, 0.45).setOrigin(0).setDepth(30);
       scene.tweens.add({ targets: f, alpha: 0, duration: 260, onComplete: () => f.destroy() });
       scene.tweens.add({ targets: vs, scale: 1.06, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     },
@@ -370,7 +379,7 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
   if (scene.cache.audio.exists('vs')) scene.sound.play('vs', { volume: 0.9 });
 
   // destello de entrada
-  const flash = scene.add.rectangle(0, 0, W, H, 0xffffff, 0).setOrigin(0).setDepth(50);
+  const flash = scene.add.rectangle(-B, -B, W + 2 * B, H + 2 * B, 0xffffff, 0).setOrigin(0).setDepth(50);
   scene.tweens.add({ targets: flash, alpha: { from: 0.55, to: 0 }, duration: 300 });
 }
 
@@ -428,9 +437,12 @@ function ensureSun(scene: Phaser.Scene) {
  * `right` / `left` = personaje (skin) de cada lado.
  */
 function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, top: boolean, W: number, H: number, yL: number, yR: number, closeUps: string[]) {
+  // (03-12-2026, usuario) recorte y fondos VS_BLEED más allá de los bordes (la diagonal prolongada): el temblor no deja ver negro
+  const B = VS_BLEED;
+  const dB = ((yL - yR) * B) / W;
   const poly = top
-    ? [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: yR }, { x: 0, y: yL }]
-    : [{ x: 0, y: yL }, { x: W, y: yR }, { x: W, y: H }, { x: 0, y: H }];
+    ? [{ x: -B, y: -B }, { x: W + B, y: -B }, { x: W + B, y: yR - dB }, { x: -B, y: yL + dB }]
+    : [{ x: -B, y: yL + dB }, { x: W + B, y: yR - dB }, { x: W + B, y: H + B }, { x: -B, y: H + B }];
   const maskG = scene.make.graphics({}, false);
   maskG.fillStyle(0xffffff).fillPoints(poly, true);
   const mask = maskG.createGeometryMask();
@@ -444,24 +456,24 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
   // (19-11-2026, usuario) el suelo empieza un poco detrás de los pies en las DOS mitades (antes abajo el horizonte quedaba muy arriba y
   // parecían flotar sin piso): igual que en la de los rivales
   const horizon = feetY - height * 0.22;
-  const skyTop = top ? 0 : yR - 20;
-  const floorEnd = top ? yL + 10 : H; // la cancha llega hasta el borde de la mitad
+  const skyTop = top ? -B : yR - 20 - dB;
+  const floorEnd = top ? yL + 10 + dB : H + B; // la cancha llega hasta el borde de la mitad (y un poco más: VS_BLEED)
   // cielo cálido detrás (atardecer) y CANCHA en perspectiva
   const g = scene.add.graphics();
-  g.fillGradientStyle(0x1b2f6b, 0x1b2f6b, 0xff9a3c, 0xff9a3c, 1).fillRect(0, skyTop, W, horizon - skyTop);
+  g.fillGradientStyle(0x1b2f6b, 0x1b2f6b, 0xff9a3c, 0xff9a3c, 1).fillRect(-B, skyTop, W + 2 * B, horizon - skyTop);
   // (19-11-2026, usuario) PISO PLANO: el suelo de la cancha sin perspectiva (sin laterales ni pasillos), solo una T en el medio: la línea de
   // saque de lado a lado y la central bajando desde su centro. Más claro cerca (la luz del sol de atrás)
-  g.fillGradientStyle(0x2459b8, 0x2459b8, 0x4a97f0, 0x4a97f0, 1).fillRect(0, horizon, W, floorEnd - horizon);
+  g.fillGradientStyle(0x2459b8, 0x2459b8, 0x4a97f0, 0x4a97f0, 1).fillRect(-B, horizon, W + 2 * B, floorEnd - horizon);
   const tY = horizon + (floorEnd - horizon) * 0.18;
   g.lineStyle(5, 0xffffff, 0.85);
-  g.lineBetween(0, tY, W, tY);
+  g.lineBetween(-B, tY, W + B, tY);
   g.lineBetween(W / 2, tY, W / 2, floorEnd);
   // el suelo se OSCURECE al alejarse del sol (la luz del medio): hacia los costados y hacia la cámara
   const fh = floorEnd - horizon;
   const shade = scene.add.graphics();
-  shade.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0.62, 0, 0.62, 0).fillRect(0, horizon, W / 2, fh);
-  shade.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0, 0.62, 0, 0.62).fillRect(W / 2, horizon, W / 2, fh);
-  shade.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0, 0, 0.45, 0.45).fillRect(0, horizon, W, fh);
+  shade.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0.62, 0, 0.62, 0).fillRect(-B, horizon, W / 2 + B, fh);
+  shade.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0, 0.62, 0, 0.62).fillRect(W / 2, horizon, W / 2 + B, fh);
+  shade.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0, 0, 0.45, 0.45).fillRect(-B, horizon, W + 2 * B, fh);
   bg.add([g, shade]);
   // SOL detrás de los dos: halo grande que late y rayos que giran despacio
   const sunY = feetY - height * 0.62;
@@ -501,7 +513,7 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
     // (19-11-2026, usuario) la intro 2 va en OSCURO: sin el cielo, la cancha ni el sol (esa luz es de la intro 1)
     for (const o of [g, shade, rays, sun, sunCore, bloom, floorGlow]) o.setVisible(false);
     const dark = scene.add.graphics();
-    dark.fillStyle(0x05060c, 1).fillRect(0, top ? 0 : yR - 20, W, top ? yL + 10 : H - yR + 20);
+    dark.fillStyle(0x05060c, 1).fillRect(-B, skyTop, W + 2 * B, floorEnd - skyTop);
     bg.add(dark);
     // CUADRO NEGRO de lado a lado (todo el ancho de la VS), entre las cards y la diagonal, con un filo arriba y abajo: ahí salen los dos
     // (19-11-2026, usuario) el cuadro es MÁS BAJO que el espacio libre (72 %, centrado) y los personajes MÁS GRANDES que él: el cuadro les
@@ -519,17 +531,17 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
     // (21-11-2026, usuario) los huecos sobre y bajo el cuadro (hasta las cards y la diagonal) eran negro puro: degradado del color del equipo (azul tú, rojo rival)
     // que nace en el borde del cuadro y se apaga hacia afuera
     const glowKey = glowStrip(scene, top ? 0xff4f5e : 0x2f7bff);
-    const glowUp = scene.add.image(0, freeTop, glowKey).setOrigin(0).setDisplaySize(W, Math.max(1, areaTop - freeTop)).setFlipY(true);
-    const glowDn = scene.add.image(0, areaBot, glowKey).setOrigin(0).setDisplaySize(W, Math.max(1, freeBot - areaBot));
+    const glowUp = scene.add.image(-B, freeTop, glowKey).setOrigin(0).setDisplaySize(W + 2 * B, Math.max(1, areaTop - freeTop)).setFlipY(true);
+    const glowDn = scene.add.image(-B, areaBot, glowKey).setOrigin(0).setDisplaySize(W + 2 * B, Math.max(1, freeBot - areaBot));
     bg.add([glowUp, glowDn]);
     const box = scene.add.graphics();
-    box.fillStyle(0x000000, 1).fillRect(0, areaTop, W, boxH);
-    box.lineStyle(3, 0x2c3350, 1).lineBetween(0, areaTop, W, areaTop).lineBetween(0, areaBot, W, areaBot);
-    box.lineStyle(1, 0x5a6690, 0.6).lineBetween(0, areaTop + 4, W, areaTop + 4).lineBetween(0, areaBot - 4, W, areaBot - 4);
+    box.fillStyle(0x000000, 1).fillRect(-B, areaTop, W + 2 * B, boxH);
+    box.lineStyle(3, 0x2c3350, 1).lineBetween(-B, areaTop, W + B, areaTop).lineBetween(-B, areaBot, W + B, areaBot);
+    box.lineStyle(1, 0x5a6690, 0.6).lineBetween(-B, areaTop + 4, W + B, areaTop + 4).lineBetween(-B, areaBot - 4, W + B, areaBot - 4);
     bg.add(box);
     // recorte al cuadro: el aura y el personaje no se salen de él
     const boxMaskG = scene.make.graphics({}, false);
-    boxMaskG.fillStyle(0xffffff).fillRect(0, areaTop, W, boxH);
+    boxMaskG.fillStyle(0xffffff).fillRect(-B, areaTop, W + 2 * B, boxH);
     const boxMask = boxMaskG.createGeometryMask();
     bg.once(Phaser.GameObjects.Events.DESTROY, () => boxMaskG.destroy());
     // (20-11-2026, usuario) si en la pareja hay una MUJER (Mai), sale PRIMERO; si no (o si son dos), el orden es al azar

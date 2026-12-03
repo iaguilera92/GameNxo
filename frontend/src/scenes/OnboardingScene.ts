@@ -361,7 +361,7 @@ export class OnboardingScene extends Phaser.Scene {
         cc.add(badge);
         const hit = this.add.rectangle(x, y, cw, ch, 0x000000, 0.001).setInteractive({ useHandCursor: true });
         hit.on('pointerup', () => {
-          if (!play) return this.toastMsg(inPass ? 'Consíguelo en el Pase de Batalla' : 'Este personaje llegará pronto');
+          if (!play) return this.toastMsg(inPass ? 'Consíguelo en el Pase de Temporada' : 'Este personaje llegará pronto');
           selected = r.id;
           draw();
           info();

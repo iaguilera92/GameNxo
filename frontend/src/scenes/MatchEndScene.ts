@@ -32,6 +32,7 @@ import { recordPlayed, recordWin } from '../logic/Stats';
 import { showInterstitial } from '../ads/ads';
 import { ambienteEdges, footerDark } from '../view/CourtView';
 import { xpToLevelUp } from '../domain/tutorialMatch';
+import { payTutorialBet, settleTutorialBet, type TutorialBetResult } from '../logic/tutorialBet';
 import type { EndClip } from '../objects/NxoActor';
 import { addPortrait } from '../characters/portrait';
 import type { SkinId } from '../characters/skins';
@@ -90,6 +91,8 @@ export interface MatchEndData {
   lan?: boolean;
   /** (24-11-2026, usuario) partido del TUTORIAL: gane o pierda, da justo la EXP del siguiente nivel (domain/tutorialMatch.ts) */
   tutorial?: boolean;
+  /** (03-12-2026) APUESTA DEL TUTORIAL liquidada en esta pantalla (logic/tutorialBet.ts): 100 → 200 */
+  tutBet?: TutorialBetResult;
   /** (24-11-2026) misiones del tutorial de ese nivel (domain/tutorialMissions.ts); sin ellas, las normales. Sin TODAS hechas no se sube */
   missionList?: MissionId[];
   /** (24-11-2026) en ese nivel las misiones son obligatorias para subir */
@@ -296,6 +299,9 @@ export class MatchEndScene extends Phaser.Scene {
       const st = settleCurrentRanked(d.surrendered ? 'surrender' : win ? 'win' : 'loss');
       if (st && !st.duplicate && pend)
         d.ranked = { delta: st.delta, rank: st.league, level: getPlayer().level, position: myPosition(), promotedTo: st.promotedTo ?? undefined, bet: pend.bet, entry: pend.entry, pot: pend.prize };
+      // (03-12-2026, usuario) APUESTA DEL TUTORIAL (niveles 10 a 19): ganar paga 200 (la entrada de 100 ya se pagó al empezar)
+      const tb = settleTutorialBet(this.registry, win && !d.surrendered);
+      if (tb) d.tutBet = tb;
     }
 
     // ruletas diarias: cada partida COMPLETADA (ganada o perdida; no rendición) cuenta UNA vez (id único guardado)
@@ -777,6 +783,7 @@ export class MatchEndScene extends Phaser.Scene {
       const entry = r.entry ?? Math.abs(r.delta);
       return { entry, pot: r.pot ?? entry * 2, delta: r.delta, demo: false };
     }
+    if (d.tutBet) return { entry: d.tutBet.entry, pot: d.tutBet.pot, delta: d.tutBet.delta, demo: false };
     if (d.lan && isDevMode()) {
       const { entry, prize } = matchStakes(myLeague(), 1);
       return { entry, pot: prize, delta: d.win ? prize - entry : -entry, demo: true };
@@ -1422,6 +1429,8 @@ export class MatchEndScene extends Phaser.Scene {
       const retry = arcadeButton(this, x1, y, bw, bh, 'REINTENTAR', () => {
         if (leaving) return;
         leaving = true;
+        // (03-12-2026) con la apuesta del tutorial, reintentar vuelve a apostar (si alcanzan las monedas; si no, sin apuesta)
+        if (d.tutBet) payTutorialBet(this.registry);
         resetMatchEnd(this.scene.get(matchKey));
         this.scene.start(matchKey, { botName: d.botName, rivalLevel: d.rivalLevel, ...(d.guide ? { guide: d.guide } : {}) });
       }, { palette: 'blue' });

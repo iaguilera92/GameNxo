@@ -16,13 +16,15 @@ import floBack from './flo-sprites.json';
 import floFront from './flo-front-sprites.json';
 import rinBack from './rin-sprites.json';
 import rinFront from './rin-front-sprites.json';
+import gusBack from './gus-sprites.json';
+import gusFront from './gus-front-sprites.json';
 
 /**
  * Hojas de animación de cada personaje y vista (config de celda, ancla y fotogramas clave; las genera tools/build-moves.mjs <id>).
  * Cada una vive en public/assets/characters/<id>-sprites/ y tiene su JSON de celda, ancla y fotogramas clave.
  * Para añadir una hoja: generarla con la herramienta, importar su JSON aquí y registrarla en SHEETS.
  */
-export type SheetId = 'nxo' | 'nxo-front' | 'mai' | 'mai-front' | 'mat' | 'mat-front' | 'isa' | 'isa-front' | 'jun' | 'jun-front' | 'net' | 'net-front' | 'zac' | 'zac-front' | 'flo' | 'flo-front' | 'rin' | 'rin-front';
+export type SheetId = 'nxo' | 'nxo-front' | 'mai' | 'mai-front' | 'mat' | 'mat-front' | 'isa' | 'isa-front' | 'jun' | 'jun-front' | 'net' | 'net-front' | 'zac' | 'zac-front' | 'flo' | 'flo-front' | 'rin' | 'rin-front' | 'gus' | 'gus-front';
 type SheetAnim = { file: string; frames: number; fps: number; loop: boolean; impact?: number; scale?: number; cell?: { w: number; h: number }; origin?: { x: number; y: number } };
 /** (14-11-2026) cada animación puede traer su propia celda y ancla (sprites en alta, tools/build-hd.mjs) */
 export type SheetCfg = Omit<typeof nxoBack, 'animations'> & { animations: Record<keyof (typeof nxoBack)['animations'], SheetAnim> };
@@ -46,6 +48,8 @@ export const SHEETS: Record<SheetId, SheetCfg> = {
   'flo-front': floFront,
   rin: rinBack,
   'rin-front': rinFront,
+  gus: gusBack,
+  'gus-front': gusFront,
 };
 
 /** Píxeles del primer frame de reposo de movimientos-1, ya cortado en idle.webp.
@@ -69,6 +73,8 @@ export const IDLE_EYES: Record<SheetId, { left: number; right: number; y: number
   'flo-front': { left: 50, right: 62, y: 50 },
   rin: { left: 23, right: 88, y: 61 },
   'rin-front': { left: 45, right: 64, y: 50 },
+  gus: { left: 28, right: 98, y: 47 },
+  'gus-front': { left: 39, right: 57, y: 29 },
 };
 
 /** Anclaje en el primer frame de carrera de movimientos-1, mirando a la derecha. */
@@ -91,6 +97,8 @@ export const RUN_EYES: Record<SheetId, { x: number; y: number }> = {
   'flo-front': { x: 78, y: 42 },
   rin: { x: 104, y: 62 },
   'rin-front': { x: 81, y: 46 },
+  gus: { x: 107, y: 50 },
+  'gus-front': { x: 73, y: 29 },
 };
 export const SHEET_IDS = Object.keys(SHEETS) as SheetId[];
 
@@ -120,11 +128,17 @@ const MATCH_SCALE: Partial<Record<SheetId, { otherClips?: number; clips?: Record
   zac: { clips: { walk: 0.9, run: 0.95 } }, // run: ~5 % mas grande que idle (cabeza/hombros; idle esta agachado, el alto no sirve). // (02-12-2026, usuario) su walk medía ~11 % más grande que idle (movimientos-1)
   flo: { otherClips: 0.9 },
   'flo-front': { otherClips: 0.9, clips: { walk: 0.87 } },
+  gus: { clips: { idle: 1 / 0.9 } }, // La tira de reposo heredó la escala de NXO al generarse.
 };
+
+/** Escala del cuerpo en cancha, compartida por las tiras normales y las poses de las cinemáticas. */
+export function matchBodyScale(id: SheetId): number {
+  return id === 'gus' || id === 'gus-front' ? 1.16 : 1;
+}
 
 export function matchSpriteCorrection(id: SheetId, file: string): number {
   const clip = file.replace(/\.webp$/, '');
-  if (clip === 'idle') return 1;
   const sizes = MATCH_SCALE[id];
-  return sizes?.clips?.[clip] ?? sizes?.otherClips ?? 1;
+  const clipScale = sizes?.clips?.[clip] ?? (clip === 'idle' ? 1 : sizes?.otherClips ?? 1);
+  return matchBodyScale(id) * clipScale;
 }

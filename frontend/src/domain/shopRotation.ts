@@ -26,7 +26,8 @@ export const ROTATION: Partial<Record<ItemKind, { hours: 12 | 24 | 168; show?: n
   // PERSONAJES: Isa siempre a la venta y un segundo espacio que cambia cada 24 h.
   skin: { hours: 24, show: 2, alwaysTimer: true, fixed: 'skin:isa' },
   charge: { hours: 12, alwaysTimer: true }, // (21-11-2026, usuario) con contador en el titulo como la ULTI (hoy solo hay 3, se ven todas)
-  smash: { hours: 12 },
+  // Kraken ocupa un espacio fijo y los otros dos poderes siguen rotando.
+  smash: { hours: 12, fixed: 'smash:kraken' },
   defensive: { hours: 12 },
   inferno: { hours: 24 },
   // semanal; el contador sale siempre (aunque hoy se vean las 2 a la vez, cuando haya más estilos de zona rotarán)

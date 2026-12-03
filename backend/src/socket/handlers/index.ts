@@ -160,7 +160,7 @@ export function registerSocketHandlers(io: Server) {
         // que el jugador llegó a esa liga (docs/RANKED-V2.md, etapa 3): cuando existan, validar contra su mejor liga guardada
         const frame = typeof profile.frame === 'string' && ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'challenger'].includes(profile.frame) ? profile.frame : undefined;
         // estilo de ZONA (solo cosmético): ids conocidos; sin cuentas no se comprueba que lo haya comprado (igual que el marco)
-        const zone = typeof profile.zone === 'string' && ['fire', 'shadow'].includes(profile.zone) ? profile.zone : undefined;
+        const zone = typeof profile.zone === 'string' && ['fire', 'shadow', 'ice', 'toxic', 'divine'].includes(profile.zone) ? profile.zone : undefined;
         const clean = {
           name: profile.name.slice(0, 16),
           level: Math.max(1, Math.floor(Number(profile.level) || 1)),

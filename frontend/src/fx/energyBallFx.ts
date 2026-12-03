@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { isShown } from './barrageFx';
+import { fillCircleLite, strokeArcLite, strokeCircleLite } from '../ui/roundRect';
 
 /**
  * (17-11-2026) BOLA DE ENERGÍA (`energy`, ULTI LEGENDARIA, sin hoja de sprites): esfera de energía blanca y celeste dibujada
@@ -123,12 +124,12 @@ export class EnergyBallFx {
     // aro del golpe cargado al máximo: dos anillos que laten (el de fuera más tenue) y un arco que gira
     const g = this.ring.clear().setDepth(d + 0.012).setVisible(true);
     const rk = 0.5 + 0.5 * Math.sin(t * 18);
-    g.lineStyle(Math.max(2, R * 0.16), ENERGY_COL.cyan, 0.35 + 0.25 * rk).strokeCircle(x, y, R * (1.25 + 0.12 * rk));
-    g.lineStyle(Math.max(1.5, R * 0.08), ENERGY_COL.core, 0.85).strokeCircle(x, y, R * (1.02 + 0.05 * rk));
+    strokeCircleLite(g.lineStyle(Math.max(2, R * 0.16), ENERGY_COL.cyan, 0.35 + 0.25 * rk), x, y, R * (1.25 + 0.12 * rk));
+    strokeCircleLite(g.lineStyle(Math.max(1.5, R * 0.08), ENERGY_COL.core, 0.85), x, y, R * (1.02 + 0.05 * rk));
     const a0 = t * 7;
     g.lineStyle(Math.max(1.5, R * 0.1), ENERGY_COL.light, 0.9);
-    g.beginPath().arc(x, y, R * 1.45, a0, a0 + 1.1).strokePath();
-    g.beginPath().arc(x, y, R * 1.45, a0 + Math.PI, a0 + Math.PI + 1.1).strokePath();
+    strokeArcLite(g, x, y, R * 1.45, a0, a0 + 1.1);
+    strokeArcLite(g, x, y, R * 1.45, a0 + Math.PI, a0 + Math.PI + 1.1);
     // rayos: se redibujan a saltos (parpadeo eléctrico)
     this.boltT -= dt;
     this.bolts.setPosition(x, y).setDepth(d + 0.013).setVisible(true); // dibujados respecto al centro: siguen a la bola
@@ -489,7 +490,7 @@ export class EnergyImpactFx {
       this.ex[i] += (this.evx[i] + Math.sin(t * 9 + i) * 30 * k) * dt;
       this.ey[i] += this.evy[i] * dt;
       const a = Math.min(1, this.el[i] * 1.6) * (0.6 + 0.4 * Math.sin(t * 30 + i * 2));
-      pg.fillStyle(i % 2 ? ENERGY_COL.light : ENERGY_COL.cyan, Math.max(0, a)).fillCircle(this.ex[i], this.ey[i], (2 + (i % 3)) * k);
+      fillCircleLite(pg.fillStyle(i % 2 ? ENERGY_COL.light : ENERGY_COL.cyan, Math.max(0, a)), this.ex[i], this.ey[i], (2 + (i % 3)) * k);
     }
 
     // trocitos de cancha que saltan y botan

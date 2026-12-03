@@ -54,6 +54,8 @@ export interface CineProfile {
   ultiCharge?: boolean;
   /** (18-11-2026) ESPECIAL LEGENDARIO DRAGÓN: un dragón gigante de fuego se alza detrás del que golpea y ruge (drawDragon) */
   dragon?: boolean;
+  /** Ondas de agua bajo quien golpea con Kraken. */
+  krakenWater?: boolean;
 }
 
 export const SMASH_CINE: CineProfile & { enabled: boolean } = {
@@ -158,6 +160,7 @@ export class SmashCinematic {
   /** (18-11-2026) DRAGÓN: cuerpo (normal) y fuego / ojos (aditivo), creados la primera vez que hacen falta; rugido (sacudida) una vez */
   private dragonBody?: Phaser.GameObjects.Graphics;
   private dragonFire?: Phaser.GameObjects.Graphics;
+  private krakenWater?: Phaser.GameObjects.Graphics;
   private roared = false;
   /** duración real medida hasta el golpe (pruebas) */
   lastMs = 0;
@@ -309,6 +312,7 @@ export class SmashCinematic {
     this.ultiCharge?.setVisible(false);
     this.dragonBody?.clear().setVisible(false);
     this.dragonFire?.clear().setVisible(false);
+    this.krakenWater?.clear().setVisible(false);
     this.parts = [];
     this.opts = undefined;
   }
@@ -442,6 +446,21 @@ export class SmashCinematic {
     fire.fillStyle(0xff5a12, 0.35 * rise).fillEllipse(f.x, feetY, hh * 3.4, hh * 0.7);
   }
 
+  private drawKrakenWater(e: number, f: CineFocus) {
+    this.krakenWater ??= this.scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
+    const hh = f.hh ?? 60 * f.s;
+    const feetY = f.y + hh;
+    const rise = Phaser.Math.Easing.Sine.Out(Phaser.Math.Clamp((e - 70) / (this.P.focusMs - 70), 0, 1));
+    const fade = 1 - Phaser.Math.Clamp((e - this.P.releaseFromMs) / (this.P.durationMs - this.P.releaseFromMs), 0, 1);
+    const water = this.krakenWater.clear().setVisible(true).setDepth(f.depth - 0.65);
+    water.fillStyle(0x087ab9, 0.38 * rise * fade).fillEllipse(f.x, feetY, hh * 4.2, hh * 0.92);
+    for (let i = 0; i < 3; i++) {
+      const wave = ((e / 520) + i / 3) % 1;
+      water.lineStyle(2 * f.s, 0x8af7ff, (1 - wave) * rise * fade * 0.8)
+        .strokeEllipse(f.x, feetY, hh * (1 + wave * 3.4), hh * (0.25 + wave * 0.8));
+    }
+  }
+
   // ---------------------------------------------------------------- dibujo
   private draw(e: number) {
     const P = this.P;
@@ -461,6 +480,7 @@ export class SmashCinematic {
     const v = this.scene.cameras.main.worldView;
     this.dark.setPosition(v.centerX, v.centerY).setSize(v.width * 2 + 400, v.height * 2 + 400).setAlpha(P.darken * darkK);
     if (P.dragon) this.drawDragon(e, f); // (18-11-2026) ESPECIAL LEGENDARIO DRAGÓN
+    if (P.krakenWater) this.drawKrakenWater(e, f);
 
     // --- energía: crece hasta el pico, se mantiene y cae en la liberación
     const energy =

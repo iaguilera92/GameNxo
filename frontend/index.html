@@ -29,10 +29,12 @@
       /* ESCRITORIO (ratón y ventana ancha): el juego es vertical, así que se muestra como un celular 9:16 centrado, de todo el
          alto de la ventana y con negro a los lados, en vez de estirarse a pantalla completa. Se detecta por el puntero (ratón =
          hover + pointer fine), no por el user agent: celulares y tablets táctiles no entran aquí y siguen como antes. */
-      @media (hover: hover) and (pointer: fine) and (min-aspect-ratio: 9/16) {
-        #game { margin: 0 auto; width: calc(100vh * 9 / 16); max-width: 100%; }
+      /* (03-12-2026, usuario: "la UI se ve muy grande, no igual que en la APK") en escritorio la columna es de celular ACTUAL
+         (9:19,5, como la APK): el juego queda de 720 x 1560 y entra todo igual que en el teléfono (con 9:16 quedaba 720 x 1280). */
+      @media (hover: hover) and (pointer: fine) and (min-aspect-ratio: 9/19.5) {
+        #game { margin: 0 auto; width: calc(100vh * 9 / 19.5); max-width: 100%; }
         @supports (height: 100dvh) {
-          #game { width: calc(100dvh * 9 / 16); }
+          #game { width: calc(100dvh * 9 / 19.5); }
         }
       }
       /* Instalada en el iPhone (Añadir a inicio): la barra de estado es translúcida; el juego no queda bajo la

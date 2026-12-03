@@ -1,22 +1,30 @@
-// Genera los iconos de la app Android a partir del logo oficial (art/nxo-logo-prev.png: logo sobre negro; fuera de
-// public/ para que no vaya al APK).
+// Genera los iconos de Android a partir del logo de Rackets Fury que usa la pantalla de inicio.
 //   node tools/make-android-icons.mjs
 // Escribe en android/app/src/main/res:
 //   mipmap-*/ic_launcher_foreground.png  capa frontal del icono adaptativo (logo con transparencia, zona segura)
 //   mipmap-*/ic_launcher_monochrome.png  silueta para iconos tematizados (Android 13+)
 //   mipmap-*/ic_launcher.png, ic_launcher_round.png   iconos clásicos (Android < 8 y lanzadores sin icono adaptativo)
-// El fondo del icono adaptativo es el color values/ic_launcher_background.xml (negro, como el logo).
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decode, save } from './png-lite.mjs';
+import { webpToPng } from './image-out.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const RES = join(ROOT, 'android', 'app', 'src', 'main', 'res');
-const SRC = join(ROOT, 'art', 'nxo-logo-prev.png');
+const SRC = join(ROOT, 'public', 'assets', 'rackets-fury-title-arcade.webp');
 
-// --- logo: el fondo es negro puro, así que alpha = canal máximo y el color se des-premultiplica
-const src = decode(SRC);
+const tempDir = mkdtempSync(join(tmpdir(), 'rackets-fury-icon-'));
+const tempPng = join(tempDir, 'logo.png');
+let src;
+try {
+  webpToPng(SRC, tempPng);
+  src = decode(tempPng);
+} finally {
+  rmSync(tempPng, { force: true });
+  rmdirSync(tempDir);
+}
 const W = src.w;
 const H = src.h;
 const logo = new Float32Array(W * H * 4); // RGBA premultiplicado 0..1
@@ -25,10 +33,10 @@ for (let y = 0; y < H; y++)
   for (let x = 0; x < W; x++) {
     const i = (y * W + x) * 4;
     const r = src.px[i] / 255, g = src.px[i + 1] / 255, b = src.px[i + 2] / 255;
-    const a = Math.max(r, g, b) < 0.06 ? 0 : Math.max(r, g, b); // ruido de compresión del fondo = transparente
-    logo[i] = r * (a > 0 ? 1 : 0);
-    logo[i + 1] = g * (a > 0 ? 1 : 0);
-    logo[i + 2] = b * (a > 0 ? 1 : 0);
+    const a = src.px[i + 3] / 255;
+    logo[i] = r * a;
+    logo[i + 1] = g * a;
+    logo[i + 2] = b * a;
     logo[i + 3] = a;
     if (a > 0.3) {
       if (x < x0) x0 = x;
@@ -88,7 +96,10 @@ function render(size, frac, mode) {
       }
       let outA = a, oR = r, oG = g, oB = b;
       if (mode === 'mono') {
-        oR = oG = oB = a;
+        // El contorno oscuro del logo une las letras. Excluirlo mantiene el texto legible al teñirlo.
+        const brightness = a > 0 ? Math.max(r, g, b) / a : 0;
+        outA = a * Math.min(1, Math.max(0, (brightness - 0.2) / 0.5));
+        oR = oG = oB = outA;
       } else if (mode === 'bg' || mode === 'round') {
         outA = 1; // negro debajo: el premultiplicado ya es el color final
         if (mode === 'round') {
@@ -110,10 +121,10 @@ function render(size, frac, mode) {
 
 // densidad -> [lado del icono adaptativo (108 dp), lado del icono clásico (48 dp)]
 const DENS = { mdpi: [108, 48], hdpi: [162, 72], xhdpi: [216, 96], xxhdpi: [324, 144], xxxhdpi: [432, 192] };
-// Zona segura del icono adaptativo: círculo de 66 dp sobre 108 dp. El logo (≈3,2:1) cabe con un ancho del 58 %.
-const FG = 0.58;
-const LEGACY = 0.8;
-const ROUND = 0.68;
+// La diagonal del logo (≈2,6:1) cabe en el círculo seguro de 66 dp sobre 108 dp.
+const FG = 0.56;
+const LEGACY = 0.92;
+const ROUND = 0.86;
 
 for (const [d, [ad, lg]] of Object.entries(DENS)) {
   const dir = join(RES, `mipmap-${d}`);

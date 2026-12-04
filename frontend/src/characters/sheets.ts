@@ -131,7 +131,7 @@ const MATCH_SCALE: Partial<Record<SheetId, { otherClips?: number; clips?: Record
   nxo: {
     clips: {
       runstop: 0.96, 'brake-turn': 0.9, forehand: 0.94, backhand: 0.97,
-      'forehand-power': 0.96, 'serve-spin': 0.96, volley: 0.98,
+      'forehand-power': 0.96, 'forehand-power-alt': 0.96, 'serve-spin': 0.96, volley: 0.98,
       'walk-intro': 1.15, // (02-12-2026, usuario) caminata de entrada medida ~12 % más chica que idle (movimientos-1)
     },
   },

@@ -272,7 +272,7 @@ export function modal(scene: Phaser.Scene, pw: number, ph: number, line: number,
   p.add(x);
   p.setScale(0.85).setAlpha(0);
   scene.tweens.add({ targets: p, scale: 1, alpha: 1, duration: 240, ease: 'Back.easeOut' });
-  return { p, close };
+  return { p, close, closeButton: x };
 }
 
 /** Elegir apuesta: NORMAL o x2 (entrada y premio de tu liga). */

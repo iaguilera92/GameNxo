@@ -14,7 +14,7 @@ import { resetMatchEnd } from '../fx/matchEnd';
 import { grantTutorialSpin, markTutorialWheelPresented, markWheelPresented, recordMatchWin, tutorialWheelToPresent, wheelToPresent, wheelStatuses } from '../logic/Wheels';
 import { GUIDE, GUIDE_FIRST_WHEEL, type GuidedMatch } from '../domain/tutorial';
 import { markTutorialSeen } from '../domain/operations';
-import { openWheel, whenWheelReady } from './WheelScene';
+import { openWheel, WheelScene } from './WheelScene';
 import { coin2v2Image, coinIcon, drawWheelFace, drawXpIcon } from '../ui/wheelArt';
 import { WHEEL } from '../domain/wheelConfig';
 import { commit, getPlayer } from '../domain/playerStore';
@@ -282,11 +282,11 @@ export class MatchEndScene extends Phaser.Scene {
 
   create() {
     this.ensureMaiEndAnims();
-    // (03-12-2026, usuario) nivel 11: jugaste el partido 2v2 de la guía (gane o pierda): la guía del 2v2 termina
+    // La guía del 2v2 del nivel 11 se completa al ganar.
     if (this.registry.get('tut.l11Pending')) {
       this.registry.remove('tut.l11Pending');
       this.d.noBet = true;
-      commit((s) => markTutorialSeen(s, GUIDE.l11));
+      if (this.d.win) commit((s) => markTutorialSeen(s, GUIDE.l11));
     }
     const W = this.scale.width;
     const H = this.scale.height;
@@ -1430,43 +1430,37 @@ export class MatchEndScene extends Phaser.Scene {
       this.tweens.add({ targets: retry, alpha: 1, y, duration: 380, delay: 550, ease: 'Back.easeOut' });
       return;
     }
-    const cont = arcadeButton(this, d.guide ? W / 2 : x0, y, bw, bh, 'CONTINUAR', () => {
+    const menuOnly = !!d.guide || (!!d.tutorial && !!d.noBet && !d.win);
+    const cont = arcadeButton(this, menuOnly ? W / 2 : x0, y, bw, bh, 'CONTINUAR', () => {
       if (leaving) return;
       leaving = true;
-      resetMatchEnd(this.scene.get(matchKey));
-      this.scene.stop(matchKey);
-      if (d.guide === 'first') {
+      const toMenu = (covered = false) => {
+        resetMatchEnd(this.scene.get(matchKey));
+        this.scene.stop(matchKey);
+        if (covered) {
+          this.scene.stop();
+          this.scene.launch('Menu');
+          this.scene.bringToTop(WheelScene.KEY);
+          return;
+        }
         this.scene.start('Menu');
-        return;
-      }
-      // Si la partida desbloqueó una ruleta, mostrarla antes de entrar al menú. (25-11-2026, usuario) la del TUTORIAL primero (giro bonus)
+      };
+      // La ruleta del tutorial tiene prioridad y cubre el resultado antes de cambiar al menú.
       const tutWheel = tutorialWheelToPresent();
       const wheelIndex = tutWheel >= 0 ? tutWheel : wheelToPresent();
       if (wheelIndex >= 0) {
         if (tutWheel >= 0) markTutorialWheelPresented(tutWheel);
         else markWheelPresented(wheelIndex);
-        openWheel(this, wheelIndex, tutWheel >= 0 ? { bonus: true } : undefined);
-        // la ruleta puede quedar en cola de Phaser hasta el siguiente fotograma (openWheel devuelve null): se espera a que
-        // exista antes de escuchar su cierre. Antes se usaba directamente y daba "Cannot read properties of null
-        // (reading 'events')": la app quedaba pegada en el resultado.
-        let went = false;
-        const toMenu = () => {
-          if (went || !this.scene.isActive()) return;
-          went = true;
-          // sin `this.scene.stop()` antes: `start` ya cierra esta escena, y fx/transitions.ts espera el fundido
-          // y no arranca nada si la escena ya se cerró (el menú no llegaba nunca y la app quedaba pegada)
-          this.scene.start('Menu');
-        };
-        whenWheelReady(this, (w) => w.events.once(Phaser.Scenes.Events.SHUTDOWN, toMenu));
-        // seguridad: si la ruleta no llegara a abrirse, no quedarse en esta pantalla
+        this.input.enabled = false;
+        openWheel(this, wheelIndex, { bonus: tutWheel >= 0, onCovered: () => toMenu(true) });
         this.time.delayedCall(2500, () => {
-          if (!this.scene.get('Wheel')?.sys.isActive()) toMenu();
+          if (!this.scene.isActive(WheelScene.KEY)) toMenu();
         });
         return;
       }
-      this.scene.start('Menu');
+      toMenu();
     }, { palette: 'yellow', noShadow: true }); // (21-11-2026, usuario) sin la sombra azul
-    if (d.guide) {
+    if (menuOnly) {
       cont.setAlpha(0).setY(y + 40);
       this.tweens.add({ targets: cont, alpha: 1, y, duration: 380, delay: 550, ease: 'Back.easeOut' });
       return;

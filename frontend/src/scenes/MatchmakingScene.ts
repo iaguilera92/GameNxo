@@ -196,7 +196,7 @@ export class MatchmakingScene extends Phaser.Scene {
     const tutorial = !isDevMode() && p.level < MAX_LEVEL;
     showVersusScreen(
       this,
-      { name: this.doubles ? `${p.name} + ${this.allyName}` : p.name, level: p.level, look: playerLook(p.skin), portraitSkin: p.skin as SkinId, wins: tutorial ? undefined : totalWins(), streak: p.level >= STREAK_LEVEL ? (getPlayer() as PlayerState).ranked.total.streak : 0, color: p.color, frame: equippedFrame(getPlayer() as PlayerState) }, // tu color y tu MARCO; el rival, el suyo de siempre
+      { name: this.doubles ? `${p.name} + ${this.allyName}` : p.name, level: p.level, look: playerLook(p.skin), portraitSkin: p.skin as SkinId, wins: tutorial ? undefined : totalWins(), streak: p.level >= STREAK_LEVEL ? (getPlayer() as PlayerState).ranked.total.streak : 0, color: p.color, frame: tutorial ? null : equippedFrame(getPlayer() as PlayerState) },
       {
         name: botName,
         level: rivalLevel,
@@ -206,7 +206,7 @@ export class MatchmakingScene extends Phaser.Scene {
         // el rival simulado también lleva victorias (proporcionales a su nivel), como un jugador real
         wins: tutorial ? undefined : Math.round(rivalLevel * Phaser.Math.FloatBetween(2, 5)),
         // en la Liga el rival simulado también luce un marco (de su liga o de una anterior; a veces ninguno), como un jugador real
-        frame: tier >= 0 && (this.rankedBet || this.unranked) && Math.random() < 0.75 ? LEAGUE_ORDER[Phaser.Math.Between(0, tier)] : null,
+        frame: !tutorial && tier >= 0 && (this.rankedBet || this.unranked) && Math.random() < 0.75 ? LEAGUE_ORDER[Phaser.Math.Between(0, tier)] : null,
       },
       // (19-11-2026) 2v2: abajo, tú y tu aliado (el otro personaje, como en el partido: rivalFor) en su entrada
       // arriba, los 2 rivales con los mismos personajes que en el partido (el 1.º: rivalFor; el 2.º: el tuyo)

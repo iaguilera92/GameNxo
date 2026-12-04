@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { FONT } from './theme';
 import { type RankId, rankDef } from '../domain/ranks';
 import { rankedView } from '../logic/Ranked';
+import { getPlayer } from '../domain/playerStore';
+import { RANKED } from '../domain/rankedConfig';
 import { RankBadge } from './RankBadge';
 import { LEAGUE_STYLE, fmtCoins } from './leagueStyle';
 import { infoIcon } from './PlayEntry';
@@ -9,14 +11,16 @@ import { coinIcon } from './wheelArt';
 
 /**
  * Panel de la búsqueda de rival con APUESTA (Ranked) o AMISTOSO: liga arriba (emblema + nombre) y, bajo el contador, lo
- * invertido / el premio. Lo usan las dos búsquedas: contra el BOT (MatchmakingScene) y online (LanSearchScene), así se ven igual.
+ * apostado / el premio. Lo usan las dos búsquedas: contra el BOT (MatchmakingScene) y online (LanSearchScene), así se ven igual.
  * Devuelve sus objetos (para quitarlos al encontrar rival). Las dos pantallas ponen el título en y = H*0.44 + 196.
  */
 export function rankedSearchPanel(scene: Phaser.Scene, opts: { bet: number | null; unranked: boolean; stakes?: { entry: number; prize: number } }, onInfoOpen: () => void, onInfoClose: () => void): Phaser.GameObjects.GameObject[] {
   const W = scene.scale.width;
   const H = scene.scale.height;
-  // (03-12-2026, usuario) APUESTA DEL TUTORIAL (niveles 10 a 19): sin liga (se abre en el nivel 20); solo la cinta y INVERTIDO / PREMIO (100 → 200)
-  if (opts.stakes) return betBoxes(scene, W, H * 0.44 + 290, { bet: 1, entry: opts.stakes.entry, prize: opts.stakes.prize, ribbon: opts.stakes.entry > 0 ? 'ESTAMOS APOSTANDO' : 'AMISTOSO', icon: (x, y, r) => coinIcon(scene, x, y, r) });
+  const py = H * 0.44 + 290;
+  // (03-12-2026, usuario) APUESTA DEL TUTORIAL (niveles 10 a 19): sin liga (se abre en el nivel 20); solo la cinta y APOSTADO / PREMIO (100 → 200)
+  if (opts.stakes) return betBoxes(scene, W, py, { bet: 1, entry: opts.stakes.entry, prize: opts.stakes.prize, ribbon: opts.stakes.entry > 0 ? 'ESTAMOS APOSTANDO' : 'AMISTOSO', icon: (x, y, r) => coinIcon(scene, x, y, r) });
+  if (getPlayer().level < RANKED.unlockLevel) return opts.unranked ? unrankedPanel(scene, W, py, onInfoOpen, onInfoClose) : [];
   const v = rankedView();
   const bet = opts.bet ?? 1;
   const st = v.stakes.find((s) => s.bet === bet) ?? v.stakes[0];
@@ -27,14 +31,13 @@ export function rankedSearchPanel(scene: Phaser.Scene, opts: { bet: number | nul
   objs.push(new RankBadge(scene, W / 2, topY - 30, { rank: v.league, level: 99, size: 200 })); // (21-11-2026, usuario) emblema más grande (antes 120)
   const lt = scene.add.text(W / 2, topY + 102, `LIGA ${rankDef(v.league).name.toUpperCase()}`, { fontFamily: FONT, fontSize: '33px', color: ls.css, stroke: '#0a1638', strokeThickness: 7 }).setOrigin(0.5).setLetterSpacing(2);
   objs.push(goldSideLines(scene, lt), lt);
-  const py = H * 0.44 + 290; // (21-11-2026) un poco más abajo: el título lleva ahora línea de luz debajo
   if (opts.unranked) return [...objs, ...unrankedPanel(scene, W, py, onInfoOpen, onInfoClose)];
-  // apuesta: cinta "ESTAMOS APOSTANDO", píldora + (i) y dos casillas INVERTIDO / SI GANAS
+  // apuesta: cinta "ESTAMOS APOSTANDO", píldora + (i) y dos casillas APOSTADO / PREMIO
   return [...objs, ...betBoxes(scene, W, py, { bet, entry: st.entry, prize: st.prize, ribbon: bet > 1 ? 'ESTAMOS APOSTANDO x2' : 'ESTAMOS APOSTANDO', icon: (x, y, r) => coinIcon(scene, x, y, r), info: { open: onInfoOpen, close: onInfoClose } })];
 }
 
 /**
- * Cinta + casillas INVERTIDO / PREMIO de la búsqueda con apuesta (1v1 con las monedas de la Liga; 2v2 con las MONEDAS 2V2). `icon` dibuja la
+ * Cinta + casillas APOSTADO / PREMIO de la búsqueda con apuesta (1v1 con las monedas de la Liga; 2v2 con las MONEDAS 2V2). `icon` dibuja la
  * moneda de cada casilla; `info`, el (i) de la cinta (si falta, la cinta solo lleva el texto).
  */
 function betBoxes(
@@ -98,8 +101,8 @@ function betBoxes(
     const ic = o.icon(cx - tw / 2 + t.displayWidth + 10 + iconR, by + 16, iconR); // (17-11-2026) moneda: imagen moneda-1.webp
     objs.push(t, ic);
   };
-  const invested = o.entry > 0 ? `−${fmtCoins(o.entry)}` : '0';
-  box(W / 2 - bw / 2 - 8, o.entryLabel ?? 'Invertido:', invested, 0x5a1424, 0xff5a6a, '#ffb0b8', false);
+  const wagered = o.entry > 0 ? `−${fmtCoins(o.entry)}` : '0';
+  box(W / 2 - bw / 2 - 8, o.entryLabel ?? 'Apostado:', wagered, 0x5a1424, 0xff5a6a, '#ffb0b8', false);
   box(W / 2 + bw / 2 + 8, 'Premio:', `+${fmtCoins(o.prize)}`, 0x17803a, 0x7dff9a, '#ffffff', true);
   return objs;
 }
@@ -149,12 +152,13 @@ export function doublesSearchPanel(
   const H = scene.scale.height;
   const objs: Phaser.GameObjects.GameObject[] = [];
   const topY = Math.max(110, H * 0.44 - 92 - 150);
+  const showLeague = getPlayer().level >= RANKED.unlockLevel;
   // (21-11-2026, usuario) arriba el EMBLEMA de tu liga 2v2 (p. ej. BRONCE), como el de la liga del 1v1, y debajo "LIGA 2V2 · BRONCE"; sin el emblema, la moneda 2v2 de antes
-  if (o.rank) {
+  if (showLeague && o.rank) {
     objs.push(new RankBadge(scene, W / 2, topY - 30, { rank: o.rank, level: 99, size: 200, doubles: true })); // (21-11-2026, usuario) más grande
     const lt = scene.add.text(W / 2, topY + 102, `LIGA 2V2 · ${rankDef(o.rank).name.toUpperCase()}`, { fontFamily: FONT, fontSize: '33px', color: LEAGUE_STYLE[o.rank].css, stroke: '#0a1638', strokeThickness: 7 }).setOrigin(0.5).setLetterSpacing(2);
     objs.push(goldSideLines(scene, lt), lt);
-  } else {
+  } else if (showLeague) {
     objs.push(o.icon(W / 2, topY, 56));
     objs.push(scene.add.text(W / 2, topY + 78, 'LIGA 2V2', { fontFamily: FONT, fontSize: '26px', color: '#d6b8ff', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5).setLetterSpacing(2));
   }
@@ -162,7 +166,7 @@ export function doublesSearchPanel(
   // (03-12-2026, usuario) partido 2v2 del tutorial (nivel 11): sin apuesta, no se muestran las monedas
   if (o.noBet) return objs;
   const ribbon = o.friendly ? 'AMISTOSO' : o.bet > 1 ? 'ESTAMOS APOSTANDO x2' : 'ESTAMOS APOSTANDO';
-  return [...objs, ...betBoxes(scene, W, py, { bet: o.bet, entry: o.friendly ? 0 : o.risk, prize: o.prize, ribbon, icon: o.icon, entryLabel: o.friendly ? 'Arriesgas:' : 'Invertido:' })];
+  return [...objs, ...betBoxes(scene, W, py, { bet: o.bet, entry: o.friendly ? 0 : o.risk, prize: o.prize, ribbon, icon: o.icon, entryLabel: o.friendly ? 'Arriesgas:' : undefined })];
 }
 
 /**

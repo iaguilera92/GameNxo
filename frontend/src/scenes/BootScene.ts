@@ -66,6 +66,8 @@ export class BootScene extends Phaser.Scene {
     // (17-11-2026) DINERO: billete (1) y fardo chico (más de 1), globales (ruleta, menú, tienda)
     if (!this.textures.exists('cash-1')) this.load.image('cash-1', 'assets/dinero-virtual-1.webp');
     if (!this.textures.exists('cash-pack')) this.load.image('cash-pack', 'assets/dinero-fardo-chico.webp');
+    // (04-12-2026, usuario) REGALO del PREMIO DIARIO, también en la ruleta (sector y premio del cosmético)
+    if (!this.textures.exists('daily-gift-art')) this.load.image('daily-gift-art', 'assets/regalo.webp');
     // (17-11-2026) COFRE por nivel (normal / oro / épico): menú (ChestButton) y ruleta (ui/wheelArt.chestImage)
     (['normal', 'oro', 'epico'] as const).forEach((n, i) => {
       if (!this.textures.exists(`chest-${i}`)) this.load.image(`chest-${i}`, `assets/cofre-${n}.webp`);

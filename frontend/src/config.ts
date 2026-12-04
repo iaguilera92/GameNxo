@@ -85,6 +85,7 @@ export const SERVE_SPEED = 580;
 export const PLAYER_SPEED = 330;
 export const HIT_RANGE = 78; // radio de alcance de la raqueta (suelo)
 export const HIT_MAX_Z = 135; // altura máxima alcanzable
+export const DEFENSIVE_CONTACT_Z = 68; // altura de contacto para una devolución tras el DEFENSIVO
 /** Estirada (solo cargando): alcance ampliado para llegar 'in extremis' con un globo. */
 export const LUNGE_RANGE = HIT_RANGE * 1.9;
 export const LUNGE_MAX_Z = HIT_MAX_Z * 1.15;
@@ -136,6 +137,11 @@ export const SERVE = {
   abilityLock: 1.5,
   /** Multiplicador de velocidad (sobre SERVE_SPEED) según calidad; [primer saque, segundo saque]. */
   speed: { perfect: [1.3, 1.05], normal: [1.1, 0.88], weak: [0.9, 0.75] },
+  /**
+   * (04-12-2026, usuario) saque PERFECTO del jugador: la velocidad va de la del saque normal (borde de la ventana) a la máxima (justo en
+   * el punto más alto) según precisión^perfectCurve. Con 2,5: a 0,1 s del punto ≈ 49 % del extra, a 0,04 s ≈ 77 %; el máximo pide clavarlo.
+   */
+  perfectCurve: 2.5,
   /** (25-11-2026, usuario) el saque con efecto es casi como el DIRECTO (rápido y plano; el directo es 1,4) con una curva suave. Antes 0,9. */
   spinSpeedMult: 1.25,
   /** Error de ejecución (fracción del cuadro de saque, desviación típica): lateral y de profundidad. */

@@ -11,14 +11,13 @@ import type { SkinId } from '../characters/skins';
 import { roundedPoly } from '../ui/shapes';
 import { RankBadge, preloadRankBadges } from '../ui/RankBadge';
 import { rankDef } from '../domain/ranks';
-import { showRankList } from '../ui/RankListDialog';
 import { arcadeButton, modeBand, modeShape } from '../ui/modeButtons';
 import { chestStatus } from '../domain/chest';
 import { gameClock } from '../domain/timeSource';
 import { isDevMode } from '../domain/devMode';
 import { clockTimer, maybeShowTutorial } from '../ui/TutorialDialog';
 import { BET_2V2_LEVEL, DOUBLES_LEVEL, GUIDE, guidedStep } from '../domain/tutorial';
-import { TUTORIAL_BET, tutorialBetLevel, tutorialStakes } from '../domain/tutorialMatch';
+import { tutorialBetLevel } from '../domain/tutorialMatch';
 import { dropTutorialBet } from '../logic/tutorialBet';
 import { grantTutorialGifts, markTutorialSeen } from '../domain/operations';
 import { guideFocus } from '../ui/guideFocus';
@@ -40,7 +39,7 @@ import { equippedFrame, equippedFrame2v2 } from '../domain/profileFrames';
 import { addProfileFrameArt, queueProfileFrameArt } from '../ui/profileFrameArt';
 import { chestButton } from '../ui/ChestButton';
 import { loadBet, rankedPlayButton } from '../ui/PlayEntry';
-import { matchStakes } from '../domain/rankedConfig';
+import { RANKED, matchStakes } from '../domain/rankedConfig';
 import { serverUrl } from '../net/config';
 import { MAX_LEVEL } from '../config';
 import { commit, getPlayer, onPlayerChange } from '../domain/playerStore';
@@ -103,11 +102,10 @@ const BG_ZOOM = 1.12;
  * de la imagen (sin el margen transparente); `split` = límites entre las 3 pestañas (0..1).
  * Si la imagen no existe se dibuja la barra vectorial de antes.
  */
-/** (26-11-2026, usuario) cards del menú que aún no se muestran en el tutorial: GLOBAL (nivel por definir; 15 mientras) y la LIGA (junto al PASE) */
+/** Nivel en que aparece el ranking global. */
 const GLOBAL_CARD_LEVEL = 15;
 /** (26-11-2026, usuario) TIENDA y AMIGOS en el menú desde este nivel */
 const SHOP_LEVEL = 5;
-const LEAGUE_CARD_LEVEL = 15;
 /** MODO RIESGO x2: pulsación más corta que esto = toque (abre la explicación); mantener RISK_HOLD_MS = activarlo */
 const RISK_TAP_MS = 280;
 // (20-11-2026, usuario) el anillo se llena en 2 s, lo mismo que suena modo-riesgo.mp3 (antes 3 s en total)
@@ -186,7 +184,6 @@ export class MenuScene extends Phaser.Scene {
     const p = getPlayer();
     const step = guidedStep(p.level, p.tutorial);
     if (!step) return;
-    const stakes = step === 'bet' ? tutorialStakes(p.coins) : undefined;
     // (26-11-2026, usuario) antes de la TIENDA (nivel 5): si queda una ruleta del tutorial sin cobrar, se abre para cobrarla primero
     if ((step === 'pass' || step === 'shop') && !this.pendingWheelOpening) {
       const iw = unclaimedTutorialWheel();
@@ -213,15 +210,16 @@ export class MenuScene extends Phaser.Scene {
       this.bigGuideText('¡VAMOS AL 2v2!', () => this.sys.isActive() && this.refreshGuide());
       return;
     }
-    const labels = { l11: 'TOCA PARA BUSCAR PARTIDO', play: 'TOCA PARA JUGAR', defensive: 'ABRIR PERSONALIZAR PERSONAJE', profile: 'TOCA TU PERFIL', spin: 'TOCA PARA CONTINUAR', daily: 'ABRE TU PREMIO DIARIO', l3: 'TOCA PARA CONTINUAR', special: '¡ESPECIAL DESBLOQUEADO!', ulti: '¡ULTI DESBLOQUEADA!', zone: '¡ZONA DESBLOQUEADA!', l6: 'TOCA PARA CONTINUAR', l7: 'TOCA PARA CONTINUAR', l4: 'TOCA PARA CONTINUAR', pass: 'COBRA TUS PREMIOS DEL PASE', shop: 'ABRE LA TIENDA', friends: 'YA PUEDES JUGAR CON TUS AMIGOS', doubles: '¡2v2 DESBLOQUEADO!', charge: '¡DISEÑOS DE CARGA DISPONIBLES!', bet: 'APOSTAR' };
+    const labels = { l11: 'TOCA PARA BUSCAR PARTIDO', play: 'TOCA PARA JUGAR', defensive: 'ABRIR PERSONALIZAR PERSONAJE', profile: 'TOCA TU PERFIL', spin: 'TOCA PARA CONTINUAR', daily: 'ABRE TU PREMIO DIARIO', l3: 'TOCA PARA CONTINUAR', special: '¡ESPECIAL DESBLOQUEADO!', ulti: '¡ULTI DESBLOQUEADA!', zone: '¡ZONA DESBLOQUEADA!', l6: 'TOCA PARA CONTINUAR', l7: 'TOCA PARA CONTINUAR', l4: 'TOCA PARA CONTINUAR', pass: 'COBRA TUS PREMIOS DEL PASE', shop: 'ABRE LA TIENDA', friends: 'YA PUEDES JUGAR CON TUS AMIGOS', doubles: '¡2v2 DESBLOQUEADO!', charge: '¡DISEÑOS DE CARGA DISPONIBLES!', bet: '¡APOSTAR!' };
     const focus = step === 'play' || step === 'bet' ? { ...target, h: target.h + 24 } : target;
     // (03-12-2026, usuario) nivel 10: JUGAR con APOSTAR grande en amarillo y la explicación en blanco debajo
-    this.guideOverlay = guideFocus(this, focus, stakes?.entry === 0 ? 'AMISTOSO' : labels[step], {
+    this.guideOverlay = guideFocus(this, focus, labels[step], {
       centerText: toCustomize || step === 'daily' || step === 'shop' || step === 'friends' || step === 'doubles' || step === 'bet' || step === 'l11', // (25-11-2026, usuario) centrado: no choca con el personaje ni la mano
-      ...(stakes ? { big: true, sub: `Si ganas, recibes ${stakes.prize} monedas` } : {}),
+      ...(step === 'bet' ? { big: true, sub: 'Si ganas recibes monedas', subSize: 32, textUp: 18 } : {}), // (04-12-2026, usuario) un poco más arriba y la explicación más grande (menos que APOSTAR)
       ...(step === 'doubles' ? { hand: false, sub: 'Juega en equipo' } : {}),
     });
-    // (03-12-2026, usuario) nivel 10: el 2v2 se muestra DISPONIBLE (efecto de desbloqueo sobre el botón); 3 s y la guía sigue a PERSONAJE
+    // (03-12-2026, usuario) el 2v2 se muestra DISPONIBLE (efecto de desbloqueo sobre el botón); 3 s y la guía sigue
+    // (04-12-2026, usuario) ahora en el nivel 11 (DOUBLES_LEVEL): sigue a ¡VAMOS AL 2v2! y su partido guiado
     if (step === 'doubles') {
       // el botón no se puede tocar mientras se presenta (la guía sigue a CARGANDO GOLPE)
       this.guideOverlay.add(this.add.rectangle(target.x, target.y, target.w + 12, target.h + 12, 0x000000, 0.001).setInteractive());
@@ -312,7 +310,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   /** efecto de EQUIPADO (como en PERSONAJE) sobre el cuadro del perfil, y el cuadro vibra */
-  /** (03-12-2026) `obj` = lo que vibra (por defecto el cuadro del perfil; en el nivel 10, el botón 2v2) */
+  /** (03-12-2026) `obj` = lo que vibra (por defecto el cuadro del perfil; en el nivel 11, el botón 2v2) */
   private profileEquipFx(c: { x: number; y: number; w: number; h: number }, obj: Phaser.GameObjects.Container | undefined = this.profileCardObj) {
     sfx(this, 'equipar');
     const r = { x: c.x - c.w / 2, y: c.y - c.h / 2, w: c.w, h: c.h };
@@ -381,7 +379,7 @@ export class MenuScene extends Phaser.Scene {
 
   private setRewardsBusy(busy: boolean) {
     this.rewardsBusy = busy;
-    if (!busy || isDevMode() || getPlayer().level >= MAX_LEVEL) {
+    if (!busy || (!this.wheelOpenNow() && (isDevMode() || getPlayer().level >= MAX_LEVEL))) {
       if (this.rewardInputLocked && !this.wheelOpenNow()) this.input.enabled = true;
       this.rewardInputLocked = false;
       return;
@@ -463,8 +461,9 @@ export class MenuScene extends Phaser.Scene {
     this.registry.remove('menu.masteryGain');
     // premio de una ruleta cobrada ANTES de abrir este menú (viene del final de la partida): la EXP se suma a la presentación de la EXP y las monedas llegan a su card
     const wg = this.registry.get('menu.wheelGain') as { coins: number; xp: number; coins2v2?: number } | undefined;
-    this.registry.remove('menu.wheelGain');
-    this.wheelGain = wg && (wg.coins > 0 || wg.xp > 0 || (wg.coins2v2 ?? 0) > 0) && !this.wheelOpenNow() ? wg : null;
+    const wheelAlreadyOpen = this.wheelOpenNow();
+    if (!wheelAlreadyOpen) this.registry.remove('menu.wheelGain');
+    this.wheelGain = !wheelAlreadyOpen && wg && (wg.coins > 0 || wg.xp > 0 || (wg.coins2v2 ?? 0) > 0) ? wg : null;
     // (21-11-2026, usuario) monedas 2V2 de la partida (MatchEndScene) y de la ruleta: se ven después de las monedas y antes de la EXP
     this.coins2v2Gain = Math.max(0, (this.registry.get('menu.coin2v2Gain') as number | undefined) ?? 0) + (this.wheelGain?.coins2v2 ?? 0);
     this.registry.remove('menu.coin2v2Gain');
@@ -502,7 +501,7 @@ export class MenuScene extends Phaser.Scene {
     const onTapSfx = () => uiSound(this, 'tap');
     this.input.on(Phaser.Input.Events.GAMEOBJECT_DOWN, onTapSfx);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.input.off(Phaser.Input.Events.GAMEOBJECT_DOWN, onTapSfx));
-    this.cameras.main.fadeIn(250, 0, 0, 0);
+    if (!wheelAlreadyOpen) this.cameras.main.fadeIn(250, 0, 0, 0);
 
     const p = getProfile();
 
@@ -512,7 +511,9 @@ export class MenuScene extends Phaser.Scene {
     };
 
     // Anclas fijas (funciona en pantallas muy altas como iPhone 16 Pro Max):
-    const navH = this.textures.exists(NAV.key) ? this.navImageHeight(W) : 112; // barra inferior
+    const showLeague = p.level >= RANKED.unlockLevel;
+    const imageNav = this.textures.exists(NAV.key);
+    const navH = imageNav ? this.navImageHeight(W) : 112;
     const navTop = H - navH;
     // (15-11-2026) JUGAR, ruletas y cofre más abajo, cerca de la barra (antes −130). Va relativo al borde de la barra, así
     // que en cualquier pantalla queda el mismo hueco (~34 px bajo JUGAR, contando su sombra) y nunca la toca.
@@ -591,9 +592,10 @@ export class MenuScene extends Phaser.Scene {
     // JUGAR = partida Ranked en tu liga con la apuesta elegida (monto tocable + info). Sin monedas: amistosa gratis
     this.playRow(W, playY, (bet) => {
       if (this.rewardsBusy) return; // (29-11-2026, usuario) mientras llegan los premios de la partida, JUGAR no responde
-      uiSound(this, 'play'); // arranque del partido: golpe + whoosh + acorde
       const p = getPlayer();
       const step = isDevMode() ? null : guidedStep(p.level, p.tutorial);
+      if (step === 'l11') return;
+      uiSound(this, 'play'); // arranque del partido: golpe + whoosh + acorde
       const guide = step === 'play' ? 'first' : step === 'spin' ? 'spin' : step === 'l3' ? 'l3' : step === 'l4' ? 'l4' : step === 'l6' ? 'l6' : p.level === 7 && !p.tutorial?.includes(GUIDE.l7) ? 'l7' : p.level === 8 && !p.tutorial?.includes(GUIDE.l8) ? 'l8' : p.level === 9 && !p.tutorial?.includes(GUIDE.l9) ? 'l9' : p.level === 5 && !p.tutorial?.includes(GUIDE.l5) ? 'l5' : undefined; // (26-11-2026) nivel 5 guiado
       if (!guide && tutorialBetLevel(p.level, isDevMode())) {
         this.cameras.main.fadeOut(200, 0, 0, 0);
@@ -628,7 +630,7 @@ export class MenuScene extends Phaser.Scene {
     });
 
     // --- ruletas diarias (encima de JUGAR). Una ruleta recién ganada se abre sola UNA vez.
-    const wheelOpened = showAfterFirstMatch ? this.dailyWheels(W, playY) : false;
+    const wheelOpened = (showAfterFirstMatch && this.dailyWheels(W, playY)) || wheelAlreadyOpen;
     // (24-11-2026, usuario) regalos del tutorial de los niveles ya alcanzados (gris en el 8, estela azul en el 10)
     if (!isDevMode()) commit((s) => grantTutorialGifts(s));
     // (25-11-2026, usuario) la guía del tutorial (oscurecido + qué tocar) sale DESPUÉS de los premios de la partida (monedas, EXP, ruleta): ver tutorial()
@@ -677,17 +679,18 @@ export class MenuScene extends Phaser.Scene {
     this.setRewardsBusy(wheelOpened || anyGain);
     if (wheelOpened) {
       this.returnSeq = runSeq; // wheelClosed suma el premio de la ruleta y lo lanza
-      // respaldo: si el aviso de la ruleta no llegara, al cerrarse se lanza igual
-      this.time.delayedCall(700, () => whenWheelReady(this, (w) => w.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.time.delayedCall(400, runSeq))));
-      this.time.delayedCall(25000, () => { if (!this.wheelOpenNow()) runSeq(); });
+      // Si falla el aviso de cierre, el respaldo también incorpora el premio antes de animar.
+      const settle = () => { if (this.returnSeq === runSeq) this.wheelClosed(); };
+      this.time.delayedCall(700, () => whenWheelReady(this, (w) => w.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.time.delayedCall(400, settle))));
+      this.time.delayedCall(25000, settle);
     } else if (anyGain) this.time.delayedCall(450, runSeq);
     else {
       // sin premios pendientes: la guía ya (al abrir la app, después del NIVEL N)
       if (!this.sessionLevelIntro(() => this.sys.isActive() && this.refreshGuide())) this.refreshGuide();
       this.time.delayedCall(1600, () => maybeShowTutorial(this)); // tras el fundido y la cascada de ruletas
     }
-    if (this.textures.exists(NAV.key)) this.navImage(W, H);
-    else this.bottomBar(W, navTop, navH);
+    if (imageNav) this.navImage(W, H, showLeague);
+    else this.bottomBar(W, navTop, navH, showLeague);
     if (isDevMode() || getPlayer().level >= MAX_LEVEL) this.riskCard(W, playY); // (25-11-2026, usuario) MODO RIESGO: invisible hasta el nivel 20
   }
 
@@ -1168,7 +1171,7 @@ export class MenuScene extends Phaser.Scene {
    * Barra LIGA · INICIO · EVENTOS como imagen: ocupa todo el ancho (responsivo, se escala
    * con el ancho de la pantalla) y se apoya abajo. Cada tercio tiene su zona táctil.
    */
-  private navImage(W: number, H: number) {
+  private navImage(W: number, H: number, showLeague: boolean) {
     const { x0, y0, x1, y1 } = NAV.box;
     const s = (W - NAV.side * 2) / (x1 - x0);
     const bottom = H - NAV.bottom;
@@ -1185,20 +1188,16 @@ export class MenuScene extends Phaser.Scene {
       const hit = this.add.rectangle(zx + zw / 2, (top + bottom) / 2, zw, bottom - top + 16, 0x000000, 0.001).setDepth(102);
       hit.setInteractive({ useHandCursor: true }).on('pointerdown', onClick);
     };
-    zone(0, NAV.split[0], () => this.openRanked());
+    if (showLeague) zone(0, NAV.split[0], () => this.openRanked());
     zone(NAV.split[0], NAV.split[1], () => undefined); // INICIO (activa)
     zone(NAV.split[1], 1, () => this.toast('Eventos: próximamente'));
   }
 
   // ---------------------------------------------------------------- Ranked
-  /** RANKING: abre el modo Ranked (desde nivel RANK_UNLOCK_LEVEL); antes, la lista informativa de ligas. */
+  /** Abre las ligas al alcanzar su nivel de desbloqueo. */
   private openRanked() {
+    if (getProfile().level < RANKED.unlockLevel) return;
     syncRanked();
-    const p = getProfile();
-    if (!rankedState().unlocked) {
-      showRankList(this, { current: myLeague(), level: p.level });
-      return;
-    }
     this.cameras.main.fadeOut(200, 0, 0, 0);
     this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Ranked', { tab: this.leagueMode === '2v2' ? '2v2' : '1v1' })); // abre la pestaña de la liga que se ve en la card
   }
@@ -2091,7 +2090,8 @@ export class MenuScene extends Phaser.Scene {
         if (i >= 0) openWheel(this, i, { bonus: true, test: true });
       },
     });
-    // (25-11-2026, usuario) la ruleta del TUTORIAL (una por nivel, giro bonus) también se abre sola (p. ej. tras el primer partido, que va directo al menú)
+    if (this.wheelOpenNow()) return true;
+    // La ruleta del tutorial también puede abrirse al entrar al menú con un giro pendiente.
     const tutAuto = tutorialWheelToPresent();
     if (tutAuto >= 0) {
       markTutorialWheelPresented(tutAuto);
@@ -2118,16 +2118,6 @@ export class MenuScene extends Phaser.Scene {
   private playRow(W: number, y: number, onPlay: (bet: number | null) => void, onDoubles: () => void) {
     this.playRowArgs = { W, y, onPlay, onDoubles };
     this.layoutPlayRow();
-    if (!isDevMode() && getPlayer().level === TUTORIAL_BET.fromLevel) {
-      let canBet = getPlayer().coins >= TUTORIAL_BET.entry;
-      const off = onPlayerChange((s) => {
-        const next = s.coins >= TUTORIAL_BET.entry;
-        if (next === canBet) return;
-        canBet = next;
-        if (guidedStep(s.level, s.tutorial) === 'bet') this.refreshGuide();
-      });
-      this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
-    }
   }
 
   /** datos de la fila JUGAR / 2v2 (para rearmarla al cambiar la liga elegida en la card) y sus objetos */
@@ -2204,7 +2194,7 @@ export class MenuScene extends Phaser.Scene {
 
   /** el botón 2v2 grande de la fila (en LIGA 2V2): su píldora de apuesta se repinta cuando la apuesta cambia desde el diálogo */
   private doublesBtn: Phaser.GameObjects.Container | null = null;
-  /** (03-12-2026) el 2v2 chico de la fila (LIGA 1v1): vibra al presentarse disponible en el nivel 10 */
+  /** (03-12-2026) el 2v2 chico de la fila (LIGA 1v1): vibra al presentarse disponible en el nivel 11 (DOUBLES_LEVEL) */
   private doublesSmallBtn: Phaser.GameObjects.Container | null = null;
 
   /** Diálogo del 2v2 (INVITAR AMIGO / JUGAR 2V2 con la apuesta en monedas 2v2). Lo abren el botón 2v2 grande y, de un solo toque, el 2v2 chico. */
@@ -2279,8 +2269,9 @@ export class MenuScene extends Phaser.Scene {
     // (03-12-2026, usuario: "los personajes más grandes") en 2v2 más altos (antes tope 465) y pueden montarse un poco sobre el carril del lado
     const duoHeight = Math.min(soloHeight, 620);
     const duoFitW = laneWidth * 1.3;
+    const duoFeetY = feetY - 36;
     const shadow = this.add.ellipse(soloX, feetY, 460, 90, 0x0a1a3a, 0.5).setDepth(-1);
-    const partnerShadow = this.add.ellipse(partnerX, feetY, duoWidth, 40, 0x0a1a3a, 0.5).setDepth(-1);
+    const partnerShadow = this.add.ellipse(partnerX, duoFeetY, duoWidth, 40, 0x0a1a3a, 0.5).setDepth(-1);
 
     const portrait = addPortrait(this, p.skin as SkinId, soloX, feetY + 8, soloHeight);
     const actor = portrait ? undefined : new Character(this, soloX - 10, feetY, playerLook(p.skin), 'front').setScale(4.8);
@@ -2318,17 +2309,19 @@ export class MenuScene extends Phaser.Scene {
       bg.setScale(Math.max(W / bg.width, H / bg.height) * BG_ZOOM);
 
       const x = doubles ? playerX : soloX;
+      const y = doubles ? duoFeetY : feetY;
       const scale = doubles ? duoScale : soloScale;
-      shadow.setX(x).setScale(doubles ? duoWidth / 460 : 1, doubles ? 40 / 90 : 1);
+      shadow.setPosition(x, y).setScale(doubles ? duoWidth / 460 : 1, doubles ? 40 / 90 : 1);
       player.setScale(scale);
       if (portrait && movePortrait) {
+        portrait.setY(y + 8);
         movePortrait(x, -portrait.displayHeight * 0.035);
         const b = portrait.getBounds();
         this.hero = { obj: portrait, rect: { x: b.x, y: b.y, w: b.width, h: b.height } };
       } else if (actor) {
-        actor.setX(x - 10);
+        actor.setPosition(x - 10, y);
         actor.shadow.setVisible(!doubles);
-        this.hero = { obj: actor, rect: { x: actor.x - 60 * scale, y: feetY - 180 * scale, w: 120 * scale, h: 180 * scale } };
+        this.hero = { obj: actor, rect: { x: actor.x - 60 * scale, y: y - 180 * scale, w: 120 * scale, h: 180 * scale } };
       }
 
       const partnerSkin = this.previewPartnerSkin;
@@ -2339,7 +2332,7 @@ export class MenuScene extends Phaser.Scene {
         const box = portraitDef(partnerSkin)?.box;
         if (box) {
           const height = Math.min(duoHeight, duoFitW * (box.y1 - box.y0) / (box.x1 - box.x0));
-          partner = addPortrait(this, partnerSkin as SkinId, partnerX, feetY + 8, height)?.setDepth(-0.5);
+          partner = addPortrait(this, partnerSkin as SkinId, partnerX, duoFeetY + 8, height)?.setDepth(-0.5);
         }
         displayedPartnerSkin = partnerSkin;
       }
@@ -2368,7 +2361,7 @@ export class MenuScene extends Phaser.Scene {
     this.guideRects = { ...this.guideRects, pass: { x: 24 + passW / 2, y: passY + PASS_H / 2, w: passW, h: PASS_H } };
     // MONEDAS DE LA LIGA (neto de la semana): en la fila del PASE, a la derecha, del borde de los contadores al del botón de ajustes
     // (21-11-2026; antes eran la 1.ª fila de la columna de contadores)
-    if (isDevMode() || p.level >= LEAGUE_CARD_LEVEL) { // (26-11-2026, usuario) la card de la LIGA, invisible hasta ese nivel
+    if (p.level >= RANKED.unlockLevel) {
       this.leagueCoins(countersLeft, gx + gs / 2, passY, PASS_H);
     }
     // columna de 2 filas en el alto de la card del perfil: monedas de la cuenta · dinero virtual. A su derecha, ajustes.
@@ -2652,23 +2645,19 @@ export class MenuScene extends Phaser.Scene {
     this.guideRects = { ...this.guideRects, profile: { x: x + cw / 2, y: y + ch / 2, w: cw, h: ch } };
     card.add(cardHit);
 
-    // insignia de rango a la izquierda (en lugar del avatar)
+    const showLeague = p.level >= RANKED.unlockLevel;
     const badgeH = 86;
     const badgeX = 10 + badgeH / 2;
-    const rank = myLeague();
-    const position = myPosition();
-    card.add(
-      new RankBadge(this, badgeX, ch / 2, {
-        rank,
+    if (showLeague) {
+      card.add(new RankBadge(this, badgeX, ch / 2, {
+        rank: myLeague(),
         level: p.level,
         size: badgeH,
-        position,
-        // (20-11-2026, usuario) la insignia ya NO abre la lista de rangos: sin onOpen, el toque llega a la card (perfil)
-      }),
-    );
+        position: myPosition(),
+      }));
+    }
 
-    // textos + barra a la derecha de la insignia
-    const tx = badgeX + badgeH / 2 + 10;
+    const tx = showLeague ? badgeX + badgeH / 2 + 10 : 18;
     const tw = cw - 18 - tx;
     const name = this.add.text(tx, 12 + dy, p.name, textStyle(26)).setOrigin(0, 0);
     card.add(name);
@@ -3330,7 +3319,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------- barra inferior
-  private bottomBar(W: number, top: number, h: number) {
+  private bottomBar(W: number, top: number, h: number, showLeague: boolean) {
     // panel oscuro con borde superior cyan
     const bar = this.add.graphics();
     bar.fillStyle(0x030c22, 0.96).fillRect(0, top, W, h);
@@ -3358,16 +3347,16 @@ export class MenuScene extends Phaser.Scene {
         ig.fillStyle(col).fillRect(-11, -14, 4, 6).fillRect(7, -14, 4, 6);
       }
       this.add.text(x, cy + 30, label, { fontFamily: FONT, fontSize: '17px', color: active ? '#ffffff' : '#7f93bf' }).setOrigin(0.5);
-      const hit = this.add.rectangle(x, top + h / 2, W / 3 - 6, h, 0x000000, 0.001).setInteractive({ useHandCursor: true });
+      const hit = this.add.rectangle(x, top + h / 2, W / (showLeague ? 3 : 2) - 6, h, 0x000000, 0.001).setInteractive({ useHandCursor: true });
       hit.on('pointerdown', () => {
         this.tweens.add({ targets: ig, scale: { from: 0.85, to: 1 }, duration: 180, ease: 'Back.easeOut' });
         onClick();
       });
     };
 
-    tab('RANKING', W * 0.2, 'rank', false, () => this.openRanked());
-    tab('INICIO', W * 0.5, 'home', true, () => undefined);
-    tab('EVENTOS', W * 0.8, 'event', false, () => this.toast('Eventos: próximamente'));
+    if (showLeague) tab('RANKING', W * 0.2, 'rank', false, () => this.openRanked());
+    tab('INICIO', W * (showLeague ? 0.5 : 0.25), 'home', true, () => undefined);
+    tab('EVENTOS', W * (showLeague ? 0.8 : 0.75), 'event', false, () => this.toast('Eventos: próximamente'));
   }
 
   // ---------------------------------------------------------------- aviso temporal

@@ -75,7 +75,7 @@ function tapHand(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: num
 }
 
 /** Mantiene visible y accesible solo el siguiente control del tutorial. */
-export function guideFocus(scene: Phaser.Scene, target: { x: number; y: number; w: number; h: number }, message: string, opts: { textDy?: number; hand?: boolean; centerText?: boolean; textUp?: number; dim?: number; fadeMs?: number; sub?: string; big?: boolean } = {}) {
+export function guideFocus(scene: Phaser.Scene, target: { x: number; y: number; w: number; h: number }, message: string, opts: { textDy?: number; hand?: boolean; centerText?: boolean; textUp?: number; dim?: number; fadeMs?: number; sub?: string; big?: boolean; subSize?: number } = {}) {
   const { width, height } = scene.scale;
   const left = Math.max(0, target.x - target.w / 2 - 6);
   const right = Math.min(width, target.x + target.w / 2 + 6);
@@ -103,11 +103,11 @@ export function guideFocus(scene: Phaser.Scene, target: { x: number; y: number; 
   // (27-11-2026, usuario) explicación corta bajo el título (p. ej. qué hace la ZONA); con el texto arriba del control, el título sube
   if (opts.sub) {
     const sub = scene.add.text(label.x, 0, opts.sub, {
-      fontFamily: FONT, fontSize: '24px', color: '#ffffff', stroke: '#071332', strokeThickness: 6,
+      fontFamily: FONT, fontSize: `${opts.subSize ?? 24}px`, color: '#ffffff', stroke: '#071332', strokeThickness: 6, // (04-12-2026) subSize: más grande
       align: 'center', wordWrap: { width: width - 60 },
     }).setOrigin(0.5);
     if (top > 95) {
-      sub.y = top - 20 - sub.height / 2;
+      sub.y = top - 20 - (opts.textUp ?? 0) - sub.height / 2; // (04-12-2026) textUp también sube título y explicación
       label.y = sub.y - sub.height / 2 - 6 - label.height / 2;
     } else sub.y = label.y + label.height / 2 + 6 + sub.height / 2;
     root.add(sub);

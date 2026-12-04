@@ -9,6 +9,7 @@ import { COINS_2V2, effectiveBet2v2, friendly2v2, stakes2v2 } from '../domain/co
 import { doublesSearchPanel } from './searchPanel';
 import { league2v2Of } from '../domain/league2v2';
 import { rankDef, type RankId } from '../domain/ranks';
+import { RANKED } from '../domain/rankedConfig';
 import { fitText } from './fitText';
 
 /**
@@ -134,7 +135,7 @@ export function openDoublesDialog(scene: Phaser.Scene, opts: { plain: boolean; t
   const CARD_H = 272; // (20-11-2026, usuario) más aire abajo, bajo SI GANAS / SI PIERDES (antes 250)
   const ph = plain ? 360 : CARD_Y + CARD_H + 28 + 80 + 20 + 68 + 36;
   const top = -ph / 2;
-  const { p, close } = modal(scene, pw, ph, PURPLE);
+  const { p, close, closeButton } = modal(scene, pw, ph, PURPLE);
   // (20-11-2026, usuario) sin el subtítulo 'TÚ Y TU COMPAÑERO CONTRA 2 BOTS': el título va centrado en la cabecera
   // --- cabecera morada (esquinas de arriba redondeadas como el panel) con la moneda 2v2 y el título
   const hg = scene.add.graphics();
@@ -144,8 +145,9 @@ export function openDoublesDialog(scene: Phaser.Scene, opts: { plain: boolean; t
   hg.fillStyle(0x1d0a52, 1).fillRect(-pw / 2 + 3, top + 3 + HEAD - 3, pw - 6, 3);
   p.add(hg);
   // (21-11-2026, usuario) el título dice en qué liga estás ("LIGA 2V2 - BRONCE") y ya no lleva las monedas 2v2 a los lados
-  const league = rankDef(league2v2Of(getPlayer())).name.toUpperCase();
-  const title = scene.add.text(0, top + 52, `LIGA 2V2 - ${league}`, { fontFamily: FONT, fontSize: '42px', color: '#ffffff', stroke: '#1d0a52', strokeThickness: 8 }).setOrigin(0.5).setLetterSpacing(3);
+  const player = getPlayer();
+  const heading = player.level >= RANKED.unlockLevel ? `LIGA 2V2 - ${rankDef(league2v2Of(player)).name.toUpperCase()}` : '2V2';
+  const title = scene.add.text(0, top + 52, heading, { fontFamily: FONT, fontSize: '42px', color: '#ffffff', stroke: '#1d0a52', strokeThickness: 8 }).setOrigin(0.5).setLetterSpacing(3);
   fitText(title, pw - 110); // deja sitio a la X de cerrar
   p.add(title);
 
@@ -201,13 +203,15 @@ export function openDoublesDialog(scene: Phaser.Scene, opts: { plain: boolean; t
         lk.fillStyle(0x56688f, 1).fillRoundedRect(-7, -3, 14, 11, 3);
         card.add(lk);
       }
-      const warn = scene.add.text(0, sy + sh / 2 + 14, '', { fontFamily: FONT, fontSize: '13px', color: '#ff9aa3' }).setOrigin(0.5).setLetterSpacing(1);
+      const warningY = sy + sh / 2 + 14;
+      const warn = scene.add.text(0, warningY, '', { fontFamily: FONT, fontSize: '13px', color: '#ff9aa3' }).setOrigin(0.5).setLetterSpacing(1);
       card.add(warn);
       const pick = (next: number) => {
         if (next === bet) return;
         if (!stakeOf(next).affordable) {
-          scene.tweens.add({ targets: warn, alpha: { from: 0.2, to: 1 }, duration: 120, yoyo: true, repeat: 1 });
-          warn.setText(`PARA APOSTAR x2 NECESITAS ${stakeOf(2).risk} MONEDAS 2V2`);
+          warn.setText(`x2 REQUIERE ${stakeOf(2).risk} MONEDAS 2V2`);
+          fitText(warn, cw - 36);
+          scene.tweens.add({ targets: warn, alpha: { from: 0.2, to: 1 }, duration: 160 });
           return;
         }
         saveBet2v2(next);
@@ -224,7 +228,7 @@ export function openDoublesDialog(scene: Phaser.Scene, opts: { plain: boolean; t
       }
       // los dos resultados: SI GANAS (verde) y SI PIERDES (rojo), cada uno en su recuadro
       const tw = (cw - 56) / 2;
-      const ty = 176;
+      const ty = warningY + 25;
       const th = 56;
       const tile = (cx: number, fill: number, line: number, label: string, labelCol: string, val: string, valCol: string) => {
         const tg = scene.add.graphics();
@@ -271,6 +275,8 @@ export function openDoublesDialog(scene: Phaser.Scene, opts: { plain: boolean; t
       hit.disableInteractive();
     });
   }
+  closeButton.setColor('#ffffff').setStroke('#1d0a52', 4);
+  p.bringToTop(closeButton);
 }
 
 /** Botón simple de esquinas redondeadas (sin la forma inclinada de los botones arcade): amarillo, azul o fantasma (solo borde). */

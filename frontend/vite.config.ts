@@ -8,7 +8,7 @@ import { join } from 'node:path';
  * personajes/ el retrato WebP de Nxo y las franjas de mirada para INFERNO y Duelo Red. El resto se quita de dist.
  * (Los emojis de personajes/Nxo/emojis/ son fuentes de tools/build-emote-thumbs.mjs: el juego usa assets/emotes/.)
  */
-const GAZE_CHARACTERS = ['Nxo', 'Mai', 'Mat', 'Isa', 'Jun', 'Net', 'Zac', 'Rin', 'Flo'];
+const GAZE_CHARACTERS = ['Nxo', 'Mai', 'Mat', 'Isa', 'Jun', 'Net', 'Zac', 'Rin', 'Flo', 'Gus'];
 const KEEP_IN_PERSONAJES = ['Nxo/pj-nxo.webp', ...GAZE_CHARACTERS.map((name) => `${name}/pj-${name.toLowerCase()}-mirada.webp`)];
 function trimSourceArt(): Plugin {
   let outDir = 'dist';

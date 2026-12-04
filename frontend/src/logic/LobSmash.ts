@@ -51,7 +51,8 @@ export const LOB_SMASH = {
  * fuerte); antes o después, el remate va donde se apuntó a velocidad normal. Sin tocar, golpea solo al pasarse el aro.
  *  startZ   altura de la pelota (bajando) a la que empieza
  *  contactZ altura a la que se cierra el aro (contacto ideal)
- *  realS    duración REAL de la cámara lenta hasta el cierre (s); minSlow = cámara lenta máxima
+ *  realS    duración real de la cámara lenta hasta el cierre (s)
+ *  contactAt fracción del aro en la que pelota y jugador alcanzan su posición de contacto
  *  perfect  margen del cierre (fracción del recorrido del aro) que cuenta como SMASH!
  *  lateMax  cuánto puede pasarse el aro antes del golpe automático (fracción)
  *  jump     altura del salto (unidades z)
@@ -62,8 +63,9 @@ export const REMATE = {
   // Si el globo no sube hasta startZ, empieza justo al empezar a bajar (s.vz < 0).
   startZ: 370,
   contactZ: 290,
-  realS: 1.1,
-  minSlow: 0.18,
+  realS: 2.1,
+  contactAt: 0.94,
+  botLead: 0.1,
   perfect: 0.09,
   lateMax: 0.35,
   /** tocar ANTES de esta fracción del aro = golpe al aire: no le pega, el juego sigue y se recupera en `whiffRecover` s */
@@ -237,9 +239,14 @@ export function predictAtHeight(b: BallState, z: number): { x: number; y: number
   if (s.z <= z && s.vz <= 0) return null;
   const dt = 1 / 120;
   for (let t = 0; t < 5; t += dt) {
+    const prevX = s.x, prevY = s.y, prevZ = s.z;
     const ev = stepBall(s, dt);
     if (ev === 'net' || ev === 'bounce') return null;
-    if (s.vz < 0 && s.z <= z) return { x: s.x, y: s.y, t: t + dt };
+    if (s.vz < 0 && s.z <= z) {
+      if (prevZ < z) return null;
+      const f = (prevZ - z) / (prevZ - s.z);
+      return { x: prevX + (s.x - prevX) * f, y: prevY + (s.y - prevY) * f, t: t + dt * f };
+    }
     if (s.x < COURT.left - 600 || s.x > COURT.right + 600) return null;
   }
   return null;

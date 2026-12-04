@@ -54,6 +54,7 @@ export const GAZE_ARTS: Record<string, GazeArt> = {
   zac: rosterGaze('Zac', { fx: 0.526, fy: 0.550 }, { fx: 0.685, fy: 0.706 }),
   rin: rosterGaze('Rin', { fx: 0.567, fy: 0.572 }, { fx: 0.693, fy: 0.722 }),
   flo: rosterGaze('Flo', { fx: 0.498, fy: 0.511 }, { fx: 0.672, fy: 0.706 }),
+  gus: rosterGaze('Gus', { fx: 0.568, fy: 0.597 }, { fx: 0.739, fy: 0.706 }),
 };
 
 /** Carga la mirada del personaje que juega (los que no tienen, nada). */

@@ -6,6 +6,7 @@ import { RankBadge } from './RankBadge';
 import { LEAGUE_STYLE, fmtCoins } from './leagueStyle';
 import { coinIcon } from './wheelArt';
 import { rankDef } from '../domain/ranks';
+import { RANKED } from '../domain/rankedConfig';
 import { owns } from '../domain/player';
 import { SHOP_ITEMS } from '../domain/shopCatalog';
 import { FRAME_IDS, type FrameId, bestLeague, equipFrame, equipFrame2v2, equippedFrame, equippedFrame2v2, frame2v2Unlocked, frameUnlocked } from '../domain/profileFrames';
@@ -110,7 +111,7 @@ function queueProfileArt(load: Phaser.Loader.LoaderPlugin) {
 }
 
 /** Posiciones (relativas al borde superior del panel) y alto total del perfil: todo cabe sin pisarse. */
-function layout(pw: number) {
+function layout(pw: number, showLeague: boolean) {
   const headH = 178;
   const statsY = headH + 10;
   const rh = 78;
@@ -121,7 +122,7 @@ function layout(pw: number) {
   const sw = (pw - 48 - 28 - 20) / 3;
   const sh = Math.min(70, sw / 2.75); // (03-12-2026, usuario) marcos más altos (sin el texto informativo del panel)
   const panelH = 18 + 2 * (sh + 28) + 4;
-  const collY = framesY + tabGap + tabH + panelH + 22;
+  const collY = showLeague ? framesY + tabGap + tabH + panelH + 22 : framesY;
   const collH = 104;
   return { headH, statsY, rh, rowGap, framesY, tabGap, tabH, sw, sh, panelH, collY, collH, ph: collY + collH + 34 };
 }
@@ -143,7 +144,8 @@ export function openProfileDialog(scene: Phaser.Scene, onToast: (m: string) => v
   const pw = Math.min(660, W - 28);
   const left = W / 2 - pw / 2;
   // (21-11-2026, usuario) el alto sale del contenido; si la pantalla es más baja, el panel se escala
-  const L = layout(pw);
+  const showLeague = getPlayer().level >= RANKED.unlockLevel;
+  const L = layout(pw, showLeague);
   const ph = L.ph;
   const top = Math.max(12, (H - ph) / 2);
   const fit = Math.min(1, (H - 24) / ph);
@@ -187,7 +189,7 @@ export function openProfileDialog(scene: Phaser.Scene, onToast: (m: string) => v
     const hh = L.headH;
     for (let i = 0; i < 6; i++) g.fillStyle(0x24407e, 0.16 - i * 0.022).fillRoundedRect(left + 8, top + 8, pw - 16, hh - i * (hh / 7), { tl: 22, tr: 22, bl: 0, br: 0 });
     g.lineStyle(2, 0x2c4a8c, 0.9).lineBetween(left + 30, top + hh, left + pw - 30, top + hh);
-    const equipped = d.frame2v2 ?? d.frame;
+    const equipped = showLeague ? d.frame2v2 ?? d.frame : null;
     const set: FrameSet = d.frame2v2 ? '2v2' : '1v1';
     const tall = equipped ? addProfileFrameTall(scene, left, top, pw, ph, equipped, set) : null;
     const fg = scene.add.graphics({ x: left, y: top });
@@ -200,7 +202,8 @@ export function openProfileDialog(scene: Phaser.Scene, onToast: (m: string) => v
     // (03-12-2026, usuario) el personaje EN USO (su retrato, con su estilo de color), de medio cuerpo, a la derecha de la cabecera
     const eq = getPlayer().equipped;
     const portrait = portraitDef(eq.skin);
-    let nameMax = pw - 200;
+    const tx = left + (showLeague ? 176 : 28);
+    let nameMax = left + pw - tx - 24;
     // (03-12-2026, usuario) el retrato sobresale del diálogo (encima del marco), pero el nombre, las píldoras y la X van encima de él
     let pimg: Phaser.GameObjects.Image | undefined;
     const headFront: Phaser.GameObjects.GameObject[] = [];
@@ -251,13 +254,14 @@ export function openProfileDialog(scene: Phaser.Scene, onToast: (m: string) => v
         fadeImg.setPosition(body.x + pimg.x * s, body.y + pimg.y * s).setDisplaySize(dw * s, (hh + 46) * s); // justo el recorte visible: el degradado de la izquierda empieza en su borde
         pimg.setMask(fadeImg.createBitmapMask());
       }
-      nameMax = pw - 200 - (bw * pimg.scaleX) * 0.6;
+      nameMax -= (bw * pimg.scaleX) * 0.6;
     }
-    const halo = scene.add.graphics();
-    for (let i = 0; i < 5; i++) halo.fillStyle(lst.color, 0.05 + i * 0.025).fillCircle(left + 96, top + hh / 2 + 4, 80 - i * 11);
-    body.add(halo);
-    body.add(new RankBadge(scene, left + 96, top + hh / 2 + 4, { rank: d.league, level: d.level, size: 140 })); // (03-12-2026, usuario) más grande (antes 120)
-    const tx = left + 176;
+    if (showLeague) {
+      const halo = scene.add.graphics();
+      for (let i = 0; i < 5; i++) halo.fillStyle(lst.color, 0.05 + i * 0.025).fillCircle(left + 96, top + hh / 2 + 4, 80 - i * 11);
+      body.add(halo);
+      body.add(new RankBadge(scene, left + 96, top + hh / 2 + 4, { rank: d.league, level: d.level, size: 140 }));
+    }
     const nm = scene.add.text(tx, top + 62, d.name, { fontFamily: FONT, fontSize: '40px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 7 }).setOrigin(0, 0.5);
     fitText(nm, nameMax);
     body.add(nm);
@@ -273,8 +277,10 @@ export function openProfileDialog(scene: Phaser.Scene, onToast: (m: string) => v
       return w;
     };
     const lw = pill(tx, top + 112, `NIVEL ${d.level}`, 'pill-azul', 0x3a7bff, '#ffffff');
-    pill(tx + lw + 8, top + 112, `LIGA ${rankDef(d.league).name.toUpperCase()}`, 'pill-naranja', lst.color, lst.css);
-    if (d.best2v2) pill(tx, top + 152, `MEJOR 2V2 · ${rankDef(d.best2v2).name.toUpperCase()}`, 'pill-morada', 0xb06bff, '#ead6ff');
+    if (showLeague) {
+      pill(tx + lw + 8, top + 112, `LIGA ${rankDef(d.league).name.toUpperCase()}`, 'pill-naranja', lst.color, lst.css);
+      if (d.best2v2) pill(tx, top + 152, `MEJOR 2V2 · ${rankDef(d.best2v2).name.toUpperCase()}`, 'pill-morada', 0xb06bff, '#ead6ff');
+    }
 
     // datos de la cuenta: 2 columnas de tarjetas con ícono (sin derrotas)
     const gy0 = top + L.statsY;
@@ -295,10 +301,10 @@ export function openProfileDialog(scene: Phaser.Scene, onToast: (m: string) => v
       { art: 'card-azul', fb: 0x3a7bff, ico: 'calendario', label: 'PARTIDAS JUGADAS', value: fmtCoins(d.played), color: '#ffffff' },
       { art: 'card-verde', fb: 0x2fd06a, ico: 'trofeo', label: 'PARTIDAS GANADAS', value: fmtCoins(d.wins), color: '#62ef89' },
       { art: 'card-morada', fb: 0x9b5cff, ico: 'personas', label: 'PERSONAJES', value: `${d.chars} / ${d.charsTotal}`, color: '#ffffff' },
-      { art: 'card-dorada', fb: GOLD, ico: 'corona', label: 'MEJOR LIGA', value: rankDef(d.best).name.toUpperCase(), color: LEAGUE_STYLE[d.best].css },
       { art: 'card-dorada', fb: GOLD, ico: 'coin', label: 'MONEDAS', value: fmtCoins(d.coins), color: '#ffd23f' },
       { art: 'card-celeste', fb: 0x3fc3ff, ico: 'fuego', label: 'MEJOR RACHA', value: `${d.bestStreak}`, color: '#ffffff' },
     ];
+    if (showLeague) cells.splice(3, 0, { art: 'card-dorada', fb: GOLD, ico: 'corona', label: 'MEJOR LIGA', value: rankDef(d.best).name.toUpperCase(), color: LEAGUE_STYLE[d.best].css });
     cells.forEach((c, i) => {
       const x = left + 24 + (i % 2) * (cw2 + 14);
       const y = gy0 + Math.floor(i / 2) * (rh + L.rowGap);
@@ -338,115 +344,117 @@ export function openProfileDialog(scene: Phaser.Scene, onToast: (m: string) => v
       }
     });
 
-    // MARCOS (21-11-2026, usuario): dos juegos, los de LIGA y los de LIGA 2V2, en pestañas de carpeta pegadas al panel
-    const fy = top + L.framesY;
-    const dia = icon('diamante', left + 38, fy, 26);
-    if (dia) body.add(dia);
-    else {
-      const tg = scene.add.graphics();
-      tg.fillStyle(GOLD, 1).fillPoints([{ x: left + 30, y: fy }, { x: left + 37, y: fy - 7 }, { x: left + 44, y: fy }, { x: left + 37, y: fy + 7 }], true);
-      body.add(tg);
-    }
-    body.add(scene.add.text(left + 58, fy, 'MARCO DEL PERFIL', { fontFamily: FONT, fontSize: '23px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0, 0.5).setLetterSpacing(1.5));
-    const none = d.frame == null && d.frame2v2 == null;
-    body.add(
-      arcadeButton(scene, left + pw - 28 - 70, fy, 140, 34, 'SIN MARCO', () => {
-        if (!none) commit((st) => equipFrame(st as never, null) as never);
-      }, { palette: none ? 'yellow' : 'grey', noShadow: true }),
-    );
-    const accentOf = (t: FrameSet) => (t === '2v2' ? 0xb06bff : GOLD);
-    const acc = accentOf(frameTab);
-    const tabTop = fy + L.tabGap;
-    const tabH = L.tabH;
-    const px0 = left + 24;
-    const pW = pw - 48;
-    const tabW = pW / 2 + 12;
-    const panelY = tabTop + tabH - 4;
-    const panelH = L.panelH;
-    const unlockedCount = (t: FrameSet) => FRAME_IDS.filter((f) => (t === '2v2' ? frame2v2Unlocked(getPlayer(), f) : frameUnlocked(getPlayer(), f))).length;
-    // la pestaña de atrás primero (queda tapada por la activa y el panel)
-    const order: FrameSet[] = frameTab === '1v1' ? ['2v2', '1v1'] : ['1v1', '2v2'];
-    order.forEach((t) => {
-      const on = frameTab === t;
-      const i = t === '1v1' ? 0 : 1;
-      const x = i === 0 ? px0 : px0 + pW - tabW;
-      const y = on ? tabTop : tabTop + 6;
-      const h = on ? tabH : tabH - 6;
-      const tab = piece(t === '1v1' ? 'tab-liga' : 'tab-2v2', x, y, tabW, h, accentOf(t));
-      if (!on) tab.setAlpha(0.55);
-      body.add(tab);
-      const ic = icon(t === '1v1' ? 'trofeo' : 'personas', x + tabW * 0.24, y + h / 2 + 2, on ? 30 : 26);
-      if (ic) body.add(ic.setAlpha(on ? 1 : 0.6));
-      const name = scene.add.text(x + tabW * 0.24 + 26, y + h / 2 + 2, t === '1v1' ? 'LIGA' : 'LIGA 2V2', {
-        fontFamily: FONT,
-        fontSize: on ? '23px' : '19px',
-        color: on ? '#ffffff' : '#b9c3e0',
-        stroke: '#0a1638',
-        strokeThickness: on ? 5 : 3,
-      }).setOrigin(0, 0.5).setLetterSpacing(1.5);
-      body.add(name);
-      body.add(scene.add.text(x + tabW - 40, y + h / 2 + 2, `${unlockedCount(t)}/${FRAME_IDS.length}`, { fontFamily: FONT, fontSize: '16px', color: on ? '#ffffff' : '#9aa6c6', stroke: '#0a1638', strokeThickness: 3 }).setOrigin(1, 0.5));
-      if (!on) {
-        const hit = scene.add.zone(x + tabW / 2, tabTop + tabH / 2, tabW, tabH).setInteractive({ useHandCursor: true });
+    if (showLeague) {
+      // MARCOS (21-11-2026, usuario): dos juegos, los de LIGA y los de LIGA 2V2, en pestañas de carpeta pegadas al panel
+      const fy = top + L.framesY;
+      const dia = icon('diamante', left + 38, fy, 26);
+      if (dia) body.add(dia);
+      else {
+        const tg = scene.add.graphics();
+        tg.fillStyle(GOLD, 1).fillPoints([{ x: left + 30, y: fy }, { x: left + 37, y: fy - 7 }, { x: left + 44, y: fy }, { x: left + 37, y: fy + 7 }], true);
+        body.add(tg);
+      }
+      body.add(scene.add.text(left + 58, fy, 'MARCO DEL PERFIL', { fontFamily: FONT, fontSize: '23px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0, 0.5).setLetterSpacing(1.5));
+      const none = d.frame == null && d.frame2v2 == null;
+      body.add(
+        arcadeButton(scene, left + pw - 28 - 70, fy, 140, 34, 'SIN MARCO', () => {
+          if (!none) commit((st) => equipFrame(st as never, null) as never);
+        }, { palette: none ? 'yellow' : 'grey', noShadow: true }),
+      );
+      const accentOf = (t: FrameSet) => (t === '2v2' ? 0xb06bff : GOLD);
+      const acc = accentOf(frameTab);
+      const tabTop = fy + L.tabGap;
+      const tabH = L.tabH;
+      const px0 = left + 24;
+      const pW = pw - 48;
+      const tabW = pW / 2 + 12;
+      const panelY = tabTop + tabH - 4;
+      const panelH = L.panelH;
+      const unlockedCount = (t: FrameSet) => FRAME_IDS.filter((f) => (t === '2v2' ? frame2v2Unlocked(getPlayer(), f) : frameUnlocked(getPlayer(), f))).length;
+      // la pestaña de atrás primero (queda tapada por la activa y el panel)
+      const order: FrameSet[] = frameTab === '1v1' ? ['2v2', '1v1'] : ['1v1', '2v2'];
+      order.forEach((t) => {
+        const on = frameTab === t;
+        const i = t === '1v1' ? 0 : 1;
+        const x = i === 0 ? px0 : px0 + pW - tabW;
+        const y = on ? tabTop : tabTop + 6;
+        const h = on ? tabH : tabH - 6;
+        const tab = piece(t === '1v1' ? 'tab-liga' : 'tab-2v2', x, y, tabW, h, accentOf(t));
+        if (!on) tab.setAlpha(0.55);
+        body.add(tab);
+        const ic = icon(t === '1v1' ? 'trofeo' : 'personas', x + tabW * 0.24, y + h / 2 + 2, on ? 30 : 26);
+        if (ic) body.add(ic.setAlpha(on ? 1 : 0.6));
+        const name = scene.add.text(x + tabW * 0.24 + 26, y + h / 2 + 2, t === '1v1' ? 'LIGA' : 'LIGA 2V2', {
+          fontFamily: FONT,
+          fontSize: on ? '23px' : '19px',
+          color: on ? '#ffffff' : '#b9c3e0',
+          stroke: '#0a1638',
+          strokeThickness: on ? 5 : 3,
+        }).setOrigin(0, 0.5).setLetterSpacing(1.5);
+        body.add(name);
+        body.add(scene.add.text(x + tabW - 40, y + h / 2 + 2, `${unlockedCount(t)}/${FRAME_IDS.length}`, { fontFamily: FONT, fontSize: '16px', color: on ? '#ffffff' : '#9aa6c6', stroke: '#0a1638', strokeThickness: 3 }).setOrigin(1, 0.5));
+        if (!on) {
+          const hit = scene.add.zone(x + tabW / 2, tabTop + tabH / 2, tabW, tabH).setInteractive({ useHandCursor: true });
+          hit.on('pointerup', () => {
+            frameTab = t;
+            paint();
+          });
+          body.add(hit);
+        }
+      });
+      // panel de los marcos
+      body.add(piece('panel', px0, panelY, pW, panelH, acc));
+      const gap = 10;
+      const cols = 3;
+      const sw = (pW - 28 - gap * (cols - 1)) / cols;
+      const sh = L.sh;
+      const gridTop = panelY + 18;
+      const rowPitch = sh + 28;
+      FRAME_IDS.forEach((f, i) => {
+        const x = px0 + 14 + (i % cols) * (sw + gap);
+        const y = gridTop + Math.floor(i / cols) * rowPitch;
+        const unlocked = frameTab === '2v2' ? frame2v2Unlocked(getPlayer(), f) : frameUnlocked(getPlayer(), f);
+        const sel = frameTab === '2v2' ? d.frame2v2 === f : d.frame === f && !d.frame2v2;
+        const sg = scene.add.graphics({ x, y });
+        sg.fillStyle(0x0b1733, 1).fillRect(4, 4, sw - 8, sh - 8);
+        body.add(sg);
+        if (sel) {
+          const glow = scene.add.graphics({ x, y });
+          glow.fillStyle(acc, 0.22).fillRect(-6, -6, sw + 12, sh + 12);
+          body.addAt(glow, body.getIndex(sg));
+        }
+        const img = addProfileFrameArt(scene, sw, sh, f, frameTab);
+        if (img) body.add(scene.add.container(x, y, [img]));
+        else drawProfileFrame(sg, sw, sh, 10, f);
+        if (!unlocked) {
+          const dk = scene.add.graphics({ x, y });
+          dk.fillStyle(0x000000, 0.45).fillRect(2, 2, sw - 4, sh - 4);
+          body.add(dk);
+        }
+        const lbl = scene.add.text(x + sw / 2, y + sh + 13, rankDef(f).name.toUpperCase(), { fontFamily: FONT, fontSize: '13px', color: sel ? '#ffffff' : unlocked ? LEAGUE_STYLE[f].css : '#7f8aa8', stroke: '#0a1638', strokeThickness: 3 }).setOrigin(0.5);
+        body.add(lbl);
+        if (!unlocked) {
+          const lk = icon('candado', x + sw / 2, y + sh / 2, 24);
+          if (lk) body.add(lk);
+          else {
+            const lg = scene.add.graphics({ x: x + sw / 2, y: y + sh / 2 });
+            lg.lineStyle(3, 0xb7c2de).beginPath().arc(0, -3, 6, Math.PI, 0).strokePath();
+            lg.fillStyle(0xb7c2de).fillRect(-8, -3, 16, 12);
+            body.add(lg);
+          }
+        } else if (sel) {
+          const ck = icon('check', x + sw / 2, y + sh / 2, 26);
+          body.add(ck ?? scene.add.text(x + sw / 2, y + sh / 2, '✓', { fontFamily: FONT, fontSize: '26px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0.5));
+        }
+        const hit = scene.add.zone(x + sw / 2, y + (sh + 22) / 2, sw + gap, sh + 22).setInteractive({ useHandCursor: true });
         hit.on('pointerup', () => {
-          frameTab = t;
-          paint();
+          if (!unlocked) return onToast(frameTab === '2v2' ? `Sube a ${rankDef(f).name.toUpperCase()} en la LIGA 2V2 para ganar este marco` : `Llega a ${rankDef(f).name.toUpperCase()} para ganar este marco`);
+          if (sel) return;
+          commit((st) => (frameTab === '2v2' ? equipFrame2v2(st as never, f) : equipFrame(st as never, f)) as never);
         });
         body.add(hit);
-      }
-    });
-    // panel de los marcos
-    body.add(piece('panel', px0, panelY, pW, panelH, acc));
-    const gap = 10;
-    const cols = 3;
-    const sw = (pW - 28 - gap * (cols - 1)) / cols;
-    const sh = L.sh;
-    const gridTop = panelY + 18;
-    const rowPitch = sh + 28;
-    FRAME_IDS.forEach((f, i) => {
-      const x = px0 + 14 + (i % cols) * (sw + gap);
-      const y = gridTop + Math.floor(i / cols) * rowPitch;
-      const unlocked = frameTab === '2v2' ? frame2v2Unlocked(getPlayer(), f) : frameUnlocked(getPlayer(), f);
-      const sel = frameTab === '2v2' ? d.frame2v2 === f : d.frame === f && !d.frame2v2;
-      const sg = scene.add.graphics({ x, y });
-      sg.fillStyle(0x0b1733, 1).fillRect(4, 4, sw - 8, sh - 8);
-      body.add(sg);
-      if (sel) {
-        const glow = scene.add.graphics({ x, y });
-        glow.fillStyle(acc, 0.22).fillRect(-6, -6, sw + 12, sh + 12);
-        body.addAt(glow, body.getIndex(sg));
-      }
-      const img = addProfileFrameArt(scene, sw, sh, f, frameTab);
-      if (img) body.add(scene.add.container(x, y, [img]));
-      else drawProfileFrame(sg, sw, sh, 10, f);
-      if (!unlocked) {
-        const dk = scene.add.graphics({ x, y });
-        dk.fillStyle(0x000000, 0.45).fillRect(2, 2, sw - 4, sh - 4);
-        body.add(dk);
-      }
-      const lbl = scene.add.text(x + sw / 2, y + sh + 13, rankDef(f).name.toUpperCase(), { fontFamily: FONT, fontSize: '13px', color: sel ? '#ffffff' : unlocked ? LEAGUE_STYLE[f].css : '#7f8aa8', stroke: '#0a1638', strokeThickness: 3 }).setOrigin(0.5);
-      body.add(lbl);
-      if (!unlocked) {
-        const lk = icon('candado', x + sw / 2, y + sh / 2, 24);
-        if (lk) body.add(lk);
-        else {
-          const lg = scene.add.graphics({ x: x + sw / 2, y: y + sh / 2 });
-          lg.lineStyle(3, 0xb7c2de).beginPath().arc(0, -3, 6, Math.PI, 0).strokePath();
-          lg.fillStyle(0xb7c2de).fillRect(-8, -3, 16, 12);
-          body.add(lg);
-        }
-      } else if (sel) {
-        const ck = icon('check', x + sw / 2, y + sh / 2, 26);
-        body.add(ck ?? scene.add.text(x + sw / 2, y + sh / 2, '✓', { fontFamily: FONT, fontSize: '26px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0.5));
-      }
-      const hit = scene.add.zone(x + sw / 2, y + (sh + 22) / 2, sw + gap, sh + 22).setInteractive({ useHandCursor: true });
-      hit.on('pointerup', () => {
-        if (!unlocked) return onToast(frameTab === '2v2' ? `Sube a ${rankDef(f).name.toUpperCase()} en la LIGA 2V2 para ganar este marco` : `Llega a ${rankDef(f).name.toUpperCase()} para ganar este marco`);
-        if (sel) return;
-        commit((st) => (frameTab === '2v2' ? equipFrame2v2(st as never, f) : equipFrame(st as never, f)) as never);
       });
-      body.add(hit);
-    });
+    }
 
     // COLECCIÓN (destacada, al final): cuántos objetos de la Tienda tiene, con barra
     const cy = top + L.collY;
@@ -552,7 +560,7 @@ function profileInfo(scene: Phaser.Scene, root: Phaser.GameObjects.Container, on
   g.fillStyle(0x0a1638, 0.98).fillRoundedRect(cx - cw / 2, cy - ch / 2, cw, ch, 24);
   g.lineStyle(4, 0xffd23f).strokeRoundedRect(cx - cw / 2, cy - ch / 2, cw, ch, 24);
   const title = scene.add.text(cx, cy - ch / 2 + 50, 'AQUÍ PODRÁS VER', { fontFamily: FONT, fontSize: '32px', color: '#fff3bb', stroke: '#071332', strokeThickness: 7 }).setOrigin(0.5);
-  const items = ['TU NIVEL', 'TUS PARTIDAS', 'TUS LIGAS'].map((t, i) =>
+  const items = ['TU NIVEL', 'TUS PARTIDAS', 'TU COLECCIÓN'].map((t, i) =>
     scene.add.text(cx - cw / 2 + 70, cy - ch / 2 + 115 + i * 52, `•  ${t}`, { fontFamily: FONT, fontSize: '28px', color: '#ffffff', stroke: '#071332', strokeThickness: 6 }).setOrigin(0, 0.5).setAlpha(0));
   // (25-11-2026, usuario) se cierra solo a los 3 s: el reloj (como el de BIENVENID@) se vacía
   const hint = clockTimer(scene, cx, cy + ch / 2 - 40, PROFILE_INFO_MS);

@@ -36,6 +36,11 @@ export class ServeController {
   t = 0;
   /** la pulsación del golpe cayó dentro de la ventana perfecta */
   pressedInWindow = false;
+  /**
+   * (04-12-2026, usuario) PRECISIÓN de esa pulsación dentro de la ventana: 1 = justo en el punto más alto, 0 = en el borde de la ventana
+   * (o fuera). El saque perfecto saca más velocidad cuanto más preciso (SERVE.perfectCurve): la máxima cuesta.
+   */
+  pressAcc = 0;
   private swingLeft = 0;
 
   reset() {
@@ -43,6 +48,7 @@ export class ServeController {
     this.kind = null;
     this.t = 0;
     this.pressedInWindow = false;
+    this.pressAcc = 0;
     this.swingLeft = 0;
   }
 
@@ -74,6 +80,12 @@ export class ServeController {
   pressHit(delay: number): boolean {
     if (this.state !== 'AIMING') return false;
     this.pressedInWindow = this.windowOpen();
+    this.pressAcc = 0;
+    if (this.pressedInWindow && this.kind) {
+      const w = perfectWindow(this.kind);
+      const half = this.t <= APEX_T ? APEX_T - w.from : w.to - APEX_T;
+      this.pressAcc = half > 0 ? Math.max(0, Math.min(1, 1 - Math.abs(this.t - APEX_T) / half)) : 1;
+    }
     this.swingLeft = Math.max(0, delay);
     this.state = 'SWING';
     return true;

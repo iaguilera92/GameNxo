@@ -19,6 +19,11 @@ export interface TutorialStep {
   unlock?: string;
   /** páginas del aviso (texto corto cada una) */
   pages: string[];
+  /**
+   * (04-12-2026, usuario) aviso con TÍTULO GRANDE (como DESCONCENTRACIÓN): título amarillo, las páginas en blanco debajo, reloj de 2 s y
+   * TOCA PARA CONTINUAR (ui/TutorialDialog.titleNotice), en vez del panel con ¡ENTENDIDO!
+   */
+  card?: boolean;
 }
 
 export const TUTORIAL_STEPS: TutorialStep[] = [
@@ -108,6 +113,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     id: 'l12-fin-tutorial',
     level: 12,
     title: '¡TUTORIAL TERMINADO!',
+    card: true,
     pages: ['Ya puedes jugar partidos completos.', 'Llega al nivel 20 para jugar en las LIGAS.'],
   },
   {
@@ -207,7 +213,8 @@ export const GUIDE = {
   l6: 'guide-l6', // (27-11-2026, usuario) partido guiado del nivel 6: 2-2, tu ULTI y la del rival
   ulti: 'guide-ulti', // (27-11-2026, usuario) nivel 6: PERSONAJE › ULTI desbloqueada (como el ESPECIAL del nivel 4)
   special: 'guide-special', // (25-11-2026, usuario) nivel 4, tras los premios: PERSONAJE › ESPECIAL desbloqueado (como el DEFENSIVO del nivel 2)
-  // (03-12-2026, usuario) nivel 10, tras los premios: el botón 2v2 queda disponible, PERSONAJE › CARGANDO GOLPE y JUGAR ahora APUESTA
+  // (03-12-2026, usuario) nivel 10, tras los premios: PERSONAJE › CARGANDO GOLPE y JUGAR ahora APUESTA
+  // (04-12-2026, usuario) el botón 2v2 queda disponible en el nivel 11 (antes en el 10), justo antes de su partido guiado
   doubles: 'guide-2v2',
   charge: 'guide-charge',
   bet: 'guide-bet',
@@ -215,11 +222,13 @@ export const GUIDE = {
   l11: 'guide-l11',
   /** (03-12-2026, usuario) nivel 12: al abrir el 2v2 por primera vez se enseña su APUESTA (desde el 12 se apuesta en 2v2) */
   bet2v2: 'guide-bet-2v2',
+  /** (04-12-2026, usuario) nivel 12, al empezar el primer partido completo: A 2 JUEGOS (puntos 15, 30, 40, AD) */
+  fullMatch: 'guide-full-match',
 } as const;
 /** nivel desde el que se apuesta en el 2v2 (el diálogo muestra la tarjeta de apuesta) */
 export const BET_2V2_LEVEL = 12;
-/** (03-12-2026) nivel con el que se abre el 2v2 (MenuScene) y su guía */
-export const DOUBLES_LEVEL = 10;
+/** nivel con el que se abre el 2v2 (MenuScene, invitaciones de amigos) y su guía. (04-12-2026, usuario) 11 (antes 10) */
+export const DOUBLES_LEVEL = 11;
 export type GuidedMatch = 'first' | 'spin' | 'l3' | 'l4' | 'l5' | 'l6' | 'l7' | 'l8' | 'l9';
 export const GUIDE_FIRST_WHEEL = 'guide-first-wheel';
 export function guidedStep(level: number, seen: readonly string[] = []) {
@@ -243,13 +252,14 @@ export function guidedStep(level: number, seen: readonly string[] = []) {
   if (level === UNLOCK_LEVEL.ulti && !seen.includes(GUIDE.l6)) return 'l6';
   // (27-11-2026, usuario) nivel 8: PERSONAJE › ZONA (deslizar, ver la demostración y EQUIPAR)
   if (level >= UNLOCK_LEVEL.zone && !seen.includes(GUIDE.zone)) return 'zone';
-  // (03-12-2026, usuario) nivel 10: 1) el 2v2 queda disponible, 2) PERSONAJE › CARGANDO GOLPE (ver la demostración y EQUIPAR),
-  // 3) APOSTAR hasta superar el nivel. Una búsqueda cancelada o un partido abandonado mantienen la guía.
+  // (03-12-2026, usuario) nivel 10: 1) PERSONAJE › CARGANDO GOLPE (ver la demostración y EQUIPAR), 2) APOSTAR hasta superar el nivel.
+  // Una búsqueda cancelada o un partido abandonado mantienen la guía.
+  // (04-12-2026, usuario) nivel 11: 1) el 2v2 queda disponible (doubles), 2) su partido guiado (l11).
   if (level >= DOUBLES_LEVEL && !seen.includes(GUIDE.doubles)) return 'doubles';
   if (level >= UNLOCK_LEVEL.charge && !seen.includes(GUIDE.charge)) return 'charge';
   if (level === TUTORIAL_BET.fromLevel) return 'bet';
-  // (03-12-2026, usuario) nivel 11, tras los premios: ¡VAMOS AL 2v2! y TOCA PARA BUSCAR PARTIDO sobre el botón 2v2 (hasta jugar ese partido)
-  if (level === 11 && !seen.includes(GUIDE.l11)) return 'l11';
+  // La victoria en el 2v2 sube al nivel 12. Las partidas perdidas en versiones anteriores podían dejar la guía marcada en el nivel 11.
+  if (level === 11) return 'l11';
   // (27-11-2026, usuario) nivel 7: el menú queda LIBRE (amigos, tienda, pase); al tocar JUGAR sale su partido guiado (MenuScene)
   return null;
 }
@@ -269,9 +279,9 @@ export function tutorialSeenBefore(level: number): string[] {
   if (level >= 8) seen.push(GUIDE.l7);
   if (level >= 9) seen.push(GUIDE.zone, GUIDE.l8);
   if (level >= 10) seen.push(GUIDE.l9);
-  if (level >= 11) seen.push(GUIDE.doubles, GUIDE.charge, GUIDE.bet);
-  if (level >= 12) seen.push(GUIDE.l11);
-  if (level >= 13) seen.push(GUIDE.bet2v2);
+  if (level >= 11) seen.push(GUIDE.charge, GUIDE.bet);
+  if (level >= 12) seen.push(GUIDE.doubles, GUIDE.l11);
+  if (level >= 13) seen.push(GUIDE.bet2v2, GUIDE.fullMatch);
   return seen;
 }
 
@@ -282,9 +292,15 @@ export function isTutorialId(v: unknown): v is string {
   return typeof v === 'string' && IDS.has(v);
 }
 
-/** Primer paso con nivel <= `level` que aún no se vio (en orden de nivel); null = nada pendiente. */
-export function pendingTutorial(level: number, seen: readonly string[] | undefined): TutorialStep | null {
+/**
+ * (25-11-2026, usuario) avisos del menú que todavía salen: el resto los reemplaza el tutorial guiado.
+ * (04-12-2026, usuario) también ¡TUTORIAL TERMINADO! del nivel 12 (antes no salía: solo la bienvenida).
+ */
+export const MENU_NOTICES: ReadonlySet<string> = new Set(['l01-bienvenida', 'l12-fin-tutorial']);
+
+/** Primer paso con nivel <= `level` que aún no se vio (en orden de nivel); null = nada pendiente. `only`: solo esos ids. */
+export function pendingTutorial(level: number, seen: readonly string[] | undefined, only?: ReadonlySet<string>): TutorialStep | null {
   const done = new Set(seen ?? []);
   // ordenados por nivel: los pasos con desbloqueo siguen a unlocks.ts y pueden quedar fuera del orden de la lista
-  return [...TUTORIAL_STEPS].sort((a, b) => a.level - b.level).find((s) => s.level <= level && !done.has(s.id)) ?? null;
+  return [...TUTORIAL_STEPS].sort((a, b) => a.level - b.level).find((s) => s.level <= level && !done.has(s.id) && (!only || only.has(s.id))) ?? null;
 }

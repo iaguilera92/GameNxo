@@ -213,7 +213,7 @@ export interface HitMsg {
  *  sprint-start / sprint-end    DASH del emisor (data: dirX, element = su ESPECIAL equipado: con RAYO el rival oye el DASH eléctrico)
  *  stunned                      el emisor quedó aturdido por una bola de fuego (data: ms, kind = smash | inferno)
  *  duel-start / duel-tap / duel-round / duel-result / duel-aim   DUELO RED: el juez (el que recibe la pelota) lo empieza (data: x, y, a, b, c = golpes del peloteo de cada ronda) · error en ms de cada toque contra el cierre de SU aro (r, ms) · resultado de cada ronda (r, w: 1 = ganó el jugador del emisor, 2 = su rival, 0 = empate; p, b = errores en ms, 9999 = sin toque) · ganador del duelo (w = 1: el emisor) · lado del globo (side = -1 | 1)
- *  bump                         el emisor recibió un golpe cargado al máximo y retrocede un poco (data: ms): el receptor solo pone el polvo y la sacudida
+ *  bump                         el actor recibió un golpe cargado al máximo (data: ms, shove = usa la pose de empuje de ZONA, a = bot del host en 2v2)
  *  emote                        carita del chat (data: kind = happy | cool | wow)
  *  smash-armed / smash-disarmed el emisor arma / consume su SMASH (aura en el rival; data de smash-armed: element = su poder)
  *  serve-timeout                2v2: el invitado se quedó sin tiempo para sacar (le tocaba): el host aplica la falta

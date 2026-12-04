@@ -623,6 +623,16 @@ export class Character extends Phaser.GameObjects.Container {
   }
 
   /** REMATE del globo: pose de preparación del remate con salto congelada hasta el golpe (false = sin hoja). */
+  /** (04-12-2026) SUPER SMASH: pose quieta del smash-power en el cuadro `frame` (ver NxoActor.rematePose). */
+  rematePose(frame: number): boolean {
+    return this.nxo?.rematePose(frame) ?? false;
+  }
+
+  /** Centro del cordaje del cuadro de impacto, relativo a los pies. */
+  smashRacketContact(): { dx: number; z: number } {
+    return this.nxo?.smashRacketContact() ?? { dx: 0, z: 150 };
+  }
+
   remateHold(): boolean {
     return this.nxo?.remateHold() ?? false;
   }
@@ -633,12 +643,12 @@ export class Character extends Phaser.GameObjects.Container {
   }
 
   /** (18-11-2026) Salto del remate: clip del smash desde el inicio, congelado en la pose de pies atrás (ver NxoActor.remateJump). */
-  remateJump(onTakeoff?: () => void): boolean {
-    return this.nxo?.remateJump(onTakeoff) ?? false;
+  remateJump(onTakeoff?: () => void, prepSpeed?: number): boolean {
+    return this.nxo?.remateJump(onTakeoff, prepSpeed) ?? false;
   }
 
-  rivalRemateStrike(fall: () => void): number | undefined {
-    return this.nxo?.rivalRemateStrike(fall);
+  remateStrike(fall: () => void): number | undefined {
+    return this.nxo?.remateStrike(fall);
   }
 
   /** (20-11-2026) el golpe en curso se queda `ms` en su frame de impacto (ESPECIAL; ver NxoActor.holdImpact) */
@@ -647,6 +657,10 @@ export class Character extends Phaser.GameObjects.Container {
   }
 
   /** (21-11-2026) ULTI HURACAN: deja el golpe en curso congelado en su frame `frame` (indice) hasta releaseFollowThrough (ver NxoActor). */
+  specialCineWindup() {
+    return this.nxo?.specialCineWindup();
+  }
+
   holdFollowThrough(frame: number, ms = 0) {
     this.nxo?.holdFollowThrough(frame, ms);
   }
@@ -801,11 +815,11 @@ export class Character extends Phaser.GameObjects.Container {
    * `overhead`: remate (SMASH o pelota alta). Solo lo usa el personaje con sprites.
    * Devuelve los ms hasta el impacto visual de la raqueta (para sincronizar los efectos; 0 = ya).
    */
-  swing(power = false, overhead = false, special = false, volley = false, chargePose = false, comboStroke = false): number {
+  swing(power = false, overhead = false, special = false, volley = false, chargePose = false, comboStroke = false, forehandSpecial = false, forcedAlternate?: boolean): number {
     // `special`: ataque especial SMASH (remate con salto si el personaje tiene esa animación)
     // `volley`: volea en la red (clip propio si el personaje lo tiene; si no, el golpe normal)
     // `chargePose`: arranca en la pose de carga (frame 4) aunque venga corriendo (cinemática del ESPECIAL)
-    if (this.nxo) return this.nxo.swing(overhead, power, special, volley, chargePose, comboStroke);
+    if (this.nxo) return this.nxo.swing(overhead, power, special, volley, chargePose, comboStroke, undefined, forehandSpecial, forcedAlternate);
     if (this.swinging) return 0;
     this.swinging = true;
     this.charging = false;

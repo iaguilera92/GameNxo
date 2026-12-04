@@ -70,6 +70,7 @@ const NEW_CLIPS = {
   'combo-passive': { json: 'extra', fps: 8, loop: false, impact: 4 },
   'combo-precision-hold': { json: 'extra', fps: 8, loop: false, grid: [1, 1], standRatio: 1.02 },
   'combo-block': { json: 'extra', fps: 12, loop: false, grid: [3, 1], standRatio: 0.92 },
+  'forehand-power-alt': { json: 'hits', fps: 15, loop: false, impact: 5 },
 };
 const CLIPS = ULTI ? ULTI_CLIPS : [...Object.values(ROWS_NXO).flatMap((r) => Object.values(r)), ...Object.keys(NEW_CLIPS)];
 if (ONLY_CLIP !== undefined && !CLIPS.includes(ONLY_CLIP)) fail(`clip desconocido: ${ONLY_CLIP}`);
@@ -314,7 +315,7 @@ const SHEET_NAME = { 1: 'movimientos', 2: 'golpes', 3: 'reacciones', 4: 'extras'
 /** filas que NO se hacen (el juego no las reproduce): docs/COMO-TRABAJAR-SPRITES-MOVIMIENTOS.md ★ */
 const SKIP = new Set(['run-left', 'wait', 'dropshot', 'intro', 'greet', 'serve-bounce']); // serve-bounce: descartado (14-11-2026)
 /** clips de OTRA hoja que el usuario pidió numerar al final de una hoja (walk = hoja 4 fila 3, se ve al moverse): `nxo-movimientos-8` */
-const APPEND = { 1: ['walk', 'dive-right', 'dive-left', 'recover-right', 'recover-left'], 2: ['serve-toss'], 3: ['point-doubt', 'point-cheer'], 4: ['victory-big', 'point-sad'] }; // estiradas = movimiento (usuario, 14-11-2026)
+const APPEND = { 1: ['walk', 'dive-right', 'dive-left', 'recover-right', 'recover-left'], 2: ['serve-toss', 'forehand-power-alt'], 3: ['point-doubt', 'point-cheer'], 4: ['victory-big', 'point-sad'] }; // estiradas = movimiento (usuario, 14-11-2026)
 /** clips que van AL PRINCIPIO de una hoja: `nxo-extras-1` = caminata de entrada (reemplaza al bote, descartado) */
 const PREPEND = { 4: ['walk-intro'] };
 const MOVED = new Set(Object.values(APPEND).flat());

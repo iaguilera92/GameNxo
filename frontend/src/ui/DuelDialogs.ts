@@ -4,6 +4,12 @@ import { fitText } from './fitText';
 import { arcadeButton } from './modeButtons';
 import { sfx } from '../fx/sfx';
 import { type DuelPoll, type FriendsRepository, friendsErrorText } from '../domain/friends';
+import { DOUBLES_LEVEL } from '../domain/tutorial';
+import { isDevMode } from '../domain/devMode';
+import { getPlayer } from '../domain/playerStore';
+
+/** (04-12-2026, usuario) el 2v2 se abre en el nivel 11 (DOUBLES_LEVEL): tampoco se juega antes por invitación */
+const can2v2 = () => isDevMode() || getPlayer().level >= DOUBLES_LEVEL;
 
 /**
  * (27-11-2026, usuario) DUELO ENTRE AMIGOS.
@@ -110,7 +116,10 @@ const closeUi = (ui: Phaser.GameObjects.Container | undefined) => {
 };
 
 /** DUELO desde la ventana AMIGOS. `closeFriends` cierra la ventana si el reto salió. */
-export function challengeFriend(scene: Phaser.Scene, repo: FriendsRepository, friend: { id: string; name: string }, onToast: (m: string) => void, closeFriends: () => void, mode?: '2v2', onFail?: () => void) {
+export function challengeFriend(scene: Phaser.Scene, repo: FriendsRepository, friend: { id: string; name: string; level?: number }, onToast: (m: string) => void, closeFriends: () => void, mode?: '2v2', onFail?: () => void) {
+  // (04-12-2026, usuario) 2v2: ni invitar antes del nivel 11 ni invitar a un amigo que no llega
+  if (mode === '2v2' && !can2v2()) return onToast(`2v2 desde el nivel ${DOUBLES_LEVEL}`);
+  if (mode === '2v2' && !isDevMode() && friend.level !== undefined && friend.level < DOUBLES_LEVEL) return onToast(`${friend.name} necesita nivel ${DOUBLES_LEVEL} para 2v2`);
   if (!repo.duel) return onToast(mode ? 'Invitar necesita el modo en línea' : 'El duelo necesita el modo en línea');
   const L = startLive(scene, repo);
   if (L.waiting) return onToast(`Ya estás esperando a ${L.waiting.name}`);
@@ -169,6 +178,8 @@ function drawInvite(L: Live, scene: Phaser.Scene) {
   timeBar(scene, root, W / 2, cy - 4, pw - 100, left, left / inv.ttlMs);
   const answer = (accept: boolean) => {
     if (inv.done) return;
+    // (04-12-2026, usuario) invitación 2v2 sin llegar al nivel: no se acepta (puede rechazarla o dejar que caduque)
+    if (accept && inv.mode && !can2v2()) return toast(scene, `2v2 desde el nivel ${DOUBLES_LEVEL}`);
     inv.done = true;
     void L.repo.duelAnswer?.(inv.id, accept).then((r) => {
       if (L.invite?.id === inv.id) L.invite = null;

@@ -26,6 +26,11 @@ export function startTutorialBet(reg: Phaser.Data.DataManager) {
   reg.set(KEY, stakes);
 }
 
+export function hasPaidTutorialBet(reg: Phaser.Data.DataManager): boolean {
+  const bet = reg.get(KEY) as Pick<TutorialBetResult, 'entry'> | undefined;
+  return (bet?.entry ?? 0) > 0;
+}
+
 /** Liquida una vez: ganar paga el premio y perder devuelve la entrada. */
 export function settleTutorialBet(reg: Phaser.Data.DataManager, result: 'win' | 'loss' | 'surrender'): TutorialBetResult | null {
   const b = reg.get(KEY) as { entry: number; prize: number } | undefined;

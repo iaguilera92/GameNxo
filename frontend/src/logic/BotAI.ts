@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { BOT_DIFFICULTY, COURT, HIT_MAX_Z, NET_X, PLAYER_SPEED } from '../config';
+import { BOT_DIFFICULTY, COURT, DEFENSIVE_CONTACT_Z, NET_X, PLAYER_SPEED } from '../config';
 import { BallState, stepBall } from '../objects/Ball';
 
 /**
@@ -120,7 +120,7 @@ export class BotAI {
     const reachX = atX - 15; // el alcance está delante del cuerpo (mira hacia la red)
     for (let t = 0; t < 2; t += 1 / 120) {
       if (stepBall(s, 1 / 120) === 'net') return;
-      if (s.vx > 0 && s.x >= reachX && s.z < HIT_MAX_Z) {
+      if (s.vx > 0 && s.x >= reachX && s.z <= DEFENSIVE_CONTACT_Z) {
         this.target.set(Math.max(atX, s.x + 15), s.y);
         this.tracking = false; // se queda con este punto (no replanifica hacia el de "después del bote")
         return;

@@ -27,6 +27,8 @@ import { GUIDE_FIRST_WHEEL } from '../domain/tutorial';
 export interface WheelSceneData {
   index: number;
   underlay?: Phaser.Scene;
+  /** Cambia el resultado por el menú cuando el fondo de la ruleta ya lo cubre. */
+  onCovered?: () => void;
   bonus?: boolean;
   /** RULETA TEST (solo desarrollo): giro extra con selector de premio (los premios SÍ se entregan) */
   test?: boolean;
@@ -54,6 +56,7 @@ export class WheelScene extends Phaser.Scene {
   static readonly KEY = 'Wheel';
   private index = 0;
   private underlay?: Phaser.Scene;
+  private onCovered?: () => void;
   private bonus = false;
   private test = false;
   /** RULETA TEST: sector elegido (undefined = al azar) */
@@ -110,6 +113,7 @@ export class WheelScene extends Phaser.Scene {
   init(data: WheelSceneData) {
     this.index = data?.index ?? 0;
     this.underlay = data?.underlay;
+    this.onCovered = data?.onCovered;
     this.bonus = data?.bonus === true;
     this.closing = false; // (la escena se reutiliza entre aperturas)
     this.test = data?.test === true;
@@ -149,7 +153,7 @@ export class WheelScene extends Phaser.Scene {
     this.outerR = this.framed ? (this.R * FRAME.outer) / FRAME.disc : this.R + 30;
 
     // fondo a pantalla completa (tapa el menú) y zona táctil: cualquier parte de la pantalla es un toque
-    this.background(W, H);
+    const background = this.background(W, H);
     this.rays();
     const zone = this.add.zone(0, 0, W, H).setOrigin(0).setInteractive();
     zone.on('pointerdown', (p: Phaser.Input.Pointer) => this.onTap(p));
@@ -157,16 +161,21 @@ export class WheelScene extends Phaser.Scene {
     this.title(W);
     this.buildWheel();
     this.closeBtn = this.closeButton(W);
-    // El fondo opaco cubre la escena anterior. Sus timers y suscripciones siguen activos.
     const underlay = this.underlay;
+    const onCovered = this.onCovered;
     const wasVisible = underlay?.sys.isVisible();
     const inputEnabled = underlay?.input.enabled;
     if (underlay) {
-      underlay.sys.setVisible(false);
       underlay.input.enabled = false;
+      if (onCovered && underlay.sys.isActive()) {
+        background.setAlpha(0);
+        this.tweens.add({ targets: background, alpha: 1, duration: 220, onComplete: onCovered });
+      } else if (!onCovered) {
+        underlay.sys.setVisible(false);
+      }
     }
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      if (underlay) {
+      if (underlay && (!onCovered || underlay.sys.isActive())) {
         underlay.sys.setVisible(wasVisible ?? true);
         underlay.input.enabled = inputEnabled ?? true;
       }
@@ -296,6 +305,7 @@ export class WheelScene extends Phaser.Scene {
       this.keep.add(st);
       this.tweens.add({ targets: st, y: st.y - Phaser.Math.Between(120, 360), alpha: { from: 0.15, to: 0.9 }, angle: 180, duration: Phaser.Math.Between(2600, 5200), yoyo: true, repeat: -1, delay: Phaser.Math.Between(0, 2500), ease: 'Sine.easeInOut' });
     }
+    return background;
   }
 
   private ensureGlow() {
@@ -791,6 +801,8 @@ export class WheelScene extends Phaser.Scene {
         this.time.delayedCall(t0 + 700, () => img.active && playChestEvolve(this, img, lv - 1, lv, icon.depth));
       }
     }
+    // (04-12-2026, usuario) REGALO: la imagen del PREMIO DIARIO (assets/regalo.webp) en vez del dibujo antiguo
+    else if (iconSlot.prize.kind === 'cosmetic' && this.textures.exists('daily-gift-art')) icon.add(this.add.image(0, 0, 'daily-gift-art').setDisplaySize(iconR * 2.4, iconR * 2.4));
     else {
       const ig = this.add.graphics();
       drawSlotIcon(ig, iconSlot, iconR);
@@ -1010,6 +1022,11 @@ export class WheelScene extends Phaser.Scene {
   }
 
   private close() {
+    if (this.onCovered && !this.scene.isActive('Menu')) {
+      this.input.enabled = false;
+      this.time.delayedCall(50, () => this.close());
+      return;
+    }
     this.tweens.killAll();
     this.cameras.main.fadeOut(180, 0, 0, 0);
     this.cameras.main.once('camerafadeoutcomplete', () => this.scene.stop());

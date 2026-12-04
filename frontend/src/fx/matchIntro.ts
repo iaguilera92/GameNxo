@@ -34,7 +34,11 @@ export const INTRO = {
   totalMs: 2600,
 };
 
-export function playMatchIntro(scene: Phaser.Scene, footer: number, onDone: () => void) {
+/**
+ * `holdHud` (04-12-2026, usuario: aviso del 2v2 del nivel 11): el HUD (marcador, joystick, botones) sigue oculto al terminar;
+ * `onDone` recibe `showHud(ms)` para mostrarlo cuando toque.
+ */
+export function playMatchIntro(scene: Phaser.Scene, footer: number, onDone: (showHud: (ms: number) => void) => void, opts: { holdHud?: boolean } = {}) {
   const cam = scene.cameras.main;
   const W = scene.scale.width;
   const H = scene.scale.height;
@@ -136,16 +140,19 @@ export function playMatchIntro(scene: Phaser.Scene, footer: number, onDone: () =
     scene.tweens.add({ targets: c, alpha: 0, scale: 1.12, duration: 260, ease: 'Quad.easeIn', onComplete: () => c.destroy() });
   });
 
+  const showHud = (ms: number) => {
+    for (const h of hud) if (h.obj.active) scene.tweens.add({ targets: h.obj, alpha: h.a, duration: ms });
+  };
   // se aclara y vuelve la interfaz
   scene.time.delayedCall(INTRO.revealAt, () => {
     scene.tweens.add({ targets: dim, alpha: 0, duration: INTRO.revealMs, onComplete: () => dim.destroy() });
     scene.tweens.add({ targets: vig, alpha: 0, duration: INTRO.revealMs, onComplete: () => vig.destroy() });
-    for (const h of hud) scene.tweens.add({ targets: h.obj, alpha: h.a, duration: INTRO.revealMs });
+    if (!opts.holdHud) showHud(INTRO.revealMs);
   });
 
   scene.time.delayedCall(INTRO.totalMs, () => {
     cam.setZoom(baseZoom);
     cam.scrollY = baseY;
-    onDone();
+    onDone(showHud);
   });
 }

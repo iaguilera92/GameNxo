@@ -56,7 +56,7 @@ export const TUTORIAL_MISSION_DEFS: Record<TutorialMissionId, { title: string; c
   t04Arm: { title: 'Arma el ESPECIAL', coins: 10 },
   t04Stun: { title: 'Aturde al rival', coins: 15 },
   tGood: { title: 'Golpe BIEN', coins: 10 },
-  tPerfect: { title: 'Golpe PERFECTO', coins: 10 },
+  tPerfect: { title: 'Saque PERFECTO', coins: 10 }, // (04-12-2026, usuario) el PERFECTO del peloteo se quitó: queda el del saque (mismo id)
   tStreak2: { title: '2 PERFECTOS seguidos', coins: 15 },
   tUlti: { title: 'Usar Ulti', coins: 10 }, // (27-11-2026, usuario)
   tRacket: { title: 'Rival sin raqueta', coins: 15 },
@@ -90,7 +90,7 @@ const BY_LEVEL: Record<number, string[]> = {
   7: ['tDive', 'tDuel', 'tLobBack', 'tWin'], // (27-11-2026, usuario) ESTIRADA y DUELO RED (partido guiado)
   8: ['tZone', 'tDescon', 'tWin'], // (27-11-2026, usuario) ZONA y DESCONCENTRACIÓN (partido guiado); antes // CARGANDO GOLPE (25-11-2026: antes en el 12)
   9: ['tUlti', 'tSky', 'tWin'],
-  10: ['tTeamPoint', 'tPoints3', 'tSpecial'], // 2v2
+  10: ['tCharge', 'tSpecial', 'tPoints3'], // (04-12-2026, usuario) partido 1v1 con APUESTA y CARGANDO GOLPE (el 2v2 pasó al 11: sin 'Punto de tu compañero')
   11: ['tDuel', 'tDef', 'tSpecial'], // Duelo en la Red
   12: ['tPerfect', 'tDef', 'tWin'], // partido libre
   13: ['tDef', 'tSpecial', 'tUlti'], // tus poderes

@@ -60,7 +60,7 @@ export function helicopterTakeoff(scene: Phaser.Scene, x: number, y: number, ela
 /** Polvo más suave para el salto del Super Smash del círculo. */
 export function superSmashTakeoff(scene: Phaser.Scene, x: number, y: number) {
   // El remate ralentiza los tweens de la escena. El polvo mantiene su duración real.
-  playTakeoffDust(scene, x, y, 0, 0.65, 0.72)?.setTimeScale(1 / scene.tweens.timeScale);
+  playTakeoffDust(scene, x, y, 0, 1.3, 0.72)?.setTimeScale(1 / scene.tweens.timeScale);
 }
 
 function playTakeoffDust(scene: Phaser.Scene, x: number, y: number, elapsed: number, size: number, opacity: number) {

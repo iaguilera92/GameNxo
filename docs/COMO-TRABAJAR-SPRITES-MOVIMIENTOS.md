@@ -100,6 +100,9 @@ personaje mide ~110-120 px y el teléfono lo agranda 3-4 veces, así que se ve b
 - **Combo de Fuerza de NET.** Las hojas `Net/jugador/combo-passive.png` y `Net/rival/hd/combo-passive.png` siguen la misma secuencia de ocho cuadros a 8 fps. NET apoya la palma izquierda en el cuadro 4, golpea en el 5 y su dibujo avanza en el 6 y el 7. De frente aprieta los dientes en los cuadros 4, 5 y 6. Regenerar con `node tools/build-hd.mjs net --clip=combo-passive --no-old` y `node tools/build-hd.mjs net-front --clip=combo-passive --no-old`.
 - **Smash de NXO de espaldas.** En el cuadro 4 de `Nxo/jugador/nxo-golpes-7.png`, NXO arquea el torso y eleva el codo derecho. Sostiene la raqueta detrás de la cabeza con el aro hacia abajo. Tras el impacto del 5, inclina el torso a la izquierda, extiende la pierna derecha hacia atrás y baja la raqueta con una estela corta en el 6. En el 7 aterriza con ambos pies y la raqueta cruzada. La tira `nxo-v2/smash.webp` tiene ocho celdas de 194 × 279 a 14 fps.
 - **Derecha cargada de NXO de espaldas.** En el cuadro 4 de `Nxo/jugador/nxo-golpes-3.png`, NXO flexiona las rodillas, lleva la mano izquierda abierta con un alcance ligeramente más corto y levanta la raqueta en diagonal con la derecha. La tira `nxo-v2/forehand-power.webp` tiene ocho celdas de 240 × 255 a 15 fps.
+- **Variante del especial de derecha de NXO.** `Nxo/jugador/nxo-golpes-10.png` usa las poses de inicio y cierre de la hoja 3, con el cuadro 8 ajustado de tamaño respecto de los demás. Los cuadros 2 a 5 preparan el golpe con salto, el impacto visual va en el 6 y el 7 muestra la caída. Los cuadros 2 a 7 toman el color del pelo del 1 y el cordaje se dibuja sin la marca circular roja. La tira `nxo-v2/forehand-power-alt.webp` alterna con la original para el especial de derecha del jugador NXO visto de espaldas.
+- **Variante del especial de derecha de NXO rival.** `Nxo/rival/hd/nxo-rival-golpes-10.png` adapta la secuencia a la vista frontal. Usa las poses de guardia y cierre de la hoja 3, con boca cerrada y bigote unido a la barba en los cuadros 1 a 4 y 8. NXO aprieta los dientes en los cuadros 5 a 7 y el impacto sigue en el 6. El juego carga `nxo-front-v2/forehand-power-alt.webp` y la alterna con el especial frontal original.
+- **Pendiente tras terminar NXO.** Aplicar al resto del elenco la corrección del remate potenciado, usando `nxo-golpes-8.png` para la vista de espaldas y `nxo-rival-golpes-8.png` para la frontal.
 - **Smash normal del resto del elenco de espaldas.** Las hojas `<id>-golpes-7.png` de Gus, Jun, Zac, Mat, Mai, Isa, Net, Rin y Flo siguen `nxo-golpes-7`. El cuadro 4 carga con el aro hacia abajo, el 5 muestra el impacto, el 6 baja la raqueta con la pierna derecha extendida y el 7 aterriza sobre ambos pies. Las tiras `smash.webp` conservan ocho cuadros a 14 fps.
 - **Smash potenciado de NXO de espaldas.** En `Nxo/jugador/nxo-golpes-8.png`, el cuadro 6 muestra el final del golpe con los dos pies aún en el aire y la raqueta cruzada hacia abajo. En el 7 NXO apoya el pie izquierdo y eleva la otra pierna. El impacto sigue en el 5. La tira `nxo-v2/smash-power.webp` tiene ocho celdas de 196 × 285 a 14 fps.
 - **Smash potenciado de Mat de espaldas.** `Mat/jugador/mat-golpes-8.png` sigue la secuencia de NXO. En el cuadro 6 baja la raqueta con los dos pies en el aire y en el 7 aterriza sobre el izquierdo con la pierna derecha levantada. La tira `mat-v2/smash-power.webp` tiene ocho celdas de 196 × 250 a 14 fps.
@@ -111,9 +114,16 @@ personaje mide ~110-120 px y el teléfono lo agranda 3-4 veces, así que se ve b
   - (19-11-2026, usuario) `nxo-rival-golpes-1` (derecha) rehecha: cara SERIA y dientes apretados al pegar (cuadros 4-7), cuadro 4 = máximo
     de la preparación con la raqueta a la izquierda de la imagen (como espejo del revés `golpes-2`). El cuadro 8 se pegó de otra imagen
     (escalado ×1,9: algo menos nítido). Anterior en `_temp/respaldo_oficial/Nxo/nxo-rival-golpes-1-antes-19-11-2026.png`.
-  - (19-11-2026, usuario) `nxo-rival-golpes-8` (SMASH potenciado) rehecha: DE FRENTE y derecho (antes muy ladeado), salto con las piernas
-    recogidas (cuadro 4: rodillas juntas y pies atrás), cara seria con dientes apretados en el golpe y, tras el impacto (cuadros 6-7), la
-    raqueta cruza al lado DERECHO de la imagen. Anterior en `_temp/respaldo_oficial/Nxo/nxo-rival-golpes-8-antes-19-11-2026.png`.
+  - `nxo-rival-golpes-8` (SMASH potenciado) muestra a NXO de frente al golpear, con los dientes apretados. Tras el impacto, en los cuadros
+    6 y 7 la raqueta cruza a la derecha de la imagen. La hoja anterior al 19-11-2026 está en
+    `_temp/respaldo_oficial/Nxo/nxo-rival-golpes-8-antes-19-11-2026.png`.
+  - En el cuadro 7 actualizado, NXO aterriza sobre un solo pie y levanta el otro hacia atrás, con la raqueta cruzada abajo.
+    La tira `nxo-front-v2/smash-power.webp` conserva sus celdas de 152 × 211, el impacto en el cuadro 5 y los 14 fps.
+  - En el cuadro 2, NXO empieza a girar y a flexionar las rodillas mientras levanta la raqueta. En el 3, completa la carga de perfil con
+    ambos pies apoyados y la mano libre arriba. En el 4, despega con el torso arqueado y la raqueta detrás del hombro.
+  - Los cuadros 1 y 8 usan la misma guardia, con la raqueta delante del torso y los pies a la misma altura en la tira del juego.
+    El cuadro 1 sirve de referencia para el pelo, la mirada y las proporciones en los cuadros 2 y 3, y para el tono negro
+    de la chaqueta y el short del cuadro 4. Los cuadros 2 y 3 apoyan los pies al nivel de la guardia y el 4 conserva la altura del despegue.
 - **⛔ FILAS QUE NO SE HACEN (no se piden a ChatGPT ni se dibujan; decisión del usuario 14-11-2026):**
 
   | Hoja | Fila | Animación | Motivo |
@@ -592,6 +602,9 @@ En el cuadro 5 de NXO, la mano libre queda oculta detrás del torso.
 Mat oculta la mano libre en los cuadros 5 a 8 y mantiene la boca cerrada en el cuadro 7.
 Las hojas usan croma verde. La de Mat usa magenta para conservar su raqueta y chaqueta verdes.
 `build-intro-2v2.mjs` genera las tiras transparentes de ocho cuadros en `assets/characters/intro-2/`.
+
+La hoja `Net/pj-net-intro-2.png` conserva el lunar en los cuadros 4, 6, 7 y 8. En el cuadro 8 el lunar
+acompaña el desenfoque de salida.
 
 ## 6. Diferencias por personaje y vista
 

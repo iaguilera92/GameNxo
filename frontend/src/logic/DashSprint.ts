@@ -89,6 +89,7 @@ export function sampleTrajectory(
   netX: number,
   maxZ: number,
   box: Bounds,
+  contactZ = maxZ * 0.85,
 ): DashSample[] | null {
   const s = { ...ball };
   const out: DashSample[] = [];
@@ -98,7 +99,7 @@ export function sampleTrajectory(
     if (ev === 'net') return null;
     if (ev === 'bounce' && s.x < netX && ++bounces >= 2) break;
     if (s.x > netX - 30) continue;
-    const reachable = s.x >= box.xMin && s.x <= box.xMax && s.y >= box.yMin && s.y <= box.yMax && s.z < maxZ * 0.85;
+    const reachable = s.x >= box.xMin && s.x <= box.xMax && s.y >= box.yMin && s.y <= box.yMax && s.z <= contactZ;
     if (!reachable) continue;
     out.push({ t, x: s.x, y: s.y, good: bounces >= 1 && s.z < maxZ * 0.7 });
   }

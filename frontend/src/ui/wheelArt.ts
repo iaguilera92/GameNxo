@@ -292,6 +292,8 @@ export function addSectorContent(scene: Phaser.Scene, parent: Phaser.GameObjects
     else if (cashKey && scene.textures.exists(cashKey)) c.add(scene.add.image(0, -r * 0.52, cashKey).setDisplaySize(r * 0.27, r * 0.27));
     // (17-11-2026, usuario) COFRE: la imagen del cofre normal (assets/cofre-normal.webp)
     else if (s.prize.kind === 'chest' && scene.textures.exists(CHEST_TEX[0])) c.add(chestImage(scene, 0, -r * 0.52, r * 0.3, 0));
+    // (04-12-2026, usuario) REGALO: la imagen del PREMIO DIARIO (assets/regalo.webp) en vez del dibujo antiguo
+    else if (s.prize.kind === 'cosmetic' && scene.textures.exists('daily-gift-art')) c.add(scene.add.image(0, -r * 0.52, 'daily-gift-art').setDisplaySize(r * 0.3, r * 0.3));
     else {
       const g = scene.add.graphics();
       drawSlotIcon(g, s, r * 0.105, 0, -r * 0.52);

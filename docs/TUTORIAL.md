@@ -5,7 +5,7 @@ Decidido con el usuario el 14-11-2026. Solo existe con el **MODO DESARROLLO apag
 ## Cómo funciona
 
 Con desarrollo apagado, el botón **Jugar** va directo al VS de una partida a cuatro puntos hasta el nivel 15 inclusive.
-La tarjeta de ruletas, Diario, Global y la tarjeta de Liga del menú aparecen tras ganar el primer partido. **Amigos** aparece en el nivel 5. Invitar y jugar partidas con amigos sigue pendiente. **2v2** se desbloquea en el nivel 10. **Riesgo** se ve desde el comienzo y se puede activar desde el nivel 20, sujeto a sus reglas habituales.
+La tarjeta de ruletas, Diario, Global y la tarjeta de Liga del menú aparecen tras ganar el primer partido. **Amigos** aparece en el nivel 5. Invitar y jugar partidas con amigos sigue pendiente. **2v2** se desbloquea en el nivel 11 (04-12-2026; antes 10), también para invitar o aceptar invitaciones de amigos. **Riesgo** se ve desde el comienzo y se puede activar desde el nivel 20, sujeto a sus reglas habituales.
 
 El recorrido guiado empieza en el nivel 1. El primer partido enseña movimiento con el joystick, el saque con dos toques y el saque directo.
 Completarlo desbloquea el nivel 2 y un giro con monedas de 1v1. Después se guía al jugador por **Personaje → Defensivo → En acción → Equipar**,

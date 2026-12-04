@@ -72,6 +72,21 @@
         "y": 0.98431
       }
     },
+    "forehand-power-alt": {
+      "file": "forehand-power-alt.webp",
+      "frames": 8,
+      "fps": 15,
+      "loop": false,
+      "impact": 5,
+      "cell": {
+        "w": 240,
+        "h": 255
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.98431
+      }
+    },
     "backhand-power": {
       "file": "backhand-power.webp",
       "frames": 8,

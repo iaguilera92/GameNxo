@@ -16,8 +16,12 @@
 export type TimingGrade = 'perfect' | 'good' | 'early' | 'late' | 'off' | 'none';
 
 export const TIMING = {
-  /** Interruptor general (también: localStorage 'dev.perfectTiming' = '0' lo desactiva). */
-  enabled: true,
+  /**
+   * Interruptor general (también: localStorage 'dev.perfectTiming' = '0' lo desactiva).
+   * (04-12-2026, usuario) APAGADO: los golpes del peloteo ya no tienen PERFECTO (ni aro, ni ¡PERFECTO! / PRONTO / TARDE, ni fuerza
+   * extra, ni racha). El perfecto queda solo en el SAQUE (ventana del botón) y en el SMASH del globo (su aro): config.ts SERVE / LobSmash.
+   */
+  enabled: false,
   /** Antelación ideal del toque respecto al contacto (ms). */
   idealLeadMs: 180,
   /** Ventanas (|delta| en ms). */

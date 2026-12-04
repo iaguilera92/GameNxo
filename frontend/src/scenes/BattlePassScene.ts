@@ -327,16 +327,21 @@ export class BattlePassScene extends Phaser.Scene {
     // a todo el ancho; el pico de la PREMIUM llega justo al borde de la lista
     const ts = W / 1002;
     const tY = H0 - 148 * ts;
-    const ax = (n: number) => n * ts;
+    // (04-12-2026, usuario: a los lados se veían las cards gris y esmeralda) un poco más anchas, SOLO a lo ancho (mismo alto): los
+    // bordes redondeados de afuera (x 4..12 y 992..997 del dibujo) quedan justo fuera y el cuerpo de las pestañas llega al borde
+    const TX0 = 12;
+    const TX1 = 992;
+    const tsx = W / (TX1 - TX0);
+    const ax = (n: number) => (n - TX0) * tsx;
     const ay = (n: number) => tY + n * ts;
-    if (has('pestanas')) this.top.add(this.add.image(0, tY, 'pase-pestanas').setOrigin(0).setScale(ts));
-    if (has('ticket')) this.top.add(artH('ticket', ax(100), ay(66), ax(64)));
+    if (has('pestanas')) this.top.add(this.add.image(ax(0), tY, 'pase-pestanas').setOrigin(0).setScale(tsx, ts));
+    if (has('ticket')) this.top.add(artH('ticket', ax(100), ay(66), 64 * ts));
     const fr = this.add.text(ax(150), ay(66), 'PASE GRATIS', { fontFamily: FONT, fontSize: fs(14.5), color: '#ffffff', stroke: '#061431', strokeThickness: u(2.5) }).setOrigin(0, 0.5);
     fitText(fr, ax(470) - ax(150));
     this.top.add(fr);
     const ptx = ax(670);
     const pMid = ay(64);
-    const pw0 = ax(1000) - ptx;
+    const pw0 = Math.min(ax(1000), W) - ptx;
     if (s.bp.premium) {
       const p1 = this.add.text(ptx, pMid - u(8), 'PASE PREMIUM', { fontFamily: FONT, fontSize: fs(12.5), color: '#ffffff', stroke: '#5a3200', strokeThickness: u(3) }).setOrigin(0, 0.5);
       fitText(p1, pw0 - u(6));
@@ -548,7 +553,9 @@ export class BattlePassScene extends Phaser.Scene {
     }
     if (needPrem) {
       // pestaña con candado arriba de la celda (como el Pass Royale)
-      const tab = this.add.graphics({ x: cx, y: 0 });
+      // (04-12-2026, usuario) en la 1.ª fila (XP) el pico de la pestaña PREMIUM (pestanas.webp, hasta y 149; la lista empieza en
+      // su y 122) tapaba el candado: ahí cuelga justo debajo del pico
+      const tab = this.add.graphics({ x: cx, y: welcome ? Math.round(((149 - 122) * this.scale.width) / 1002) : 0 });
       tab.fillStyle(0x05432b, 1).fillRoundedRect(-36, -2, 72, 34, { tl: 0, tr: 0, bl: 12, br: 12 });
       tab.fillStyle(0x6fe8b4, 1).fillRoundedRect(-32, -2, 64, 30, { tl: 0, tr: 0, bl: 10, br: 10 });
       tab.lineStyle(3, 0x05432b, 1).beginPath().arc(0, 10, 6, Math.PI, 0).strokePath();

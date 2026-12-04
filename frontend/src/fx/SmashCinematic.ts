@@ -118,6 +118,12 @@ export interface CineStart {
   /** sprites del ejecutor: se sueltan `leadMs` antes del golpe para que la raqueta llegue al impacto justo */
   executor: Phaser.GameObjects.Sprite[];
   leadMs: number;
+  /** Una preparación animada antes del efecto, con pose de impacto controlada por la cinemática. */
+  windup?: {
+    durationMs: number;
+    pose: (elapsedMs: number, hitAtMs: number) => void;
+    impact: () => void;
+  };
   /** cada fotograma de la parte congelada (p. ej. el desplazamiento de INFERNO DRIVE) */
   onFrame?: (e: number) => void;
   /** golpe pendiente: se consume exactamente una vez */
@@ -212,7 +218,8 @@ export class SmashCinematic {
     this.lastProfile = this.P;
     this.active = true;
     this.opts = o;
-    this.t0 = performance.now();
+    const prepMs = o.windup?.durationMs ?? 0;
+    this.t0 = performance.now() + prepMs;
     this.released = false;
     this.hitPending = true;
     this.parts = [];
@@ -226,8 +233,9 @@ export class SmashCinematic {
     this.dark.setVisible(o.drawFx !== false).setAlpha(0);
     this.front.setVisible(o.drawFx !== false);
     // tiempo REAL exacto (no depende de los FPS ni del reloj del partido); también es la red de seguridad
-    const H = this.P.hitAtMs;
-    this.releaseTimer = window.setTimeout(() => this.release(), Math.max(0, H - o.leadMs));
+    const H = this.P.hitAtMs + prepMs;
+    if (o.windup) o.windup.pose(-prepMs, this.P.hitAtMs);
+    else this.releaseTimer = window.setTimeout(() => this.release(), Math.max(0, H - o.leadMs));
     this.fallback = window.setTimeout(() => this.active && this.finish(), H);
   }
 
@@ -246,6 +254,8 @@ export class SmashCinematic {
       this.finish();
       return;
     }
+    this.opts.windup?.pose(e, this.P.hitAtMs);
+    if (e < 0) return;
     this.opts.onFrame?.(e);
     if (this.opts?.drawFx !== false) this.draw(e);
   }
@@ -254,7 +264,7 @@ export class SmashCinematic {
   private finish() {
     const o = this.opts;
     this.ultiCharge?.setVisible(false);
-    this.lastMs = performance.now() - this.t0;
+    this.lastMs = performance.now() - this.t0 + (o?.windup?.durationMs ?? 0);
     if (o) this.lastFocus = o.focus();
     this.unfreeze();
     const tail = this.P.durationMs > this.P.hitAtMs;
@@ -264,6 +274,7 @@ export class SmashCinematic {
     } else this.clearGfx();
     if (o && this.hitPending) {
       this.hitPending = false;
+      o.windup?.impact();
       o.onHit();
     }
   }

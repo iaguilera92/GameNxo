@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { DASH, arrivalTime, createRun, guaranteeStep, phaseAt, planSprint, positionAt, sampleTrajectory, shouldCancelRun, stepRun } from '../src/logic/DashSprint.ts';
 import { DashFx } from '../src/fx/dashFx.ts';
+import { DEFENSIVE_CONTACT_Z } from '../src/config.ts';
 
 let ok = 0;
 const test = (name, fn) => {
@@ -61,6 +62,16 @@ function legacyPlan(ball) {
 }
 
 console.log('DASH sprint');
+
+test('el contacto del defensivo se planifica cuando baja una pelota que aún subía', () => {
+  const ball = { x: 580, y: LAT_C, z: 92, vx: -340, vy: 0, vz: 210 };
+  const samples = sampleTrajectory(ball, 0, stepBall, NET_X, HIT_MAX_Z, BOX, DEFENSIVE_CONTACT_Z);
+  assert.ok(samples?.length);
+  assert.ok(samples[0].t > ball.vz / GRAVITY);
+  const atContact = { ...ball };
+  for (let t = 0; t <= samples[0].t + 1e-9; t += 1 / 120) stepBall(atContact, 1 / 120);
+  assert.ok(atContact.z <= DEFENSIVE_CONTACT_Z);
+});
 
 const cases = [];
 for (let i = 0; i < 6000; i++) {

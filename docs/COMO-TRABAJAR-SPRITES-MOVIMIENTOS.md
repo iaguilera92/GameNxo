@@ -98,9 +98,12 @@ personaje mide ~110-120 px y el teléfono lo agranda 3-4 veces, así que se ve b
 - **Combo de Fuerza de Zac.** Se congela en el cuadro 4 durante la pausa, golpea en el 5 y su dibujo avanza hacia la red en el 6 y el 7. En la hoja de espaldas (`Zac/jugador/combo-passive.png`), Zac carga con la palma izquierda en el suelo y la raqueta en la derecha. El cuadro 6 completa el giro con un arco dorado y el 7 muestra la raqueta al lado del hombro izquierdo. La vista de frente usa sus propios cuadros con la misma sincronización. Regenerar la hoja de espaldas con `node tools/build-hd.mjs zac --clip=combo-passive --no-old` para escalar desde la guardia del primer cuadro.
 - **Zac rival.** `Zac/rival/hd/combo-passive.png` muestra el mismo impulso de frente. En el cuadro 4, la mano izquierda apoyada se ve a la derecha de la pantalla y la raqueta en la mano derecha se ve a la izquierda. Zac aprieta los dientes en los cuadros 4, 5 y 6. Regenerar con `node tools/build-hd.mjs zac-front --clip=combo-passive --no-old`.
 - **Combo de Fuerza de NET.** Las hojas `Net/jugador/combo-passive.png` y `Net/rival/hd/combo-passive.png` siguen la misma secuencia de ocho cuadros a 8 fps. NET apoya la palma izquierda en el cuadro 4, golpea en el 5 y su dibujo avanza en el 6 y el 7. De frente aprieta los dientes en los cuadros 4, 5 y 6. Regenerar con `node tools/build-hd.mjs net --clip=combo-passive --no-old` y `node tools/build-hd.mjs net-front --clip=combo-passive --no-old`.
-- **Smash potenciado de Jun de espaldas (02-12-2026).** `Jun/jugador/jun-golpes-8.png` sigue la secuencia de NXO. El impacto y su destello
-  coinciden en el quinto cuadro (`impact: 4`) y el aterrizaje cae en el séptimo. `smash-power.webp` usa celdas de 226 × 305 y una escala de 0,88
-  para mantener el tamaño en guardia.
+- **Smash de NXO de espaldas.** En el cuadro 4 de `Nxo/jugador/nxo-golpes-7.png`, NXO arquea el torso y eleva el codo derecho. Sostiene la raqueta detrás de la cabeza con el aro hacia abajo. Tras el impacto del 5, inclina el torso a la izquierda, extiende la pierna derecha hacia atrás y baja la raqueta con una estela corta en el 6. En el 7 aterriza con ambos pies y la raqueta cruzada. La tira `nxo-v2/smash.webp` tiene ocho celdas de 194 × 279 a 14 fps.
+- **Derecha cargada de NXO de espaldas.** En el cuadro 4 de `Nxo/jugador/nxo-golpes-3.png`, NXO flexiona las rodillas, lleva la mano izquierda abierta con un alcance ligeramente más corto y levanta la raqueta en diagonal con la derecha. La tira `nxo-v2/forehand-power.webp` tiene ocho celdas de 240 × 255 a 15 fps.
+- **Smash normal del resto del elenco de espaldas.** Las hojas `<id>-golpes-7.png` de Gus, Jun, Zac, Mat, Mai, Isa, Net, Rin y Flo siguen `nxo-golpes-7`. El cuadro 4 carga con el aro hacia abajo, el 5 muestra el impacto, el 6 baja la raqueta con la pierna derecha extendida y el 7 aterriza sobre ambos pies. Las tiras `smash.webp` conservan ocho cuadros a 14 fps.
+- **Smash potenciado de NXO de espaldas.** En `Nxo/jugador/nxo-golpes-8.png`, el cuadro 6 muestra el final del golpe con los dos pies aún en el aire y la raqueta cruzada hacia abajo. En el 7 NXO apoya el pie izquierdo y eleva la otra pierna. El impacto sigue en el 5. La tira `nxo-v2/smash-power.webp` tiene ocho celdas de 196 × 285 a 14 fps.
+- **Smash potenciado de Mat de espaldas.** `Mat/jugador/mat-golpes-8.png` sigue la secuencia de NXO. En el cuadro 6 baja la raqueta con los dos pies en el aire y en el 7 aterriza sobre el izquierdo con la pierna derecha levantada. La tira `mat-v2/smash-power.webp` tiene ocho celdas de 196 × 250 a 14 fps.
+- **Smash potenciado del resto del elenco de espaldas.** Gus, Jun, Zac, Mai, Isa, Net, Rin y Flo siguen la secuencia de `nxo-golpes-8`. El destello y el impacto coinciden en el cuadro 5 (`impact: 4`), la raqueta baja cruzada en el 6 y el personaje apoya el pie izquierdo con la pierna derecha levantada en el 7. Las tiras `smash-power.webp` conservan ocho cuadros a 14 fps. Jun usa celdas de 242 × 305 y una escala de 0,88 para mantener el tamaño en guardia.
 - **Rival de frente en alta (14-11-2026, Claude: NXO rival; Kiro: Mai):** `node tools/build-hd.mjs nxo-front` (y `--ulti`). Imágenes
   en `personajes/Nxo/rival/hd/` con prefijo `nxo-rival-` (`nxo-rival-movimientos-1`, `nxo-rival-golpes-1`, `nxo-rival-ulti-1`…),
   misma numeración que el de espaldas. Alto final por defecto 150 (el rival se ve más chico al fondo). Raqueta en su mano derecha
@@ -583,7 +586,10 @@ encuadre y el retrato de cada personaje para sus rasgos. Cada una se guarda en `
 ### Primer plano de los hombres en la VS de 2v2
 
 La hoja oficial `Nxo/pj-nxo-intro-2.png` y las de Jun, Zac, Mat y Gus tienen ocho cuadros en dos filas de cuatro.
+NXO entra con los ojos cerrados desde el primer cuadro, con el desenfoque horizontal de entrada.
 El cuadro 4 abre los ojos, el 5 inicia el movimiento con la raqueta aún levantada y el 6 completa el gesto de apuntar.
+En el cuadro 5 de NXO, la mano libre queda oculta detrás del torso.
+Mat oculta la mano libre en los cuadros 5 a 8 y mantiene la boca cerrada en el cuadro 7.
 Las hojas usan croma verde. La de Mat usa magenta para conservar su raqueta y chaqueta verdes.
 `build-intro-2v2.mjs` genera las tiras transparentes de ocho cuadros en `assets/characters/intro-2/`.
 
@@ -796,8 +802,13 @@ Las horizontales tienen ocho cuadros de 4 × 2 a 1536 × 1024. `gus-ulti-2` a `g
 1024 × 1536. Precisión es un solo cuadro. La fuente de ¡A LAS ESTRELLAS!, `frontend/art/gus-aturdido-espaldas.png`, tiene tres
 giros en una fila de celdas cuadradas con croma verde.
 
-En ambos saques el destello de contacto aparece en el cuadro 5. El golpe de la ULTI conserva la espera limpia en el cuadro 4
-y el impacto en el 7. En los pelotazos `extras-2` y `ulti-2`, Gus queda sin raqueta desde el cuadro 3. En `ulti-6`, la
+En ambos saques el destello de contacto aparece en el cuadro 5.
+`gus-golpes-8` sigue los ocho cuadros del remate potenciado de NXO: carga agachada, salto, impacto en el cuadro 5, aterrizaje en el 7 y vuelta a la guardia.
+`node tools/build-hd.mjs gus --clip=smash-power --no-old --stand=190` genera la tira `gus-v2/smash-power.webp` con celdas de 202 × 268 a 14 fps.
+En `gus-ulti-1`, los cuadros 4 a 8 siguen la secuencia de NXO:
+carga alta limpia en el 4, estela en el 5, destello en el 6, giro con estela en el 7 y remate sin estela en el 8.
+El impacto del juego sigue en el cuadro 7. Regenerar la tira con `node tools/build-hd.mjs gus --ulti --clip=inferno-swing --no-old --stand=190`.
+En los pelotazos `extras-2` y `ulti-2`, Gus queda sin raqueta desde el cuadro 3. En `ulti-6`, la
 raqueta aparece junto al zapato derecho en el cuadro 3 y Gus toma el mango en el 4. La raqueta del juego se oculta desde el
 cuadro 3 en ambas vistas.
 

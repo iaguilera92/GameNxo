@@ -104,6 +104,13 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     pages: ['Tu pelota puede dejar una estela de color. Se compra en la Tienda y se equipa en PERSONAJE.'],
   },
   {
+    // (03-12-2026, usuario) tras el 2v2 del nivel 11 termina el tutorial: desde el 12 partidos completos; la Liga, en el nivel 20
+    id: 'l12-fin-tutorial',
+    level: 12,
+    title: '¡TUTORIAL TERMINADO!',
+    pages: ['Ya puedes jugar partidos completos.', 'Llega al nivel 20 para jugar en las LIGAS.'],
+  },
+  {
     id: 'l11-duelo',
     level: 11,
     title: 'DUELO EN LA RED',
@@ -206,7 +213,11 @@ export const GUIDE = {
   bet: 'guide-bet',
   /** (03-12-2026, usuario) nivel 11: ¡VAMOS AL 2v2! → botón 2v2 → partido 2v2 con 3 bots (TENDRÁS UN COMPAÑERO) */
   l11: 'guide-l11',
+  /** (03-12-2026, usuario) nivel 12: al abrir el 2v2 por primera vez se enseña su APUESTA (desde el 12 se apuesta en 2v2) */
+  bet2v2: 'guide-bet-2v2',
 } as const;
+/** nivel desde el que se apuesta en el 2v2 (el diálogo muestra la tarjeta de apuesta) */
+export const BET_2V2_LEVEL = 12;
 /** (03-12-2026) nivel con el que se abre el 2v2 (MenuScene) y su guía */
 export const DOUBLES_LEVEL = 10;
 export type GuidedMatch = 'first' | 'spin' | 'l3' | 'l4' | 'l5' | 'l6' | 'l7' | 'l8' | 'l9';
@@ -260,6 +271,7 @@ export function tutorialSeenBefore(level: number): string[] {
   if (level >= 10) seen.push(GUIDE.l9);
   if (level >= 11) seen.push(GUIDE.doubles, GUIDE.charge, GUIDE.bet);
   if (level >= 12) seen.push(GUIDE.l11);
+  if (level >= 13) seen.push(GUIDE.bet2v2);
   return seen;
 }
 

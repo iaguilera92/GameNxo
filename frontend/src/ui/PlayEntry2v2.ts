@@ -4,6 +4,7 @@ import { arcadeButton } from './modeButtons';
 import { drawStakePill, drawUnrankedChip, modal } from './PlayEntry';
 import { fmtCoins } from './leagueStyle';
 import { getPlayer } from '../domain/playerStore';
+import { guidedStep } from '../domain/tutorial';
 import { COINS_2V2, effectiveBet2v2, friendly2v2, stakes2v2 } from '../domain/coins2v2';
 import { doublesSearchPanel } from './searchPanel';
 import { league2v2Of } from '../domain/league2v2';
@@ -125,7 +126,7 @@ export function doublesPlayButton(scene: Phaser.Scene, x: number, y: number, w: 
  *   - los dos botones (JUGAR 2V2 y ELEGIR AMIGO), con el mismo ancho que la tarjeta (20-11-2026).
  * `plain` (modo desarrollo apagado) = solo cabecera y botones. `onChange` avisa de un cambio de apuesta (el botón del menú repinta su píldora).
  */
-export function openDoublesDialog(scene: Phaser.Scene, opts: { plain: boolean; onPlay: () => void; onChoosePartner: () => void; onChange?: () => void }) {
+export function openDoublesDialog(scene: Phaser.Scene, opts: { plain: boolean; teachBet?: boolean; onTaught?: () => void; onPlay: () => void; onChoosePartner: () => void; onChange?: () => void }) {
   const { plain, onPlay, onChoosePartner, onChange } = opts;
   const pw = Math.min(560, scene.scale.width - 48);
   const HEAD = 100;
@@ -243,6 +244,33 @@ export function openDoublesDialog(scene: Phaser.Scene, opts: { plain: boolean; o
   const jy = plain ? top + HEAD + 70 : top + CARD_Y + CARD_H + 28 + 40;
   p.add(roundBtn(scene, 0, jy, bw, 80, 'JUGAR 2V2', 'yellow', () => { close(); onPlay(); }, 34));
   p.add(roundBtn(scene, 0, jy + 100, bw, 68, 'INVITAR AMIGO', 'blue', () => { close(); onChoosePartner(); }, 26));
+  // (03-12-2026, usuario) nivel 12, primera vez: instrucción de la APUESTA 2v2. Se oscurece todo menos la tarjeta de apuesta; tocar sigue
+  if (opts.teachBet && !plain) {
+    const tip = scene.add.container(0, 0);
+    const dim = scene.add.graphics();
+    const cardTop = top + CARD_Y - 6;
+    const cardBot = top + CARD_Y + CARD_H + 6;
+    dim.fillStyle(0x02060f, 0.86);
+    dim.fillRoundedRect(-pw / 2, top, pw, cardTop - top, { tl: 24, tr: 24, bl: 0, br: 0 });
+    dim.fillRoundedRect(-pw / 2, cardBot, pw, ph / 2 - cardBot, { tl: 0, tr: 0, bl: 24, br: 24 });
+    const glow = scene.add.graphics();
+    glow.lineStyle(4, 0xffd23f, 1).strokeRoundedRect(-(pw - 56) / 2 - 4, top + CARD_Y - 4, pw - 56 + 8, CARD_H + 8, 24);
+    scene.tweens.add({ targets: glow, alpha: { from: 1, to: 0.3 }, duration: 600, yoyo: true, repeat: -1 });
+    const midY = (cardBot + ph / 2) / 2;
+    const head = scene.add.text(0, midY - 52, 'APUESTA', { fontFamily: FONT, fontSize: '44px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 8 }).setOrigin(0.5).setLetterSpacing(2);
+    const body = scene.add.text(0, midY + 6, ['Elige x1 o x2.', 'Si ganan, suman monedas 2v2.'], { fontFamily: FONT, fontSize: '22px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5, align: 'center' }).setOrigin(0.5);
+    fitText(body, pw - 48);
+    const go = scene.add.text(0, midY + 70, 'TOCA PARA SEGUIR', { fontFamily: FONT, fontSize: '18px', color: '#9fb4e0' }).setOrigin(0.5).setLetterSpacing(2);
+    scene.tweens.add({ targets: go, alpha: { from: 1, to: 0.35 }, duration: 700, yoyo: true, repeat: -1 });
+    const hit = scene.add.rectangle(0, 0, pw, ph, 0, 0.001).setInteractive();
+    tip.add([dim, glow, head, body, go, hit]);
+    p.add(tip);
+    hit.on('pointerup', () => {
+      opts.onTaught?.();
+      scene.tweens.add({ targets: tip, alpha: 0, duration: 180, onComplete: () => tip.destroy() });
+      hit.disableInteractive();
+    });
+  }
 }
 
 /** Botón simple de esquinas redondeadas (sin la forma inclinada de los botones arcade): amarillo, azul o fantasma (solo borde). */
@@ -338,6 +366,9 @@ function openDoublesInfo(scene: Phaser.Scene, openPicker: () => void) {
 
 /** (20-11-2026, usuario) Panel de la búsqueda del 2v2 (liga 2v2 arriba; lo invertido y el premio en MONEDAS 2V2 abajo), con la apuesta de ahora. */
 export function doublesSearchPanelNow(scene: Phaser.Scene, noBet = false): Phaser.GameObjects.GameObject[] {
+  // (03-12-2026, usuario) con la guía del nivel 11 pendiente (su partido 2v2) no se muestra la apuesta, se entre por donde se entre
+  const pl = getPlayer();
+  if (guidedStep(pl.level, pl.tutorial) === 'l11') noBet = true;
   const coins = Math.max(0, Math.floor(getPlayer().coins2v2 ?? 0));
   const st = stakeOf(currentBet2v2());
   return doublesSearchPanel(scene, { bet: st.bet, risk: st.risk, prize: st.prize, friendly: friendly2v2(coins), icon: (x, y, r) => coin2v2Icon(scene, x, y, r), rank: league2v2Of(getPlayer()), noBet });

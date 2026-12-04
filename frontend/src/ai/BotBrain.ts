@@ -218,13 +218,17 @@ export class BotBrain {
     this.dashCd = Math.max(0, this.dashCd - dt);
     this.smashCd = Math.max(0, this.smashCd - dt);
   }
+  /** (03-12-2026, usuario) recargas nunca más cortas que las del jugador (DEFENSIVO 8 s, ESPECIAL 20 s): el experto usaba 0,85 */
+  private get cdK(): number {
+    return Math.max(1, this.abil.cd);
+  }
   /** ¿DEFENSIVO listo? (recarga cumplida y su nivel lo usa) */
   get dashReady(): boolean {
     return !this.netPractice && !this.safeFeed && this.dashCd <= 0 && this.abil.dash > 0;
   }
   /** Gasta el DEFENSIVO (empieza su recarga). Para el aliado del 2v2, que decide su DEFENSIVO en la escena. */
   useDash() {
-    this.dashCd = DASH_COOLDOWN * this.abil.cd;
+    this.dashCd = DASH_COOLDOWN * this.cdK;
   }
   /** reacción + predicción (implementación existente, reutilizada) */
   readonly ai: BotAI;
@@ -255,7 +259,7 @@ export class BotBrain {
     this.halfW = (COURT.bottom - COURT.top) / 2 + m;
     this.ai = new BotAI(profile?.difficulty);
     // el SMASH no está listo desde el primer punto (tarda medio enfriamiento)
-    this.smashCd = SMASH_COOLDOWN * 0.5 * this.abil.cd;
+    this.smashCd = SMASH_COOLDOWN * 0.5 * this.cdK;
   }
 
   /** El rival ganó un punto: +1 de carga de la ULTI (hasta el máximo). */
@@ -351,7 +355,7 @@ export class BotBrain {
       const need = Math.hypot(this.ai.target.x - body.x, this.ai.target.y - body.y) / this.ai.speed;
       if (!inp.noAbilities && !this.netPractice && !this.safeFeed && this.dashCd <= 0 && need > DASH_AI.needS && Math.random() < this.abil.dash) {
         this.dashT = DASH_AI.time;
-        this.dashCd = DASH_COOLDOWN * this.abil.cd;
+        this.dashCd = DASH_COOLDOWN * this.cdK;
         this.dashAnim = true;
         this.dashBall = true;
         // con el DEFENSIVO lee bien la pelota y sprinta a donde cruza su profundidad (si no, iba a un punto errado o detrás
@@ -520,7 +524,7 @@ export class BotBrain {
     if (!noPower && this.smashCd <= 0 && this.abil.smash > 0 && q >= SMASH_AI.minQuality) {
       const want = this.abil.smash * (this._mode === 'competitivo' ? 1.35 : this._mode === 'concentrado' ? 1.15 : 1) * (depth > 0.5 ? 1.3 : 1);
       if (forcePower || Math.random() < want) {
-        this.smashCd = SMASH_COOLDOWN * this.abil.cd;
+        this.smashCd = SMASH_COOLDOWN * this.cdK;
         this.lastIntents = ['deep', this.lastIntents[0]];
         return {
           tx: NET_X - ownLen * rand(0.7, 0.9),

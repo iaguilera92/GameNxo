@@ -153,20 +153,22 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
       a: 0.05 + Math.random() * 0.12,
     }));
     const dir = top ? 1 : -1;
-    const ev = scene.time.addEvent({
-      delay: 16,
-      loop: true,
-      callback: () => {
+    // (03-12-2026) por fotograma y con el tiempo real (antes un temporizador de 16 ms que a veces corría 0 o 2 veces por cuadro: tirones)
+    const tick = (_t: number, dtMs: number) => {
+      {
+        if (!lines.active) return;
+        const dts = Math.min(dtMs, 50) / 1000;
         lines.clear();
         for (const s of streaks) {
-          s.x += (dir * s.v) / 60;
+          s.x += dir * s.v * dts;
           if (dir > 0 && s.x - s.len > W) s.x = -10;
           if (dir < 0 && s.x + s.len < 0) s.x = W + 10;
           lines.lineStyle(3, pal.glow, s.a).lineBetween(s.x, s.y, s.x - dir * s.len, s.y);
         }
-      },
-    });
-    c.once(Phaser.GameObjects.Events.DESTROY, () => ev.remove());
+      }
+    };
+    scene.events.on(Phaser.Scenes.Events.UPDATE, tick);
+    c.once(Phaser.GameObjects.Events.DESTROY, () => scene.events.off(Phaser.Scenes.Events.UPDATE, tick));
     scene.tweens.add({ targets: c, x: 0, duration: 380, ease: 'Cubic.easeOut' });
     return c;
   };
@@ -530,7 +532,7 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
     // En una pareja mixta, la jugadora entra primero. En las demás, empieza el lado izquierdo.
     const fem = (id: string) => INTRO2_FEMALE.has(id);
     /** `entry`: 'dark' = aparece EN SU SITIO saliendo de lo OSCURO (negro → su color); 'top' = entra RÁPIDO desde arriba. `x`: centro en la VS */
-    const one = (id: string, at: number, last: boolean, entry: 'dark' | 'top', x: number, flip = false) => {
+    const one = (id: string, at: number, last: boolean, entry: 'dark' | 'top' | 'left' | 'right', x: number, flip = false) => {
       const m2 = INTRO2[id];
       const key2 = intro2Key(id);
       const fps = 10;
@@ -544,20 +546,35 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
       }));
       if (!scene.anims.exists(anim2)) scene.anims.create({ key: anim2, frames, frameRate: fps, repeat: 0 });
       // En la entrada y salida, la estela sigue al sprite mientras se desliza.
-      const slideMs = entry === 'dark' ? 0 : 180; // desde arriba, rápido
+      const side = entry === 'left' ? -1 : entry === 'right' ? 1 : 0; // (03-12-2026, usuario) entra desde SU lado
+      const slideMs = entry === 'dark' ? 0 : side ? 380 : 180; // desde arriba, rápido; desde el lado, un poco más
       const darkMs = 520; // desde lo oscuro
       const exitMs = 300; // salida por abajo
       const animAt = entry === 'dark' ? 120 : slideMs;
       const offY = boxH * 0.7;
       const cyc = cy;
       const auraDy = boxH * (INTRO2_AURA_DY[id] ?? 0);
-      const spr = scene.add.sprite(x, entry === 'dark' ? cyc : cyc - offY, key2, 0).setOrigin(0.5).setScale(s2 * 0.96).setDepth(5).setAlpha(0).setMask(boxMask).setFlipX(flip);
-      const trail = [0.45, 0.25, 0.12].map((a) => ({ a, sp: scene.add.sprite(W / 2, cy, key2, 0).setOrigin(0.5).setDepth(4.9).setAlpha(0).setMask(boxMask).setFlipX(flip) }));
+      const offX = W * 0.6 * side;
+      // (03-12-2026, fluidez) TODO lo de este personaje (humo, brillo, brasas, llamas, estela y él) va en UNA capa con UNA máscara: antes cada una
+      // de sus ~55 imágenes llevaba su propia máscara (con los dos personajes, ~110 recortes por cuadro). El orden de dibujo = el orden de las capas
+      const layer = scene.add.container(0, 0).setDepth(4.6).setMask(boxMask);
+      const lPuffs = scene.add.container(0, 0);
+      const lGlow = scene.add.container(0, 0);
+      const lEmbers = scene.add.container(0, 0);
+      const lRims = scene.add.container(0, 0);
+      const lTrail = scene.add.container(0, 0);
+      layer.add([lPuffs, lGlow, lEmbers, lRims, lTrail]);
+      const spr = scene.add.sprite(x + offX, entry === 'dark' || side ? cyc : cyc - offY, key2, 0).setOrigin(0.5).setScale(s2 * 0.96).setAlpha(0).setFlipX(flip);
+      layer.add(spr);
+      const trail = [0.45, 0.25, 0.12].map((a) => ({ a, sp: scene.add.sprite(W / 2, cy, key2, 0).setOrigin(0.5).setAlpha(0).setFlipX(flip) }));
+      lTrail.add(trail.map((tr) => tr.sp));
       let lastY = spr.y;
+      let lastX = spr.x;
       // Aura del personaje, dorada por defecto: copias de su silueta pintadas de ese color, un poco más
       // grandes y detrás de él, que siguen su cuadro, su tamaño y su brillo (sin preFX/postFX en el sprite), más un brillo suave de fondo
       const auraCol = INTRO_AURA[id] ?? 0xffc42e;
-      const glow = scene.add.image(W / 2, cy, sunKey).setTint(auraCol).setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(m2.cell.h * s2 * 1.6, m2.cell.h * s2 * 1.6).setAlpha(0).setDepth(4.7).setMask(boxMask);
+      const glow = scene.add.image(W / 2, cy, sunKey).setTint(auraCol).setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(m2.cell.h * s2 * 1.6, m2.cell.h * s2 * 1.6).setAlpha(0);
+      lGlow.add(glow);
       // (21-11-2026, usuario) AURA COMO FUEGO, no como ondas: 3 copias de la silueta ALARGADAS HACIA ARRIBA que parpadean (alfa, ancho y largo con ruido, como llamas)
       // —la de más afuera, con la punta clara— y, encima, brasas / lenguas de luz que SUBEN desde el cuerpo y se apagan
       const auraTip = INTRO_AURA_TIP[id] ?? 0xfff1b8;
@@ -568,10 +585,11 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
       ]
         // (03-12-2026, usuario) las MUJERES con 3 capas de aura (sin la llama más grande), no 4
         .filter((_, i) => !(INTRO2_FEMALE.has(id) && i === 2))
-        .map((r) => ({ ...r, sp: scene.add.sprite(W / 2, cy, key2, 0).setOrigin(0.5).setTintFill(r.col).setBlendMode(Phaser.BlendModes.ADD).setDepth(4.8).setAlpha(0).setMask(boxMask).setFlipX(flip) }));
+        .map((r) => ({ ...r, sp: scene.add.sprite(W / 2, cy, key2, 0).setOrigin(0.5).setTintFill(r.col).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setFlipX(flip) }));
+      lRims.add(rims.map((r) => r.sp));
       interface Ember { sp: Phaser.GameObjects.Image; x: number; y: number; vy: number; life: number; age: number; size: number; seed: number }
       const embers: Ember[] = Array.from({ length: 28 }, (_, i) => ({
-        sp: scene.add.image(W / 2, cy, sunKey).setTint(i % 3 ? auraCol : auraTip).setBlendMode(Phaser.BlendModes.ADD).setDepth(4.75).setAlpha(0).setMask(boxMask),
+        sp: scene.add.image(W / 2, cy, sunKey).setTint(i % 3 ? auraCol : auraTip).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0),
         x: 0,
         y: 0,
         vy: 0,
@@ -580,6 +598,7 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
         size: 0,
         seed: Math.random() * 6.28,
       }));
+      lEmbers.add(embers.map((e) => e.sp));
       const spawn = (e: Ember) => {
         const dw = spr.displayWidth;
         const dh = spr.displayHeight;
@@ -598,9 +617,10 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
       // (21-11-2026, usuario) AURA COMO HUMO: nubes grandes y suaves de su color que suben despacio, crecen y se disipan, repartidas por TODO el ancho del cuadro (Mai, más humo)
       interface Puff { sp: Phaser.GameObjects.Image; x: number; y: number; vy: number; vx: number; life: number; age: number; size: number }
       const puffs: Puff[] = Array.from({ length: INTRO2_SMOKE[id] ?? 18 }, (_, i) => ({
-        sp: scene.add.image(W / 2, cy, sunKey).setTint(i % 4 ? auraCol : auraTip).setBlendMode(Phaser.BlendModes.ADD).setDepth(4.6).setAlpha(0).setMask(boxMask),
+        sp: scene.add.image(W / 2, cy, sunKey).setTint(i % 4 ? auraCol : auraTip).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0),
         x: 0, y: 0, vy: 0, vx: 0, life: 1, age: 0, size: 0,
       }));
+      lPuffs.add(puffs.map((pf) => pf.sp));
       const spawnPuff = (p: Puff) => {
         p.x = (Math.random() - 0.5) * W * 0.55; // su mitad del cuadro
         p.y = boxH * (0.1 + Math.random() * 0.45); // desde la mitad hacia abajo; sube
@@ -651,9 +671,11 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
         }
         // estela: copias detrás en la dirección del movimiento, más fuertes cuanto más rápido va
         const vy = (spr.y - lastY) / Math.max(1, dtMs); // px por ms
+        const vx = (spr.x - lastX) / Math.max(1, dtMs);
         lastY = spr.y;
-        const k = Math.min(1, Math.abs(vy) / 1.2);
-        trail.forEach((t, i) => t.sp.setFrame(fr).setScale(spr.scaleX).setPosition(spr.x, spr.y - vy * 22 * (i + 1)).setAlpha(spr.alpha * t.a * k));
+        lastX = spr.x;
+        const k = Math.min(1, Math.hypot(vx, vy) / 1.2);
+        trail.forEach((t, i) => t.sp.setFrame(fr).setScale(spr.scaleX).setPosition(spr.x - vx * 22 * (i + 1), spr.y - vy * 22 * (i + 1)).setAlpha(spr.alpha * t.a * k));
       };
       scene.events.on(Phaser.Scenes.Events.UPDATE, sync);
       const cleanup = () => {
@@ -664,6 +686,7 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
         for (const p of puffs) p.sp.destroy();
         for (const t of trail) t.sp.destroy();
         glow.destroy();
+        if (layer.active) layer.destroy();
       };
       spr.once(Phaser.GameObjects.Events.DESTROY, cleanup);
       if (entry === 'dark') {
@@ -676,6 +699,10 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
           onComplete: () => spr.active && spr.clearTint(),
         });
         scene.tweens.add({ targets: spr, scaleX: s2, scaleY: s2, delay: at, duration: darkMs, ease: 'Sine.easeOut' });
+      } else if (side) {
+        // (03-12-2026, usuario) entra deslizándose desde SU lado (el de la izquierda desde la izquierda; el de la derecha desde la derecha)
+        scene.tweens.add({ targets: spr, x, alpha: 1, delay: at, duration: slideMs, ease: 'Cubic.easeOut' });
+        scene.tweens.add({ targets: spr, scaleX: s2, scaleY: s2, delay: at, duration: slideMs, ease: 'Sine.easeOut' });
       } else {
         // Entra desde arriba con el primer cuadro y luego empieza la animación.
         scene.tweens.add({ targets: spr, y: cyc, alpha: 1, delay: at, duration: slideMs, ease: 'Cubic.easeOut' });
@@ -703,8 +730,8 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
     const lag = 0; // (03-12-2026, usuario) los dos aparecen AL MISMO TIEMPO
     // (03-12-2026, usuario) en la intro 2 el de la IZQUIERDA siempre va volteado
     const flipFirst = right !== undefined;
-    one(left, t0 + (right !== undefined && fem(right) && !fem(left) ? lag : 0), true, 'dark', right === undefined ? W / 2 : W / 4, flipFirst);
-    if (right !== undefined) one(right, t0 + (fem(right) && !fem(left) ? 0 : lag), true, 'dark', (W * 3) / 4);
+    one(left, t0 + (right !== undefined && fem(right) && !fem(left) ? lag : 0), true, right === undefined ? 'dark' : 'left', right === undefined ? W / 2 : W / 4, flipFirst);
+    if (right !== undefined) one(right, t0 + (fem(right) && !fem(left) ? 0 : lag), true, 'right', (W * 3) / 4);
     return;
   }
   // los DOS, cerca sin tocarse; cada uno con SU hoja (la de su personaje); el gesto mira hacia el compañero

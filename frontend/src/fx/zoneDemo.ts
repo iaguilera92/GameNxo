@@ -92,6 +92,8 @@ class ZoneDemo implements PowerDemo {
     const k = (inner.h * 0.78) / 150;
     this.ch = new Character(scene, inner.x + inner.w / 2, inner.y + inner.h * 0.9, playerLook(skin), 'front').setScale(k);
     stage.add(this.ch);
+    // (03-12-2026, usuario) entrada en ZONA del partido: sin la sombra del suelo (flota sobre la cancha)
+    if (intro) this.ch.shadow.setVisible(false);
     const pose = ULTI_POSE[skin];
     this.ultiPose = !!pose && this.ch.showUltiFrame(intro ? 0 : pose.frame);
     if (color !== 'classic') applyCharColor(this.ch, color, skin);

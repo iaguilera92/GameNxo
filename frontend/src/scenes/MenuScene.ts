@@ -17,7 +17,7 @@ import { chestStatus } from '../domain/chest';
 import { gameClock } from '../domain/timeSource';
 import { isDevMode } from '../domain/devMode';
 import { clockTimer, maybeShowTutorial } from '../ui/TutorialDialog';
-import { DOUBLES_LEVEL, GUIDE, guidedStep } from '../domain/tutorial';
+import { BET_2V2_LEVEL, DOUBLES_LEVEL, GUIDE, guidedStep } from '../domain/tutorial';
 import { TUTORIAL_BET, tutorialBetLevel, tutorialStakes } from '../domain/tutorialMatch';
 import { dropTutorialBet } from '../logic/tutorialBet';
 import { grantTutorialGifts, markTutorialSeen } from '../domain/operations';
@@ -2225,8 +2225,12 @@ export class MenuScene extends Phaser.Scene {
     this.setLeagueMode('2v2');
     const a = this.playRowArgs;
     if (!a) return;
+    // (03-12-2026, usuario) desde el nivel 12 se apuesta en 2v2: el diálogo trae la tarjeta de apuesta y, la primera vez, su instrucción
+    const canBet = isDevMode() || p.level >= BET_2V2_LEVEL;
     openDoublesDialog(this, {
-      plain: !isDevMode(),
+      plain: !canBet,
+      teachBet: !isDevMode() && canBet && !(p.tutorial ?? []).includes(GUIDE.bet2v2),
+      onTaught: () => commit((s) => markTutorialSeen(s, GUIDE.bet2v2)),
       onPlay: a.onDoubles,
       onChoosePartner: () => this.invitePartner(),
       onChange: () => (this.doublesBtn?.getData('redraw') as (() => void) | undefined)?.(),

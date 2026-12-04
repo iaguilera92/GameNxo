@@ -33,6 +33,7 @@ export class Score {
     if (this.fixedServer !== null) return this.fixedServer;
     // (25-11-2026, usuario) por los puntos que CUENTAN (los guiados del tutorial no): 1 el jugador, 2 el bot, 2 el jugador...
     // (26-11-2026, usuario) siempre igual: 2 saques tú, 2 el rival, 2 tú… (desde el primer punto libre, tras los guiados del tutorial)
+    if (this.shortMatch && this.exactPoints !== null) return ((this.serverOffset + this.points[0] + this.points[1]) % 2) as Side;
     if (this.shortMatch) return ((this.serverOffset + Math.floor(Math.max(0, this.points[0] + this.points[1] - this.freeFrom) / 2)) % 2) as Side;
     return ((this.gameIndex + this.serverOffset) % 2) as Side;
   }
@@ -40,6 +41,11 @@ export class Score {
   /** puntos jugados en el partido (crece siempre, también en iguales/ventaja): numera los estados en red */
   played = 0;
 
+  /**
+   * (03-12-2026, usuario) 2v2 del nivel 11: partido de 4 puntos JUSTOS (con 2-2, un punto más decide) y el saque cambia de equipo en CADA punto
+   * (tú, rival 1, compañero, rival 2…: quién del equipo lo elige MatchScene). Solo con shortMatch.
+   */
+  exactPoints: number | null = null;
   /** (25-11-2026, usuario) tutorial: quién saca, fijo (puntos guiados); null = el turno de siempre */
   fixedServer: Side | null = null;
 
@@ -49,6 +55,10 @@ export class Score {
     if (practice) return { gameWinner: null, matchWinner: null };
     if (this.shortMatch) {
       this.points[w]++;
+      if (this.exactPoints !== null) {
+        const total = this.points[0] + this.points[1];
+        return { gameWinner: null, matchWinner: total >= this.exactPoints && this.points[0] !== this.points[1] ? (this.points[0] > this.points[1] ? 0 : 1) : null };
+      }
       return { gameWinner: null, matchWinner: this.points[w] >= 4 ? w : null };
     }
     const l = (1 - w) as Side;

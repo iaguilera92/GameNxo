@@ -130,7 +130,7 @@ const DUEL_BOX_H = 214;
  * (23-11-2026, usuario) 2v2: el duelo lleva las MONEDAS 2v2 de cada equipo ARRIBA de su card (fila propia de DUEL_2V2_COIN_ROW) y dentro de la card
  * 2 filas × 2 columnas: los dos personajes y, debajo de cada uno, sus puntos. Alto extra del panel respecto de RANKED_H.
  */
-const DUEL_2V2_COIN_ROW = 24;
+const DUEL_2V2_COIN_ROW = 46; // (03-12-2026, usuario) placa de monedas más alta y más aire hasta la card (24 -> 46)
 /** 2v2: aire extra entre las 4 cards de ADICIONALES y el borde de abajo del panel (23-11-2026, usuario) */
 const ADD_2V2_PAD = 18;
 /** 2v2: el panel del resultado casi a todo el ancho (margen de cada lado) */
@@ -532,6 +532,14 @@ export class MatchEndScene extends Phaser.Scene {
     // MONEDAS 2v2 (domain/coins2v2.ts): contador propio del 2v2 (online y contra bots), una vez por partido
     const c2 = d as MatchEndData & { _c2?: ReturnType<typeof addCoins2v2> };
     if (d.doubles && !c2._c2 && !tutLoss && !d.noBet) c2._c2 = addCoins2v2(d.surrendered ? 'surrender' : d.win ? 'win' : 'loss', loadBet2v2()); // (21-11-2026) con la apuesta x1 / x2 del menú
+    // (03-12-2026, usuario) MVP del 2v2: el que hizo MÁS puntos gana 1 moneda 2v2 (si empatan, cada uno la suya)
+    const mvpSt = d as MatchEndData & { _mvp2v2?: number };
+    if (d.doubles && mvpSt._mvp2v2 === undefined && !tutLoss && !d.noBet) {
+      const ps = d.pointStats;
+      const max = ps ? Math.max(ps.me, ps.ally, ps.r1, ps.r2) : 0;
+      mvpSt._mvp2v2 = ps && max > 0 && ps.me === max ? grantCoins2v2(1) : 0;
+      if (mvpSt._mvp2v2 > 0) this.registry.set('menu.coin2v2Gain', ((this.registry.get('menu.coin2v2Gain') as number | undefined) ?? 0) + mvpSt._mvp2v2);
+    }
     // (21-11-2026, usuario) lo que se GANO en monedas 2v2: el MENU lo hace llegar al monedero 2v2 (tras las monedas y antes de la EXP). Se acumula (REVANCHA no pasa por el menu)
     const c2g = d as MatchEndData & { _c2Gain?: boolean };
     if (c2._c2 && !c2g._c2Gain) {
@@ -542,7 +550,7 @@ export class MatchEndScene extends Phaser.Scene {
     const mst = d as MatchEndData & { _missionCoins?: number };
     if (d.missions && mst._missionCoins === undefined) {
       // (23-11-2026, usuario) en el 2v2 se pagan en MONEDAS 2v2, equivalentes a las del 1v1 (missionReward); el MENÚ las hace llegar al monedero 2v2
-      const amount = tutLoss ? 0 : missionCoins(d.missions, !!d.doubles);
+      const amount = tutLoss || d.noBet ? 0 : missionCoins(d.missions, !!d.doubles); // (03-12-2026, usuario) 2v2 del nivel 11: sin monedas
       if (d.doubles) {
         mst._missionCoins = amount > 0 ? grantCoins2v2(amount) : 0;
         if (mst._missionCoins > 0) this.registry.set('menu.coin2v2Gain', ((this.registry.get('menu.coin2v2Gain') as number | undefined) ?? 0) + mst._missionCoins);
@@ -827,8 +835,8 @@ export class MatchEndScene extends Phaser.Scene {
     // cuadros (más grandes; sin nombre: el personaje ya dice quién es)
     const bh = DUEL_BOX_H;
     // (23-11-2026, usuario) 2v2: fila de las MONEDAS 2v2 de cada equipo encima de su card; la card baja esa fila
-    const coinRowY = y0 + 53;
-    const by = y0 + 50 + (two ? DUEL_2V2_COIN_ROW + 6 : 0) + bh / 2; // 2v2: 6 px de aire entre la placa de monedas y la card
+    const coinRowY = y0 + 60;
+    const by = y0 + 50 + (two ? DUEL_2V2_COIN_ROW + 6 : 0) + bh / 2; // 2v2: ~20 px de aire entre la placa de monedas y la card
     const bw = (w - 40 - 44) / 2;
     const lx = -w / 2 + 20 + bw / 2;
     const rx = w / 2 - 20 - bw / 2;
@@ -941,6 +949,13 @@ export class MatchEndScene extends Phaser.Scene {
       };
       pc.add([...(star ? [star] : []), num, lbl]);
       layout();
+      // (03-12-2026, usuario) MVP: +1 moneda 2v2 para cada uno de los que hicieron más puntos
+      if (mvp) {
+        const bx = pw / 2 - 6;
+        const byy = -ph / 2 - 6;
+        const plus = this.add.text(bx + 2, byy, '+1', { fontFamily: FONT, fontSize: '20px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0, 0.5);
+        pc.add([coin2v2Image(this, bx - 10, byy, 12), plus]);
+      }
       bc.add(pc);
       // entra con rebote y la cifra cuenta hacia arriba
       this.tweens.add({ targets: pc, scale: 1, alpha: 1, duration: 380, delay, ease: 'Back.easeOut' });
@@ -997,10 +1012,10 @@ export class MatchEndScene extends Phaser.Scene {
         // (23-11-2026, usuario) 2v2: moneda 2v2 + cifra en una fila ARRIBA de la card (centradas sobre ella); de aquí salen y aquí llegan las monedas
         // (23-11-2026, usuario) moneda y cifra más grandes, sobre una placa con el borde del color del equipo (azul tú, rojo rival)
         const row = this.add.container(x, coinRowY);
-        const CR = 21; // radio de la moneda
+        const CR = 24; // radio de la moneda
         const plate = this.add.graphics();
         const coin = this.add.container(0, 0, [coinF(this, 0, 0, CR)]);
-        const val = this.add.text(0, 0, amount.toLocaleString('es-CL'), { fontFamily: FONT, fontSize: '36px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0, 0.5);
+        const val = this.add.text(0, 0, amount.toLocaleString('es-CL'), { fontFamily: FONT, fontSize: '40px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0, 0.5);
         row.add([plate, coin, val]);
         c.add(row);
         const accent = color === 0x3a7bff ? 0x6f9bff : 0xff7a88;
@@ -1009,8 +1024,8 @@ export class MatchEndScene extends Phaser.Scene {
           const tw = CR * 2 + 10 + val.displayWidth;
           coin.setX(-tw / 2 + CR);
           val.setX(-tw / 2 + CR * 2 + 10);
-          const pw = Math.min(bw - 10, tw + 36);
-          const ph = 40;
+          const pw = Math.min(bw - 10, tw + 40);
+          const ph = 54;
           plate.clear();
           plate.fillStyle(0x000000, 0.3).fillRoundedRect(-pw / 2 + 2, -ph / 2 + 3, pw, ph, ph / 2);
           plate.fillStyle(0x0a1638, 0.9).fillRoundedRect(-pw / 2, -ph / 2, pw, ph, ph / 2);

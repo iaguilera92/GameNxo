@@ -796,8 +796,8 @@ export class Character extends Phaser.GameObjects.Container {
   }
 
   /** Celebración de partido ganado. */
-  victory(close = false) {
-    this.nxo?.victory(close);
+  victory() {
+    this.nxo?.victory();
   }
 
   /** Vuelve a la pose neutra (el jugador se recoloca para un nuevo punto). */

@@ -11,7 +11,7 @@ import { type UnlockKey, isUnlocked, unlockLabel } from '../domain/unlocks';
 import { GUS, skinById } from '../characters/catalog';
 import { loadBackViewLater, queueNxoSpriteLoads, registerNxoAnims, sheetsOf } from '../objects/NxoActor';
 import { passHeroSkin, rosterPortrait } from '../characters/passPortrait';
-import { addPortrait } from '../characters/portrait';
+import { addPortrait, portraitDef } from '../characters/portrait';
 import type { SkinId } from '../characters/skins';
 import { ABILITIES, type AbilityDef, type AbilityId } from '../logic/Abilities';
 import { bakeImage } from '../ui/bakeImage';
@@ -218,8 +218,10 @@ export class CustomizeScene extends Phaser.Scene {
 
   preload() {
     releaseSceneTexturesOnExit(this); // (25-11-2026) sus imágenes propias se liberan al salir (ui/sceneTextures.ts)
-    // (26-11-2026) solo tu personaje DE FRENTE (el que se ve aquí): el de espaldas (las demos EN ACCIÓN) se carga después, sin frenar la pantalla
-    queueNxoSpriteLoads(this.load, sheetsOf([[getProfile().skin, 'front']]));
+    // La vitrina usa el retrato. Solo necesita la hoja frontal si falta el retrato.
+    const skin = getProfile().skin;
+    const portrait = portraitDef(skin);
+    if (!portrait || !this.textures.exists(portrait.key)) queueNxoSpriteLoads(this.load, sheetsOf([[skin, 'front']]));
     if (!this.textures.exists('menu-bg')) this.load.image('menu-bg', 'assets/menu-bg.webp');
     if (!this.textures.exists('icon-zona')) this.load.image('icon-zona', 'assets/icon-zona.webp');
     if (!this.textures.exists('personalizar-title')) this.load.image('personalizar-title', 'assets/personalizar-titulo.webp'); // (18-11-2026) título en imagen
@@ -231,8 +233,9 @@ export class CustomizeScene extends Phaser.Scene {
     queueChargeFxArt(this.load, ['fire', 'energy', 'hielo', 'light', 'wild', 'glitch', 'tulip', 'shadow', 'luz', 'time']); // aros de carga (vista previa del diálogo CARGANDO GOLPE)
   }
 
-  create() {
+  create(data?: { characterChanged?: boolean }) {
     registerNxoAnims(this);
+    this.load.maxParallelDownloads = 2;
     loadBackViewLater(this, getProfile().skin);
     const W = this.scale.width;
     const H = this.scale.height;
@@ -242,7 +245,7 @@ export class CustomizeScene extends Phaser.Scene {
     this.guideDone = false;
     this.infernoBox = undefined; // la escena se reinicia (p. ej. al subir un atributo de Zona)
     ensureBallAnims(this);
-    this.cameras.main.fadeIn(200, 0, 0, 0);
+    if (!data?.characterChanged) this.cameras.main.fadeIn(200, 0, 0, 0);
     stadiumBg(this, 0.55);
     const p = getProfile();
 
@@ -901,8 +904,9 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       pulse: 0.3, // y casi sin palpitar
       lockedNote: 'Aún no disponible.',
       onClose: ({ changed }) => {
-        if (changed) markSceneRestart(this);
-    this.scene.restart(); // al instante: la pantalla ya muestra el personaje elegido
+        if (!changed) return;
+        markSceneRestart(this);
+        this.scene.restart({ characterChanged: true });
       },
     });
   }

@@ -60,6 +60,12 @@ const SOURCE: Record<string, ColorSource> = {
   // Mat combina ropa verde oscura con una raqueta lima. Acerca ambos tonos al color elegido.
   mat: { from: 0.33, range: 0.148, satFloor: 0.22, minSat: 0.54, hueSpread: 0.3, boost: { verde: 1.23, dorado: 1.45, gris: 1.4 } },
   gus: { from: 0.967, range: 0.037, minSat: 0.55, boost: { dorado: 1.35 } },
+  // (05-12-2026) Rin: vestido azul marino (~205°) con detalles celestes (~185°); se acercan ambos tonos al color elegido.
+  rin: { from: 0.555, range: 0.075, satFloor: 0.3, minSat: 0.5, hueSpread: 0.4, boost: { dorado: 1.8, gris: 1.6, verde: 1.2 } },
+  // (05-12-2026) Zac: amarillo de la camiseta, la cinta y los detalles (~45°); su piel (20-30°, menos saturada) y su pelo quedan fuera.
+  zac: { from: 0.13, range: 0.05, satFloor: 0.45, minSat: 0.62, boost: { dorado: 0.95 } },
+  // (05-12-2026) Isa: fucsia de la raqueta, los bordes, los aros y las zapatillas (~330°); la piel y el pelo quedan fuera.
+  isa: { from: 0.915, range: 0.05, satFloor: 0.3, minSat: 0.48, boost: { gris: 1.3, dorado: 1.1 } },
 };
 
 const PORTRAIT_KEYS = new Set(['portrait-nxo', 'portrait-mai', 'portrait-jun', 'portrait-gus']);

@@ -346,7 +346,9 @@ export class MenuScene extends Phaser.Scene {
   }
 
   preload() {
-    queueNxoSpriteLoads(this.load, sheetsOf([[getProfile().skin, 'front']])); // (26-11-2026) tu personaje DE FRENTE (el del menú); el de espaldas, en la búsqueda / PERSONALIZAR
+    const skin = getProfile().skin;
+    const portrait = portraitDef(skin);
+    if (!portrait || !this.textures.exists(portrait.key)) queueNxoSpriteLoads(this.load, sheetsOf([[skin, 'front']]));
     if (!this.textures.exists('menu-bg')) this.load.image('menu-bg', 'assets/menu-bg.webp');
     if (!this.textures.exists('menu-bg-2v2')) this.load.image('menu-bg-2v2', 'assets/menu-bg-2v2.webp');
     if (!this.textures.exists('guide-click')) this.load.image('guide-click', 'assets/ui/guide-click.webp'); // mano del tutorial (guideFocus)
@@ -432,6 +434,8 @@ export class MenuScene extends Phaser.Scene {
   private refreshLeagueStage?: () => void;
   /** pasa el contador de MONEDAS del menú a las MONEDAS 2V2 (true) o a las de la cuenta (false); lo crea coinCounter */
   private coinModeFn: ((m2: boolean) => void) | null = null;
+  /** (05-12-2026) en 1V1, el monedero muestra las MONEDAS 2V2 solo mientras llegan (playCoins2v2), sin cambiar la liga */
+  private coin2v2Only = false;
   private leagueObj: Phaser.GameObjects.Container | null = null;
   private leagueRect: { x: number; y: number; w: number; h: number } | null = null;
   private leagueRepaint: (() => void) | null = null;
@@ -469,6 +473,7 @@ export class MenuScene extends Phaser.Scene {
     this.registry.remove('menu.coin2v2Gain');
     this.hold2v2 = this.coins2v2Gain;
     this.coin2v2Refresh = null;
+    this.coin2v2Only = false;
     this.xpGain += this.wheelGain?.xp ?? 0;
     this.xpAnims = [];
     this.xpAt = [];
@@ -1456,7 +1461,12 @@ export class MenuScene extends Phaser.Scene {
     }
     const wasMode = this.leagueMode;
     this.hold2v2 = Math.max(this.hold2v2, amount);
-    this.setLeagueMode('2v2'); // contador y card de la liga pasan a lo 2V2 (arrancan SIN estas monedas: hold2v2)
+    // (05-12-2026, usuario) en 1V1 ya no se cambia a la liga 2V2 (escenario y botón JUGAR se quedan igual): solo el MONEDERO de arriba
+    // muestra las MONEDAS 2V2 mientras llegan (arranca SIN ellas: hold2v2) y al final vuelve a las monedas de siempre
+    if (wasMode === '1v1') {
+      this.coin2v2Only = true;
+      this.coinModeFn?.(true);
+    }
     const W = this.scale.width;
     const src = { x: W / 2, y: this.scale.height * 0.46 };
     const N = Phaser.Math.Clamp(Math.round(4 + amount / 8), 4, 12);
@@ -1535,7 +1545,10 @@ export class MenuScene extends Phaser.Scene {
       flash.fillStyle(0xb06bff, 0.45).fillRoundedRect(rect.x, rect.y, rect.w, rect.h, rect.h / 2);
       this.tweens.add({ targets: flash, alpha: 0, duration: 420, onComplete: () => flash.destroy() });
       this.time.delayedCall(500, () => {
-        if (this.sys.isActive() && wasMode === '1v1') this.setLeagueMode('1v1');
+        if (this.coin2v2Only) {
+          this.coin2v2Only = false;
+          if (this.sys.isActive() && this.leagueMode === '1v1') this.coinModeFn?.(false);
+        }
         then();
       });
     });
@@ -1708,8 +1721,7 @@ export class MenuScene extends Phaser.Scene {
     this.tweens.add({ targets: dim, fillAlpha: 0.6, duration: 280 });
     const prevDepth = card.depth;
     card.setDepth(195);
-    const glow = this.add.circle(src.x, src.y, 150, 0xffd23f, 0.22).setBlendMode(Phaser.BlendModes.ADD).setDepth(200).setScale(0.2);
-    this.tweens.add({ targets: glow, scale: 1, duration: 420, ease: 'Cubic.easeOut' });
+    // (05-12-2026, usuario) sin el círculo amarillo detrás de MONEDAS GANADAS (ruleta / premios): basta el opaco del fondo
     const label = this.add.text(src.x, src.y - 62, 'MONEDAS GANADAS', { fontFamily: FONT, fontSize: '26px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5).setDepth(201).setLetterSpacing(3).setAlpha(0);
     const total = this.add.text(src.x, src.y, `+${amount.toLocaleString('es-CL')}`, { fontFamily: FONT, fontSize: '96px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 12 }).setOrigin(0.5).setDepth(201).setScale(0.3);
     // (18-11-2026, usuario) la cifra lleva al lado el icono de MONEDAS (monedas.webp); el par queda centrado
@@ -1768,7 +1780,7 @@ export class MenuScene extends Phaser.Scene {
               const add = this.add.text(dx + 30, rect.y - 6, `+${amount.toLocaleString('es-CL')}`, { fontFamily: FONT, fontSize: '34px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 7 }).setOrigin(0.5).setDepth(204).setScale(0.4);
               this.tweens.add({ targets: add, scale: 1, duration: 220, ease: 'Back.easeOut' });
               this.tweens.add({ targets: add, y: rect.y - 44, alpha: 0, delay: 600, duration: 520, onComplete: () => add.destroy() });
-              const outs = [total, label, glow, ...(icon ? [icon] : [])];
+              const outs = [total, label, ...(icon ? [icon] : [])];
               this.tweens.add({ targets: outs, alpha: 0, duration: 350, onComplete: () => outs.forEach((x) => x.destroy()) });
               this.tweens.add({
                 targets: dim,
@@ -2911,14 +2923,14 @@ export class MenuScene extends Phaser.Scene {
     };
     // (21-11-2026) monedas 2V2 que llegan (playCoins2v2): pone al día lo que muestra el contador mientras se ve en modo 2V2
     this.coin2v2Refresh = () => {
-      if (this.leagueMode !== '2v2') return;
+      if (this.leagueMode !== '2v2' && !this.coin2v2Only) return;
       txt.setText(fmt(Math.max(0, Math.floor(getPlayer().coins2v2 ?? 0) - this.hold2v2))).setColor('#ffe27a');
       fitText(txt, COUNTER_TEXT_W);
     };
     const animateTo = (to: number) => {
       this.registry.set(KEY, to);
       this.tweens.killTweensOf(shown);
-      if (this.leagueMode === '2v2') {
+      if (this.leagueMode === '2v2' || this.coin2v2Only) {
         shown.v = to;
         return;
       }
@@ -2939,7 +2951,7 @@ export class MenuScene extends Phaser.Scene {
         },
       });
       if (up) txt.setColor('#ffe27a');
-      this.time.delayedCall(1500, () => txt.setColor(this.leagueMode === '2v2' ? '#e6d2ff' : '#ffffff'));
+      this.time.delayedCall(1500, () => txt.setColor(this.leagueMode === '2v2' || this.coin2v2Only ? '#e6d2ff' : '#ffffff'));
     };
     if (holdC <= 0) animateTo(now);
     this.coinRect = { x: right - COUNTER_W, y, w: COUNTER_W, h: COUNTER_H };
@@ -2948,7 +2960,7 @@ export class MenuScene extends Phaser.Scene {
       this.tweens.killTweensOf(shown);
       shown.v = v;
       this.registry.set(KEY, v);
-      if (this.leagueMode === '2v2') return; // viendo las monedas 2v2: el saldo de la cuenta no se dibuja
+      if (this.leagueMode === '2v2' || this.coin2v2Only) return; // viendo las monedas 2v2: el saldo de la cuenta no se dibuja
       txt.setText(fmt(v)).setColor('#ffe27a');
       fitText(txt, COUNTER_TEXT_W);
     };
@@ -3024,6 +3036,12 @@ export class MenuScene extends Phaser.Scene {
         fontFamily: FONT, fontSize: '17px',
       }).setOrigin(0.5).setResolution(textResolution);
       const img = tabArt ? this.add.image(0, 2, `menu-tab-${mode}-off`).setDisplaySize(tabW, (tabW * 256) / 880) : null;
+      // (05-12-2026, usuario) con la imagen de la pestaña, el texto y el marco dibujado sobran: antes quedaban sueltos en la esquina de arriba a la
+      // izquierda de la pantalla (0, 0: '1v1' / '2v2' cortados por el borde, sobre la card del perfil)
+      if (img) {
+        frame.destroy();
+        label.destroy();
+      }
       tab.add(img ? [img] : ([frame, label] as Phaser.GameObjects.GameObject[])).setSize(tabW, tabH).setInteractive({ useHandCursor: true });
       tab.on('pointerup', () => this.setLeagueMode(mode));
       c.add(tab);

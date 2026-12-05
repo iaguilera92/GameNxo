@@ -63,7 +63,7 @@ export const REMATE = {
   // Si el globo no sube hasta startZ, empieza justo al empezar a bajar (s.vz < 0).
   startZ: 370,
   contactZ: 290,
-  realS: 2.1,
+  realS: 2.5, // (05-12-2026, usuario) 2,1 -> 2,5 s
   contactAt: 0.94,
   botLead: 0.1,
   perfect: 0.09,

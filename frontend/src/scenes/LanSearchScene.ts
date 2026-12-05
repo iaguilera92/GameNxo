@@ -7,9 +7,12 @@ import { searchSpinner } from '../ui/searchSpinner';
 import { UI, flatButton, stadiumBg } from '../ui/ui';
 import { showConfirm } from '../ui/ConfirmDialog';
 import { totalWins } from '../logic/Stats';
-import { playMatchMusic, prepareMatchMusic, setRoomMatchMusic, stopMatchMusic } from '../fx/matchMusic';
+import { playMatchMusic, setRoomMatchMusic, stopMatchMusic } from '../fx/matchMusic';
 import { queueVersusDuoArt, showVersus as showVersusScreen } from '../ui/VersusScreen';
+import { afterSceneLoad } from '../ui/sceneLoad';
 import { lookForSkin, playerLook } from '../objects/Character';
+import { queueNxoSpriteLoads, sheetsOf } from '../objects/NxoActor';
+import { queueAmbiente } from '../view/CourtView';
 import type { SkinId } from '../characters/skins';
 import { getProfile } from '../logic/Profile';
 import { charColorOf } from '../domain/charColors';
@@ -72,7 +75,6 @@ export class LanSearchScene extends Phaser.Scene {
     if (this.rk) preloadRankBadges(this.load, [rankedView().league]);
     preloadSearchTimer(this.load);
     if (this.mode === '2v2') preloadRankBadges(this.load, [league2v2Id()], true); // (21-11-2026) emblema de tu LIGA 2V2 en la búsqueda
-    if (this.mode === '2v2') queueVersusDuoArt(this.load); // (19-11-2026) entrada del equipo en la VS del 2v2
   }
 
   private get bet(): number | null {
@@ -87,14 +89,17 @@ export class LanSearchScene extends Phaser.Scene {
   create() {
     const W = this.scale.width;
     const H = this.scale.height;
-    restartOnResize(this);
+    restartOnResize(this, () => !this.matched);
     startIntroMusic(this); // la música del menú SIGUE durante la búsqueda (se corta al salir el VS); si no sonaba, arranca
     this.cameras.main.fadeIn(200, 0, 0, 0);
     stadiumBg(this, 0.55);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanup.forEach((f) => f()));
-    // ambiente del próximo partido elegido ya: su música se carga mientras se busca y suena desde el VS
     this.toMatch = false;
-    this.ambiente = prepareMatchMusic(this, this.mode === '2v2');
+    this.load.maxParallelDownloads = 3;
+    const skin = getProfile().skin;
+    if (this.mode === '2v2') queueVersusDuoArt(this, [skin, rivalFor(skin)]);
+    queueNxoSpriteLoads(this.load, sheetsOf([[skin, 'back'], [skin, 'front']]));
+    if (this.load.list.size) this.load.start();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       if (!this.toMatch) stopMatchMusic(this); // búsqueda cancelada / sin rival: la música no sigue sonando
     });
@@ -155,9 +160,10 @@ export class LanSearchScene extends Phaser.Scene {
           clock?.remove();
           this.fill?.full(); // 2v2: llegó el compañero, 4/4
           cancel.destroy();
-          if (panel.length) this.tweens.add({ targets: panel, alpha: 0, duration: 220, onComplete: () => panel.forEach((o) => o.destroy()) });
-          this.tweens.add({ targets: c, alpha: 0, scale: 0.85, duration: 220 });
-          this.versus(new MatchNet(tr, m.roomId, m.role, m.opponent, m.gamesToWin, m.token, m.mode ?? '1v1'));
+          this.versus(new MatchNet(tr, m.roomId, m.role, m.opponent, m.gamesToWin, m.token, m.mode ?? '1v1'), () => {
+            if (panel.length) this.tweens.add({ targets: panel, alpha: 0, duration: 220, onComplete: () => panel.forEach((o) => o.destroy()) });
+            this.tweens.add({ targets: c, alpha: 0, scale: 0.85, duration: 220 });
+          });
         };
         const onTimeout = () => searchFailed('No se encontró rival');
         const onError = (e: ErrorMsg) => searchFailed(e.message);
@@ -223,9 +229,63 @@ export class LanSearchScene extends Phaser.Scene {
   }
 
   /** Emparejados: pantalla VS y partido en red. */
-  private versus(net: MatchNet) {
-    stopIntroMusic(this, 400); // sale el VS: la música de la búsqueda se apaga de a poco
+  private versus(net: MatchNet, dismissSearch: () => void) {
     this.matched = true;
+    let cancelled = false;
+    let goingToMatch = false;
+    let toMatch: Phaser.Time.TimerEvent | undefined;
+    let musicIn: Phaser.Time.TimerEvent | undefined;
+    const offEnd = net.onEnd((e) => {
+      if (goingToMatch) return;
+      cancelled = true;
+      toMatch?.remove();
+      musicIn?.remove();
+      stopMatchMusic(this, false);
+      offEnd();
+      net.dispose();
+      showConfirm(this, {
+        title: 'PARTIDA CANCELADA',
+        message: e.kind === 'disconnect' ? 'Se perdió la conexión con el servidor' : net.mode === '2v2' ? 'Tu compañero abandonó antes de empezar' : 'El rival abandonó antes de empezar',
+        detail: '¿Buscar otra partida?',
+        confirmLabel: 'BUSCAR',
+        cancelLabel: 'MENÚ',
+        onConfirm: () => (this.duelKey ? this.scene.start('Menu') : this.scene.restart({ fallback: this.fallback, mode: this.mode })),
+        onCancel: () => this.scene.start('Menu'),
+        depth: 9000,
+      });
+    });
+    this.cleanup.push(() => {
+      offEnd();
+      if (!goingToMatch && !cancelled) net.dispose();
+    });
+
+    const present = () => {
+      if (cancelled) return;
+      dismissSearch();
+      this.showMatchedVersus(net);
+      musicIn = this.time.delayedCall(1000, () => playMatchMusic(this, this.ambiente));
+      toMatch = this.time.delayedCall(2700 + (net.mode === '2v2' ? 200 : 0), () => {
+        afterSceneLoad(this, () => {
+          if (cancelled) return;
+          goingToMatch = true;
+          offEnd();
+          this.toMatch = true;
+          // La VS sigue encima hasta que ambos jugadores estén listos.
+          this.scene.launch('Match', { botName: net.opponent.name, rivalLevel: net.opponent.level, net, ambiente: this.ambiente, cover: this.scene.key });
+          this.scene.bringToTop();
+        });
+      });
+    };
+    if (net.mode === '2v2') {
+      queueVersusDuoArt(this, [net.opponent.skin]);
+      afterSceneLoad(this, present);
+    } else {
+      present();
+    }
+  }
+
+  private showMatchedVersus(net: MatchNet) {
+    stopIntroMusic(this, 400);
     const p = getProfile();
     const opp = net.opponent;
     // 2v2: opponent es tu COMPAÑERO; enfrente van 2 bots (nombres iguales en los dos teléfonos)
@@ -254,43 +314,11 @@ export class LanSearchScene extends Phaser.Scene {
           }
         : undefined,
     );
-    // misma cancha y misma música en los dos teléfonos: el ambiente sale del id de la sala (el sorteo de la búsqueda era de cada teléfono)
+    // Misma cancha y misma música en los dos teléfonos.
+    const rival = duo ? rivalFor(p.skin) : lookForSkin(opp.skin, 'front', p.skin).id;
+    queueNxoSpriteLoads(this.load, sheetsOf([[rival, 'front'], [opp.skin, duo ? 'back' : 'front']]));
     this.ambiente = setRoomMatchMusic(this, net.roomId, net.mode === '2v2');
-    // 1 s después del sonido del VS entra la música de la cancha (sigue sonando en el partido)
-    const musicIn = this.time.delayedCall(1000, () => playMatchMusic(this, this.ambiente));
-    // durante la pantalla VS el rival puede irse (o caerse la conexión): se avisa y NO se entra al partido
-    let toMatch: Phaser.Time.TimerEvent | null = null;
-    let goingToMatch = false;
-    const offEnd = net.onEnd((e) => {
-      if (goingToMatch) return; // ya en camino: lo resuelve la escena del partido (recibe el aviso guardado)
-      toMatch?.remove();
-      musicIn.remove();
-      stopMatchMusic(this, false); // partida cancelada: se calla la música (se libera al salir de la escena)
-      offEnd();
-      net.dispose();
-      showConfirm(this, {
-        title: 'PARTIDA CANCELADA',
-        message: e.kind === 'disconnect' ? 'Se perdió la conexión con el servidor' : net.mode === '2v2' ? 'Tu compañero abandonó antes de empezar' : 'El rival abandonó antes de empezar',
-        detail: '¿Buscar otra partida?',
-        confirmLabel: 'BUSCAR',
-        cancelLabel: 'MENÚ',
-        onConfirm: () => (this.duelKey ? this.scene.start('Menu') : this.scene.restart({ fallback: this.fallback, mode: this.mode })),
-        onCancel: () => this.scene.start('Menu'),
-        depth: 9000,
-      });
-    });
-    this.cleanup.push(() => {
-      offEnd();
-    });
-    toMatch = this.time.delayedCall(2700 + (net.mode === '2v2' ? 200 : 0), () => {
-      goingToMatch = true;
-      offEnd();
-      this.toMatch = true;
-      // (19-11-2026, usuario) el partido se abre DEBAJO y esta pantalla VS se queda ENCIMA hasta que el servidor da la salida (los dos
-      // teléfonos listos): antes se entraba al partido y se veía la cancha con los personajes quietos ~2 s antes de empezar.
-      // MatchScene (netSetup) cierra esta escena con un fundido al empezar la presentación (o si el partido no llega a empezar).
-      this.scene.launch('Match', { botName: opp.name, rivalLevel: opp.level, net, ambiente: this.ambiente, cover: this.scene.key, ...(net.mode === '2v2' ? { mode: '2v2' as const } : {}) });
-      this.scene.bringToTop();
-    });
+    queueAmbiente(this.load, this.ambiente);
+    if (!this.load.isLoading() && this.load.list.size) this.load.start();
   }
 }

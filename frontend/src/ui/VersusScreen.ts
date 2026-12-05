@@ -71,7 +71,7 @@ const RED = { main: 0xff3b4e, deep: 0x6e0c1c, glow: 0xff8a96, text: '#ffb3ba' };
 
 /**
  * (19-11-2026, usuario) ENTRADA DEL 2v2: hoja de cada personaje caminando hacia la cámara en contraluz (tools/build-intro-2v2.mjs →
- * assets/characters/intro-2v2/<id>.webp). Llamar en el preload de la escena que mostrará la VS del 2v2.
+ * assets/characters/intro-2v2/<id>.webp). Se carga durante la búsqueda del 2v2.
  */
 const introKey = (id: string) => `vs-intro-2v2-${id}`;
 /** `gesture`: lado de SU hoja hacia el que hace el gesto ('right' = NXO levanta el puño a la derecha); sin él, al centro */
@@ -92,12 +92,37 @@ const INTRO2_SMOKE: Record<string, number> = { nxo: 18, mai: 28 }; // nubes de h
 const INTRO2_SMOKE_A: Record<string, number> = { nxo: 0.22, mai: 0.28 }; // su opacidad máxima
 const INTRO2_AURA_DY: Record<string, number> = { mai: 0.05 };
 const intro2Key = (id: string) => `vs-intro2-${id}`;
-export function queueVersusDuoArt(load: Phaser.Loader.LoaderPlugin) {
-  for (const [id, m] of Object.entries(INTRO)) {
-    if (!load.textureManager.exists(introKey(id))) load.spritesheet(introKey(id), m.file, { frameWidth: m.cell.w, frameHeight: m.cell.h });
+const closeUpFallback = (id: string) => INTRO2_FEMALE.has(id) ? 'mai' : 'nxo';
+
+const duoTextures = new WeakMap<Phaser.Scene, Set<string>>();
+
+export function queueVersusDuoArt(scene: Phaser.Scene, skins: string[]) {
+  const { load } = scene;
+  let owned = duoTextures.get(scene);
+  if (!owned) {
+    const keys = new Set<string>();
+    duoTextures.set(scene, keys);
+    owned = keys;
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      for (const key of keys) {
+        for (const animation of scene.anims.getAnimsFromTexture(key)) scene.anims.remove(animation);
+        if (scene.textures.exists(key)) scene.textures.remove(key);
+      }
+      duoTextures.delete(scene);
+    });
   }
-  for (const [id, m] of Object.entries(INTRO2)) {
-    if (!load.textureManager.exists(intro2Key(id))) load.spritesheet(intro2Key(id), m.file, { frameWidth: m.cell.w, frameHeight: m.cell.h });
+  for (const id of new Set(skins)) {
+    const walk = Object.prototype.hasOwnProperty.call(INTRO, id) ? INTRO[id] : undefined;
+    if (walk && !load.textureManager.exists(introKey(id))) {
+      owned.add(introKey(id));
+      load.spritesheet(introKey(id), walk.file, { frameWidth: walk.cell.w, frameHeight: walk.cell.h });
+    }
+    const closeUpId = Object.prototype.hasOwnProperty.call(INTRO2, id) ? id : closeUpFallback(id);
+    const closeUp = INTRO2[closeUpId];
+    if (closeUp && !load.textureManager.exists(intro2Key(closeUpId))) {
+      owned.add(intro2Key(closeUpId));
+      load.spritesheet(intro2Key(closeUpId), closeUp.file, { frameWidth: closeUp.cell.w, frameHeight: closeUp.cell.h });
+    }
   }
 }
 
@@ -207,7 +232,7 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
   const closeUps = (pair?: readonly [string, string]): string[] => {
     if (!pair) return [];
     // (03-12-2026, usuario) en pruebas: a quien le falte su hoja lo reemplaza Mai (mujer) o NXO (hombre)
-    const out = pair.map((id) => (has2(id) ? id : INTRO2_FEMALE.has(id) ? 'mai' : 'nxo'));
+    const out = pair.map((id) => has2(id) ? id : closeUpFallback(id));
     return out.every((id) => has2(id)) ? out : [];
   };
   const topCloseUps = closeUps(duo?.rivals);
@@ -678,17 +703,10 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
         trail.forEach((t, i) => t.sp.setFrame(fr).setScale(spr.scaleX).setPosition(spr.x - vx * 22 * (i + 1), spr.y - vy * 22 * (i + 1)).setAlpha(spr.alpha * t.a * k));
       };
       scene.events.on(Phaser.Scenes.Events.UPDATE, sync);
-      const cleanup = () => {
+      layer.once(Phaser.GameObjects.Events.DESTROY, () => {
         scene.events.off(Phaser.Scenes.Events.UPDATE, sync);
         pulseTw.remove();
-        for (const r of rims) r.sp.destroy();
-        for (const e of embers) e.sp.destroy();
-        for (const p of puffs) p.sp.destroy();
-        for (const t of trail) t.sp.destroy();
-        glow.destroy();
-        if (layer.active) layer.destroy();
-      };
-      spr.once(Phaser.GameObjects.Events.DESTROY, cleanup);
+      });
       if (entry === 'dark') {
         // (20-11-2026, usuario) aparece en su sitio SALIENDO DE LO OSCURO: del negro a sus colores, a la vez que se enciende
         spr.setTint(0x000000);
@@ -713,7 +731,7 @@ function duoScene(scene: Phaser.Scene, pair: { right: string; left: string }, to
       // Sale por abajo después de mostrar el último cuadro.
       const exitAt = animAt + ((frames.length - 1) / fps) * 1000 + (INTRO2_HOLD_MS[id] ?? 0) + INTRO2_EYES_MS;
       if (!last) {
-        scene.tweens.add({ targets: spr, y: cyc + offY, alpha: 0, delay: at + exitAt, duration: exitMs, ease: 'Cubic.easeIn', onComplete: () => spr.destroy() });
+        scene.tweens.add({ targets: spr, y: cyc + offY, alpha: 0, delay: at + exitAt, duration: exitMs, ease: 'Cubic.easeIn', onComplete: () => layer.destroy() });
       } else {
         // La pose final conserva el último cuadro nítido; el siguiente queda para la salida desenfocada.
         scene.time.delayedCall(at + animAt + ((m2.frames - 2) / fps) * 1000 + (INTRO2_HOLD_MS[id] ?? 0) + INTRO2_EYES_MS + 30, () => {

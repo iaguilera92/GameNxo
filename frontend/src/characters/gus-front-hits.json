@@ -116,6 +116,21 @@
         "x": 0.5,
         "y": 0.97849
       }
+    },
+    "forehand-power-alt": {
+      "file": "forehand-power-alt.webp",
+      "frames": 8,
+      "fps": 15,
+      "loop": false,
+      "impact": 5,
+      "cell": {
+        "w": 146,
+        "h": 166
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.9759
+      }
     }
   }
 }

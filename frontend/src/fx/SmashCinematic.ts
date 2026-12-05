@@ -121,7 +121,7 @@ export interface CineStart {
   /** Una preparación animada antes del efecto, con pose de impacto controlada por la cinemática. */
   windup?: {
     durationMs: number;
-    pose: (elapsedMs: number, hitAtMs: number) => void;
+    pose: (elapsedMs: number) => void;
     impact: () => void;
   };
   /** cada fotograma de la parte congelada (p. ej. el desplazamiento de INFERNO DRIVE) */
@@ -234,7 +234,7 @@ export class SmashCinematic {
     this.front.setVisible(o.drawFx !== false);
     // tiempo REAL exacto (no depende de los FPS ni del reloj del partido); también es la red de seguridad
     const H = this.P.hitAtMs + prepMs;
-    if (o.windup) o.windup.pose(-prepMs, this.P.hitAtMs);
+    if (o.windup) o.windup.pose(-prepMs);
     else this.releaseTimer = window.setTimeout(() => this.release(), Math.max(0, H - o.leadMs));
     this.fallback = window.setTimeout(() => this.active && this.finish(), H);
   }
@@ -254,7 +254,7 @@ export class SmashCinematic {
       this.finish();
       return;
     }
-    this.opts.windup?.pose(e, this.P.hitAtMs);
+    this.opts.windup?.pose(e);
     if (e < 0) return;
     this.opts.onFrame?.(e);
     if (this.opts?.drawFx !== false) this.draw(e);

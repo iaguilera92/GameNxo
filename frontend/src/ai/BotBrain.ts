@@ -5,6 +5,7 @@ import { INFERNO } from '../logic/InfernoDrive';
 import type { BallState, ShotKind } from '../objects/Ball';
 import type { BotProfile, BotTier } from './BotProfile';
 import { type BotMode, MOOD, isKeyPoint, nextMode } from './BotMood';
+import { BOT_PRODUCTION } from './botProduction';
 
 /**
  * Cerebro del rival (IA de partido).
@@ -65,6 +66,8 @@ export interface BotTickInput {
   ball: BallState;
   /** (Claude) saque o su resto en juego: sin habilidades (no decide DASH) */
   noAbilities?: boolean;
+  /** Punto de espera o de intercepción durante el resto de dobles. */
+  returnTarget?: { x: number; y: number };
 }
 
 export interface BotTickResult {
@@ -204,11 +207,18 @@ export class BotBrain {
    */
   dashBall = false;
   private wasReading = false;
+  /** (05-12-2026) REMATE_RESCUE (MatchScene): recogió la raqueta con tu SUPER SMASH en juego: usa el DEFENSIVO ya si lo tiene listo */
+  private forceDash = false;
+  forceDefensive() {
+    this.forceDash = true;
+  }
   /**
    * (23-11-2026, usuario) 2v2 contra bots: usa cada habilidad (DEFENSIVO, ESPECIAL, ULTI) EN CUANTO PUEDE, sin sorteo, y con las
    * recargas del jugador (DASH_COOLDOWN, SMASH_COOLDOWN; la ULTI se carga con 3 puntos). La potencia de sus tiros sigue la de su nivel.
    */
   eager = false;
+  /** (05-12-2026, usuario) BOT PRODUCCIÓN (ai/botProduction.ts): también tira globos y cortitas; lo enciende MatchScene */
+  production = false;
   private get abil() {
     const a = ABIL[this.profile?.tier ?? 'normal'];
     return this.eager ? { ...a, dash: 1, smash: 1, ulti: 1, cd: 1 } : a;
@@ -323,6 +333,7 @@ export class BotBrain {
     const forced = devFlag('dev.botMode');
     if (forced === 'normal' || forced === 'concentrado' || forced === 'competitivo') mode = forced;
     this._mode = mode;
+    this.forceDash = false;
     this.ai.setBoost(MOOD.boost[mode]);
     this.dashT = 0;
     this.dashDecided = false;
@@ -340,20 +351,22 @@ export class BotBrain {
     const { dt, phase } = inp;
     if (body.stun > 0) body.stun -= dt;
     const frozen = body.stun > 0 || phase === 'over' || phase === 'intro' || ((phase === 'serve' || phase === 'toss') && inp.botServes);
-    if (phase === 'rally') this.ai.update(dt, inp.ball);
+    if (phase === 'rally' && !inp.returnTarget) this.ai.update(dt, inp.ball);
     if (phase !== 'intro' && phase !== 'over') this.tickCooldowns(dt);
     // DASH: al empezar a leer cada golpe tuyo decide UNA vez si sprinta (no llegaría a tiempo)
     let sprint: SprintEvt = null;
-    const reading = phase === 'rally' && this.ai.reading;
+    const reading = phase === 'rally' && !inp.returnTarget && this.ai.reading;
     if (reading && !this.wasReading) {
       this.dashDecided = false;
       this.dashBall = false; // pelota nueva: el DEFENSIVO de la anterior ya no cuenta
     }
     this.wasReading = reading;
-    if (reading && !this.dashDecided && !frozen) {
+    const forced = this.forceDash && !frozen && phase === 'rally' && inp.ball.vx > 0; // espera a que tu SMASH salga hacia él
+    if (forced) this.forceDash = false;
+    if (forced || (reading && !this.dashDecided && !frozen)) {
       this.dashDecided = true;
       const need = Math.hypot(this.ai.target.x - body.x, this.ai.target.y - body.y) / this.ai.speed;
-      if (!inp.noAbilities && !this.netPractice && !this.safeFeed && this.dashCd <= 0 && need > DASH_AI.needS && Math.random() < this.abil.dash) {
+      if (!inp.noAbilities && !this.netPractice && !this.safeFeed && this.dashCd <= 0 && (forced ? this.abil.dash > 0 : need > DASH_AI.needS && Math.random() < this.abil.dash)) {
         this.dashT = DASH_AI.time;
         this.dashCd = DASH_COOLDOWN * this.cdK;
         this.dashAnim = true;
@@ -391,8 +404,9 @@ export class BotBrain {
     const max = this.ai.speed * (dashing ? DASH_AI.mult : 1);
     const accel = max * MOVE.accel * (dashing ? 2 : 1);
     const decel = max * MOVE.decel;
-    const dx = this.ai.target.x - body.x;
-    const dy = this.ai.target.y - body.y;
+    const target = inp.returnTarget ?? this.ai.target;
+    const dx = target.x - body.x;
+    const dy = target.y - body.y;
     const dist = Math.hypot(dx, dy);
     // velocidad deseada: máxima lejos; al acercarse, la que permite frenar justo en el punto
     const want = dist > MOVE.arrive ? Math.min(max, Math.sqrt(2 * decel * (dist - MOVE.arrive))) : 0;
@@ -422,7 +436,7 @@ export class BotBrain {
     body.y = cy;
     const sp = Math.hypot(this.vel.x, this.vel.y);
     // DASH: al llegar al punto, la animación del sprint termina con la frenada (la velocidad extra sigue hasta dashT)
-    const near = Math.hypot(this.ai.target.x - body.x, this.ai.target.y - body.y) <= DASH_AI.landDist;
+    const near = Math.hypot(target.x - body.x, target.y - body.y) <= DASH_AI.landDist;
     let landed = sprint === 'end' && near;
     if (this.dashAnim && sprint === null && near) {
       this.dashAnim = false;
@@ -550,7 +564,12 @@ export class BotBrain {
       // (14-11-2026) el rival NO tira globos (usuario): salían de repente y mal. Peso 0 aquí y en la defensa de abajo.
       lob: 0,
     };
-    void playerAtNet;
+    if (this.production && !this.netPractice && !this.safeFeed) {
+      // (05-12-2026, usuario) BOT PRODUCCIÓN: todas las mecánicas (globo, sobre todo con el jugador en la red, y cortita)
+      const P = BOT_PRODUCTION.shots;
+      w.lob = playerAtNet ? P.lobPlayerAtNet : P.lob;
+      w.drop = Math.max(w.drop, playerDeep ? P.dropPlayerDeep : P.drop);
+    }
     if (q < STRAT.defensiveBelow) {
       // muy apurado: se defiende (sin riesgos); el globo defensivo es cosa de rivales buenos
       w.deep = w.angle = w.drop = 0;

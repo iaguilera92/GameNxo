@@ -79,12 +79,12 @@
       "loop": false,
       "impact": 5,
       "cell": {
-        "w": 240,
-        "h": 255
+        "w": 218,
+        "h": 260
       },
       "origin": {
         "x": 0.5,
-        "y": 0.98431
+        "y": 0.98462
       }
     },
     "backhand-power": {

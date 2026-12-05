@@ -15,6 +15,7 @@ import type { SkinId } from '../characters/skins';
 import { totalWins } from '../logic/Stats';
 import { playMatchMusic, prepareMatchMusic, stopMatchMusic } from '../fx/matchMusic';
 import { queueVersusDuoArt, showVersus as showVersusScreen } from '../ui/VersusScreen';
+import { afterSceneLoad } from '../ui/sceneLoad';
 import { enterRanked, newMatchId, rankedView } from '../logic/Ranked';
 import { LEAGUE_ORDER } from '../domain/rankedConfig';
 import { preloadRankBadges } from '../ui/RankBadge';
@@ -104,25 +105,28 @@ export class MatchmakingScene extends Phaser.Scene {
   }
 
   preload() {
-    // (27-11-2026, usuario) los personajes del partido ya NO se cargan aquí (la pantalla quedaba oscura): se cargan mientras se ve el VS
-    // (queueMatchSprites en showVersus); el partido carga solo lo que falte
     if (!this.textures.exists('menu-bg')) this.load.image('menu-bg', 'assets/menu-bg.webp');
     if (this.rankedBet || this.unranked) preloadRankBadges(this.load, [rankedView().league]);
     preloadSearchTimer(this.load);
     if (this.doubles) preloadRankBadges(this.load, [league2v2Id()], true); // (21-11-2026) emblema de tu LIGA 2V2 en la búsqueda
-    if (this.doubles) queueVersusDuoArt(this.load); // (19-11-2026) entrada del equipo en la VS del 2v2
   }
 
   create() {
     registerNxoAnims(this);
     const W = this.scale.width;
     const H = this.scale.height;
-    restartOnResize(this);
+    restartOnResize(this, () => !this.toMatch);
     startIntroMusic(this); // la música del menú SIGUE durante la búsqueda (se corta al salir el VS); si no sonaba, arranca
     this.cameras.main.fadeIn(200, 0, 0, 0);
     stadiumBg(this, 0.55);
     // ambiente del próximo partido elegido ya: su música se carga mientras se busca y suena desde el VS
     this.toMatch = false;
+    this.load.maxParallelDownloads = 3;
+    if (this.doubles) {
+      queueVersusDuoArt(this, [getProfile().skin, this.duo.ally, this.duo.rival1, this.duo.rival2]);
+    } else {
+      this.queueMatchSprites();
+    }
     this.ambiente = prepareMatchMusic(this, this.doubles);
     // (25-11-2026) y su imagen, mientras se busca (el partido ya la encuentra cargada)
     queueAmbiente(this.load, this.ambiente);
@@ -133,7 +137,7 @@ export class MatchmakingScene extends Phaser.Scene {
 
     // El tutorial guiado y la búsqueda online ya agotada pasan directo al VS.
     if (this.skipSearch) {
-      this.showVersus(this.rival1Name());
+      this.showWhenVersusReady(this.rival1Name());
       return;
     }
 
@@ -171,19 +175,26 @@ export class MatchmakingScene extends Phaser.Scene {
       fill?.full(); // 2v2: el compañero bot completa la partida (4/4)
       clock.remove();
       cancel.destroy();
-      if (ranked) this.tweens.add({ targets: ranked, alpha: 0, duration: 220, onComplete: () => ranked.forEach((o) => o.destroy()) });
-      this.tweens.add({ targets: searching, alpha: 0, scale: 0.85, duration: 220, onComplete: () => searching.destroy() });
-      this.showVersus(this.rival1Name());
+      this.showWhenVersusReady(this.rival1Name(), () => {
+        if (ranked) this.tweens.add({ targets: ranked, alpha: 0, duration: 220, onComplete: () => ranked.forEach((o) => o.destroy()) });
+        this.tweens.add({ targets: searching, alpha: 0, scale: 0.85, duration: 220, onComplete: () => searching.destroy() });
+      });
     });
   }
 
   // ---------------------------------------------------------------- VS
-  /** Presentación VS (diseño en ui/VersusScreen.ts) y paso al partido. */
-  /** (27-11-2026, usuario) personajes del partido: se cargan MIENTRAS se ve el VS (antes, en el preload, con la pantalla oscura) */
   private queueMatchSprites() {
     const me = getProfile().skin;
     queueNxoSpriteLoads(this.load, sheetsOf([[me, 'back'], [me, 'front'], [this.rival1Skin(), 'front'], ...(this.doubles ? [[this.duo.ally, 'back'], [this.duo.rival2, 'front']] as [string, 'back' | 'front'][] : [])]));
-    if (!this.load.isLoading()) this.load.start();
+  }
+
+  private showWhenVersusReady(botName: string, dismissSearch?: () => void) {
+    const show = () => {
+      dismissSearch?.();
+      this.showVersus(botName);
+    };
+    if (this.doubles) afterSceneLoad(this, show);
+    else show();
   }
 
   private showVersus(botName: string) {
@@ -225,36 +236,29 @@ export class MatchmakingScene extends Phaser.Scene {
           }
         : undefined,
     );
-    this.queueMatchSprites();
+    if (this.doubles) this.queueMatchSprites();
+    if (!this.load.isLoading()) this.load.start();
     // 1 s después del sonido del VS entra la música de la cancha (sigue sonando en el partido)
     this.time.delayedCall(1000, () => playMatchMusic(this, this.ambiente));
 
     // transición al partido
     this.time.delayedCall(2700 + (this.doubles ? 200 : 0), () => {
-      // (27-11-2026) si los personajes aún se cargan, el VS espera a que terminen (así el partido no queda en negro)
-      if (this.load.isLoading()) {
-        this.load.once(Phaser.Loader.Events.COMPLETE, () => this.sys.isActive() && this.goToMatch(botName, rivalLevel));
-        return;
-      }
-      this.goToMatch(botName, rivalLevel);
+      afterSceneLoad(this, () => this.goToMatch(botName, rivalLevel));
     });
   }
 
   private goToMatch(botName: string, rivalLevel: number) {
-    {
-      this.cameras.main.fadeOut(250, 0, 0, 0);
-      this.cameras.main.once('camerafadeoutcomplete', () => {
-        // Ranked: la entrada se paga justo al empezar (cancelar la búsqueda no cobra nada)
-        if (this.rankedBet) {
-          const res = enterRanked(newMatchId(), this.rankedBet);
-          if (!res.ok) return this.back(res.error === 'not_enough_coins' ? 'No te alcanzan las monedas' : 'No se pudo entrar a la Liga');
-        }
-        // (03-12-2026) apuesta del tutorial: la entrada (100) se paga aquí; MatchEndScene la liquida
-        if (this.tutBet) startTutorialBet(this.registry);
-        this.toMatch = true;
-        this.scene.start('Match', this.doubles ? { botName, rivalLevel, ambiente: this.ambiente, mode: '2v2', allyName: this.allyName, rival2Name: this.rival2Name, duo: this.duo, ...(this.intro2v2 ? { intro2v2: true } : {}) } : { botName, rivalLevel, rivalSkin: this.devRival ?? undefined, ambiente: this.ambiente, guide: this.guide });
-      });
+    if (this.rankedBet) {
+      const res = enterRanked(newMatchId(), this.rankedBet);
+      if (!res.ok) return this.back(res.error === 'not_enough_coins' ? 'No te alcanzan las monedas' : 'No se pudo entrar a la Liga');
     }
+    if (this.tutBet) startTutorialBet(this.registry);
+    this.toMatch = true;
+    const match = { botName, rivalLevel, ambiente: this.ambiente, cover: this.scene.key };
+    this.scene.launch('Match', this.doubles
+      ? { ...match, mode: '2v2', allyName: this.allyName, rival2Name: this.rival2Name, duo: this.duo, intro2v2: this.intro2v2 }
+      : { ...match, rivalSkin: this.rival1Skin(), guide: this.guide });
+    this.scene.bringToTop();
   }
 
   /** El nombre elegido se conserva desde el VS hasta el resultado. */

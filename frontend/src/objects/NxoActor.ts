@@ -205,8 +205,6 @@ const POINT_SAD = 'point-sad' as ExtraAnim;
 const POINT_DOUBT = 'point-doubt' as ExtraAnim;
 /** (18-11-2026, usuario) 2.ª celebración de punto: de rodillas deslizándose, "¡VAMOS!" (`<pack>-reacciones-5`) */
 const POINT_CHEER = 'point-cheer' as ExtraAnim;
-/** frame (0 = primero) donde se congela `point-cheer` al ganar el partido: de rodillas gritando "¡VAMOS!" */
-const CHEER_HOLD = 5;
 /** desplazamiento lateral de `point-cheer` por frame (fracción del alto del personaje): se desliza de rodillas en los frames 3-5 */
 const CHEER_SLIDE = [0, 0, 0.1, 0.18, 0.22, 0.22, 0.1, 0];
 
@@ -470,8 +468,8 @@ const PACKS: Record<SheetId, Pack> = {
 const PACK_LIST = Object.values(PACKS) as Pack[];
 /** (25-11-2026, usuario) retoque de tamaño de TODO un personaje (por la clave de su pack): ISA de frente (rival) se veía algo más chica */
 const PACK_SIZE: Record<string, number> = { isaf: 1.14, flof: 1.12 };
-/** frame (0 = el primero) en que se CONGELA la celebración de victoria de cada personaje de espaldas (la mano / raqueta arriba) */
-const VICTORY_HOLD: Record<string, number> = { nxo: 3 };
+/** Estas hojas frontales traen marcas de grito dibujadas en los cuadros 1 y 2. */
+const VICTORY_WITH_SHOUT_MARKS = new Set<SheetId>(['nxo-front', 'jun-front', 'mat-front', 'zac-front']);
 /**
  * Derrota de MAI de FRENTE (rival) en el partido: su hoja antigua no trae derrota, pero sí la de las tarjetas del resultado
  * (tools/build-end-poses.mjs, celda 192 x 128). Se carga con los sprites y la usa defeat() al perder el partido; MatchEndScene
@@ -664,7 +662,10 @@ export function registerNxoAnims(scene: Phaser.Scene) {
       const info = A(id)[a];
       // (02-12-2026, log del usuario con JUN en PERSONALIZAR: 'Frame "1" not found in texture "jun-front-backhand"') si la tira no trae sus
       // cuadros no se crea la animación: una animación SIN cuadros rompía al reproducirla (TypeError 'duration' en new NxoActor)
-      const frames = scene.anims.generateFrameNumbers(k, { start: 0, end: info.frames - 1 });
+      const range = a === 'victory' && VICTORY_WITH_SHOUT_MARKS.has(id)
+        ? { frames: [0, ...Array.from({ length: info.frames - 3 }, (_, i) => i + 3)] }
+        : { start: 0, end: info.frames - 1 };
+      const frames = scene.anims.generateFrameNumbers(k, range);
       if (!frames.length) continue;
       scene.anims.create({
         key: k,
@@ -1268,7 +1269,7 @@ export class NxoActor {
     this.swingInterruptible = false;
     this.impactHoldMs = 0;
     this.rivalRemateFall = rivalRemateFall;
-    this.followHold = useAlt || rivalRemateFall ? 6 : -1;
+    this.followHold = useAlt ? 7 : rivalRemateFall ? 6 : -1;
     this.followHeld = false;
     this.followMs = useAlt ? 500 : 0;
     // la velocidad sube lo justo para que el contacto llegue dentro de maxImpactMs aunque el golpe arranque lejos del impacto
@@ -1287,7 +1288,7 @@ export class NxoActor {
     return Math.min(maxImpactMs, ((impact - start) / (info.fps * accel)) * 1000);
   }
 
-  /** NXO golpes-10: cuadros 1–3 de preparación, 4 de espera, 5 de avance y 6 de contacto. */
+  /** El cuadro 4 se mantiene durante toda la pausa y pasa al 6 al golpear. */
   specialCineWindup() {
     const anims = this.sprite.anims;
     const clip = anims.currentAnim;
@@ -1296,8 +1297,8 @@ export class NxoActor {
     const durationMs = 3 * frameMs;
     return {
       durationMs,
-      pose: (elapsedMs: number, hitAtMs: number) => {
-        const index = elapsedMs < 0 ? Math.floor((elapsedMs + durationMs) / frameMs) : elapsedMs < hitAtMs - frameMs ? 3 : 4;
+      pose: (elapsedMs: number) => {
+        const index = elapsedMs < 0 ? Math.floor((elapsedMs + durationMs) / frameMs) : 3;
         const pose = clip.frames[index];
         if (pose && anims.currentFrame !== pose) anims.pause(pose);
       },
@@ -1805,7 +1806,8 @@ export class NxoActor {
     const frontPack = PACKS[frontId];
     const last = (k: string) => {
       const a = this.scene.anims.get(k);
-      return a && this.scene.textures.exists(k) ? { key: k, frame: a.frames.length - 1 } : null;
+      const frame = a?.getLastFrame();
+      return frame && this.scene.textures.exists(k) ? { key: k, frame: Number(frame.textureFrame) } : null;
     };
     const idleKey = spriteKey(frontId, 'idle');
     const fallback = this.scene.textures.exists(idleKey) ? { key: idleKey, frame: 0 } : null;
@@ -1825,7 +1827,8 @@ export class NxoActor {
     const cfg = CFGS[endId];
     const mk = (k: string, g: { origin: { x: number; y: number }; standHeight: number }): EndClip | null => {
       const a = this.scene.anims.get(k);
-      return a && this.scene.textures.exists(k) ? { key: k, last: a.frames.length - 1, origin: ORIGIN_OF.get(k) ?? g.origin, standHeight: g.standHeight } : null;
+      const last = a?.getLastFrame();
+      return last && this.scene.textures.exists(k) ? { key: k, last: Number(last.textureFrame), origin: ORIGIN_OF.get(k) ?? g.origin, standHeight: g.standHeight } : null;
     };
     const idle = mk(spriteKey(endId, 'idle'), cfg);
     if (!idle) return null;
@@ -1929,44 +1932,14 @@ export class NxoActor {
     this.scene.tweens.add({ targets: r, alpha: 0, scale: r.scale * 0.6, duration: 140, onComplete: () => r.destroy() });
   }
 
-  /** `close` = victoria ajustada (el rival ganó algún juego): celebra de rodillas (`point-cheer`) y queda en el grito. */
-  victory(close = false) {
+  /** Celebra de pie y conserva la pose final durante el resultado. */
+  victory() {
     this.stopShake();
     this.stopLean();
     this.sprite.setFlipX(false);
     this.state = 'victory';
     this.sprite.anims.timeScale = 1;
-    if (close && this.xr(POINT_CHEER) && !this.noRacketClips) {
-      const ck = this.xk(POINT_CHEER);
-      this.playClip(ck);
-      this.holdAt(ck, CHEER_HOLD);
-      return;
-    }
-    // (18-11-2026, usuario) VICTORIA DE VERDAD (se tira al suelo, "¡VAMOS!"): clip `victory-big` (hoja extras-4, tools/build-hd.mjs) si el
-    // personaje ya lo tiene; queda en su último frame. Sin él, la celebración de siempre
-    const big = `${this.P.key}-x-victory-big`;
-    if (this.scene.anims.exists(big)) {
-      this.playClip(big);
-      return;
-    }
-    const key = this.k('victory');
-    this.playClip(key);
-    // NXO de espaldas: la celebración se CONGELA en el frame de la mano arriba (VICTORY_HOLD) y ahí se queda mientras el
-    // mapa se aleja y salen los resultados (su último frame es casi un reposo y la celebración no se notaba)
-    const hold = VICTORY_HOLD[this.id];
-    if (hold !== undefined) this.holdAt(key, hold);
-  }
-
-  /** Congela el clip `key` (en estado victoria) al llegar a su frame `hold`; ahí se queda. */
-  private holdAt(key: string, hold: number) {
-    const onUpdate = (a: Phaser.Animations.Animation, f: Phaser.Animations.AnimationFrame) => {
-      if (this.state !== 'victory' || a.key !== key) return void this.sprite.off(Phaser.Animations.Events.ANIMATION_UPDATE, onUpdate);
-      if (Number(f.textureFrame) >= hold) {
-        this.sprite.anims.stop(); // se queda dibujado el frame actual
-        this.sprite.off(Phaser.Animations.Events.ANIMATION_UPDATE, onUpdate);
-      }
-    };
-    this.sprite.on(Phaser.Animations.Events.ANIMATION_UPDATE, onUpdate);
+    this.playClip(this.k('victory'));
   }
   /** Vuelve a la pose neutra (nuevo punto: el jugador se recoloca). */
   resetPose() {

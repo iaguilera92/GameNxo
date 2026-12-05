@@ -59,8 +59,8 @@ export function drawBackground(scene: Phaser.Scene, rays = true): Phaser.GameObj
 }
 
 /** Reinicia la escena si cambia el tamaño de pantalla (p.ej. al entrar en pantalla completa). */
-export function restartOnResize(scene: Phaser.Scene) {
-  const handler = () => scene.scene.restart();
+export function restartOnResize(scene: Phaser.Scene, shouldRestart = () => true) {
+  const handler = () => { if (shouldRestart()) scene.scene.restart(); };
   scene.scale.on('resize', handler);
   scene.events.once('shutdown', () => scene.scale.off('resize', handler));
 }

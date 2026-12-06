@@ -444,6 +444,14 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create() {
+    // Precarga no bloqueante: mientras el jugador está en el menú dejamos listo su personaje para la próxima partida.
+    // El rival/compañero se carga después del emparejamiento, cuando ya conocemos exactamente qué skin se usará.
+    this.time.delayedCall(0, () => {
+      if (!this.sys.isActive()) return;
+      const skin = getPlayer().equipped?.skin ?? getProfile().skin;
+      queueNxoSpriteLoads(this.load, sheetsOf([[skin, 'back'], [skin, 'front']]));
+      if (!this.load.isLoading() && this.load.list.size) this.load.start();
+    });
     // (25-11-2026, usuario) los personajes del partido que terminó se liberan (solo queda el tuyo); nunca con un partido abierto
     registerNxoAnims(this);
     const busy = ['Match', 'MatchEnd'].some((k) => this.scene.isActive(k) || this.scene.isPaused(k) || this.scene.isSleeping(k));

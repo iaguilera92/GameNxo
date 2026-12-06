@@ -42,6 +42,15 @@ export class BootScene extends Phaser.Scene {
     queueSfx(this.load); // sonidos de juego en archivo (fx/sfx.ts)
     queueWheelFrames(this);
     queueUiSounds(this.load); // sonidos de interfaz en mp3 (solo los de UI_SOUND_FILES; el resto se sintetiza)
+    // Sonidos de MatchScene: se precargan durante la portada para que la entrada al partido no espere audio.
+    for (const [key, file] of [
+      ['marcador', 'mp3/marcador.mp3'],
+      ['cargando', 'mp3/cargando.mp3'],
+      ['inferno-hit', 'mp3/inferno.mp3'],
+      ['golpe-fuerte', 'mp3/golpe-fuerte.mp3'],
+      ['especial', 'mp3/especial.mp3'],
+      ['combo', 'mp3/combo.mp3'],
+    ] as const) if (!this.cache.audio.exists(key)) this.load.audio(key, file);
     queuePortraitLoads(this.load);
     // (25-11-2026) solo TU personaje (de espaldas y de frente): el rival se carga al ir al partido (si falta algo, se usa el dibujo de siempre)
     queueNxoSpriteLoads(this.load, sheetsOf([[getProfile().skin, 'front']])); // (26-11-2026) solo de frente: el arranque carga la mitad

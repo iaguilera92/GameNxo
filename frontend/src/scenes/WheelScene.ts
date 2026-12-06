@@ -14,6 +14,7 @@ import { arcadeButton } from '../ui/modeButtons';
 import { tapHint } from '../ui/guideFocus';
 import { clockTimer } from '../ui/TutorialDialog';
 import { GUIDE_FIRST_WHEEL } from '../domain/tutorial';
+import { isDevMode } from '../domain/devMode';
 
 /**
  * Pantalla de RULETA DIARIA (overlay sobre el menú).
@@ -193,7 +194,11 @@ export class WheelScene extends Phaser.Scene {
       this.time.delayedCall(60, () => this.reveal(slot, sp.reward!, sp.claimed, !sp.claimed));
     } else {
       this.presentIn();
-      this.tapHint(W);
+      // La instrucción grande es solo para las ruletas guiadas del tutorial antes del nivel 12.
+      // En desarrollo y en las ruletas diarias normales la interacción se entiende sin texto.
+      const matchId = sp?.matchId ?? '';
+      const tutorialWheel = matchId === GUIDE_FIRST_WHEEL || matchId.startsWith('tutorial-level:');
+      if (!isDevMode() && !this.test && tutorialWheel && getPlayer().level < 12) this.tapHint(W);
       if (this.test) this.testPicker(W, H);
     }
   }

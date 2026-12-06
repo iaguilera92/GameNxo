@@ -38,7 +38,8 @@ export const CONFIG = {
   /** (27-11-2026) espera de la sala privada de un duelo entre amigos */
   searchTimeoutPrivateMs: num(process.env.SEARCH_TIMEOUT_PRIVATE_MS, 20000),
   /** espera máxima a que los dos clientes carguen el partido antes de empezar igualmente */
-  readyTimeoutMs: num(process.env.READY_TIMEOUT_MS, 12000),
+  // La pantalla VS puede cargar sprites/ambientes antes de entrar a MatchScene; no iniciar por timeout mientras un teléfono sigue cargando.
+  readyTimeoutMs: num(process.env.READY_TIMEOUT_MS, 30_000),
   /** RECONEXIÓN: tiempo que se guarda el sitio de un jugador que se cortó en pleno partido (0 = pierde al instante) */
   reconnectGraceMs: num(process.env.RECONNECT_GRACE_MS, 15000),
   /** duración máxima de un partido en curso (después se cierra la sala por tiempo: gana quien vaya arriba) */

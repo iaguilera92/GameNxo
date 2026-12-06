@@ -109,9 +109,9 @@ export function showSettings(scene: Phaser.Scene, o: { depth?: number; onClose?:
   label(3, 'RIVAL', 'AUTO = según tu nivel', rivalIcon);
   panel.add(cycler(scene, x + pw - 34, rowY(3), s.rival, (v) => setSettings({ rival: v })));
 
-  // MODO ONLINE: ON = servidor de AWS (buscar rival real); OFF = sin multijugador (JUGAR va directo al BOT). Se guarda en el dispositivo.
+  // MODO ONLINE: ON = servidor (buscar rival real); OFF = sin multijugador (JUGAR va directo al BOT). Se guarda en el dispositivo.
   const onlineHost = ONLINE_URL.replace(/^https?:\/\//, '');
-  const onlineSub = (on: boolean) => (on ? 'Servidor AWS · ' + onlineHost : 'Sin conexión · solo contra BOT');
+  const onlineSub = (on: boolean) => (on ? 'Servidor · ' + onlineHost : 'Sin conexión · solo contra BOT');
   const subOnline = label(4, 'MODO ONLINE', onlineSub(getOnlineMode()), globeIcon);
   panel.add(
     toggle(

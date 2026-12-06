@@ -58,6 +58,8 @@ export function registerSocketHandlers(io: Server) {
     },
   );
   const readyTimers = new Map<string, NodeJS.Timeout>();
+  /** pequeña cuenta atrás común: ambos teléfonos ya cargaron y reciben START juntos */
+  const startTimers = new Map<string, NodeJS.Timeout>();
   /** LOG: sala y rol de cada conexión, también unos segundos DESPUÉS del fin (el juego manda el log del final tarde) */
   const logRoom = new Map<string, { roomId: string; role: string; mode: Room['mode']; until: number }>();
   const LOG_AFTER_MS = 30_000;
@@ -76,7 +78,7 @@ export function registerSocketHandlers(io: Server) {
     if (!room.result) return;
     const msg: OverMsg = { winner: room.result.winner, reason: room.result.reason, games: room.result.games };
     for (const p of room.players) io.to(p.id).emit(EV.OVER, msg);
-    for (const timers of [readyTimers, matchTimers]) {
+    for (const timers of [readyTimers, startTimers, matchTimers]) {
       const t = timers.get(room.id);
       if (t) clearTimeout(t);
       timers.delete(room.id);
@@ -94,9 +96,20 @@ export function registerSocketHandlers(io: Server) {
   };
 
   const started = new Set<string>();
+  const scheduleStart = (room: Room) => {
+    if (started.has(room.id) || startTimers.has(room.id)) return;
+    const timer = setTimeout(() => {
+      startTimers.delete(room.id);
+      start(room);
+    }, 700);
+    startTimers.set(room.id, timer);
+  };
   const start = (room: Room) => {
     if (started.has(room.id)) return; // una sola vez por sala
     started.add(room.id);
+    const pending = startTimers.get(room.id);
+    if (pending) clearTimeout(pending);
+    startTimers.delete(room.id);
     const t = readyTimers.get(room.id);
     if (t) clearTimeout(t);
     readyTimers.delete(room.id);
@@ -243,7 +256,7 @@ export function registerSocketHandlers(io: Server) {
       EV.READY,
       guarded('ctl', () => {
         const r = rooms.ready(socket.id);
-        if (r?.all) start(r.room);
+        if (r?.all) scheduleStart(r.room);
       }),
     );
 

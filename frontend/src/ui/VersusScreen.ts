@@ -300,7 +300,9 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
     if (name.width > pw - 40 * sc) name.setScale((pw - 40 * sc) / name.width);
     c.add(name);
     // nivel
-    const compactMastery = !!slot && side.masteredCharacters !== undefined;
+    const masteryCount = side.masteredCharacters === undefined ? 0 : Phaser.Math.Clamp(side.masteredCharacters, 0, MASTERY_CHARACTER_COUNT);
+    const hasMastery = masteryCount > 0;
+    const compactMastery = !!slot && hasMastery;
     if (!side.hideLevel) {
       const levelX = compactMastery ? -56 : 0;
       const lv = scene.add.graphics({ x: levelX });
@@ -340,19 +342,14 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
     }
     scene.tweens.add({ targets: c, x, delay: 260, duration: 460, ease: 'Back.easeOut' });
     if (side.wins && side.wins > 0 && !slot) winsBadge(scene, c, ph, side.wins); // (cards chicas del 2v2: sin insignia)
-    if (side.masteredCharacters !== undefined) {
-      const count = Phaser.Math.Clamp(side.masteredCharacters, 0, MASTERY_CHARACTER_COUNT);
-      const caption = compactMastery ? '' : ' COMPLETAS';
+    if (hasMastery) {
       const label = scene.add.text(compactMastery ? 55 : 0, compactMastery ? 38 * sc : ph / 2 + (side.wins ? 96 : 48),
-        `${count}/${MASTERY_CHARACTER_COUNT} MAESTRÍAS${caption}`, {
-          fontFamily: FONT, fontSize: compactMastery ? '15px' : '19px', color: '#ffe097',
-        }).setOrigin(0.5);
-      const pill = scene.add.graphics().setPosition(label.x, label.y);
-      const w = label.width + (compactMastery ? 12 : 28);
-      const h = compactMastery ? 24 : 36;
-      pill.fillStyle(0x201b31, 1).fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
-      pill.lineStyle(1, 0xd49c55, 0.9).strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
-      c.add([pill, label]);
+        `${masteryCount}`, { fontFamily: FONT, fontSize: compactMastery ? '17px' : '21px', color: '#ffe097', stroke: '#24152f', strokeThickness: 3 }).setOrigin(0.5);
+      const diamond = scene.add.graphics().setPosition(label.x, label.y).setRotation(Math.PI / 4);
+      const size = compactMastery ? 24 : 32;
+      diamond.fillStyle(0x33204f, 1).fillRoundedRect(-size / 2, -size / 2, size, size, 5);
+      diamond.lineStyle(2, 0xd49c55, 0.95).strokeRoundedRect(-size / 2, -size / 2, size, size, 5);
+      c.add([diamond, label]);
     }
   };
   // (19-11-2026, usuario) 2v2 con las parejas: DOS cards por mitad, una por persona, cada una sobre su personaje (izquierda / derecha);

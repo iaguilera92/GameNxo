@@ -3785,11 +3785,9 @@ export class MatchScene extends Phaser.Scene {
       if (completes) this.diag?.log('combo-full', { hit }); // (02-12-2026) LOG: barra del combo al 100 %
       this.comboHud.setEnergy(next.energy, completes && !g9c ? () => {
         if (!this.comboReadyPending) return;
-        // El 100 % se celebra antes de vaciarse: la barra crece, brilla y recién después
-        // su energía fragmentada sale hacia el personaje.
-        this.comboHud.celebrateComplete(() => {
-          if (this.comboReadyPending) this.comboReady();
-        });
+        // El combo queda incorporándose en cuanto llega al 100 %. Así el jugador
+        // puede activarlo en la siguiente jugada sin esperar la celebración visual.
+        this.comboReady();
       } : undefined);
     }
   }
@@ -3833,6 +3831,9 @@ export class MatchScene extends Phaser.Scene {
   }
 
   private comboActivate(kind: ComboKind) {
+    // Si la energía todavía está viajando al personaje, la completamos ahora:
+    // activar el combo tiene prioridad sobre la animación y no debe perderse el turno.
+    this.comboHud.completeAbsorb();
     this.stopComboReadyGlow();
     this.comboReadyBurstToken++;
     this.combos.player = consumeCombo(this.combos.player);
@@ -10942,14 +10943,23 @@ export class MatchScene extends Phaser.Scene {
       speed = SHOT_SPEED * (1 + boost);
       margin = COMBO.precisionMargin;
     } else if (power) {
-      tx = depth(0.72, 0.9);
+      // Especial en los cuadros de la T: sale paralelo a la red, manteniendo
+      // la línea lateral del jugador y buscando el fondo de los cuadros rivales.
+      // Se conserva el resto del comportamiento del especial desde el fondo.
+      const netSpecial = atNet && !inferno;
+      const rivalServiceLine = COURT.right - (this.guideServiceLine() - COURT.left);
+      tx = netSpecial
+        ? clamp(rivalServiceLine, NET_X + 110, COURT.right - 90)
+        : depth(0.72, 0.9);
       // ESPECIAL y ULTI (14-11-2026): sin joystick, al MEDIO; derecha / izquierda, a ese lado (antes el ESPECIAL iba
       // siempre a la esquina contraria al rival)
       {
         // solo el joystick de AHORA: la cinemática congela el reloj del juego y la "última dirección reciente" de antes
         // (venía corriendo) seguía contando, por eso la ULTI salía a un lado sin tocar el joystick
         const d = this.autoPlay ? this.autoAim : this.inputVector();
-        ty = Math.abs(d.x) > 0.3 ? LAT_C + Math.sign(d.x) * rand(0.7, 0.92) * (HALF_W - 30) : LAT_C + rand(-0.08, 0.08) * HALF_W;
+        ty = netSpecial
+          ? clamp(this.player.y, COURT.top + 24, COURT.bottom - 24)
+          : Math.abs(d.x) > 0.3 ? LAT_C + Math.sign(d.x) * rand(0.7, 0.92) * (HALF_W - 30) : LAT_C + rand(-0.08, 0.08) * HALF_W;
       }
       // multiplicadores una sola vez (el potenciado del globo solo existe armando el SMASH normal)
       speed = SHOT_SPEED * SMASH_SPEED_MULT * (inferno ? INFERNO.speedMult : superHit ? LOB_SMASH.powerMult : 1);

@@ -13,18 +13,14 @@ import type { RankId } from '../domain/ranks';
 import { resetMatchEnd } from '../fx/matchEnd';
 import { grantTutorialSpin, markTutorialWheelPresented, markWheelPresented, recordMatchWin, tutorialWheelToPresent, wheelToPresent, wheelStatuses } from '../logic/Wheels';
 import { GUIDE, GUIDE_FIRST_WHEEL, type GuidedMatch } from '../domain/tutorial';
-import { markTutorialSeen } from '../domain/operations';
+import { awardMastery, markTutorialSeen } from '../domain/operations';
 import { openWheel, WheelScene } from './WheelScene';
+import type { MasteryGain } from './MasteryScene';
+import { masteryLevel } from '../domain/characterPassives';
 import { coin2v2Image, coinIcon, drawWheelFace, drawXpIcon } from '../ui/wheelArt';
 import { WHEEL } from '../domain/wheelConfig';
 import { commit, getPlayer } from '../domain/playerStore';
-import { awardMastery } from '../domain/operations';
 import { MISSIONS, missionCoins, missionDef, missionReward, type MissionId } from '../domain/matchMissions';
-import { masteryLevel, passiveOf } from '../domain/characterPassives';
-
-/** (18-11-2026, usuario) fila "+1 MAESTRÍA" en el resultado: oculta (la maestría se ve en PERSONALIZAR) */
-const SHOW_MASTERY_ROW = false as boolean;
-import { drawPassiveIcon, skinName } from '../ui/passiveInfo';
 import { myLeague, myPosition, rankedState, settleCurrentRanked } from '../logic/Ranked';
 import { matchStakes } from '../domain/rankedConfig';
 import { isDevMode } from '../domain/devMode';
@@ -340,21 +336,6 @@ export class MatchEndScene extends Phaser.Scene {
       if (win) recordWin(wstore._matchId); // victorias totales (se muestran en la pantalla VS)
     }
 
-    // MAESTRÍA (docs/MAESTRIAS.md): 1 punto por partido GANADO con este personaje (usuario, contra el bot y online), una sola vez por partida y solo
-    // desde el nivel 20 de la cuenta (awardMastery lo decide: antes devuelve 0 y no se muestra nada)
-    const mstore = d as MatchEndData & { _mastery?: { skin: string; before: number; after: number } | null };
-    // (29-11-2026, usuario) en el TUTORIAL no se sube maestría (empieza en el nivel 20)
-    if (win && !d.surrendered && !d.tutorial && mstore._mastery === undefined) {
-      const skin = getProfile().skin;
-      const res = commit((st) => awardMastery(st, skin));
-      mstore._mastery = res.ok && res.gained > 0 ? { skin, before: res.before, after: res.after } : null;
-      // el MENÚ, al volver, presenta la maestría junto a la EXP: la 3.ª oleada va al personaje en vez de a las barras (MenuScene.playXpGain)
-      if (mstore._mastery) this.registry.set('menu.masteryGain', mstore._mastery);
-    }
-    this.mastery = mstore._mastery ?? null;
-    // (18-11-2026, usuario) la fila de MAESTRÍA ya no se muestra aquí (se ve en PERSONALIZAR); el punto se sigue ganando
-    this.mrow = SHOW_MASTERY_ROW && this.mastery ? 44 : 0;
-
     // oscurecido ligero (el partido sigue visible)
     const dim = this.add.rectangle(0, 0, W, H, 0x02060f, 0).setOrigin(0);
     this.tweens.add({ targets: dim, fillAlpha: win ? 0.28 : 0.38, duration: 500 });
@@ -369,7 +350,7 @@ export class MatchEndScene extends Phaser.Scene {
     this.banner(W, win);
     const btnH = 84;
     const btnY = H - 26 - btnH / 2;
-    const panelH = 108 + 16 + CARD_H + 22 + this.mrow + (this.duel() ? RANKED_H + (d.doubles ? DUEL_2V2_COIN_ROW : 0) : 0) + (d.missions ? ADD_H + (d.doubles ? ADD_2V2_PAD : 0) : 0);
+    const panelH = 108 + 16 + CARD_H + 22 + (this.duel() ? RANKED_H + (d.doubles ? DUEL_2V2_COIN_ROW : 0) : 0) + (d.missions ? ADD_H + (d.doubles ? ADD_2V2_PAD : 0) : 0);
     const panelTop = btnY - btnH / 2 - 14 - panelH;
     this.resultPanel(W, panelTop, panelH);
     this.buttons(W, btnY, btnH);
@@ -449,7 +430,7 @@ export class MatchEndScene extends Phaser.Scene {
 
     // ganador en una píldora
     const winnerName = win ? this.d.playerName : this.d.rivalName;
-    const label = this.add.text(0, 76, winnerName.toUpperCase(), { fontFamily: FONT, fontSize: '26px', color: win ? '#0a1638' : '#ffffff' }).setOrigin(0.5);
+    const label = this.add.text(0, 76, winnerName, { fontFamily: FONT, fontSize: '26px', color: win ? '#0a1638' : '#ffffff' }).setOrigin(0.5);
     fitText(label, 300);
     const pw = Math.max(200, label.displayWidth + 90);
     const pill = this.add.graphics();
@@ -489,8 +470,8 @@ export class MatchEndScene extends Phaser.Scene {
       .text(0, scoreY, `${d.playerGames} - ${d.rivalGames}`, { fontFamily: FONT, fontSize: '54px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 7 })
       .setOrigin(0.5);
     const side = (w - sc.width) / 2 - 36;
-    const left = this.add.text(-w / 2 + 24, scoreY, d.playerName.toUpperCase(), { ...nameStyle, color: '#8fd0ff' }).setOrigin(0, 0.5);
-    const right = this.add.text(w / 2 - 24, scoreY, d.rivalName.toUpperCase(), { ...nameStyle, color: '#ff9aa3' }).setOrigin(1, 0.5);
+    const left = this.add.text(-w / 2 + 24, scoreY, d.playerName, { ...nameStyle, color: '#8fd0ff' }).setOrigin(0, 0.5);
+    const right = this.add.text(w / 2 - 24, scoreY, d.rivalName, { ...nameStyle, color: '#ff9aa3' }).setOrigin(1, 0.5);
     fitText(left, side);
     fitText(right, side);
     c.add([sc, left, right]);
@@ -568,12 +549,19 @@ export class MatchEndScene extends Phaser.Scene {
       // se acumula (REVANCHA no pasa por el menú: se ven todas juntas al volver)
       if (got > 0) this.registry.set('menu.coinGain', ((this.registry.get('menu.coinGain') as number | undefined) ?? 0) + got);
     }
+
+    // El premio de maestría se presenta en su propia pantalla, una vez liquidadas las recompensas del partido.
+    const mstore = d as MatchEndData & { _mastery?: MasteryGain | null };
+    if (d.win && !d.surrendered && !d.tutorial && mstore._mastery === undefined) {
+      const skin = d.skins?.me ?? getProfile().skin;
+      const res = commit((st) => awardMastery(st, skin));
+      mstore._mastery = res.ok && res.gained > 0 ? { skin, before: res.before, after: res.after } : null;
+    }
     this.rewardCards(c, W, top, w, sepY + 16);
 
     // --- duelo de apuestas: Ranked (con la apuesta real) o, en desarrollo, el partido online (de prueba)
     const duel = this.duel();
-    if (SHOW_MASTERY_ROW && this.mastery) this.masteryRow(c, w, sepY + 16 + CARD_H + 6, this.mastery);
-    if (duel) this.rankedDuel(c, w, sepY + 16 + CARD_H + 20 + this.mrow, duel);
+    if (duel) this.rankedDuel(c, w, sepY + 16 + CARD_H + 20, duel);
     if (d.ranked?.promotedTo) this.levelUp(W / 2, top - 26, 0, '¡ASCENSO DE LIGA!');
     // Los adicionales empiezan a aparecer mientras llegan las últimas monedas del duelo.
     if (d.missions) {
@@ -1279,42 +1267,6 @@ export class MatchEndScene extends Phaser.Scene {
     });
   }
 
-  /** maestría ganada en este partido (null = ninguna) y el alto que añade al panel */
-  private mastery: { skin: string; before: number; after: number } | null = null;
-  private mrow = 0;
-
-  /**
-   * Fila "+1 MAESTRÍA" bajo las tres recompensas: icono de la pasiva, el personaje y cuánto falta para el siguiente nivel. Si sube de
-   * nivel, el texto es dorado y dice el nivel y el % nuevos (docs/MAESTRIAS.md).
-   */
-  private masteryRow(c: Phaser.GameObjects.Container, w: number, y: number, m: { skin: string; before: number; after: number }) {
-    const def = passiveOf(m.skin);
-    if (!def) return;
-    const before = masteryLevel(m.before);
-    const after = masteryLevel(m.after);
-    const up = after > before;
-    const rw = w - 40;
-    const row = this.add.container(0, y + 17).setAlpha(0).setScale(0.9);
-    const g = this.add.graphics();
-    g.fillStyle(0x07152f, 0.95).fillRoundedRect(-rw / 2, -17, rw, 34, 17);
-    g.lineStyle(2, up ? 0xffd23f : def.color, 1).strokeRoundedRect(-rw / 2, -17, rw, 34, 17);
-    row.add(g);
-    const ic = this.add.graphics({ x: -rw / 2 + 22, y: 0 });
-    drawPassiveIcon(ic, def.id, 10, def.color);
-    row.add(ic);
-    const text = up ? `¡${def.name} NIVEL ${after}!  +${after} %` : `+1 MAESTRÍA  ·  ${def.name} · ${skinName(m.skin).toUpperCase()}`;
-    const t = this.add.text(-rw / 2 + 44, 0, text, { fontFamily: FONT, fontSize: '16px', color: up ? '#ffd23f' : '#ffffff', stroke: '#061431', strokeThickness: 3 }).setOrigin(0, 0.5).setLetterSpacing(1);
-    fitText(t, rw - 60);
-    row.add(t);
-    c.add(row);
-    // entra después de las tres recompensas; al subir de nivel, destello
-    this.time.delayedCall(1700, () => {
-      if (!row.scene) return;
-      this.tweens.add({ targets: row, alpha: 1, scale: 1, duration: 320, ease: 'Back.easeOut' });
-      if (up) sfx(this, 'equipar');
-    });
-  }
-
   /** Celebración breve: texto dorado con destello. */
   private levelUp(x: number, y: number, level: number, text?: string) {
     const t = this.add
@@ -1416,6 +1368,46 @@ export class MatchEndScene extends Phaser.Scene {
 
     // un solo cambio de pantalla por overlay (un doble toque no abre dos ruletas ni arranca dos veces)
     let leaving = false;
+    const leave = (rematch?: (menu: Phaser.Scene) => void) => {
+      if (leaving) return;
+      leaving = true;
+      const gain = (d as MatchEndData & { _mastery?: MasteryGain | null })._mastery;
+      const leveledUp = gain && masteryLevel(gain.after) > masteryLevel(gain.before);
+      if (gain && leveledUp) this.registry.set('menu.masteryLevelUp', gain);
+      else if (gain) {
+        const progress = (this.registry.get('menu.masteryProgress') as MasteryGain[] | undefined) ?? [];
+        this.registry.set('menu.masteryProgress', [...progress, gain]);
+      }
+      const tutWheel = tutorialWheelToPresent();
+      const wheelIndex = tutWheel >= 0 ? tutWheel : wheelToPresent();
+      if (rematch && wheelIndex < 0 && !leveledUp) {
+        rematch(this);
+        return;
+      }
+      if (rematch) this.registry.set('menu.afterRewards', rematch);
+      const toMenu = (covered = false) => {
+        resetMatchEnd(this.scene.get(matchKey));
+        this.scene.stop(matchKey);
+        if (covered) {
+          this.scene.stop();
+          this.scene.launch('Menu');
+          this.scene.bringToTop(WheelScene.KEY);
+          return;
+        }
+        this.scene.start('Menu');
+      };
+      if (wheelIndex >= 0) {
+        if (tutWheel >= 0) markTutorialWheelPresented(tutWheel);
+        else markWheelPresented(wheelIndex);
+        this.input.enabled = false;
+        openWheel(this, wheelIndex, { bonus: tutWheel >= 0, onCovered: () => toMenu(true) });
+        this.time.delayedCall(2500, () => {
+          if (!this.scene.isActive(WheelScene.KEY)) toMenu();
+        });
+        return;
+      }
+      toMenu();
+    };
     // Para avanzar en el tutorial 1v1 hay que ganar el partido.
     const tutRetry = !!d.tutorial && !d.win && !d.lan && !d.doubles;
     if (tutRetry) {
@@ -1431,35 +1423,7 @@ export class MatchEndScene extends Phaser.Scene {
       return;
     }
     const menuOnly = !!d.guide || (!!d.tutorial && !!d.noBet && !d.win);
-    const cont = arcadeButton(this, menuOnly ? W / 2 : x0, y, bw, bh, 'CONTINUAR', () => {
-      if (leaving) return;
-      leaving = true;
-      const toMenu = (covered = false) => {
-        resetMatchEnd(this.scene.get(matchKey));
-        this.scene.stop(matchKey);
-        if (covered) {
-          this.scene.stop();
-          this.scene.launch('Menu');
-          this.scene.bringToTop(WheelScene.KEY);
-          return;
-        }
-        this.scene.start('Menu');
-      };
-      // La ruleta del tutorial tiene prioridad y cubre el resultado antes de cambiar al menú.
-      const tutWheel = tutorialWheelToPresent();
-      const wheelIndex = tutWheel >= 0 ? tutWheel : wheelToPresent();
-      if (wheelIndex >= 0) {
-        if (tutWheel >= 0) markTutorialWheelPresented(tutWheel);
-        else markWheelPresented(wheelIndex);
-        this.input.enabled = false;
-        openWheel(this, wheelIndex, { bonus: tutWheel >= 0, onCovered: () => toMenu(true) });
-        this.time.delayedCall(2500, () => {
-          if (!this.scene.isActive(WheelScene.KEY)) toMenu();
-        });
-        return;
-      }
-      toMenu();
-    }, { palette: 'yellow', noShadow: true }); // (21-11-2026, usuario) sin la sombra azul
+    const cont = arcadeButton(this, menuOnly ? W / 2 : x0, y, bw, bh, 'CONTINUAR', () => leave(), { palette: 'yellow', noShadow: true });
     if (menuOnly) {
       cont.setAlpha(0).setY(y + 40);
       this.tweens.add({ targets: cont, alpha: 1, y, duration: 380, delay: 550, ease: 'Back.easeOut' });
@@ -1467,28 +1431,26 @@ export class MatchEndScene extends Phaser.Scene {
     }
     // REVANCHA: misma lógica que ya existía (reiniciar el partido con el mismo rival).
     // En Ranked se vuelve a buscar partida con la misma apuesta (la entrada se paga de nuevo al empezar).
-    const again = arcadeButton(this, x1, y, bw, bh, d.ranked ? 'OTRA DE LIGA' : d.lan ? 'OTRA PARTIDA' : 'REVANCHA', () => {
-      if (leaving) return;
-      leaving = true;
-      resetMatchEnd(this.scene.get(matchKey));
+    const again = arcadeButton(this, x1, y, bw, bh, d.ranked ? 'OTRA DE LIGA' : d.lan ? 'OTRA PARTIDA' : 'REVANCHA', () => leave((source) => {
+      resetMatchEnd(source.scene.get(matchKey));
       if (d.ranked) {
-        this.scene.stop(matchKey);
-        this.scene.start('Matchmaking', { ranked: { bet: d.ranked.bet ?? 1 } });
+        source.scene.stop(matchKey);
+        source.scene.start('Matchmaking', { ranked: { bet: d.ranked.bet ?? 1 } });
         return;
       }
       if (d.lan && d.doubles) {
-        this.scene.stop(matchKey);
-        this.scene.start('LanSearch', { mode: '2v2', fallback: { unranked: false, from: 'Menu', mode: '2v2' } });
+        source.scene.stop(matchKey);
+        source.scene.start('LanSearch', { mode: '2v2', fallback: { unranked: false, from: 'Menu', mode: '2v2' } });
         return;
       }
       if (d.lan) {
         // red: nueva búsqueda de rival (sin rival, se ofrece el BOT como siempre)
-        this.scene.stop(matchKey);
-        this.scene.start('LanSearch', { fallback: { unranked: true, from: 'Menu' } });
+        source.scene.stop(matchKey);
+        source.scene.start('LanSearch', { fallback: { unranked: true, from: 'Menu' } });
         return;
       }
-      this.scene.start(matchKey, d.doubles ? { botName: d.botName, rivalLevel: d.rivalLevel, mode: '2v2', allyName: d.doubles.allyName, rival2Name: d.doubles.rival2Name, duo: d.doubles.duo } : { botName: d.botName, rivalLevel: d.rivalLevel, rivalSkin: d.rivalSkin });
-    }, { palette: 'blue' });
+      source.scene.start(matchKey, d.doubles ? { botName: d.botName, rivalLevel: d.rivalLevel, mode: '2v2', allyName: d.doubles.allyName, rival2Name: d.doubles.rival2Name, duo: d.doubles.duo } : { botName: d.botName, rivalLevel: d.rivalLevel, rivalSkin: d.rivalSkin });
+    }), { palette: 'blue' });
     for (const [b, delay] of [[cont, 550], [again, 620]] as const) {
       b.setAlpha(0).setY(y + 40);
       this.tweens.add({ targets: b, alpha: 1, y, duration: 380, delay, ease: 'Back.easeOut' });

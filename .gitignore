@@ -13,3 +13,7 @@ backend/.env
 backend/deploy.log
 backend/logs/
 backend/data/
+
+# (06-12-2026) respaldo del servidor AWS y logs descargados: datos privados (amigos, LOG_KEY)
+respaldo-nxo.tgz
+logs-aws/

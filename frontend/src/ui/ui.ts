@@ -88,3 +88,21 @@ export function flatButton(
   return c;
 }
 
+export function backButton(scene: Phaser.Scene, x: number, y: number, onClick: () => void) {
+  const c = scene.add.container(x, y);
+  const size = 64;
+  const half = size / 2;
+  const g = scene.add.graphics();
+  g.fillStyle(0x000000, 0.35).fillRoundedRect(-half + 3, -half + 5, size, size, 18);
+  g.fillStyle(0x0b1733, 0.94).fillRoundedRect(-half, -half, size, size, 18);
+  g.lineStyle(3, 0x3a7bff, 1).strokeRoundedRect(-half, -half, size, size, 18);
+  g.lineStyle(6, 0xffffff, 1).beginPath().moveTo(6, -13).lineTo(-8, 0).lineTo(6, 13).strokePath();
+  c.add(g);
+  c.setSize(size, size).setInteractive({ useHandCursor: true });
+  c.on('pointerdown', () => {
+    scene.tweens.add({ targets: c, scale: { from: 0.88, to: 1 }, duration: 180, ease: 'Back.easeOut' });
+    onClick();
+  });
+  return c;
+}
+

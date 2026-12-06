@@ -161,11 +161,7 @@ export class ScoreBoard extends Phaser.GameObjects.Container {
     const names = [cfg.player, cfg.rival];
     for (let side = 0; side < 2; side++) {
       const nx = AX(ART.names[side].x);
-      const t = this.scene.add
-        .text(nx, AY(ART.nameY), names[side].toUpperCase(), { fontFamily: FONT, fontSize: '25px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 })
-        .setOrigin(0.5);
-      fitText(t, ART.names[side].maxW * ART_K, 0.7); // si no cabe: achica y termina en "..."
-      this.add(t);
+      this.sideNames(nx, AY(ART.nameY), names[side], ART.names[side].maxW * ART_K, 25);
       // juegos ganados: cada uno sobre su hueco (si hay más de 2, se siguen hacia el centro del panel)
       for (let i = 0; i < this.gamesToWin; i++) {
         const hx = ART.holes[side][i] ?? ART.holes[side][ART.holes[side].length - 1] + (i - ART.holes[side].length + 1) * 92;
@@ -229,12 +225,7 @@ export class ScoreBoard extends Phaser.GameObjects.Container {
     const spanIn = CW / 2 + 8;
     const spanOut = Math.abs(outer) - 46;
     const cx = ((spanIn + spanOut) / 2) * dir;
-    const t = this.scene.add
-      .text(cx, top + 25, name.toUpperCase(), { fontFamily: FONT, fontSize: '26px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 })
-      .setOrigin(0.5);
-    // sin pisar la pelota de saque ni la placa central; si no cabe: achica un poco y termina en "..."
-    fitText(t, spanOut - spanIn - 6, 0.78);
-    this.add(t);
+    this.sideNames(cx, top + 25, name, spanOut - spanIn - 6, 26);
 
     // juegos ganados (puntos dorados discretos)
     const n = this.gamesToWin;
@@ -254,6 +245,19 @@ export class ScoreBoard extends Phaser.GameObjects.Container {
     ball.add(bg);
     this.add(ball);
     this.balls[side] = ball;
+  }
+
+  /** Los dobles tienen una línea por jugador para que se lean ambos alias. */
+  private sideNames(x: number, y: number, name: string, width: number, size: number) {
+    const names = name.split(' / ', 2);
+    const pair = names.length === 2;
+    names.forEach((alias, i) => {
+      const label = this.scene.add.text(x, pair ? y + (i - 0.5) * 20 : y, alias, {
+        fontFamily: FONT, fontSize: `${pair ? 19 : size}px`, color: '#ffffff', stroke: '#0a1638', strokeThickness: pair ? 4 : 5,
+      }).setOrigin(0.5);
+      fitText(label, width, 0.7);
+      this.add(label);
+    });
   }
 
   private centerPlate() {

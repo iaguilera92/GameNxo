@@ -15,7 +15,7 @@ export interface PassPortrait {
   box: { x0: number; y0: number; x1: number; y1: number };
 }
 
-export const JUN_PORTRAIT: PassPortrait = { key: 'portrait-jun', file: 'assets/characters/jun_portrait.webp', w: 1122, h: 1402, box: { x0: 155, y0: 16, x1: 1075, y1: 1384 } };
+export const JUN_PORTRAIT: PassPortrait = { key: 'portrait-jun', file: 'assets/characters/jun_portrait.webp', w: 1024, h: 1536, box: { x0: 131, y0: 27, x1: 987, y1: 1501 } };
 
 export const GUS_PORTRAIT: PassPortrait = { key: 'portrait-gus', file: 'assets/characters/gus_portrait_v4.webp', w: 1024, h: 1536, box: { x0: 32, y0: 3, x1: 1016, y1: 1536 } };
 

@@ -11,12 +11,14 @@ import { priceFor, shopItem } from './shopCatalog';
 import { TUTORIAL_GIFTS } from './tutorial';
 import { bpAddXpInPlace } from './battlePassConfig';
 import { ZONE_STAT_MAX, type ZoneStatKey, zoneStatsOf } from './zoneProgress';
-import { MASTERY, MASTERY_MAX_POINTS, passiveOf } from './characterPassives';
+import { MASTERY, MASTERY_MAX_POINTS, NXO_MASTERY_STYLE, masteryLevel, masteryReward, passiveOf } from './characterPassives';
 import { type InfernoPower, infernoOwned, isInfernoPower } from './infernoPowers';
 import { type ChargeFxId, chargeFxOwned, isChargeFx } from './chargeFx';
 import { type CharColorId, charColorOwned, isCharColor } from './charColors';
 import { type SmashPower, isSmashPower, smashOwned } from './smashPowers';
 import { type DefensivePower, defensiveOwned, isDefensivePower } from './defensivePowers';
+import type { PlayableSkinId } from '../characters/catalog';
+import { type EmoteKind, equippedEmotes, MAX_EQUIPPED_EMOTES, ownedEmotes } from './emotes';
 
 export type OpError =
   | 'invalid_amount'
@@ -30,6 +32,7 @@ export type OpError =
   | 'already_owned'
   | 'not_owned'
   | 'duplicate_ability'
+  | 'emote_limit'
   | 'not_enough_cash'
   | 'real_money_only'
   | 'not_enough_rays'
@@ -42,6 +45,15 @@ export type OpError =
 export type OpResult<T = object> = ({ ok: true; state: PlayerState } & T) | { ok: false; error: OpError };
 
 const fail = (error: OpError): { ok: false; error: OpError } => ({ ok: false, error });
+
+export function toggleEquippedEmote(s: PlayerState, skin: PlayableSkinId, kind: EmoteKind): OpResult {
+  if (!owns(s, itemId.skin(skin)) || !ownedEmotes(s.owned, skin).includes(kind)) return fail('not_owned');
+  const current = equippedEmotes(s, skin);
+  const removing = current.includes(kind);
+  if (!removing && current.length >= MAX_EQUIPPED_EMOTES) return fail('emote_limit');
+  const emotes = removing ? current.filter((emote) => emote !== kind) : [...current, kind];
+  return { ok: true, state: { ...s, equipped: { ...s.equipped, emotes: { ...s.equipped.emotes, [skin]: emotes } } } };
+}
 
 // ---------------------------------------------------------------- progresión
 
@@ -164,15 +176,41 @@ export function upgradeZoneStat(s: PlayerState, stat: ZoneStatKey, skin: string 
 }
 
 /**
- * MAESTRÍA: suma 1 punto al personaje skin por un partido GANADO (docs/MAESTRIAS.md). Solo cuenta desde el nivel 20 de la cuenta y hasta el
- * nivel máximo de maestría; antes devuelve ok sin cambios (gained = 0). Solo personajes con pasiva.
+ * Suma un punto de maestría por victoria y deja pendiente el premio de cada nivel alcanzado.
  */
 export function awardMastery(s: PlayerState, skin: string): OpResult<{ gained: number; before: number; after: number }> {
   const before = s.mastery?.[skin] ?? 0;
   if (!passiveOf(skin) || s.level < MASTERY.unlockLevel || before >= MASTERY_MAX_POINTS) return { ok: true, state: s, gained: 0, before, after: before };
+  const after = before + 1;
+  const level = masteryLevel(after);
   const n = clonePlayer(s);
-  n.mastery = { ...(n.mastery ?? {}), [skin]: before + 1 };
-  return { ok: true, state: n, gained: 1, before, after: before + 1 };
+  n.mastery = { ...n.mastery, [skin]: after };
+  if (level > masteryLevel(before)) {
+    n.masteryPending = { ...n.masteryPending, [skin]: [...(n.masteryPending?.[skin] ?? []), level] };
+  }
+  return { ok: true, state: n, gained: 1, before, after };
+}
+
+export function claimMasteryReward(s: PlayerState, skin: string, level: number): OpResult<{ given: boolean; styleGranted?: boolean }> {
+  const pending = s.masteryPending?.[skin];
+  if (!passiveOf(skin) || !pending?.includes(level) || level < 1 || level > masteryLevel(s.mastery?.[skin] ?? 0)) {
+    return { ok: true, state: s, given: false };
+  }
+  const n = clonePlayer(s);
+  const remaining = pending.filter((entry) => entry !== level);
+  if (remaining.length) n.masteryPending![skin] = remaining;
+  else {
+    delete n.masteryPending![skin];
+    if (Object.keys(n.masteryPending!).length === 0) delete n.masteryPending;
+  }
+  const { coins, coins2v2, cash } = masteryReward(level);
+  n.coins += coins;
+  n.coins2v2 = (n.coins2v2 ?? 0) + coins2v2;
+  n.gems += cash;
+  const styleGranted = skin === NXO_MASTERY_STYLE.skin && level === NXO_MASTERY_STYLE.level &&
+    !charColorOwned(n.owned, NXO_MASTERY_STYLE.color, skin);
+  if (styleGranted) n.owned.push(NXO_MASTERY_STYLE.item);
+  return { ok: true, state: n, given: true, styleGranted };
 }
 
 // ---------------------------------------------------------------- tienda / inventario

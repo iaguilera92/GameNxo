@@ -153,13 +153,13 @@ test('exceso de mensajes por segundo: se descartan los sobrantes', async () => {
   b.close();
 });
 
-test('marco del perfil y estilo de zona: llegan al rival si son conocidos; si no, se omiten', async () => {
+test('marco, estilo de zona y maestrías completadas se comparten con el rival', async () => {
   const a = await client();
   const b = await client();
-  a.emit(EV.FIND, { profile: { name: 'Ana', level: 3, skin: 'nxo', frame: 'gold', zone: 'shadow' } });
+  a.emit(EV.FIND, { profile: { name: 'Ana', level: 3, skin: 'nxo', frame: 'gold', zone: 'shadow', masteredCharacters: 0 } });
   await once(a, EV.SEARCHING);
-  const ma = once<{ opponent: { frame?: string; zone?: string } }>(a, EV.MATCHED);
-  const mb = once<{ opponent: { frame?: string; zone?: string } }>(b, EV.MATCHED);
+  const ma = once<{ opponent: { frame?: string; zone?: string; masteredCharacters?: number } }>(a, EV.MATCHED);
+  const mb = once<{ opponent: { frame?: string; zone?: string; masteredCharacters?: number } }>(b, EV.MATCHED);
   b.emit(EV.FIND, { profile: { name: 'Beto', level: 3, skin: 'nxo', frame: '<script>', zone: 'lava' } });
   const [ra, rb] = await Promise.all([ma, mb]);
   assert.equal(rb.opponent.frame, 'gold');
@@ -167,6 +167,8 @@ test('marco del perfil y estilo de zona: llegan al rival si son conocidos; si no
   // estilo de ZONA: el conocido llega; uno inventado se omite
   assert.equal(rb.opponent.zone, 'shadow');
   assert.equal(ra.opponent.zone, undefined);
+  assert.equal(rb.opponent.masteredCharacters, 0);
+  assert.equal(ra.opponent.masteredCharacters, undefined);
   a.close();
   b.close();
 });
@@ -176,13 +178,14 @@ test('2v2: dos humanos en la misma sala, sin espejo de modo; si el compañero se
   const b = await client();
   a.emit(EV.FIND, { ...profile('Ana'), mode: '2v2' });
   await once(a, EV.SEARCHING);
-  const ma = once<{ role: string; mode?: string; opponent: { name: string } }>(a, EV.MATCHED);
+  const ma = once<{ role: string; mode?: string; opponent: { name: string; masteredCharacters?: number } }>(a, EV.MATCHED);
   const mb = once<{ role: string; mode?: string; token?: string }>(b, EV.MATCHED);
-  b.emit(EV.FIND, { ...profile('Beto'), mode: '2v2' });
+  b.emit(EV.FIND, { profile: { ...profile('Beto').profile, masteredCharacters: 3 }, mode: '2v2' });
   const [ra, rb] = await Promise.all([ma, mb]);
   assert.equal(ra.mode, '2v2');
   assert.equal(rb.mode, '2v2');
   assert.equal(ra.opponent.name, 'Beto'); // en 2v2 "opponent" es el compañero
+  assert.equal(ra.opponent.masteredCharacters, 3);
   const sa = once(a, EV.START);
   const sb = once(b, EV.START);
   a.emit(EV.READY);

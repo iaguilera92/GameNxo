@@ -12,6 +12,7 @@ import { startIntroMusic } from '../fx/introMusic';
 import { sfx } from '../fx/sfx';
 import { uiSound } from '../fx/uiSound';
 import { drawPassiveIcon } from '../ui/passiveInfo';
+import { characterCardFace, characterCardTexture } from '../ui/characterCard';
 import type { SkinId } from '../characters/skins';
 import { queueNxoSpriteLoads, sheetsOf } from '../objects/NxoActor';
 
@@ -53,20 +54,6 @@ const PICK_BENEFITS: Record<PassiveId, [string, string]> = {
   strength: ['Golpes más rápidos.', 'Devolución mucho más rápida.'],
   spin: ['Más curva en golpes y saques con efecto.', 'Devolución con más curva.'],
   resistance: ['El Defensivo recarga antes y te aturden menos.', 'Acorta aún más el aturdimiento.'],
-};
-/**
- * (24-11-2026, usuario) COLOR de la ficha de cada personaje: [tono 0-360, × saturación, × brillo]. NXO = la roja de la imagen. ISA = el fucsia de
- * su raqueta; FLO = el verde azulado de su raqueta (el usuario no lo definió: se toma de su ropa y raqueta).
- */
-const CARD_HUE: Record<string, [number, number, number]> = {
-  mai: [335, 0.85, 1.15], // rosado
-  jun: [25, 1, 1.2], // naranja
-  mat: [130, 0.95, 0.95], // verde
-  zac: [50, 1, 1.35], // amarillo
-  net: [275, 0.95, 1.1], // morado
-  isa: [315, 1, 1.05], // fucsia (su raqueta)
-  rin: [195, 0.95, 1.3], // celeste
-  flo: [178, 0.85, 0.95], // verde azulado (su raqueta)
 };
 /** (24-11-2026, usuario) los dos pasos con el título y el botón a la misma altura: centro del título y distancia del botón al borde de abajo */
 const TITLE_Y = 140;
@@ -162,7 +149,7 @@ export class OnboardingScene extends Phaser.Scene {
     this.tweens.add({ targets: pen, alpha: 1, scale: 1, delay: 1300, duration: 260, ease: 'Back.easeOut' });
     // aviso de las reglas: píldora con (i)
     const iy = by + bh / 2 + 52;
-    const rule = this.add.text(W / 2 + 22, iy, `De ${USERNAME.min} a ${USERNAME.max} letras o números`, { fontFamily: FONT, fontSize: '22px', color: '#ffffff' }).setOrigin(0.5);
+    const rule = this.add.text(W / 2 + 22, iy, `${USERNAME.min} a ${USERNAME.max} caracteres · Letras, números y _`, { fontFamily: FONT, fontSize: '22px', color: '#ffffff' }).setOrigin(0.5);
     const pw = rule.width + 100;
     const pill = this.add.graphics();
     pill.fillStyle(0x060f2a, 0.85).fillRoundedRect(W / 2 - pw / 2, iy - 24, pw, 48, 24);
@@ -177,7 +164,7 @@ export class OnboardingScene extends Phaser.Scene {
     const next = () => {
       const n = validUsername(this.nameBox?.value ?? '');
       if (!n) {
-        err.setText(`Escribe un nombre de ${USERNAME.min} a ${USERNAME.max} letras o números`);
+        err.setText(`Usa de ${USERNAME.min} a ${USERNAME.max} caracteres`);
         return;
       }
       this.name = n;
@@ -227,9 +214,9 @@ export class OnboardingScene extends Phaser.Scene {
     el.placeholder = '';
     for (let i = 1; i <= ph.length; i++) setTimeout(() => el.isConnected && (el.placeholder = ph.slice(0, i)), 250 + i * 110);
     el.value = this.name;
-    // (25-11-2026, usuario) solo letras y números (sin espacios ni símbolos)
+    // El alias admite letras, números y guion bajo.
     el.addEventListener('input', () => {
-      const clean = el.value.replace(/[^A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ]/g, '');
+      const clean = el.value.replace(/[^A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ_]/g, '');
       if (clean !== el.value) el.value = clean;
     });
     el.autocomplete = 'off';
@@ -450,11 +437,11 @@ export class OnboardingScene extends Phaser.Scene {
       const pas = passiveOf(selected);
       hint.setVisible(false);
       card.setVisible(true);
-      cardImg?.setTexture(this.cardTexture(selected)).setDisplaySize(cardW, cardH); // la ficha del color del personaje
+      cardImg?.setTexture(characterCardTexture(this, selected)).setDisplaySize(cardW, cardH); // la ficha del color del personaje
       face?.destroy();
       // la cabeza centrada en la zona y de la cabeza a los hombros dentro de ella (antes se centraba el retrato entero y la cabeza, que está a
       // un lado de la raqueta, se cortaba a la izquierda)
-      const fd = this.faceOf(selected);
+      const fd = characterCardFace(this, selected);
       if (fd) {
         const zw = faceB.x - faceA.x;
         const zh = faceB.y - popY;
@@ -472,56 +459,6 @@ export class OnboardingScene extends Phaser.Scene {
       pasT.setScale(Math.min(1, (780 * k) / Math.max(1, pasT.width)));
       this.setPickBenefits(descT, (1640 - 745) * k, pas?.id);
     };
-  }
-
-  /**
-   * (24-11-2026, usuario) La ficha (perfil-pj, roja = NXO) del COLOR de cada personaje: se cambia el tono de lo rojo (marco, caja del nombre,
-   * franjas y raqueta del fondo) y se deja igual lo azul. Se hace una vez por personaje (textura `ob-card-<id>`).
-   */
-  private cardTexture(id: string): string {
-    const hue = CARD_HUE[id];
-    if (hue === undefined || !this.textures.exists('ob-card')) return 'ob-card';
-    const key = `ob-card-${id}`;
-    if (this.textures.exists(key)) return key;
-    const src = this.textures.get('ob-card').getSourceImage() as HTMLImageElement;
-    const tex = this.textures.createCanvas(key, src.width, src.height);
-    if (!tex) return 'ob-card';
-    const ctx = tex.getContext();
-    ctx.drawImage(src, 0, 0);
-    const img = ctx.getImageData(0, 0, src.width, src.height);
-    const d = img.data;
-    const [th, ts, tv] = hue;
-    let dh = th - 355; // giro de tono desde el rojo de la ficha
-    if (dh > 180) dh -= 360;
-    if (dh < -180) dh += 360;
-    for (let i = 0; i < d.length; i += 4) {
-      if (d[i + 3] === 0) continue;
-      const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
-      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), dl = mx - mn;
-      if (dl < 0.02) continue;
-      let h = mx === r ? ((g - b) / dl) % 6 : mx === g ? (b - r) / dl + 2 : (r - g) / dl + 4;
-      h *= 60;
-      if (h < 0) h += 360;
-      const sat = dl / mx;
-      const dist = Math.min(Math.abs(h - 355), 360 - Math.abs(h - 355));
-      // peso suave: hacia el naranja se corta pronto (el borde dorado no cambia); hacia el morado, degradado
-      const wh = h < 180 ? (h <= 12 ? 1 : h >= 22 ? 0 : 1 - (h - 12) / 10) : dist <= 30 ? 1 : dist >= 70 ? 0 : 1 - (dist - 30) / 40;
-      const wsat = sat <= 0.12 ? 0 : sat >= 0.3 ? 1 : (sat - 0.12) / 0.18;
-      const w = wh * wsat;
-      if (w <= 0) continue;
-      // se GIRA el tono (conserva los degradados); saturación y brillo según el color
-      const nh = (((h + dh * w) % 360) + 360) % 360;
-      const ns = Math.min(1, sat * (1 + (ts - 1) * w));
-      const nv = Math.min(1, mx * (1 + (tv - 1) * w));
-      const c = nv * ns, x = c * (1 - Math.abs(((nh / 60) % 2) - 1)), m = nv - c;
-      const [rr, gg, bb] = nh < 60 ? [c, x, 0] : nh < 120 ? [x, c, 0] : nh < 180 ? [0, c, x] : nh < 240 ? [0, x, c] : nh < 300 ? [x, 0, c] : [c, 0, x];
-      d[i] = (rr + m) * 255;
-      d[i + 1] = (gg + m) * 255;
-      d[i + 2] = (bb + m) * 255;
-    }
-    ctx.putImageData(img, 0, 0);
-    tex.refresh();
-    return key;
   }
 
   /** Botón redondo con flecha hacia atrás (azul, sin sombra). */
@@ -575,24 +512,6 @@ export class OnboardingScene extends Phaser.Scene {
       line.setScale(k).setX(left + (avail - x * k) / 2);
       c.add(line);
     });
-  }
-
-  /**
-   * (24-11-2026, usuario) CARA de un personaje para la ficha: centro de la cabeza (x) y arriba del pelo (y) en px de su retrato, y el alto
-   * de la cabeza a los hombros. Sin datos: el centro y el tercio de arriba de la caja visible.
-   */
-  private faceOf(id: string): { key: string; w: number; h: number; cx: number; top: number; fh: number } | null {
-    const FACE: Record<string, { cx: number; top: number; fh: number }> = { nxo: { cx: 450, top: 18, fh: 690 }, mai: { cx: 440, top: 10, fh: 690 } }; // (26-11-2026, usuario) Mai un poco mas pequena (fh 600 -> 690)
-    const key = id === 'nxo' ? 'portrait-nxo' : id === 'mai' ? 'portrait-mai' : rosterPortrait(id)?.key;
-    if (!key || !this.textures.exists(key)) return null;
-    const src = this.textures.get(key).getSourceImage() as { width: number; height: number };
-    const p = rosterPortrait(id);
-    // (25-11-2026, usuario) Mat: la cara un poco más a la derecha para que se vea la oreja (la raqueta puede cortarse)
-    // (25-11-2026, usuario) Jun: también a la derecha (se ve la oreja) y un poco más pequeño (FH: más alto de cara = dibujo más chico)
-    const SHIFT: Record<string, number> = { mat: 0.1, isa: 0.16, jun: 0.1, net: 0.12, zac: 0.09 };
-    const FH: Record<string, number> = { jun: 1.15, isa: 1.15, mat: 1.15 }; // (26-11-2026, usuario) Mat también un poco más pequeño
-    const f = FACE[id] ?? (p ? { cx: (p.box.x0 + p.box.x1) / 2 - (p.box.x1 - p.box.x0) * (SHIFT[id] ?? 0), top: p.box.y0, fh: (p.box.y1 - p.box.y0) * 0.42 * (FH[id] ?? 1) } : { cx: src.width / 2, top: 0, fh: src.height * 0.42 });
-    return { key, w: src.width, h: src.height, ...f };
   }
 
   private portrait(id: string, x: number, feetY: number, h: number): Phaser.GameObjects.GameObject | undefined {

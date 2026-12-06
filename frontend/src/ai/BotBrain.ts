@@ -68,6 +68,8 @@ export interface BotTickInput {
   noAbilities?: boolean;
   /** Punto de espera o de intercepción durante el resto de dobles. */
   returnTarget?: { x: number; y: number };
+  /** Pelota abierta que el rival persigue desde la red. */
+  chaseTarget?: { x: number; y: number };
 }
 
 export interface BotTickResult {
@@ -365,7 +367,8 @@ export class BotBrain {
     if (forced) this.forceDash = false;
     if (forced || (reading && !this.dashDecided && !frozen)) {
       this.dashDecided = true;
-      const need = Math.hypot(this.ai.target.x - body.x, this.ai.target.y - body.y) / this.ai.speed;
+      const target = inp.chaseTarget ?? this.ai.target;
+      const need = Math.hypot(target.x - body.x, target.y - body.y) / this.ai.speed;
       if (!inp.noAbilities && !this.netPractice && !this.safeFeed && this.dashCd <= 0 && (forced ? this.abil.dash > 0 : need > DASH_AI.needS && Math.random() < this.abil.dash)) {
         this.dashT = DASH_AI.time;
         this.dashCd = DASH_COOLDOWN * this.cdK;
@@ -404,7 +407,7 @@ export class BotBrain {
     const max = this.ai.speed * (dashing ? DASH_AI.mult : 1);
     const accel = max * MOVE.accel * (dashing ? 2 : 1);
     const decel = max * MOVE.decel;
-    const target = inp.returnTarget ?? this.ai.target;
+    const target = inp.returnTarget ?? inp.chaseTarget ?? this.ai.target;
     const dx = target.x - body.x;
     const dy = target.y - body.y;
     const dist = Math.hypot(dx, dy);

@@ -7,6 +7,7 @@ import { applyCharColor } from '../fx/CharColorFx';
 import type { SkinId } from '../characters/skins';
 import type { FrameId } from '../domain/profileFrames';
 import { FRAME_IDS } from '../domain/profileFrames';
+import { MASTERY_CHARACTER_COUNT } from '../domain/characterPassives';
 import { LEAGUE_STYLE } from './leagueStyle';
 import INTRO_2V2 from './intro-2v2.json';
 import INTRO_2 from './intro-2.json';
@@ -28,6 +29,7 @@ export interface VersusSide {
   streak?: number;
   /** victorias totales: se muestran bajo la placa con un trofeo. 0 o sin dato = no se muestra nada */
   wins?: number;
+  masteredCharacters?: number;
   /** ESTILO DE COLOR del personaje (solo el jugador; fx/CharColorFx.ts) */
   color?: string;
   /** MARCO del perfil (domain/profileFrames.ts): borde de la placa con el color de esa liga. Sin marco = azul / rojo */
@@ -292,18 +294,20 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
     c.add([tag, tagT]);
     // nombre (se reduce si es largo)
     const name = scene.add
-      .text(0, (side.hideLevel ? 8 : -10) * sc, side.name.toUpperCase(), // (26-11-2026, usuario) sin el NIVEL (tutorial): el nombre, centrado en la placa
+      .text(0, (side.hideLevel ? 8 : -10) * sc, side.name, // sin NIVEL (tutorial), el nombre va centrado en la placa
  { fontFamily: FONT, fontSize: `${Math.round(40 * sc)}px`, color: '#ffffff', stroke: '#050b1c', strokeThickness: Math.max(3, Math.round(6 * sc)) })
       .setOrigin(0.5);
     if (name.width > pw - 40 * sc) name.setScale((pw - 40 * sc) / name.width);
     c.add(name);
     // nivel
+    const compactMastery = !!slot && side.masteredCharacters !== undefined;
     if (!side.hideLevel) {
-      const lv = scene.add.graphics();
+      const levelX = compactMastery ? -56 : 0;
+      const lv = scene.add.graphics({ x: levelX });
       lv.fillStyle(pal.deep, 1).fillRoundedRect(-62 * sc, 22 * sc, 124 * sc, 32 * sc, 16 * sc);
       lv.lineStyle(2, pal.main, 1).strokeRoundedRect(-62 * sc, 22 * sc, 124 * sc, 32 * sc, 16 * sc);
       c.add(lv);
-      c.add(scene.add.text(0, 38 * sc, `NIVEL ${side.level}`, { fontFamily: FONT, fontSize: `${Math.round(20 * sc)}px`, color: pal.text }).setOrigin(0.5).setLetterSpacing(1));
+      c.add(scene.add.text(levelX, 38 * sc, `NIVEL ${side.level}`, { fontFamily: FONT, fontSize: `${Math.round(20 * sc)}px`, color: pal.text }).setOrigin(0.5).setLetterSpacing(1));
     }
     if (side.streak && side.streak > 0 && !slot) { // (26-11-2026, usuario) sin racha (0): no sale
       // (26-11-2026, usuario) RACHA actual: fuego con el contador dentro, en la fila del nivel
@@ -336,6 +340,20 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
     }
     scene.tweens.add({ targets: c, x, delay: 260, duration: 460, ease: 'Back.easeOut' });
     if (side.wins && side.wins > 0 && !slot) winsBadge(scene, c, ph, side.wins); // (cards chicas del 2v2: sin insignia)
+    if (side.masteredCharacters !== undefined) {
+      const count = Phaser.Math.Clamp(side.masteredCharacters, 0, MASTERY_CHARACTER_COUNT);
+      const caption = compactMastery ? '' : ' COMPLETAS';
+      const label = scene.add.text(compactMastery ? 55 : 0, compactMastery ? 38 * sc : ph / 2 + (side.wins ? 96 : 48),
+        `${count}/${MASTERY_CHARACTER_COUNT} MAESTRÍAS${caption}`, {
+          fontFamily: FONT, fontSize: compactMastery ? '15px' : '19px', color: '#ffe097',
+        }).setOrigin(0.5);
+      const pill = scene.add.graphics().setPosition(label.x, label.y);
+      const w = label.width + (compactMastery ? 12 : 28);
+      const h = compactMastery ? 24 : 36;
+      pill.fillStyle(0x201b31, 1).fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+      pill.lineStyle(1, 0xd49c55, 0.9).strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+      c.add([pill, label]);
+    }
   };
   // (19-11-2026, usuario) 2v2 con las parejas: DOS cards por mitad, una por persona, cada una sobre su personaje (izquierda / derecha);
   // si no hay datos de las 4 personas, la placa de siempre con los dos nombres juntos

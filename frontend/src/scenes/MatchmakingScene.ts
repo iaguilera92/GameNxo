@@ -2,12 +2,14 @@ import Phaser from 'phaser';
 import { getPlayer } from '../domain/playerStore';
 import type { PlayerState } from '../domain/player';
 import { equippedFrame } from '../domain/profileFrames';
+import { completedMasteries } from '../domain/characterPassives';
 import { FONT, restartOnResize, textStyle } from '../ui/theme';
 import { UI, flatButton, stadiumBg } from '../ui/ui';
 import { lookForSkin, playerLook } from '../objects/Character';
 import { type DoublesSkins, doublesSkinsFor, randomRivalFor, rivalFor, skinById, tutorialRivalFor } from '../characters/catalog';
 import { isTutorialMatch } from '../domain/tutorialMatch';
 import { rivalLevelFor } from '../ai/BotProfile';
+import { nextLocalBotNames } from '../ai/botNames';
 import { getProfile } from '../logic/Profile';
 import { queueAmbiente } from '../view/CourtView';
 import { queueNxoSpriteLoads, registerNxoAnims, sheetsOf } from '../objects/NxoActor';
@@ -33,11 +35,6 @@ import { startTutorialBet } from '../logic/tutorialBet';
 import { STREAK_LEVEL } from './MatchEndScene';
 
 const charName = (id: string) => skinById(id as SkinId).name.toUpperCase();
-const RIVAL_NAMES = [
-  'CAM28', 'DGO77', 'VAL90', 'NIC44',
-  'MART15', 'TOM62', 'LUCI08', 'JAVI56',
-  'ISI93', 'MATE41', 'SOFI72', 'GABI30',
-];
 
 /** "Buscando partida..." (presentación competitiva) y pantalla VS antes del partido. */
 export class MatchmakingScene extends Phaser.Scene {
@@ -59,6 +56,7 @@ export class MatchmakingScene extends Phaser.Scene {
 
   /** (21-11-2026) 2v2 contra bots: tú + 1 aliado BOT contra 2 rivales BOT (sin Ranked ni red) */
   private doubles = false;
+  private botName = 'Rival';
   private allyName = 'Aliado';
   private rival2Name = 'Rival 2';
   /** (25-11-2026) personajes del 2v2 (compañero y los dos rivales) */
@@ -81,12 +79,19 @@ export class MatchmakingScene extends Phaser.Scene {
     this.doubles = data?.mode === '2v2';
     {
       // (25-11-2026, usuario) 2v2: compañero y rivales, tres personajes distintos al azar (doublesSkinsFor); se pasan al partido
-      const skin = getProfile().skin;
+      const { skin, name } = getProfile();
       this.duo = doublesSkinsFor(skin);
       // (25-11-2026, usuario) 1v1 con el modo desarrollo encendido: el rival varía entre los personajes listos (se pasa al partido)
       this.devRival = !this.doubles && isDevMode() ? randomRivalFor(skin) : null;
-      this.allyName = charName(this.duo.ally);
-      this.rival2Name = charName(this.duo.rival2);
+      if (this.guide || this.intro2v2) {
+        this.botName = charName(this.rival1Skin());
+        this.allyName = charName(this.duo.ally);
+        this.rival2Name = charName(this.duo.rival2);
+      } else if (this.doubles) {
+        [this.botName, this.allyName, this.rival2Name] = nextLocalBotNames(3, name);
+      } else {
+        [this.botName] = nextLocalBotNames(1, name);
+      }
     }
     this.skipSearch = !!data?.skipSearch;
     this.rankedBet = data?.ranked?.bet ?? null;
@@ -137,7 +142,7 @@ export class MatchmakingScene extends Phaser.Scene {
 
     // El tutorial guiado y la búsqueda online ya agotada pasan directo al VS.
     if (this.skipSearch) {
-      this.showWhenVersusReady(this.rival1Name());
+      this.showWhenVersusReady(this.botName);
       return;
     }
 
@@ -175,7 +180,7 @@ export class MatchmakingScene extends Phaser.Scene {
       fill?.full(); // 2v2: el compañero bot completa la partida (4/4)
       clock.remove();
       cancel.destroy();
-      this.showWhenVersusReady(this.rival1Name(), () => {
+      this.showWhenVersusReady(this.botName, () => {
         if (ranked) this.tweens.add({ targets: ranked, alpha: 0, duration: 220, onComplete: () => ranked.forEach((o) => o.destroy()) });
         this.tweens.add({ targets: searching, alpha: 0, scale: 0.85, duration: 220, onComplete: () => searching.destroy() });
       });
@@ -205,9 +210,10 @@ export class MatchmakingScene extends Phaser.Scene {
     const rivalLevel = Math.min(MAX_LEVEL, rivalLevelFor(p.level) + tier * 2);
     // (25-11-2026, usuario) en el tutorial (bajo el nivel 20) la VS no muestra las victorias de nadie
     const tutorial = !isDevMode() && p.level < MAX_LEVEL;
+    const masteredCharacters = tutorial ? undefined : completedMasteries(getPlayer().mastery);
     showVersusScreen(
       this,
-      { name: this.doubles ? `${p.name} + ${this.allyName}` : p.name, level: p.level, look: playerLook(p.skin), portraitSkin: p.skin as SkinId, wins: tutorial ? undefined : totalWins(), streak: p.level >= STREAK_LEVEL ? (getPlayer() as PlayerState).ranked.total.streak : 0, color: p.color, frame: tutorial ? null : equippedFrame(getPlayer() as PlayerState) },
+      { name: this.doubles ? `${p.name} + ${this.allyName}` : p.name, level: p.level, look: playerLook(p.skin), portraitSkin: p.skin as SkinId, wins: tutorial ? undefined : totalWins(), masteredCharacters, streak: p.level >= STREAK_LEVEL ? (getPlayer() as PlayerState).ranked.total.streak : 0, color: p.color, frame: tutorial ? null : equippedFrame(getPlayer() as PlayerState) },
       {
         name: botName,
         level: rivalLevel,
@@ -228,7 +234,7 @@ export class MatchmakingScene extends Phaser.Scene {
             rivals: [this.duo.rival1, this.duo.rival2],
             // (19-11-2026, usuario) una card por persona: tú, tu aliado y los 2 rivales (bots)
             cards: {
-              me: { name: p.name, level: p.level, look: playerLook(p.skin) },
+              me: { name: p.name, level: p.level, look: playerLook(p.skin), masteredCharacters },
               mate: { name: this.allyName, level: p.level, look: lookForSkin(this.duo.ally, 'front', p.skin) },
               rival1: { name: botName, level: rivalLevel, look: lookForSkin(this.duo.rival1, 'front', p.skin) },
               rival2: { name: this.rival2Name, level: rivalLevel, look: lookForSkin(this.duo.rival2, 'front', p.skin) },
@@ -259,14 +265,6 @@ export class MatchmakingScene extends Phaser.Scene {
       ? { ...match, mode: '2v2', allyName: this.allyName, rival2Name: this.rival2Name, duo: this.duo, intro2v2: this.intro2v2 }
       : { ...match, rivalSkin: this.rival1Skin(), guide: this.guide });
     this.scene.bringToTop();
-  }
-
-  /** El nombre elegido se conserva desde el VS hasta el resultado. */
-  private rival1Name() {
-    const p = getProfile();
-    // (03-12-2026, usuario) con la apuesta del tutorial el bot parece un jugador real (nombre de jugador, no el del personaje)
-    if (this.doubles || (!this.tutBet && !isDevMode() && p.level <= 15)) return charName(this.rival1Skin());
-    return Phaser.Math.RND.pick(RIVAL_NAMES.filter((name) => name.toLowerCase() !== p.name.trim().toLowerCase()));
   }
 
   /** (25-11-2026, usuario) el personaje del rival 1: en el tutorial (1v1 contra el bot) intercalado por nivel (tutorialRivalFor), si no rivalFor */

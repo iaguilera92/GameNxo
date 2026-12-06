@@ -1,6 +1,7 @@
 import { installTapSound, uiSound } from '../fx/uiSound';
 import { releaseSceneTexturesOnExit } from '../ui/sceneTextures';
 import Phaser from 'phaser';
+import { drawCardShine } from '../ui/shapes';
 import { FONT, restartOnResize, textStyle } from '../ui/theme';
 import { stadiumBg } from '../ui/ui';
 import { fitText } from '../ui/fitText';
@@ -731,12 +732,6 @@ export class BattlePassScene extends Phaser.Scene {
       this.loop({ targets: edge, alpha: { from: 0.2, to: 0.85 }, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       const shine = this.add.graphics();
       card.add(shine);
-      const xMin = -w / 2 + 12;
-      const xMax = w / 2 - 12;
-      const yTop = -h / 2 + 8;
-      const yBot = h / 2 - 8;
-      const bandW = 64;
-      const slant = 46;
       const sweep = { v: 0 };
       this.loop({
         targets: sweep,
@@ -745,12 +740,7 @@ export class BattlePassScene extends Phaser.Scene {
         repeat: -1,
         repeatDelay: 1100,
         ease: 'Sine.easeInOut',
-        onUpdate: () => {
-          shine.clear();
-          const x0 = xMin - bandW - slant + (xMax - xMin + bandW + slant * 2) * sweep.v;
-          const pts = clipBandX([{ x: x0 + slant, y: yTop }, { x: x0 + slant + bandW, y: yTop }, { x: x0 + bandW, y: yBot }, { x: x0, y: yBot }], xMin, xMax);
-          if (pts.length > 2) shine.fillStyle(0xffffff, 0.17).fillPoints(pts, true);
-        },
+        onUpdate: () => drawCardShine(shine, w, h, sweep.v),
       });
     }
     // (26-11-2026, usuario) la RULETA del menú (disco + marco con su indicador), en vez de la dibujada
@@ -1471,24 +1461,6 @@ export class BattlePassScene extends Phaser.Scene {
   }
 }
 
-/** Recorta un polígono convexo a la franja vertical [xMin, xMax] (Sutherland-Hodgman en x): el destello de la card del bonus no pasa de su interior. */
-function clipBandX(pts: { x: number; y: number }[], xMin: number, xMax: number): { x: number; y: number }[] {
-  const clip = (poly: { x: number; y: number }[], inside: (p: { x: number; y: number }) => boolean, cut: (a: { x: number; y: number }, b: { x: number; y: number }) => { x: number; y: number }) => {
-    const out: { x: number; y: number }[] = [];
-    poly.forEach((cur, i) => {
-      const prev = poly[(i + poly.length - 1) % poly.length];
-      if (inside(cur)) {
-        if (!inside(prev)) out.push(cut(prev, cur));
-        out.push(cur);
-      } else if (inside(prev)) out.push(cut(prev, cur));
-    });
-    return out;
-  };
-  const at = (xv: number) => (a: { x: number; y: number }, b: { x: number; y: number }) => ({ x: xv, y: a.y + ((b.y - a.y) * (xv - a.x)) / (b.x - a.x) });
-  let r = clip(pts, (p) => p.x >= xMin, at(xMin));
-  if (r.length) r = clip(r, (p) => p.x <= xMax, at(xMax));
-  return r;
-}
 /** Billetes (dinero), mismo dibujo que el contador del menú, a escala `k`. */
 export function drawCashIcon(g: Phaser.GameObjects.Graphics, k = 1, x = 0, y = 0) {
   const b = (dx: number, dy: number, col: number) => {

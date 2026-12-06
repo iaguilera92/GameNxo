@@ -15,6 +15,8 @@ import { MatchScene } from './scenes/MatchScene';
 import { ResultScene } from './scenes/ResultScene';
 import { RankedScene } from './scenes/RankedScene';
 import { LanSearchScene } from './scenes/LanSearchScene';
+import { MasteryScene } from './scenes/MasteryScene';
+import { EmoteLoadoutScene } from './scenes/EmoteLoadoutScene';
 import { VIEW } from './view/projection';
 import { installSettings } from './logic/Settings';
 import { installBlackTransitions } from './fx/transitions';
@@ -39,7 +41,7 @@ const game = new Phaser.Game({
   // en 60 Hz un cuadro de 16,6 ms (jitter) se salta -> 30 fps (invitado) y en 120 Hz ~45. Con 100 (10 ms): 60 Hz -> 60, 120 Hz -> 60
   // (8,3 ms no llega, 16,7 sí), 90 Hz -> 90, 144 Hz -> 72; margen de 1+ ms contra el jitter en todas.
   fps: { target: 60, limit: 100 },
-  scene: [BootScene, LoginScene, OnboardingScene, MenuScene, CustomizeScene, ShopScene, BattlePassScene, MatchmakingScene, MatchScene, ResultScene, RankedScene, LanSearchScene],
+  scene: [BootScene, LoginScene, OnboardingScene, MenuScene, CustomizeScene, ShopScene, BattlePassScene, MatchmakingScene, MatchScene, ResultScene, RankedScene, LanSearchScene, MasteryScene, EmoteLoadoutScene],
 });
 // (02-12-2026, log online) un error en un cuadro ya no congela el juego para siempre: se registra y sigue (debug/errorGuard.ts)
 installErrorGuard(game);

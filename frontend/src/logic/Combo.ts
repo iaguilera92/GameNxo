@@ -1,5 +1,9 @@
 import type { PassiveId } from '../domain/characterPassives';
 
+export const COMBO_MASTERY_PCT_PER_LEVEL = 10;
+export const comboMasteryBonus = (level: number) => Math.min(10, Math.max(0, Math.floor(level))) * COMBO_MASTERY_PCT_PER_LEVEL;
+export const comboMasteryMultiplier = (level: number) => 1 + comboMasteryBonus(level) / 100;
+
 /** Reglas puras del COMBO: no dependen de Phaser ni de la escena. */
 export const COMBO = {
   max: 100,
@@ -35,8 +39,8 @@ export const COMBO = {
   spinMaxBend: 230,
   resistMs: (effectiveness: number) => 2200 + 1800 * effectiveness,
   resistStunFactor: 0.45,
-  /** maestría 0 = 70 %, maestría 10 = 100 % */
-  effectiveness: (level: number) => Math.min(1, Math.max(0.7, 0.7 + Math.min(10, Math.max(0, Math.floor(level))) * 0.03)),
+  /** Eficacia base del combo, con el bono de maestría aplicado sobre ella. */
+  effectiveness: (level: number) => 0.7 * comboMasteryMultiplier(level),
 } as const;
 
 export type PrecisionTarget = { x: number; y: number };

@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { C } from './theme';
 import { BUTTON_ART } from './buttonArt';
-import { EMOTES, LEGENDARY_EMOTE_VARIANTS, type EmoteKind } from '../domain/emotes';
+import { EMOTES, LEGENDARY_EMOTE_VARIANTS, MAX_EQUIPPED_EMOTES, type EmoteKind } from '../domain/emotes';
 
 /**
- * EMOTES del partido (estilo Brawl Stars): un botón de charla abre 3 caritas; al elegir una sale un globo con
+ * EMOTES del partido: un botón de charla abre hasta seis caritas; al elegir una sale un globo con
  * la carita sobre la cabeza del jugador. Después hay una espera de 10 s (el botón se apaga con la cuenta atrás).
  * Los rostros usan los stickers del personaje, con los de NXO como respaldo. El botón y el panel son de interfaz (scrollFactor 0); el globo vive en
  * el mundo y sigue la cabeza del jugador.
@@ -157,8 +157,9 @@ export function emoteTexture(scene: Phaser.Scene, kind: EmoteKind, skin = 'nxo')
 }
 
 /** Encola las miniaturas de los emotes que falten (partido, Pase de Batalla). */
-export function queueEmoteArt(load: Phaser.Loader.LoaderPlugin) {
-  for (const art of EMOTE_ART) {
+export function queueEmoteArt(load: Phaser.Loader.LoaderPlugin, skins?: readonly string[]) {
+  for (const [skin, art] of Object.entries(CHARACTER_EMOTES)) {
+    if (skins && skin !== 'nxo' && !skins.includes(skin)) continue;
     for (const [kind, key] of Object.entries(art)) {
       if (!key || load.scene.textures.exists(key)) continue;
       const a = EMOTE_ANIM[kind as EmoteKind];
@@ -196,7 +197,7 @@ export class Emotes {
   private static readonly R = 30;
   /** (21-11-2026, usuario) con la imagen del botón (btn-emotes) se ve OPACO en reposo (no estorba la vista) y se aclara del todo al pulsarlo */
   private static readonly IDLE_ALPHA = 0.4;
-  /** (21-11-2026, usuario) panel en CUADRÍCULA de 4 columnas × 2 filas (hasta 8 emotes) y más grande (antes una fila de 6 con caritas de 54 px): paso entre celdas, cara y zona táctil */
+  /** Cuadrícula de cuatro columnas: paso entre celdas, cara y zona táctil. */
   private static readonly COLS = 4;
   private static readonly CELL = 88;
   private static readonly FACE = 68;
@@ -206,13 +207,14 @@ export class Emotes {
 
   /** sin ningún emote desbloqueado no hay botón (los del rival se ven igual) */
   private readonly none: boolean;
+  private readonly equipped: readonly EmoteKind[];
 
   /**
-   * `head`: posición actual (mundo) sobre la que sale el globo. `kinds`: los emotes que tiene el jugador (se ganan en el
-   * Pase de Batalla); el panel solo muestra esos.
+   * `head`: posición del globo en el mundo. `kinds`: los emotes equipados para el personaje.
    */
   constructor(private scene: Phaser.Scene, private head: () => { x: number; y: number }, kinds: readonly EmoteKind[] = EMOTES, depth = 5600) {
-    this.none = kinds.length === 0;
+    this.equipped = kinds.slice(0, MAX_EQUIPPED_EMOTES);
+    this.none = this.equipped.length === 0;
     const R = Emotes.R;
     this.button = scene.add.container(0, 0).setScrollFactor(0).setDepth(depth);
     const g = scene.add.graphics();
@@ -243,7 +245,7 @@ export class Emotes {
     this.panel = scene.add.container(0, 0).setScrollFactor(0).setDepth(depth + 1).setVisible(false);
     const CELL = Emotes.CELL;
     const FACE = Emotes.FACE;
-    kinds.slice(0, Emotes.COLS * 2).forEach((kind, i) => {
+    this.equipped.forEach((kind, i) => {
       const o = scene.add.container(-((i % Emotes.COLS) + 1) * CELL, Math.floor(i / Emotes.COLS) * CELL);
       const bg = scene.add.graphics();
       bg.fillStyle(C.outline, 0.88).fillCircle(0, 3, 41);
@@ -332,7 +334,7 @@ export class Emotes {
 
   /** Muestra el emote sobre el jugador e inicia la espera de 10 s. */
   send(kind: EmoteKind) {
-    if (!this.ready || (this.canSend && !this.canSend())) return;
+    if (!this.equipped.includes(kind) || !this.ready || (this.canSend && !this.canSend())) return;
     this.close();
     this.readyAt = performance.now() + EMOTE_COOLDOWN_MS;
     this.showBubble(kind);

@@ -18,7 +18,7 @@ import type { InfernoPower } from './infernoPowers';
 import type { ChargeFxId } from './chargeFx';
 import type { SmashPower } from './smashPowers';
 import type { DefensivePower } from './defensivePowers';
-import type { EmoteKind, LegendaryEmoteItem, LegendaryEmoteKind } from './emotes';
+import type { EmoteKind, EmoteLoadouts, LegendaryEmoteItem, LegendaryEmoteKind } from './emotes';
 import type { CharColorId, ColorSkin } from './charColors';
 
 /** v3: + ruletas diarias (`wheel`) · v4: + pase de batalla (`bp`) · v5: + Ranked (`ranked`) y premio diario (`login`) */
@@ -49,6 +49,8 @@ export interface Loadout {
   skin: SkinId;
   style: StyleId;
   abilities: [AbilityId, AbilityId];
+  /** Selección para el partido por personaje. Sin lista guardada, usa sus emotes desbloqueados. */
+  emotes?: EmoteLoadouts;
   /** poder del INFERNO elegido (domain/infernoPowers.ts); sin elegir = el del personaje */
   inferno?: InfernoPower;
   /** efecto de CARGA elegido (domain/chargeFx.ts); sin elegir = el del personaje */
@@ -98,6 +100,8 @@ export interface PlayerState {
   chest?: ChestState;
   /** MAESTRÍAS: puntos por personaje (id de skin). Se ganan al ganar partidos, desde el nivel 20 de la cuenta (domain/characterPassives.ts). Sin puntos = undefined */
   mastery?: Record<string, number>;
+  /** Niveles alcanzados cuyos premios todavía se pueden cobrar, por personaje. */
+  masteryPending?: Record<string, number[]>;
   /** MODO RIESGO x2 (domain/riskMode.ts): última activación confirmada por el servidor; nunca usado = undefined */
   riskMode?: RiskModeState;
   /** MONEDAS 2v2 (domain/coins2v2.ts): contador propio del ranking del 2v2; 0 = undefined */
@@ -161,5 +165,12 @@ export function owns(s: PlayerState, id: ItemId) {
 
 /** Copia profunda (las operaciones nunca mutan el estado recibido). */
 export function clonePlayer(s: PlayerState): PlayerState {
-  return { ...s, owned: [...s.owned], equipped: { ...s.equipped, abilities: [...s.equipped.abilities] }, wheel: cloneWheel(s.wheel), bp: cloneBattlePass(s.bp), ranked: cloneRanked(s.ranked), ...(s.league2v2 ? { league2v2: cloneLeague2v2(s.league2v2) } : {}), login: { ...s.login, days: [...(s.login.days ?? [])] }, zone: cloneZoneProgress(s.zone), ...(s.tutorial ? { tutorial: [...s.tutorial] } : {}), ...(s.chest ? { chest: { ...s.chest } } : {}), ...(s.mastery ? { mastery: { ...s.mastery } } : {}), ...(s.riskMode ? { riskMode: { ...s.riskMode } } : {}), ...(s.shopReroll ? { shopReroll: { week: s.shopReroll.week, kinds: [...s.shopReroll.kinds] } } : {}) };
+  const equipped: Loadout = { ...s.equipped, abilities: [...s.equipped.abilities] };
+  if (equipped.emotes) {
+    equipped.emotes = Object.fromEntries(Object.entries(equipped.emotes).map(([skin, kinds]) => [skin, kinds && [...kinds]]));
+  }
+  const masteryPending = s.masteryPending && Object.fromEntries(
+    Object.entries(s.masteryPending).map(([skin, levels]) => [skin, [...levels]]),
+  );
+  return { ...s, owned: [...s.owned], equipped, wheel: cloneWheel(s.wheel), bp: cloneBattlePass(s.bp), ranked: cloneRanked(s.ranked), ...(s.league2v2 ? { league2v2: cloneLeague2v2(s.league2v2) } : {}), login: { ...s.login, days: [...(s.login.days ?? [])] }, zone: cloneZoneProgress(s.zone), ...(s.tutorial ? { tutorial: [...s.tutorial] } : {}), ...(s.chest ? { chest: { ...s.chest } } : {}), ...(s.mastery ? { mastery: { ...s.mastery } } : {}), ...(masteryPending ? { masteryPending } : {}), ...(s.riskMode ? { riskMode: { ...s.riskMode } } : {}), ...(s.shopReroll ? { shopReroll: { week: s.shopReroll.week, kinds: [...s.shopReroll.kinds] } } : {}) };
 }

@@ -74,7 +74,7 @@ export function playMatchFinale(scene: Phaser.Scene, o: MatchFinaleOpts): number
     if (r.winner) hl.fillStyle(GOLD, 0.22).fillRoundedRect(-pw / 2 + 6, y - rowH / 2 + 5, pw - 12, rowH - 6, 12);
     hl.fillStyle(r.color, 1).fillRoundedRect(-pw / 2 + 14, y - 18, 10, 36, 4);
     panel.add(hl);
-    const name = scene.add.text(-pw / 2 + 40, y, r.name.toUpperCase(), { fontFamily: FONT, fontSize: '30px', color: r.winner ? '#ffe680' : '#cfd8ee', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0, 0.5);
+    const name = scene.add.text(-pw / 2 + 40, y, r.name, { fontFamily: FONT, fontSize: '30px', color: r.winner ? '#ffe680' : '#cfd8ee', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0, 0.5);
     if (name.width > pw - 200) name.setScale((pw - 200) / name.width); // 2v2: dos nombres juntos
     panel.add(name);
     // cifra: el ganador empieza con un juego menos y sube con salto

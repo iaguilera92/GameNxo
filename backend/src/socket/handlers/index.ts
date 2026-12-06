@@ -156,6 +156,10 @@ export function registerSocketHandlers(io: Server) {
         const color = typeof profile.color === 'string' && /^[a-z0-9-]{1,16}$/.test(profile.color) && profile.color !== 'classic' ? profile.color : undefined;
         // victorias totales (solo se muestran en la pantalla VS): entero entre 0 y 999999
         const wins = Number.isFinite(Number(profile.wins)) ? Math.max(0, Math.min(999999, Math.floor(Number(profile.wins)))) : 0;
+        const mastered = profile.masteredCharacters;
+        const masteredCharacters = typeof mastered === 'number' && Number.isFinite(mastered)
+          ? Math.max(0, Math.min(1000, Math.floor(mastered)))
+          : undefined;
         // marco del perfil (solo cosmético, pantalla VS): solo ids de liga conocidos. Sin cuentas el servidor no puede comprobar
         // que el jugador llegó a esa liga (docs/RANKED-V2.md, etapa 3): cuando existan, validar contra su mejor liga guardada
         const frame = typeof profile.frame === 'string' && ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'challenger'].includes(profile.frame) ? profile.frame : undefined;
@@ -168,6 +172,7 @@ export function registerSocketHandlers(io: Server) {
           ...(charge ? { charge } : {}),
           ...(color ? { color } : {}),
           ...(wins > 0 ? { wins } : {}),
+          ...(masteredCharacters === undefined ? {} : { masteredCharacters }),
           ...(frame ? { frame } : {}),
           ...(zone ? { zone } : {}),
           zoneStats: {

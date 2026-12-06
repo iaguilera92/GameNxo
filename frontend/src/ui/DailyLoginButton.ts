@@ -343,7 +343,6 @@ function rewardIcon(scene: Phaser.Scene, kind: RewardKind, x: number, y: number,
   return g;
 }
 
-/** Presentación de premio diario con el mismo destello, rebote, conteo y explosión de la ruleta. */
 function showDailyRewardReveal(
   scene: Phaser.Scene,
   day: number | string,
@@ -354,6 +353,25 @@ function showDailyRewardReveal(
   /** (25-11-2026, usuario) tutorial del nivel 3: tras el premio, explica el x2 (mano en el botón y reloj de 1,5 s) */
   explainX2 = false,
 ) {
+  return showRewardReveal(scene, reward, onContinue, {
+    title: '¡PREMIO DIARIO!',
+    subtitle: testMode ? 'DÍA TEST · NO ALTERA TU RACHA' : `DÍA ${day} · ¡RECOMPENSA CONSEGUIDA!`,
+    onDouble, testMode, explainX2,
+  });
+}
+
+interface RewardRevealOptions {
+  title: string;
+  subtitle: string;
+  style?: { label: string; art: (x: number, feetY: number, height: number) => Phaser.GameObjects.Image | undefined };
+  onDouble?: (animateDouble: () => void) => Promise<boolean>;
+  testMode?: boolean;
+  explainX2?: boolean;
+}
+
+/** Pantalla de premio con destello, tarjetas animadas y conteo de las cantidades. */
+export function showRewardReveal(scene: Phaser.Scene, reward: LoginReward, onContinue: () => void, options: RewardRevealOptions) {
+  const { onDouble, testMode = false, explainX2 = false, style } = options;
   const W = scene.scale.width;
   const H = scene.scale.height;
   // (26-11-2026, usuario) 8200: por encima de AJUSTES (que en la guía del menú sube a 8101)
@@ -391,6 +409,7 @@ function showDailyRewardReveal(
   root.add(continueZone);
 
   const rays = scene.add.graphics({ x: W / 2, y: H * 0.43 });
+  const looping: Phaser.GameObjects.GameObject[] = [rays];
   const rayLength = Math.max(W, H);
   for (let i = 0; i < 18; i++) {
     const a = (i / 18) * Math.PI * 2;
@@ -404,28 +423,29 @@ function showDailyRewardReveal(
     const size = Phaser.Math.FloatBetween(3, 7);
     const star = scene.add.star(Phaser.Math.Between(0, W), Phaser.Math.Between(0, H), 4, size * 0.4, size, Phaser.Utils.Array.GetRandom([0xffe9a0, 0xbfe0ff, 0xffffff]), 0.8).setBlendMode(Phaser.BlendModes.ADD);
     root.add(star);
+    looping.push(star);
     scene.tweens.add({ targets: star, y: star.y - Phaser.Math.Between(120, 360), alpha: { from: 0.15, to: 0.9 }, angle: 180, duration: Phaser.Math.Between(2600, 5200), yoyo: true, repeat: -1, delay: Phaser.Math.Between(0, 2500), ease: 'Sine.easeInOut' });
   }
 
-  const title = scene.add.text(W / 2, H * 0.25, '¡PREMIO DIARIO!', { fontFamily: FONT, fontSize: '48px', color: '#ffffff', stroke: '#061431', strokeThickness: 9 }).setOrigin(0.5).setLetterSpacing(2);
+  const title = scene.add.text(W / 2, H * 0.25, options.title, { fontFamily: FONT, fontSize: '48px', color: '#ffffff', stroke: '#061431', strokeThickness: 9 }).setOrigin(0.5).setLetterSpacing(2);
   if (title.width > W - 40) title.setScale((W - 40) / title.width);
   root.add(title);
-  const subtitle = scene.add.text(W / 2, H * 0.30, testMode ? 'DÍA TEST · NO ALTERA TU RACHA' : `DÍA ${day} · ¡RECOMPENSA CONSEGUIDA!`, { fontFamily: FONT, fontSize: '20px', color: testMode ? '#a9f7ff' : '#ffe45c', stroke: '#061431', strokeThickness: 5 }).setOrigin(0.5).setLetterSpacing(1);
+  const subtitle = scene.add.text(W / 2, H * 0.30, options.subtitle, { fontFamily: FONT, fontSize: '20px', color: testMode ? '#a9f7ff' : '#ffe45c', stroke: '#061431', strokeThickness: 5 }).setOrigin(0.5).setLetterSpacing(1);
   if (subtitle.width > W - 48) subtitle.setScale((W - 48) / subtitle.width);
   root.add(subtitle);
 
   // Cada premio se presenta en su propia tarjeta, siguiendo la referencia visual.
   const parts = rewardParts(reward);
-  const two = parts.length > 1;
+  const total = parts.length + (style ? 1 : 0);
+  const columns = total === 4 ? 2 : total;
   const gap = 14;
-  const cardW = two ? Math.min(250, (W - 40 - gap) / 2) : Math.min(280, W - 48);
-  const cardH = Math.min(330, H * 0.32);
+  const cardW = Math.min(columns === 1 ? 280 : 250, (W - 48 - gap * (columns - 1)) / columns);
+  const cardH = Math.min(330, H * (total === 4 ? 0.23 : 0.32));
   const cardY = H * 0.51;
-  const centers = two
-    ? [W / 2 - (cardW + gap) / 2, W / 2 + (cardW + gap) / 2]
-    : [W / 2];
-  const makeRewardCard = (x: number, kind: RewardKind, value: number, delay: number) => {
-    const top = cardY - cardH / 2;
+  const makeRewardCard = (index: number, kind: RewardKind | 'style', value: number, delay: number) => {
+    const x = W / 2 + (index % columns - (columns - 1) / 2) * (cardW + gap);
+    const y = total === 4 ? H * 0.57 + (Math.floor(index / columns) - 0.5) * (cardH + gap) : cardY;
+    const top = y - cardH / 2;
     const g = scene.add.graphics();
     g.fillStyle(0x061b4c, 0.98).fillRoundedRect(x - cardW / 2, top, cardW, cardH, 27);
     g.fillStyle(0x0b3b91, 0.55).fillRoundedRect(x - cardW / 2 + 6, top + 6, cardW - 12, cardH - 12, 23);
@@ -440,12 +460,16 @@ function showDailyRewardReveal(
       const sy = top + cardH * (0.22 + Math.floor(i / 2) * 0.22);
       const sparkle = scene.add.star(sx, sy, 4, 3, 8, 0xffed99, 0.95).setBlendMode(Phaser.BlendModes.ADD);
       root.add(sparkle);
+      looping.push(sparkle);
       scene.tweens.add({ targets: sparkle, alpha: 0.2, scale: 0.55, duration: 650 + i * 70, yoyo: true, repeat: -1, delay: i * 90 });
     }
 
     const artY = top + cardH * 0.39;
     let art: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
-    if (kind === 'coins' && scene.textures.exists('daily-coins-art')) {
+    if (kind === 'style') {
+      art = style?.art(x, top + cardH * 0.76, Math.min(cardW * 0.92, cardH * 0.66)) ?? scene.add.graphics({ x, y: artY });
+      if (art instanceof Phaser.GameObjects.Graphics) drawGiftIcon(art, Math.min(40, cardW * 0.2));
+    } else if (kind === 'coins' && scene.textures.exists('daily-coins-art')) {
       art = scene.add.image(x, artY, 'daily-coins-art').setDisplaySize(cardW * 0.78, cardH * 0.49);
     } else if (kind === 'cash' && scene.textures.exists('daily-cash-art')) {
       art = scene.add.image(x, artY, 'daily-cash-art').setDisplaySize(cardW * 0.82, cardH * 0.43);
@@ -466,6 +490,16 @@ function showDailyRewardReveal(
     art.setAlpha(0).setScale(artScale.x * 0.3, artScale.y * 0.3);
     scene.tweens.add({ targets: art, alpha: 1, scaleX: artScale.x, scaleY: artScale.y, delay, duration: 520, ease: 'Back.easeOut' });
 
+    if (kind === 'style') {
+      const name = scene.add.text(x, top + cardH * 0.875, style?.label ?? '', {
+        fontFamily: FONT, fontSize: '22px', color: '#ffe45c', stroke: '#061431', strokeThickness: 4,
+      }).setOrigin(0.5).setAlpha(0);
+      fitText(name, cardW - 22);
+      root.add(name);
+      scene.tweens.add({ targets: name, alpha: 1, delay: delay + 250, duration: 260 });
+      return name;
+    }
+
     const plateY = top + cardH * 0.73;
     const plate = scene.add.graphics();
     plate.fillStyle(0x472600, 1).fillRoundedRect(x - cardW * 0.44, plateY - 26, cardW * 0.88, 56, 18);
@@ -477,10 +511,11 @@ function showDailyRewardReveal(
     root.add([amount, label]);
     scene.tweens.add({ targets: [plate, amount, label], alpha: 1, delay: delay + 250, duration: 260 });
     const state = { value: 0 };
-    scene.tweens.add({ targets: state, value, delay: delay + 280, duration: 820, ease: 'Cubic.easeOut', onUpdate: () => amount.setText(`+${Math.round(state.value).toLocaleString('es-CL')}`) });
+    scene.tweens.add({ targets: state, value, delay: delay + 280, duration: 820, ease: 'Cubic.easeOut', onUpdate: () => { if (amount.active) amount.setText(`+${Math.round(state.value).toLocaleString('es-CL')}`); } });
     return amount;
   };
-  const values = parts.map((pt, i) => ({ pt, text: makeRewardCard(centers[i] ?? W / 2, pt.kind, pt.value, 120 + i * 120) }));
+  const values = parts.map((pt, i) => ({ pt, text: makeRewardCard(i, pt.kind, pt.value, 120 + i * 120) }));
+  if (style) makeRewardCard(parts.length, 'style', 0, 120 + parts.length * 120);
   const count = (text: Phaser.GameObjects.Text, from: number, to: number, delay = 0) => {
     const state = { value: from };
     text.setText(`+${from.toLocaleString('es-CL')}`);
@@ -502,9 +537,10 @@ function showDailyRewardReveal(
   const prompt = scene.add.text(W / 2, H * 0.9, 'TOCA PARA CONTINUAR', { fontFamily: FONT, fontSize: '28px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 7 }).setOrigin(0.5).setLetterSpacing(2).setAlpha(0);
   if (prompt.width > W - 40) prompt.setScale((W - 40) / prompt.width);
   root.add(prompt);
+  looping.push(prompt);
   scene.time.delayedCall(1450, () => {
     if (!root.active) return;
-    if (explainX2 && bonusBtn.visible) return explainDouble();
+    if (explainX2 && bonusBtn?.visible) return explainDouble(bonusBtn);
     canContinue = true;
     scene.tweens.add({ targets: prompt, alpha: 1, duration: 280, onComplete: () => scene.tweens.add({ targets: prompt, alpha: 0.45, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }) });
   });
@@ -512,7 +548,8 @@ function showDailyRewardReveal(
 
   // `busy` = anuncio EN CURSO (no se puede salir mientras tanto); `doubled` = el x2 ya se usó (no se repite)
   let doubled = false;
-  const bonusBtn = arcadeButton(scene, W / 2, H * 0.8, Math.min(300, W - 80), 82, 'x2', async () => {
+  const bonusBtn = onDouble ? arcadeButton(scene, W / 2, H * 0.8, Math.min(300, W - 80), 82, 'x2', async () => {
+    if (!bonusBtn) return;
     if (busy || doubled) return;
     busy = true;
     bonusBtn.disableInteractive();
@@ -545,20 +582,22 @@ function showDailyRewardReveal(
     }
     busy = false;
     bonusBtn.setInteractive({ useHandCursor: true });
-  }, { palette: 'blue' });
-  const adLabel = bonusBtn.getData('label') as Phaser.GameObjects.Text | undefined;
-  if (adLabel) adLabel.x = -18;
-  const videoIcon = scene.add.graphics({ x: 38, y: 0 });
-  videoIcon.fillStyle(0x0a1638, 1).fillRoundedRect(-16, -12, 32, 24, 5);
-  videoIcon.fillStyle(0xffffff, 1).fillPoints([{ x: -4, y: -7 }, { x: 8, y: 0 }, { x: -4, y: 7 }], true);
-  bonusBtn.add(videoIcon);
-  bonusBtn.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, event: Phaser.Types.Input.EventData) => event.stopPropagation());
-  bonusBtn.on('pointerup', (_p: Phaser.Input.Pointer, _x: number, _y: number, event: Phaser.Types.Input.EventData) => event.stopPropagation());
-  root.add(bonusBtn);
-  // Sin anuncios (web / sin AdMob) no se ofrece el x2; la vista TEST lo muestra siempre.
-  if (!testMode && !canShowRewardedAds()) bonusBtn.setVisible(false).disableInteractive();
+  }, { palette: 'blue' }) : undefined;
+  if (bonusBtn) {
+    const adLabel = bonusBtn.getData('label') as Phaser.GameObjects.Text | undefined;
+    if (adLabel) adLabel.x = -18;
+    const videoIcon = scene.add.graphics({ x: 38, y: 0 });
+    videoIcon.fillStyle(0x0a1638, 1).fillRoundedRect(-16, -12, 32, 24, 5);
+    videoIcon.fillStyle(0xffffff, 1).fillPoints([{ x: -4, y: -7 }, { x: 8, y: 0 }, { x: -4, y: 7 }], true);
+    bonusBtn.add(videoIcon);
+    bonusBtn.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, event: Phaser.Types.Input.EventData) => event.stopPropagation());
+    bonusBtn.on('pointerup', (_p: Phaser.Input.Pointer, _x: number, _y: number, event: Phaser.Types.Input.EventData) => event.stopPropagation());
+    root.add(bonusBtn);
+    // Sin anuncios (web / sin AdMob) no se ofrece el x2; la vista TEST lo muestra siempre.
+    if (!testMode && !canShowRewardedAds()) bonusBtn.setVisible(false).disableInteractive();
+  }
   /** tutorial: "puedes duplicar tu premio con x2" con la mano en el botón y un reloj de 1,5 s; luego se suelta (se puede seguir) */
-  function explainDouble() {
+  function explainDouble(bonusBtn: Phaser.GameObjects.Container) {
     // (26-11-2026, usuario) toda la pantalla del premio OPACA; solo se ve el x2 (y la explicación)
     const dim = scene.add.rectangle(0, 0, W, H, 0x02060f, 0.78).setOrigin(0).setInteractive();
     root.add(dim);
@@ -577,5 +616,6 @@ function showDailyRewardReveal(
   }
   root.setAlpha(0);
   scene.tweens.add({ targets: root, alpha: 1, duration: 260 });
+  root.once(Phaser.GameObjects.Events.DESTROY, () => scene.tweens.killTweensOf(looping));
   return root;
 }

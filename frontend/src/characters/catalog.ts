@@ -80,6 +80,32 @@ export function doublesSkinsFor(playerId: string | undefined, rnd: () => number 
   return { ally: pool[1] ?? other, rival1: other, rival2: pool[2] ?? me };
 }
 
+/**
+ * (06-12-2026, usuario) 2v2 ONLINE: personajes de los 2 bots rivales. Salen del id de la sala, así que los DOS teléfonos ven los mismos (antes
+ * cada uno veía rivalFor(su personaje) y su propio personaje de frente: el compañero veía otros). Distintos entre sí y de los dos humanos
+ * (no depende de quién es host). Con pocos personajes con arte se repiten como en doublesSkinsFor.
+ */
+export function netDoublesSkinsFor(roomId: string, mine: string | undefined, mate: string | undefined): DoublesSkins {
+  let h = 2166136261;
+  for (const c of roomId) {
+    h ^= c.charCodeAt(0);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  const rnd = () => {
+    h = (Math.imul(h ^ (h >>> 15), 2246822519) + 0x9e3779b9) >>> 0;
+    return h / 4294967296;
+  };
+  // orden fijo (el del catálogo) antes de barajar: el mismo resultado en los dos teléfonos
+  const pool = RIVALS.map((s) => s.id).filter((id) => id !== mine && id !== mate);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const ally = (CATALOG.find((s) => s.id === mate)?.id ?? 'nxo') as SkinId;
+  const r1 = pool[0] ?? rivalFor(mine);
+  return { ally, rival1: r1, rival2: pool[1] ?? r1 };
+}
+
 /** Hoja de animaciones de un personaje en una vista, o null si no tiene (usa el dibujo de siempre). */
 export function sheetFor(id: string | undefined, view: 'front' | 'back'): SheetId | null {
   return CATALOG.find((s) => s.id === id)?.sheets[view] ?? null;

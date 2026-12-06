@@ -2,7 +2,7 @@
  * PASIVAS DE PERSONAJE y MAESTRÍAS (datos puros, sin Phaser). Definición completa y decisiones: docs/MAESTRIAS.md.
  *
  * Cada personaje tiene una pasiva que llega a +10 %. Se sube con puntos de MAESTRÍA: 1 por partido ganado con ese personaje, y solo
- * desde que la cuenta llega al nivel máximo (nivel 20). Cada nivel de maestría vale +1 % (nivel 10 = +10 %). Se empieza en el NIVEL 0 (0 %) y la
+ * fuera del tutorial. Cada nivel de maestría vale +1 % (nivel 10 = +10 %). Se empieza en el NIVEL 0 (0 %) y la
  * primera victoria ya sube al nivel 1.
  *
  * Los ids (`agility`, `precision`, los de personaje) no se cambian nunca. Se guardan los PUNTOS (`PlayerState.mastery[skin]`), no el nivel:
@@ -75,6 +75,22 @@ export const MASTERY_THRESHOLDS: number[] = MASTERY.steps.reduce<number[]>((acc,
 /** Puntos del nivel máximo (más no se acumula). */
 export const MASTERY_MAX_POINTS = MASTERY_THRESHOLDS[MASTERY_THRESHOLDS.length - 1];
 
+const MASTERY_COINS_2V2 = [1, 2, 3, 5, 8, 12, 16, 22, 30, 45] as const;
+const MASTERY_CASH: Readonly<Partial<Record<number, number>>> = { 4: 5, 6: 10, 8: 15, 10: 20 };
+export const NXO_MASTERY_STYLE = { skin: 'nxo', color: 'dorado', level: MASTERY.maxLevel, item: 'color:dorado:nxo' } as const;
+
+/** Premios por nivel. Las monedas se ajustan a las apuestas de Bronce de 1v1 (500) y 2v2 (30). */
+export function masteryReward(level: number) {
+  const coins2v2 = MASTERY_COINS_2V2[level - 1] ?? 0;
+  return { coins: Math.round(coins2v2 * 500 / 30), coins2v2, cash: MASTERY_CASH[level] ?? 0 };
+}
+
+export const MASTERY_CHARACTER_COUNT = Object.keys(PASSIVES).length;
+
+export function completedMasteries(mastery: Readonly<Record<string, number>> | undefined): number {
+  return Object.keys(PASSIVES).filter((skin) => masteryLevel(mastery?.[skin] ?? 0) === MASTERY.maxLevel).length;
+}
+
 const clampPoints = (points: number) => Math.min(MASTERY_MAX_POINTS, Math.max(0, Math.floor(Number.isFinite(points) ? points : 0)));
 
 /** Nivel de maestría (0..10) con `points` puntos. */
@@ -118,6 +134,21 @@ export function sanitizeMastery(raw: unknown): Record<string, number> | undefine
     if (!PASSIVES[skin] || typeof v !== 'number') continue;
     const p = clampPoints(v);
     if (p > 0) out[skin] = p;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+export function sanitizeMasteryPending(raw: unknown, mastery: Readonly<Record<string, number>> | undefined): Record<string, number[]> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const pending = raw as Record<string, unknown>;
+  const out: Record<string, number[]> = {};
+  for (const [skin, points] of Object.entries(mastery ?? {})) {
+    const value = pending[skin];
+    if (!Array.isArray(value)) continue;
+    const max = masteryLevel(points);
+    const levels = [...new Set(value.filter((level): level is number =>
+      typeof level === 'number' && Number.isInteger(level) && level > 0 && level <= max))];
+    if (levels.length > 0) out[skin] = levels;
   }
   return Object.keys(out).length ? out : undefined;
 }

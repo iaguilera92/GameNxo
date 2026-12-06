@@ -80,6 +80,11 @@ export const SMASH_CINE: CineProfile & { enabled: boolean } = {
 
 /** textura de brillo suave (sin bordes) para aura, raqueta y destellos */
 const SOFT = 'fx-cine-soft';
+/**
+ * (06-12-2026, usuario: en el HURACÁN "parecían cuadrados") hoja OPACA: el color ya va multiplicado por su alfa sobre negro, y se dibuja
+ * SIEMPRE con mezcla ADD (el negro no suma). Antes traía un velo casi transparente en el 98 % del cuadro que en el teléfono se veía como
+ * rectángulos dorados. Rehecha desde art/cargando/ulti-charge.png. No usarla con mezcla normal (se vería el fondo negro).
+ */
 export const ULTI_CHARGE_ART = {
   key: 'ulti-charge', file: 'assets/ulti-charge.webp', w: 192, h: 256, frames: 8, fps: 14,
 } as const;

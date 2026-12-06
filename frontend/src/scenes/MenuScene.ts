@@ -52,11 +52,12 @@ import { UNLOCK_LEVEL, isUnlocked } from '../domain/unlocks';
 import { totalPlayed } from '../logic/Stats';
 import type { PlayerState } from '../domain/player';
 import { WheelScene, openWheel, whenWheelReady } from './WheelScene';
+import { MasteryScene, type MasteryGain } from './MasteryScene';
+import { masteryProgress } from '../domain/characterPassives';
+import { skinName } from '../ui/passiveInfo';
 import { chestImage } from '../ui/wheelArt';
 import { uiSound } from '../fx/uiSound';
 import { sfx } from '../fx/sfx';
-import { masteryLevel, masteryProgress, passiveOf } from '../domain/characterPassives';
-import { drawPassiveIcon } from '../ui/passiveInfo';
 import { startIntroMusic } from '../fx/introMusic';
 import { grantTestSpin, markTutorialWheelPresented, markWheelPresented, syncWheels, tutorialWheelToPresent, unclaimedTutorialWheel, wheelToPresent } from '../logic/Wheels';
 
@@ -381,7 +382,8 @@ export class MenuScene extends Phaser.Scene {
 
   private setRewardsBusy(busy: boolean) {
     this.rewardsBusy = busy;
-    if (!busy || (!this.wheelOpenNow() && (isDevMode() || getPlayer().level >= MAX_LEVEL))) {
+    const mustFinish = this.registry.has('menu.masteryLevelUp') || this.registry.has('menu.afterRewards');
+    if (!busy || (!mustFinish && !this.wheelOpenNow() && (isDevMode() || getPlayer().level >= MAX_LEVEL))) {
       if (this.rewardInputLocked && !this.wheelOpenNow()) this.input.enabled = true;
       this.rewardInputLocked = false;
       return;
@@ -394,10 +396,6 @@ export class MenuScene extends Phaser.Scene {
     // La ruleta es otra escena y conserva sus propios controles.
     this.input.enabled = false;
   }
-  /** MAESTRÍA ganada en la partida (MatchEndScene): la 3.ª oleada de la presentación va al personaje; null = ninguna */
-  private masteryGain: { skin: string; before: number; after: number } | null = null;
-  /** el personaje grande del menú (retrato o Character) y su caja en pantalla: destino de la maestría */
-  private hero: { obj: Phaser.GameObjects.Image | Phaser.GameObjects.Container; rect: { x: number; y: number; w: number; h: number } } | null = null;
   /** animaciones de las barras (nivel y pase) que esperan a la ruleta / al "+N EXP" */
   private xpAnims: (() => void)[] = [];
   /** posición de las cards (para el texto "+N EXP") */
@@ -461,8 +459,6 @@ export class MenuScene extends Phaser.Scene {
     startIntroMusic(this); // música del menú (fx/introMusic.ts): sigue sonando en Personalizar, Tienda, Pase y Ranked
     this.xpGain = (this.registry.get('menu.xpGain') as number | undefined) ?? 0;
     this.registry.remove('menu.xpGain');
-    this.masteryGain = (this.registry.get('menu.masteryGain') as MenuScene['masteryGain'] | undefined) ?? null;
-    this.registry.remove('menu.masteryGain');
     // premio de una ruleta cobrada ANTES de abrir este menú (viene del final de la partida): la EXP se suma a la presentación de la EXP y las monedas llegan a su card
     const wg = this.registry.get('menu.wheelGain') as { coins: number; xp: number; coins2v2?: number } | undefined;
     const wheelAlreadyOpen = this.wheelOpenNow();
@@ -655,13 +651,15 @@ export class MenuScene extends Phaser.Scene {
     const tutorial = (delay: number) => this.time.delayedCall(delay, () => {
       if (tutDone) return;
       tutDone = true;
-      this.setRewardsBusy(false);
-      this.passRefresh?.();
-      this.refreshGuide();
-      if (!this.rewardsBusy) maybeShowTutorial(this);
+      this.finishMatchRewards(() => {
+        this.setRewardsBusy(false);
+        this.passRefresh?.();
+        this.refreshGuide();
+        if (!this.rewardsBusy) maybeShowTutorial(this);
+      });
     });
     // (21-11-2026, usuario) ORDEN al volver de una partida: 1) las MONEDAS, todas juntas en UN solo vuelo al monedero (partida + adicionales + ruleta),
-    // 2) las MONEDAS 2V2 (si ganaste), 3) la EXP y 4) la MAESTRÍA (es la 3.ª oleada de la EXP: playXpGain). Con la ruleta abriéndose sola, todo espera a que se cierre
+    // 2) las MONEDAS 2V2 (si ganaste) y 3) la EXP. Con la ruleta abriéndose sola, todo espera a que se cierre
     // (y lo suyo lo muestra wheelClosed).
     // (25-11-2026, usuario) con la ruleta abierta al volver, lo que da la ruleta se SUMA a lo del partido (wheelClosed con returnSeq): un solo
     // vuelo con el total de monedas (partido + misiones + ruleta) y una sola EXP. Antes la ruleta animaba lo suyo a la vez que el partido.
@@ -678,7 +676,8 @@ export class MenuScene extends Phaser.Scene {
       if (coinsTotal > 0) this.playMatchCoins(coinsTotal, coins2Step);
       else coins2Step();
     };
-    const anyGain = this.matchCoins + this.pendingCoins > 0 || this.coins2v2Gain > 0 || this.xpGain > 0;
+    const anyGain = this.matchCoins + this.pendingCoins > 0 || this.coins2v2Gain > 0 || this.xpGain > 0 ||
+      this.registry.has('menu.masteryLevelUp') || this.registry.has('menu.masteryProgress') || this.registry.has('menu.afterRewards');
     // (29-11-2026, usuario) BUG: durante la entrega de premios (ruleta, monedas, EXP) se podía tocar JUGAR y se rompía el tutorial: bloqueado hasta
     // que termina (tutorial()); respaldo de 25 s por si algo no llegara a avisar
     this.setRewardsBusy(wheelOpened || anyGain);
@@ -701,6 +700,44 @@ export class MenuScene extends Phaser.Scene {
 
   /** zonas de los botones JUGAR y 2v2 (playRow): el MODO RIESGO los hace brillar mientras corre */
   private modeRects: { x: number; y: number; w: number; h: number }[] = [];
+
+  private finishMatchRewards(onDone: () => void) {
+    const levelUp = this.registry.get('menu.masteryLevelUp') as MasteryGain | undefined;
+    const queued = this.registry.get('menu.masteryProgress') as MasteryGain[] | undefined;
+    const progress = new Map<string, MasteryGain>();
+    for (const gain of queued ?? []) {
+      if (gain.skin !== levelUp?.skin) progress.set(gain.skin, { ...gain, before: progress.get(gain.skin)?.before ?? gain.before });
+    }
+    this.registry.remove('menu.masteryProgress');
+    const finish = () => {
+      const rematch = this.registry.get('menu.afterRewards') as ((source: Phaser.Scene) => void) | undefined;
+      this.registry.remove('menu.afterRewards');
+      if (rematch) rematch(this);
+      else onDone();
+    };
+    const showProgress = () => {
+      let delay = 0;
+      for (const { skin, before, after } of progress.values()) {
+        const value = masteryProgress(after);
+        this.time.delayedCall(delay, () => {
+          const points = after - before;
+          this.toast(`${skinName(skin).toUpperCase()} · +${points} ${points === 1 ? 'PUNTO' : 'PUNTOS'} DE MAESTRÍA · ${value.into}/${value.need}`);
+        });
+        delay += 1500;
+      }
+      if (delay > 0 && this.registry.has('menu.afterRewards')) this.time.delayedCall(delay, finish);
+      else finish();
+    };
+    if (levelUp) {
+      this.registry.remove('menu.masteryLevelUp');
+      this.input.enabled = false;
+      this.scene.launch(MasteryScene.KEY, { gain: levelUp, onContinue: () => {
+        this.input.enabled = !this.registry.has('menu.afterRewards');
+        showProgress();
+      } });
+      this.scene.bringToTop(MasteryScene.KEY);
+    } else showProgress();
+  }
 
   /**
    * (18-11-2026, usuario) MODO RIESGO x2 en el menú: card del MISMO tamaño y forma que la del COFRE, en su sitio (sobre RULETAS DIARIAS,
@@ -1211,20 +1248,8 @@ export class MenuScene extends Phaser.Scene {
   /** "+N EXP" sobre las cards de arriba y animación de sus barras (EXP de la partida recién terminada). */
   private playXpGain(onDone?: () => void) {
     if (!this.sys.isActive()) return;
-    // PRESENTACIÓN de la EXP ganada (el sonido recolectar-exp trae 3 "pings"): la pantalla se oscurece, las cards de NIVEL y
-    // PASE quedan encendidas encima, el total ganado se ve grande en el centro y sale en 3 oleadas de orbes hacia las dos
-    // cards; el total va bajando a medida que sale (se ve que "se suma") y cada llegada hace latir la card, suelta un
-    // "+n" y la barra sube. Ajustar WAVE_MS si los pings del audio no caen justo en cada llegada.
     const W = this.scale.width;
     const H = this.scale.height;
-    // (21-11-2026) con MAESTRÍA ganada: 2 oleadas de EXP (barras de nivel y pase) y la 3.ª es la maestría, que vuela al personaje y lo
-    // ilumina como una subida de nivel. Los 3 sonidos siguen igual (uno por oleada)
-    const mastery = this.masteryGain && this.hero && passiveOf(this.masteryGain.skin) ? this.masteryGain : null;
-    // (21-11-2026, usuario) la EXP sale en UNA sola oleada (antes 2); si hay maestría, es la 2.ª (y última) oleada.
-    const XP_WAVES = 1;
-    const WAVES_ALL = XP_WAVES + (mastery ? 1 : 0); // (27-11-2026, usuario) BUG: sin maestría salían 2 oleadas (la EXP se veía 2 veces y sonaba 3)
-    const WAVE_MS = 650; // entre oleadas
-    const MASTERY_AFTER_MS = 300; // la maestría, tras la última oleada de EXP
     const FLY_MS = 520; // vuelo de cada EXP
     const PER_WAVE = 5; // orbes por tarjeta y oleada
     const src = { x: W / 2, y: H * 0.46 };
@@ -1232,9 +1257,6 @@ export class MenuScene extends Phaser.Scene {
     // (25-11-2026, usuario) el PASE recibe la EXP solo desde su nivel (UNLOCK_LEVEL.pass); antes, solo el nivel de la cuenta
     const cards = this.xpAt.filter((c) => (c.kind === 'pass' ? this.passVisible() : getPlayer().level < MAX_LEVEL)); // (26-11-2026) el PASE recibe la EXP desde el 1.er partido ganado
     const gain = this.xpGain;
-    const share = (w: number) => (w < XP_WAVES - 1 ? Math.floor(gain / XP_WAVES) : gain - Math.floor(gain / XP_WAVES) * (XP_WAVES - 1));
-    // (14-11-2026) el sonido suena UNA VEZ POR OLEADA (3 veces), cuando cada oleada sale hacia las cards (ver el bucle)
-
     // pantalla oscura; las cards de nivel y pase suben por encima para que resalten
     const dim = this.add.rectangle(0, 0, W, H, 0x02060f, 0).setOrigin(0).setDepth(190);
     this.tweens.add({ targets: dim, fillAlpha: 0.6, duration: 280 });
@@ -1243,13 +1265,6 @@ export class MenuScene extends Phaser.Scene {
       c.obj?.setDepth(195);
       return { obj: c.obj, prev };
     });
-    // con maestría, el personaje también queda encendido sobre el oscurecido
-    if (mastery && this.hero) {
-      const o = this.hero.obj;
-      lifted.push({ obj: o, prev: o.depth });
-      o.setDepth(195);
-    }
-
     // total ganado, grande y con aura; baja con cada oleada
     const glow = this.add.circle(src.x, src.y, 150, 0x7ff0ff, 0.22).setBlendMode(Phaser.BlendModes.ADD).setDepth(200).setScale(0.2);
     this.tweens.add({ targets: glow, scale: 1, duration: 420, ease: 'Cubic.easeOut' });
@@ -1265,101 +1280,72 @@ export class MenuScene extends Phaser.Scene {
       this.tweens.add({ targets: ring, scale: 4, alpha: 0, duration: 700, delay: k * 220, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
     }
 
-    let remaining = gain;
-    const arrivalsTotal = XP_WAVES * cards.length + (mastery ? 1 : 0);
+    const t0 = 350;
     let arrivals = 0;
-    for (let w = 0; w < WAVES_ALL; w++) {
-      // las oleadas empiezan cuando el total ya se leyó. (18-11-2026, usuario: "la maestría tarda en salir") la MAESTRÍA sale justo cuando se va
-      // (21-11-2026, usuario) la oleada de EXP arranca al mismo ritmo que las monedas (antes 650 ms); la MAESTRÍA, un poco después de la última oleada
-      const EXP_START = 350;
-      const t0 = mastery && w >= XP_WAVES ? EXP_START + (XP_WAVES - 1) * WAVE_MS + MASTERY_AFTER_MS : EXP_START + w * WAVE_MS;
-      if (mastery && w >= XP_WAVES) {
-        // 3.ª oleada: la MAESTRÍA va al personaje
-        this.time.delayedCall(t0, () => {
+    this.time.delayedCall(t0, () => {
+      if (!this.sys.isActive()) return;
+      sfx(this, 'exp-simple');
+      this.tweens.add({ targets: total, scale: 0.3, alpha: 0, duration: 220, ease: 'Quad.easeIn' });
+    });
+    cards.forEach((p) => {
+      const r = p.rect;
+      for (let o = 0; o < PER_WAVE; o++) {
+        this.time.delayedCall(t0 + o * 55, () => {
           if (!this.sys.isActive()) return;
-          sfx(this, 'exp-simple');
-          this.masteryWave(mastery, src, total, label, glow, () => {
-            arrivals++;
-            if (arrivals === arrivalsTotal) this.time.delayedCall(250, () => finish());
+          const orb = this.add.container(src.x + Phaser.Math.Between(-50, 50), src.y + Phaser.Math.Between(-20, 20)).setDepth(202);
+          const g = this.add.graphics();
+          g.fillStyle(0x7ff0ff, 0.3).fillCircle(0, 0, 30);
+          g.fillStyle(0x0a1638, 1).fillCircle(0, 0, 19);
+          g.fillStyle(0x1f7bff, 1).fillCircle(0, 0, 16.5);
+          g.fillStyle(0x7ff0ff, 1).fillCircle(0, -3, 10);
+          const tx = this.add.text(0, 0, 'EXP', { fontFamily: FONT, fontSize: '12px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 3 }).setOrigin(0.5);
+          orb.add([g, tx]).setScale(0.4);
+          const sx = orb.x;
+          const sy = orb.y;
+          // destino: la barra de la card (con un poco de dispersión)
+          const dx = p.x + Phaser.Math.Between(-18, 18);
+          const dy = p.y + Phaser.Math.Between(-6, 6);
+          const arc = Phaser.Math.Between(60, 140);
+          const side = (dx < src.x ? -1 : 1) * Phaser.Math.Between(20, 50);
+          const k = { v: 0 };
+          this.tweens.add({ targets: orb, scale: 1.2, duration: 150 });
+          this.tweens.add({
+            targets: k,
+            v: 1,
+            duration: FLY_MS,
+            ease: 'Sine.easeIn',
+            onUpdate: () => {
+              orb.setPosition(sx + (dx - sx) * k.v + Math.sin(k.v * Math.PI) * side, sy + (dy - sy) * k.v - Math.sin(k.v * Math.PI) * arc);
+              // estela corta detrás del orbe
+              if (Math.random() < 0.5) {
+                const tr = this.add.circle(orb.x, orb.y, 6, 0x7ff0ff, 0.6).setDepth(201).setBlendMode(Phaser.BlendModes.ADD);
+                this.tweens.add({ targets: tr, alpha: 0, scale: 0.2, duration: 260, onComplete: () => tr.destroy() });
+              }
+            },
+            onComplete: () => {
+              orb.destroy();
+              const spark = this.add.circle(dx, dy, 8, 0xffffff, 0.9).setDepth(203).setBlendMode(Phaser.BlendModes.ADD);
+              this.tweens.add({ targets: spark, scale: 3.4, alpha: 0, duration: 300, onComplete: () => spark.destroy() });
+              // al cerrar la último orbe: la card late y suelta lo que recibió
+              if (o === PER_WAVE - 1) {
+                const flash = this.add.graphics().setDepth(196).setBlendMode(Phaser.BlendModes.ADD);
+                flash.fillStyle(0x7ff0ff, 0.45).fillRoundedRect(r.x, r.y, r.w, r.h, 18);
+                this.tweens.add({ targets: flash, alpha: 0, duration: 420, onComplete: () => flash.destroy() });
+                const ring = this.add.graphics().setDepth(196).setBlendMode(Phaser.BlendModes.ADD);
+                ring.lineStyle(5, 0x7ff0ff, 0.95).strokeRoundedRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4, 20);
+                this.tweens.add({ targets: ring, alpha: 0, duration: 520, onComplete: () => ring.destroy() });
+                const add = this.add.text(dx, p.y - 8, `+${gain}`, { fontFamily: FONT, fontSize: '34px', color: '#7ff0ff', stroke: '#0a1638', strokeThickness: 7 }).setOrigin(0.5).setDepth(204).setScale(0.4);
+                this.tweens.add({ targets: add, scale: 1, duration: 220, ease: 'Back.easeOut' });
+                this.tweens.add({ targets: add, y: p.y - 46, alpha: 0, delay: 380, duration: 520, onComplete: () => add.destroy() });
+                arrivals++;
+                // última llegada: el resumen "+N EXP" queda sobre cada card un momento y todo se apaga
+                if (arrivals === cards.length) this.time.delayedCall(250, () => finish());
+              }
+            },
           });
         });
-        continue;
       }
-      const part = share(w);
-      // sale la parte de esta oleada: el total baja
-      this.time.delayedCall(t0, () => {
-        if (!this.sys.isActive()) return;
-        // sonido: 1.ª oleada siempre; la 2.ª solo sin maestría (con maestría, el 3.º sonido es el de la maestría)
-        if (w === 0 || !mastery) sfx(this, 'exp-simple');
-        remaining = Math.max(0, remaining - part);
-        if (remaining > 0) {
-          total.setText(`+${remaining}`);
-          this.tweens.add({ targets: total, scale: { from: 1.18, to: 1 }, duration: 260, ease: 'Back.easeOut' });
-        } else {
-          // sale lo último: el total se va (sin "+0"); la maestría lo vuelve a encender con su "+1"
-          this.tweens.add({ targets: total, scale: 0.3, alpha: 0, duration: 220, ease: 'Quad.easeIn' });
-        }
-      });
-      cards.forEach((p) => {
-        const r = p.rect;
-        for (let o = 0; o < PER_WAVE; o++) {
-          this.time.delayedCall(t0 + o * 55, () => {
-            if (!this.sys.isActive()) return;
-            const orb = this.add.container(src.x + Phaser.Math.Between(-50, 50), src.y + Phaser.Math.Between(-20, 20)).setDepth(202);
-            const g = this.add.graphics();
-            g.fillStyle(0x7ff0ff, 0.3).fillCircle(0, 0, 30);
-            g.fillStyle(0x0a1638, 1).fillCircle(0, 0, 19);
-            g.fillStyle(0x1f7bff, 1).fillCircle(0, 0, 16.5);
-            g.fillStyle(0x7ff0ff, 1).fillCircle(0, -3, 10);
-            const tx = this.add.text(0, 0, 'EXP', { fontFamily: FONT, fontSize: '12px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 3 }).setOrigin(0.5);
-            orb.add([g, tx]).setScale(0.4);
-            const sx = orb.x;
-            const sy = orb.y;
-            // destino: la barra de la card (con un poco de dispersión)
-            const dx = p.x + Phaser.Math.Between(-18, 18);
-            const dy = p.y + Phaser.Math.Between(-6, 6);
-            const arc = Phaser.Math.Between(60, 140);
-            const side = (dx < src.x ? -1 : 1) * Phaser.Math.Between(20, 50);
-            const k = { v: 0 };
-            this.tweens.add({ targets: orb, scale: 1.2, duration: 150 });
-            this.tweens.add({
-              targets: k,
-              v: 1,
-              duration: FLY_MS,
-              ease: 'Sine.easeIn',
-              onUpdate: () => {
-                orb.setPosition(sx + (dx - sx) * k.v + Math.sin(k.v * Math.PI) * side, sy + (dy - sy) * k.v - Math.sin(k.v * Math.PI) * arc);
-                // estela corta detrás del orbe
-                if (Math.random() < 0.5) {
-                  const tr = this.add.circle(orb.x, orb.y, 6, 0x7ff0ff, 0.6).setDepth(201).setBlendMode(Phaser.BlendModes.ADD);
-                  this.tweens.add({ targets: tr, alpha: 0, scale: 0.2, duration: 260, onComplete: () => tr.destroy() });
-                }
-              },
-              onComplete: () => {
-                orb.destroy();
-                const spark = this.add.circle(dx, dy, 8, 0xffffff, 0.9).setDepth(203).setBlendMode(Phaser.BlendModes.ADD);
-                this.tweens.add({ targets: spark, scale: 3.4, alpha: 0, duration: 300, onComplete: () => spark.destroy() });
-                // al cerrar la última orbe de cada oleada: la card late y suelta lo que recibió
-                if (o === PER_WAVE - 1) {
-                  const flash = this.add.graphics().setDepth(196).setBlendMode(Phaser.BlendModes.ADD);
-                  flash.fillStyle(0x7ff0ff, 0.45).fillRoundedRect(r.x, r.y, r.w, r.h, 18);
-                  this.tweens.add({ targets: flash, alpha: 0, duration: 420, onComplete: () => flash.destroy() });
-                  const ring = this.add.graphics().setDepth(196).setBlendMode(Phaser.BlendModes.ADD);
-                  ring.lineStyle(5, 0x7ff0ff, 0.95).strokeRoundedRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4, 20);
-                  this.tweens.add({ targets: ring, alpha: 0, duration: 520, onComplete: () => ring.destroy() });
-                  const add = this.add.text(dx, p.y - 8, `+${part}`, { fontFamily: FONT, fontSize: '34px', color: '#7ff0ff', stroke: '#0a1638', strokeThickness: 7 }).setOrigin(0.5).setDepth(204).setScale(0.4);
-                  this.tweens.add({ targets: add, scale: 1, duration: 220, ease: 'Back.easeOut' });
-                  this.tweens.add({ targets: add, y: p.y - 46, alpha: 0, delay: 380, duration: 520, onComplete: () => add.destroy() });
-                  arrivals++;
-                  // última llegada: el resumen "+N EXP" queda sobre cada card un momento y todo se apaga
-                  if (arrivals === arrivalsTotal) this.time.delayedCall(250, () => finish());
-                }
-              },
-            });
-          });
-        }
-      });
-    }
+    });
     // fin: se va el total, la pantalla se aclara y las cards vuelven a su sitio
     const finish = () => {
       if (!this.sys.isActive()) return;
@@ -1375,6 +1361,7 @@ export class MenuScene extends Phaser.Scene {
         onDone?.(); // (25-11-2026, usuario) la guía sale apenas termina (antes 6,5 s fijos)
       } });
     };
+    if (!cards.length) this.time.delayedCall(t0 + 250, finish);
     // las barras empiezan a llenarse con la primera llegada y siguen mientras entran las oleadas
     const anims = this.xpAnims;
     this.xpAnims = [];
@@ -1801,224 +1788,6 @@ export class MenuScene extends Phaser.Scene {
     this.time.delayedCall(700, () => this.tweens.add({ targets: total, scale: { from: 1.15, to: 1 }, duration: 300, ease: 'Back.easeOut' }));
   }
 
-  /**
-   * 3.ª oleada de la presentación con MAESTRÍA ganada: el total del centro pasa a "+1 MAESTRÍA" (color de la pasiva del personaje), salen
-   * orbes con el icono de la pasiva hacia el personaje y, al llegar, el personaje se ilumina como una subida de nivel. `done` al terminar.
-   */
-  private masteryWave(
-    m: { skin: string; before: number; after: number },
-    src: { x: number; y: number },
-    total: Phaser.GameObjects.Text,
-    label: Phaser.GameObjects.Text,
-    glow: Phaser.GameObjects.Arc,
-    done: () => void,
-  ) {
-    const def = passiveOf(m.skin);
-    const hero = this.hero;
-    if (!def || !hero) return done();
-    const css = '#' + def.color.toString(16).padStart(6, '0');
-    // el centro cambia: de la EXP a la maestría
-    label.setText('MAESTRÍA');
-    // (16-11-2026, usuario) el texto de la maestría en BLANCO brillante (resplandor del color de la pasiva)
-    total.setText('+1').setColor('#ffffff').setShadow(0, 0, css, 14, true, true);
-    glow.setFillStyle(def.color, 0.22);
-    this.tweens.killTweensOf(total);
-    total.setAlpha(1);
-    this.tweens.add({ targets: total, scale: { from: 1.3, to: 1 }, duration: 300, ease: 'Back.easeOut' });
-    const r = hero.rect;
-    const dst = { x: r.x + r.w / 2, y: r.y + r.h * 0.42 };
-    const N = 5;
-    const FLY = 560;
-    for (let o = 0; o < N; o++) {
-      this.time.delayedCall(o * 60, () => {
-        if (!this.sys.isActive()) return;
-        const orb = this.add.container(src.x + Phaser.Math.Between(-50, 50), src.y + Phaser.Math.Between(-20, 20)).setDepth(202);
-        const g = this.add.graphics();
-        g.fillStyle(def.color, 0.3).fillCircle(0, 0, 30);
-        g.fillStyle(0x0a1638, 1).fillCircle(0, 0, 19);
-        orb.add(g);
-        const ic = this.add.graphics();
-        drawPassiveIcon(ic, def.id, 13, def.color);
-        orb.add(ic);
-        orb.setScale(0.4);
-        const sx = orb.x;
-        const sy = orb.y;
-        const dx = dst.x + Phaser.Math.Between(-40, 40);
-        const dy = dst.y + Phaser.Math.Between(-60, 60);
-        const arc = Phaser.Math.Between(80, 160);
-        const side = (o % 2 ? -1 : 1) * Phaser.Math.Between(40, 90);
-        const k = { v: 0 };
-        this.tweens.add({ targets: orb, scale: 1.2, duration: 150 });
-        this.tweens.add({
-          targets: k,
-          v: 1,
-          duration: FLY,
-          ease: 'Sine.easeIn',
-          onUpdate: () => {
-            orb.setPosition(sx + (dx - sx) * k.v + Math.sin(k.v * Math.PI) * side, sy + (dy - sy) * k.v - Math.sin(k.v * Math.PI) * arc);
-            if (Math.random() < 0.5) {
-              const tr = this.add.circle(orb.x, orb.y, 6, def.color, 0.6).setDepth(201).setBlendMode(Phaser.BlendModes.ADD);
-              this.tweens.add({ targets: tr, alpha: 0, scale: 0.2, duration: 260, onComplete: () => tr.destroy() });
-            }
-          },
-          onComplete: () => {
-            orb.destroy();
-            const spark = this.add.circle(dx, dy, 8, 0xffffff, 0.9).setDepth(203).setBlendMode(Phaser.BlendModes.ADD);
-            this.tweens.add({ targets: spark, scale: 3.4, alpha: 0, duration: 300, onComplete: () => spark.destroy() });
-            if (o === N - 1) {
-              this.heroLevelUp(m, def.color, def.name);
-              done();
-            }
-          },
-        });
-      });
-    }
-  }
-
-  /** El personaje se ilumina como una SUBIDA DE NIVEL (destello de su silueta, halo, anillo, chispas) y sale el texto de la maestría. */
-  private heroLevelUp(m: { skin: string; before: number; after: number }, color: number, passiveName: string) {
-    const hero = this.hero;
-    if (!hero || !this.sys.isActive()) return;
-    const r = hero.rect;
-    const cx = r.x + r.w / 2;
-    const cy = r.y + r.h * 0.5;
-    const D = 205;
-    sfx(this, 'power-up'); // MAESTRÍA ganada (también si sube su nivel)
-    const up = masteryLevel(m.after) > masteryLevel(m.before);
-    const Y = up ? 0xffe14d : color;
-    // silueta encendida: copia del retrato pintada de blanco (tinte, sin preFX) que destella y se apaga
-    if (hero.obj instanceof Phaser.GameObjects.Image) {
-      const src = hero.obj;
-      const lit = this.add.image(src.x, src.y, src.texture.key).setOrigin(src.originX, src.originY).setScale(src.scaleX, src.scaleY).setFlipX(src.flipX).setDepth(196).setTintFill(0xffffff).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
-      this.tweens.add({ targets: lit, alpha: { from: 0.85, to: 0 }, duration: 260, yoyo: false, repeat: 2, onComplete: () => lit.destroy() });
-      const base = { sx: src.scaleX, sy: src.scaleY };
-      this.tweens.add({ targets: src, scaleX: base.sx * 1.05, scaleY: base.sy * 1.05, duration: 160, yoyo: true, ease: 'Quad.easeOut' });
-    }
-    // halo y anillo del color (dorado si sube de nivel)
-    const halo = this.add.ellipse(cx, cy, r.w * 1.1, r.h * 1.05, Y, 0.35).setBlendMode(Phaser.BlendModes.ADD).setDepth(194).setScale(0.6);
-    this.tweens.add({ targets: halo, scale: 1.15, alpha: 0, duration: 900, ease: 'Cubic.easeOut', onComplete: () => halo.destroy() });
-    const ring = this.add.ellipse(cx, r.y + r.h * 0.97, r.w * 0.7, 60, Y, 0).setStrokeStyle(6, Y, 0.95).setBlendMode(Phaser.BlendModes.ADD).setDepth(196);
-    this.tweens.add({ targets: ring, scale: 2, alpha: 0, duration: 760, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
-    // chispas que suben por el cuerpo
-    for (let i = 0; i < 18; i++) {
-      const px = r.x + r.w * (0.2 + Math.random() * 0.6);
-      const py = r.y + r.h * (0.35 + Math.random() * 0.6);
-      const st = this.add.star(px, py, 4, 3, 9, i % 2 ? Y : 0xffffff).setDepth(D + 2).setBlendMode(Phaser.BlendModes.ADD).setScale(0.4);
-      this.tweens.add({ targets: st, y: py - Phaser.Math.Between(60, 160), x: px + Phaser.Math.Between(-20, 20), scale: 1.1, alpha: 0, angle: 160, duration: Phaser.Math.Between(600, 1000), delay: Phaser.Math.Between(0, 260), ease: 'Cubic.easeOut', onComplete: () => st.destroy() });
-    }
-    // texto sobre el personaje: "+1 MAESTRÍA" o, si sube, "¡AGILIDAD NIVEL n!"
-    const css = '#' + Y.toString(16).padStart(6, '0');
-    const t = this.add
-      .text(cx, r.y + r.h * 0.12, up ? `¡${passiveName} NIVEL ${masteryLevel(m.after)}!` : '+1 MAESTRÍA', { fontFamily: FONT, fontSize: '34px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 8 })
-      .setShadow(0, 0, css, 16, true, true) // (16-11-2026, usuario) blanco brillante
-      .setOrigin(0.5)
-      .setDepth(D + 3);
-    fitText(t, this.scale.width - 40);
-    const s1 = t.scale;
-    t.setScale(s1 * 0.3);
-    this.tweens.add({ targets: t, scale: s1, duration: 380, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: t, alpha: 0, y: t.y - 30, delay: 1500, duration: 450, onComplete: () => t.destroy() });
-    if (up) sfx(this, 'equipar');
-    // (18-11-2026, usuario) la barra va SOBRE la cabeza del personaje (antes le tapaba la cara), sin meterse bajo el PASE
-    this.masteryBar(m, color, passiveName, cx, Math.max(PASS_BOTTOM + 30, r.y - 70), D + 3); // (18-11-2026) más arriba: seguía sobre la cabeza
-  }
-
-  /**
-   * (18-11-2026, usuario) Barra de MAESTRÍA bajo el texto: se llena de lo que tenía a lo que tiene ahora. Si sube de nivel se llena
-   * entera, destella dorada y vuelve a empezar con el nivel nuevo. Muestra "PASIVA NV n" y "puntos / necesarios".
-   */
-  private masteryBar(m: { before: number; after: number }, color: number, passiveName: string, cx: number, y: number, depth: number) {
-    // (20-11-2026, usuario) más grande (antes 340 x 34); "LVL n" a la DERECHA, al otro lado del nombre; brillo al asignarse
-    const w = Math.min(420, this.scale.width - 60);
-    const h = 42;
-    const p0 = masteryProgress(m.before);
-    const p1 = masteryProgress(m.after);
-    const box = this.add.container(cx, y).setDepth(depth).setAlpha(0);
-    const bg = this.add.graphics();
-    bg.fillStyle(0x000000, 0.45).fillRoundedRect(-w / 2 + 3, 4, w, h, h / 2);
-    bg.fillStyle(0x0a1638, 1).fillRoundedRect(-w / 2 - 4, -4, w + 8, h + 8, (h + 8) / 2);
-    bg.fillStyle(0x1b2a4e, 1).fillRoundedRect(-w / 2, 0, w, h, h / 2);
-    const fill = this.add.graphics();
-    const shine = this.add.graphics();
-    shine.fillStyle(0xffffff, 0.18).fillRoundedRect(-w / 2 + 4, 3, w - 8, h * 0.38, { tl: 9, tr: 9, bl: 3, br: 3 });
-    const name = this.add.text(-w / 2 + 4, -22, '', { fontFamily: FONT, fontSize: '23px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0, 0.5);
-    const lvl = this.add.text(w / 2 - 4, -22, '', { fontFamily: FONT, fontSize: '23px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(1, 0.5);
-    const nums = this.add.text(0, h / 2, '', { fontFamily: FONT, fontSize: '24px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 4 }).setOrigin(0.5);
-    // destello SHINY: una franja de luz inclinada recorre la parte llena de la barra (se lanza al asignarse la maestría)
-    const sweep = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
-    let filled = 0;
-    const shiny = (delay: number) => {
-      const st = { x: -0.2 };
-      this.tweens.add({
-        targets: st,
-        x: 1.2,
-        delay,
-        duration: 650,
-        ease: 'Sine.easeInOut',
-        onUpdate: () => {
-          sweep.clear();
-          const L = -w / 2;
-          const R = L + Math.max(filled, h);
-          const bw = 34;
-          const cx0 = L + st.x * w;
-          const pts = [cx0 - bw / 2 + 10, cx0 + bw / 2 + 10, cx0 + bw / 2 - 10, cx0 - bw / 2 - 10].map((x) => Phaser.Math.Clamp(x, L + 6, R - 6));
-          if (pts[1] - pts[0] < 1 && pts[2] - pts[3] < 1) return;
-          sweep.fillStyle(0xffffff, 0.55).fillPoints([{ x: pts[0], y: 2 }, { x: pts[1], y: 2 }, { x: pts[2], y: h - 2 }, { x: pts[3], y: h - 2 }], true);
-        },
-        onComplete: () => sweep.clear(),
-      });
-    };
-    box.add([bg, fill, sweep, shine, name, lvl, nums]);
-    const paint = (frac: number, col: number) => {
-      fill.clear();
-      const fw = Math.max(0, Math.min(1, frac)) * w;
-      filled = fw;
-      if (fw < 2) return;
-      fill.fillStyle(col, 1).fillRoundedRect(-w / 2, 0, Math.max(fw, h), h, h / 2);
-    };
-    const label = (p: ReturnType<typeof masteryProgress>, into: number) => {
-      name.setText(passiveName.toUpperCase());
-      lvl.setText(`LVL ${p.level}`);
-      nums.setText(p.max ? 'MÁX' : `${Math.round(into)} / ${p.need}`);
-    };
-    label(p0, p0.into);
-    paint(p0.frac, color);
-    this.tweens.add({ targets: box, alpha: 1, duration: 220 });
-    const grow = (p: ReturnType<typeof masteryProgress>, fromInto: number, toInto: number, delay: number, onDone?: () => void) => {
-      const k = { v: fromInto };
-      this.tweens.add({
-        targets: k,
-        v: toInto,
-        delay,
-        duration: 650,
-        ease: 'Cubic.easeOut',
-        onUpdate: () => {
-          label(p, k.v);
-          paint(p.need > 0 ? k.v / p.need : 1, color);
-        },
-        onComplete: onDone,
-      });
-    };
-    if (p1.level > p0.level) {
-      // sube de nivel: se llena entera, destello dorado y empieza el nivel nuevo
-      grow(p0, p0.into, p0.need, 250, () => {
-        if (!box.scene) return;
-        paint(1, 0xffe14d);
-        const fl = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
-        fl.fillStyle(0xffffff, 0.8).fillRoundedRect(-w / 2, 0, w, h, h / 2);
-        box.add(fl);
-        this.tweens.add({ targets: fl, alpha: 0, duration: 380, onComplete: () => fl.destroy() });
-        this.tweens.add({ targets: box, scale: { from: 1.08, to: 1 }, duration: 300, ease: 'Back.easeOut' });
-        label(p1, 0);
-        this.tweens.add({ targets: lvl, scale: { from: 1.5, to: 1 }, duration: 360, ease: 'Back.easeOut' });
-        shiny(0);
-        if (p1.max) return paint(1, 0xffe14d);
-        this.time.delayedCall(380, () => box.scene && (paint(0, color), grow(p1, 0, p1.into, 0, () => shiny(0))));
-      });
-    } else grow(p1, p0.into, p1.into, 250, () => box.scene && (shiny(0), shiny(700)));
-    this.tweens.add({ targets: box, alpha: 0, delay: 2600, duration: 450, onComplete: () => box.destroy() });
-  }
-
   /** Devuelve true si se abrió sola una ruleta recién ganada. */
   private dailyWheels(W: number, playY: number): boolean {
     syncWheels();
@@ -2328,12 +2097,9 @@ export class MenuScene extends Phaser.Scene {
       if (portrait && movePortrait) {
         portrait.setY(y + 8);
         movePortrait(x, -portrait.displayHeight * 0.035);
-        const b = portrait.getBounds();
-        this.hero = { obj: portrait, rect: { x: b.x, y: b.y, w: b.width, h: b.height } };
       } else if (actor) {
         actor.setPosition(x - 10, y);
         actor.shadow.setVisible(!doubles);
-        this.hero = { obj: actor, rect: { x: actor.x - 60 * scale, y: y - 180 * scale, w: 120 * scale, h: 180 * scale } };
       }
 
       const partnerSkin = this.previewPartnerSkin;
@@ -2697,46 +2463,16 @@ export class MenuScene extends Phaser.Scene {
     const bh = 12;
     const bar = this.add.graphics();
     card.add(bar);
-    const drawXp = (prog: number, color?: number) => {
+    const drawXp = (prog: number) => {
       const fw = Math.max(bh, tw * Phaser.Math.Clamp(prog, 0, 1));
       bar.clear();
       bar.fillStyle(0x05112c, 1).fillRoundedRect(tx, by, tw, bh, bh / 2);
       bar.lineStyle(1, 0x2a4a8a, 1).strokeRoundedRect(tx, by, tw, bh, bh / 2);
       if (prog <= 0) return;
-      // `color`: la maestría usa el color de la pasiva del personaje (arriba, más claro)
-      const light = color === undefined ? 0x5fd0ff : Phaser.Display.Color.IntegerToColor(color).lighten(25).color;
-      bar.fillStyle(color ?? 0x1f7bff, 1).fillRoundedRect(tx, by, fw, bh, bh / 2);
-      bar.fillStyle(light, 1).fillRoundedRect(tx, by, fw, bh * 0.5, { tl: bh / 2, tr: bh / 2, bl: 0, br: 0 });
+      bar.fillStyle(0x1f7bff, 1).fillRoundedRect(tx, by, fw, bh, bh / 2);
+      bar.fillStyle(0x5fd0ff, 1).fillRoundedRect(tx, by, fw, bh * 0.5, { tl: bh / 2, tr: bh / 2, bl: 0, br: 0 });
       bar.fillStyle(0xffffff, 0.6).fillRoundedRect(tx + 4, by + 2, Math.max(0, fw - 8), 2, 1);
     };
-
-    /**
-     * (02-12-2026, usuario) cuenta en el NIVEL MÁXIMO (20; el modo desarrollador lo está): la card muestra la MAESTRÍA del personaje elegido
-     * (su nivel y la barra hacia el siguiente, del color de su pasiva) para ver cómo sube. Sin pasiva: lo de siempre.
-     */
-    const paintMastery = (): boolean => {
-      if (getPlayer().level < MAX_LEVEL) return false;
-      const pr = getProfile();
-      const pas = passiveOf(pr.skin);
-      if (!pas) return false;
-      const m = masteryProgress(pr.masteryPoints);
-      lvl.setText(m.max ? `Maestría ${m.level} · MÁX` : `Maestría ${m.level}`).setColor(pas.css);
-      drawXp(m.frac, pas.color);
-      return true;
-    };
-    if (paintMastery()) {
-      this.profileRefresh = () => {
-        if (name.active) paintMastery();
-      };
-      const offM = onPlayerChange(() => {
-        if (!name.active) return;
-        name.setText(getPlayer().name);
-        fitText(name, tw);
-        paintMastery();
-      });
-      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => offM());
-      return;
-    }
 
     // animación suave desde lo último que se mostró (sobrevive a cambiar de escena)
     const KEY = 'profile.xpShown';

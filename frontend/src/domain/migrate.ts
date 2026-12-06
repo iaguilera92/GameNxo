@@ -10,11 +10,11 @@ import { SHOP_ITEMS } from './shopCatalog';
 import { sanitizeWheel } from './dailyWheel';
 import { bpGrantClaimedItemsInPlace, sanitizeBattlePass } from './battlePass';
 import { bpBackfillInPlace } from './battlePassConfig';
-import { EMOTES, isLegendaryEmote, LEGACY_LEGENDARY_EMOTE_ITEMS, LEGENDARY_EMOTE_VARIANTS } from './emotes';
+import { EMOTES, isLegendaryEmote, LEGACY_LEGENDARY_EMOTE_ITEMS, LEGENDARY_EMOTE_VARIANTS, sanitizeEmoteLoadouts } from './emotes';
 import { sanitizeRanked } from './ranked';
 import { sanitizeLogin } from './dailyLogin';
 import { sanitizeZoneProgress } from './zoneProgress';
-import { sanitizeMastery } from './characterPassives';
+import { MASTERY_MAX_POINTS, NXO_MASTERY_STYLE, sanitizeMastery, sanitizeMasteryPending } from './characterPassives';
 import { infernoOwned, isInfernoPower } from './infernoPowers';
 import { chargeFxOwned, isChargeFx } from './chargeFx';
 import { CHAR_COLOR_LIST, COLOR_SKINS, type CharColorId, charColorItem, charColorOwned, isCharColor } from './charColors';
@@ -67,6 +67,8 @@ export function migratePlayer(raw: unknown, starter: StarterSkin = 'nxo'): Playe
   // MAESTRÍAS por personaje (domain/characterPassives.ts): solo personajes con pasiva y puntos válidos
   const mastery = sanitizeMastery(r.mastery);
   if (mastery) s.mastery = mastery;
+  const masteryPending = sanitizeMasteryPending(r.masteryPending, mastery);
+  if (masteryPending) s.masteryPending = masteryPending;
   // tutorial por nivel: solo ids de avisos que existen
   if (Array.isArray(r.tutorial)) s.tutorial = [...new Set(r.tutorial.filter(isTutorialId))];
   if (r.onboarded === true) s.onboarded = true; // (24-11-2026) pantalla de inicio ya hecha
@@ -105,6 +107,9 @@ export function migratePlayer(raw: unknown, starter: StarterSkin = 'nxo'): Playe
   }
   // premios del pase ya reclamados que hoy son cosméticos (la tabla cambió): se entregan
   bpGrantClaimedItemsInPlace(s);
+  if (mastery?.[NXO_MASTERY_STYLE.skin] === MASTERY_MAX_POINTS &&
+    !masteryPending?.[NXO_MASTERY_STYLE.skin]?.includes(NXO_MASTERY_STYLE.level) &&
+    !charColorOwned(s.owned, NXO_MASTERY_STYLE.color, NXO_MASTERY_STYLE.skin)) s.owned.push(NXO_MASTERY_STYLE.item);
 
   // equipamiento: v2 en `equipped`, v1 en la raíz (skin, style, abilities)
   const eq = (isV2 ? r.equipped : r) as Raw | undefined;
@@ -113,6 +118,8 @@ export function migratePlayer(raw: unknown, starter: StarterSkin = 'nxo'): Playe
     if (typeof skin === 'string' && s.owned.includes(`skin:${skin}` as ItemId)) s.equipped.skin = skin as PlayerState['equipped']['skin'];
     // (24-11-2026) perfiles de antes (NXO era de todos): el personaje con el que juega queda como suyo
     if (!s.owned.includes(`skin:${s.equipped.skin}` as ItemId)) s.owned.push(`skin:${s.equipped.skin}` as ItemId);
+    const emotes = sanitizeEmoteLoadouts(eq.emotes, s.owned);
+    if (emotes) s.equipped.emotes = emotes;
     const style = typeof eq.style === 'string' ? (V1_STYLE[eq.style] ?? eq.style) : undefined;
     if (style && s.owned.includes(`style:${style}` as ItemId)) s.equipped.style = style as StyleId;
     const ab = eq.abilities;

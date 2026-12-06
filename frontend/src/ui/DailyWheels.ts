@@ -34,6 +34,8 @@ export interface DailyWheelsOpts {
 }
 
 const MINI_R = 34;
+const FEATURED_SCALE = 1.05;
+const SECONDARY_SCALE = 0.86;
 const PANEL_H = 104;
 /** marco de las ruletas (assets/ruleta-frame.webp, el mismo de WheelScene): 900 px de lado y el disco de 336 px de radio */
 const FRAME = { key: 'ruleta-frame', size: 900, disc: 336 };
@@ -101,7 +103,7 @@ export class DailyWheels extends Phaser.GameObjects.Container {
       if (!has || this.slots.length) return;
       const x = -this.pw / 2 + PANEL_H * 0.22 + 12 + this.step() / 2;
       this.status = ['ready'];
-      const c = this.mini(x, 4, 0, 'ready', false);
+      const c = this.mini(x, 4, 0, 'ready', true);
       this.slots.push(c);
       this.info.setText('¡1 PARA GIRAR!').setColor('#ffd23f');
       fitText(this.info, 150);
@@ -118,9 +120,9 @@ export class DailyWheels extends Phaser.GameObjects.Container {
     // siempre las 4 en su sitio; las ya cobradas quedan deshabilitadas (no se pierde el espacio)
     const step = this.step();
     const x0 = -this.pw / 2 + PANEL_H * 0.22 + 12 + step / 2;
-    // SELECCIONADA: la próxima que se gana jugando (aro celeste y vaivén)
-    // (16-11-2026) solo se anima la que VIENE si juegas (la primera por ganar) y la TEST: las demás, quietas
-    const sel = st.indexOf('locked');
+    // La próxima por desbloquear es la destacada; con todas desbloqueadas, destaca la primera pendiente.
+    const nextLocked = st.indexOf('locked');
+    const sel = nextLocked >= 0 ? nextLocked : st.findIndex((s) => s === 'ready' || s === 'spun');
     st.forEach((s, i) => {
       const x = x0 + i * step;
       this.slotPos.set(i, x);
@@ -129,13 +131,15 @@ export class DailyWheels extends Phaser.GameObjects.Container {
       // al entrar al menú: aparecen en cascada (de a una, de izquierda a derecha) con un pequeño rebote
       if (this.intro) {
         const alpha = c.alpha;
+        const scale = c.scaleX;
         c.setScale(0).setAlpha(0);
         // la espera larga solo al llegar del CARGANDO (fundido); al volver de otra pantalla, la cascada sale enseguida
         const d0 = (this.opts.fromLoading ? INTRO_DELAY + 220 : 80) + i * 150;
-        this.scene.tweens.add({ targets: c, scale: 1, duration: 360, delay: d0, ease: 'Back.easeOut', easeParams: [2.2] });
+        this.scene.tweens.add({ targets: c, scale, duration: 360, delay: d0, ease: 'Back.easeOut', easeParams: [2.2] });
         this.scene.tweens.add({ targets: c, alpha, duration: 200, delay: d0 });
       }
     });
+    if (sel >= 0) this.bringToTop(this.slots[sel]);
     this.intro = false;
     // la recién cobrada se "abre" y se desvanece donde estaba
     st.forEach((s, i) => {
@@ -163,7 +167,7 @@ export class DailyWheels extends Phaser.GameObjects.Container {
   private testWheel() {
     const step = this.step();
     const x = -this.pw / 2 + PANEL_H * 0.22 + 12 + step / 2 + WHEEL.perDay * step;
-    const c = this.scene.add.container(x, 4);
+    const c = this.scene.add.container(x, 4).setScale(SECONDARY_SCALE).setAlpha(0.82);
     this.add(c);
     const rim = this.scene.add.graphics();
     rim.fillStyle(NAVY, 1).fillCircle(0, 0, MINI_R + 5);
@@ -172,7 +176,7 @@ export class DailyWheels extends Phaser.GameObjects.Container {
     const face = this.scene.add.graphics();
     drawWheelFace(face, MINI_R, false);
     c.add(face);
-    this.scene.tweens.add({ targets: face, angle: 360, duration: 6000, repeat: -1 });
+    c.add(this.edgeShine(MINI_R + 3.5, 0x94bfef, 0.47));
     const tag = this.scene.add.graphics();
     tag.fillStyle(0x073e59, 1).fillRoundedRect(-27, MINI_R - 6, 54, 22, 9);
     tag.lineStyle(2, 0x45e7ff, 1).strokeRoundedRect(-27, MINI_R - 6, 54, 22, 9);
@@ -180,7 +184,8 @@ export class DailyWheels extends Phaser.GameObjects.Container {
     c.add(this.scene.add.text(0, MINI_R + 5, 'TEST', { fontFamily: FONT, fontSize: '14px', color: '#d8fbff' }).setOrigin(0.5).setLetterSpacing(1));
     c.setSize(MINI_R * 2 + 16, MINI_R * 2 + 16).setInteractive({ useHandCursor: true });
     c.on('pointerup', () => {
-      this.scene.tweens.add({ targets: c, scale: { from: 0.88, to: 1 }, duration: 220, ease: 'Back.easeOut' });
+      this.scene.tweens.killTweensOf(c);
+      this.scene.tweens.add({ targets: c, scale: { from: SECONDARY_SCALE * 0.9, to: SECONDARY_SCALE }, duration: 220, ease: 'Back.easeOut' });
       this.opts.onTest?.();
     });
   }
@@ -205,24 +210,31 @@ export class DailyWheels extends Phaser.GameObjects.Container {
     if (ms < 1500) this.scene.time.delayedCall(1600, () => this.refresh());
   }
 
+  private edgeShine(radius: number, color: number, strength: number) {
+    const shine = this.scene.add.graphics();
+    const arc = (start: number, end: number) =>
+      shine.beginPath().arc(0, 0, radius, Phaser.Math.DegToRad(start), Phaser.Math.DegToRad(end)).strokePath();
+    shine.lineStyle(2, color, strength * 0.55);
+    shine.strokeCircle(0, 0, radius);
+    shine.lineStyle(5, color, strength * 0.32);
+    arc(205, 264);
+    arc(25, 68);
+    shine.lineStyle(1.8, 0xfff7e7, strength);
+    arc(215, 251);
+    arc(34, 56);
+    return shine;
+  }
+
   private mini(x: number, y: number, i: number, s: WheelStatus, selected = false) {
-    const c = this.scene.add.container(x, y);
+    const scale = selected ? FEATURED_SCALE : SECONDARY_SCALE;
+    const alpha = selected ? 1 : s === 'done' ? 0.68 : 0.82;
+    const c = this.scene.add.container(x, y).setScale(scale).setAlpha(alpha);
     this.add(c);
     const ready = s === 'ready' || s === 'spun';
     // (21-11-2026, usuario) con ruleta-frame.webp: aro metálico con luces, indicador dorado y centro; si no cargó, el dibujo de siempre
     const framed = this.scene.textures.exists(FRAME.key);
-    if (selected) {
-      // la próxima en abrirse: aro celeste que late alrededor (como un "seleccionado")
-      const sel = this.scene.add.graphics();
-      const sr = framed ? MINI_R + 15 : MINI_R + 9; // con el marco, el aro va por fuera de él
-      sel.lineStyle(4, 0x7ff0ff, 1).strokeCircle(0, 0, sr);
-      sel.lineStyle(10, 0x7ff0ff, 0.22).strokeCircle(0, 0, sr + 1);
-      c.add(sel);
-      this.scene.tweens.add({ targets: sel, scale: { from: 0.96, to: 1.08 }, alpha: { from: 1, to: 0.55 }, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    }
     if (ready) {
-      // lista para girar: aura dorada fija (sin latir) y el "!"
-      const aura = this.scene.add.circle(0, 0, framed ? MINI_R + 14 : MINI_R + 10, GOLD, 0.3).setBlendMode(Phaser.BlendModes.ADD);
+      const aura = this.scene.add.circle(0, 0, framed ? MINI_R + 13 : MINI_R + 8, GOLD, selected ? 0.27 : 0.12).setBlendMode(Phaser.BlendModes.ADD);
       c.add(aura);
     }
     if (!framed) {
@@ -253,13 +265,20 @@ export class DailyWheels extends Phaser.GameObjects.Container {
     if (s === 'done') {
       // ya cobrada: deshabilitada (gris y atenuada), sin animación
       c.add(this.scene.add.circle(0, 0, framed ? MINI_R + 10 : MINI_R + 3, 0x1a2238, 0.68));
-      c.setAlpha(0.75);
     } else if (s === 'locked') {
       // por ganar: a color, sin candado; solo la que viene (la seleccionada) se mueve (vaivén suave); las demás, quietas
       face.setAngle(i * 23);
       if (selected) this.scene.tweens.add({ targets: face, angle: face.angle + 14, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    } else if (ready) {
-      // lista para girar: quieta (16-11-2026), se distingue por el aura dorada y el "!"
+    }
+
+    const edgeColor = ready ? GOLD : selected ? 0x7ff0ff : 0x94bfef;
+    const shine = this.edgeShine(framed ? MINI_R + 7 : MINI_R + 3.5, edgeColor, selected ? 0.92 : s === 'done' ? 0.32 : 0.54);
+    c.add(shine);
+    if (selected) {
+      this.scene.tweens.add({ targets: shine, alpha: { from: 0.66, to: 1 }, duration: 1050, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
+    if (ready) {
+      // Disponible o pendiente de cobrar: conserva el aviso y el acceso directo.
       const badge = this.scene.add.container(framed ? MINI_R + 5 : MINI_R - 2, framed ? -MINI_R + 1 : -MINI_R + 4);
       const bg = this.scene.add.graphics();
       bg.fillStyle(NAVY, 1).fillCircle(0, 0, 12.5);
@@ -271,7 +290,9 @@ export class DailyWheels extends Phaser.GameObjects.Container {
 
     c.setSize(MINI_R * 2 + (framed ? 28 : 16), MINI_R * 2 + (framed ? 28 : 16)).setInteractive({ useHandCursor: true });
     c.on('pointerup', () => {
-      this.scene.tweens.add({ targets: c, scale: { from: 0.88, to: 1 }, duration: 220, ease: 'Back.easeOut' });
+      this.scene.tweens.killTweensOf(c);
+      c.setAlpha(alpha);
+      this.scene.tweens.add({ targets: c, scale: { from: scale * 0.9, to: scale }, duration: 220, ease: 'Back.easeOut' });
       if (ready) this.opts.onOpen(i);
       else if (s === 'done') this.opts.onToast('Ya giraste esta ruleta. ¡Vuelve mañana!');
       else {
@@ -279,6 +300,7 @@ export class DailyWheels extends Phaser.GameObjects.Container {
         this.opts.onToast(need === 1 ? '¡Juega 1 partida para girarla!' : `¡Juega ${need} partidas hoy para girarla!`);
       }
     });
+    c.once('destroy', () => this.scene.tweens.killTweensOf([c, face, shine]));
     return c;
   }
 }

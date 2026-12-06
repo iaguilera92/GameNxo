@@ -2,7 +2,7 @@ import { installTapSound } from '../fx/uiSound';
 import { markSceneRestart, releaseSceneTexturesOnExit } from '../ui/sceneTextures';
 import Phaser from 'phaser';
 import { FONT, restartOnResize, textStyle } from '../ui/theme';
-import { stadiumBg } from '../ui/ui';
+import { backButton, stadiumBg } from '../ui/ui';
 import { Character, playerLook } from '../objects/Character';
 import { getProfile, setCharColor, setCharge, setDefensive, setInferno, setSkin, setSmash } from '../logic/Profile';
 import { CHAR_COLOR_LIST, type CharColorId, charColorFor, charColorInfo, charColorOwned } from '../domain/charColors';
@@ -49,7 +49,11 @@ import { ZONE } from '../logic/Zone';
 import { ZONE_SKINS, ZONE_SKIN_IDS, type ZoneSkinDef, type ZoneSkinId, equipZoneSkin, zoneSkinOf, zoneSkinOwned } from '../domain/zoneSkins';
 import { createZoneDemo } from '../fx/zoneDemo';
 import { masteryProgress, passiveOf } from '../domain/characterPassives';
-import { drawPassiveIcon, openPassiveDialog, skinName } from '../ui/passiveInfo';
+import { PASSIVE_LABEL, drawPassiveIcon, skinName } from '../ui/passiveInfo';
+import { refitWhenFontsReady } from '../ui/fitText';
+import { BUTTON_ART } from '../ui/buttonArt';
+import { EmoteLoadoutScene } from './EmoteLoadoutScene';
+import { MasteryScene } from './MasteryScene';
 
 /** Arte de los botones de habilidad. `box` = círculo visible en px de la imagen (sin margen transparente). */
 const ABILITY_ART: Partial<Record<AbilityId, { key: string; file: string; w: number; h: number; box: { x0: number; y0: number; x1: number; y1: number } }>> = {
@@ -226,6 +230,8 @@ export class CustomizeScene extends Phaser.Scene {
     if (!this.textures.exists('icon-zona')) this.load.image('icon-zona', 'assets/icon-zona.webp');
     if (!this.textures.exists('personalizar-title')) this.load.image('personalizar-title', 'assets/personalizar-titulo.webp'); // (18-11-2026) título en imagen
     for (const k of ['estilos', 'efecto', 'cargando', 'mascotas']) if (!this.textures.exists(`personalizar-${k}`)) this.load.image(`personalizar-${k}`, `assets/personalizar-${k}.webp`);
+    const emotes = BUTTON_ART.emotes;
+    if (!this.textures.exists(emotes.key)) this.load.image(emotes.key, emotes.file);
     for (const art of Object.values(ABILITY_ART)) if (art && !this.textures.exists(art.key)) this.load.image(art.key, art.file);
     queueInfernoArt(this.load); // bolas de los poderes del INFERNO (vista previa del selector)
     // sonidos del partido que usan las demostraciones del ESPECIAL y la ULTI (fx/powerDemo.ts): carga, golpe y golpe de la ULTI
@@ -256,7 +262,7 @@ export class CustomizeScene extends Phaser.Scene {
 
     // ---------------------------------------------------------------- cabecera
     const headY = 64;
-    this.backButton(54, headY, back);
+    backButton(this, 54, headY, back);
     // RAYOS acumulados (se gastan en los atributos de la ZONA), arriba a la derecha como los contadores del menú
     const raysW = this.raysPill(W - 22, headY);
     // que no choque con el botón volver (borde derecho ≈ 86 px) ni con el contador de rayos
@@ -317,7 +323,7 @@ export class CustomizeScene extends Phaser.Scene {
     this.masteryBar(W, y, L.passive, p.skin);
     y += L.passive + L.gapP;
 
-    // ---------------------------------------------------------------- cosméticos (4 columnas)
+    // ---------------------------------------------------------------- cosméticos
     const rowC = y;
     this.cosmeticRow(W, rowC, L.cosmetic, p.skin as SkinId);
 
@@ -457,22 +463,6 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     return g;
   }
 
-  private backButton(x: number, y: number, onClick: () => void) {
-    const c = this.add.container(x, y);
-    const s = 64;
-    const g = this.add.graphics();
-    g.fillStyle(0x000000, 0.35).fillRoundedRect(-s / 2 + 3, -s / 2 + 5, s, s, 18);
-    g.fillStyle(NAVY, 0.94).fillRoundedRect(-s / 2, -s / 2, s, s, 18);
-    g.lineStyle(3, NEON, 1).strokeRoundedRect(-s / 2, -s / 2, s, s, 18);
-    g.lineStyle(6, 0xffffff, 1).beginPath().moveTo(6, -13).lineTo(-8, 0).lineTo(6, 13).strokePath();
-    c.add(g);
-    c.setSize(s, s).setInteractive({ useHandCursor: true });
-    c.on('pointerdown', () => {
-      this.tweens.add({ targets: c, scale: { from: 0.88, to: 1 }, duration: 180, ease: 'Back.easeOut' });
-      onClick();
-    });
-  }
-
   private sectionTitle(W: number, y: number, label: string) {
     const t = this.add.text(W / 2, y, label, { fontFamily: FONT, fontSize: '28px', color: '#ffffff' }).setOrigin(0.5).setLetterSpacing(3);
     const g = this.add.graphics();
@@ -572,17 +562,15 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     // (el color del personaje se elige en la tarjeta ESTILOS, debajo)
   }
 
-  /** Columna `i` (0..3) de la fila de 4 cosméticos. */
+  /** Columna `i` de la fila de cosméticos. */
   private cosCol(W: number, i: number) {
     const gap = 10;
-    const w = (W - 60 - gap * 3) / 4;
+    const w = (W - 60 - gap * 4) / 5;
     return { x: 30 + i * (w + gap), w };
   }
 
   /**
-   * Fila de 4 cosméticos: ESTILOS (color del personaje) · EFECTO PELOTA (estela) · CARGANDO GOLPE · MASCOTAS (bloqueada
-   * hasta la LIGA ORO). Cada tarjeta es solo su imagen (public/assets/personalizar-*.webp, ya trae el título); tocarla
-   * abre su selector.
+   * Fila de cosméticos, con un acceso a la selección de emotes del personaje.
    */
   private cosmeticRow(W: number, y: number, h: number, skin: SkinId) {
     // (27-11-2026, usuario) orden por nivel de desbloqueo: CARGANDO GOLPE (10) · EFECTO PELOTA (12) · ESTILOS (14) · MASCOTAS
@@ -597,77 +585,81 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     const cc = this.cosCol(W, 0);
     this.miniCard(cc, y, h, PASSIVES.charge.color, 'personalizar-cargando', () => this.openChargeDialog(), 1, 'charge');
     this.lockCard(cc.x, y, cc.w, h, 'charge', 16);
+    const em = this.cosCol(W, 3);
+    this.miniCard(em, y, h, 0x62d9ff, BUTTON_ART.emotes.key, () => this.scene.start(EmoteLoadoutScene.KEY, { skin }), 0.64);
+    this.add.text(em.x + em.w / 2, y + h - 19, 'EMOTES', { fontFamily: FONT, fontSize: '19px', color: '#e7faff' }).setOrigin(0.5);
     // MASCOTAS: aún no existen; se abrirán al llegar a la LIGA ORO
-    const mc = this.cosCol(W, 3);
+    const mc = this.cosCol(W, 4);
     this.miniCard(mc, y, h, 0xffc42e, 'personalizar-mascotas', () => this.toast('Mascotas: se desbloquean al llegar a la LIGA ORO'), 0.9);
     const goldReached = LEAGUE_ORDER.indexOf(rankedState().league) >= LEAGUE_ORDER.indexOf('gold');
     if (!goldReached) this.lockOverlay(mc.x, y, mc.w, h, 'LIGA ORO', 'Mascotas: se desbloquean al llegar a la LIGA ORO');
   }
 
-  /**
-   * PASIVA del personaje elegido (docs/MAESTRIAS.md): barra fina sobre las 4 tarjetas de cosméticos con el nombre de la pasiva, el nivel de
-   * maestría, el % que da y el progreso hacia el siguiente nivel. Antes del nivel 20 de la cuenta no se suman maestrías (se avisa en la
-   * propia barra). Tocarla (o el icono i) abre el detalle.
-   */
+  /** Tarjeta de la pasiva del personaje. Toda la tarjeta abre Maestría. */
   private masteryBar(W: number, y: number, h: number, skin: string) {
     const def = passiveOf(skin);
-    if (!def) return; // personaje sin pasiva: no hay barra
-    const pl = getProfile();
-    const pr = masteryProgress(pl.masteryPoints);
-    const locked = false; // (27-11-2026, usuario) la pasiva sube con el PERSONAJE (victorias), no con el nivel de la cuenta
+    if (!def) return;
+    const pr = masteryProgress(getProfile().masteryPoints);
     const x = 30;
     const w = W - 60;
+    const right = x + w;
+    const centerY = y + h / 2;
+    const accent = def.id === 'agility' ? 0x42e4ff : def.color;
     this.cardRects.passive = { x, y, w, h };
     const g = this.add.graphics();
-    g.fillStyle(0x000000, 0.35).fillRoundedRect(x + 2, y + 4, w, h, 16);
-    g.fillStyle(NAVY, 0.94).fillRoundedRect(x, y, w, h, 16);
-    g.fillStyle(def.color, 0.1).fillRoundedRect(x + 3, y + 3, w - 6, h * 0.45, { tl: 13, tr: 13, bl: 0, br: 0 });
-    g.lineStyle(2.5, def.color, 0.9).strokeRoundedRect(x, y, w, h, 16);
-    // medalla con el icono de la pasiva
-    const bx = x + 34;
-    const by = y + h / 2;
-    g.fillStyle(0x07152f, 1).fillCircle(bx, by, 22).lineStyle(2.5, def.color, 1).strokeCircle(bx, by, 22);
-    const ic = this.add.graphics({ x: bx, y: by });
-    drawPassiveIcon(ic, def.id, 12, def.color);
-    const cx0 = x + 70;
-    const cx1 = x + w - 60;
-    const cw = cx1 - cx0;
-    // fila de arriba: pasiva · personaje, y a la derecha el nivel y el % que da
-    const name = this.add.text(cx0, y + 17, `${def.name} · ${skinName(skin).toUpperCase()}`, { fontFamily: FONT, fontSize: '16px', color: def.css, stroke: '#061431', strokeThickness: 3 }).setOrigin(0, 0.5).setLetterSpacing(1);
-    const lvl = this.add.text(cx1, y + 17, `NIV ${pr.level}  ·  +${pr.level} %`, { fontFamily: FONT, fontSize: '16px', color: pr.max ? '#ffd23f' : '#ffffff', stroke: '#061431', strokeThickness: 3 }).setOrigin(1, 0.5);
-    if (name.width > cw - lvl.width - 14) name.setScale((cw - lvl.width - 14) / name.width);
-    // barra de progreso al siguiente nivel
-    // (16-11-2026, usuario) barra más alta (15 -> 22) y la tarjeta 60 -> 70 para que se vea
-    const bh = 32; // (27-11-2026, usuario) más alta (antes 22; la tarjeta 70 -> 84)
-    const bary = y + h - 26;
+    g.fillStyle(0x040c24, 0.88).fillRoundedRect(x + 2, y + 5, w, h, 20);
+    g.lineStyle(7, accent, 0.18).strokeRoundedRect(x, y, w, h, 20);
+    g.fillStyle(0x07152f, 0.98).fillRoundedRect(x, y, w, h, 20);
+    g.lineStyle(2.5, accent, 0.94).strokeRoundedRect(x, y, w, h, 20);
+    g.lineStyle(2, 0x314a79, 0.9).lineBetween(x + 73, y + 17, x + 73, y + h - 17);
+    g.lineBetween(right - 70, y + 17, right - 70, y + h - 17);
+
+    const icon = this.add.graphics({ x: x + 36, y: centerY });
+    drawPassiveIcon(icon, def.id, 21, accent);
+    const captionX = x + 89;
+    const statsX = right - 70 - Math.min(211, w * 0.4);
+    const addLabel = (tx: number, ty: number, value: string, size: number, color: string, origin = 0) =>
+      this.add.text(tx, ty, value, { fontFamily: FONT, fontSize: `${size}px`, color }).setOrigin(origin, 0.5);
+    const name = addLabel(captionX, y + 28, `${def.name} · ${skinName(skin).toUpperCase()}`, 22, '#e6f2ff').setLetterSpacing(0.6);
+    const description = addLabel(captionX, y + 56, PASSIVE_LABEL[def.id], 18, '#b9d4f4');
+    for (const label of [name, description]) {
+      refitWhenFontsReady(label, () => label.setScale(Math.min(1, (statsX - captionX - 14) / label.width)));
+    }
+
+    const statColor = Phaser.Display.Color.IntegerToColor(accent).rgba;
+    g.fillStyle(accent, 0.12).fillRoundedRect(statsX, y + 16, 77, 26, 8);
+    g.lineStyle(1.8, accent, 0.85).strokeRoundedRect(statsX, y + 16, 77, 26, 8);
+    addLabel(statsX + 38.5, y + 29, `NV. ${pr.level}`, 18, statColor, 0.5);
+    addLabel(statsX + 90, y + 28, `+${pr.level}%`, 30, '#f3f8ff');
+    addLabel(right - 86, y + 59, pr.max ? 'MÁX.' : `${pr.into}/${pr.need}`, 17, '#d7e7fb', 1);
+
     const bar = this.add.graphics();
-    const targetFrac = locked ? 0 : pr.max ? 1 : pr.frac;
-    // Al abrir PERSONALIZAR la barra siempre nace vacía y gana vida hasta su progreso guardado.
+    const segments = pr.max ? 8 : Math.min(8, pr.need);
+    const gap = 4;
+    const barWidth = right - 143 - statsX;
+    const segmentW = (barWidth - gap * (segments - 1)) / segments;
     const paint = (frac: number) => {
       bar.clear();
-      bar.fillStyle(0x04132e, 1).fillRoundedRect(cx0, bary - bh / 2, cw, bh, bh / 2);
-      const fw = Math.max(0, Math.min(1, frac)) * cw;
-      if (fw > 0) {
-        bar.fillStyle(pr.max ? 0xffc42e : def.color, 1).fillRoundedRect(cx0, bary - bh / 2, Math.max(Math.min(fw, cw), bh), bh, bh / 2);
-        bar.fillStyle(0xffffff, 0.4).fillRoundedRect(cx0 + 4, bary - bh / 2 + 3, Math.max(0, fw - 8), 7, 3.5);
+      for (let i = 0; i < segments; i++) {
+        const sx = statsX + i * (segmentW + gap);
+        const fill = segmentW * Phaser.Math.Clamp(frac * segments - i, 0, 1);
+        bar.fillStyle(accent, 0.22).fillRoundedRect(sx, y + 55, segmentW, 8, 4);
+        if (fill > 0) bar.fillStyle(accent, 1).fillRoundedRect(sx, y + 55, fill, 8, Math.min(4, fill / 2));
       }
-      bar.lineStyle(1.5, 0x2c3d66, 1).strokeRoundedRect(cx0, bary - bh / 2, cw, bh, bh / 2);
     };
     paint(0);
-    if (targetFrac > 0) {
-      const grow = { v: 0 };
-      this.tweens.add({ targets: grow, v: targetFrac, delay: 120, duration: 620, ease: 'Cubic.easeOut', onUpdate: () => paint(grow.v) });
+    if (pr.frac > 0) {
+      const grow = { value: 0 };
+      this.tweens.add({ targets: grow, value: pr.frac, delay: 120, duration: 620, ease: 'Cubic.easeOut', onUpdate: () => paint(grow.value) });
     }
-    const label = pr.max ? 'NIVEL MÁXIMO' : `${pr.into} / ${pr.need}  MAESTRÍAS`;
-    const lab = this.add.text(cx0 + cw / 2, bary, label, { fontFamily: FONT, fontSize: '17px', color: locked ? '#b9c6e6' : '#ffffff', stroke: '#061431', strokeThickness: 3 }).setOrigin(0.5);
-    if (lab.width > cw - 16) lab.setScale((cw - 16) / lab.width);
-    if (locked) {
-      // sin maestrías hasta el nivel 20: todo algo apagado
-      for (const o of [ic, name, lvl, bar]) o.setAlpha(0.7);
-    }
-    const hit = this.add.zone(x + (w - 56) / 2, y + h / 2, w - 56, h).setInteractive({ useHandCursor: true });
-    hit.on('pointerup', () => openPassiveDialog(this, skin, { points: pl.masteryPoints }));
-    this.infoButton(x + w - 30, y + h / 2, () => openPassiveDialog(this, skin, { points: pl.masteryPoints }));
+
+    const arrowX = right - 35;
+    g.fillStyle(0x0b1c3d, 1).fillRoundedRect(arrowX - 20, centerY - 21, 40, 42, 10);
+    g.lineStyle(2, 0x4566a0, 1).strokeRoundedRect(arrowX - 20, centerY - 21, 40, 42, 10);
+    g.lineStyle(4, 0xf2f7ff, 1).beginPath().moveTo(arrowX - 4, centerY - 8)
+      .lineTo(arrowX + 4, centerY).lineTo(arrowX - 4, centerY + 8).strokePath();
+    const hit = this.add.zone(x + w / 2, centerY, w, h).setInteractive({ useHandCursor: true });
+    hit.on('pointerup', () => this.scene.start(MasteryScene.KEY, { skin, points: getProfile().masteryPoints }));
   }
 
   /** Tarjeta pequeña (1/4 de ancho): solo su imagen, centrada y ajustada al cuadro. */

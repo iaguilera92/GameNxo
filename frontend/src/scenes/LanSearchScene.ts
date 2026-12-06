@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { getPlayer } from '../domain/playerStore';
 import type { PlayerState } from '../domain/player';
 import { equippedFrame, isFrameId } from '../domain/profileFrames';
+import { completedMasteries } from '../domain/characterPassives';
 import { FONT, restartOnResize } from '../ui/theme';
 import { searchSpinner } from '../ui/searchSpinner';
 import { UI, flatButton, stadiumBg } from '../ui/ui';
@@ -20,7 +21,7 @@ import { connect } from '../net/NetClient';
 import { SINGLES_SEARCH_MS } from '../net/config';
 import { riskPlayerId } from '../net/riskApi';
 import { botNamesFor } from '../net/doubles';
-import { rivalFor } from '../characters/catalog';
+import { netDoublesSkinsFor, rivalFor } from '../characters/catalog';
 import { MatchNet } from '../net/MatchNet';
 import { doublesFill, rankedSearchPanel } from '../ui/searchPanel';
 import { doublesSearchPanelNow, league2v2Id } from '../ui/PlayEntry2v2';
@@ -181,7 +182,7 @@ export class LanSearchScene extends Phaser.Scene {
           tr.off('disconnect', onDisc as (d: never) => void);
         });
         const p = getProfile();
-        tr.emit(EV.FIND, { mode: this.mode, device: riskPlayerId(), ...(this.duelKey ? { key: this.duelKey } : {}), profile: { name: p.name, level: p.level, skin: p.skin, zoneStats: p.zoneStats, charge: p.charge, color: p.color, wins: totalWins(), frame: equippedFrame(getPlayer() as PlayerState) ?? undefined, zone: getPlayer().equipped.zone } });
+        tr.emit(EV.FIND, { mode: this.mode, device: riskPlayerId(), ...(this.duelKey ? { key: this.duelKey } : {}), profile: { name: p.name, level: p.level, skin: p.skin, zoneStats: p.zoneStats, charge: p.charge, color: p.color, wins: totalWins(), masteredCharacters: completedMasteries(getPlayer().mastery), frame: equippedFrame(getPlayer() as PlayerState) ?? undefined, zone: getPlayer().equipped.zone } });
         this.cleanup.push(() => {
           // salir de la escena sin emparejar = cancelar la búsqueda (no queda sala fantasma)
           if (!this.matched) tr.emit(EV.CANCEL);
@@ -277,7 +278,8 @@ export class LanSearchScene extends Phaser.Scene {
       });
     };
     if (net.mode === '2v2') {
-      queueVersusDuoArt(this, [net.opponent.skin]);
+      const bots = netDoublesSkinsFor(net.roomId, getProfile().skin, net.opponent.skin);
+      queueVersusDuoArt(this, [net.opponent.skin, bots.rival1, bots.rival2]); // (06-12-2026) también los 2 bots de la sala
       afterSceneLoad(this, present);
     } else {
       present();
@@ -291,32 +293,35 @@ export class LanSearchScene extends Phaser.Scene {
     // 2v2: opponent es tu COMPAÑERO; enfrente van 2 bots (nombres iguales en los dos teléfonos)
     const [b1, b2] = botNamesFor(net.roomId);
     const duo = net.mode === '2v2';
+    // (06-12-2026, usuario) 2v2: los 2 bots salen de la sala (los mismos en los dos teléfonos y en el partido: MatchScene.duo)
+    const bots = netDoublesSkinsFor(net.roomId, p.skin, opp.skin);
+    const masteredCharacters = completedMasteries(getPlayer().mastery);
     showVersusScreen(
       this,
-      { name: duo ? p.name + ' / ' + opp.name : p.name, level: p.level, look: playerLook(p.skin), portraitSkin: p.skin as SkinId, wins: totalWins(), color: p.color, frame: equippedFrame(getPlayer() as PlayerState) },
+      { name: duo ? p.name + ' / ' + opp.name : p.name, level: p.level, look: playerLook(p.skin), portraitSkin: p.skin as SkinId, wins: totalWins(), masteredCharacters, color: p.color, frame: equippedFrame(getPlayer() as PlayerState) },
       // el rival con SU personaje (opponent.skin); si no se conoce, el respaldo de siempre
       duo
-        ? { name: b1 + ' / ' + b2, level: Math.round((p.level + opp.level) / 2), look: lookForSkin(p.skin, 'front', p.skin), portraitSkin: rivalFor(p.skin), wins: 0, frame: null }
-        : { name: opp.name, level: opp.level, look: lookForSkin(opp.skin, 'front', p.skin), portraitSkin: opp.skin as SkinId, color: charColorOf(opp.color), wins: opp.wins, frame: isFrameId(opp.frame) ? opp.frame : null }, // sus victorias y su marco, si los mandó
+        ? { name: b1 + ' / ' + b2, level: Math.round((p.level + opp.level) / 2), look: lookForSkin(bots.rival1, 'front', p.skin), portraitSkin: bots.rival1, wins: 0, frame: null }
+        : { name: opp.name, level: opp.level, look: lookForSkin(opp.skin, 'front', p.skin), portraitSkin: opp.skin as SkinId, color: charColorOf(opp.color), wins: opp.wins, masteredCharacters: opp.masteredCharacters, frame: isFrameId(opp.frame) ? opp.frame : null },
       // (19-11-2026) 2v2: abajo, tú y tu compañero en su entrada; arriba, los 2 bots del host (los mismos personajes que en el partido)
       duo
         ? {
             mySkin: p.skin,
             mateSkin: opp.skin,
-            rivals: [rivalFor(p.skin), p.skin],
+            rivals: [bots.rival1, bots.rival2],
             // (19-11-2026, usuario) una card por persona: tú, tu compañero y los 2 bots del host
             cards: {
-              me: { name: p.name, level: p.level, look: playerLook(p.skin) },
-              mate: { name: opp.name, level: opp.level, look: playerLook(opp.skin) },
-              rival1: { name: b1, level: Math.round((p.level + opp.level) / 2), look: lookForSkin(p.skin, 'front', p.skin) },
-              rival2: { name: b2, level: Math.round((p.level + opp.level) / 2), look: lookForSkin(p.skin, 'front', p.skin) },
+              me: { name: p.name, level: p.level, look: playerLook(p.skin), masteredCharacters },
+              mate: { name: opp.name, level: opp.level, look: playerLook(opp.skin), masteredCharacters: opp.masteredCharacters },
+              rival1: { name: b1, level: Math.round((p.level + opp.level) / 2), look: lookForSkin(bots.rival1, 'front', p.skin) },
+              rival2: { name: b2, level: Math.round((p.level + opp.level) / 2), look: lookForSkin(bots.rival2, 'front', p.skin) },
             },
           }
         : undefined,
     );
     // Misma cancha y misma música en los dos teléfonos.
-    const rival = duo ? rivalFor(p.skin) : lookForSkin(opp.skin, 'front', p.skin).id;
-    queueNxoSpriteLoads(this.load, sheetsOf([[rival, 'front'], [opp.skin, duo ? 'back' : 'front']]));
+    const rival = duo ? bots.rival1 : lookForSkin(opp.skin, 'front', p.skin).id;
+    queueNxoSpriteLoads(this.load, sheetsOf([[rival, 'front'], [opp.skin, duo ? 'back' : 'front'], ...(duo ? [[bots.rival2, 'front']] as [string, 'front'][] : [])]));
     this.ambiente = setRoomMatchMusic(this, net.roomId, net.mode === '2v2');
     queueAmbiente(this.load, this.ambiente);
     if (!this.load.isLoading() && this.load.list.size) this.load.start();

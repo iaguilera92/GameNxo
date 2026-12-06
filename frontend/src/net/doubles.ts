@@ -1,7 +1,4 @@
-/**
- * (21-11-2026) 2v2 ONLINE: nombres de los 2 bots rivales. Salen del id de la sala, así que los dos teléfonos (y la pantalla VS) ven los mismos.
- */
-const NAMES = ['RoboAce', 'NetBot', 'Volea.exe', 'BotNadal', 'TopSpin'];
+import { pickBotNames } from '../ai/botNames';
 
 /**
  * (21-11-2026) 2v2 ONLINE: ¿saca el HOST (y no el invitado) cuando le toca sacar al equipo humano en este juego? Es AL AZAR, pero sale del id de la sala
@@ -20,8 +17,16 @@ export function hostServesGame(roomId: string, gameIndex: number): boolean {
   return (h & 1) === 0;
 }
 
+/** Ambos teléfonos sortean los mismos bots a partir del id de sala. */
 export function botNamesFor(roomId: string): [string, string] {
-  let h = 0;
-  for (const c of roomId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return [NAMES[h % NAMES.length], NAMES[(h + 2) % NAMES.length]];
+  let seed = 2166136261;
+  for (const c of roomId) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
+  if (seed === 0) seed = 1;
+  const [first, second] = pickBotNames(2, [], () => {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return (seed >>> 0) / 0x100000000;
+  });
+  return [first, second];
 }

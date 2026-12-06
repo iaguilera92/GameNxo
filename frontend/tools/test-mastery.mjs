@@ -57,12 +57,11 @@ test('progreso hacia el siguiente nivel', () => {
   const m = P.masteryProgress(P.MASTERY_MAX_POINTS);
   assert.ok(m.max && m.frac === 1 && m.need === 0);
 });
-test('awardMastery: antes del nivel 20 de la cuenta no suma', () => {
+test('awardMastery: puede sumar desde el primer nivel de cuenta', () => {
   const s = newPlayer();
-  s.level = MAX_LEVEL - 1;
   const r = OPS.awardMastery(s, 'nxo');
-  assert.ok(r.ok && r.gained === 0);
-  assert.equal(r.state.mastery, undefined);
+  assert.ok(r.ok && r.gained === 1);
+  assert.equal(r.state.mastery.nxo, 1);
 });
 test('awardMastery: desde el nivel 20 suma 1 por victoria y solo a ese personaje', () => {
   let s = newPlayer();
@@ -89,6 +88,77 @@ test('awardMastery: un personaje sin pasiva no suma', () => {
   const s = newPlayer();
   s.level = MAX_LEVEL;
   assert.equal(OPS.awardMastery(s, 'fantasma').gained, 0);
+});
+test('cada nivel deja un premio pendiente y cobra ambas monedas y el dinero una sola vez', () => {
+  let s = newPlayer();
+  const initialCoins = s.coins;
+  const initialCash = s.gems;
+  const cashByLevel = { 4: 5, 6: 10, 8: 15, 10: 20 };
+  const coinsByLevel = [17, 33, 50, 83, 133, 200, 267, 367, 500, 750];
+  const coins2v2ByLevel = [1, 2, 3, 5, 8, 12, 16, 22, 30, 45];
+  for (let points = 1; points <= P.MASTERY_MAX_POINTS; points++) {
+    const before = s;
+    const r = OPS.awardMastery(s, 'nxo');
+    const level = P.MASTERY_THRESHOLDS.indexOf(points) + 1;
+    const expected = coinsByLevel[level - 1] ?? 0;
+    const expected2v2 = coins2v2ByLevel[level - 1] ?? 0;
+    const expectedCash = cashByLevel[level] ?? 0;
+    assert.equal(r.state.coins, before.coins);
+    assert.equal(r.state.gems, before.gems);
+    const claim = OPS.claimMasteryReward(r.state, 'nxo', level);
+    assert.equal(claim.given, level > 0);
+    assert.equal(claim.state.coins - before.coins, expected);
+    assert.equal((claim.state.coins2v2 ?? 0) - (before.coins2v2 ?? 0), expected2v2);
+    assert.equal(claim.state.gems - before.gems, expectedCash);
+    assert.equal(OPS.claimMasteryReward(claim.state, 'nxo', level).given, false);
+    s = claim.state;
+  }
+  assert.equal(s.coins, initialCoins + coinsByLevel.reduce((sum, coins) => sum + coins, 0));
+  assert.equal(s.coins2v2, coins2v2ByLevel.reduce((sum, coins) => sum + coins, 0));
+  assert.equal(s.gems, initialCash + 50);
+  const atMax = OPS.awardMastery(s, 'nxo');
+  assert.equal(atMax.gained, 0);
+  assert.equal(atMax.state.gems, s.gems);
+});
+test('el contador incluye solo personajes con maestría completa, incluso de partidas guardadas', () => {
+  assert.equal(P.completedMasteries(undefined), 0);
+  const s = migratePlayer({ ...newPlayer(), mastery: { nxo: 158, mai: 157, net: 158, inventado: 158 } });
+  assert.equal(P.completedMasteries(s.mastery), 2);
+  const r = OPS.awardMastery(s, 'mai');
+  assert.equal(P.completedMasteries(r.state.mastery), 3);
+  assert.deepEqual(r.state.masteryPending.mai, [10]);
+});
+test('Nxo Dorado se entrega al cobrar el nivel 10 y se conserva el desbloqueo antiguo', () => {
+  const item = P.NXO_MASTERY_STYLE.item;
+  const s = { ...newPlayer(), mastery: { nxo: P.MASTERY_MAX_POINTS - 1, mai: P.MASTERY_MAX_POINTS - 1 } };
+  assert.ok(!OPS.awardMastery(s, 'mai').state.owned.includes(item));
+  const max = OPS.awardMastery(s, 'nxo').state;
+  assert.ok(!max.owned.includes(item));
+  const reloaded = migratePlayer(max);
+  assert.ok(!reloaded.owned.includes(item));
+  const result = OPS.claimMasteryReward(reloaded, 'nxo', 10);
+  assert.equal(result.styleGranted, true);
+  const claimed = result.state;
+  assert.equal(claimed.owned.filter((id) => id === item).length, 1);
+  assert.equal(OPS.claimMasteryReward(claimed, 'nxo', 10).given, false);
+  const alreadyOwned = OPS.claimMasteryReward({ ...reloaded, owned: [...reloaded.owned, item] }, 'nxo', 10);
+  assert.equal(alreadyOwned.given, true);
+  assert.equal(alreadyOwned.styleGranted, false);
+  assert.equal(alreadyOwned.state.owned.filter((id) => id === item).length, 1);
+  const saved = migratePlayer({ ...s, mastery: { nxo: P.MASTERY_MAX_POINTS } });
+  assert.ok(saved.owned.includes(item));
+  assert.equal(OPS.claimMasteryReward(saved, 'nxo', 10).given, false);
+  assert.equal(saved.gems, s.gems);
+  assert.equal(migratePlayer(saved).owned.filter((id) => id === item).length, 1);
+});
+test('los pendientes sobreviven a la carga y se pueden cobrar en cualquier orden', () => {
+  let s = newPlayer();
+  for (let i = 0; i < 7; i++) s = OPS.awardMastery(s, 'nxo').state;
+  const loaded = migratePlayer({ ...s, masteryPending: { nxo: [1, 2, 2, 3, 4, 0], mai: [1] } });
+  assert.deepEqual(loaded.masteryPending, { nxo: [1, 2, 3] });
+  const claimed = OPS.claimMasteryReward(loaded, 'nxo', 3);
+  assert.deepEqual(claimed.state.masteryPending, { nxo: [1, 2] });
+  assert.deepEqual(loaded.masteryPending, { nxo: [1, 2, 3] });
 });
 test('lo guardado se valida: ids desconocidos fuera, puntos acotados', () => {
   const s = migratePlayer({ ...JSON.parse(JSON.stringify(newPlayer())), mastery: { nxo: 99999, mai: -4, x: 5, 'mal': 'a' } });

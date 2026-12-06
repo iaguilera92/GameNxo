@@ -11,13 +11,13 @@ fi
 # Despliegue: lo lanza el webhook (src/api/deploy.ts) como proceso separado, o a mano:  bash deploy/deploy.sh
 #   git pull --ff-only  →  npm ci  →  (espera a que no haya partidos)  →  pm2 restart
 # Salida en backend/deploy.log. Un solo despliegue a la vez (flock).
-# Variables opcionales:  PM2_APP (game-backend) · DEPLOY_BRANCH (main) · DEPLOY_BUILD=1 (npm run build) ·
+# Variables opcionales:  PM2_APP (nxogames) · DEPLOY_BRANCH (main) · DEPLOY_BUILD=1 (npm run build) ·
 #                        DEPLOY_WAIT_S (90: espera máxima a que terminen los partidos antes de reiniciar)
 set -euo pipefail
 
 BACKEND_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$BACKEND_DIR"
-PM2_APP="${PM2_APP:-game-backend}"
+PM2_APP="${PM2_APP:-nxogames}"
 BRANCH="${DEPLOY_BRANCH:-main}"
 PORT="${PORT:-3001}"
 
@@ -32,7 +32,7 @@ trap 'echo "[$(date -Is)] ===== DESPLIEGUE FALLÓ (el servidor sigue con la vers
 
 git pull --ff-only origin "$BRANCH"
 npm ci --no-audit --no-fund
-if [ "${DEPLOY_BUILD:-0}" = "1" ]; then npm run build; fi
+if [ "${DEPLOY_BUILD:-1}" = "1" ]; then npm run build; fi
 
 # reiniciar corta los partidos en curso (el rival ganaría por desconexión): se espera a que se vacíen
 for _ in $(seq 1 "${DEPLOY_WAIT_S:-90}"); do

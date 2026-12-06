@@ -3,7 +3,7 @@
  * hay, HTTP). Todo lo que necesite el servidor llama a `serverUrl()` justo antes de conectar: así siempre lee
  * el estado actual del interruptor MODO ONLINE de Ajustes (nada se cachea al arrancar).
  *
- *  - MODO ONLINE = ON  → servidor de producción en AWS (`ONLINE_URL`).
+ *  - MODO ONLINE = ON  → servidor de producción en Google Cloud, Santiago (`ONLINE_URL`).
  *  - MODO ONLINE = OFF → sin multijugador: `serverUrl()` devuelve null y JUGAR usa la búsqueda local.
  * El interruptor se guarda en este dispositivo (localStorage) y persiste al cerrar la app.
  */
@@ -12,12 +12,11 @@ import { Capacitor } from '@capacitor/core';
 const KEY_ONLINE = 'gamenxo.onlineMode';
 export const SINGLES_SEARCH_MS = 5000;
 /**
- * servidor de producción (AWS EC2, São Paulo) por HTTPS/WSS: Caddy en la EC2 (puerto 443, certificado de Let's
+ * servidor de producción (Google Cloud, Santiago) por HTTPS/WSS: Caddy (puerto 443, certificado de Let's
  * Encrypt) reenvía al servidor Node del puerto 3001. Necesario para que la versión web (https) pueda conectar.
- * 18-228-46-227.sslip.io resuelve a la IP de la EC2; si algún día hay dominio propio, cambiar solo esta línea
- * (y el Caddyfile de la EC2).
+ * La IP pública actual es 34.176.10.108; sslip.io permite usarla como dominio mientras no haya dominio propio.
  */
-export const ONLINE_URL = 'https://18-228-46-227.sslip.io';
+export const ONLINE_URL = 'https://34-176-10-108.sslip.io';
 
 /** ¿Modo Online activo? Sin valor guardado = ON (servidor de producción). */
 export function getOnlineMode(): boolean {

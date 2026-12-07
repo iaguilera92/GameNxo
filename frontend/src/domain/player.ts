@@ -7,6 +7,7 @@
  */
 import type { AbilityId } from '../logic/Abilities';
 import type { AccountLink } from './account';
+import type { PlayableSkinId } from '../characters/catalog';
 import type { SkinId } from '../characters/skins';
 import type { RankId } from './ranks';
 import { type WheelState, cloneWheel, newWheelState } from './wheelState';
@@ -49,8 +50,10 @@ export interface Loadout {
   skin: SkinId;
   style: StyleId;
   abilities: [AbilityId, AbilityId];
-  /** Selección para el partido por personaje. Sin lista guardada, usa sus emotes desbloqueados. */
+  /** Selección para el partido por personaje. */
   emotes?: EmoteLoadouts;
+  /** Personaje cuya selección usan por defecto los que aún no tienen una propia. */
+  emoteDefaultsFrom?: PlayableSkinId;
   /** poder del INFERNO elegido (domain/infernoPowers.ts); sin elegir = el del personaje */
   inferno?: InfernoPower;
   /** efecto de CARGA elegido (domain/chargeFx.ts); sin elegir = el del personaje */

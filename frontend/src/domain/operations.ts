@@ -4,10 +4,11 @@
  * funciones para validar (el cliente nunca decide sus monedas).
  */
 import { MAX_LEVEL, xpToNext } from '../config';
+import { validUsername } from '../../../backend/src/friends/playerName';
 import type { AbilityId } from '../logic/Abilities';
 import type { SkinId } from '../characters/skins';
 import { type ItemId, type PlayerState, type StyleId, clonePlayer, itemId, owns } from './player';
-import { priceFor, shopItem } from './shopCatalog';
+import { priceFor, RENAME_PRICE, shopItem } from './shopCatalog';
 import { TUTORIAL_GIFTS } from './tutorial';
 import { bpAddXpInPlace } from './battlePassConfig';
 import { ZONE_STAT_MAX, type ZoneStatKey, zoneStatsOf } from './zoneProgress';
@@ -26,6 +27,7 @@ export type OpError =
   | 'not_found'
   | 'not_available'
   | 'not_in_shop'
+  | 'price_changed'
  | 'already_rerolled'
  | 'nothing_to_change'
   | 'level_too_low'
@@ -52,7 +54,8 @@ export function toggleEquippedEmote(s: PlayerState, skin: PlayableSkinId, kind: 
   const removing = current.includes(kind);
   if (!removing && current.length >= MAX_EQUIPPED_EMOTES) return fail('emote_limit');
   const emotes = removing ? current.filter((emote) => emote !== kind) : [...current, kind];
-  return { ok: true, state: { ...s, equipped: { ...s.equipped, emotes: { ...s.equipped.emotes, [skin]: emotes } } } };
+  const equipped = { ...s.equipped, emotes: { ...s.equipped.emotes, [skin]: emotes }, emoteDefaultsFrom: skin };
+  return { ok: true, state: { ...s, equipped } };
 }
 
 // ---------------------------------------------------------------- progresión
@@ -100,11 +103,14 @@ export function markTutorialSeen(s: PlayerState, id: string): OpResult {
   return { ok: true, state: n };
 }
 
-/** (24-11-2026, usuario) NOMBRE DE USUARIO: 3 a 12 letras, números, espacio, guion o guion bajo (sin espacios al principio ni al final). */
-export const USERNAME = { min: 3, max: 12, re: /^[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ _-]+$/ };
-export function validUsername(raw: string): string | null {
-  const n = raw.trim().replace(/\s+/g, ' ');
-  return n.length >= USERNAME.min && n.length <= USERNAME.max && USERNAME.re.test(n) ? n : null;
+export { USERNAME, parseFriendCode, validUsername } from '../../../backend/src/friends/playerName';
+
+export function renamePlayer(s: PlayerState, raw: string): OpResult {
+  const name = validUsername(raw);
+  if (!name) return fail('invalid_name');
+  if (name === s.name) return fail('nothing_to_change');
+  if (s.gems < RENAME_PRICE.cash) return fail('not_enough_cash');
+  return { ok: true, state: { ...s, name, gems: s.gems - RENAME_PRICE.cash } };
 }
 /**
  * (24-11-2026, usuario) PANTALLA DE INICIO: nombre de usuario y el ÚNICO personaje que se regala (los demás se desbloquean en la Tienda). Sin
@@ -203,10 +209,11 @@ export function claimMasteryReward(s: PlayerState, skin: string, level: number):
     delete n.masteryPending![skin];
     if (Object.keys(n.masteryPending!).length === 0) delete n.masteryPending;
   }
-  const { coins, coins2v2, cash } = masteryReward(level);
+  const { coins, coins2v2, cash, emote } = masteryReward(level);
   n.coins += coins;
   n.coins2v2 = (n.coins2v2 ?? 0) + coins2v2;
   n.gems += cash;
+  if (emote && !n.owned.includes(emote)) n.owned.push(emote);
   const styleGranted = skin === NXO_MASTERY_STYLE.skin && level === NXO_MASTERY_STYLE.level &&
     !charColorOwned(n.owned, NXO_MASTERY_STYLE.color, skin);
   if (styleGranted) n.owned.push(NXO_MASTERY_STYLE.item);
@@ -215,7 +222,7 @@ export function claimMasteryReward(s: PlayerState, skin: string, level: number):
 
 // ---------------------------------------------------------------- tienda / inventario
 
-export function purchase(s: PlayerState, id: ItemId): OpResult {
+export function purchase(s: PlayerState, id: ItemId, offerPrice?: number): OpResult {
   if (owns(s, id)) return fail('already_owned');
   const item = shopItem(id);
   if (!item) return fail('not_found');
@@ -223,7 +230,7 @@ export function purchase(s: PlayerState, id: ItemId): OpResult {
   if (item.realMoneyOnly) return fail('real_money_only'); // solo con dinero real (CLP, aún sin pasarela de pago)
   if (s.level < item.minLevel) return fail('level_too_low');
   // la Tienda cobra DINERO: las monedas son la moneda competitiva (Ranked)
-  const price = priceFor(item, s.level, s.owned); // (26-11-2026, usuario) precio del tutorial; (02-12-2026) personajes 100/120 según su pasiva
+  const price = offerPrice ?? priceFor(item, s.level, s.owned);
   if (!Number.isInteger(price) || price < 0) return fail('invalid_amount');
   if (s.gems < price) return fail('not_enough_cash');
   const n = clonePlayer(s);

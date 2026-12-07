@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 
-export const FONT = '"Lilita One", "Arial Black", sans-serif';
+export const FONT = '"Lilita One", "Arial Black", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
 
 export const C = {
   outline: 0x1a1033,

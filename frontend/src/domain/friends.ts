@@ -7,7 +7,7 @@
  * Cuando haya servidor se escribe otro repositorio con la misma forma y no se toca la pantalla.
  */
 import type { RankId } from './ranks';
-import { cycleIdAt, pickWeighted } from './dailyWheel';
+import { pickWeighted } from './dailyWheel';
 import { addCoins, addXp } from './operations';
 import { addCoins2v2 } from './coins2v2';
 import type { PlayerState } from './player';
@@ -58,8 +58,8 @@ export interface FriendsSnapshot {
   requests: FriendRequest[];
   /** (27-11-2026) regalos que te enviaron tus amigos y aún no abres (salen en el menú) */
   gifts: FriendGift[];
-  /** (27-11-2026) día (ciclo 23:59 Chile) en que enviaste regalo a cada amigo: uno por amigo y día */
-  giftSent: Record<string, string>;
+  /** instante en que enviaste regalo a cada amigo; el bloqueo dura 24 horas */
+  giftSent: Record<string, number>;
 }
 
 /** respuesta de una acción: la lista nueva, o un error (códigos del servidor: not_found, self, already_friends, already_sent, full, gift_sent, invalid, net) */
@@ -86,7 +86,7 @@ export function friendsErrorText(e: string): string {
 
 /**
  * (27-11-2026, usuario) REGALO DE UN AMIGO: monedas sorpresa (1v1 o 2V2, las mismas cantidades que el REGALO GRATIS de la tienda). Enviarlo
- * no cuesta nada; se puede enviar uno por amigo y día. El contenido lo decide el servidor al enviarlo.
+ * no cuesta nada; se puede enviar uno por amigo cada 24 horas. El contenido lo decide el servidor al enviarlo.
  */
 export interface FriendGift {
   id: string;
@@ -110,9 +110,17 @@ export const FRIEND_GIFT_OPTIONS: { kind: FriendGiftKind; amount: number; weight
   { kind: 'cash', amount: 2, weight: 2 },
 ];
 
-/** ¿ya le enviaste regalo hoy a este amigo? */
+const FRIEND_GIFT_COOLDOWN_MS = 24 * 60 * 60_000;
+
+/** Milisegundos que faltan para poder volver a enviarle un regalo. */
+export function giftCooldownMs(snap: FriendsSnapshot, friendId: string, now: number): number {
+  const sentAt = Number(snap.giftSent[friendId] ?? 0);
+  return Number.isFinite(sentAt) && sentAt > 0 ? Math.max(0, sentAt + FRIEND_GIFT_COOLDOWN_MS - now) : 0;
+}
+
+/** ¿ya le enviaste regalo y sigue vigente el bloqueo de 24 horas? */
 export function giftSentToday(snap: FriendsSnapshot, friendId: string, now: number): boolean {
-  return snap.giftSent[friendId] === cycleIdAt(now);
+  return giftCooldownMs(snap, friendId, now) > 0;
 }
 
 /** suma al jugador lo que traía un regalo abierto */
@@ -148,7 +156,7 @@ export interface FriendsRepository {
   answer(requestId: string, accept: boolean): Promise<FriendsReply>;
   /** quita a un amigo */
   remove(friendId: string): Promise<FriendsReply>;
-  /** envía un regalo a un amigo (uno por amigo y día) */
+  /** envía un regalo a un amigo (uno por amigo cada 24 horas) */
   sendGift(friendId: string, now: number): Promise<FriendsReply>;
   /** abre un regalo recibido: lo quita de la lista y devuelve qué traía (null si ya no está o sin conexión) */
   takeGift(giftId: string): Promise<FriendGift | null>;
@@ -246,7 +254,7 @@ export function sampleFriends(): FriendsRepository {
       return ok(state);
     },
     remove: async (id) => ok((state = { ...state, friends: state.friends.filter((f) => f.id !== id) })),
-    sendGift: async (id, now) => ok((state = { ...state, giftSent: { ...state.giftSent, [id]: cycleIdAt(now) } })),
+    sendGift: async (id, now) => ok((state = { ...state, giftSent: { ...state.giftSent, [id]: now } })),
     takeGift: async (id) => {
       const g = state.gifts.find((x) => x.id === id) ?? null;
       state = { ...state, gifts: state.gifts.filter((x) => x.id !== id) };

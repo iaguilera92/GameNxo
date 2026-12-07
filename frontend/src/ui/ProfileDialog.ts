@@ -21,6 +21,7 @@ import { markTutorialSeen } from '../domain/operations';
 import { GUIDE, guidedStep } from '../domain/tutorial';
 import { clockTimer } from './TutorialDialog';
 import { tapHint } from './guideFocus';
+import { openRenameDialog } from './RenameDialog';
 
 const NAVY = 0x0b1733;
 const GOLD = 0xffc42e;
@@ -133,7 +134,7 @@ function layout(pw: number, showLeague: boolean) {
  * del menú. No muestra derrotas (decisión del usuario). (03-12-2026) Con el arte de assets/perfil/ y el MARCO equipado como borde;
  * se cierra con la X (o tocando fuera).
  */
-export function openProfileDialog(scene: Phaser.Scene, onToast: (m: string) => void) {
+export function openProfileDialog(scene: Phaser.Scene, onToast: (m: string) => void, onRenamed?: () => void) {
   const W = scene.scale.width;
   const H = scene.scale.height;
   const root = scene.add.container(0, 0).setDepth(9000);
@@ -178,7 +179,11 @@ export function openProfileDialog(scene: Phaser.Scene, onToast: (m: string) => v
   /** máscara del retrato (fuera de la lista de dibujo: se destruye a mano) */
   let fadeImg: Phaser.GameObjects.Image | undefined;
   let xSpun = false;
-  root.once('destroy', () => fadeImg?.destroy());
+  let rename: Phaser.GameObjects.Container | undefined;
+  root.once('destroy', () => {
+    fadeImg?.destroy();
+    rename?.destroy();
+  });
   const paint = () => {
     body.removeAll(true);
     const d = accountData();
@@ -263,9 +268,26 @@ export function openProfileDialog(scene: Phaser.Scene, onToast: (m: string) => v
       body.add(new RankBadge(scene, left + 96, top + hh / 2 + 4, { rank: d.league, level: d.level, size: 140 }));
     }
     const nm = scene.add.text(tx, top + 62, d.name, { fontFamily: FONT, fontSize: '40px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 7 }).setOrigin(0, 0.5);
-    fitText(nm, nameMax);
-    body.add(nm);
-    headFront.push(nm);
+    const editWidth = 40;
+    const editGap = 10;
+    fitText(nm, Math.max(40, Math.min(nameMax, closeX - 34 - tx) - editWidth - editGap));
+    const edit = scene.add.container(tx + nm.displayWidth + editGap + editWidth / 2, top + 62)
+      .setSize(editWidth, editWidth).setInteractive({ useHandCursor: true });
+    const brush = scene.add.graphics();
+    brush.fillStyle(0x173562, 1).fillRoundedRect(-18, -18, 36, 36, 10);
+    brush.lineStyle(2, 0x5ea6fa, 0.95).strokeRoundedRect(-18, -18, 36, 36, 10);
+    brush.lineStyle(4, 0xcde6ff, 1).lineBetween(-1, 1, 8, -8);
+    brush.fillStyle(0xffd36a, 1).fillPoints([{ x: -5, y: -1 }, { x: 2, y: 5 }, { x: -3, y: 9 }, { x: -10, y: 9 }, { x: -8, y: 4 }], true);
+    edit.add(brush);
+    edit.on('pointerup', () => {
+      if (rename?.active) return;
+      rename = openRenameDialog(scene, () => {
+        onToast('Nombre actualizado');
+        onRenamed?.();
+      });
+    });
+    body.add([nm, edit]);
+    headFront.push(nm, edit);
     const pill = (x: number, y: number, label: string, art: Piece, fallback: number, css: string) => {
       const t = scene.add.text(0, 0, label, { fontFamily: FONT, fontSize: '16px', color: css, stroke: '#0a1638', strokeThickness: 3 }).setOrigin(0.5).setLetterSpacing(1);
       const w = t.width + 34;

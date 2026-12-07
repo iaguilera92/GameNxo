@@ -16,7 +16,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { cycleIdAt } from '../risk/riskMode.js';
+import { parseFriendCode as parseCode, validUsername } from './playerName.js';
 
 export const FRIENDS = { maxFriends: 100, maxGifts: 30, onlineMs: 3 * 60_000, maxRequests: 50 } as const;
 /**
@@ -46,7 +46,6 @@ export const GIFT_OPTIONS = [
   { kind: 'cash', amount: 2, weight: 2 },
 ] as const;
 const LEAGUES = ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'challenger'] as const;
-const NAME_RE = /^[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ _-]{3,12}$/;
 
 export type League = (typeof LEAGUES)[number];
 export type GiftKind = 'coins' | 'coins2v2' | 'xp' | 'cash';
@@ -71,7 +70,7 @@ interface Player {
   friends: string[]; // pids
   requests: string[]; // pids que te enviaron solicitud
   gifts: Gift[];
-  giftSent: Record<string, string>; // pid -> día del ciclo
+  giftSent: Record<string, number>; // pid -> instante del envío (ms)
   /** (27-11-2026) retos de duelo recibidos (vencen a los 30 s) */
   duels?: { id: string; from: string; fromName: string; at: number; mode?: '2v2' }[];
   /** reto enviado y su respuesta (el que retó la lee una vez) */
@@ -94,15 +93,11 @@ export interface Profile {
 export type FriendsError = 'invalid' | 'not_found' | 'self' | 'already_friends' | 'already_sent' | 'full' | 'not_friend' | 'gift_sent' | 'no_request' | 'duel_wait' | 'offline' | 'away' | 'expired';
 
 export const isDeviceId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(v);
-const norm = (s: string) => s.trim().toLowerCase();
+const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
 /** primer número de jugador (27-11-2026, usuario) */
 export const FIRST_TAG = 111;
 /** "Nacho#112" → { name, tag } (sin distinguir mayúsculas) */
-export function parseCode(raw: unknown): { name: string; tag: string } | null {
-  if (typeof raw !== 'string') return null;
-  const m = /^\s*(.{3,12}?)\s*#\s*(\d{3,9})\s*$/.exec(raw);
-  return m && NAME_RE.test(m[1]) ? { name: m[1], tag: m[2] } : null;
-}
+export { parseCode };
 
 export class FriendsStore {
   private byDevice = new Map<string, Player>();
@@ -148,7 +143,7 @@ export class FriendsStore {
   /** Crea o pone al día al jugador (nombre, nivel, liga, personaje) y marca que está en línea. */
   sync(dev: string, prof: Profile) {
     const now = this.clock();
-    const name = typeof prof.name === 'string' && NAME_RE.test(prof.name.trim()) ? prof.name.trim() : 'Jugador';
+    const name = (typeof prof.name === 'string' && validUsername(prof.name)) || 'Jugador';
     const level = Number.isFinite(prof.level) ? Math.max(1, Math.min(999, Math.floor(prof.level))) : 1;
     const league = (LEAGUES as readonly string[]).includes(prof.league) ? (prof.league as League) : 'bronze';
     const skin = typeof prof.skin === 'string' && /^[a-z0-9_-]{1,20}$/.test(prof.skin) ? prof.skin : 'nxo';
@@ -176,7 +171,6 @@ export class FriendsStore {
     const p = this.me(dev);
     if (!p) return null;
     const now = this.clock();
-    const today = cycleIdAt(now);
     const card = (q: Player) => ({ id: q.pid, name: q.name, level: q.level, league: q.league, skin: q.skin, ...(q.frame ? { frame: q.frame } : {}) });
     return {
       code: `${p.name}#${p.tag}`,
@@ -186,8 +180,8 @@ export class FriendsStore {
       }),
       requests: p.requests.map((id) => this.byPid.get(id)).filter((q): q is Player => !!q).map(card),
       gifts: p.gifts.map((g) => ({ id: g.id, fromName: g.fromName, kind: g.kind, amount: g.amount })),
-      // solo los de hoy: el cliente no necesita los días viejos
-      giftSent: Object.fromEntries(Object.entries(p.giftSent).filter(([, d]) => d === today)),
+      // el cliente necesita el instante para mostrar el cooldown exacto de 24 horas
+      giftSent: Object.fromEntries(Object.entries(p.giftSent).filter(([, d]) => Number.isFinite(Number(d)) && Number(d) > 0)),
     };
   }
 
@@ -293,22 +287,21 @@ export class FriendsStore {
     return this.done(dev);
   }
 
-  /** Envía un regalo a un amigo: uno por amigo y día; el contenido (sorpresa) lo decide el servidor. */
+  /** Envía un regalo a un amigo: uno por amigo cada 24 horas; el contenido lo decide el servidor. */
   gift(dev: string, pid: unknown) {
     const p = this.me(dev);
     if (!p || typeof pid !== 'string') return this.fail('invalid');
     const q = this.byPid.get(pid);
     if (!q || !p.friends.includes(pid)) return this.fail('not_friend');
-    const today = cycleIdAt(this.clock());
-    if (p.giftSent[pid] === today) return this.fail('gift_sent');
+    const now = this.clock();
+    const sentAt = Number(p.giftSent[pid] ?? 0);
+    if (Number.isFinite(sentAt) && sentAt > 0 && now - sentAt < 24 * 60 * 60_000) return this.fail('gift_sent');
     if (q.gifts.length >= FRIENDS.maxGifts) return this.fail('full');
     const total = GIFT_OPTIONS.reduce((a, o) => a + o.weight, 0);
     let r = this.rng() * total;
     const pick = GIFT_OPTIONS.find((o) => (r -= o.weight) < 0) ?? GIFT_OPTIONS[0];
     q.gifts.push({ id: randomBytes(6).toString('hex'), from: p.pid, fromName: p.name, kind: pick.kind, amount: pick.amount, at: this.clock() });
-    // se limpian los días viejos
-    for (const [k, d] of Object.entries(p.giftSent)) if (d !== today) delete p.giftSent[k];
-    p.giftSent[pid] = today;
+    p.giftSent[pid] = now;
     return this.done(dev);
   }
 

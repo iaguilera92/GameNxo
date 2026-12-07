@@ -29,17 +29,29 @@ test('el perfil anterior usa sus emotes desbloqueados, con un máximo de seis', 
   assert.deepEqual(equippedEmotes(old, 'mai'), ['happy', 'cool', 'wow', 'cry']);
 });
 
-test('equipar o quitar un emote solo cambia la lista de ese personaje', () => {
+test('la última selección se hereda usando las variantes legendarias de cada personaje', () => {
   const player = profile();
+  player.owned.push('emote:shades:mai');
   const result = toggleEquippedEmote(player, 'nxo', 'happy');
   assert.ok(result.ok);
-  assert.ok(equippedEmotes(player, 'nxo').includes('happy'));
-  assert.ok(!equippedEmotes(result.state, 'nxo').includes('happy'));
-  assert.ok(equippedEmotes(result.state, 'mai').includes('happy'));
-  assert.equal(toggleEquippedEmote(result.state, 'mai', 'shades').error, 'not_owned');
+  assert.deepEqual(equippedEmotes(player, 'nxo'), EMOTES);
+  assert.deepEqual(equippedEmotes(result.state, 'nxo'), EMOTES.slice(1));
+  assert.deepEqual(equippedEmotes(result.state, 'mai'), ['cool', 'wow', 'cry', 'shades']);
+  assert.equal(toggleEquippedEmote(result.state, 'mai', 'treasure').error, 'not_owned');
   assert.equal(toggleEquippedEmote(result.state, 'gus', 'happy').error, 'not_owned');
   const added = toggleEquippedEmote(result.state, 'nxo', 'happy');
   assert.deepEqual(equippedEmotes(added.state, 'nxo'), [...EMOTES.slice(1), 'happy']);
+});
+
+test('cada personaje guarda su selección y los demás heredan la última editada tras recargar', () => {
+  const player = profile();
+  player.owned.push('skin:mat');
+  const nxo = toggleEquippedEmote(player, 'nxo', 'happy');
+  const mai = toggleEquippedEmote(nxo.state, 'mai', 'cool');
+  const saved = migratePlayer(JSON.parse(JSON.stringify(mai.state)));
+  assert.deepEqual(equippedEmotes(saved, 'nxo'), EMOTES.slice(1));
+  assert.deepEqual(equippedEmotes(saved, 'mai'), ['wow', 'cry']);
+  assert.deepEqual(equippedEmotes(saved, 'mat'), ['wow', 'cry']);
 });
 
 test('el guardado conserva la lista vacía y depura duplicados y emotes ajenos', () => {
@@ -53,7 +65,15 @@ test('el guardado conserva la lista vacía y depura duplicados y emotes ajenos',
   assert.deepEqual(equippedEmotes(saved, 'nxo'), []);
   assert.deepEqual(equippedEmotes(saved, 'mai'), ['cool', 'happy']);
   assert.deepEqual(saved.equipped.emotes, { nxo: [], mai: ['cool', 'happy'] });
+  assert.deepEqual(equippedEmotes(saved, 'mat'), []);
   const clone = clonePlayer(saved);
   clone.equipped.emotes.mai.pop();
   assert.deepEqual(saved.equipped.emotes.mai, ['cool', 'happy']);
+});
+
+test('un perfil anterior con una selección propia la usa como predeterminada', () => {
+  const player = profile();
+  player.equipped.emotes = { mai: ['cry', 'happy'] };
+  const saved = migratePlayer(JSON.parse(JSON.stringify(player)));
+  assert.deepEqual(equippedEmotes(saved, 'nxo'), ['cry', 'happy']);
 });

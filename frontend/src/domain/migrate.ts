@@ -119,7 +119,13 @@ export function migratePlayer(raw: unknown, starter: StarterSkin = 'nxo'): Playe
     // (24-11-2026) perfiles de antes (NXO era de todos): el personaje con el que juega queda como suyo
     if (!s.owned.includes(`skin:${s.equipped.skin}` as ItemId)) s.owned.push(`skin:${s.equipped.skin}` as ItemId);
     const emotes = sanitizeEmoteLoadouts(eq.emotes, s.owned);
-    if (emotes) s.equipped.emotes = emotes;
+    if (emotes) {
+      s.equipped.emotes = emotes;
+      const defaults = CATALOG.find(({ id }) => id === eq.emoteDefaultsFrom && emotes[id])
+        ?? CATALOG.find(({ id }) => id === s.equipped.skin && emotes[id])
+        ?? CATALOG.find(({ id }) => emotes[id]);
+      if (defaults) s.equipped.emoteDefaultsFrom = defaults.id;
+    }
     const style = typeof eq.style === 'string' ? (V1_STYLE[eq.style] ?? eq.style) : undefined;
     if (style && s.owned.includes(`style:${style}` as ItemId)) s.equipped.style = style as StyleId;
     const ab = eq.abilities;

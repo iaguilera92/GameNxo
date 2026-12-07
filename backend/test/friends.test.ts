@@ -39,6 +39,20 @@ test('número por nombre desde 111; al cambiar de nombre, el siguiente libre del
   assert.equal(s.sync(A, prof('Mai')).code, 'Mai#113'); // cambia de nombre
 });
 
+test('una bandera de país cuenta como un carácter en el nombre y en el código de amigo', () => {
+  const s = mk();
+  const name = 'Jugador1234🇨🇱';
+  const a = s.sync(A, prof(name));
+  assert.equal(a.code, `${name}#111`);
+  s.sync(B, prof('Cata'));
+  assert.deepEqual(parseCode(` ${name} # 111 `), { name, tag: '111' });
+  assert.equal(s.request(B, a.code.toUpperCase()).ok, true);
+  assert.deepEqual(parseCode('N🇵🇪x#111'), { name: 'N🇵🇪x', tag: '111' });
+  for (const invalid of ['A🇨🇱', 'Jugador12345🇨🇱', 'Nxo🇨🇱🇵🇪', 'Nxo🎾', 'Nxo🏴‍☠️', 'Nxo🇨', 'Nxo🇿🇿', 'Nxo🇺🇳']) {
+    assert.equal(parseCode(`${invalid}#112`), null, invalid);
+  }
+});
+
 test('solicitud, aceptar, regalo una vez al día, abrir, quitar', () => {
   const t = { now: Date.UTC(2026, 10, 27, 15) };
   const s = mk(t);

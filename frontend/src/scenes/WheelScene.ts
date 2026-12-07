@@ -106,6 +106,8 @@ export class WheelScene extends Phaser.Scene {
   /** (18-11-2026) ya se pidió cerrar (espera a que se levante el dedo) */
   private closing = false;
   private subText?: Phaser.GameObjects.Text;
+  /** La instrucción grande del tutorial necesita dejar espacio libre para los 4 puntos. */
+  private tutorialWheel = false;
 
   constructor() {
     super(WheelScene.KEY);
@@ -138,6 +140,9 @@ export class WheelScene extends Phaser.Scene {
     this.spinTween = undefined;
     this.tier = 'normal';
     this.blinkEv = undefined;
+    const spin = wheelSpin(this.index, this.bonus);
+    const matchId = spin?.matchId ?? '';
+    this.tutorialWheel = !isDevMode() && !this.test && (matchId === GUIDE_FIRST_WHEEL || matchId.startsWith('tutorial-level:')) && getPlayer().level < 12;
   }
 
   create() {
@@ -196,9 +201,7 @@ export class WheelScene extends Phaser.Scene {
       this.presentIn();
       // La instrucción grande es solo para las ruletas guiadas del tutorial antes del nivel 12.
       // En desarrollo y en las ruletas diarias normales la interacción se entiende sin texto.
-      const matchId = sp?.matchId ?? '';
-      const tutorialWheel = matchId === GUIDE_FIRST_WHEEL || matchId.startsWith('tutorial-level:');
-      if (!isDevMode() && !this.test && tutorialWheel && getPlayer().level < 12) this.tapHint(W);
+      if (this.tutorialWheel) this.tapHint(W);
       if (this.test) this.testPicker(W, H);
     }
   }
@@ -221,8 +224,10 @@ export class WheelScene extends Phaser.Scene {
       const what = p.kind === 'coins' ? 'MONEDAS' : p.kind === 'coins2v2' ? 'MONEDAS 2V2' : p.kind === 'xp' ? 'EXP' : p.kind === 'cash' ? 'DINERO' : '';
       return `PREMIO: ${sl.label}${what ? ' ' + what : ''}`;
     };
-    const arrows = this.add.text(0, 0, '◀                              ▶', { fontFamily: FONT, fontSize: '30px', color: '#45e7ff' }).setOrigin(0.5);
-    c.add([bg, txt, arrows]);
+    // Las flechas quedan a los lados del premio para que nunca tapen sus cantidades.
+    const leftArrow = this.add.text(-210, 0, '◀', { fontFamily: FONT, fontSize: '30px', color: '#45e7ff' }).setOrigin(0.5);
+    const rightArrow = this.add.text(210, 0, '▶', { fontFamily: FONT, fontSize: '30px', color: '#45e7ff' }).setOrigin(0.5);
+    c.add([bg, txt, leftArrow, rightArrow]);
     const paint = () => {
       this.force = opts[i]?.id;
       txt.setText(name(opts[i]));
@@ -230,7 +235,7 @@ export class WheelScene extends Phaser.Scene {
     paint();
     const stop = (_p: Phaser.Input.Pointer, _x: number, _y: number, e: Phaser.Types.Input.EventData) => e.stopPropagation();
     for (const dir of [-1, 1]) {
-      const z = this.add.zone(dir * 120, 0, 240, 68).setInteractive({ useHandCursor: true });
+      const z = this.add.zone(dir * 210, 0, 86, 68).setInteractive({ useHandCursor: true });
       z.on('pointerdown', stop);
       z.on('pointerup', (p: Phaser.Input.Pointer, x: number, y: number, e: Phaser.Types.Input.EventData) => {
         stop(p, x, y, e);
@@ -409,6 +414,7 @@ export class WheelScene extends Phaser.Scene {
     pg.fillStyle(NAVY, 1).fillCircle(0, -ph * 0.35, pw * 0.62);
     pg.fillStyle(GOLD, 1).fillCircle(0, -ph * 0.35, pw * 0.45);
     this.pointer.add(pg);
+    this.addPips();
   }
 
   /**
@@ -439,6 +445,17 @@ export class WheelScene extends Phaser.Scene {
     this.frameImg = this.add.image(cx, cy, FRAME.key).setDisplaySize(d, d);
     this.frameGlow = this.add.image(cx, cy, FRAME.key).setDisplaySize(d, d).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
     this.blinkEv = this.time.addEvent({ delay: 90, loop: true, callback: () => this.blink() });
+    this.addPips();
+  }
+
+  /** Cuatro puntos visibles bajo la ruleta: uno por cada toque de potencia disponible. */
+  private addPips() {
+    if (this.pips.length) return;
+    const y = this.cy + this.outerR + (this.tutorialWheel ? 112 : 62);
+    for (let i = 0; i < MAX_TAPS; i++) {
+      const pip = this.add.circle(this.cx + (i - (MAX_TAPS - 1) / 2) * 52, y, 15, GOLD, 0.22).setStrokeStyle(4, GOLD, 0.9);
+      this.pips.push(pip);
+    }
   }
 
   private blink() {
@@ -480,11 +497,7 @@ export class WheelScene extends Phaser.Scene {
       });
     }
     this.tweens.add({ targets: h, alpha: 1, delay: 600, duration: 300, onComplete: () => this.tweens.add({ targets: h, alpha: 0.55, scale: 1.06, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }) });
-    for (let i = 0; i < MAX_TAPS; i++) {
-      const pip = this.add.circle(W / 2 + (i - (MAX_TAPS - 1) / 2) * 52, y + 96, 15, GOLD, 0).setStrokeStyle(4, GOLD, 0.9).setAlpha(0);
-      this.tweens.add({ targets: pip, alpha: 1, delay: 700 + i * 60, duration: 250 });
-      this.pips.push(pip);
-    }
+    this.addPips();
   }
 
   /** Un toque en cualquier parte: gira (1.º), da más potencia (2.º a 4.º) o continúa (con el premio ya a la vista). */

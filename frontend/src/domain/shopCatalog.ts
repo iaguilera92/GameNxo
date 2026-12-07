@@ -235,6 +235,9 @@ export const CASH_PACKS: CashPack[] = [
   { id: 'cash-max', name: 'Caja fuerte', cash: 4500, clp: 69990, tag: 'best' },
 ];
 
+/** Equivalencia interpolada entre Bolsa y Cofre, redondeada a la centena. */
+export const RENAME_PRICE = { clp: 19_990, cash: 1_100 } as const;
+
 /** "$1.490 CLP" */
 export const clpLabel = (clp: number) => `$${clp.toLocaleString('es-CL')} CLP`;
 

@@ -17,10 +17,10 @@ import Phaser from 'phaser';
  *
  * Uso: applyCharColor(personaje, 'azul', 'nxo')  ·  applyCharColor(personaje, null) lo quita.
  * Pruebas en el partido: localStorage 'dev.charColor' = id del estilo (azul, verde, morado, dorado, sombra).
- * En Canvas (sin WebGL) no hace nada.
+ * En Canvas (sin WebGL) solo se recolorean los retratos de los personajes con estilos.
  */
 
-import type { CharColorId } from '../domain/charColors';
+import { COLOR_SKINS, type CharColorId } from '../domain/charColors';
 export type { CharColorId };
 
 export interface CharColorDef {
@@ -69,6 +69,7 @@ const SOURCE: Record<string, ColorSource> = {
 };
 
 const PORTRAIT_KEYS = new Set(['portrait-nxo', 'portrait-mai', 'portrait-jun', 'portrait-gus']);
+const STYLED_PORTRAIT_KEYS = new Set(COLOR_SKINS.map((skin) => `portrait-${skin}`));
 
 export function charColorDef(id: CharColorId | string | null | undefined): CharColorDef | null {
   return CHAR_COLORS.find((c) => c.id === id) ?? null;
@@ -243,8 +244,12 @@ export function applyCharColor(target: Phaser.GameObjects.GameObject, id: CharCo
   const scene = target.scene;
   const def = charColorDef(id);
   const all = spritesOf(target);
-  // Los retratos de PORTRAIT_KEYS reutilizan una textura recoloreada en CPU por estilo.
-  const portraits = all.filter((it) => !(it instanceof Phaser.GameObjects.Sprite) && PORTRAIT_KEYS.has(baseKeyOf(it)));
+  const canvas = !(scene.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer);
+  const portraits = all.filter((it) => {
+    if (it instanceof Phaser.GameObjects.Sprite) return false;
+    const base = baseKeyOf(it);
+    return PORTRAIT_KEYS.has(base) || (canvas && STYLED_PORTRAIT_KEYS.has(base));
+  });
   for (const it of portraits) {
     const base = baseKeyOf(it);
     it.setData('charColorBase', base);

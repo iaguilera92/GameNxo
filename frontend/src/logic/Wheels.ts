@@ -1,6 +1,8 @@
 import { commit, getPlayer } from '../domain/playerStore';
 import { gameClock } from '../domain/timeSource';
 import * as wheel from '../domain/dailyWheel';
+import { isDevMode } from '../domain/devMode';
+import { WHEEL } from '../domain/wheelConfig';
 import type { WheelReward, WheelTier } from '../domain/wheelState';
 import type { WheelSlot } from '../domain/wheelConfig';
 
@@ -27,6 +29,26 @@ export function recordMatchWin(matchId: string): number | null {
 
 export function wheelStatuses() {
   return wheel.wheelStatuses(getPlayer() as never, now());
+}
+
+/** Reactiva las 5 ruletas para inspección visual en el perfil de desarrollo (una vez por sesión). */
+export function devActivateDailyWheels() {
+  if (!import.meta.env.DEV || !isDevMode()) return;
+  try {
+    if (sessionStorage.getItem('gamenxo.dev-daily-preview-v2') === '1') return;
+    commit((s) => {
+      let state = wheel.syncCycle(s as never, now());
+      state = { ...state, wheel: { ...state.wheel, spins: [], wins: 0, matchIds: [] } };
+      for (let i = 0; i < WHEEL.perDay; i++) {
+        const result = wheel.recordWin(state, `dev-preview:${now()}:${i}`, now());
+        if (result.ok) state = result.state;
+      }
+      return { ok: true as const, state };
+    });
+    sessionStorage.setItem('gamenxo.dev-daily-preview-v2', '1');
+  } catch {
+    /* sin almacenamiento de sesión: la vista sigue funcionando normalmente */
+  }
 }
 
 /** Ruleta recién desbloqueada que aún no se abrió sola (o -1). */

@@ -11,11 +11,11 @@ import { isDevMode } from '../domain/devMode';
 import { MAX_LEVEL } from '../config';
 
 /**
- * Fila de 4 ruletas pequeñas del menú (encima de JUGAR).
+ * Fila de 5 ruletas pequeñas del menú (encima de JUGAR).
  *   por ganar  a color con vaivén suave (se ve activa; al tocarla dice cuántas partidas faltan)
  *   disponible girando, aura dorada, rebote y "!" (toca para girar)
  *   cobrada    destello al cobrarla y queda deshabilitada (gris) en su sitio
- * Arriba: título, progreso del día y cuenta atrás al reinicio (23:59 Chile).
+ * Arriba: título y progreso del día.
  */
 export interface DailyWheelsOpts {
   /** tocar una ruleta disponible */
@@ -24,7 +24,7 @@ export interface DailyWheelsOpts {
   onToast: (msg: string) => void;
   /** recién llegado del CARGANDO (primera vez en el menú): la cascada espera al fundido (INTRO_DELAY); si no, sale ya */
   fromLoading?: boolean;
-  /** RULETA TEST (solo desarrollo, como el DÍA TEST del premio diario): 5.ª ruleta celeste al final de la fila */
+  /** RULETA TEST (solo desarrollo): ocupa el 5.º espacio de la fila */
   onTest?: () => void;
   /**
    * (27-11-2026, usuario) TUTORIAL: sin ruletas diarias. La card solo se ve si quedó una ruleta ganada SIN COBRAR (devuelve true si la hay)
@@ -47,8 +47,6 @@ export class DailyWheels extends Phaser.GameObjects.Container {
   private slots: Phaser.GameObjects.Container[] = [];
   private status: WheelStatus[] = [];
   private slotPos = new Map<number, number>();
-  private info!: Phaser.GameObjects.Text;
-  private timer!: Phaser.GameObjects.Text;
   /** primera vez que se dibujan (al entrar al menú): aparecen en cascada, de a una */
   private intro = true;
 
@@ -70,27 +68,105 @@ export class DailyWheels extends Phaser.GameObjects.Container {
   private panel() {
     const h = PANEL_H;
     const w = this.pw;
-    const k = h * 0.22; // inclinación de la forma de JUGAR
-    // misma forma inclinada que JUGAR / 2v2: sombra azul, contorno marino, cuerpo oscuro y brillo
     const g = this.scene.add.graphics();
-    const off = (pts: Phaser.Math.Vector2[], dx: number, dy: number) => pts.map((p) => ({ x: p.x + dx, y: p.y + dy }));
-    g.fillStyle(0x1f6bff, 0.55).fillPoints(off(modeShape(w, h, 4), 6, 9), true);
-    g.fillStyle(NAVY, 1).fillPoints(modeShape(w, h, 5), true);
-    g.fillStyle(0x0b1733, 0.97).fillPoints(modeShape(w, h), true);
-    g.fillStyle(0x1b2d5c, 0.55).fillPoints(modeBand(w, h, -h * 0.44, -h * 0.02, 6, 9), true);
-    g.fillStyle(0xffffff, 0.06).fillPoints(modeBand(w, h, -h * 0.4, -h * 0.3, Math.max(14, w * 0.05), 4), true);
-    g.lineStyle(2.5, 0x3a7bff, 0.95).strokePoints(modeShape(w, h), true, true);
+    g.fillStyle(0x041c19, 1).fillPoints(modeShape(w, h, 5), true);
+    g.fillGradientStyle(0x91ffda, 0x35d8a2, 0x159d78, 0x075b4d, 1).fillPoints(modeShape(w, h), true);
+    g.fillStyle(0xffffff, 0.3).fillPoints(modeBand(w, h, -h * 0.43, -h * 0.04, 7, 9), true);
+    g.fillStyle(0xd8fff0, 0.2).fillPoints(modeBand(w, h, -h * 0.38, -h * 0.27, Math.max(14, w * 0.05), 4), true);
+    g.lineStyle(3, 0x062b25, 1).strokePoints(modeShape(w, h), true, true);
     this.add(g);
-    const ty = -h / 2 - 2;
-    const tx = -w / 2 + k + 6;
+    const tagH = 38;
+    const ty = -h / 2 - tagH / 2;
+    const tagW = Math.min(this.opts.tutorialPending ? 250 : 310, w - 16);
+    const tx = -tagW / 2;
+    const tagPts = [
+      { x: tx + 18, y: ty - tagH / 2 },
+      { x: tx + tagW - 18, y: ty - tagH / 2 },
+      { x: tx + tagW, y: ty + tagH / 2 },
+      { x: tx, y: ty + tagH / 2 },
+    ];
     const tag = this.scene.add.graphics();
-    tag.fillStyle(NAVY, 1).fillRoundedRect(tx, ty - 15, 196, 30, 15);
-    tag.lineStyle(2, GOLD, 1).strokeRoundedRect(tx, ty - 15, 196, 30, 15);
+    tag.fillStyle(0x070912, 1).fillPoints(tagPts, true);
+    tag.lineStyle(2, 0x070912, 1).strokePoints(tagPts, true, true);
     this.add(tag);
-    this.add(this.scene.add.text(tx + 98, ty, this.opts.tutorialPending ? 'RULETA GANADA' : 'RULETAS DIARIAS', { fontFamily: FONT, fontSize: '17px', color: '#ffd23f' }).setOrigin(0.5).setLetterSpacing(1));
-    this.info = this.scene.add.text(w / 2 - 22, -h / 2 + 24, '', { fontFamily: FONT, fontSize: '18px', color: '#cfe0ff' }).setOrigin(1, 0.5);
-    this.timer = this.scene.add.text(w / 2 - k - 16, h / 2 - 20, '', { fontFamily: FONT, fontSize: '14px', color: '#7f93bf' }).setOrigin(1, 0.5);
-    this.add([this.info, this.timer]);
+    const gold = '#ffdc4a';
+    const title = this.scene.add.text(tx + tagW / 2, ty, this.opts.tutorialPending ? 'RULETA GANADA' : 'RULETAS DIARIAS', {
+      fontFamily: FONT, fontSize: '24px', color: gold, stroke: '#1a1000', strokeThickness: 4,
+    }).setOrigin(0.5).setLetterSpacing(0.8).setShadow(0, 3, '#000000', 0, true, true);
+    fitText(title, Math.min(250, tagW) - 18, 0.75);
+    this.add(title);
+    if (this.opts.tutorialPending) return;
+    this.animateTitleAndBorder(title, gold);
+  }
+
+  private animateTitleAndBorder(title: Phaser.GameObjects.Text, gold: string) {
+    const grow = 2;
+    const outline = modeShape(this.pw, PANEL_H, grow);
+    const right = outline.findIndex((point) => point.x > 0);
+    const borderY = -PANEL_H / 2 - grow;
+    const handoffX = title.displayWidth / 2 - 8;
+    const handoffY = title.y + 6;
+    // Sale de la última letra y recorre el contorno en sentido horario hasta la primera.
+    const route = new Phaser.Curves.Path(handoffX, handoffY).lineTo(handoffX + 9, borderY);
+    for (const point of [...outline.slice(right), ...outline.slice(0, right)]) route.lineTo(point);
+    route.lineTo(-handoffX - 9, borderY).lineTo(-handoffX, handoffY);
+    const trail = 64 / route.getLength();
+    const edge = this.scene.add.graphics();
+    this.add(edge);
+
+    const drawEdge = (progress: number) => {
+      const start = Math.max(0, progress - trail);
+      const previous = route.getPoint(start);
+      const point = new Phaser.Math.Vector2();
+      const segments = 12;
+      for (let i = 1; i <= segments; i++) {
+        const distance = Phaser.Math.Linear(start, progress, i / segments);
+        route.getPoint(distance, point);
+        const light = (1 - (progress - distance) / trail) ** 2;
+        edge.lineStyle(5, 0xafffec, light * 0.33).lineBetween(previous.x, previous.y, point.x, point.y);
+        edge.lineStyle(2, 0xffffff, light).lineBetween(previous.x, previous.y, point.x, point.y);
+        previous.copy(point);
+      }
+      edge.fillStyle(0xffffff, 1).fillCircle(previous.x, previous.y, 2.5);
+    };
+    const drawTitle = (progress: number, alpha: number) => {
+      // Las dos franjas diagonales quedan recortadas al relleno de las letras.
+      const x = Phaser.Math.Linear(-18, title.width - 28, progress);
+      const fill = title.context.createLinearGradient(x, 0, x + 56, 18);
+      const color = (green: number, blue: number) =>
+        `rgb(255, ${Math.round(Phaser.Math.Linear(220, green, alpha))}, ${Math.round(Phaser.Math.Linear(74, blue, alpha))})`;
+      const white = color(255, 255);
+      fill.addColorStop(0, gold);
+      fill.addColorStop(0.15, white);
+      fill.addColorStop(0.5, white);
+      fill.addColorStop(0.65, gold);
+      fill.addColorStop(0.8, color(244, 188));
+      fill.addColorStop(1, gold);
+      title.setFill(fill);
+    };
+    const titleMs = 1100;
+    const borderMs = 2700;
+    const handoffMs = 85;
+    const sweep = { elapsed: 0 };
+    const shine = this.scene.tweens.add({
+      targets: sweep,
+      elapsed: titleMs + borderMs,
+      duration: titleMs + borderMs,
+      repeat: -1,
+      onUpdate: () => {
+        edge.clear();
+        const borderTime = sweep.elapsed - titleMs;
+        if (borderTime < 0) {
+          drawTitle(Phaser.Math.Easing.Sine.InOut(sweep.elapsed / titleMs), 1);
+          return;
+        }
+        drawEdge(borderTime / borderMs);
+        if (borderTime < handoffMs) drawTitle(1, 1 - borderTime / handoffMs);
+        else if (borderTime > borderMs - handoffMs) drawTitle(0, 1 - (borderMs - borderTime) / handoffMs);
+        else if (title.style.color !== gold) title.setFill(gold);
+      },
+    });
+    title.once('destroy', () => shine.stop());
   }
 
   /** Redibuja según el estado guardado (también al girar/cobrar). */
@@ -99,17 +175,16 @@ export class DailyWheels extends Phaser.GameObjects.Container {
       // TUTORIAL: solo la ruleta ganada sin cobrar (o nada: card invisible)
       const has = this.opts.tutorialPending();
       this.setVisible(has);
-      this.timer.setVisible(false);
       if (!has || this.slots.length) return;
-      const x = -this.pw / 2 + PANEL_H * 0.22 + 12 + this.step() / 2;
+      const x = this.firstWheelX() + this.step() / 2;
       this.status = ['ready'];
       const c = this.mini(x, 4, 0, 'ready', true);
       this.slots.push(c);
-      this.info.setText('¡1 PARA GIRAR!').setColor('#ffd23f');
-      fitText(this.info, 150);
       return;
     }
-    const st = wheelStatuses();
+    const daily = wheelStatuses();
+    // En desarrollo la ruleta TEST ocupa el cuarto espacio; en producción se muestra la cuarta diaria real.
+    const st = this.showTest() ? daily.slice(0, WHEEL.perDay - 1) : daily;
     if (this.status.length && st.join() === this.status.join()) return;
     const prev = this.status;
     const prevPos = this.slotPos;
@@ -117,9 +192,9 @@ export class DailyWheels extends Phaser.GameObjects.Container {
     this.slots.forEach((s) => s.destroy());
     this.slots = [];
     this.slotPos = new Map();
-    // siempre las 4 en su sitio; las ya cobradas quedan deshabilitadas (no se pierde el espacio)
+    // siempre las 5 en su sitio; las ya cobradas quedan deshabilitadas (no se pierde el espacio)
     const step = this.step();
-    const x0 = -this.pw / 2 + PANEL_H * 0.22 + 12 + step / 2;
+    const x0 = this.firstWheelX() + step / 2;
     // La próxima por desbloquear es la destacada; con todas desbloqueadas, destaca la primera pendiente.
     const nextLocked = st.indexOf('locked');
     const sel = nextLocked >= 0 ? nextLocked : st.findIndex((s) => s === 'ready' || s === 'spun');
@@ -145,10 +220,6 @@ export class DailyWheels extends Phaser.GameObjects.Container {
     st.forEach((s, i) => {
       if (s === 'done' && prev[i] && prev[i] !== 'done') this.vanish(prevPos.get(i) ?? 0);
     });
-    const ready = st.filter((x) => x === 'ready' || x === 'spun').length;
-    const left = st.filter((x) => x === 'locked').length;
-    this.info.setText(ready ? `¡${ready} PARA GIRAR!` : left ? 'JUEGA Y GIRA' : '¡VUELVE MAÑANA!').setColor(ready ? '#ffd23f' : '#cfe0ff');
-    fitText(this.info, 150);
     this.tickTimer();
   }
 
@@ -157,16 +228,20 @@ export class DailyWheels extends Phaser.GameObjects.Container {
     return import.meta.env.DEV && !!this.opts.onTest && (isDevMode() || getPlayer().level >= MAX_LEVEL);
   }
 
-  /** separación entre ruletas (en desarrollo cabe además la RULETA TEST) */
+  /** separación entre las 5 ruletas que ocupan la card */
   private step() {
-    const n = WHEEL.perDay + (this.showTest() ? 1 : 0);
-    return Math.min(96, (this.pw - 210) / n);
+    const n = WHEEL.perDay;
+    return (this.pw - (PANEL_H * 0.22 + 12) * 2) / n;
+  }
+
+  private firstWheelX() {
+    return -this.pw / 2 + PANEL_H * 0.22 + 12;
   }
 
   /** RULETA TEST (solo desarrollo): siempre disponible, celeste, con la etiqueta TEST. */
   private testWheel() {
     const step = this.step();
-    const x = -this.pw / 2 + PANEL_H * 0.22 + 12 + step / 2 + WHEEL.perDay * step;
+    const x = this.firstWheelX() + step / 2 + (WHEEL.perDay - 1) * step;
     const c = this.scene.add.container(x, 4).setScale(SECONDARY_SCALE).setAlpha(0.82);
     this.add(c);
     const rim = this.scene.add.graphics();
@@ -202,10 +277,6 @@ export class DailyWheels extends Phaser.GameObjects.Container {
   private tickTimer() {
     if (this.opts.tutorialPending) return;
     const ms = msToWheelReset();
-    const h = Math.floor(ms / 3600_000);
-    const m = Math.floor((ms % 3600_000) / 60_000);
-    const s = Math.floor((ms % 60_000) / 1000);
-    this.timer.setText(`REINICIO EN ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`);
     // ciclo nuevo mientras se mira el menú
     if (ms < 1500) this.scene.time.delayedCall(1600, () => this.refresh());
   }
@@ -277,7 +348,7 @@ export class DailyWheels extends Phaser.GameObjects.Container {
     if (selected) {
       this.scene.tweens.add({ targets: shine, alpha: { from: 0.66, to: 1 }, duration: 1050, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
-    if (ready) {
+    if (s === 'spun') {
       // Disponible o pendiente de cobrar: conserva el aviso y el acceso directo.
       const badge = this.scene.add.container(framed ? MINI_R + 5 : MINI_R - 2, framed ? -MINI_R + 1 : -MINI_R + 4);
       const bg = this.scene.add.graphics();

@@ -149,7 +149,7 @@ export class OnboardingScene extends Phaser.Scene {
     this.tweens.add({ targets: pen, alpha: 1, scale: 1, delay: 1300, duration: 260, ease: 'Back.easeOut' });
     // aviso de las reglas: píldora con (i)
     const iy = by + bh / 2 + 52;
-    const rule = this.add.text(W / 2 + 22, iy, `${USERNAME.min} a ${USERNAME.max} caracteres · Letras, números y _`, { fontFamily: FONT, fontSize: '22px', color: '#ffffff' }).setOrigin(0.5);
+    const rule = this.add.text(W / 2 + 22, iy, `${USERNAME.min} a ${USERNAME.max} caracteres · Hasta 1 bandera de país`, { fontFamily: FONT, fontSize: '22px', color: '#ffffff' }).setOrigin(0.5);
     const pw = rule.width + 100;
     const pill = this.add.graphics();
     pill.fillStyle(0x060f2a, 0.85).fillRoundedRect(W / 2 - pw / 2, iy - 24, pw, 48, 24);
@@ -164,13 +164,14 @@ export class OnboardingScene extends Phaser.Scene {
     const next = () => {
       const n = validUsername(this.nameBox?.value ?? '');
       if (!n) {
-        err.setText(`Usa de ${USERNAME.min} a ${USERNAME.max} caracteres`);
+        err.setText('Usa letras, números, espacios, - o _ y hasta una bandera de país.');
         return;
       }
       this.name = n;
       this.removeInput();
       this.stepCharacter();
     };
+    this.nameBox?.addEventListener('input', () => err.setText(''));
     this.nameBox?.addEventListener('keydown', (e) => e.key === 'Enter' && next());
     // SIGUIENTE: como el JUGAR del menú, sin la sombra
     // (24-11-2026, usuario) a la misma altura que ELEGIR de la pantalla siguiente (BTN_Y) y del mismo tamaño
@@ -208,17 +209,12 @@ export class OnboardingScene extends Phaser.Scene {
     const k = r.width / this.scale.width;
     const el = document.createElement('input');
     el.type = 'text';
-    el.maxLength = USERNAME.max;
+    el.maxLength = USERNAME.maxInput;
     // (25-11-2026, usuario) el placeholder "Tu nombre" se escribe letra a letra al abrir la pantalla
     const ph = 'Tu nombre';
     el.placeholder = '';
     for (let i = 1; i <= ph.length; i++) setTimeout(() => el.isConnected && (el.placeholder = ph.slice(0, i)), 250 + i * 110);
     el.value = this.name;
-    // El alias admite letras, números y guion bajo.
-    el.addEventListener('input', () => {
-      const clean = el.value.replace(/[^A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ_]/g, '');
-      if (clean !== el.value) el.value = clean;
-    });
     el.autocomplete = 'off';
     el.enterKeyHint = 'next'; // (27-11-2026, usuario) la tecla Enter del teclado dice SIGUIENTE y avanza
     el.setAttribute('autocapitalize', 'words');
@@ -229,7 +225,7 @@ export class OnboardingScene extends Phaser.Scene {
       width: `${w * k}px`,
       height: `${h * k}px`,
       fontSize: `${Math.round(38 * k)}px`,
-      fontFamily: '"Lilita One", sans-serif',
+      fontFamily: FONT,
       textAlign: 'left',
       caretColor: '#ffd23f',
       lineHeight: `${h * k}px`,

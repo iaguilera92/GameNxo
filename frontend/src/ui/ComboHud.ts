@@ -130,6 +130,20 @@ export class ComboHud {
     });
   }
 
+  /**
+   * Fija la barra en el máximo sin esperar al tween de carga.
+   *
+   * La escena puede pausar su reloj durante un especial/super smash; en ese
+   * caso el tween no debe impedir que el combo pase a estado utilizable.
+   * La transferencia al personaje seguirá teniendo su propia animación.
+   */
+  completeEnergy() {
+    this.fillTween?.stop();
+    this.fillTween = undefined;
+    this.visualEnergy = COMBO.max;
+    this.draw();
+  }
+
   /** Breve celebración a barra llena antes de que su energía salga hacia el personaje. */
   celebrateComplete(onDone: () => void) {
     this.completeTween?.stop();

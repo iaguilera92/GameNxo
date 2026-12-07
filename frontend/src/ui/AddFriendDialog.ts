@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { FONT } from './theme';
 import { arcadeButton } from './modeButtons';
 import { type FriendsReply, type FriendsRepository, friendsErrorText } from '../domain/friends';
+import { parseFriendCode, USERNAME } from '../domain/operations';
 
 /**
  * (27-11-2026, usuario) AÑADIR AMIGO: ventana chica sobre la de AMIGOS con una caja de texto (un <input> del teléfono sobre el lienzo, como en
@@ -39,16 +40,12 @@ export function openAddFriend(scene: Phaser.Scene, repo: FriendsRepository, onDo
   const k = r.width / W;
   const el = document.createElement('input');
   el.type = 'text';
-  el.maxLength = 20;
+  el.maxLength = USERNAME.maxInput + 1 + 9;
   el.placeholder = 'Nombre#123';
   el.autocomplete = 'off';
   el.enterKeyHint = 'send';
   el.setAttribute('autocapitalize', 'off');
-  el.addEventListener('input', () => {
-    const clean = el.value.replace(/[^A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ _#-]/g, '');
-    if (clean !== el.value) el.value = clean;
-    err.setText('');
-  });
+  el.addEventListener('input', () => err.setText(''));
   Object.assign(el.style, {
     position: 'fixed',
     left: `${r.left + (bx + 20) * k}px`,
@@ -56,7 +53,7 @@ export function openAddFriend(scene: Phaser.Scene, repo: FriendsRepository, onDo
     width: `${(bw - 40) * k}px`,
     height: `${(bh - 16) * k}px`,
     fontSize: `${Math.round(30 * k)}px`,
-    fontFamily: '"Lilita One", sans-serif',
+    fontFamily: FONT,
     color: '#ffffff',
     caretColor: '#ffd23f',
     background: 'transparent',
@@ -79,11 +76,11 @@ export function openAddFriend(scene: Phaser.Scene, repo: FriendsRepository, onDo
   };
   const send = () => {
     if (busy || closed) return;
-    const code = el.value.trim();
-    if (!/^.{3,12}#\d{3,9}$/.test(code.replace(/\s*#\s*/, '#'))) return void err.setText(friendsErrorText('invalid'));
+    const code = parseFriendCode(el.value);
+    if (!code) return void err.setColor('#ff8a8a').setText(friendsErrorText('invalid'));
     busy = true;
     err.setColor('#9fb4e0').setText('Enviando…');
-    void repo.add(code).then((res) => {
+    void repo.add(`${code.name}#${code.tag}`).then((res) => {
       busy = false;
       if (closed) return;
       if (!res.ok) return void err.setColor('#ff8a8a').setText(friendsErrorText(res.error));

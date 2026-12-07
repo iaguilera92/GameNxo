@@ -248,31 +248,26 @@ export function openDoublesDialog(scene: Phaser.Scene, opts: { plain: boolean; t
   const jy = plain ? top + HEAD + 70 : top + CARD_Y + CARD_H + 28 + 40;
   p.add(roundBtn(scene, 0, jy, bw, 80, 'JUGAR 2V2', 'yellow', () => { close(); onPlay(); }, 34));
   p.add(roundBtn(scene, 0, jy + 100, bw, 68, 'INVITAR AMIGO', 'blue', () => { close(); onChoosePartner(); }, 26));
-  // (03-12-2026, usuario) nivel 12, primera vez: instrucción de la APUESTA 2v2. Se oscurece todo menos la tarjeta de apuesta; tocar sigue
+  // Nivel 12, primera vez: la instrucción de apuesta cubre todo el diálogo.
   if (opts.teachBet && !plain) {
     const tip = scene.add.container(0, 0);
     const dim = scene.add.graphics();
-    const cardTop = top + CARD_Y - 6;
-    const cardBot = top + CARD_Y + CARD_H + 6;
-    dim.fillStyle(0x02060f, 0.86);
-    dim.fillRoundedRect(-pw / 2, top, pw, cardTop - top, { tl: 24, tr: 24, bl: 0, br: 0 });
-    dim.fillRoundedRect(-pw / 2, cardBot, pw, ph / 2 - cardBot, { tl: 0, tr: 0, bl: 24, br: 24 });
+    dim.fillStyle(0x02060f, 0.86).fillRoundedRect(-pw / 2, top, pw, ph, 24);
     const glow = scene.add.graphics();
-    glow.lineStyle(4, 0xffd23f, 1).strokeRoundedRect(-(pw - 56) / 2 - 4, top + CARD_Y - 4, pw - 56 + 8, CARD_H + 8, 24);
+    glow.lineStyle(4, 0xffd23f, 1).strokeRoundedRect(-pw / 2, top, pw, ph, 24);
     scene.tweens.add({ targets: glow, alpha: { from: 1, to: 0.3 }, duration: 600, yoyo: true, repeat: -1 });
-    const midY = (cardBot + ph / 2) / 2;
-    const head = scene.add.text(0, midY - 52, 'APUESTA', { fontFamily: FONT, fontSize: '44px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 8 }).setOrigin(0.5).setLetterSpacing(2);
-    const body = scene.add.text(0, midY + 6, ['Elige x1 o x2.', 'Si ganan, suman monedas 2v2.'], { fontFamily: FONT, fontSize: '22px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5, align: 'center' }).setOrigin(0.5);
+    const head = scene.add.text(0, -64, 'APUESTA', { fontFamily: FONT, fontSize: '44px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 8 }).setOrigin(0.5).setLetterSpacing(2);
+    const body = scene.add.text(0, 0, ['Elige x1 o x2.', 'Si ganan, suman monedas 2v2.'], { fontFamily: FONT, fontSize: '22px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5, align: 'center' }).setOrigin(0.5);
     fitText(body, pw - 48);
-    const go = scene.add.text(0, midY + 70, 'TOCA PARA SEGUIR', { fontFamily: FONT, fontSize: '18px', color: '#9fb4e0' }).setOrigin(0.5).setLetterSpacing(2);
+    const go = scene.add.text(0, 64, 'TOCA PARA SEGUIR', { fontFamily: FONT, fontSize: '18px', color: '#9fb4e0' }).setOrigin(0.5).setLetterSpacing(2);
     scene.tweens.add({ targets: go, alpha: { from: 1, to: 0.35 }, duration: 700, yoyo: true, repeat: -1 });
     const hit = scene.add.rectangle(0, 0, pw, ph, 0, 0.001).setInteractive();
     tip.add([dim, glow, head, body, go, hit]);
     p.add(tip);
-    hit.on('pointerup', () => {
+    tip.once('destroy', () => scene.tweens.killTweensOf([glow, go]));
+    hit.once('pointerup', () => {
       opts.onTaught?.();
       scene.tweens.add({ targets: tip, alpha: 0, duration: 180, onComplete: () => tip.destroy() });
-      hit.disableInteractive();
     });
   }
   closeButton.setColor('#ffffff').setStroke('#1d0a52', 4);

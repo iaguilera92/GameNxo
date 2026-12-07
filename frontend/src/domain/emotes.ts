@@ -52,10 +52,11 @@ function validSelection(list: readonly unknown[], available: readonly EmoteKind[
   return [...new Set(list.filter((kind): kind is EmoteKind => available.includes(kind as EmoteKind)))].slice(0, MAX_EQUIPPED_EMOTES);
 }
 
-/** Una lista guardada vacía significa que el personaje eligió jugar sin emotes. */
+/** Una selección propia, incluso vacía, tiene prioridad sobre la selección predeterminada. */
 export function equippedEmotes(player: Readonly<PlayerState>, skin: string): EmoteKind[] {
   const available = ownedEmotes(player.owned, skin);
-  const saved = player.equipped.emotes?.[skin];
+  const { emotes, emoteDefaultsFrom } = player.equipped;
+  const saved = emotes?.[skin] ?? (emoteDefaultsFrom ? emotes?.[emoteDefaultsFrom] : undefined);
   return Array.isArray(saved) ? validSelection(saved, available) : available.slice(0, MAX_EQUIPPED_EMOTES);
 }
 

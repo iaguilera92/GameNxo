@@ -1,6 +1,7 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, searchForWorkspaceRoot, type Plugin } from 'vite';
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /**
  * public/personajes contiene las hojas FUENTE de los sprites (las que procesan tools/build-moves.mjs y build-ulti.mjs) y copias
@@ -39,6 +40,14 @@ function trimSourceArt(): Plugin {
 export default defineConfig({
   base: './',
   plugins: [trimSourceArt()],
+  server: {
+    fs: {
+      allow: [
+        searchForWorkspaceRoot(fileURLToPath(new URL('.', import.meta.url))),
+        fileURLToPath(new URL('../backend/src/friends/playerName.ts', import.meta.url)),
+      ],
+    },
+  },
   build: {
     outDir: 'dist',
     chunkSizeWarningLimit: 2000,

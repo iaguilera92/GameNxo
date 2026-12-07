@@ -144,7 +144,7 @@ export function clockTimer(scene: Phaser.Scene, x: number, y: number, ms: number
  * (04-12-2026, usuario) aviso con TÍTULO GRANDE, como DESCONCENTRACIÓN en el partido: oscuro, el título en amarillo (62), las páginas
  * en blanco debajo y el reloj de 2 s; al terminar el reloj sale TOCA PARA CONTINUAR y el toque lo cierra.
  */
-export function titleNotice(scene: Phaser.Scene, step: TutorialStep, onDone: () => void) {
+export function titleNotice(scene: Phaser.Scene, step: Pick<TutorialStep, 'title' | 'pages'>, onDone?: () => void) {
   const W = scene.scale.width;
   const H = scene.scale.height;
   const CLOCK_MS = 2000;
@@ -174,7 +174,7 @@ export function titleNotice(scene: Phaser.Scene, step: TutorialStep, onDone: () 
   dim.on('pointerup', () => {
     if (!ready) return;
     ready = false;
-    scene.tweens.add({ targets: root, alpha: 0, duration: 250, onComplete: () => { root.destroy(); onDone(); } });
+    scene.tweens.add({ targets: root, alpha: 0, duration: 250, onComplete: () => { root.destroy(); onDone?.(); } });
   });
 }
 

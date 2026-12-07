@@ -2,7 +2,7 @@
  * ROTACIÓN DE LA TIENDA (datos puros, sin Phaser). Decidido con el usuario (15-11-2026):
  *   - CARGANDO GOLPE, ESPECIAL y DEFENSIVO: se ven 3 a la vez y cambian cada 12 h.
  *   - ULTI: se ven 3 a la vez y cambian cada 24 h.
- *   - ZONA (21-11-2026): se ven 2 a la vez y cambian cada SEMANA (todos los domingos, con el reinicio de la noche del sábado).
+ *   - ZONA: se ven 2 a la vez y cambian cada 24 h.
  *   - EFECTO PELOTA no rota: están todos (en la Tienda se desliza hacia la derecha).
  *   - Si hay 3 o menos de una categoría, se muestran los que haya y no hay nada que cambiar.
  *
@@ -21,8 +21,10 @@ import { SHOP_ITEMS, type ShopItem, TUTORIAL_DEFENSIVES, TUTORIAL_SHOP_UNTIL, pr
 
 /** cuántos se ven a la vez en una categoría con rotación */
 export const ROTATION_SHOW = 3;
+const OFFER_DISCOUNT = 30;
+export type ShopOffer = ShopItem & { discount?: { percent: number; originalPrice: number; originalClp: number } };
 /** Categorías con rotación: frecuencia, espacios visibles, contador y oferta fija opcional. */
-export const ROTATION: Partial<Record<ItemKind, { hours: 12 | 24 | 168; show?: number; alwaysTimer?: boolean; fixed?: ItemId }>> = {
+export const ROTATION: Partial<Record<ItemKind, { hours: 12 | 24; show?: number; alwaysTimer?: boolean; fixed?: ItemId }>> = {
   // PERSONAJES: Isa siempre a la venta y un segundo espacio que cambia cada 24 h.
   skin: { hours: 24, show: 2, alwaysTimer: true, fixed: 'skin:isa' },
   charge: { hours: 12, alwaysTimer: true }, // (21-11-2026, usuario) con contador en el titulo como la ULTI (hoy solo hay 3, se ven todas)
@@ -30,23 +32,17 @@ export const ROTATION: Partial<Record<ItemKind, { hours: 12 | 24 | 168; show?: n
   smash: { hours: 12, fixed: 'smash:kraken' },
   defensive: { hours: 12 },
   inferno: { hours: 24 },
-  // semanal; el contador sale siempre (aunque hoy se vean las 2 a la vez, cuando haya más estilos de zona rotarán)
-  zone: { hours: 168, show: 2, alwaysTimer: true },
+  zone: { hours: 24, show: 2, alwaysTimer: true },
 };
 
 const HOUR = 3600_000;
 
 /** Ventana actual de una rotación: su número (sube de uno en uno) y cuántos ms faltan para que cambie. */
-export function rotationWindow(now: number, hours: 12 | 24 | 168): { id: number; nextMs: number } {
+export function rotationWindow(now: number, hours: 12 | 24): { id: number; nextMs: number } {
   const next = msToNextReset(now);
   const [y, m, d] = cycleIdAt(now).split('-').map(Number);
   const day = Math.round(Date.UTC(y, m - 1, d) / 86400_000);
   if (hours === 24) return { id: day, nextMs: next };
-  if (hours === 168) {
-    // semana de domingo a domingo (el día 3 desde 1970-01-01 fue domingo): cambia con el reinicio que abre el domingo
-    const dow = (((day - 3) % 7) + 7) % 7; // 0 = domingo
-    return { id: Math.floor((day - 3) / 7), nextMs: next + (6 - dow) * 86400_000 };
-  }
   const second = next <= 12 * HOUR; // segunda mitad del ciclo: las últimas 12 h antes del reinicio
   return { id: day * 2 + (second ? 1 : 0), nextMs: second ? next : next - 12 * HOUR };
 }
@@ -88,14 +84,42 @@ function rotationOrder(kind: ItemKind, items: ShopItem[]): ShopItem[] {
 }
 
 /** Ofertas visibles ahora. Una oferta fija ocupa uno de los espacios de la categoría. */
-export function shopOffers(kind: ItemKind, now: number, s?: RerollView): ShopItem[] {
+export function shopOffers(kind: ItemKind, now: number, s?: RerollView): ShopOffer[] {
   // (26-11-2026, usuario) tutorial: hasta el nivel 5 los DEFENSIVOS son solo Destello, Sombra y Patinaje; hasta el 19, a su precio de tutorial
   const lv = s?.level;
-  const priced = (list: ShopItem[]) => (lv === undefined ? list : list.map((it) => ({ ...it, price: priceFor(it, lv) })));
+  const priced = (list: ShopItem[]) => (lv === undefined ? list : list.map((it) => ({ ...it, price: priceFor(it, lv, s?.owned) })));
   if (kind === 'defensive' && lv !== undefined && lv <= TUTORIAL_SHOP_UNTIL) {
     return priced(TUTORIAL_DEFENSIVES.map((id) => shopItem(id)).filter((it): it is ShopItem => !!it));
   }
-  return priced(shopOffersRaw(kind, now, s));
+  const offers = priced(shopOffersRaw(kind, now, s));
+  if (kind === 'style') {
+    const epics = new Set(offers.filter((item) => item.rarity === 'epica').slice(0, 2));
+    return offers.map((item) => epics.has(item) ? discounted(item) : item);
+  }
+  if (kind !== 'inferno' && kind !== 'zone') return offers;
+
+  const eligible = (item: ShopItem) => (kind === 'zone' ? item.rarity === 'epica' : item.rarity !== 'legendaria')
+    && (!s?.owned?.includes(item.id) || s.keep?.includes(item.id));
+  let index = offers.findIndex(eligible);
+  let offer = offers[index];
+  if (!offer) {
+    // Reserva un espacio para la rebaja si la selección quedó llena de legendarias o poderes ya comprados.
+    const replacement = pool(kind).find(eligible);
+    if (!replacement || !offers.length) return offers;
+    index = offers.length - 1;
+    offer = replacement;
+  }
+  return offers.map((item, i) => i === index ? discounted(offer) : item);
+}
+
+function discounted(offer: ShopItem): ShopOffer {
+  const multiplier = (100 - OFFER_DISCOUNT) / 100;
+  return {
+    ...offer,
+    price: Math.round(offer.price * multiplier),
+    clp: Math.round(offer.clp * multiplier),
+    discount: { percent: OFFER_DISCOUNT, originalPrice: offer.price, originalClp: offer.clp },
+  };
 }
 function shopOffersRaw(kind: ItemKind, now: number, s?: RerollView): ShopItem[] {
   const rot = ROTATION[kind];
@@ -148,9 +172,14 @@ export function isOnSale(id: ItemId, now: number, s?: RerollView): boolean {
 }
 
 /** Compra solo lo que la Tienda muestra ahora (rechaza 'not_in_shop' lo demás). El resto de las reglas, en operations.purchase. */
-export function purchaseOffered(s: PlayerState, id: ItemId, now: number = Date.now()): OpResult {
-  if (!isOnSale(id, now, s)) return { ok: false, error: 'not_in_shop' };
-  return purchase(s, id);
+export function purchaseOffered(s: PlayerState, id: ItemId, now: number = Date.now(), quote?: { price: number; keep?: readonly ItemId[] }): OpResult {
+  const item = shopItem(id);
+  if (!item) return { ok: false, error: 'not_in_shop' };
+  const offer = shopOffers(item.kind, now, { ...s, keep: quote?.keep }).find((o) => o.id === id);
+  if (ROTATION[item.kind] && !offer) return { ok: false, error: 'not_in_shop' };
+  const price = priceFor(offer ?? item, s.level, s.owned);
+  if (quote && price !== quote.price) return { ok: false, error: 'price_changed' };
+  return purchase(s, id, price);
 }
 
 // ================================================================ CAMBIO de ofertas (21-11-2026, usuario)

@@ -59,7 +59,7 @@ export const COSMETIC_CATALOG: CosmeticEntry[] = [
 
 export const WHEEL = {
   /** ruletas por día (1 por partida completada) */
-  perDay: 4,
+  perDay: 5,
   /** reinicio diario: 23:59 hora de Chile (con horario de verano, vía Intl) */
   timeZone: 'America/Santiago',
   resetHour: 23,

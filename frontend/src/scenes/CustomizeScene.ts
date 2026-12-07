@@ -284,7 +284,7 @@ export class CustomizeScene extends Phaser.Scene {
     // fila 2 las dos habilidades equipadas (DASH | SMASH), fila 3 INFERNO | ZONA
     // (11-11-2026) arriba una fila de 4 cosméticos (ESTILOS · EFECTO PELOTA · CARGANDO GOLPE · MASCOTAS) y debajo el título
     // HABILIDADES con DEFENSIVO | ESPECIAL y ULTI | ZONA
-    const L = { gapHero: 14, level: 78, gapA: 22, passive: 84, gapP: 22, cosmetic: 136, cosToTitle: 40, titleToCard: 28, ability: 104, abilityGap: GRID_GAP, gapFeatures: GRID_GAP, features: 270, gapC: 18, play: 0, bottom: 52 };
+    const L = { gapHero: 14, level: 78, gapA: 22, passive: 92, gapP: 22, cosmetic: 136, cosToTitle: 40, titleToCard: 28, ability: 104, abilityGap: GRID_GAP, gapFeatures: GRID_GAP, features: 270, gapC: 18, play: 0, bottom: 52 };
     // NIVEL MÁXIMO: sin tarjeta de nivel en la lista (sale como pastilla pequeña sobre el nombre, en la vitrina) y todo su
     // alto se reparte entre las dos filas de tarjetas de habilidades (el resto del reparto no cambia)
     // (27-11-2026, usuario) el NIVEL DE LA CUENTA ya no sale en PERSONALIZAR (la pasiva sube con el personaje): sin tarjeta de nivel, siempre
@@ -556,8 +556,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     plate.lineStyle(3, NEON, 1).strokePoints(shape, true, true);
     this.add.text(px + pw / 2, py + ph / 2, name, { fontFamily: FONT, fontSize: '32px', color: '#ffffff' }).setOrigin(0.5).setLetterSpacing(2);
 
-    // botón CAMBIAR PERSONAJE (21-11-2026; antes el interruptor HOMBRE | MUJER), a la derecha de la vitrina
-    this.changeCharButton(W - 40, py + ph / 2, skin);
+    this.showcaseActions(W - 40, py + ph / 2, skin);
 
     // (el color del personaje se elige en la tarjeta ESTILOS, debajo)
   }
@@ -565,13 +564,11 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
   /** Columna `i` de la fila de cosméticos. */
   private cosCol(W: number, i: number) {
     const gap = 10;
-    const w = (W - 60 - gap * 4) / 5;
+    const w = (W - 60 - gap * 3) / 4;
     return { x: 30 + i * (w + gap), w };
   }
 
-  /**
-   * Fila de cosméticos, con un acceso a la selección de emotes del personaje.
-   */
+  /** Fila de cosméticos. */
   private cosmeticRow(W: number, y: number, h: number, skin: SkinId) {
     // (27-11-2026, usuario) orden por nivel de desbloqueo: CARGANDO GOLPE (10) · EFECTO PELOTA (12) · ESTILOS (14) · MASCOTAS
     const sc = this.cosCol(W, 2);
@@ -585,11 +582,8 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     const cc = this.cosCol(W, 0);
     this.miniCard(cc, y, h, PASSIVES.charge.color, 'personalizar-cargando', () => this.openChargeDialog(), 1, 'charge');
     this.lockCard(cc.x, y, cc.w, h, 'charge', 16);
-    const em = this.cosCol(W, 3);
-    this.miniCard(em, y, h, 0x62d9ff, BUTTON_ART.emotes.key, () => this.scene.start(EmoteLoadoutScene.KEY, { skin }), 0.64);
-    this.add.text(em.x + em.w / 2, y + h - 19, 'EMOTES', { fontFamily: FONT, fontSize: '19px', color: '#e7faff' }).setOrigin(0.5);
     // MASCOTAS: aún no existen; se abrirán al llegar a la LIGA ORO
-    const mc = this.cosCol(W, 4);
+    const mc = this.cosCol(W, 3);
     this.miniCard(mc, y, h, 0xffc42e, 'personalizar-mascotas', () => this.toast('Mascotas: se desbloquean al llegar a la LIGA ORO'), 0.9);
     const goldReached = LEAGUE_ORDER.indexOf(rankedState().league) >= LEAGUE_ORDER.indexOf('gold');
     if (!goldReached) this.lockOverlay(mc.x, y, mc.w, h, 'LIGA ORO', 'Mascotas: se desbloquean al llegar a la LIGA ORO');
@@ -788,39 +782,37 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     });
   }
 
-  /**
-   * Botón CAMBIAR PERSONAJE (a la derecha de la vitrina): abre el diálogo con los 4 personajes (ver openCharacterDialog). Sustituye al interruptor
-   * temporal HOMBRE | MUJER.
-   */
-  private changeCharButton(right: number, cy: number, skin: SkinId) {
-    // (21-11-2026) tarjeta COMPACTA de dos líneas (CAMBIAR / PERSONAJE) con el icono a la izquierda. Primero el fondo y luego el texto: antes el texto
-    // se creaba primero y el fondo lo tapaba (la tarjeta salía sin texto), y en una sola línea ocupaba demasiado ancho
+  /** Accesos del personaje a la derecha de la vitrina. */
+  private showcaseActions(right: number, cy: number, skin: SkinId) {
+    const w = 164;
     const h = 60;
-    const style = { fontFamily: FONT, fontSize: '15px', color: '#ffffff' };
-    const t1 = this.add.text(0, cy - 10, 'CAMBIAR', style).setOrigin(0, 0.5).setLetterSpacing(1);
-    const t2 = this.add.text(0, cy + 10, 'PERSONAJE', style).setOrigin(0, 0.5).setLetterSpacing(1);
-    const tw = Math.max(t1.width, t2.width);
-    const iconW = 38;
-    const w = Math.round(iconW + tw + 26);
-    const x0 = right - w;
-    const g = this.add.graphics();
-    g.fillStyle(0x000000, 0.35).fillRoundedRect(x0 + 3, cy - h / 2 + 5, w, h, 18);
-    g.fillStyle(NAVY, 0.94).fillRoundedRect(x0, cy - h / 2, w, h, 18);
-    g.fillStyle(0x6fb2ff, 0.18).fillRoundedRect(x0 + 5, cy - h / 2 + 4, w - 10, (h - 8) * 0.42, { tl: 14, tr: 14, bl: 0, br: 0 });
-    g.lineStyle(3, NEON, 1).strokeRoundedRect(x0, cy - h / 2, w, h, 18);
-    // icono de intercambio (dos flechas), sobre el fondo
-    const ix = x0 + 24;
-    const ic = this.add.graphics();
-    ic.lineStyle(3.5, 0x7fd6ff, 1).lineBetween(ix - 9, cy - 5, ix + 8, cy - 5).lineBetween(ix + 8, cy - 5, ix + 3, cy - 10).lineBetween(ix + 8, cy - 5, ix + 3, cy);
-    ic.lineBetween(ix + 9, cy + 6, ix - 8, cy + 6).lineBetween(ix - 8, cy + 6, ix - 3, cy + 11).lineBetween(ix - 8, cy + 6, ix - 3, cy + 1);
-    // texto por encima del fondo y del icono
-    const tx = x0 + iconW + 14;
-    t1.setPosition(tx, cy - 10).setDepth(2);
-    t2.setPosition(tx, cy + 10).setDepth(2);
-    ic.setDepth(2);
-    g.setDepth(1);
-    const hit = this.add.rectangle(x0 + w / 2, cy, w, h + 8, 0x000000, 0.001).setDepth(3).setInteractive({ useHandCursor: true });
-    hit.on('pointerup', () => this.openCharacterDialog(skin));
+    const x = right - w;
+    const ix = x + 28;
+    const emoteY = cy - h - 12;
+    const addAction = (y: number, label: string, onTap: () => void, primary = false) => {
+      const top = y - h / 2;
+      const g = this.card(x, top, w, h, { line: primary ? 0x8ce4ff : NEON, glow: primary ? 0.35 : 0.12, r: 18 }).setDepth(1);
+      if (primary) g.fillStyle(0x367be8, 0.47).fillRoundedRect(x + 3, top + 3, w - 6, h - 6, 15);
+      const text = this.add.text(x + 56, y, label, {
+        fontFamily: FONT, fontSize: '16px', color: '#ffffff',
+      }).setOrigin(0, 0.5).setLetterSpacing(0.6).setDepth(2);
+      refitWhenFontsReady(text, () => text.setScale(Math.min(1, (w - 68) / text.width)));
+      this.add.zone(x + w / 2, y, w, h).setDepth(3).setInteractive({ useHandCursor: true }).on('pointerup', onTap);
+    };
+    addAction(emoteY, 'EMOTES', () => this.scene.start(EmoteLoadoutScene.KEY, { skin }));
+    addAction(cy, 'CAMBIAR\nPERSONAJE', () => this.openCharacterDialog(skin), true);
+
+    const emotes = BUTTON_ART.emotes.key;
+    if (this.textures.exists(emotes)) {
+      const icon = this.add.image(ix, emoteY, emotes, trimFrame(this, emotes)).setDepth(2);
+      icon.setScale(34 / Math.max(icon.width, icon.height));
+    }
+
+    const arrows = this.add.graphics({ x: ix, y: cy }).setDepth(2);
+    arrows.fillStyle(0x0c2659, 0.95).fillCircle(0, 0, 18);
+    arrows.lineStyle(2, 0x8ce4ff, 0.85).strokeCircle(0, 0, 18);
+    arrows.lineStyle(3, 0xe5faff, 1).lineBetween(-9, -5, 8, -5).lineBetween(8, -5, 3, -10).lineBetween(8, -5, 3, 0);
+    arrows.lineBetween(9, 6, -8, 6).lineBetween(-8, 6, -3, 11).lineBetween(-8, 6, -3, 1);
   }
 
   /**

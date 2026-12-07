@@ -6,7 +6,7 @@ import { RankBadge, preloadRankBadges } from './RankBadge';
 import { type FrameSet, addProfileFrameArt } from './profileFrameArt';
 import { drawProfileFrame } from './ProfileDialog';
 import { FRAME_IDS, type FrameId, equippedFrame, equippedFrame2v2 } from '../domain/profileFrames';
-import { type FriendEntry, type FriendRequest, type FriendSuggestion, type FriendsReply, type FriendsRepository, type FriendsSnapshot, friendsErrorText, giftSentToday, offlineFriends, sampleFriends, sortFriends } from '../domain/friends';
+import { type FriendEntry, type FriendRequest, type FriendSuggestion, type FriendsReply, type FriendsRepository, type FriendsSnapshot, friendsErrorText, giftCooldownMs, giftSentToday, offlineFriends, sampleFriends, sortFriends } from '../domain/friends';
 import { serverFriendsRepo } from '../net/friendsApi';
 import { getPlayer } from '../domain/playerStore';
 import { myLeague } from '../logic/Ranked';
@@ -98,6 +98,7 @@ export function openFriendsDialog(
   let maxScroll = 0;
   let armed: string | null = null; // amigo con el ✕ "¿QUITAR?" encendido
   let armTimer: Phaser.Time.TimerEvent | null = null;
+  let giftTick: Phaser.Time.TimerEvent | undefined;
   let closed = false;
   let loading = !snap.available;
   /** aplica la respuesta de una acción del servidor (avisa el error) */
@@ -176,8 +177,13 @@ export function openFriendsDialog(
     c.add(nm);
   };
 
-  /** (03-12-2026, usuario) el botón de REGALO lleva un ícono de regalo (no texto); enviado hoy = apagado */
-  const giftIcon = (btn: Phaser.GameObjects.Container, dim: boolean) => {
+  const cooldownText = (ms: number) => {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    return `${String(Math.floor(total / 3600)).padStart(2, '0')}:${String(Math.floor((total % 3600) / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+  };
+
+  /** (03-12-2026, usuario) el botón de REGALO lleva ícono; bloqueado muestra 24H y el contador restante */
+  const giftIcon = (btn: Phaser.GameObjects.Container, dim: boolean, cooldownMs: number) => {
     const g = scene.add.graphics();
     const a = dim ? 0.45 : 1;
     g.fillStyle(0x0a1638, a).fillRect(-14, -6, 28, 20).fillRect(-16, -12, 32, 9);
@@ -186,6 +192,11 @@ export function openFriendsDialog(
     g.fillStyle(0xb06bff, a).fillTriangle(0, -11, -11, -19, -9, -9).fillTriangle(0, -11, 11, -19, 9, -9);
     g.fillStyle(0xffffff, 0.35 * a).fillRect(-12, -4, 24, 3);
     (btn.list[0] as Phaser.GameObjects.Container).add(g);
+    if (dim) {
+      const inner = btn.list[0] as Phaser.GameObjects.Container;
+      inner.add(scene.add.text(0, 12, '24H', { fontFamily: FONT, fontSize: '11px', color: '#dce5ff', stroke: '#0a1638', strokeThickness: 3 }).setOrigin(0.5));
+      inner.add(scene.add.text(0, 25, cooldownText(cooldownMs), { fontFamily: FONT, fontSize: '9px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 2 }).setOrigin(0.5));
+    }
     return btn;
   };
 
@@ -198,7 +209,7 @@ export function openFriendsDialog(
     const dot = scene.add.graphics({ x: left + 20 + 56, y: y + (ROW_H - 10) / 2 + 17 });
     dot.fillStyle(0x0a1638, 1).fillCircle(0, 0, 9).fillStyle(STATUS_COLOR[f.status], 1).fillCircle(0, 0, 6);
     c.add(dot);
-    // (27-11-2026, usuario) tres botones: INVITAR (a jugar juntos), DUELO (1 contra 1) y REGALO (uno por amigo y día)
+    // (27-11-2026, usuario) tres botones: INVITAR (a jugar juntos), DUELO (1 contra 1) y REGALO (uno por amigo cada 24 horas)
     const BW = 92;
     const BG = 6;
     nameBlock(c, y, f.name, pw - 40 - 84 - (BW * 3 + BG * 2 + 64));
@@ -226,12 +237,13 @@ export function openFriendsDialog(
       challengeFriend(scene, repo, f, onToast, () => close());
     }, { palette: online ? 'yellow' : 'grey', disabled: f.status === 'offline', noShadow: true }));
     // REGALO: se puede enviar aunque esté desconectado (le llega al entrar)
-    const sent = giftSentToday(snap, f.id, gameClock.now());
+    const cooldown = giftCooldownMs(snap, f.id, gameClock.now());
+    const sent = cooldown > 0;
     c.add(giftIcon(arcadeButton(scene, b3, by, BW, 44, '', () => {
       if (!snap.available) return noServer();
       if (giftSentToday(snap, f.id, gameClock.now())) return onToast(`Ya le enviaste un regalo hoy a ${f.name}`);
       void repo.sendGift(f.id, gameClock.now()).then((r) => apply(r, `¡Regalo enviado a ${f.name}!`));
-    }, { palette: sent ? 'grey' : 'purple', noShadow: true }), sent));
+    }, { palette: sent ? 'grey' : 'purple', noShadow: true }), sent, cooldown));
     // quitar: doble toque (el primero pone ¿QUITAR?)
     const qx = left + pw - 20 - 30;
     const isArmed = armed === f.id;
@@ -496,6 +508,7 @@ export function openFriendsDialog(
     if (closed) return;
     if (scene.time.now - openedAt < 700) return;
     closed = true;
+    giftTick?.remove();
     openCount = Math.max(0, openCount - 1);
     armTimer?.remove(false);
     scene.input.off('pointermove', move);
@@ -508,8 +521,9 @@ export function openFriendsDialog(
   dim.on('pointerup', close);
   scene.tweens.add({ targets: xg, angle: 360, delay: 120, duration: 600, ease: 'Cubic.easeOut' });
   openCount++;
+  giftTick = scene.time.addEvent({ delay: 1000, loop: true, callback: () => { if (!closed && tab === 'friends') render(); } });
   // la escena se cierra con la ventana abierta: deja de contar
-  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { if (!closed) { closed = true; openCount = Math.max(0, openCount - 1); } });
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { giftTick?.remove(); if (!closed) { closed = true; openCount = Math.max(0, openCount - 1); } });
   render();
   // (27-11-2026) lista al día desde el servidor
   void repo.refresh().then((s) => {

@@ -21,11 +21,13 @@ import { EMOTE_ANIM, EMOTE_TEXTURE, emoteTexture, ensureEmoteAnims, queueEmoteAr
 import { styleLook } from '../ui/styleLook';
 import { passiveOf } from '../domain/characterPassives';
 import { openPassiveDialog } from '../ui/passiveInfo';
-import { CHAR_COLOR_LIST, COLOR_SKINS, charColorItem } from '../domain/charColors';
+import { CHAR_COLOR_LIST, COLOR_SKINS, charColorItem, parseCharColorItem } from '../domain/charColors';
 import { CHEST } from '../domain/chest';
 import { playChestEvolve } from '../ui/chestEvolve';
 import { CHEST_TEX, WHEEL_FRAME, chestImage, drawChestIcon, drawWheelFace } from '../ui/wheelArt';
 import { passPortrait, queuePassPortraits } from '../characters/passPortrait';
+import { addPortrait, portraitDef } from '../characters/portrait';
+import type { SkinId } from '../characters/skins';
 import { applyCharColor } from '../fx/CharColorFx';
 
 /**
@@ -112,6 +114,10 @@ export class BattlePassScene extends Phaser.Scene {
     for (const k of PASS_ART) if (!this.textures.exists(`pase-${k}`)) this.load.image(`pase-${k}`, `assets/pase/${k}.webp`);
     // retrato de Mai: ya lo carga BootScene (characters/portrait.ts); solo se descarga si falta (1,3 MB)
     queuePassPortraits(this);
+    for (const skin of new Set([...COLOR_SKINS, getPlayer().equipped.skin])) {
+      const portrait = portraitDef(skin);
+      if (portrait && !passPortrait(skin) && !this.textures.exists(portrait.key)) this.load.image(portrait.key, portrait.file);
+    }
     queueEmoteArt(this.load); // premios: emotes (miniaturas de ~32 KB)
     // (16-11-2026) premio de 1 DINERO: un solo billete (assets/dinero-virtual-1.webp, sin fondo; original con croma magenta en dinero-virtual.webp)
     if (!this.textures.exists('bp-cash-1')) this.load.image('bp-cash-1', 'assets/dinero-virtual-1.webp');
@@ -514,7 +520,9 @@ export class BattlePassScene extends Phaser.Scene {
       }
       const cashKey = reward.kind !== 'cash' ? null : reward.amount === 1 ? 'bp-cash-1' : reward.amount < 10 ? 'bp-cash-pack' : null;
       const coinKey = reward.kind === 'coins' ? 'coin-1' : reward.kind === 'coins2v2' ? 'coin-2v2' : null;
-      if (coinKey && this.textures.exists(coinKey)) {
+      const stylePortrait = this.rewardStylePortrait(reward, cx, iy, 100);
+      if (stylePortrait) c.add(stylePortrait);
+      else if (coinKey && this.textures.exists(coinKey)) {
         c.add(this.add.image(cx, iy, coinKey).setDisplaySize(84, 84));
       } else if (cashKey && this.textures.exists(cashKey)) {
         // DINERO (usuario 16-11-2026): 1 = un billete; 2 a 9 = fardo chico (18-11-2026: antes hasta 4); 10 o más, el dibujo de siempre
@@ -536,12 +544,12 @@ export class BattlePassScene extends Phaser.Scene {
         }
       }
       if (reward.kind === 'character' && heroPortrait && this.textures.exists(heroPortrait.key)) c.add(this.add.image(cx, iy, heroPortrait.key).setDisplaySize(68, 88));
-      if (reward.kind === 'mystery') c.add(this.add.text(cx, iy, '?', { fontFamily: FONT, fontSize: '60px', color: reward.legend ? '#ffd23f' : '#ffffff', stroke: '#06122e', strokeThickness: 7 }).setOrigin(0.5));
+      if (reward.kind === 'mystery') c.add(this.add.text(cx, iy, '?', { fontFamily: FONT, fontSize: '60px', color: '#ffffff', stroke: '#06122e', strokeThickness: 7 }).setOrigin(0.5));
       const label = rewardLabel(reward);
-      const t = this.add.text(cx, cy + 46, label.top, { fontFamily: FONT, fontSize: '26px', color: '#ffffff', stroke: prem ? '#04392a' : '#06122e', strokeThickness: 5 }).setOrigin(0.5);
+      const t = this.add.text(cx, cy + (label.sub ? 46 : 56), label.top, { fontFamily: FONT, fontSize: '26px', color: '#ffffff', stroke: prem ? '#04392a' : '#06122e', strokeThickness: 5 }).setOrigin(0.5);
       fitText(t, w - 50);
       c.add(t);
-      c.add(this.add.text(cx, cy + 72, label.sub, { fontFamily: FONT, fontSize: '13px', color: prem ? '#d4ffea' : '#d1e3ff' }).setOrigin(0.5).setLetterSpacing(1));
+      if (label.sub) c.add(this.add.text(cx, cy + 72, label.sub, { fontFamily: FONT, fontSize: '13px', color: prem ? '#d4ffea' : '#d1e3ff' }).setOrigin(0.5).setLetterSpacing(1));
     }
 
     if (claimed) {
@@ -819,6 +827,15 @@ export class BattlePassScene extends Phaser.Scene {
     }
   }
 
+  private rewardStylePortrait(reward: BpReward, x: number, y: number, height: number) {
+    if (reward.kind !== 'item' || !reward.item.startsWith('color:')) return;
+    const style = parseCharColorItem(reward.item) ?? parseCharColorItem(`${reward.item}:${getPlayer().equipped.skin}`);
+    if (!style) return;
+    const portrait = addPortrait(this, style.skin as SkinId, x, y + height / 2, height);
+    if (portrait) applyCharColor(portrait, style.id, style.skin);
+    return portrait;
+  }
+
   private drawReward(g: Phaser.GameObjects.Graphics, r: BpReward) {
     if (r.kind === 'cash') drawCashIcon(g, 1.3);
     else if (r.kind === 'coins' || r.kind === 'coins2v2') {
@@ -839,11 +856,9 @@ export class BattlePassScene extends Phaser.Scene {
       g.lineStyle(3, CHEST.colors[0], 1).strokeCircle(0, 0, 27);
       drawChestIcon(g, 19);
     } else if (r.kind === 'mystery') {
-      // (02-12-2026, usuario) premio SORPRESA: disco con aro (el "?" lo pone la celda)
-      const col = r.legend ? GOLD : NEON;
       g.fillStyle(0x07152f, 1).fillCircle(0, 0, 29);
-      g.lineStyle(3, col, 1).strokeCircle(0, 0, 27);
-      g.fillStyle(col, 0.22).fillCircle(0, 0, 23);
+      g.lineStyle(3, NEON, 1).strokeCircle(0, 0, 27);
+      g.fillStyle(NEON, 0.22).fillCircle(0, 0, 23);
     } else if (r.kind === 'character') {
       const accent = r.style ? GOLD : NEON;
       g.fillStyle(0x07152f, 1).fillCircle(0, 0, 29);
@@ -1174,7 +1189,7 @@ export class BattlePassScene extends Phaser.Scene {
       ? r.item.split(':') as [string, EmoteKind, string?] : [];
     const legend = !!(emoteKind && EMOTE_ANIM[emoteKind]);
     const it = r.kind === 'item' ? r.item : '';
-    const title = r.kind === 'rays' ? '¡RAYOS!' : r.kind === 'chest' ? (r.coins ? '¡COFRE ÉPICO!' : r.upgraded ? '¡COFRE EVOLUCIONADO!' : '¡COFRE NUEVO!') : emoteKind ? (legend ? '¡EMOTE LEGENDARIO!' : '¡EMOTE NUEVO!') : it.startsWith('charge:') ? '¡CARGANDO GOLPE NUEVO!' : it.startsWith('style:') ? '¡EFECTO DE PELOTA NUEVO!' : it.startsWith('color:') ? '¡COLOR DE ROPA NUEVO!' : '¡NUEVO!';
+    const title = r.kind === 'rays' ? '¡RAYOS!' : r.kind === 'chest' ? (r.coins ? '¡COFRE ÉPICO!' : r.upgraded ? '¡COFRE EVOLUCIONADO!' : '¡COFRE NUEVO!') : emoteKind ? (legend ? '¡EMOTE LEGENDARIO!' : '¡EMOTE NUEVO!') : it.startsWith('charge:') ? '¡CARGANDO GOLPE NUEVO!' : it.startsWith('style:') ? '¡EFECTO DE PELOTA NUEVO!' : it.startsWith('color:') ? '¡ESTILO NUEVO!' : '¡NUEVO!';
     const main = r.kind === 'rays' ? `+${r.amount}` : label.top;
     uiSound(this, 'duel-win');
     const dim = add(this.add.image(0, 0, this.unlockBgKey(W, H)).setOrigin(0).setAlpha(0).setInteractive());
@@ -1191,7 +1206,10 @@ export class BattlePassScene extends Phaser.Scene {
     // el icono del premio (entra con rebote y flota)
     const SZ = 210;
     let icon: Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Transform;
-    if (emoteKind) {
+    const stylePortrait = this.rewardStylePortrait(r, cx, cy, Math.min(H * 0.38, W * 0.62, 420));
+    if (stylePortrait) {
+      icon = stylePortrait;
+    } else if (emoteKind) {
       ensureEmoteAnims(this);
       const key = emoteTexture(this, emoteKind, emoteSkin);
       if (key && this.textures.exists(key)) {
@@ -1223,7 +1241,7 @@ export class BattlePassScene extends Phaser.Scene {
           playChestEvolve(this, icon, lv - 1, lv, (icon as unknown as { depth: number }).depth, () => this.time.delayedCall(500, () => icon.active && this.tweens.add({ targets: icon, y: cy - 8, duration: 1200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })));
           return;
         }
-        this.tweens.add({ targets: icon, y: cy - 8, duration: 1200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        this.tweens.add({ targets: icon, y: icon.y - 8, duration: 1200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       },
     });
     // textos
@@ -1476,7 +1494,7 @@ export function drawCashIcon(g: Phaser.GameObjects.Graphics, k = 1, x = 0, y = 0
 /** Textos del premio. */
 /** etiqueta de la celda del personaje del final: su variante (color / estilo) o, si aún no se puede jugar, que llega pronto */
 function characterTag(r: Extract<BpReward, { kind: 'character' }>): string {
-  if (r.color) return r.soon ? '★ DORADO · PRONTO' : '★ COLOR DORADO';
+  if (r.color) return r.soon ? '★ DORADO · PRONTO' : '★ ESTILO DORADO';
   if (r.style) return '★ ESTILO ORO';
   return r.soon ? 'PRÓXIMAMENTE' : 'PERSONAJE NUEVO';
 }
@@ -1487,8 +1505,8 @@ function rewardLabel(r: BpReward): { top: string; sub: string } {
   if (r.kind === 'coins2v2') return { top: r.amount.toLocaleString('es-CL'), sub: 'MONEDAS 2V2' };
   if (r.kind === 'rays') return { top: `${r.amount} ${r.amount === 1 ? 'RAYO' : 'RAYOS'}`, sub: 'PARA LA ZONA' };
   if (r.kind === 'chest') return { top: 'COFRE', sub: 'COFRE NORMAL' };
-  if (r.kind === 'character') return { top: r.name.toUpperCase(), sub: r.color ? 'PERSONAJE · COLOR DORADO' : r.style ? 'PERSONAJE · ESTILO ORO' : 'PERSONAJE NUEVO' };
-  if (r.kind === 'mystery') return { top: 'SORPRESA', sub: r.cat === 'emote' ? (r.legend ? 'EMOTE LEGENDARIO' : 'EMOTE') : r.cat === 'charge' ? 'CARGANDO GOLPE' : r.cat === 'style' ? 'EFECTO PELOTA' : 'COLOR DE ROPA' };
-  const sub = r.item.startsWith('emote:') ? (EMOTE_ANIM[r.item.split(':')[1] as EmoteKind] ? 'EMOTE LEGENDARIO' : 'EMOTE') : r.item.startsWith('charge:') ? 'CARGANDO GOLPE' : r.item.startsWith('style:') ? 'EFECTO PELOTA' : r.item.startsWith('color:') ? 'COLOR DE ROPA' : 'ESTILO';
+  if (r.kind === 'character') return { top: r.name.toUpperCase(), sub: r.color ? 'PERSONAJE · ESTILO DORADO' : r.style ? 'PERSONAJE · ESTILO ORO' : 'PERSONAJE NUEVO' };
+  if (r.kind === 'mystery') return { top: 'PREMIO OCULTO', sub: '' };
+  const sub = r.item.startsWith('emote:') ? (EMOTE_ANIM[r.item.split(':')[1] as EmoteKind] ? 'EMOTE LEGENDARIO' : 'EMOTE') : r.item.startsWith('charge:') ? 'CARGANDO GOLPE' : r.item.startsWith('style:') ? 'EFECTO PELOTA' : 'ESTILO';
   return { top: r.name.replace('Estilo ', '').toUpperCase(), sub };
 }

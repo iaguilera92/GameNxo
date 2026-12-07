@@ -4,6 +4,7 @@ import { FONT } from './theme';
 import { fitText } from './fitText';
 import { arcadeButton } from './modeButtons';
 import { RARITY_LABEL, type ItemRarity, clpLabel } from '../domain/shopCatalog';
+import type { ShopOffer } from '../domain/shopRotation';
 import { RARITY_STYLE } from './rarity';
 import { drawCashIcon } from '../scenes/BattlePassScene';
 import type { DemoRect, PowerDemo } from './PowerDialog';
@@ -34,6 +35,7 @@ export interface ShopPreviewOpts {
   /** el botón de dinero virtual sale apagado (nivel o saldo insuficiente) */
   priceDim: boolean;
   clp: number;
+  discount?: ShopOffer['discount'];
   onBuyCash: () => void;
   /** (03-12-2026, usuario) sin dinero suficiente: COMPRAR no cierra el diálogo, solo avisa (alerta desde abajo) */
   noCash?: () => boolean;
@@ -62,7 +64,8 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
   const pw = W - 40;
   const px = 20;
   const tvH = Phaser.Math.Clamp(Math.round(H * 0.42), 360, 620);
-  const ph = 84 + tvH + 112 + 150;
+  const discount = o.owned ? undefined : o.discount;
+  const ph = 84 + tvH + 112 + 150 + (discount ? 30 : 0);
   const py = Math.round((H - ph) / 2);
   const panel = scene.add.container(0, 0);
   root.add(panel);
@@ -155,6 +158,13 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
     const two = o.price != null;
     const bw = two ? (pw - 56 - gap) / 2 : Math.min(360, pw - 56);
     const h = 68;
+    const previousPrice = (x: number, price: string, percent: number) => {
+      const text = scene.add.text(x, by - 51, `ANTES ${price} · −${percent}%`, {
+        fontFamily: FONT, fontSize: '17px', color: '#83f5d2', stroke: '#061431', strokeThickness: 3,
+      }).setOrigin(0.5);
+      fitText(text, bw - 8);
+      panel.add(text);
+    };
     const press = (c: Phaser.GameObjects.Container, fn: () => void) => {
       c.setSize(bw, h).setInteractive({ useHandCursor: true });
       c.on('pointerup', () => {
@@ -166,6 +176,7 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
     if (two) {
       // (21-11-2026, usuario) DINERO VIRTUAL: PÍLDORA redonda, amarilla, con la insignia circular del billete a la izquierda; "COMPRAR" chico y la cifra grande
       const c = scene.add.container(px + 28 + bw / 2, by);
+      if (discount) previousPrice(c.x, discount.originalPrice.toLocaleString('es-CL'), discount.percent);
       const g = scene.add.graphics();
       const dim = o.priceDim;
       g.fillStyle(0x0a1638, 1).fillRoundedRect(-bw / 2 - 3, -h / 2 - 3, bw + 6, h + 6, h / 2 + 3);
@@ -202,6 +213,7 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
     }
     // (21-11-2026, usuario) DINERO REAL: boceto de TICKET verde de esquinas cortadas, con la talonera oscura del "$" a la izquierda (otra forma que la píldora)
     const rx = two ? px + 28 + bw + gap + bw / 2 : px + pw / 2;
+    if (discount) previousPrice(rx, clpLabel(discount.originalClp), discount.percent);
     const rc = scene.add.container(rx, by);
     const rg = scene.add.graphics();
     const cut = 16;

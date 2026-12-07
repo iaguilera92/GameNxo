@@ -202,6 +202,7 @@ export const GUIDE = {
   shop: 'guide-shop', // (26-11-2026, usuario) nivel 5: la TIENDA (regalo y un defensivo)
   /** (26-11-2026) explicación del PERFIL (nivel 2): faltaba aquí y migrate la borraba al recargar (salía otra vez) */
   profileInfo: 'perfil-info',
+  masteryInfo: 'guide-mastery-info',
   shopGift: 'guide-shop-gift', // (26-11-2026, usuario) el regalo de la guía de la tienda (aunque ya se recogiera el del día)
   friends: 'guide-friends',
   l5: 'guide-l5', // (26-11-2026, usuario) partido guiado del nivel 5: DROP SHOT 0 y SMASH con el círculo // (26-11-2026, usuario) nivel 5: ya puedes jugar con tus AMIGOS // (25-11-2026, usuario) partido guiado del nivel 3: cortita, remate, ESPECIAL del rival

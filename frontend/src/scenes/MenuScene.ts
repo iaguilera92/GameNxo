@@ -22,7 +22,7 @@ import { dropTutorialBet } from '../logic/tutorialBet';
 import { grantTutorialGifts, markTutorialSeen } from '../domain/operations';
 import { guideFocus } from '../ui/guideFocus';
 import { fitText } from '../ui/fitText';
-import { myLeague, myPosition, rankedState, rankedView, riskModeStatus, riskUsedThisWeek, syncRanked, syncRiskMode, activateRiskMode, devActivateRisk, type RiskActivateError } from '../logic/Ranked';
+import { myLeague, myPosition, rankedState, rankedView, riskModeStatus, riskUsedThisWeek, syncRanked, syncRiskMode, activateRiskMode, devActivateRisk, shopGiftStatus, type RiskActivateError } from '../logic/Ranked';
 import { formatRiskLeft } from '../domain/riskMode';
 import { dailyLoginButton } from '../ui/DailyLoginButton';
 import { friendsButton } from '../ui/FriendsButton';
@@ -59,10 +59,12 @@ import { chestImage } from '../ui/wheelArt';
 import { uiSound } from '../fx/uiSound';
 import { sfx } from '../fx/sfx';
 import { startIntroMusic } from '../fx/introMusic';
-import { grantTestSpin, markTutorialWheelPresented, markWheelPresented, syncWheels, tutorialWheelToPresent, unclaimedTutorialWheel, wheelToPresent } from '../logic/Wheels';
+import { devActivateDailyWheels, grantTestSpin, markTutorialWheelPresented, markWheelPresented, syncWheels, tutorialWheelToPresent, unclaimedTutorialWheel, wheelToPresent } from '../logic/Wheels';
 
 /** (25-11-2026, usuario) nivel desde el que se ve el botón DIARIO (premio por iniciar sesión) */
 const DAILY_LOGIN_LEVEL = 3;
+/** Desde aquí se libera permanentemente la fila de ruletas diarias. */
+const DAILY_WHEELS_UNLOCK_LEVEL = 12;
 /** ancho máximo del número en los contadores (entre el icono y el botón +) */
 /** ancho de los contadores de monedas / dinero y del texto de su cifra */
 const COUNTER_W = 172;
@@ -546,7 +548,7 @@ export class MenuScene extends Phaser.Scene {
     this.guideRects = { ...this.guideRects, defensive: { x: 128, y: sideY, w: 214, h: 136 }, shop: { x: 128, y: sideY + SIDE_STEP, w: 214, h: 136 } };
     this.sideButton(128, sideY, 'PERSONAJE', 'user', false, () => go('Customize'));
     // (26-11-2026, usuario) la TIENDA aparece en el nivel 5
-    if (isDevMode() || p.level >= SHOP_LEVEL) this.sideButton(128, sideY + SIDE_STEP, 'TIENDA', 'shop', false, () => go('Shop'));
+    if (isDevMode() || p.level >= SHOP_LEVEL) this.sideButton(128, sideY + SIDE_STEP, 'TIENDA', 'shop', false, () => go('Shop'), this.shopGiftPending() ? 1 : 0);
     // premio diario: bajo TIENDA, mitad de su ancho (214/2); se marca en dorado pero NUNCA se abre solo
     // (sin pisar el panel de ruletas en pantallas bajas)
     const dailyH = 84;
@@ -796,7 +798,7 @@ export class MenuScene extends Phaser.Scene {
       0xffd23f,
       () => this.riskUnlocked() ? this.riskInfo() : this.toast(`Modo Riesgo desde el nivel ${RISK_LEVEL}`),
       () => this.tryActivateRisk(() => paint()),
-      TAG_X + 46,
+      0,
       () => this.riskUnlocked() && riskModeStatus().phase !== 'active',
       (f) => {
         if (!c.active) return;
@@ -878,7 +880,7 @@ export class MenuScene extends Phaser.Scene {
   ) {
     let t0 = -1;
     // `r` número = anillo circular (botón del diálogo); lista de puntos = se llena el BORDE de esa forma (card del menú), empezando en el
-    // borde de ARRIBA en x = `startX` (justo a la derecha de la etiqueta "10 MIN") y avanzando hacia la derecha
+    // borde de ARRIBA en x = `startX` (el centro superior de la card de Riesgo) y avanzando hacia la derecha
     const poly = Array.isArray(r) ? this.borderFrom(r, startX) : null;
     const lens = poly ? poly.map((p, i) => Phaser.Math.Distance.BetweenPoints(p, poly[(i + 1) % poly.length])) : [];
     const perim = lens.reduce((a, b) => a + b, 0);
@@ -1798,6 +1800,7 @@ export class MenuScene extends Phaser.Scene {
 
   /** Devuelve true si se abrió sola una ruleta recién ganada. */
   private dailyWheels(W: number, playY: number): boolean {
+    devActivateDailyWheels();
     syncWheels();
     // mismo ancho que la fila JUGAR + 2v2 (márgenes 26) y su misma forma inclinada
     const w = W - 52;
@@ -1812,7 +1815,7 @@ export class MenuScene extends Phaser.Scene {
     // (antes quedaba flotando arriba, donde iría sobre esa card). Si la card aparece, el cofre vuelve a subir.
     const chestHighY = playY - 54 - 18 - 52 - 104 - 30 + (104 - ch) / 2;
     const chestLowY = playY - 54 - 18 - 52;
-    const chestY = () => (!isDevMode() && getPlayer().level < MAX_LEVEL && unclaimedTutorialWheel() < 0 ? chestLowY : chestHighY);
+    const chestY = () => (!isDevMode() && getPlayer().level < DAILY_WHEELS_UNLOCK_LEVEL && unclaimedTutorialWheel() < 0 ? chestLowY : chestHighY);
     const makeChest = () => chestButton(this, W - 26 - cw / 2, chestY(), (m) => this.toast(m), cw, ch);
     let chestMove: Phaser.Tweens.Tween | undefined;
     let chestCard = makeChest();
@@ -1863,8 +1866,10 @@ export class MenuScene extends Phaser.Scene {
         });
       },
     });
-    // (27-11-2026, usuario) TUTORIAL (bajo el nivel 20, sin modo desarrollo): sin ruletas diarias; la card solo con una ruleta ganada sin cobrar
-    const tutCard = !isDevMode() && getPlayer().level < MAX_LEVEL;
+    // (27-11-2026, usuario) TUTORIAL (bajo el nivel 12, sin modo desarrollo):
+    // sin ruletas diarias; la card solo aparece si quedó una ruleta tutorial sin cobrar.
+    // Desde nivel 12 se libera permanentemente la fila normal de ruletas diarias.
+    const tutCard = !isDevMode() && getPlayer().level < DAILY_WHEELS_UNLOCK_LEVEL;
     new DailyWheels(this, W / 2, playY - 54 - 18 - 52, w, {
       onOpen: (i) => {
         if (!tutCard) return void openWheel(this, i);
@@ -2058,7 +2063,8 @@ export class MenuScene extends Phaser.Scene {
     // (03-12-2026, usuario: "los personajes más grandes") en 2v2 más altos (antes tope 465) y pueden montarse un poco sobre el carril del lado
     const duoHeight = Math.min(soloHeight, 620);
     const duoFitW = laneWidth * 1.3;
-    const duoFeetY = feetY - 36;
+    // En 2v2 los dos personajes quedan un poco más arriba para respirar mejor bajo la card.
+    const duoFeetY = feetY - 52;
     const shadow = this.add.ellipse(soloX, feetY, 460, 90, 0x0a1a3a, 0.5).setDepth(-1);
     const partnerShadow = this.add.ellipse(partnerX, duoFeetY, duoWidth, 40, 0x0a1a3a, 0.5).setDepth(-1);
 
@@ -2073,16 +2079,14 @@ export class MenuScene extends Phaser.Scene {
     const soloWidth = portrait && playerBox ? (playerBox.x1 - playerBox.x0) * soloScale : 120 * soloScale;
     const duoScale = soloScale * Math.min(1, duoFitW / soloWidth, duoHeight / (portrait ? soloHeight : 180 * soloScale));
     // (03-12-2026, usuario) el compañero NO viene puesto (nada de bot): hueco libre para INVITAR AMIGO, que es lo bueno del 2v2
-    const invite = this.add.container(partnerX, feetY - Math.min(duoHeight, 420) * 0.45).setDepth(-0.5).setVisible(false);
+    const invite = this.add.container(partnerX, feetY - 16 - Math.min(duoHeight, 420) * 0.45).setDepth(-0.5).setVisible(false);
     {
       const r = Math.min(70, laneWidth * 0.32);
       const g = this.add.graphics();
       g.fillStyle(0x0a1a3a, 0.55).fillCircle(0, 0, r + 10);
       g.lineStyle(5, 0xffffff, 0.9).strokeCircle(0, 0, r);
       g.fillStyle(0xffffff, 1).fillRoundedRect(-r * 0.45, -6, r * 0.9, 12, 6).fillRoundedRect(-6, -r * 0.45, 12, r * 0.9, 6);
-      const t = this.add.text(0, r + 34, 'INVITAR\nAMIGO', { fontFamily: FONT, fontSize: '26px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6, align: 'center' }).setOrigin(0.5, 0);
-      fitText(t, laneWidth - 10);
-      invite.add([g, t]);
+      invite.add(g);
       invite.setSize(laneWidth, r * 2 + 120).setInteractive({ useHandCursor: true });
       invite.input!.hitArea.setTo(-laneWidth / 2, -r - 10, laneWidth, r * 2 + 120);
       invite.on('pointerup', () => this.invitePartner());
@@ -2422,7 +2426,9 @@ export class MenuScene extends Phaser.Scene {
         this.guideOverlay?.destroy();
         this.guideOverlay = undefined;
       }
-      const dialog = openProfileDialog(this, (m) => this.toast(m));
+      const dialog = openProfileDialog(this, (m) => this.toast(m), () => {
+        void friendsRepository().refresh().then(() => this.sys.isActive() && paintTag());
+      });
       if (guided) dialog.once(Phaser.GameObjects.Events.DESTROY, () => {
         commit((s) => markTutorialSeen(s, GUIDE.profile));
         if (this.sys.isActive()) this.refreshGuide();
@@ -2454,7 +2460,7 @@ export class MenuScene extends Phaser.Scene {
       if (!name.active || !tag.active) return;
       const t = myFriendTag() ?? '';
       tag.setText(t);
-      name.setScale(1);
+      name.setText(getPlayer().name);
       fitText(name, Math.max(40, tw - (t ? tag.width + 6 : 0)));
       tag.setX(tx + name.displayWidth + 6);
     };
@@ -2546,14 +2552,9 @@ export class MenuScene extends Phaser.Scene {
     // actualización en vivo si el perfil cambia mientras el menú está abierto
     const apply = (s: PlayerState) => {
       const next = { level: s.level, prog: levelProgress(s) };
-      if (waiting) {
-        name.setText(s.name);
-        fitText(name, tw);
-        return; // la barra y el nivel esperan a la EXP (xpAnims)
-      }
+      paintTag();
+      if (waiting) return; // la barra y el nivel esperan a la EXP (xpAnims)
       if (next.level <= current.level) lvl.setText(`Nivel ${s.level}`); // si sube, lo cambia animateTo al llenarse la barra
-      name.setText(s.name);
-      fitText(name, tw);
       animateTo(current, next);
       current = next;
     };
@@ -3010,11 +3011,17 @@ export class MenuScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------- botones laterales
+  private shopGiftPending() {
+    const p = getPlayer();
+    const guideGift = !isDevMode() && guidedStep(p.level, p.tutorial) === 'shop' && !p.tutorial?.includes(GUIDE.shopGift);
+    return guideGift || shopGiftStatus().available;
+  }
+
   /**
    * Tarjeta lateral (PERSONAJE / TIENDA): paralelogramo con esquinas redondeadas, borde neón,
    * icono grande y texto. `locked` = apagada (sección sin construir) con pestaña de candado.
    */
-  private sideButton(x: number, y: number, label: string, icon: 'user' | 'shop', locked: boolean, onClick: () => void) {
+  private sideButton(x: number, y: number, label: string, icon: 'user' | 'shop', locked: boolean, onClick: () => void, badgeCount = 0) {
     const c = this.add.container(x, y);
     const w = 214;
     const h = 136;
@@ -3071,6 +3078,16 @@ export class MenuScene extends Phaser.Scene {
       const ch = this.add.graphics({ x: w / 2 - 24 - k / 2, y: 0 });
       ch.lineStyle(5, 0xffffff).beginPath().moveTo(-5, -9).lineTo(4, 0).lineTo(-5, 9).strokePath();
       c.add(ch);
+    }
+
+    if (badgeCount > 0) {
+      const badge = this.add.container(w / 2 - 10, -h / 2 + 8);
+      const bg = this.add.graphics();
+      bg.fillStyle(0x0a1638, 1).fillCircle(0, 0, 21);
+      bg.fillStyle(0xff3b4f, 1).fillCircle(0, 0, 18);
+      badge.add([bg, this.add.text(0, 0, String(Math.min(99, badgeCount)), { fontFamily: FONT, fontSize: '18px', color: '#ffffff', stroke: '#5a0a14', strokeThickness: 3 }).setOrigin(0.5)]);
+      c.add(badge);
+      this.tweens.add({ targets: badge, scale: { from: 1, to: 1.16 }, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
 
     c.setSize(w, h).setInteractive({ useHandCursor: true });

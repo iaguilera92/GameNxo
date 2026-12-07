@@ -93,6 +93,8 @@ export class RankedScene extends Phaser.Scene {
   private dragScrollY = 0;
   private dragging = false;
   private overlayReturnScroll = 0;
+  private rankedIntroPending = false;
+  private tabIntroParts: Phaser.GameObjects.GameObject[] = [];
   /** pestaña abierta: LIGA (1v1, sin decirlo) o LIGA 2V2; se recuerda al volver */
   private tab: '1v1' | '2v2' = '1v1';
 
@@ -124,6 +126,7 @@ export class RankedScene extends Phaser.Scene {
     this.cameras.main.fadeIn(200, 0, 0, 0);
     syncRanked();
     syncLeague2v2();
+    this.rankedIntroPending = this.consumeRankedIntro();
     this.overlay = [];
     this.build();
     this.setupScroll();
@@ -133,6 +136,17 @@ export class RankedScene extends Phaser.Scene {
     this.time.addEvent({ delay: 30_000, loop: true, callback: () => this.overlay.length === 0 && this.rebuild() });
     this.time.delayedCall(350, () => this.presentQueue());
     if (this.toastMsg) this.toast(this.toastMsg);
+  }
+
+  /** La presentación se repite al cerrar y volver a abrir el juego, no al cambiar de pantalla dentro de la sesión. */
+  private consumeRankedIntro() {
+    try {
+      if (sessionStorage.getItem('gamenxo.ranked-intro-v1') === '1') return false;
+      sessionStorage.setItem('gamenxo.ranked-intro-v1', '1');
+    } catch {
+      // sin sessionStorage: se muestra esta vez
+    }
+    return true;
   }
 
   private rebuild() {
@@ -211,7 +225,9 @@ export class RankedScene extends Phaser.Scene {
     // (21-11-2026, mockup) DOS PESTAÑAS en una sola imagen (la activa en color, la otra en gris). Las coloco por su DIBUJO visible: su borde
     // superior visible arranca bajo el título. `drawTabs` devuelve dónde termina el dibujo visible, para encadenar el escenario.
     const tabsVisTop = headY + 40;
+    this.tabIntroParts = [];
     const tabsBottom = this.drawTabs(W, tabsVisTop, is2);
+    const tabGroup = this.add.container(0, 0, this.tabIntroParts);
     const headerObjects = this.children.list.slice(headerStart);
     this.add.container(0, 0, headerObjects).setScrollFactor(0);
     const contentStart = this.children.list.length;
@@ -219,6 +235,7 @@ export class RankedScene extends Phaser.Scene {
     // ---- LIGA ACTUAL (21-11-2026, mockup): la imagen escenario-liga (pedestal, laureles, estandartes, placa y riel de la barra); encima el
     // emblema, "LIGA ACTUAL" en la placa y, sobre el riel, el relleno del progreso con la moneda + saldo a la izquierda y la meta a la derecha.
     const accent = is2 ? 0xb06bff : 0xffc42e;
+    const stageStart = this.children.list.length;
     // (21-11-2026, usuario) TODAS las secciones con el MISMO ancho que la card de LÍDERES (escenario, 3 cards, recompensa, botones)
     const CW = Math.min(660, W - 40);
     const stageW = CW;
@@ -348,6 +365,9 @@ export class RankedScene extends Phaser.Scene {
       coinOf(this, bx + 2 + cur.width + 18, lblY, 12);
       if (v.target != null) this.add.text(bx + bw - 2, lblY, fmtCoins(v.target), { fontFamily: FONT, fontSize: '28px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(1, 0.5);
     }
+
+    const stageParts = this.children.list.slice(stageStart);
+    const stageGroup = this.add.container(0, 0, stageParts);
 
     // (21-11-2026, usuario) SEPARACIÓN uniforme entre secciones, medida por el DIBUJO visible de cada imagen (no por la caja, que trae
     // padding transparente). El layout se encadena con un cursor (`by`, `sy`, `ry`…) + este GAP.
@@ -802,6 +822,30 @@ export class RankedScene extends Phaser.Scene {
     this.scrollY = Phaser.Math.Clamp(this.scrollY, 0, this.maxScrollY);
     this.cameras.main.setBounds(0, 0, W, H + this.maxScrollY);
     this.cameras.main.setScroll(0, this.scrollY);
+    if (this.rankedIntroPending) {
+      this.rankedIntroPending = false;
+      const contentContainer = this.children.list.find((o) => o instanceof Phaser.GameObjects.Container && (o as Phaser.GameObjects.Container).list.includes(stageGroup)) as Phaser.GameObjects.Container | undefined;
+      const revealObjects = contentContainer?.list.filter((o) => o !== stageGroup) ?? [];
+      const headerObjects = this.children.list.find((o) => o instanceof Phaser.GameObjects.Container && (o as Phaser.GameObjects.Container).list.includes(tabGroup)) as Phaser.GameObjects.Container | undefined;
+      const hiddenHeader = headerObjects?.list.filter((o) => o !== tabGroup) ?? [];
+      const setVisible = (o: Phaser.GameObjects.GameObject, visible: boolean) => (o as unknown as { setVisible: (v: boolean) => unknown }).setVisible(visible);
+      revealObjects.forEach((o) => setVisible(o, false));
+      hiddenHeader.forEach((o) => setVisible(o, false));
+      const bounds = stageGroup.getBounds();
+      const tabBounds = tabGroup.getBounds();
+      const centerY = (Math.min(bounds.top, tabBounds.top) + Math.max(bounds.bottom, tabBounds.bottom)) / 2;
+      const offsetY = H / 2 - centerY;
+      tabGroup.y = offsetY;
+      stageGroup.y = offsetY;
+      this.time.delayedCall(3000, () => {
+        if (!this.scene.isActive()) return;
+        this.tweens.add({ targets: [tabGroup, stageGroup], y: 0, duration: 700, ease: 'Cubic.easeInOut' });
+        this.time.delayedCall(500, () => {
+          revealObjects.forEach((o) => setVisible(o, true));
+          hiddenHeader.forEach((o) => setVisible(o, true));
+        });
+      });
+    }
   }
 
   /**
@@ -1541,13 +1585,14 @@ export class RankedScene extends Phaser.Scene {
     if (!this.textures.exists(key)) {
       const fh = 58;
       const cyF = visTop + fh / 2;
-      this.drawTabFallback(W / 2 - bw / 4 - 6, cyF, bw / 2 - 10, fh, '1v1', !is2);
-      this.drawTabFallback(W / 2 + bw / 4 + 6, cyF, bw / 2 - 10, fh, '2v2', is2);
+      this.tabIntroParts.push(this.drawTabFallback(W / 2 - bw / 4 - 6, cyF, bw / 2 - 10, fh, '1v1', !is2));
+      this.tabIntroParts.push(this.drawTabFallback(W / 2 + bw / 4 + 6, cyF, bw / 2 - 10, fh, '2v2', is2));
       return cyF + fh / 2;
     }
     // (21-11-2026, revisión) recorte exacto de las pestañas; los textos en px de la imagen: centro del CUERPO de cada pestaña (y≈322, sin el
     // piquito) y, en x, el centro del hueco a la derecha de la(s) pelota(s): LIGA x 420..980 → 700 · LIGA 2V2 x 1390..1940 → 1665
     const P = this.piece(is2 ? LIGA_ART.tabs2 : LIGA_ART.tabs1, is2 ? 'tabs2' : 'tabs1', LIGA_PIECES.tabs, W / 2 - bw / 2, visTop, bw)!;
+    this.tabIntroParts.push(P.img);
     const visBot = visTop + P.h;
     const midY = P.Y(322);
     const half = (560 * P.s) / 0.6; // (fitText usa half*0.6 = ancho del hueco del texto)
@@ -1563,6 +1608,7 @@ export class RankedScene extends Phaser.Scene {
       fitText(t1, half * 0.6);
       fitText(t2, half * 0.6);
       cont.add([t1, t2]);
+      this.tabIntroParts.push(cont);
     };
     // el texto a la derecha de la(s) pelota(s) de cada pestaña
     // (21-11-2026, usuario) más a la izquierda, más cerca de la(s) pelota(s)
@@ -1571,6 +1617,7 @@ export class RankedScene extends Phaser.Scene {
     const hit = (lx: number, kind: '1v1' | '2v2') => {
       const z = this.add.zone(lx, midY, bw / 2 - 6, 270 * P.s).setInteractive({ useHandCursor: true });
       z.on('pointerup', () => this.setTab(kind));
+      this.tabIntroParts.push(z);
     };
     hit(P.X(515), '1v1');
     hit(P.X(1480), '2v2');

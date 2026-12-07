@@ -78,11 +78,17 @@ export const MASTERY_MAX_POINTS = MASTERY_THRESHOLDS[MASTERY_THRESHOLDS.length -
 const MASTERY_COINS_2V2 = [1, 2, 3, 5, 8, 12, 16, 22, 30, 45] as const;
 const MASTERY_CASH: Readonly<Partial<Record<number, number>>> = { 4: 5, 6: 10, 8: 15, 10: 20 };
 export const NXO_MASTERY_STYLE = { skin: 'nxo', color: 'dorado', level: MASTERY.maxLevel, item: 'color:dorado:nxo' } as const;
+export const MASTERY_LEVEL5_EMOTE = 'emote:happy' as const;
 
 /** Premios por nivel. Las monedas se ajustan a las apuestas de Bronce de 1v1 (500) y 2v2 (30). */
 export function masteryReward(level: number) {
   const coins2v2 = MASTERY_COINS_2V2[level - 1] ?? 0;
-  return { coins: Math.round(coins2v2 * 500 / 30), coins2v2, cash: MASTERY_CASH[level] ?? 0 };
+  return {
+    coins: Math.round(coins2v2 * 500 / 30),
+    coins2v2,
+    cash: MASTERY_CASH[level] ?? 0,
+    emote: level === 5 ? MASTERY_LEVEL5_EMOTE : undefined,
+  };
 }
 
 export const MASTERY_CHARACTER_COUNT = Object.keys(PASSIVES).length;

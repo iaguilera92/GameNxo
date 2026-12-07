@@ -29,7 +29,7 @@ export function fitText(t: Phaser.GameObjects.Text, maxW: number, minScale = 0.7
   if (t.displayWidth <= maxW) return;
   let txt = full;
   while (txt.length > 1 && t.displayWidth > maxW) {
-    txt = txt.slice(0, -1);
+    txt = txt.replace(/(?:[\u{1F1E6}-\u{1F1FF}]{2}|[\s\S])$/u, '');
     t.setText(txt.trimEnd() + '...');
   }
 }

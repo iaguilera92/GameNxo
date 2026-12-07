@@ -1567,7 +1567,7 @@ export class MatchScene extends Phaser.Scene {
     aimShot(s, tx, ty, shot.speed * this.rallyRushK(shot.kind), shot.margin, shot.kind === 'lob' || !power ? BOT_LOB_MAX_STRETCH : Infinity); // (30-11-2026) DESCONCENTRACIÓN: al doble
     if (shot.kind !== 'lob' && !power) {
       const apex = () => s.z + (s.vz > 0 ? (s.vz * s.vz) / (2 * (s.g ?? GRAVITY)) : 0);
-      for (let sp = shot.speed; apex() > BOT_FLAT.apex && sp < shot.speed * BOT_FLAT.maxSpeed; ) {
+      for (let sp = shot.speed; apex() > BOT_FLAT.apex && sp < shot.speed * BOT_FLAT.maxSpeed;) {
         sp = Math.min(shot.speed * BOT_FLAT.maxSpeed, sp * 1.06);
         aimShot(s, tx, ty, sp, shot.margin, BOT_LOB_MAX_STRETCH);
       }
@@ -1963,7 +1963,6 @@ export class MatchScene extends Phaser.Scene {
    */
   private liveLock = { dash: false, spec: false };
   /** Último aviso local de por qué no se pudo lanzar el DEFENSIVO. */
-  private dashFailureAt = -Infinity;
   private g9PowerOk = false;
   private liveLockAt = 0;
   private windSphere!: WindSphereFx;
@@ -4226,13 +4225,15 @@ export class MatchScene extends Phaser.Scene {
   /** Mientras el Combo siga listo, un pulso blanco corto cada 2 s lo mantiene reconocible. */
   private startComboReadyGlow() {
     this.stopComboReadyGlow();
-    this.comboReadyGlow = this.time.addEvent({ delay: 2000, loop: true, callback: () => {
-      if (this.combos.player.energy < COMBO.max || this.combos.player.used) {
-        this.stopComboReadyGlow();
-        return;
+    this.comboReadyGlow = this.time.addEvent({
+      delay: 2000, loop: true, callback: () => {
+        if (this.combos.player.energy < COMBO.max || this.combos.player.used) {
+          this.stopComboReadyGlow();
+          return;
+        }
+        this.comboWhitePulse();
       }
-      this.comboWhitePulse();
-    } });
+    });
   }
 
   private stopComboReadyGlow() {
@@ -9764,7 +9765,7 @@ export class MatchScene extends Phaser.Scene {
     }
   }
 
-/** (19-11-2026) las dos parejas (1v1: tú y el rival; 2v2: tú + tu compañero y los 2 rivales) para las poses del final */
+  /** (19-11-2026) las dos parejas (1v1: tú y el rival; 2v2: tú + tu compañero y los 2 rivales) para las poses del final */
   private teams(): { mine: Actor[]; rivals: Actor[] } {
     const mine = this.doubles && this.ally ? [this.player, this.ally] : [this.player];
     const rivals = this.doubles && this.rivalActors.length ? [...this.rivalActors] : [this.bot];
@@ -11127,7 +11128,7 @@ export class MatchScene extends Phaser.Scene {
         this.maxLobWide = false;
         this.lobCurve = true;
         this.missionShot = 'maxLob'; // MISIONES: ESPECIAL + GLOBO MÁXIMO
-      this.tutMission('tChargedLob'); // (24-11-2026) tutorial
+        this.tutMission('tChargedLob'); // (24-11-2026) tutorial
         const h = this.headPos(this.player);
         this.popText(h.x, h.y - 10, '¡GLOBO!', '#ffe680', 30);
       } else if (shot === 'lob') {
@@ -11652,8 +11653,8 @@ export class MatchScene extends Phaser.Scene {
       const sb = this.ball.s;
       console.info(
         `[timing] ${t.grade} Δ=${t.deltaMs.toFixed(0)}ms clase=${cls} tipo=${kind} vel ${base.speed.toFixed(0)}→${speed.toFixed(0)} ` +
-          `margen ${base.margin.toFixed(0)}→${margin.toFixed(0)} bote (${base.tx.toFixed(0)},${base.ty.toFixed(0)})→(${tx.toFixed(0)},${ty.toFixed(0)}) ` +
-          `contacto z=${sb.z.toFixed(0)} dist=${this.reachDist(this.player, sb).toFixed(0)}`,
+        `margen ${base.margin.toFixed(0)}→${margin.toFixed(0)} bote (${base.tx.toFixed(0)},${base.ty.toFixed(0)})→(${tx.toFixed(0)},${ty.toFixed(0)}) ` +
+        `contacto z=${sb.z.toFixed(0)} dist=${this.reachDist(this.player, sb).toFixed(0)}`,
       );
     }
     return { tx, ty, speed, margin };
@@ -11839,7 +11840,7 @@ export class MatchScene extends Phaser.Scene {
       const apex = () => s.z + (s.vz > 0 ? (s.vz * s.vz) / (2 * (s.g ?? GRAVITY)) : 0);
       aimShot(s, shot.tx, shot.ty, shotSpeed, margin, BOT_LOB_MAX_STRETCH);
       // un poco más rápido hasta que la altura máxima baje del tope (como mucho BOT_FLAT.maxSpeed: no lo vuelve imposible)
-      for (let sp = shotSpeed; apex() > BOT_FLAT.apex && sp < shotSpeed * BOT_FLAT.maxSpeed; ) {
+      for (let sp = shotSpeed; apex() > BOT_FLAT.apex && sp < shotSpeed * BOT_FLAT.maxSpeed;) {
         sp = Math.min(shotSpeed * BOT_FLAT.maxSpeed, sp * 1.06);
         aimShot(s, shot.tx, shot.ty, sp, margin, BOT_LOB_MAX_STRETCH);
       }
@@ -15479,10 +15480,12 @@ export class MatchScene extends Phaser.Scene {
     this.tweens.add({ targets: glow, scale: 1.25, alpha: 0.4, duration: 300, delay: 280, yoyo: true, repeat: 1 });
     const fade = { alpha: 0, delay: 1000, duration: 350 };
     this.tweens.add({ targets: g, ...fade, y: y - 30, onComplete: () => g.destroy() });
-    this.tweens.add({ targets: box, ...fade, onComplete: () => {
-      if (this.guideZoneSuccess?.box === box) this.guideZoneSuccess = undefined;
-      box.destroy();
-    } });
+    this.tweens.add({
+      targets: box, ...fade, onComplete: () => {
+        if (this.guideZoneSuccess?.box === box) this.guideZoneSuccess = undefined;
+        box.destroy();
+      }
+    });
     this.guideCheckObjs.push(ring, g);
   }
   /** (25-11-2026, usuario) pelota quieta del tutorial: aros que laten a su alrededor (para que se vea a dónde ir) */
@@ -16319,81 +16322,81 @@ export class MatchScene extends Phaser.Scene {
       bt.ch.setCharging(false);
     }
     else {
-    // movimiento del rival: lo decide el cerebro (src/ai/BotBrain.ts); aquí solo se aplica
-    // ZONA del rival: más rápido mientras dure (se restaura tras el paso)
-    const aiSpeed = this.ai.speed;
-    if (this.zone.active('bot')) this.ai.speed = aiSpeed * ZONE.speedMult * this.zoneStatMultiplier('bot', 'speed');
-    if (bt.remateLanding) this.ai.speed *= RIVAL_REMATE_AIR_SPEED;
-    // sin raqueta (ULTI recibida): pasado el aturdido corre a buscarla en vez de ir a por la pelota
-    const g9BotWaiting = this.g9Point() && !this.g9RacketChase();
-    if (g9BotWaiting && bt.stun > 0) bt.stun = Math.max(0, bt.stun - dt);
-    const duelFrozen = this.duelFrozen !== null;
-    const fetch = !duelFrozen && this.phase !== 'over' && bt.racket && bt.stun <= 0 && !bt.vanished && !g9BotWaiting && !(this.g6Point() === 1 && this.phase === 'rally') ? this.botFetchRacket(dt) : null;
-    // REMATE del BOT: salta y se coloca bajo la pelota (sin el cerebro)
-    const rem = !duelFrozen && this.botRemate ? { moving: false, dirX: 0, sprint: null, readyToToss: false } : null;
-    // entrada al empezar el partido: el rival llega caminando (entranceWalk), sin el cerebro
-    // REMATE planeado: va a pararse en el círculo del globo (botRemateSteer)
-    const steer = !duelFrozen && !this.entering && !rem && !fetch ? this.botRemateSteer(dt) : null;
-    const s = this.ball.s;
-    const chaseTarget = this.phase === 'rally' && this.lastHitter === 'player' && !this.serving && this.rivalChasesOutside(s) ? {
-      x: clamp(s.x + 15, B_X[0], this.rivalWallLimit()),
-      y: clamp(s.y, Y_MIN - BOT_WIDE_RUN, Y_MAX + BOT_WIDE_RUN),
-    } : undefined;
-    // (18-11-2026) tras el punto ('pointover') el rival se queda quieto: su reacción (ganado / perdido) no se corta con la carrera
-    const mv = duelFrozen || this.entering || (this.phase === 'over' && !!bt.racket) || (this.phase === 'pointover' && !fetch) || this.guideBotFrozen() || (this.guide === 'spin' && (this.score.played === 0 || this.practicingReturns() || this.l2Won)) || (!!this.spKind() && !this.spBotFree()) || this.g4Point() !== null || (this.g5Point() !== null && !(this.g5Point() === 4 && this.g5St === 'botlob')) || this.g6BotScripted() || this.g7BotScripted() || this.g8BotScripted() || g9BotWaiting || this.g9cHold !== null || this.g9cBotStill() || this.g9cSteering() ? { moving: this.botRun.on, dirX: this.botRun.dirX, sprint: null, readyToToss: false } : rem ?? fetch ?? steer ?? this.brain.tick(bt, {
-      dt,
-      phase: this.phase,
-      botServes: this.server === 'bot',
-      servePositioning: this.serveCtl.state === 'POSITIONING',
-      serveY: this.botServeY,
-      ball: this.ball.s,
-      noAbilities: this.serveLock || !!bt.racket || !!bt.remateLanding || !this.botAbilityUnlocked('defensive') || this.practicingReturns() || this.lessonPractice(),
-      returnTarget: this.serveReceiver === bt ? this.serveReturnTarget(bt, this.ai.speed) ?? this.serveFormation.get(bt) : undefined,
-      chaseTarget,
-    });
-    this.ai.speed = aiSpeed;
-    // DASH del rival: sprint hacia el punto previsto (la animación de siempre del sprint)
-    // (Mai: DESTELLO = teletransporte al punto previsto, con la estela del destello del jugador)
-    if (mv.sprint === 'start') {
-      const dk = this.botKit.defensive;
-      const target = chaseTarget ?? this.ai.target;
-      if (dk === 'blink') this.botBlink(bt, target);
-      // (16-11-2026) el bot también sabe los otros defensivos: el mismo recorrido que se ve del rival online (netBotFly)
-      else if (dk === 'shadow' || dk === 'jump' || dk === 'flip' || dk === 'skate') this.botFly(dk, bt, target);
-      else {
-        bt.ch.setSprint(true, this.ai.target.y - bt.y);
-        const h = this.headPos(bt);
-        this.popText(h.x, h.y - 10, 'DEFENSIVO', '#c9a4ff', 26);
-        this.dustFx(bt.x, bt.y);
-        // destello de arranque y sombras al correr: los mismos efectos que tu DASH
-        const p = project(bt.x, bt.y);
-        this.dashFx.burst(p.sx, p.sy, p.s * VIEW.CHAR_K, bt.ch.depth);
-        sfx(this, dashSfx(this.botKit.smash));
-        this.botDashFx = { t: 0, ghosts: 0 };
-        this.sendBotDefensive(bt, { dirX: Math.sign(this.ai.target.y - bt.y), element: this.botKit.smash }, 'sprint-start'); // 2v2 online: el invitado lo ve
+      // movimiento del rival: lo decide el cerebro (src/ai/BotBrain.ts); aquí solo se aplica
+      // ZONA del rival: más rápido mientras dure (se restaura tras el paso)
+      const aiSpeed = this.ai.speed;
+      if (this.zone.active('bot')) this.ai.speed = aiSpeed * ZONE.speedMult * this.zoneStatMultiplier('bot', 'speed');
+      if (bt.remateLanding) this.ai.speed *= RIVAL_REMATE_AIR_SPEED;
+      // sin raqueta (ULTI recibida): pasado el aturdido corre a buscarla en vez de ir a por la pelota
+      const g9BotWaiting = this.g9Point() && !this.g9RacketChase();
+      if (g9BotWaiting && bt.stun > 0) bt.stun = Math.max(0, bt.stun - dt);
+      const duelFrozen = this.duelFrozen !== null;
+      const fetch = !duelFrozen && this.phase !== 'over' && bt.racket && bt.stun <= 0 && !bt.vanished && !g9BotWaiting && !(this.g6Point() === 1 && this.phase === 'rally') ? this.botFetchRacket(dt) : null;
+      // REMATE del BOT: salta y se coloca bajo la pelota (sin el cerebro)
+      const rem = !duelFrozen && this.botRemate ? { moving: false, dirX: 0, sprint: null, readyToToss: false } : null;
+      // entrada al empezar el partido: el rival llega caminando (entranceWalk), sin el cerebro
+      // REMATE planeado: va a pararse en el círculo del globo (botRemateSteer)
+      const steer = !duelFrozen && !this.entering && !rem && !fetch ? this.botRemateSteer(dt) : null;
+      const s = this.ball.s;
+      const chaseTarget = this.phase === 'rally' && this.lastHitter === 'player' && !this.serving && this.rivalChasesOutside(s) ? {
+        x: clamp(s.x + 15, B_X[0], this.rivalWallLimit()),
+        y: clamp(s.y, Y_MIN - BOT_WIDE_RUN, Y_MAX + BOT_WIDE_RUN),
+      } : undefined;
+      // (18-11-2026) tras el punto ('pointover') el rival se queda quieto: su reacción (ganado / perdido) no se corta con la carrera
+      const mv = duelFrozen || this.entering || (this.phase === 'over' && !!bt.racket) || (this.phase === 'pointover' && !fetch) || this.guideBotFrozen() || (this.guide === 'spin' && (this.score.played === 0 || this.practicingReturns() || this.l2Won)) || (!!this.spKind() && !this.spBotFree()) || this.g4Point() !== null || (this.g5Point() !== null && !(this.g5Point() === 4 && this.g5St === 'botlob')) || this.g6BotScripted() || this.g7BotScripted() || this.g8BotScripted() || g9BotWaiting || this.g9cHold !== null || this.g9cBotStill() || this.g9cSteering() ? { moving: this.botRun.on, dirX: this.botRun.dirX, sprint: null, readyToToss: false } : rem ?? fetch ?? steer ?? this.brain.tick(bt, {
+        dt,
+        phase: this.phase,
+        botServes: this.server === 'bot',
+        servePositioning: this.serveCtl.state === 'POSITIONING',
+        serveY: this.botServeY,
+        ball: this.ball.s,
+        noAbilities: this.serveLock || !!bt.racket || !!bt.remateLanding || !this.botAbilityUnlocked('defensive') || this.practicingReturns() || this.lessonPractice(),
+        returnTarget: this.serveReceiver === bt ? this.serveReturnTarget(bt, this.ai.speed) ?? this.serveFormation.get(bt) : undefined,
+        chaseTarget,
+      });
+      this.ai.speed = aiSpeed;
+      // DASH del rival: sprint hacia el punto previsto (la animación de siempre del sprint)
+      // (Mai: DESTELLO = teletransporte al punto previsto, con la estela del destello del jugador)
+      if (mv.sprint === 'start') {
+        const dk = this.botKit.defensive;
+        const target = chaseTarget ?? this.ai.target;
+        if (dk === 'blink') this.botBlink(bt, target);
+        // (16-11-2026) el bot también sabe los otros defensivos: el mismo recorrido que se ve del rival online (netBotFly)
+        else if (dk === 'shadow' || dk === 'jump' || dk === 'flip' || dk === 'skate') this.botFly(dk, bt, target);
+        else {
+          bt.ch.setSprint(true, this.ai.target.y - bt.y);
+          const h = this.headPos(bt);
+          this.popText(h.x, h.y - 10, 'DEFENSIVO', '#c9a4ff', 26);
+          this.dustFx(bt.x, bt.y);
+          // destello de arranque y sombras al correr: los mismos efectos que tu DASH
+          const p = project(bt.x, bt.y);
+          this.dashFx.burst(p.sx, p.sy, p.s * VIEW.CHAR_K, bt.ch.depth);
+          sfx(this, dashSfx(this.botKit.smash));
+          this.botDashFx = { t: 0, ghosts: 0 };
+          this.sendBotDefensive(bt, { dirX: Math.sign(this.ai.target.y - bt.y), element: this.botKit.smash }, 'sprint-start'); // 2v2 online: el invitado lo ve
+        }
+      } else if (mv.sprint === 'end' && this.botKit.defensive === 'dash') {
+        // llegó al punto: frenada de la hoja, como tu DASH; cortado lejos del punto: sigue corriendo
+        bt.ch.setSprint(false, mv.dirX, !!mv.landed);
+        this.botDashFx = null;
+        this.sendBotDefensive(bt, {}, 'sprint-end');
       }
-    } else if (mv.sprint === 'end' && this.botKit.defensive === 'dash') {
-      // llegó al punto: frenada de la hoja, como tu DASH; cortado lejos del punto: sigue corriendo
-      bt.ch.setSprint(false, mv.dirX, !!mv.landed);
-      this.botDashFx = null;
-      this.sendBotDefensive(bt, {}, 'sprint-end');
-    }
-    if (this.botDashFx) {
-      const d = this.botDashFx;
-      d.t += dt;
-      if (d.ghosts < 3 && d.t >= 0.09 * (d.ghosts + 1)) {
-        this.renderActorPose(bt);
-        this.dashFx.ghost(bt.ch, d.ghosts, bt.ch.depth);
-        d.ghosts++;
+      if (this.botDashFx) {
+        const d = this.botDashFx;
+        d.t += dt;
+        if (d.ghosts < 3 && d.t >= 0.09 * (d.ghosts + 1)) {
+          this.renderActorPose(bt);
+          this.dashFx.ghost(bt.ch, d.ghosts, bt.ch.depth);
+          d.ghosts++;
+        }
+        if (d.ghosts >= 3 || d.t > 1.4) this.botDashFx = null;
       }
-      if (d.ghosts >= 3 || d.t > 1.4) this.botDashFx = null;
-    }
-    if (!this.entering && !this.botPoseLocked) bt.ch.setMoving(mv.moving && !bt.vanished && !bt.remateLanding, mv.dirX);
-    this.botRun.on = false; // (lo vuelve a encender steerBotToBall mientras el guion lo lleve)
-    if (this.lastHitter !== 'player') this.botRunTo = null; // ya golpeó (o no hay tu pelota en juego): el próximo cálculo es nuevo
-    if (mv.readyToToss && !(this.guide === 'first' && this.score.played === 0)) this.beginToss(this.botPlan.kind);
-    this.updateFacing(bt);
-    this.botChargeTick(dt, mv.moving);
+      if (!this.entering && !this.botPoseLocked) bt.ch.setMoving(mv.moving && !bt.vanished && !bt.remateLanding, mv.dirX);
+      this.botRun.on = false; // (lo vuelve a encender steerBotToBall mientras el guion lo lleve)
+      if (this.lastHitter !== 'player') this.botRunTo = null; // ya golpeó (o no hay tu pelota en juego): el próximo cálculo es nuevo
+      if (mv.readyToToss && !(this.guide === 'first' && this.score.played === 0)) this.beginToss(this.botPlan.kind);
+      this.updateFacing(bt);
+      this.botChargeTick(dt, mv.moving);
     }
 
     this.keepDuelActorsFrozen();
@@ -17469,13 +17472,13 @@ export class MatchScene extends Phaser.Scene {
             img.setAngle(a1 + dir * Math.sin(landing.k * Math.PI * 3) * damp * 32);
           },
           onComplete: () => {
-          if (!alive()) return;
-          rec.landed = true;
-          img.setPosition(x1, y1 - hPx * 0.18).setAngle(a1);
-          mark.setAlpha(1);
-          this.tweens.add({ targets: mark, scale: { from: 0.85, to: 1.15 }, alpha: { from: 1, to: 0.5 }, duration: 500, yoyo: true, repeat: -1 });
-          // aviso en el lateral izquierdo, en rojo (como PUNTO DE PARTIDO), no sobre la cabeza
-          if (a === this.player) this.sideNotice('Raqueta', 0xff3b4e, 1800, 'warning'); // (21-11-2026, usuario) antes "¡Ve por tu raqueta!"
+            if (!alive()) return;
+            rec.landed = true;
+            img.setPosition(x1, y1 - hPx * 0.18).setAngle(a1);
+            mark.setAlpha(1);
+            this.tweens.add({ targets: mark, scale: { from: 0.85, to: 1.15 }, alpha: { from: 1, to: 0.5 }, duration: 500, yoyo: true, repeat: -1 });
+            // aviso en el lateral izquierdo, en rojo (como PUNTO DE PARTIDO), no sobre la cabeza
+            if (a === this.player) this.sideNotice('Raqueta', 0xff3b4e, 1800, 'warning'); // (21-11-2026, usuario) antes "¡Ve por tu raqueta!"
           },
         });
       },
@@ -18953,10 +18956,12 @@ export class MatchScene extends Phaser.Scene {
       sfx(this, 'dash-jump');
       const ms = clamp(Number(d.ms) || 400, 150, 1000);
       attachFireWings(this, a.ch, ms + 60);
-      this.tweens.add({ targets: a, lift: 95, duration: ms / 2, yoyo: true, ease: 'Sine.easeOut', onComplete: () => {
-        a.lift = 0;
-        if (this.phase !== 'over') this.wingsLandFx(a.x, a.y, false, a);
-      } });
+      this.tweens.add({
+        targets: a, lift: 95, duration: ms / 2, yoyo: true, ease: 'Sine.easeOut', onComplete: () => {
+          a.lift = 0;
+          if (this.phase !== 'over') this.wingsLandFx(a.x, a.y, false, a);
+        }
+      });
     }
   }
 

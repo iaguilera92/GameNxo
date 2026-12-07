@@ -34,7 +34,6 @@ export class EmoteLoadoutScene extends Phaser.Scene {
   }
 
   preload() {
-    const { owned } = getPlayer();
     queueEmoteArt(this.load, CATALOG.filter(({ id }) => id !== 'gus').map(({ id }) => id));
   }
 

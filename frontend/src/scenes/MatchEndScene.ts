@@ -1259,7 +1259,7 @@ export class MatchEndScene extends Phaser.Scene {
             if (to.coinArt instanceof Phaser.GameObjects.Image) to.coinArt.setTexture(winnerCoinTexture);
             else {
               const upgradedCoin = this.add.image(0, 0, winnerCoinTexture).setDisplaySize(53, 53);
-              to.coin.remove(to.coinArt, true);
+              to.coin.remove(to.coinArt!, true);
               to.coinArt = upgradedCoin;
               to.coin.addAt(upgradedCoin, 0);
             }

@@ -10,6 +10,7 @@ import { clockTimer } from './TutorialDialog';
 import { reportError } from '../debug/errorGuard';
 import { sheetsOf, queueNxoSpriteLoads, registerNxoAnims, nxoSpritesReady } from '../objects/NxoActor';
 import { sheetFor } from '../characters/catalog';
+import type { SheetId } from '../characters/sheets';
 import { getProfile } from '../logic/Profile';
 
 /** Cuántos huecos muestra el diálogo: 2 filas × 5. */
@@ -434,8 +435,9 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       const skin = getProfile().skin;
       const spriteId = sheetFor(skin, 'front');
       const backSpriteId = sheetFor(skin, 'back');
+      const backBaseSpriteId = spriteId?.replace(/-front$/, '') as SheetId | undefined;
       const demoUsesBackSprites = skin !== 'gus';
-      const ready = () => (!spriteId || nxoSpritesReady(scene, spriteId) && nxoSpritesReady(scene, spriteId.replace(/-front$/, '')))
+      const ready = () => (!spriteId || nxoSpritesReady(scene, spriteId) && nxoSpritesReady(scene, backBaseSpriteId))
         && (!demoUsesBackSprites || !backSpriteId || nxoSpritesReady(scene, backSpriteId));
       if (ready()) {
         if (spriteId) registerNxoAnims(scene);
@@ -562,7 +564,6 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       scene.input.off('pointerup', onUp);
       offTween?.remove();
       barsTween?.remove();
-      demoLoadTimer?.remove();
       demoCtl?.setActive(false);
       const ctl = demoCtl;
       scene.time.delayedCall(160, () => ctl?.destroy());

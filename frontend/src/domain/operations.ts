@@ -55,7 +55,7 @@ export function toggleEquippedEmote(s: PlayerState, kind: EmoteKind, artSkin: st
   const emotes = removing
     ? current.filter((emote) => emote.kind !== kind || emote.skin !== artSkin)
     : [...current, { kind, skin: artSkin }];
-  const equipped = { ...s.equipped, emotes: { ...s.equipped.emotes, '*': emotes }, emoteDefaultsFrom: s.equipped.skin };
+  const equipped = { ...s.equipped, emotes: { ...s.equipped.emotes, '*': emotes }, emoteDefaultsFrom: s.equipped.skin === 'player' || s.equipped.skin === 'rival' ? undefined : s.equipped.skin };
   return { ok: true, state: { ...s, equipped } };
 }
 

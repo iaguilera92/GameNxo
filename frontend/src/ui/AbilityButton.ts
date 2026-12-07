@@ -64,7 +64,7 @@ export class AbilityButton extends Phaser.GameObjects.Container {
     this.overlay = scene.add.graphics();
     this.ring = scene.add.graphics();
     this.add([this.lockG, this.overlay, this.ring]);
-    this.secs = scene.add.text(0, 0, '', textStyle(Math.round(R * 0.6))).setOrigin(0.5);
+    this.secs = scene.add.text(0, 0, '', textStyle(Math.round(R * 1.2))).setOrigin(0.5); // (08-12-2026, usuario) el doble (antes R × 0,6)
     this.add(this.secs);
     this.baseLabel = label;
     // (25-11-2026, usuario) etiqueta un poco más abajo (antes R + 22: quedaba pegada al borde del botón), centrada bajo él
@@ -320,9 +320,13 @@ export class AbilityButton extends Phaser.GameObjects.Container {
     this.scene.tweens.add({ targets: this.face, x: { from: -6, to: 6 }, duration: 50, yoyo: true, repeat: 2, onComplete: () => (this.face.x = 0) });
   }
 
+  /** (07-12-2026) se llama al pulsar mientras recarga */
+  onNotReady?: () => void;
+
   tryActivate(): boolean {
     if (!this.ready) {
       this.shake();
+      this.onNotReady?.(); // (07-12-2026) la escena avisa por qué (p. ej. DEFENSIVO recargando)
       return false;
     }
     this.scene.tweens.killTweensOf(this.face);

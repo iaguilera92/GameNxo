@@ -165,3 +165,16 @@ Todo lo de abajo está implementado con la propuesta como valor por defecto; el 
 6. **Pantalla VS:** el rival no ve tu maestría (no viaja por la red). Si se quiere mostrar, hay que añadirla a `PlayerProfile` (`net/protocol.ts`) y validarla en `backend/src/socket/guard.ts`.
 7. **Servidor:** `awardMastery` y `upgradeZoneStat` son operaciones puras de `domain/operations.ts`, listas para que el servidor las repita; hoy el cliente las ejecuta en local como el resto de la cuenta.
 8. **Pendiente de revisar jugando:** la altura de la barra en el APK (60 px + 10 de separación; el personaje de la vitrina cede ese alto), y el texto "+1 MAESTRÍA" del resultado en la pantalla de fin de partido (se añade una fila al panel; con el duelo de Ranked el duelo baja 44 px).
+
+## x2 con anuncio (03-12-2026)
+- Al cobrar un premio de maestría, la pantalla del premio trae el botón **x2**: tras ver el anuncio con premio se vuelven a dar las monedas, monedas 2V2 y dinero de ese nivel (la reacción y el estilo no se duplican). Una vez por nivel y personaje (`PlayerState.masteryAdBonus`, `operations.claimMasteryAdBonus`; anuncio `mastery_reward_bonus`). Sin anuncios configurados el botón no sale. Si se sale de la pantalla sin ver el anuncio, ese x2 se pierde.
+
+## Premios de los niveles 5 y 10 (05-12-2026, usuario)
+
+- **Nivel 5 = PREMIO OCULTO**, como en el Pase: la tarjeta muestra el orbe con "?" (`ui/mysteryIcon.ts`, el mismo icono del Pase).
+  Al cobrarlo sale una reacción común que no tengas (`MASTERY_MYSTERY_EMOTES`: Risa, Pensando, Enojado, Llorando). Si ya las tienes
+  todas, se dan `MASTERY_MYSTERY_DUP_CASH` (3) de dinero. Antes era siempre RISA.
+- **Nivel 10 = estilo DORADO del personaje** (`masteryStyleItem(skin)` = `color:dorado:<skin>`), para todos los personajes con estilos
+  de color (`COLOR_SKINS`). Antes solo NXO. Net y Flo se añadieron a `COLOR_SKINS` con su color de ropa en `fx/CharColorFx.ts`.
+  Quien ya tenía la maestría 10 cobrada recibe su dorado al cargar la partida (`migrate.ts`).
+- Pruebas: `node tools/test-mastery.mjs`.

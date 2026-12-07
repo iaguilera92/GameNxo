@@ -66,10 +66,99 @@ function fxTween(scene: Phaser.Scene, obj: Phaser.GameObjects.GameObject, props:
  * Efecto de impacto en (x, y) de pantalla. `power` es la potencia real del golpe (0..1).
  * Devuelve el tramo para que la escena ajuste la estela de la pelota.
  */
-export function playImpact(scene: Phaser.Scene, x: number, y: number, power: number): ImpactTier {
+/** (08-12-2026, usuario) hoja del GOLPE normal (assets/fx/golpe-impacto.webp): 8 cuadros de 256 (4 × 2) sobre negro, sumada como luz (ADD) */
+export const HIT_FX = { key: 'fx-golpe', file: 'assets/fx/golpe-impacto.webp', frame: 256, frames: 8, fps: 26 } as const;
+/** tamaño del sprite por tramo (el máximo conserva además su brillo dorado y el temblor) */
+const HIT_FX_SCALE: Record<ImpactTier, number> = { soft: 0.8, medium: 1, strong: 1.2, max: 1.35 };
+
+/**
+ * (08-12-2026, usuario) hoja del SAQUE (assets/fx/saque-impacto.webp): 8 cuadros de 320 (4 × 2) sobre negro. Sus rayos salen hacia ABAJO
+ * (hacia quien recibe visto desde arriba): para tu saque (va hacia arriba de la pantalla) se voltea en vertical.
+ */
+export const SERVE_FX = { key: 'fx-saque', file: 'assets/fx/saque-impacto.webp', frame: 320, frames: 8, fps: 24, scale: 1 } as const;
+
+export function queueHitFx(load: Phaser.Loader.LoaderPlugin) {
+  if (!load.textureManager.exists(HIT_FX.key)) load.spritesheet(HIT_FX.key, HIT_FX.file, { frameWidth: HIT_FX.frame, frameHeight: HIT_FX.frame });
+  if (!load.textureManager.exists(SERVE_FX.key)) load.spritesheet(SERVE_FX.key, SERVE_FX.file, { frameWidth: SERVE_FX.frame, frameHeight: SERVE_FX.frame });
+}
+
+/**
+ * (08-12-2026, usuario) SAQUE EXACTO (el del aviso ROJO): partículas por código encima del sprite del saque. Rayas de velocidad que salen hacia
+ * donde va el saque, chispas naranjas y blancas y un aro rápido. Todo con la textura fx-glow (imágenes: baratas en el teléfono).
+ * `up` = el saque va hacia arriba de la pantalla (el tuyo); `persp` = project().s.
+ */
+export function playPowerServeFx(scene: Phaser.Scene, x: number, y: number, persp: number, up: boolean) {
+  ensureGlow(scene);
+  if (active > MAX_ACTIVE) return;
+  const k = Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
+  const dir = up ? -Math.PI / 2 : Math.PI / 2; // hacia donde sale la pelota en pantalla
+  // rayas de velocidad (fx-glow estirado) en un abanico hacia adelante
+  for (let i = 0; i < 12; i++) {
+    const a = dir + (Math.random() - 0.5) * 1.5;
+    const d = (90 + Math.random() * 110) * k;
+    const im = scene.add.image(x, y, 'fx-glow').setTint(i % 3 ? 0xffb020 : 0xffffff).setBlendMode(Phaser.BlendModes.ADD).setDepth(3602)
+      .setScale(0.18 * k, (0.9 + Math.random() * 0.8) * k).setRotation(a + Math.PI / 2);
+    fxTween(scene, im, { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, scaleY: 0.1, alpha: 0 }, 260 + Math.random() * 120);
+  }
+  // chispas alrededor
+  for (let i = 0; i < 10; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const d = (40 + Math.random() * 70) * k;
+    const im = scene.add.image(x, y, 'fx-glow').setTint(i % 2 ? 0xfff1b8 : 0xffb020).setBlendMode(Phaser.BlendModes.ADD).setDepth(3602).setScale(0.22 * k);
+    fxTween(scene, im, { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.7, scale: 0.04, alpha: 0 }, 320 + Math.random() * 140);
+  }
+  // aro aplastado que se abre y destello central
+  const ring = scene.add.ellipse(x, y, 60 * k, 34 * k).setStrokeStyle(5 * k, 0xffd080, 0.95).setBlendMode(Phaser.BlendModes.ADD).setDepth(3601);
+  fxTween(scene, ring, { scale: 4.2, alpha: 0 }, 330);
+  const core = scene.add.image(x, y, 'fx-glow').setTint(0xffffff).setBlendMode(Phaser.BlendModes.ADD).setDepth(3601).setScale(0.8 * k);
+  fxTween(scene, core, { scale: 2.8 * k, alpha: 0 }, 220);
+}
+
+/**
+ * Impacto del SAQUE en (x, y) de pantalla. `up` = el saque va hacia arriba de la pantalla (el tuyo). false si falta la hoja (la escena
+ * usa entonces el golpe normal).
+ */
+export function playServeImpact(scene: Phaser.Scene, x: number, y: number, power: number, persp: number, up: boolean): boolean {
+  if (!scene.textures.exists(SERVE_FX.key) || active > MAX_ACTIVE) return false;
+  const anim = `${SERVE_FX.key}-play`;
+  if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(SERVE_FX.key, { start: 0, end: SERVE_FX.frames - 1 }), frameRate: SERVE_FX.fps, repeat: 0 });
+  const k = SERVE_FX.scale * (0.85 + 0.3 * Phaser.Math.Clamp(power, 0, 1)) * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
+  const sp = scene.add.sprite(x, y, SERVE_FX.key, 0).setDepth(3601).setScale(k).setFlipY(up).setBlendMode(Phaser.BlendModes.ADD);
+  active++;
+  sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
+    active--;
+    sp.destroy();
+  });
+  sp.play(anim);
+  return true;
+}
+
+/**
+ * `persp` (08-12-2026) = escala de perspectiva del punto (project().s, ~1,45 en tu línea de fondo): el golpe lejano (el del rival) se ve más chico.
+ */
+export function playImpact(scene: Phaser.Scene, x: number, y: number, power: number, persp = 1.45): ImpactTier {
   ensureGlow(scene);
   const tier = tierOf(power);
   if (active > MAX_ACTIVE) return tier; // móvil: si ya hay muchos efectos, solo se mantiene la estela
+  // (08-12-2026, usuario) GOLPE con su hoja: un sprite (se nota la fuerza sin ser el SUPER SMASH). El máximo suma su brillo dorado y el temblor
+  if (scene.textures.exists(HIT_FX.key)) {
+    const anim = `${HIT_FX.key}-play`;
+    if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(HIT_FX.key, { start: 0, end: HIT_FX.frames - 1 }), frameRate: HIT_FX.fps, repeat: 0 });
+    const k = HIT_FX_SCALE[tier] * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
+    const sp = scene.add.sprite(x, y, HIT_FX.key, 0).setDepth(3601).setScale(k).setBlendMode(Phaser.BlendModes.ADD).setRotation(Math.random() * Math.PI * 2);
+    active++;
+    sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
+      active--;
+      sp.destroy();
+    });
+    sp.play(anim);
+    if (tier === 'max') {
+      const im = scene.add.image(x, y, 'fx-glow').setTint(GOLD).setBlendMode(Phaser.BlendModes.ADD).setDepth(3600).setScale(0.6);
+      fxTween(scene, im, { scale: 3.4, alpha: 0 }, 340);
+      scene.cameras.main.shake(110, 0.005);
+    }
+    return tier;
+  }
 
   const glow = (color: number, from: number, to: number, ms: number, delay = 0) => {
     const im = scene.add.image(x, y, 'fx-glow').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setDepth(3600).setScale(from);

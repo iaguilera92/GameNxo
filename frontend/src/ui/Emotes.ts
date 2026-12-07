@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { C } from './theme';
 import { BUTTON_ART } from './buttonArt';
-import { EMOTES, LEGENDARY_EMOTE_VARIANTS, MAX_EQUIPPED_EMOTES, type EmoteKind } from '../domain/emotes';
+import { EMOTES, LEGENDARY_EMOTE_VARIANTS, MAX_EQUIPPED_EMOTES, type EmoteKind, type EquippedEmote } from '../domain/emotes';
 
 /**
  * EMOTES del partido: un botón de charla abre hasta seis caritas; al elegir una sale un globo con
@@ -188,7 +188,7 @@ export class Emotes {
   /** globo del emote del rival (multijugador) */
   private remote?: { c: Phaser.GameObjects.Container; until: number; head: () => { x: number; y: number } };
   /** multijugador: se llama al enviar un emote propio (para avisar al rival) */
-  onSend?: (kind: EmoteKind) => void;
+  onSend?: (emote: EquippedEmote) => void;
   /** La escena lo desactiva durante acciones que no deben interrumpirse. */
   canSend?: () => boolean;
   private readyAt = 0;
@@ -201,18 +201,18 @@ export class Emotes {
   private static readonly COLS = 4;
   private static readonly CELL = 88;
   private static readonly FACE = 68;
-  /** El globo lleva la cara del jugador o del rival. El panel muestra la del jugador. */
+  /** Personajes activos para globos automáticos o de rivales antiguos. */
   mySkin = 'nxo';
   rivalSkin = 'nxo';
 
   /** sin ningún emote desbloqueado no hay botón (los del rival se ven igual) */
   private readonly none: boolean;
-  private readonly equipped: readonly EmoteKind[];
+  private readonly equipped: readonly EquippedEmote[];
 
   /**
-   * `head`: posición del globo en el mundo. `kinds`: los emotes equipados para el personaje.
+   * `head`: posición del globo en el mundo. `kinds`: emotes equipados con su arte elegido.
    */
-  constructor(private scene: Phaser.Scene, private head: () => { x: number; y: number }, kinds: readonly EmoteKind[] = EMOTES, depth = 5600) {
+  constructor(private scene: Phaser.Scene, private head: () => { x: number; y: number }, kinds: readonly EquippedEmote[] = EMOTES.map((kind) => ({ kind, skin: 'nxo' })), depth = 5600) {
     this.equipped = kinds.slice(0, MAX_EQUIPPED_EMOTES);
     this.none = this.equipped.length === 0;
     const R = Emotes.R;
@@ -245,17 +245,17 @@ export class Emotes {
     this.panel = scene.add.container(0, 0).setScrollFactor(0).setDepth(depth + 1).setVisible(false);
     const CELL = Emotes.CELL;
     const FACE = Emotes.FACE;
-    this.equipped.forEach((kind, i) => {
+    this.equipped.forEach((emote, i) => {
       const o = scene.add.container(-((i % Emotes.COLS) + 1) * CELL, Math.floor(i / Emotes.COLS) * CELL);
       const bg = scene.add.graphics();
       bg.fillStyle(C.outline, 0.88).fillCircle(0, 3, 41);
-      const face = emoteStill(scene, 0, 0, kind).setDisplaySize(FACE, FACE);
-      if (isAnim(kind)) bg.lineStyle(3.5, 0xffd23f, 1).strokeCircle(0, 3, 41); // LEGENDARIO: aro dorado
-      o.setData('face', face).setData('kind', kind);
+      const face = emoteStill(scene, 0, 0, emote.kind, emote.skin).setDisplaySize(FACE, FACE);
+      if (isAnim(emote.kind)) bg.lineStyle(3.5, 0xffd23f, 1).strokeCircle(0, 3, 41); // LEGENDARIO: aro dorado
+      o.setData('face', face).setData('kind', emote.kind).setData('skin', emote.skin);
       o.add([bg, face]);
       o.setSize(CELL - 4, CELL - 4);
       o.setInteractive({ useHandCursor: true });
-      o.on('pointerdown', () => this.send(kind));
+      o.on('pointerdown', () => this.send(emote));
       if (o.input) o.input.enabled = false; // cerrado: no recoge toques
       this.options.push(o);
       this.panel.add(o);
@@ -271,10 +271,6 @@ export class Emotes {
   setSkins(me: string, rival: string) {
     this.mySkin = me;
     this.rivalSkin = rival;
-    for (const o of this.options) {
-      const face = o.getData('face') as Phaser.GameObjects.Image | undefined;
-      if (face) face.setTexture(emoteTexture(this.scene, o.getData('kind') as EmoteKind, me), EMOTE_ANIM[o.getData('kind') as EmoteKind]?.still).setDisplaySize(Emotes.FACE, Emotes.FACE);
-    }
   }
 
   setPosition(x: number, y: number) {
@@ -333,12 +329,12 @@ export class Emotes {
   }
 
   /** Muestra el emote sobre el jugador e inicia la espera de 10 s. */
-  send(kind: EmoteKind) {
-    if (!this.equipped.includes(kind) || !this.ready || (this.canSend && !this.canSend())) return;
+  send(emote: EquippedEmote) {
+    if (!this.equipped.some((item) => item.kind === emote.kind && item.skin === emote.skin) || !this.ready || (this.canSend && !this.canSend())) return;
     this.close();
     this.readyAt = performance.now() + EMOTE_COOLDOWN_MS;
-    this.showBubble(kind);
-    this.onSend?.(kind);
+    this.showBubble(emote.kind, emote.skin);
+    this.onSend?.(emote);
   }
 
   /**
@@ -355,9 +351,9 @@ export class Emotes {
     this.scene.tweens.add({ targets: c, scale: 1, duration: 260, ease: 'Back.easeOut' });
   }
 
-  private showBubble(kind: EmoteKind) {
+  private showBubble(kind: EmoteKind, skin: string) {
     this.bubble?.destroy();
-    const c = this.makeBubble(kind, this.mySkin);
+    const c = this.makeBubble(kind, skin);
     this.bubble = c;
     this.bubbleUntil = performance.now() + (isAnim(kind) ? LEGEND_BUBBLE_MS : BUBBLE_MS);
     this.place();

@@ -8,6 +8,7 @@
  * Los ids (`agility`, `precision`, los de personaje) no se cambian nunca. Se guardan los PUNTOS (`PlayerState.mastery[skin]`), no el nivel:
  * así cambiar la curva de abajo no rompe lo guardado.
  */
+import { COLOR_SKINS, charColorItem } from './charColors';
 
 export type PassiveId = 'agility' | 'precision' | 'strength' | 'spin' | 'resistance';
 
@@ -77,8 +78,19 @@ export const MASTERY_MAX_POINTS = MASTERY_THRESHOLDS[MASTERY_THRESHOLDS.length -
 
 const MASTERY_COINS_2V2 = [1, 2, 3, 5, 8, 12, 16, 22, 30, 45] as const;
 const MASTERY_CASH: Readonly<Partial<Record<number, number>>> = { 4: 5, 6: 10, 8: 15, 10: 20 };
-export const NXO_MASTERY_STYLE = { skin: 'nxo', color: 'dorado', level: MASTERY.maxLevel, item: 'color:dorado:nxo' } as const;
-export const MASTERY_LEVEL5_EMOTE = 'emote:happy' as const;
+/** (05-12-2026, usuario) el nivel 10 de CADA personaje da su estilo DORADO (antes solo NXO). */
+export const MASTERY_STYLE = { color: 'dorado', level: MASTERY.maxLevel } as const;
+/** Ítem del estilo dorado del nivel 10 de `skin` (undefined si ese personaje aún no tiene estilos de color). */
+export function masteryStyleItem(skin: string) {
+  return (COLOR_SKINS as readonly string[]).includes(skin) ? charColorItem(MASTERY_STYLE.color, skin) : undefined;
+}
+/**
+ * (05-12-2026, usuario) el nivel 5 es un PREMIO OCULTO, como el del Pase: una reacción común que aún no tengas
+ * (antes era siempre RISA, que ya tenías desde el segundo personaje). Si ya las tienes todas, se compensa en dinero.
+ */
+export const MASTERY_MYSTERY_LEVEL = 5;
+export const MASTERY_MYSTERY_EMOTES = ['happy', 'cool', 'wow', 'cry'] as const;
+export const MASTERY_MYSTERY_DUP_CASH = 3;
 
 /** Premios por nivel. Las monedas se ajustan a las apuestas de Bronce de 1v1 (500) y 2v2 (30). */
 export function masteryReward(level: number) {
@@ -87,7 +99,7 @@ export function masteryReward(level: number) {
     coins: Math.round(coins2v2 * 500 / 30),
     coins2v2,
     cash: MASTERY_CASH[level] ?? 0,
-    emote: level === 5 ? MASTERY_LEVEL5_EMOTE : undefined,
+    mystery: level === MASTERY_MYSTERY_LEVEL,
   };
 }
 

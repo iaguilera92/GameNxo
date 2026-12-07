@@ -1,7 +1,11 @@
 import Phaser from 'phaser';
 import { addPortrait } from '../characters/portrait';
-import { MASTERY_THRESHOLDS, NXO_MASTERY_STYLE, masteryLevel, masteryProgress, masteryReward, passiveOf } from '../domain/characterPassives';
-import { claimMasteryReward, markTutorialSeen } from '../domain/operations';
+import { MASTERY_STYLE, MASTERY_THRESHOLDS, masteryLevel, masteryProgress, masteryReward, masteryStyleItem, passiveOf } from '../domain/characterPassives';
+import type { SkinId } from '../characters/skins';
+import type { EmoteKind } from '../domain/emotes';
+import { mysteryIcon } from '../ui/mysteryIcon';
+import { claimMasteryAdBonus, claimMasteryReward, markTutorialSeen } from '../domain/operations';
+import { showRewarded } from '../ads/ads';
 import { commit, getPlayer } from '../domain/playerStore';
 import { GUIDE } from '../domain/tutorial';
 import { applyCharColor } from '../fx/CharColorFx';
@@ -28,10 +32,11 @@ export interface MasteryGain {
 
 type MasterySceneData = { gain: MasteryGain; onContinue: () => void } | { skin: string; points: number };
 
+const EMOTE_LABEL: Partial<Record<EmoteKind, string>> = { happy: 'DE RISA', cool: 'PENSANDO', wow: 'ENOJADO', cry: 'LLORANDO' };
 const WIDTH = 680;
 const ROW_HEIGHT = 124;
 const FINAL_ROW_HEIGHT = 324;
-const EMOTE_ROW_HEIGHT = 220;
+const EMOTE_ROW_HEIGHT = 248;
 const BAR_X = -262;
 const BAR_WIDTH = 13;
 const CARD_WIDTH = 632;
@@ -67,7 +72,8 @@ export class MasteryScene extends Phaser.Scene {
     const gain = 'gain' in data ? data.gain : { skin: data.skin, before: data.points, after: data.points };
     const viewing = !('gain' in data);
     const trackTop = viewing ? 351 : 390;
-    const goldTrack = gain.skin === NXO_MASTERY_STYLE.skin;
+    // (05-12-2026, usuario) el nivel 10 da el estilo DORADO de cada personaje con estilos de color (antes solo NXO)
+    const goldTrack = !!masteryStyleItem(gain.skin);
     const close = () => {
       if ('gain' in data) {
         this.scene.stop();
@@ -185,9 +191,9 @@ export class MasteryScene extends Phaser.Scene {
     let trackLength = 0;
     const rows = MASTERY_THRESHOLDS.map((point, i) => {
       const number = i + 1;
-      const gold = goldTrack && number === NXO_MASTERY_STYLE.level;
+      const gold = goldTrack && number === MASTERY_STYLE.level;
       const rewardData = masteryReward(number);
-      const emote = rewardData.emote;
+      const emote = rewardData.mystery;
       const height = gold ? FINAL_ROW_HEIGHT : emote ? EMOTE_ROW_HEIGHT : ROW_HEIGHT;
       const y = trackLength + height / 2;
       trackLength += height;
@@ -199,11 +205,21 @@ export class MasteryScene extends Phaser.Scene {
 
       const reward = this.add.container(67, y);
       const plate = this.add.graphics();
-      const h = gold ? 140 : emote ? 86 : 46;
+      const h = gold ? 140 : emote ? 100 : 46;
       const w = 241;
-      plate.fillStyle(0x090d25, 0.92).fillRoundedRect(-w, -h + 5, w * 2, h * 2, 16);
-      plate.fillStyle(gold ? 0x3b2456 : 0x252450, 0.98).fillRoundedRect(-w, -h, w * 2, h * 2, 16);
-      plate.fillStyle(0x8f58e7, 0.14).fillRoundedRect(-w + 3, -h + 3, w * 2 - 6, h - 3, 13);
+      const paintPlate = (collected = false) => {
+        plate.clear();
+        plate.fillStyle(0x090d25, 0.92).fillRoundedRect(-w, -h + 5, w * 2, h * 2, 16);
+        plate.fillStyle(collected ? 0x245952 : gold ? 0x3b2456 : 0x252450, 0.98).fillRoundedRect(-w, -h, w * 2, h * 2, 16);
+        plate.fillStyle(collected ? 0xa1ffc1 : 0x8f58e7, collected ? 0.12 : 0.14).fillRoundedRect(-w + 3, -h + 3, w * 2 - 6, h - 3, 13);
+      };
+      paintPlate();
+      let plateCollected = false;
+      const setPlateCollected = (collected: boolean) => {
+        if (plateCollected === collected) return;
+        plateCollected = collected;
+        paintPlate(collected);
+      };
       const claimBackground = this.add.graphics().setVisible(false);
       claimBackground.lineStyle(14, 0xffad17, 0.2).strokeRoundedRect(-w, -h, w * 2, h * 2, 16);
       claimBackground.lineStyle(8, 0xffd62e, 0.48).strokeRoundedRect(-w, -h, w * 2, h * 2, 16);
@@ -215,9 +231,6 @@ export class MasteryScene extends Phaser.Scene {
       claimBackground.lineStyle(2, 0xffffc0, 0.94).lineBetween(-w + 19, -h + 5, w - 19, -h + 5);
       const border = this.add.graphics();
       const shine = this.add.graphics();
-      const check = this.add.graphics({ x: w - 43, y: 0 });
-      check.fillStyle(0x40c48d, 0.15).fillCircle(0, 0, 23);
-      check.lineStyle(6, 0xa1ffc1, 1).beginPath().moveTo(-12, 0).lineTo(-4, 8).lineTo(13, -9).strokePath();
       const disabledVeil = this.add.graphics();
       disabledVeil.fillStyle(0x111728, 0.48).fillRoundedRect(-w, -h, w * 2, h * 2, 16);
       const lock = this.add.graphics();
@@ -229,22 +242,22 @@ export class MasteryScene extends Phaser.Scene {
       lock.setScale(1.18);
       const rewardTitle = label(-181, 0, `Nivel ${number}`, 24);
       refitWhenFontsReady(rewardTitle, () => rewardTitle.setScale(Math.min(1, 90 / rewardTitle.width)));
-      const prizes = rewardTokens(gold ? 99 : emote ? 58 : 0, rewardData);
+      const prizes = rewardTokens(gold ? 99 : emote ? 68 : 0, rewardData);
       reward.add([plate, claimBackground, shine, rewardTitle, prizes.tokens]);
       if (emote) {
-        const art = emoteStill(this, 0, -20, 'happy', gain.skin).setDisplaySize(76, 76);
-        reward.add(art);
+        // (05-12-2026, usuario) PREMIO OCULTO, como en el Pase (no se muestra la reacción hasta cobrarlo)
+        reward.add(mysteryIcon(this, 0, -24, 100));
       }
       if (gold) {
-        const prizePortrait = addPortrait(this, NXO_MASTERY_STYLE.skin, 57, 57, 166);
+        const prizePortrait = addPortrait(this, gain.skin as SkinId, 57, 57, 166);
         if (prizePortrait) {
-          applyCharColor(prizePortrait, NXO_MASTERY_STYLE.color, NXO_MASTERY_STYLE.skin);
+          applyCharColor(prizePortrait, MASTERY_STYLE.color, gain.skin);
           reward.add(prizePortrait);
         }
       }
-      reward.add([disabledVeil, border, check, lock]);
+      reward.add([disabledVeil, border, lock]);
       track.add([badge, reward]);
-      return { number, point, y, badge, badgeArt, badgeNumber, reward, rewardTitle, prizes, claimBackground, disabledVeil, border, check, lock, gold, shine, w, h };
+      return { number, point, y, badge, badgeArt, badgeNumber, reward, rewardTitle, prizes, claimBackground, disabledVeil, border, lock, gold, shine, setPlateCollected, w, h };
     });
     const sweep = { v: 0 };
     const shineTween = (pending.size > 0 || target.level > masteryLevel(gain.before)) ? this.tweens.add({
@@ -300,7 +313,7 @@ export class MasteryScene extends Phaser.Scene {
         line.fillStyle(0xffffff, 1).fillCircle(BAR_X, marker, 5);
       }
       const highlighted = Math.min(progress.level, rows.length - 1);
-      rows.forEach(({ number, point, y, badge, badgeArt, badgeNumber, reward, rewardTitle, prizes, claimBackground, disabledVeil, border, check, lock, gold, shine, w, h }, i) => {
+      rows.forEach(({ number, point, y, badge, badgeArt, badgeNumber, reward, rewardTitle, prizes, claimBackground, disabledVeil, border, lock, gold, shine, setPlateCollected, w, h }, i) => {
         const reached = current.points >= point;
         const unlocking = unlockAnimating && number === target.level;
         const claimable = reached && pending.has(number) && !unlocking;
@@ -322,14 +335,14 @@ export class MasteryScene extends Phaser.Scene {
         }
         badgeNumber.setColor(next ? '#fff1ae' : claimable ? '#ddfffb' : collected ? '#bde2d9' : '#c1c8e3');
         reward.setScale(next ? 1.052 : claimable ? 1.015 : collected ? 0.88 : 0.96);
-        reward.setAlpha(featured ? 1 : collected ? 0.57 : 0.87);
+        reward.setAlpha(featured || collected ? 1 : 0.87);
+        setPlateCollected(collected);
         rewardTitle.setColor(next ? '#ffe891' : claimable ? '#fff6c8' : '#d0d6ef');
         claimBackground.setVisible(claimable);
         disabledVeil.setVisible(locked);
         prizes.setLocked(locked);
         border.clear().lineStyle(next || claimable ? 3.5 : 1.8, next ? GOLD : claimable ? 0xffed8a : gold && !collected ? 0xab825b : 0x777cab, 0.95)
           .strokeRoundedRect(-w, -h, w * 2, h * 2, 16);
-        check.setVisible(collected);
         lock.setVisible(locked);
         shine.setVisible(next || claimable);
         if (next) line.fillStyle(GOLD, 1).fillTriangle(BAR_X + 55, y, BAR_X + 43, y - 8, BAR_X + 43, y + 8);
@@ -409,23 +422,34 @@ export class MasteryScene extends Phaser.Scene {
           if (result.given) {
             sfx(this, 'power-up');
             const rewardData = masteryReward(prize);
-            reveal = showRewardReveal(this, rewardData, () => {
+            // premio oculto sin reacciones nuevas: el dinero de compensación se ve en la pantalla del premio
+            reveal = showRewardReveal(this, { ...rewardData, cash: rewardData.cash + (result.dupCash ?? 0) }, () => {
               reveal?.destroy();
               reveal = undefined;
             }, {
               title: '¡PREMIO DE MAESTRÍA!',
               subtitle: `${skinName(gain.skin).toUpperCase()} · NIVEL ${prize}`,
-              ...(rewardData.emote ? {
+              // (03-12-2026, usuario) x2: con el anuncio se duplican monedas, monedas 2V2 y dinero (una vez por nivel; sin anuncios no sale)
+              ...(rewardData.coins + rewardData.coins2v2 + rewardData.cash > 0 ? {
+                onDouble: async (animateDouble: () => void) => {
+                  if (!(await showRewarded('mastery_reward_bonus'))) return false;
+                  const bonus = commit((state) => claimMasteryAdBonus(state, gain.skin, prize));
+                  if (!bonus.ok || !bonus.given) return false;
+                  animateDouble();
+                  return true;
+                },
+              } : {}),
+              ...(result.emote ? {
                 style: {
-                  label: 'EMOTE RISA',
-                  art: (x, feetY, height) => emoteStill(this, x, feetY - height / 2, 'happy', gain.skin).setDisplaySize(height, height),
+                  label: `REACCIÓN ${EMOTE_LABEL[result.emote] ?? ''}`.trim(),
+                  art: (x, feetY, height) => emoteStill(this, x, feetY - height / 2, result.emote!, gain.skin).setDisplaySize(height, height),
                 },
               } : result.styleGranted ? {
                 style: {
-                  label: 'NXO DORADO',
+                  label: `${skinName(gain.skin).toUpperCase()} DORADO`,
                   art: (x, feetY, height) => {
-                    const portrait = addPortrait(this, NXO_MASTERY_STYLE.skin, x, feetY, height);
-                    if (portrait) applyCharColor(portrait, NXO_MASTERY_STYLE.color, NXO_MASTERY_STYLE.skin);
+                    const portrait = addPortrait(this, gain.skin as SkinId, x, feetY, height);
+                    if (portrait) applyCharColor(portrait, MASTERY_STYLE.color, gain.skin);
                     return portrait;
                   },
                 },
@@ -482,7 +506,7 @@ export class MasteryScene extends Phaser.Scene {
       return;
     }
 
-    const button = arcadeButton(this, 0, -42, 400, 64, 'CONTINUAR', () => {
+    const button = arcadeButton(this, 0, -42, 400, 64, 'VOLVER', () => {
       if (!ready || closing || reveal) return;
       closing = true;
       close();
@@ -510,14 +534,14 @@ export class MasteryScene extends Phaser.Scene {
             unlocked.claimBackground.setAlpha(0);
             this.tweens.add({ targets: unlocked.claimBackground, alpha: 1, duration: 420, ease: 'Cubic.easeOut' });
             this.tweens.add({ targets: unlocked.badge, scale: 1.21, duration: 240, yoyo: true, ease: 'Sine.easeOut',
-              onComplete: enableContinue });
+              onComplete: enableBack });
             return;
           }
         }
-        enableContinue();
+        enableBack();
       },
     });
-    function enableContinue() {
+    function enableBack() {
       ready = true;
       button.setAlpha(1);
     }

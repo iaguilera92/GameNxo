@@ -45,11 +45,21 @@ export function modeBand(w: number, h: number, y0: number, y1: number, inset: nu
  * Cuerpo del botón, pintado UNA vez en una textura (por tamaño y paleta) y mostrado como imagen: un Graphics se vuelve a recorrer
  * entero en cada fotograma (6 polígonos por botón) y, con varios botones a la vez (Tienda), pesa. Centrado en (0, 0), como antes.
  */
-function modeBody(scene: Phaser.Scene, w: number, h: number, pal: BodyPal) {
-  const pad = Math.ceil(h * 0.22) + 16; // inclinación + borde + sombra (6, 9)
-  const key = `mode-body-${w.toFixed(1)}x${h.toFixed(1)}-${pal.top}-${pal.mid}-${pal.bottom}-${pal.shadow}-${pal.shadowA}-${pal.glossA}`;
+function modeBody(scene: Phaser.Scene, w: number, h: number, pal: BodyPal, shape: 'arcade' | 'rounded' = 'arcade') {
+  const pad = (shape === 'arcade' ? Math.ceil(h * 0.22) : 0) + 16; // inclinación opcional + borde + sombra (6, 9)
+  const key = `mode-body-${shape}-${w.toFixed(1)}x${h.toFixed(1)}-${pal.top}-${pal.mid}-${pal.bottom}-${pal.shadow}-${pal.shadowA}-${pal.glossA}`;
   return bakeGraphics(scene, key, { x0: -w / 2 - pad, y0: -h / 2 - pad, w: w + pad * 2, h: h + pad * 2 }, 2, (g) => {
     const off = (pts: Phaser.Math.Vector2[], dx: number, dy: number) => pts.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+    if (shape === 'rounded') {
+      const radius = Math.min(10, h * 0.13);
+      g.fillStyle(pal.shadow, pal.shadowA).fillRoundedRect(-w / 2, -h / 2 + 6, w, h, radius);
+      g.fillStyle(0x0a1638, 1).fillRoundedRect(-w / 2, -h / 2 - 2, w, h + 4, radius + 2);
+      g.fillStyle(pal.bottom, 1).fillRoundedRect(-w / 2 + 3, -h / 2 + 1, w - 6, h - 4, radius - 2);
+      g.fillStyle(pal.mid, 1).fillRoundedRect(-w / 2 + 5, -h / 2 + 3, w - 10, h * 0.62, Math.max(3, radius - 3));
+      g.fillStyle(pal.top, 1).fillRoundedRect(-w / 2 + 7, -h / 2 + 4, w - 14, h * 0.33, Math.max(3, radius - 4));
+      g.fillStyle(0xffffff, pal.glossA).fillRoundedRect(-w / 2 + 12, -h / 2 + 6, w - 24, Math.max(3, h * 0.09), 4);
+      return;
+    }
     g.fillStyle(pal.shadow, pal.shadowA).fillPoints(off(modeShape(w, h, 4), 6, 9), true);
     g.fillStyle(0x0a1638, 1).fillPoints(modeShape(w, h, 5), true);
     g.fillStyle(pal.bottom, 1).fillPoints(modeShape(w, h), true);
@@ -80,14 +90,14 @@ export function arcadeButton(
   h: number,
   label: string,
   onClick: () => void,
-  opts: { palette?: ArcadePalette; chevron?: boolean; pulse?: boolean; disabled?: boolean; noShadow?: boolean } = {},
+  opts: { palette?: ArcadePalette; chevron?: boolean; pulse?: boolean; disabled?: boolean; noShadow?: boolean; shape?: 'arcade' | 'rounded' } = {},
 ) {
-  const { palette = 'yellow', chevron = false, pulse = false, disabled = false, noShadow = false } = opts;
+  const { palette = 'yellow', chevron = false, pulse = false, disabled = false, noShadow = false, shape = 'arcade' } = opts;
   const pal = noShadow ? { ...PALETTES[palette], body: { ...PALETTES[palette].body, shadowA: 0 } } : PALETTES[palette]; // (21-11-2026) noShadow: sin la sombra de color bajo el botón
   const holder = scene.add.container(x, y);
   const inner = scene.add.container(0, 0);
   holder.add(inner);
-  inner.add(modeBody(scene, w, h, pal.body));
+  inner.add(modeBody(scene, w, h, pal.body, shape));
   const txt = scene.add
     .text(chevron ? -h * 0.12 : 0, 0, label, {
       fontFamily: FONT,

@@ -14,7 +14,7 @@ import { EMOTES, isLegendaryEmote, LEGACY_LEGENDARY_EMOTE_ITEMS, LEGENDARY_EMOTE
 import { sanitizeRanked } from './ranked';
 import { sanitizeLogin } from './dailyLogin';
 import { sanitizeZoneProgress } from './zoneProgress';
-import { MASTERY_MAX_POINTS, NXO_MASTERY_STYLE, sanitizeMastery, sanitizeMasteryPending } from './characterPassives';
+import { MASTERY_MAX_POINTS, MASTERY_STYLE, masteryStyleItem, sanitizeMastery, sanitizeMasteryPending } from './characterPassives';
 import { infernoOwned, isInfernoPower } from './infernoPowers';
 import { chargeFxOwned, isChargeFx } from './chargeFx';
 import { CHAR_COLOR_LIST, COLOR_SKINS, type CharColorId, charColorItem, charColorOwned, isCharColor } from './charColors';
@@ -69,6 +69,8 @@ export function migratePlayer(raw: unknown, starter: StarterSkin = 'nxo'): Playe
   if (mastery) s.mastery = mastery;
   const masteryPending = sanitizeMasteryPending(r.masteryPending, mastery);
   if (masteryPending) s.masteryPending = masteryPending;
+  const masteryAdBonus = sanitizeMasteryPending(r.masteryAdBonus, mastery); // (03-12-2026) mismos límites: niveles alcanzados
+  if (masteryAdBonus) s.masteryAdBonus = masteryAdBonus;
   // tutorial por nivel: solo ids de avisos que existen
   if (Array.isArray(r.tutorial)) s.tutorial = [...new Set(r.tutorial.filter(isTutorialId))];
   if (r.onboarded === true) s.onboarded = true; // (24-11-2026) pantalla de inicio ya hecha
@@ -107,9 +109,12 @@ export function migratePlayer(raw: unknown, starter: StarterSkin = 'nxo'): Playe
   }
   // premios del pase ya reclamados que hoy son cosméticos (la tabla cambió): se entregan
   bpGrantClaimedItemsInPlace(s);
-  if (mastery?.[NXO_MASTERY_STYLE.skin] === MASTERY_MAX_POINTS &&
-    !masteryPending?.[NXO_MASTERY_STYLE.skin]?.includes(NXO_MASTERY_STYLE.level) &&
-    !charColorOwned(s.owned, NXO_MASTERY_STYLE.color, NXO_MASTERY_STYLE.skin)) s.owned.push(NXO_MASTERY_STYLE.item);
+  // (05-12-2026) maestría 10 ya cobrada: su estilo DORADO (antes solo NXO; ahora cada personaje con estilos de color)
+  for (const [skin, points] of Object.entries(mastery ?? {})) {
+    const item = masteryStyleItem(skin);
+    if (item && points === MASTERY_MAX_POINTS && !masteryPending?.[skin]?.includes(MASTERY_STYLE.level) &&
+      !charColorOwned(s.owned, MASTERY_STYLE.color, skin)) s.owned.push(item);
+  }
 
   // equipamiento: v2 en `equipped`, v1 en la raíz (skin, style, abilities)
   const eq = (isV2 ? r.equipped : r) as Raw | undefined;

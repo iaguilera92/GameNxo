@@ -3,8 +3,7 @@
  * Igual que operations.ts: en el online el servidor ejecutará estas mismas funciones.
  *
  * Reglas:
- *  - Cada partida completada (ganada o perdida; no rendición ni abandono; id único) desbloquea UNA ruleta,
- *    hasta WHEEL.perDay. (`recordWin` conserva su nombre: lo llama MatchEndScene con cualquier partida completada.)
+ *  - Cada victoria en una partida completada (id único) desbloquea UNA ruleta, hasta WHEEL.perDay.
  *  - Ciclo diario: termina a las 23:59 de America/Santiago (Intl: incluye horario de verano).
  *  - Al girar, el premio se decide AQUÍ (aleatorio seguro y ponderado) y se guarda ANTES de animar:
  *    repetir la petición o cerrar la app no cambia el resultado (idempotente).
@@ -122,9 +121,20 @@ const fail = (error: WheelError): { ok: false; error: WheelError } => ({ ok: fal
  */
 export function syncCycle(s: PlayerState, now: number): PlayerState {
   const cycle = cycleIdAt(now);
+  // Las versiones con la vista previa automática guardaban giros de prueba como si fueran victorias.
+  const previews = new Set(s.wheel.matchIds.filter((id) => id.startsWith('dev-preview:')));
+  for (const spin of s.wheel.spins) if (spin.matchId.startsWith('dev-preview:')) previews.add(spin.matchId);
+  let n = s;
+  if (previews.size) {
+    n = clonePlayer(s);
+    n.wheel.matchIds = n.wheel.matchIds.filter((id) => !previews.has(id));
+    n.wheel.spins = n.wheel.spins.filter((sp) => !previews.has(sp.matchId));
+    n.wheel.spins.forEach((sp, index) => { sp.index = index; });
+    n.wheel.wins = Math.max(0, n.wheel.wins - previews.size);
+  }
   // solo hacia delante (AAAA-MM-DD se compara como texto): una hora anterior nunca reabre ni reinicia
-  if (s.wheel.cycle && cycle <= s.wheel.cycle) return s;
-  let n = clonePlayer(s);
+  if (n.wheel.cycle && cycle <= n.wheel.cycle) return n;
+  if (n === s) n = clonePlayer(s);
   for (const sp of n.wheel.spins) if (sp.reward && !sp.claimed) n = applyReward(n, sp.reward, now).state;
   const bonusSpins = n.wheel.bonusSpins;
   n.wheel = newWheelState(cycle);
@@ -137,7 +147,7 @@ export function syncCycle(s: PlayerState, now: number): PlayerState {
  * `unlocked` = índice desbloqueado, o null (repetida o tope diario alcanzado).
  */
 export function recordWin(s: PlayerState, matchId: string, now: number): WheelResult<{ unlocked: number | null; duplicate: boolean }> {
-  if (!matchId) return fail('invalid');
+  if (!matchId || matchId.startsWith('dev-preview:')) return fail('invalid');
   const n = clonePlayer(syncCycle(s, now));
   const w = n.wheel;
   if (w.matchIds.includes(matchId)) return { ok: true, state: n, unlocked: null, duplicate: true };
@@ -374,13 +384,6 @@ export function wheelStatuses(s: PlayerState, now: number): WheelStatus[] {
     if (sp.claimed) return 'done';
     return sp.reward ? 'spun' : 'ready';
   });
-}
-
-/** Primera ruleta pendiente que aún no se abrió automáticamente (o -1). */
-export function nextToPresent(s: PlayerState, now: number): number {
-  const w = syncCycle(s, now).wheel;
-  const sp = w.spins.find((x) => !x.presented && !x.claimed);
-  return sp ? sp.index : -1;
 }
 
 /** Valida datos guardados (migración). */

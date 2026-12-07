@@ -91,3 +91,5 @@ Liga 2v2 (neto semanal de monedas 2v2, recompensas, `league2v2`, marcos 2v2): ve
 - `PlayerState.account` (`domain/account.ts`: `provider` facebook | google | apple | playgames, `uid`, `email` opcional). Sin ella = invitado. Ids de proveedor fijos. `migrate.ts` la valida (`parseAccount`).
 - AJUSTES: invitado = VINCULAR CUENTA (los mismos botones, `ui/authButtons.ts`); con cuenta = CERRAR SESIÓN (confirma, `playerStore.signOutLocal` borra el perfil del teléfono y la app se reinicia en INICIAR SESIÓN). Con el servidor, al vincular el progreso del invitado pasa a la cuenta.
 - Sigue SIN decidir el servicio (Firebase, PlayFab o Supabase) y dónde se guardan las cuentas.
+
+- (03-12-2026) `masteryAdBonus` (por personaje, niveles de maestría ya duplicados con anuncio): se guarda por cuenta; el servidor deberá validar que el anuncio se completó antes de entregar el x2 (hoy lo decide el cliente, igual que el x2 del premio diario).

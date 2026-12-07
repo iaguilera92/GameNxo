@@ -105,6 +105,8 @@ export interface PlayerState {
   mastery?: Record<string, number>;
   /** Niveles alcanzados cuyos premios todavía se pueden cobrar, por personaje. */
   masteryPending?: Record<string, number[]>;
+  /** (03-12-2026, usuario) premios de maestría ya DUPLICADOS con el anuncio (x2), por personaje: cada nivel una sola vez */
+  masteryAdBonus?: Record<string, number[]>;
   /** MODO RIESGO x2 (domain/riskMode.ts): última activación confirmada por el servidor; nunca usado = undefined */
   riskMode?: RiskModeState;
   /** MONEDAS 2v2 (domain/coins2v2.ts): contador propio del ranking del 2v2; 0 = undefined */
@@ -170,10 +172,10 @@ export function owns(s: PlayerState, id: ItemId) {
 export function clonePlayer(s: PlayerState): PlayerState {
   const equipped: Loadout = { ...s.equipped, abilities: [...s.equipped.abilities] };
   if (equipped.emotes) {
-    equipped.emotes = Object.fromEntries(Object.entries(equipped.emotes).map(([skin, kinds]) => [skin, kinds && [...kinds]]));
+    equipped.emotes = Object.fromEntries(Object.entries(equipped.emotes).map(([skin, emotes]) => [skin, emotes && emotes.map((emote) => typeof emote === 'string' ? emote : { ...emote })]));
   }
   const masteryPending = s.masteryPending && Object.fromEntries(
     Object.entries(s.masteryPending).map(([skin, levels]) => [skin, [...levels]]),
   );
-  return { ...s, owned: [...s.owned], equipped, wheel: cloneWheel(s.wheel), bp: cloneBattlePass(s.bp), ranked: cloneRanked(s.ranked), ...(s.league2v2 ? { league2v2: cloneLeague2v2(s.league2v2) } : {}), login: { ...s.login, days: [...(s.login.days ?? [])] }, zone: cloneZoneProgress(s.zone), ...(s.tutorial ? { tutorial: [...s.tutorial] } : {}), ...(s.chest ? { chest: { ...s.chest } } : {}), ...(s.mastery ? { mastery: { ...s.mastery } } : {}), ...(masteryPending ? { masteryPending } : {}), ...(s.riskMode ? { riskMode: { ...s.riskMode } } : {}), ...(s.shopReroll ? { shopReroll: { week: s.shopReroll.week, kinds: [...s.shopReroll.kinds] } } : {}) };
+  return { ...s, owned: [...s.owned], equipped, wheel: cloneWheel(s.wheel), bp: cloneBattlePass(s.bp), ranked: cloneRanked(s.ranked), ...(s.league2v2 ? { league2v2: cloneLeague2v2(s.league2v2) } : {}), login: { ...s.login, days: [...(s.login.days ?? [])] }, zone: cloneZoneProgress(s.zone), ...(s.tutorial ? { tutorial: [...s.tutorial] } : {}), ...(s.chest ? { chest: { ...s.chest } } : {}), ...(s.mastery ? { mastery: { ...s.mastery } } : {}), ...(masteryPending ? { masteryPending } : {}), ...(s.masteryAdBonus ? { masteryAdBonus: Object.fromEntries(Object.entries(s.masteryAdBonus).map(([k, v]) => [k, [...v]])) } : {}), ...(s.riskMode ? { riskMode: { ...s.riskMode } } : {}), ...(s.shopReroll ? { shopReroll: { week: s.shopReroll.week, kinds: [...s.shopReroll.kinds] } } : {}) };
 }

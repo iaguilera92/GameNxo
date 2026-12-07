@@ -66,6 +66,10 @@ const SOURCE: Record<string, ColorSource> = {
   zac: { from: 0.13, range: 0.05, satFloor: 0.45, minSat: 0.62, boost: { dorado: 0.95 } },
   // (05-12-2026) Isa: fucsia de la raqueta, los bordes, los aros y las zapatillas (~330°); la piel y el pelo quedan fuera.
   isa: { from: 0.915, range: 0.05, satFloor: 0.3, minSat: 0.48, boost: { gris: 1.3, dorado: 1.1 } },
+  // (05-12-2026) Net: magenta del buzo, las zapatillas y la raqueta (~300-310°); la piel, los labios y las franjas claras quedan fuera.
+  net: { from: 0.85, range: 0.08, satFloor: 0.35, minSat: 0.55, boost: { dorado: 1.35, gris: 1.3 } },
+  // (05-12-2026) Flo: verde azulado de la raqueta, las franjas, las muñequeras y las zapatillas (~180°); pelo naranja y calcetín amarillo fuera.
+  flo: { from: 0.5, range: 0.07, satFloor: 0.22, minSat: 0.42, boost: { dorado: 1.5, gris: 1.3 } },
 };
 
 const PORTRAIT_KEYS = new Set(['portrait-nxo', 'portrait-mai', 'portrait-jun', 'portrait-gus']);

@@ -1,0 +1,5 @@
+cofre: {"level":2,"readyAt":1796665221768}
+estado: {"chest":{"level":2,"readyAt":1796665221768},"now":1796653397364,"st":{"kind":"locked","level":2,"msLeft":11824404}}
+card cofre en null
+regalo: true
+sin errores

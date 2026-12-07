@@ -1,0 +1,22 @@
+import { claimMasteryAdBonus, claimMasteryReward } from '../frontend/src/domain/operations';
+import { masteryReward, MASTERY_THRESHOLDS } from '../frontend/src/domain/characterPassives';
+import { migratePlayer } from '../frontend/src/domain/migrate';
+
+const base = migratePlayer({}, undefined as never) as any;
+const s0 = { ...base, mastery: { nxo: MASTERY_THRESHOLDS[2] ?? 999 }, masteryPending: { nxo: [1, 2] } };
+const r = masteryReward(1);
+console.log('premio 1:', JSON.stringify(r));
+const before = claimMasteryAdBonus(s0, 'nxo', 1);
+console.log('x2 antes de cobrar:', before.ok && before.given);
+const c = claimMasteryReward(s0, 'nxo', 1);
+if (!c.ok) throw new Error('claim');
+const s1 = c.state;
+const b = claimMasteryAdBonus(s1, 'nxo', 1);
+if (!b.ok) throw new Error('bonus');
+console.log('x2 tras cobrar:', b.given, 'monedas', s1.coins, '->', b.state.coins, 'gems', s1.gems, '->', b.state.gems, '2v2', s1.coins2v2 ?? 0, '->', b.state.coins2v2);
+const again = claimMasteryAdBonus(b.state, 'nxo', 1);
+console.log('x2 repetido:', again.ok && again.given);
+const pend = claimMasteryAdBonus(b.state, 'nxo', 2);
+console.log('x2 nivel aun pendiente:', pend.ok && pend.given);
+const mig = migratePlayer(JSON.parse(JSON.stringify(b.state)), undefined as never) as any;
+console.log('tras migrar:', JSON.stringify(mig.masteryAdBonus));

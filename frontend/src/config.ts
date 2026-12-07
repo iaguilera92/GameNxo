@@ -86,6 +86,7 @@ export const PLAYER_SPEED = 330;
 export const HIT_RANGE = 78; // radio de alcance de la raqueta (suelo)
 export const HIT_MAX_Z = 135; // altura máxima alcanzable
 export const DEFENSIVE_CONTACT_Z = 68; // altura de contacto para una devolución tras el DEFENSIVO
+export const DEFENSIVE_AIR_MAX_Z = 320; // alcanza también la salida del Súper Smash (contacto habitual: 290)
 /** Estirada (solo cargando): alcance ampliado para llegar 'in extremis' con un globo. */
 export const LUNGE_RANGE = HIT_RANGE * 1.9;
 export const LUNGE_MAX_Z = HIT_MAX_Z * 1.15;
@@ -142,6 +143,12 @@ export const SERVE = {
    * el punto más alto) según precisión^perfectCurve. Con 2,5: a 0,1 s del punto ≈ 49 % del extra, a 0,04 s ≈ 77 %; el máximo pide clavarlo.
    */
   perfectCurve: 2.5,
+  /**
+   * (08-12-2026, usuario) saque EXACTO: el golpe del saque perfecto dado JUSTO en lo más alto (precisión ServeController.pressAcc desde esto;
+   * 1 = el punto exacto). Con 0,9: a menos de 0,04 s del punto más alto (0,028 s en el saque con efecto, de ventana más corta). Solo el
+   * EXACTO saca el aviso ROJO de velocidad (SERVE_KMH) y, con efecto, el SUPER EFECTO (spinBigAy)
+   */
+  exactAcc: 0.9,
   /** (25-11-2026, usuario) el saque con efecto es casi como el DIRECTO (rápido y plano; el directo es 1,4) con una curva suave. Antes 0,9. */
   spinSpeedMult: 1.25,
   /** Error de ejecución (fracción del cuadro de saque, desviación típica): lateral y de profundidad. */
@@ -162,15 +169,16 @@ export const SERVE = {
    * Más rápido, más plano (pasa más justo sobre la red) y más profundo.
    */
   // más rápido y casi recto (margen mínimo sobre la red): difícil de devolver si se golpea en el punto justo
-  direct: { speedMult: 1.4, margin: 4, depth: 0.9 },
+  direct: { speedMult: 1.4, margin: 4, depth: 0.9, onlineOuterInset: 44 },
   /** Botón verde SIN dar en el aro (calidad 'normal'): algo de directo (más rápido y bajo que un saque común). Flojo = común. */
   directPartial: { speedMult: 1.15, margin: 11 },
   /** Saque por TOQUE (sin botón) dado en el aro: fuerte pero sin directo ni efecto; sale un poco alto. */
   tapPerfect: { margin: 34 },
   /** Saque con EFECTO sin aro: buen efecto pero vuelo más bajo (margen sobre la red). */
   spinMargin: 6, // (25-11-2026) antes 10: más plano, como el directo
-  /** Saque con EFECTO dado en el aro: curva grande (aceleración lateral, px/s²). */
-  spinBigAy: 260, // (25-11-2026, usuario) 170 -> 260: que se note. (25-11-2026, usuario) antes 600: se iba demasiado a los lados. Las pasivas de efecto podrán subirlo
+  /** Saque con EFECTO EXACTO (exactAcc): curva grande (aceleración lateral, px/s²). (08-12-2026, usuario) solo el exacto; el perfecto sin clavar, la normal */
+  spinBigAy: 300, // (08-12-2026) 260 -> 300: es el premio de la precisión
+  // (25-11-2026, usuario) 170 -> 260: que se note. (25-11-2026, usuario) antes 600: se iba demasiado a los lados. Las pasivas de efecto podrán subirlo
   /** Aceleración lateral del saque con efecto (px/s²) y su "patada" al botar (ver stepBall). */
   spinAy: 180, // (25-11-2026, usuario) 110 -> 180: que se note. (25-11-2026) antes 260
   /** (25-11-2026) parte de la curva que pasa al bote ("patada" hacia el lado). Antes 0,35. */
@@ -185,7 +193,9 @@ export const SERVE = {
  * (21-11-2026, usuario) AVISO DE VELOCIDAD DEL SAQUE: al sacar sale en el aviso lateral ("SAQUE 182 KM/H") para el que saca y para el que recibe.
  * La velocidad es la horizontal de la pelota al salir (px/s de la cancha) × `perUnit` (solo para mostrarla en km/h; no cambia la física). Escala
  * calibrada con el tenis profesional: el saque más rápido del juego (DIRECTO perfecto) = 263 km/h, el récord.
- * Color del número y del borde: LEVE (amarillo, < 135) · BUENO (verde, 135-199) · FUERTE (rojo, desde 200). Con los valores de SERVE.speed: un saque
+ * (08-12-2026, usuario) el ROJO (FUERTE) solo sale con el saque EXACTO (SERVE.exactAcc: justo en lo más alto); cualquier otro saque llega como mucho
+ * a VERDE aunque pase de 200 km/h. Vale para tu saque, el del bot (exacto con BOT_SERVE.exactChance) y el rival online (lo avisa su golpe: serveExact).
+ * Color del número y del borde (sin la regla de arriba): LEVE (amarillo, < 135) · BUENO (verde, 135-199) · FUERTE (rojo, desde 200). Con los valores de SERVE.speed: un saque
  * flojo (~130) y los segundos saques normales salen amarillos; un saque normal, uno perfecto (~188) o uno con efecto, verdes; solo el DIRECTO (~263)
  * y los saques más rápidos del bot salen rojos.
  */
@@ -213,6 +223,8 @@ export const BOT_SERVE = {
   spinChance: [0.3, 0.55],
   /** Probabilidad de intentar el saque perfecto [primer saque, segundo saque] (se suma 0.2·dificultad). */
   perfectChance: [0.2, 0.1],
+  /** (08-12-2026, usuario) de sus saques PERFECTOS, cuántos son EXACTOS (aviso rojo y, con efecto, SUPER EFECTO) */
+  exactChance: 0.3,
   /** Probabilidad de fallar el golpe en vacío (muy baja). */
   whiffChance: [0.03, 0.01],
   /**

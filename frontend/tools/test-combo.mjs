@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { COMBO, applyComboSpin, chargeCombo, comboGain, comboMasteryBonus, consumeCombo, newCombo } from '../src/logic/Combo.ts';
 
-assert.equal(comboGain('normal'), 20);
+assert.equal(comboGain('normal'), 25);
+assert.equal(comboGain('good'), 30);
+const threeNormalHits = Array.from({ length: 3 }).reduce((combo) => chargeCombo(combo, 'normal'), newCombo());
+assert.ok(threeNormalHits.energy < COMBO.max);
+assert.equal(chargeCombo(threeNormalHits, 'normal').energy, COMBO.max);
 assert.equal(comboGain('perfect'), 35);
 assert.equal(comboGain('defensive'), 5);
 assert.equal(comboGain('charged'), 8);

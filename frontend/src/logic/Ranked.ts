@@ -70,8 +70,18 @@ export function claimWeekly(week: string) {
   return commit((s) => ranked.claimWeekly(s, week));
 }
 
-/** Recompensas semanales por mostrar. */
+/** Resultados semanales pendientes de revisar o cobrar. */
 export const pendingWeekly = () => getPlayer().ranked.rewards.filter((w) => !w.claimed);
+
+/** Consume el aviso una sola vez entre ambas pestañas y futuras visitas a Liga. */
+export function consumeClosedLeagueSeason(): string | undefined {
+  const { closedSeason } = getPlayer().ranked;
+  if (closedSeason) commit((s) => ({
+    ok: true as const,
+    state: { ...s, ranked: { ...s.ranked, closedSeason: undefined } },
+  }));
+  return closedSeason;
+}
 
 export function markRankedSeen() {
   const before = getPlayer();

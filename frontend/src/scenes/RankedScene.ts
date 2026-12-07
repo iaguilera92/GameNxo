@@ -19,7 +19,7 @@ import { LEAGUE_2V2, type LeagueHubView, league2v2Economy } from '../domain/leag
 import { claimWeekly2v2, league2v2State, leagueView2v2, markLeague2v2Seen, pendingWeekly2v2, syncLeague2v2 } from '../logic/League2v2';
 import type { WeeklyReward } from '../domain/rankedState';
 import { onPlayerChange } from '../domain/playerStore';
-import { claimWeekly, markRankedSeen, pendingWeekly, rankedState, rankedView, syncRanked } from '../logic/Ranked';
+import { claimWeekly, consumeClosedLeagueSeason, markRankedSeen, pendingWeekly, rankedState, rankedView, syncRanked } from '../logic/Ranked';
 
 const NAVY = 0x0b1733;
 const NEON = 0x3a7bff;
@@ -82,7 +82,7 @@ type Piece = readonly [number, number, number, number];
  * posición (y posición de premio), victorias de la semana (x/3), récord, racha, tiempo restante, recompensa estimada y las
  * tabla RANKING LIGA (neto semanal, con bots). El título de la pantalla es LIGA (16-11-2026, pedido del usuario).
  * El RANKING GLOBAL (saldo) NO está aquí: se abre desde el menú principal (ui/GlobalRanking.ts) para no confundirlos.
- * Al entrar muestra (una vez) el ascenso y las recompensas semanales. El saldo global va en la píldora de arriba.
+ * Al entrar muestra los ascensos y el cierre mensual pendiente. Las recompensas semanales se abren desde su panel.
  */
 export class RankedScene extends Phaser.Scene {
   private overlay: Phaser.GameObjects.GameObject[] = [];
@@ -470,7 +470,10 @@ export class RankedScene extends Phaser.Scene {
     const rewardVisBot = rewardVisTop + rh * (1 - rPadTop - rPadBot); // dónde termina el dibujo de la recompensa
     const rx0 = W / 2 - rw / 2;
     const rTop = ry - rh / 2;
+    const weekly = is2 ? pendingWeekly2v2() : pendingWeekly();
+    const pending = weekly.find((reward) => reward.eligible) ?? weekly[weekly.length - 1];
     const elig = v.estimate.eligible;
+    const chestReady = pending ? pending.eligible : elig;
     const goldLine = elig ? GOLD : 0x8a7130;
     const hasReward = hasReward0;
     const rg = this.add.graphics();
@@ -502,7 +505,7 @@ export class RankedScene extends Phaser.Scene {
         drawChestIcon(chestObj, 24, 0, 0);
         chestObj.setScale(chestSize / 56);
       }
-      if (!elig) chestObj.setAlpha(0.75);
+      if (!chestReady) chestObj.setAlpha(0.75);
       else {
         const steps: { angle?: number; x: number; duration: number }[] = [];
         for (let k = 0; k < 6; k++) steps.push({ angle: k % 2 ? 4 : -4, x: ccx + (k % 2 ? 2.5 : -2.5), duration: 60 });
@@ -516,9 +519,10 @@ export class RankedScene extends Phaser.Scene {
     const rYp = (py: number) => panVisTop + ((py - RP[1]) / RP[3]) * rh;
     const titleY = hasReward ? rYp(189) : rTop + ribbonH / 2;
     const weeklyTitle = this.add.text(hasReward ? rX(470) : rx0 + 24, titleY, `RECOMPENSA SEMANAL · ${rankDef(v.league).name.toUpperCase()}`, { fontFamily: FONT, fontSize: '18px', color: '#ffffff', stroke: '#4a2c00', strokeThickness: 4 }).setOrigin(0, 0.5).setLetterSpacing(1);
+    const rewardStatus = pending ? (pending.eligible ? 'COBRAR' : 'VER') : elig ? '¡LISTA!' : 'EN CURSO';
     const stTxt = hasReward
-      ? this.add.text(rX(1746), rYp(184), elig ? '¡LISTA!' : 'EN CURSO', { fontFamily: FONT, fontSize: '16px', color: '#4a2600', stroke: '#fff1b8', strokeThickness: 2 }).setOrigin(0.5).setLetterSpacing(1)
-      : this.add.text(rx0 + rw - 22, titleY, elig ? '¡LISTA!' : 'EN CURSO', { fontFamily: FONT, fontSize: '14px', color: elig ? '#fff4b0' : '#5a3200', stroke: elig ? '#4a2c00' : '#ffe9a8', strokeThickness: 3 }).setOrigin(1, 0.5).setLetterSpacing(1);
+      ? this.add.text(rX(1746), rYp(184), rewardStatus, { fontFamily: FONT, fontSize: '16px', color: '#4a2600', stroke: '#fff1b8', strokeThickness: 2 }).setOrigin(0.5).setLetterSpacing(1)
+      : this.add.text(rx0 + rw - 22, titleY, rewardStatus, { fontFamily: FONT, fontSize: '14px', color: elig || pending ? '#fff4b0' : '#5a3200', stroke: elig || pending ? '#4a2c00' : '#ffe9a8', strokeThickness: 3 }).setOrigin(1, 0.5).setLetterSpacing(1);
     if (hasReward) fitText(stTxt, rX(1890) - rX(1595));
     fitText(weeklyTitle, hasReward ? rX(1568) - rX(470) : rw - 56 - stTxt.width);
 
@@ -531,7 +535,7 @@ export class RankedScene extends Phaser.Scene {
     const prizeBandCx = hasReward ? rX(1681) : rx0 + rw * 0.835; // centro del recuadro del premio del arte (x 1450..1870)
     // el cofre y los rayos solo se dibujan si NO hay imagen (el arte ya trae su cofre)
     if (!hasReward) {
-      if (elig) {
+      if (chestReady) {
         const rays = this.add.graphics({ x: cx0, y: bodyY });
         for (let k = 0; k < 8; k++) {
           const a = (k / 8) * Math.PI * 2;
@@ -541,12 +545,12 @@ export class RankedScene extends Phaser.Scene {
       }
       const med = this.add.graphics({ x: cx0, y: bodyY });
       med.fillStyle(0x07152f, 1).fillCircle(0, 0, 33);
-      med.fillStyle(elig ? 0x5a3a00 : 0x2c2410, 1).fillCircle(0, 0, 30);
+      med.fillStyle(chestReady ? 0x5a3a00 : 0x2c2410, 1).fillCircle(0, 0, 30);
       med.lineStyle(2.5, goldLine, 1).strokeCircle(0, 0, 30);
       const chest = this.add.graphics({ x: cx0, y: bodyY + 2 });
       drawChestIcon(chest, 24, 0, 0);
-      if (!elig) chest.setAlpha(0.75);
-      if (elig) this.tweens.add({ targets: chest, angle: { from: -3, to: 3 }, duration: 220, yoyo: true, repeat: -1, repeatDelay: 1800 });
+      if (!chestReady) chest.setAlpha(0.75);
+      if (chestReady) this.tweens.add({ targets: chest, angle: { from: -3, to: 3 }, duration: 220, yoyo: true, repeat: -1, repeatDelay: 1800 });
     }
 
     // premio: fichas [icono + cifra] medidas antes de dibujar; el cuadro se ajusta a ellas (nada se sale)
@@ -605,7 +609,8 @@ export class RankedScene extends Phaser.Scene {
     const tx = contentX;
     const textW = Math.max(80, (hasReward ? rX(1383) : prizeX) - tx - 14); // con imagen: hasta la línea separadora (x 1380)
     const left = v.minWins - v.weekWins;
-    const estSub = elig ? `¡Meta cumplida! Se cobra el domingo${v.estimate.label ? ` · ${v.estimate.label}` : ''}` : `Gana ${left} partida${left === 1 ? '' : 's'} más y se cobra el domingo`;
+    const estSub = pending ? (pending.eligible ? 'Toca para cobrar el cofre pendiente' : 'Toca para ver el resultado de la semana')
+      : elig ? `¡Meta cumplida! Se cobra el domingo${v.estimate.label ? ` · ${v.estimate.label}` : ''}` : `Gana ${left} partida${left === 1 ? '' : 's'} más y se cobra el domingo`;
     // con imagen: el texto en la banda alta del dibujo y los pasos en la baja; sin ella, como antes (±18 de bodyY)
     const estY = hasReward ? rYp(297) : bodyY - 18;
     const est = this.add.text(tx, estY, estSub, { fontFamily: FONT, fontSize: hasReward ? '16px' : '14px', color: '#f2e7c1', stroke: '#2a1c00', strokeThickness: 3 }).setOrigin(0, 0.5);
@@ -630,6 +635,13 @@ export class RankedScene extends Phaser.Scene {
       else this.add.text(dx, pgY, `${i + 1}`, { fontFamily: FONT, fontSize: hasReward ? '16px' : '12px', color: '#c3cad6' }).setOrigin(0.5);
     }
     this.add.text(tx + dotR * 2 + span + 10, pgY, `${Math.min(v.weekWins, v.minWins)}/${v.minWins}`, { fontFamily: FONT, fontSize: hasReward ? '19px' : '14px', color: '#ffffff', stroke: '#1a1000', strokeThickness: hasReward ? 3 : 0 }).setOrigin(0, 0.5);
+
+    if (pending) {
+      const tap = this.add.zone(W / 2, ry, rw, rh).setInteractive({ useHandCursor: true });
+      tap.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+        if (pointer.getDistance() < 12 && !this.overlay.length) this.showWeekly(pending, is2);
+      });
+    }
 
     // ---- líderes de la liga: podio, puestos siguientes y tabla completa
     // panel: la etiqueta del título va montada sobre su borde de arriba (centro en `panelTop`)
@@ -1084,16 +1096,37 @@ export class RankedScene extends Phaser.Scene {
   // ================================================================ avisos al entrar (uno tras otro)
   private presentQueue() {
     if (!this.scene.isActive() || this.overlay.length) return;
+    const season = consumeClosedLeagueSeason();
+    if (season) return this.showSeasonEnd(season);
     const r = rankedState();
     if (r.demotion) return this.showDemotion(r.demotion.from, r.demotion.to, r.demotion.coinsCut);
     if (r.seenLeague !== r.league) return this.showPromotion(r.seenLeague, r.league);
-    const w = pendingWeekly()[0];
-    if (w) return this.showWeekly(w);
-    // LIGA 2V2: su ascenso (con el marco 2v2 nuevo) y su recompensa semanal
     const l2 = league2v2State();
     if (l2 && l2.seenLeague !== l2.league) return this.showPromotion(l2.seenLeague, l2.league, true);
-    const w2 = pendingWeekly2v2()[0];
-    if (w2) return this.showWeekly(w2, true);
+  }
+
+  private showSeasonEnd(season: string) {
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const objs = this.openOverlay(0.85);
+    const p = this.add.container(W / 2, H * 0.45).setDepth(8001);
+    objs.push(p);
+    const w = Math.min(540, W - 40);
+    const panel = this.add.graphics();
+    panel.fillStyle(NAVY, 1).fillRoundedRect(-w / 2, -138, w, 276, 26);
+    panel.lineStyle(3, GOLD, 0.9).strokeRoundedRect(-w / 2, -138, w, 276, 26);
+    const title = this.add.text(0, -85, 'FIN DE TEMPORADA', { fontFamily: FONT, fontSize: '36px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5);
+    fitText(title, w - 32);
+    const month = new Intl.DateTimeFormat('es-CL', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${season}-01T00:00:00Z`));
+    const date = this.add.text(0, -32, month.toUpperCase(), { fontFamily: FONT, fontSize: '24px', color: '#dbe5ff' }).setOrigin(0.5);
+    p.add([panel, title, date]);
+    if ([...pendingWeekly(), ...pendingWeekly2v2()].some((reward) => reward.eligible)) {
+      p.add(this.add.text(0, 13, 'Cobra tus cofres semanales en su pestaña de Liga.', { fontFamily: FONT, fontSize: '18px', color: '#9fb4e0', align: 'center', wordWrap: { width: w - 40 } }).setOrigin(0.5));
+    }
+    p.add(arcadeButton(this, 0, 78, Math.min(270, w - 40), 64, 'CONTINUAR', () => {
+      this.closeOverlay();
+      this.time.delayedCall(200, () => this.presentQueue());
+    }, { palette: 'yellow' }));
   }
 
   /** Animación de ascenso de liga. */
@@ -1187,7 +1220,7 @@ export class RankedScene extends Phaser.Scene {
     g.fillStyle(NAVY, 0.98).fillRoundedRect(-pw / 2, -ph / 2, pw, ph, 26);
     g.lineStyle(3, w.eligible ? GOLD : NEON, 1).strokeRoundedRect(-pw / 2, -ph / 2, pw, ph, 26);
     p.add(g);
-    p.add(this.add.text(0, -ph / 2 + 46, 'FIN DE TEMPORADA', { fontFamily: FONT, fontSize: '36px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5).setLetterSpacing(2));
+    p.add(this.add.text(0, -ph / 2 + 46, 'CIERRE SEMANAL', { fontFamily: FONT, fontSize: '36px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5).setLetterSpacing(2));
     p.add(this.add.text(0, -ph / 2 + 84, `Semana del ${w.week.split('-').reverse().join('/')}`, { fontFamily: FONT, fontSize: '17px', color: '#9fb4e0' }).setOrigin(0.5));
     const badge = new RankBadge(this, 0, -ph / 2 + 200, { rank: w.league, level: 99, size: 170, doubles: two, position: w.league === 'challenger' ? (w.position ?? undefined) : undefined });
     p.add(badge);
@@ -1319,10 +1352,10 @@ export class RankedScene extends Phaser.Scene {
       this.tweens.add({ targets: s, y: s.y - Phaser.Math.Between(120, 360), alpha: { from: 0.15, to: 0.9 }, angle: 180, duration: Phaser.Math.Between(2600, 5200), yoyo: true, repeat: -1, delay: Phaser.Math.Between(0, 2500), ease: 'Sine.easeInOut' });
     }
     // título
-    const title = add(this.add.text(cx, H * 0.1, 'FIN DE TEMPORADA', { fontFamily: FONT, fontSize: '50px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 10 }).setOrigin(0.5).setDepth(D + 5));
+    const title = add(this.add.text(cx, H * 0.1, 'COFRE SEMANAL', { fontFamily: FONT, fontSize: '50px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 10 }).setOrigin(0.5).setDepth(D + 5));
     fitText(title, W - 40);
     title.setShadow(0, 6, '#0a1638', 0, true, true);
-    const sub = add(this.add.text(cx, H * 0.1 + 56, `${rankDef(w.league).name.toUpperCase()}${two ? ' · 2V2' : ''}  ·  COFRE SEMANAL`, { fontFamily: FONT, fontSize: '22px', color: st.css, stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0.5).setDepth(D + 5).setLetterSpacing(1));
+    const sub = add(this.add.text(cx, H * 0.1 + 56, `${rankDef(w.league).name.toUpperCase()}${two ? ' · 2V2' : ''}`, { fontFamily: FONT, fontSize: '22px', color: st.css, stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0.5).setDepth(D + 5).setLetterSpacing(1));
     title.setScale(0.4).setAlpha(0);
     sub.setAlpha(0);
     this.tweens.add({ targets: title, scale: 1, alpha: 1, duration: 420, ease: 'Back.easeOut' });

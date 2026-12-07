@@ -192,7 +192,7 @@ El rival se elige por tu nivel (tu nivel ±2; en Ranked, +2 por liga): subir de 
 
 ## 8. Ruleta diaria (`frontend/src/domain/wheelConfig.ts`)
 
-4 giros por día, 1 por partida completada (ganada o perdida; rendirse no da giro). Se reinicia a las 23:59, hora de
+4 giros por día, 1 por victoria en una partida completada. Se reinicia a las 23:59, hora de
 Chile.
 
 | Premio | Probabilidad |

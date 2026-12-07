@@ -24,6 +24,7 @@ import { openPassiveDialog } from '../ui/passiveInfo';
 import { CHAR_COLOR_LIST, COLOR_SKINS, charColorItem, parseCharColorItem } from '../domain/charColors';
 import { CHEST } from '../domain/chest';
 import { playChestEvolve } from '../ui/chestEvolve';
+import { mysteryIcon } from '../ui/mysteryIcon';
 import { CHEST_TEX, WHEEL_FRAME, chestImage, drawChestIcon, drawWheelFace } from '../ui/wheelArt';
 import { passPortrait, queuePassPortraits } from '../characters/passPortrait';
 import { addPortrait, portraitDef } from '../characters/portrait';
@@ -530,6 +531,9 @@ export class BattlePassScene extends Phaser.Scene {
       } else if (reward.kind === 'chest' && this.textures.exists(CHEST_TEX[0])) {
         // (21-11-2026, usuario) el COFRE es nuestra imagen (cofre-normal.webp, la de la ruleta y el menú), no el dibujo de antes
         c.add(chestImage(this, cx, iy, 108, 0));
+      } else if (reward.kind === 'mystery') {
+        // (05-12-2026, usuario) PREMIO OCULTO: el orbe con el "?" (ui/mysteryIcon.ts, el mismo de MAESTRÍA)
+        c.add(mysteryIcon(this, cx, iy, 98));
       } else {
         const ic = this.add.graphics({ x: cx, y: iy }).setScale(1.6);
         this.drawReward(ic, reward);
@@ -544,12 +548,15 @@ export class BattlePassScene extends Phaser.Scene {
         }
       }
       if (reward.kind === 'character' && heroPortrait && this.textures.exists(heroPortrait.key)) c.add(this.add.image(cx, iy, heroPortrait.key).setDisplaySize(68, 88));
-      if (reward.kind === 'mystery') c.add(this.add.text(cx, iy, '?', { fontFamily: FONT, fontSize: '60px', color: '#ffffff', stroke: '#06122e', strokeThickness: 7 }).setOrigin(0.5));
       const label = rewardLabel(reward);
       const t = this.add.text(cx, cy + (label.sub ? 46 : 56), label.top, { fontFamily: FONT, fontSize: '26px', color: '#ffffff', stroke: prem ? '#04392a' : '#06122e', strokeThickness: 5 }).setOrigin(0.5);
       fitText(t, w - 50);
       c.add(t);
-      if (label.sub) c.add(this.add.text(cx, cy + 72, label.sub, { fontFamily: FONT, fontSize: '13px', color: prem ? '#d4ffea' : '#d1e3ff' }).setOrigin(0.5).setLetterSpacing(1));
+      if (label.sub) {
+        const subtitle = this.add.text(cx, cy + 72, label.sub, { fontFamily: FONT, fontSize: '13px', color: prem ? '#d4ffea' : '#d1e3ff' }).setOrigin(0.5).setLetterSpacing(1);
+        fitText(subtitle, w - 20);
+        c.add(subtitle);
+      }
     }
 
     if (claimed) {
@@ -856,9 +863,11 @@ export class BattlePassScene extends Phaser.Scene {
       g.lineStyle(3, CHEST.colors[0], 1).strokeCircle(0, 0, 27);
       drawChestIcon(g, 19);
     } else if (r.kind === 'mystery') {
-      g.fillStyle(0x07152f, 1).fillCircle(0, 0, 29);
-      g.lineStyle(3, NEON, 1).strokeCircle(0, 0, 27);
-      g.fillStyle(NEON, 0.22).fillCircle(0, 0, 23);
+      // (respaldo; la fila usa ui/mysteryIcon.ts) orbe morado con aro dorado
+      g.fillStyle(0x0a0b2a, 1).fillCircle(0, 0, 29);
+      g.fillStyle(GOLD, 1).fillCircle(0, 0, 27);
+      g.fillStyle(0x6a2fd6, 1).fillCircle(0, 0, 23);
+      g.fillStyle(0xffffff, 0.35).fillCircle(-7, -9, 7);
     } else if (r.kind === 'character') {
       const accent = r.style ? GOLD : NEON;
       g.fillStyle(0x07152f, 1).fillCircle(0, 0, 29);
@@ -909,8 +918,7 @@ export class BattlePassScene extends Phaser.Scene {
     // (21-11-2026, usuario) DINERO y MONEDAS (1v1 y 2v2): se reclaman en silencio, sin celebración ni vuelo a la billetera (quien junta rápido no espera)
     if (r.kind === 'cash' || r.kind === 'coins' || r.kind === 'coins2v2') return this.quietGain(r, x, y);
     if (r.kind === 'character') return this.characterUnlock(r);
-    // (02-12-2026) SORPRESA sin nada nuevo que dar (ya tenía todos): solo su compensación en dinero
-    if (r.kind === 'mystery') return this.quietGain({ kind: 'cash', amount: dupCash ?? 0 }, x, y);
+    if (r.kind === 'mystery') return this.toast('Ya tienes todos los cosméticos disponibles para este premio');
     // lo demás (efecto pelota, cargando golpe, color, emote, rayos, cofre) tiene su celebración a pantalla completa (rewardUnlock)
     this.rewardUnlock(r, x, y, dupCash);
   }
@@ -970,7 +978,7 @@ export class BattlePassScene extends Phaser.Scene {
     });
   }
   /**
-   * (18-11-2026, usuario) Celda de un EMOTE LEGENDARIO (animado): fondo dorado-naranja con rayos de luz que giran, cinta "LEGENDARIO" y el emote
+   * (18-11-2026, usuario) Celda de una reacción legendaria animada, con rayos de luz que giran y cinta "LEGENDARIA".
    * ANIMADO en bucle con la cara de MAI (es el Pase de Mai). (cx, iy) = centro del icono; w × h = la celda.
    */
   private legendEmoteArt(c: Phaser.GameObjects.Container, cx: number, iy: number, w: number, h: number, kind: EmoteKind, skin?: string) {
@@ -996,14 +1004,14 @@ export class BattlePassScene extends Phaser.Scene {
       c.add(spr);
       if (this.anims.exists(`${key}-loop`)) spr.play(`${key}-loop`);
     }
-    // cinta LEGENDARIO arriba
+    // cinta LEGENDARIA arriba
     const rw = 132;
     const ry = top + 4;
     const rib = this.add.graphics();
     rib.fillStyle(0x3a1600, 1).fillRoundedRect(cx - rw / 2 - 2, ry - 2, rw + 4, 26, 13);
     rib.fillGradientStyle(0xffe14d, 0xffe14d, 0xff8a1e, 0xff8a1e, 1).fillRoundedRect(cx - rw / 2, ry, rw, 22, 11);
     c.add(rib);
-    c.add(this.add.text(cx, ry + 11, 'LEGENDARIO', { fontFamily: FONT, fontSize: '15px', color: '#3a1600' }).setOrigin(0.5).setLetterSpacing(2));
+    c.add(this.add.text(cx, ry + 11, 'LEGENDARIA', { fontFamily: FONT, fontSize: '15px', color: '#3a1600' }).setOrigin(0.5).setLetterSpacing(2));
     // destellos
     for (let i = 0; i < 3; i++) {
       const st = this.add.star(cx + (i - 1) * 46, iy - 30 + (i % 2) * 50, 4, 3, 9, 0xffffff).setBlendMode(ADD).setScale(0);
@@ -1189,7 +1197,7 @@ export class BattlePassScene extends Phaser.Scene {
       ? r.item.split(':') as [string, EmoteKind, string?] : [];
     const legend = !!(emoteKind && EMOTE_ANIM[emoteKind]);
     const it = r.kind === 'item' ? r.item : '';
-    const title = r.kind === 'rays' ? '¡RAYOS!' : r.kind === 'chest' ? (r.coins ? '¡COFRE ÉPICO!' : r.upgraded ? '¡COFRE EVOLUCIONADO!' : '¡COFRE NUEVO!') : emoteKind ? (legend ? '¡EMOTE LEGENDARIO!' : '¡EMOTE NUEVO!') : it.startsWith('charge:') ? '¡CARGANDO GOLPE NUEVO!' : it.startsWith('style:') ? '¡EFECTO DE PELOTA NUEVO!' : it.startsWith('color:') ? '¡ESTILO NUEVO!' : '¡NUEVO!';
+    const title = r.kind === 'rays' ? '¡RAYOS!' : r.kind === 'chest' ? (r.coins ? '¡COFRE ÉPICO!' : r.upgraded ? '¡COFRE EVOLUCIONADO!' : '¡COFRE NUEVO!') : emoteKind ? (legend ? '¡REACCIÓN LEGENDARIA!' : '¡REACCIÓN NUEVA!') : it.startsWith('charge:') ? '¡CARGANDO GOLPE NUEVO!' : it.startsWith('style:') ? '¡EFECTO DE PELOTA NUEVO!' : it.startsWith('color:') ? '¡ESTILO NUEVO!' : '¡NUEVO!';
     const main = r.kind === 'rays' ? `+${r.amount}` : label.top;
     uiSound(this, 'duel-win');
     const dim = add(this.add.image(0, 0, this.unlockBgKey(W, H)).setOrigin(0).setAlpha(0).setInteractive());
@@ -1507,6 +1515,6 @@ function rewardLabel(r: BpReward): { top: string; sub: string } {
   if (r.kind === 'chest') return { top: 'COFRE', sub: 'COFRE NORMAL' };
   if (r.kind === 'character') return { top: r.name.toUpperCase(), sub: r.color ? 'PERSONAJE · ESTILO DORADO' : r.style ? 'PERSONAJE · ESTILO ORO' : 'PERSONAJE NUEVO' };
   if (r.kind === 'mystery') return { top: 'PREMIO OCULTO', sub: '' };
-  const sub = r.item.startsWith('emote:') ? (EMOTE_ANIM[r.item.split(':')[1] as EmoteKind] ? 'EMOTE LEGENDARIO' : 'EMOTE') : r.item.startsWith('charge:') ? 'CARGANDO GOLPE' : r.item.startsWith('style:') ? 'EFECTO PELOTA' : 'ESTILO';
+  const sub = r.item.startsWith('emote:') ? (EMOTE_ANIM[r.item.split(':')[1] as EmoteKind] ? 'REACCIÓN LEGENDARIA' : 'REACCIÓN') : r.item.startsWith('charge:') ? 'CARGANDO GOLPE' : r.item.startsWith('style:') ? 'EFECTO PELOTA' : 'ESTILO';
   return { top: r.name.replace('Estilo ', '').toUpperCase(), sub };
 }

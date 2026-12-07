@@ -7,8 +7,8 @@ export const comboMasteryMultiplier = (level: number) => 1 + comboMasteryBonus(l
 /** Reglas puras del COMBO: no dependen de Phaser ni de la escena. */
 export const COMBO = {
   max: 100,
-  normal: 20,
-  good: 25,
+  normal: 25,
+  good: 30,
   perfect: 35,
   defensive: 5,
   charged: 8,
@@ -16,11 +16,13 @@ export const COMBO = {
   dropZero: 5,
   maxLob: 6,
   selectMs: 5000,
-  pauseMs: 1000,
+  pauseMs: 1500,
   /** (02-12-2026, usuario: "que el golpe sea 0,5 s más rápido") AGILIDAD: su estirada del COMBO (jugador y rival) */
   agilityPauseMs: 500,
   /** (02-12-2026, usuario) PRECISIÓN: tiempo para elegir el lado (antes el mismo pauseMs, 1 s) */
   precisionPauseMs: 2500,
+  /** Tiempo para ajustar la mira después de elegir una esquina. */
+  precisionReleaseMs: 600,
   /** (02-12-2026, usuario: "la mira un poco pequeña") 12 -> 22 (mitad del lado de cada cuadro, unidades de cancha) */
   precisionTargetHalfSize: 22,
   /** (02-12-2026, usuario: "más rápida y no tan globo") golpe del COMBO de PRECISIÓN: velocidad sobre SHOT_SPEED y margen sobre la red */

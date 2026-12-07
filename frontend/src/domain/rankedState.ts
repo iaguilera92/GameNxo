@@ -64,6 +64,8 @@ export interface RankedState {
   /** semana (lunes AAAA-MM-DD) y mes (AAAA-MM) a los que pertenecen los datos */
   week: string;
   month: string;
+  /** Temporada mensual cerrada que falta anunciar en Liga (AAAA-MM). */
+  closedSeason?: string;
   /** partidas Ranked liquidadas en la semana (ganadas + perdidas, rendición y abandono incluidos) */
   weekMatches: number;
   /** RANKING LIGA (v2): resultado NETO de la semana en Ranked (apuestas ganadas − perdidas). Puede ser negativo. Vuelve a 0 cada semana */

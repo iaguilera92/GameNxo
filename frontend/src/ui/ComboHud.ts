@@ -11,11 +11,11 @@ export class ComboHud {
   private visible = true;
   private absorbing = false;
   private absorbToken = 0;
+  private drainTween?: Phaser.Tweens.Tween;
   private absorbCalls: Phaser.Time.TimerEvent[] = [];
   private absorbTweens: Phaser.Tweens.Tween[] = [];
   private absorbOrbs: Phaser.GameObjects.Container[] = [];
-  private absorbOnArrive?: (i: number) => void;
-  private absorbOnDone?: () => void;
+  private absorbOnDone?: (arrived: boolean) => void;
   /** 0..1: brillo pulsante del estado listo (100 %). */
   private readyPulse = 0;
   private x = 0;
@@ -166,18 +166,17 @@ export class ComboHud {
   get isAbsorbing() { return this.absorbing; }
 
   /** La barra se vacía en pantalla y sus fragmentos de energía llegan visualmente al personaje. */
-  absorbTo(x: number, y: number, color = 0xffe36b, onArrive?: (i: number) => void, onDone?: () => void) {
+  absorbTo(x: number, y: number, color = 0xffe36b, onDone?: (arrived: boolean) => void) {
     this.completeAbsorb(false);
     const token = ++this.absorbToken;
     const initialFill = this.w * (this.visualEnergy / COMBO.max);
     const barX = this.x;
     const barY = this.y;
     this.absorbing = true;
-    this.absorbOnArrive = onArrive;
     this.absorbOnDone = onDone;
     this.fillTween?.stop();
     // Se ve cómo el lleno se drena antes de ocultar la barra.
-    this.scene.tweens.add({
+    this.drainTween = this.scene.tweens.add({
       targets: this,
       visualEnergy: 0,
       duration: 350,
@@ -185,24 +184,21 @@ export class ComboHud {
       onUpdate: () => this.draw(),
       onComplete: () => {
         if (token !== this.absorbToken) return;
-        this.absorbing = false;
+        this.drainTween = undefined;
         this.setVisible(false);
-        const done = this.absorbOnDone;
-        this.absorbOnDone = undefined;
-        this.absorbOnArrive = undefined;
-        done?.();
       },
     });
     // El frente de vaciado viaja de derecha a izquierda: cada fragmento nace en
     // el borde que se está consumiendo, no repartido de golpe por toda la barra.
     // Una lluvia densa de orbes, con arco y destello al llegar, para que se lea
     // claramente toda la energía de la barra viajando al personaje.
-    const fragments = 40;
+    const fragments = 48;
+    let arrived = 0;
     for (let i = 0; i < fragments; i++) {
       const tint = i % 6 === 0 ? 0xffffff : i % 4 === 0 ? 0xffef9a : color;
       const progress = i / (fragments - 1);
       // Más partículas, pero la transferencia completa mantiene su ritmo ágil.
-      const call = this.scene.time.delayedCall(i * 10, () => {
+      const call = this.scene.time.delayedCall(i * 8, () => {
         if (token !== this.absorbToken) return;
         const sx = barX + initialFill * (1 - progress);
         const sy = barY + Phaser.Math.Between(-7, 7);
@@ -229,7 +225,7 @@ export class ComboHud {
             orb.destroy();
             const spark = this.scene.add.star(x, y, 4, 2, 10, 0xffffff, 1).setScrollFactor(0).setDepth(10001).setBlendMode(Phaser.BlendModes.ADD);
             this.scene.tweens.add({ targets: spark, scale: 2.8, alpha: 0, duration: 90, ease: 'Quad.easeOut', onComplete: () => spark.destroy() });
-            this.absorbOnArrive?.(i);
+            if (++arrived === fragments) this.finishAbsorb(true, true);
           },
         }));
       });
@@ -239,26 +235,26 @@ export class ComboHud {
 
   /** Completa de inmediato la transferencia visual para que el COMBO se pueda usar sin esperar partículas. */
   completeAbsorb(notify = true) {
-    if (!this.absorbing && !this.absorbOnDone && !this.absorbCalls.length && !this.absorbTweens.length && !this.absorbOrbs.length) return;
+    if (!this.absorbing) return;
     this.absorbToken++;
+    this.drainTween?.stop();
     this.absorbCalls.forEach(c => c.destroy());
-    this.absorbCalls = [];
     this.absorbTweens.forEach(t => t.stop());
-    this.absorbTweens = [];
     this.absorbOrbs.forEach(o => o.destroy());
+    this.finishAbsorb(false, notify);
+  }
+
+  private finishAbsorb(arrived: boolean, notify: boolean) {
+    this.drainTween = undefined;
+    this.absorbCalls = [];
+    this.absorbTweens = [];
     this.absorbOrbs = [];
-    this.fillTween?.stop();
     this.absorbing = false;
     this.visualEnergy = 0;
     this.setVisible(false);
-    const onArrive = this.absorbOnArrive;
     const onDone = this.absorbOnDone;
-    this.absorbOnArrive = undefined;
     this.absorbOnDone = undefined;
-    if (notify) {
-      onArrive?.(39);
-      onDone?.();
-    }
+    if (notify) onDone?.(arrived);
   }
 
   destroy() {

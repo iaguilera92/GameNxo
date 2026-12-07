@@ -31,8 +31,7 @@ export const HALF_BODY = 72;
  * Coloca `ch` según `a`: posición, escala (con `boost` extra), giro, agachado, transparencia y sombra. Devuelve la proyección del suelo
  * (la usa quien llama para el polvo de carrera y la profundidad).
  */
-export function placeActor(ch: Phaser.GameObjects.Container & { shadow: Phaser.GameObjects.Ellipse }, a: PoseActor, boost = 1) {
-  const p = project(a.x, a.y);
+export function placeActor(ch: Phaser.GameObjects.Container & { shadow: Phaser.GameObjects.Ellipse }, a: PoseActor, boost = 1, p = project(a.x, a.y)) {
   const k = p.s * VIEW.CHAR_K * boost;
   // SUPERSALTO: el dibujo sube (lift en z) pero la profundidad sigue la del suelo
   const sy = a.lift ? project(a.x, a.y, a.lift).sy : p.sy;

@@ -1,11 +1,12 @@
 equipar: nxo/helicopter
 ULTI: helicopter
-endMs 5914
-0 {"t":2633,"lift":240,"spin":1.57,"custom":true,"anim":{"state":"remate","anim":"nxo-special-smash-power","frame":2,"paused":true}}
-1 {"t":2767,"lift":240,"spin":1.57,"custom":true,"anim":{"state":"remate","anim":"nxo-special-smash-power","frame":2,"paused":true}}
-2 {"t":5333,"lift":222,"spin":0,"custom":true,"anim":{"state":"swing","anim":"nxo-special-smash-power","frame":5,"paused":false}}
-zz 0 {"botStun":1.5,"legend":false}
-zz 1 {"botStun":0.73,"legend":false}
-zz 2 {"botStun":-0.02,"legend":false}
-después: {"phase":"rally","botStun":-0.016629999999999114,"legend":false}
+endMs 4664
+0 {"t":1217,"lift":0,"spin":0,"anim":{"state":"idle","anim":"nxo-idle","frame":6,"paused":false}}
+1 {"t":2350,"lift":150,"spin":1.57,"custom":true,"anim":{"state":"remate","anim":"nxo-special-smash-power","frame":2,"paused":true}}
+2 {"t":2500,"lift":166,"spin":1.57,"custom":true,"anim":{"state":"remate","anim":"nxo-special-smash-power","frame":2,"paused":true}}
+3 {"t":3500,"lift":234,"spin":1.57,"custom":true,"anim":{"state":"remate","anim":"nxo-special-smash-power","frame":2,"paused":true}}
+zz 0 {"botStun":0,"legend":false}
+zz 1 {"botStun":1.4,"legend":false}
+zz 2 {"botStun":0.62,"legend":false}
+después: {"phase":"rally","botStun":0.6166599999999999,"legend":false}
 sin errores

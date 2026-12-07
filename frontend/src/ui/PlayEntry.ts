@@ -31,9 +31,9 @@ function saveBet(b: number) {
 
 /**
  * Botón JUGAR del menú con la entrada de Liga o la apuesta fija del tutorial.
- *   [ JUGAR   (🪙 500 x1) (i) ]
+ *   [ JUGAR   (🪙 500 x1) ]
  * - Tocar el monto abre la elección de apuesta (normal / x2).
- * - Tocar (i) explica cuánto se cobra en la liga y que se puede apostar x2.
+ * - La explicación de la apuesta está dentro del selector que se abre al tocar el monto.
  * - Tocar JUGAR juega con la apuesta elegida.
  * - Sin monedas ni para x1: muestra "AMISTOSO" (sin monto ni info) y juega sin apostar (`onPlay(null)`):
  *   rival de Ranked igual, gana EXP y ruleta, pero no monedas de apuesta.
@@ -59,16 +59,11 @@ export function rankedPlayButton(scene: Phaser.Scene, x: number, y: number, w: n
   const label = btn.getData('label') as Phaser.GameObjects.Text;
 
   // zona derecha: monto (tocable) + información, por encima del botón (reciben el toque ellos)
-  const infoR = h * 0.15; // (i) compacto
-  const infoX = x + w / 2 - 18 - infoR - h * 0.04; // margen por la forma inclinada
   const pillH = compact ? h * 0.34 : h * 0.56;
   // contenedor exterior = sigue al botón (posición/escala al aplastarse); interior = animaciones propias
   const pill = scene.add.container(0, y + pillDy).setDepth(btn.depth + 1);
-  const info = scene.add.container(infoX, y).setDepth(btn.depth + 1);
   const pillBody = scene.add.container(0, 0);
-  const infoBody = scene.add.container(0, 0);
   pill.add(pillBody);
-  info.add(infoBody);
   let pillBaseX = 0;
 
   /** sin monedas ni para la entrada x1: juega igual, sin apostar (sin ranking) */
@@ -81,7 +76,6 @@ export function rankedPlayButton(scene: Phaser.Scene, x: number, y: number, w: n
     const entry = tutorial ? tutorialStakes(getPlayer().coins).entry : stakeFor(bet).entry;
     const ur = unranked();
     const pw = ur ? drawUnrankedChip(scene, pillBody, pillH) : drawStakePill(scene, pillBody, entry, bet, pillH);
-    info.setVisible(!ur && !compact);
     pill.setSize(pw, pillH + 16);
     if (compact) {
       // botón chico: el rótulo arriba y la píldora (o AMISTOSO) debajo, los dos centrados
@@ -92,7 +86,7 @@ export function rankedPlayButton(scene: Phaser.Scene, x: number, y: number, w: n
       label.setPosition(0, -h * 0.17);
       return;
     }
-    pillBaseX = ur ? x + w / 2 - 18 - h * 0.04 - pw / 2 : infoX - infoR - 6 - pw / 2;
+    pillBaseX = x + w / 2 - 18 - pw / 2;
     pill.setX(pillBaseX);
     const leftEdge = x - w / 2 + h * 0.2;
     if (ur) {
@@ -134,25 +128,12 @@ export function rankedPlayButton(scene: Phaser.Scene, x: number, y: number, w: n
     });
   });
 
-  // icono informativo (i)
-  const ig = scene.add.graphics();
-  ig.fillStyle(0x000000, 0.25).fillCircle(1, 3, infoR);
-  ig.fillStyle(NAVY, 0.92).fillCircle(0, 0, infoR);
-  ig.lineStyle(2, 0xffffff, 0.95).strokeCircle(0, 0, infoR);
-  const it = scene.add.text(0, 1, 'i', { fontFamily: FONT, fontSize: `${Math.round(infoR * 1.35)}px`, color: '#ffffff' }).setOrigin(0.5);
-  infoBody.add([ig, it]);
-  info.setSize(infoR * 2 + 22, infoR * 2 + 30).setInteractive({ useHandCursor: true });
-  // latido suave para que se note
-  scene.tweens.add({ targets: infoBody, scale: 1.12, duration: 700, yoyo: true, repeat: -1, repeatDelay: 1600, ease: 'Sine.easeInOut' });
-  info.on('pointerup', () => tutorial ? openTutorialBetInfo(scene) : openPlayInfo(scene, () => pill.emit('pointerup')));
-
-  // al presionar JUGAR el botón se aplasta (su contenedor interior escala): monto e (i) lo acompañan
+  // Al presionar JUGAR el monto acompaña la animación del botón.
   const inner = btn.list[0] as Phaser.GameObjects.Container;
   const follow = () => {
     if (!btn.active || !pill.active) return;
     const k = inner.scaleX;
     pill.setScale(k).setPosition(x + (pillBaseX - x) * k, y + (pillDy + inner.y) * k);
-    info.setScale(k).setPosition(x + (infoX - x) * k, y + inner.y * k);
   };
   scene.events.on(Phaser.Scenes.Events.UPDATE, follow);
   btn.once(Phaser.GameObjects.Events.DESTROY, () => scene.events.off(Phaser.Scenes.Events.UPDATE, follow)); // (19-11-2026) el menú rearma la fila al cambiar de liga
@@ -280,14 +261,15 @@ function openBetPicker(scene: Phaser.Scene, current: number, onPick: (bet: numbe
   const v = rankedView();
   const st = LEAGUE_STYLE[v.league];
   const pw = Math.min(620, scene.scale.width - 40);
-  const ph = 440;
+  const ph = 460;
   const { p, close } = modal(scene, pw, ph, GOLD);
   p.add(scene.add.text(0, -ph / 2 + 44, 'ELIGE TU APUESTA', { fontFamily: FONT, fontSize: '32px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5).setLetterSpacing(2));
   p.add(scene.add.text(0, -ph / 2 + 82, `Liga ${rankDef(v.league).name} · tu saldo ${fmtCoins(v.coins)}`, { fontFamily: FONT, fontSize: '18px', color: st.css }).setOrigin(0.5));
+  p.add(scene.add.text(0, -ph / 2 + 112, `Cada partida cuesta ${fmtCoins(v.stakes[0].entry)} y ganas ${fmtCoins(v.stakes[0].prize)} si vences. El rival no apuesta.`, { fontFamily: FONT, fontSize: '16px', color: '#dbe5ff', align: 'center', wordWrap: { width: pw - 56 } }).setOrigin(0.5));
   const cw = (pw - 56) / 2;
   v.stakes.forEach((sk, i) => {
     const cx = (i === 0 ? -1 : 1) * (cw / 2 + 8);
-    const cy = 30;
+    const cy = 42;
     const sel = sk.bet === current;
     const col = sk.bet > 1 ? RED : GOLD;
     const g = scene.add.graphics();
@@ -307,13 +289,13 @@ function openBetPicker(scene: Phaser.Scene, current: number, onPick: (bet: numbe
         if (!sk.affordable) return;
         onPick(sk.bet);
         close();
-      }, { palette: !sk.affordable ? 'grey' : sk.bet > 1 ? 'red' : 'yellow' }),
+      }, { palette: !sk.affordable ? 'grey' : sk.bet > 1 ? 'red' : 'yellow', noShadow: true }),
     );
   });
   p.add(scene.add.text(0, ph / 2 - 30, 'Si pierdes, pierdes lo que pagaste. El rival no apuesta.', { fontFamily: FONT, fontSize: '15px', color: '#7f93bf' }).setOrigin(0.5));
 }
 
-/** (i): cuánto se cobra en la liga y que se puede apostar x2. */
+/** Información de la apuesta de liga. */
 export function openPlayInfo(scene: Phaser.Scene, openPicker?: () => void, onClose?: () => void) {
   const v = rankedView();
   const st = LEAGUE_STYLE[v.league];

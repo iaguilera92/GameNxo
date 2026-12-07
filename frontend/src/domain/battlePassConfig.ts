@@ -35,7 +35,7 @@ export type BpReward =
   | { kind: 'chest'; level?: 0 | 1 | 2; upgraded?: boolean; coins?: number }
   /**
    * (02-12-2026, usuario) PREMIO SORPRESA: la celda muestra "?" y al reclamarlo sale uno de ese tipo que la cuenta NO tiene (de cualquier
-   * personaje). `legend` = emote legendario. Lo entregado (given) es el ítem real (kind 'item').
+   * personaje). `legend` = reacción legendaria. Si se agota la categoría, se elige otro cosmético disponible del Pase.
    */
   | { kind: 'mystery'; cat: MysteryCat; legend?: true };
 
@@ -81,7 +81,7 @@ export const BP_SEASON = {
    */
   premiumRealPrice: '$3.990 CLP',
   premiumRealMoney: true,
-  /** si un premio de cosmético ya se tiene: compensación en dinero (baja: no debe inflar el dinero del pase) */
+  /** Compensación al repetir un cosmético fijo del Pase. */
   duplicateCash: 3,
   /** regalo de bienvenida (no cuenta como nivel del pase): el primer emote, para tener uno desde la primera partida */
   // (18-11-2026, usuario) al empezar NO se tiene ningún emote: la bienvenida ya no regala RISA (pasa al nivel 2; aquí queda su dinero)

@@ -164,7 +164,26 @@ export class LobMarker {
  * Efectos del SMASH POTENCIADO (además de los del SMASH normal): destello dorado + azul, ondas dobles
  * y un leve "zoom" de cámara. Sin textos grandes.
  */
+/** (08-12-2026, usuario) hoja del IMPACTO del SUPER SMASH (assets/fx/super-smash-impacto.webp): 8 cuadros de 384 (4 × 2) sobre negro, sumada como luz (ADD) */
+const SS_FX = { key: 'fx-super-smash', file: 'assets/fx/super-smash-impacto.webp', frame: 384, frames: 8, fps: 20, scale: 1.1 }; // 8 cuadros a 20 = 0,4 s (lo que duraba el de antes)
+
+/** Carga la hoja del impacto (MatchScene.preload). */
+export function queueSuperSmashFx(load: Phaser.Loader.LoaderPlugin) {
+  if (!load.textureManager.exists(SS_FX.key)) load.spritesheet(SS_FX.key, SS_FX.file, { frameWidth: SS_FX.frame, frameHeight: SS_FX.frame });
+}
+
 export function superSmashFx(scene: Phaser.Scene, sx: number, sy: number) {
+  // (08-12-2026, usuario) IMPACTO del SUPER SMASH: un solo sprite animado (estallido, aro de choque, chispas y humo); el temblor lo pone quien
+  // llama. Vale para el tuyo, el del bot y el del rival online (los tres llaman aquí). Sin la hoja, el dibujo de antes (aros y destello)
+  if (scene.textures.exists(SS_FX.key)) {
+    const anim = `${SS_FX.key}-play`;
+    if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(SS_FX.key, { start: 0, end: SS_FX.frames - 1 }), frameRate: SS_FX.fps, repeat: 0 });
+    const sp = scene.add.sprite(sx, sy, SS_FX.key, 0).setDepth(3601).setScale(SS_FX.scale).setBlendMode(Phaser.BlendModes.ADD);
+    sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sp.destroy());
+    sp.play(anim);
+    scene.cameras.main.flash(140, 255, 220, 120);
+    return;
+  }
   for (const [col, delay, size] of [
     [0xffc42e, 0, 5],
     [0x3a8bff, 70, 6.5],
@@ -174,11 +193,5 @@ export function superSmashFx(scene: Phaser.Scene, sx: number, sy: number) {
   }
   const core = scene.add.circle(sx, sy, 26, 0xfff1b8, 0.9).setDepth(3601).setBlendMode(Phaser.BlendModes.ADD);
   scene.tweens.add({ targets: core, scale: 2.6, alpha: 0, duration: 260, onComplete: () => core.destroy() });
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2;
-    const d = Phaser.Math.FloatBetween(50, 120);
-    const st = scene.add.star(sx, sy, 4, 3, 9, i % 2 ? 0xffd23f : 0x6fd0ff).setDepth(3601).setBlendMode(Phaser.BlendModes.ADD);
-    scene.tweens.add({ targets: st, x: sx + Math.cos(a) * d, y: sy + Math.sin(a) * d * 0.7, alpha: 0, angle: 220, duration: 380, onComplete: () => st.destroy() });
-  }
   scene.cameras.main.flash(140, 255, 220, 120);
 }

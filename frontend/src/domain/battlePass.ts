@@ -110,12 +110,10 @@ function grantBpReward(player: PlayerState, reward: BpReward): { state: PlayerSt
     return { state: r.state, given };
   }
   if (reward.kind === 'mystery') {
-    // (02-12-2026, usuario) SORPRESA: uno de ese tipo que la cuenta no tiene; si ya los tiene todos, la compensación de siempre
-    const pool = mysteryPool(reward.cat, !!reward.legend).filter((p) => !owns(n, p.item));
-    if (!pool.length) {
-      n.gems += BP_SEASON.duplicateCash;
-      return { state: n, given: reward, dupCash: BP_SEASON.duplicateCash };
-    }
+    const unowned = ({ item }: { item: ItemId }) => !owns(n, item);
+    const preferred = mysteryPool(reward.cat, !!reward.legend).filter(unowned);
+    const pool = preferred.length ? preferred : MYSTERY_CATEGORIES.flatMap((cat) => mysteryPool(cat, false)).filter(unowned);
+    if (!pool.length) return { state: n, given: reward };
     const pick = pool[Math.floor(Math.random() * pool.length)];
     const result = grantItem(n, pick.item);
     return { state: result.ok ? result.state : n, given: { kind: 'item', item: pick.item, name: pick.name } };
@@ -147,6 +145,7 @@ function grantBpReward(player: PlayerState, reward: BpReward): { state: PlayerSt
   return { state: n, given: reward };
 }
 
+const MYSTERY_CATEGORIES: readonly MysteryCat[] = ['charge', 'color', 'emote', 'style'];
 const EMOTE_NAME: Record<string, string> = { happy: 'Risa', cool: 'Pensando', wow: 'Enojado', cry: 'Llorando', shades: 'Lentes', treasure: 'Tesoro' };
 const cap = (t: string) => t.charAt(0) + t.slice(1).toLowerCase();
 /** posibles premios SORPRESA de un tipo (emotes de todos los personajes; colores de todos; cargando / efectos no legendarios) */

@@ -12,14 +12,13 @@ import { priceFor, RENAME_PRICE, shopItem } from './shopCatalog';
 import { TUTORIAL_GIFTS } from './tutorial';
 import { bpAddXpInPlace } from './battlePassConfig';
 import { ZONE_STAT_MAX, type ZoneStatKey, zoneStatsOf } from './zoneProgress';
-import { MASTERY, MASTERY_MAX_POINTS, NXO_MASTERY_STYLE, masteryLevel, masteryReward, passiveOf } from './characterPassives';
+import { MASTERY, MASTERY_MAX_POINTS, MASTERY_MYSTERY_DUP_CASH, MASTERY_MYSTERY_EMOTES, MASTERY_STYLE, masteryLevel, masteryReward, masteryStyleItem, passiveOf } from './characterPassives';
 import { type InfernoPower, infernoOwned, isInfernoPower } from './infernoPowers';
 import { type ChargeFxId, chargeFxOwned, isChargeFx } from './chargeFx';
 import { type CharColorId, charColorOwned, isCharColor } from './charColors';
 import { type SmashPower, isSmashPower, smashOwned } from './smashPowers';
 import { type DefensivePower, defensiveOwned, isDefensivePower } from './defensivePowers';
-import type { PlayableSkinId } from '../characters/catalog';
-import { type EmoteKind, equippedEmotes, MAX_EQUIPPED_EMOTES, ownedEmotes } from './emotes';
+import { type EmoteKind, equippedEmotes, MAX_EQUIPPED_EMOTES, ownedEmoteVariants } from './emotes';
 
 export type OpError =
   | 'invalid_amount'
@@ -48,13 +47,15 @@ export type OpResult<T = object> = ({ ok: true; state: PlayerState } & T) | { ok
 
 const fail = (error: OpError): { ok: false; error: OpError } => ({ ok: false, error });
 
-export function toggleEquippedEmote(s: PlayerState, skin: PlayableSkinId, kind: EmoteKind): OpResult {
-  if (!owns(s, itemId.skin(skin)) || !ownedEmotes(s.owned, skin).includes(kind)) return fail('not_owned');
-  const current = equippedEmotes(s, skin);
-  const removing = current.includes(kind);
+export function toggleEquippedEmote(s: PlayerState, kind: EmoteKind, artSkin: string): OpResult {
+  if (!ownedEmoteVariants(s.owned).some((emote) => emote.kind === kind && emote.skin === artSkin)) return fail('not_owned');
+  const current = equippedEmotes(s, s.equipped.skin);
+  const removing = current.some((emote) => emote.kind === kind && emote.skin === artSkin);
   if (!removing && current.length >= MAX_EQUIPPED_EMOTES) return fail('emote_limit');
-  const emotes = removing ? current.filter((emote) => emote !== kind) : [...current, kind];
-  const equipped = { ...s.equipped, emotes: { ...s.equipped.emotes, [skin]: emotes }, emoteDefaultsFrom: skin };
+  const emotes = removing
+    ? current.filter((emote) => emote.kind !== kind || emote.skin !== artSkin)
+    : [...current, { kind, skin: artSkin }];
+  const equipped = { ...s.equipped, emotes: { ...s.equipped.emotes, '*': emotes }, emoteDefaultsFrom: s.equipped.skin };
   return { ok: true, state: { ...s, equipped } };
 }
 
@@ -197,7 +198,7 @@ export function awardMastery(s: PlayerState, skin: string): OpResult<{ gained: n
   return { ok: true, state: n, gained: 1, before, after };
 }
 
-export function claimMasteryReward(s: PlayerState, skin: string, level: number): OpResult<{ given: boolean; styleGranted?: boolean }> {
+export function claimMasteryReward(s: PlayerState, skin: string, level: number): OpResult<{ given: boolean; styleGranted?: boolean; emote?: EmoteKind; dupCash?: number }> {
   const pending = s.masteryPending?.[skin];
   if (!passiveOf(skin) || !pending?.includes(level) || level < 1 || level > masteryLevel(s.mastery?.[skin] ?? 0)) {
     return { ok: true, state: s, given: false };
@@ -209,15 +210,47 @@ export function claimMasteryReward(s: PlayerState, skin: string, level: number):
     delete n.masteryPending![skin];
     if (Object.keys(n.masteryPending!).length === 0) delete n.masteryPending;
   }
-  const { coins, coins2v2, cash, emote } = masteryReward(level);
+  const { coins, coins2v2, cash, mystery } = masteryReward(level);
   n.coins += coins;
   n.coins2v2 = (n.coins2v2 ?? 0) + coins2v2;
   n.gems += cash;
-  if (emote && !n.owned.includes(emote)) n.owned.push(emote);
-  const styleGranted = skin === NXO_MASTERY_STYLE.skin && level === NXO_MASTERY_STYLE.level &&
-    !charColorOwned(n.owned, NXO_MASTERY_STYLE.color, skin);
-  if (styleGranted) n.owned.push(NXO_MASTERY_STYLE.item);
-  return { ok: true, state: n, given: true, styleGranted };
+  // PREMIO OCULTO: una reacción común que no tengas; si ya tienes todas, dinero
+  let emote: EmoteKind | undefined;
+  let dupCash: number | undefined;
+  if (mystery) {
+    const pool = MASTERY_MYSTERY_EMOTES.filter((k) => !n.owned.includes(`emote:${k}`));
+    if (pool.length) {
+      emote = pool[Math.floor(Math.random() * pool.length)];
+      n.owned.push(`emote:${emote}`);
+    } else {
+      dupCash = MASTERY_MYSTERY_DUP_CASH;
+      n.gems += dupCash;
+    }
+  }
+  const styleItem = level === MASTERY_STYLE.level ? masteryStyleItem(skin) : undefined;
+  const styleGranted = !!styleItem && !charColorOwned(n.owned, MASTERY_STYLE.color, skin);
+  if (styleItem && styleGranted) n.owned.push(styleItem);
+  return { ok: true, state: n, given: true, styleGranted, emote, dupCash };
+}
+
+/**
+ * (03-12-2026, usuario) x2 del premio de MAESTRÍA (tras ver el anuncio): vuelve a dar las MONEDAS, MONEDAS 2V2 y DINERO del nivel (la reacción y el
+ * estilo no se duplican). Solo un nivel ya cobrado (fuera de pendientes) y una sola vez por nivel y personaje.
+ */
+export function claimMasteryAdBonus(s: PlayerState, skin: string, level: number): OpResult<{ given: boolean }> {
+  const done = s.masteryAdBonus?.[skin] ?? [];
+  if (!passiveOf(skin) || !Number.isInteger(level) || level < 1 || level > masteryLevel(s.mastery?.[skin] ?? 0) ||
+    s.masteryPending?.[skin]?.includes(level) || done.includes(level)) {
+    return { ok: true, state: s, given: false };
+  }
+  const { coins, coins2v2, cash } = masteryReward(level);
+  if (coins + coins2v2 + cash <= 0) return { ok: true, state: s, given: false };
+  const n = clonePlayer(s);
+  n.coins += coins;
+  n.coins2v2 = (n.coins2v2 ?? 0) + coins2v2;
+  n.gems += cash;
+  n.masteryAdBonus = { ...n.masteryAdBonus, [skin]: [...done, level] };
+  return { ok: true, state: n, given: true };
 }
 
 // ---------------------------------------------------------------- tienda / inventario

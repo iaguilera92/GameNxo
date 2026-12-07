@@ -76,7 +76,7 @@ Responsable: Claude. Kiro mantiene el partido (MatchScene): Ranked **no** modifi
 
 ## Ruletas y premio diario
 
-- Ruletas: una por **partida completada** (ganada o perdida; no rendición), máx. 4 al día.
+- Ruletas: una por **victoria en una partida completada**, máx. 4 al día.
 - **Anuncio para duplicar**: **no implementado**, porque no hay proveedor de anuncios. Cuando exista:
   - Acreditar el doble solo con la confirmación del proveedor (idealmente verificada por el servidor).
   - Marcar el giro como duplicado en la misma operación que el pago, para no duplicar dos veces.

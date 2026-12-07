@@ -1,0 +1,5 @@
+cofre: gamenxo.player.dev,gamenxo.player.v2
+estado: {"chest":{"level":1,"readyAt":1796665403900},"now":1796653593981,"st":{"kind":"locked","level":1,"msLeft":11809917}}
+card cofre en 643,1064
+regalo: true
+sin errores

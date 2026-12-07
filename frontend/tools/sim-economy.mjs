@@ -261,9 +261,9 @@ function simulate(profileKey, seed) {
           const r = R.settleRanked(s, id, win ? 'win' : 'loss', now);
           if (r.ok) book('Ranked: premios', r.state);
         } else friendly++;
-        // ruleta de esa partida
-        const rw = W.recordWin(s, id, now);
-        if (rw.ok) {
+        // Ruleta por victoria.
+        const rw = win ? W.recordWin(s, id, now) : null;
+        if (rw?.ok) {
           s = rw.state;
           if (rw.unlocked != null) {
             const sp = W.spin(s, rw.unlocked, now, rnd);

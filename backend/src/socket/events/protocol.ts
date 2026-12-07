@@ -195,6 +195,8 @@ export interface HitMsg {
   rallyFault?: 'net' | 'out';
   /** saque con efecto (violeta); en saques normales no viene */
   serveSpin?: boolean;
+  /** (08-12-2026, usuario) saque EXACTO (golpe justo en lo más alto): el aviso de velocidad sale ROJO; sin el campo, el color por km/h */
+  serveExact?: boolean;
   /** estirada: lado hacia el que se tira, en las coordenadas del EMISOR (+1 / -1); el receptor lo espeja */
   lunge?: number;
   /** devolución del impacto de una bola de fuego: el emisor está aturdido, el receptor NO anima un golpe */
@@ -252,6 +254,8 @@ export type ActionKind =
   | 'smash-cine'
   | 'inferno-cine'
   | 'rally-clock'
+  | 'def-fail'
+  | 'combo-ready'
   | 'defensive';
 
 export interface ActionMsg {

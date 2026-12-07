@@ -452,8 +452,24 @@ export class WheelScene extends Phaser.Scene {
   private addPips() {
     if (this.pips.length) return;
     const y = this.cy + this.outerR + (this.tutorialWheel ? 112 : 62);
+    // (07-12-2026, usuario) más diseño: placa oscura redondeada detrás, cada punto como una gema (cavidad oscura con aro dorado y brillo)
+    const gap = 56;
+    const plateW = gap * MAX_TAPS + 18;
+    const plate = this.add.graphics();
+    plate.fillStyle(0x000000, 0.35).fillRoundedRect(this.cx - plateW / 2 + 3, y - 25 + 5, plateW, 50, 25);
+    plate.fillStyle(0x0a1638, 0.92).fillRoundedRect(this.cx - plateW / 2, y - 25, plateW, 50, 25);
+    plate.lineStyle(2.5, GOLD, 0.55).strokeRoundedRect(this.cx - plateW / 2, y - 25, plateW, 50, 25);
+    plate.fillStyle(0xffffff, 0.06).fillRoundedRect(this.cx - plateW / 2 + 6, y - 21, plateW - 12, 18, 9);
     for (let i = 0; i < MAX_TAPS; i++) {
-      const pip = this.add.circle(this.cx + (i - (MAX_TAPS - 1) / 2) * 52, y, 15, GOLD, 0.22).setStrokeStyle(4, GOLD, 0.9);
+      const x = this.cx + (i - (MAX_TAPS - 1) / 2) * gap;
+      const socket = this.add.graphics({ x, y });
+      socket.fillStyle(0x050b1c, 1).fillCircle(0, 0, 17);
+      socket.lineStyle(3, 0x7a5a12, 1).strokeCircle(0, 0, 17);
+      socket.lineStyle(1.5, GOLD, 0.8).strokeCircle(0, 0, 14.5);
+      const pip = this.add.circle(x, y, 11, GOLD, 0.12);
+      // brillo de la gema (se ve al encenderse)
+      const shine = this.add.ellipse(x - 4, y - 5, 8, 5, 0xffffff, 0).setAngle(-25);
+      pip.setData('shine', shine);
       this.pips.push(pip);
     }
   }
@@ -658,6 +674,12 @@ export class WheelScene extends Phaser.Scene {
     if (pip) {
       pip.setFillStyle(GOLD, 1);
       this.tweens.add({ targets: pip, scale: { from: 1.8, to: 1 }, duration: 260, ease: 'Back.easeOut' });
+      (pip.getData('shine') as Phaser.GameObjects.Ellipse | undefined)?.setFillStyle(0xffffff, 0.85);
+      // halo que queda latiendo alrededor de la gema encendida
+      const halo = this.add.circle(pip.x, pip.y, 20, GOLD, 0.35).setBlendMode(Phaser.BlendModes.ADD);
+      this.tweens.add({ targets: halo, scale: { from: 0.9, to: 1.25 }, alpha: { from: 0.45, to: 0.15 }, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      const sp = this.add.star(pip.x, pip.y, 4, 3, 16, 0xffffff, 1).setBlendMode(Phaser.BlendModes.ADD);
+      this.tweens.add({ targets: sp, scale: { from: 0.4, to: 1.6 }, angle: 90, alpha: 0, duration: 380, ease: 'Cubic.easeOut', onComplete: () => sp.destroy() });
     }
     if (this.hint) {
       this.tweens.killTweensOf(this.hint);
@@ -883,9 +905,11 @@ export class WheelScene extends Phaser.Scene {
     const savedSpin = wheelSpin(this.index, this.bonus);
     /** (25-11-2026, usuario) PRIMERA ruleta (nivel 1, tras ganar el 1.er partido): se explica el x2, como en el PREMIO DIARIO */
     let explainX2: ((done: () => void) => void) | null = null;
-    if (!textOnly && savedSpin?.claimed && !savedSpin.adBonusClaimed && rewardedAdsConfigured()) {
+    // (07-12-2026, usuario) el x2 sale SIEMPRE al final del premio (ruleta normal, especial o épica), también si tocó un cosmético o el cofre:
+    // ahí no se duplica el objeto, se suman las monedas de compensación (dailyWheel.claimAdBonus)
+    if (savedSpin?.claimed && !savedSpin.adBonusClaimed && rewardedAdsConfigured()) {
       const bx = cx;
-      const by = label.y + (note ? 118 : 92);
+      const by = label.y + (note ? 118 : textOnly ? 108 : 92);
       let busy = false;
       let msg: Phaser.GameObjects.Text | undefined;
       const x2 = adDoubleButton(this, bx, by, () => {
@@ -899,7 +923,7 @@ export class WheelScene extends Phaser.Scene {
           this.canContinue = couldContinue || this.canContinue;
           const extra = earned ? claimWheelAdBonus(this.index, this.bonus) : null;
           this.noteGain(extra);
-          if (!extra || extra.kind === 'item' || extra.kind === 'chest') {
+          if (!extra || extra.kind === 'item' || extra.kind === 'chest' || (textOnly && extra.kind !== 'coins')) {
             busy = false;
             x2.setInteractive({ useHandCursor: true });
             // un solo aviso aunque se pulse varias veces
@@ -913,6 +937,14 @@ export class WheelScene extends Phaser.Scene {
           msg?.destroy();
           this.tweens.killTweensOf(x2);
           this.tweens.add({ targets: x2, scale: 0, alpha: 0, duration: 220, ease: 'Back.easeIn', onComplete: () => x2.destroy() });
+          if (textOnly) {
+            // cosmético / cofre: se queda el objeto y aparecen las monedas extra donde estaba el botón
+            const bonusTxt = this.add.text(cx, by, `+${n(extra.amount)} MONEDAS`, { fontFamily: FONT, fontSize: '40px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 9 }).setOrigin(0.5).setScale(0).setDepth(100);
+            this.tweens.add({ targets: bonusTxt, scale: 1, delay: 120, duration: 360, ease: 'Back.easeOut' });
+            this.burst(cx, by, false);
+            wheelClaim(this);
+            return;
+          }
           const total = target + extra.amount;
           const c2 = { v: target };
           this.tweens.add({
@@ -933,7 +965,14 @@ export class WheelScene extends Phaser.Scene {
         });
       });
       x2.setAlpha(0).setScale(0.6).setDepth(100);
-      this.tweens.add({ targets: x2, alpha: 1, scale: 1, delay: t0 + 1000, duration: 320, ease: 'Back.easeOut' });
+      if (gift) {
+        x2.disableInteractive();
+        this.giftX2 = () => {
+          if (!x2.active) return;
+          x2.setInteractive({ useHandCursor: true });
+          this.tweens.add({ targets: x2, alpha: 1, scale: 1, delay: 700, duration: 320, ease: 'Back.easeOut' });
+        };
+      } else this.tweens.add({ targets: x2, alpha: 1, scale: 1, delay: t0 + 1000, duration: 320, ease: 'Back.easeOut' });
       // invita a pulsarlo: late suave (el rebote al pulsar es del contenido interior: no choca con este latido)
       this.tweens.add({ targets: x2, scale: 1.06, delay: t0 + 1400, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       if (savedSpin.matchId === GUIDE_FIRST_WHEEL && !claimed) { // (solo al cobrarla, no si se vuelve a ver)
@@ -984,6 +1023,8 @@ export class WheelScene extends Phaser.Scene {
             const s0 = amount.scale;
             this.tweens.add({ targets: amount, scale: { from: s0 * 1.5, to: s0 }, duration: 380, ease: 'Back.easeOut' });
             label.setText(gift.cat).setAlpha(1);
+            this.giftX2?.();
+            this.giftX2 = null;
             this.time.delayedCall(900, release);
           } });
         };
@@ -992,6 +1033,8 @@ export class WheelScene extends Phaser.Scene {
   }
   /** (29-11-2026, usuario) caja de regalo cerrada esperando el toque para abrirse (onTap) */
   private giftOpen: (() => void) | null = null;
+  /** (07-12-2026) el x2 aparece cuando se abre la caja de regalo */
+  private giftX2: (() => void) | null = null;
 
   /** (21-11-2026) Apunta lo entregado (monedas / EXP) para que el MENÚ lo muestre llegando a sus cards (registry menu.wheelGain). */
   private noteGain(g: WheelReward | null | undefined) {
@@ -1058,6 +1101,8 @@ export class WheelScene extends Phaser.Scene {
  * debe esperarla: whenWheelReady.
  */
 export function openWheel(scene: Phaser.Scene, index: number, extra?: Omit<WheelSceneData, 'index'>): WheelScene | null {
+  const spin = wheelSpin(index, extra?.bonus);
+  if (!spin || spin.claimed) return null;
   const key = WheelScene.KEY;
   const data: WheelSceneData = { index, ...extra, underlay: scene };
   if (scene.scene.get(key)) scene.scene.launch(key, data);

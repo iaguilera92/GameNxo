@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { Character, playerLook } from '../objects/Character';
+import { nxoSpritesReady } from '../objects/NxoActor';
+import { sheetFor } from '../characters/catalog';
 import { HyperAura } from '../objects/HyperAura';
 import { ZoneFx, zoneEyes } from './ZoneFx';
 import { applyCharColor } from './CharColorFx';
@@ -90,7 +92,10 @@ class ZoneDemo implements PowerDemo {
     stage.add(bg);
     // tu personaje, de frente, grande y centrado
     const k = (inner.h * 0.78) / 150;
+    // No dibujar el mono vectorial antiguo cuando no hay sprites frontales para este personaje.
+    const spriteId = sheetFor(skin, 'front');
     this.ch = new Character(scene, inner.x + inner.w / 2, inner.y + inner.h * 0.9, playerLook(skin), 'front').setScale(k);
+    if (!spriteId || !nxoSpritesReady(scene, spriteId)) this.ch.setVisible(false);
     stage.add(this.ch);
     // (03-12-2026, usuario) entrada en ZONA del partido: sin la sombra del suelo (flota sobre la cancha)
     if (intro) this.ch.shadow.setVisible(false);

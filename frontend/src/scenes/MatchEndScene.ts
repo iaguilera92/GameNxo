@@ -9,9 +9,11 @@ import { applyCharColor } from '../fx/CharColorFx';
 import { sfx } from '../fx/sfx';
 import { arcadeButton } from '../ui/modeButtons';
 import { fitText } from '../ui/fitText';
-import type { RankId } from '../domain/ranks';
+import { type RankId } from '../domain/ranks';
+import type { EventoMapId } from '../domain/eventosConfig';
+import type { EventosSummary } from '../logic/eventos/EventosRun';
 import { resetMatchEnd } from '../fx/matchEnd';
-import { grantTutorialSpin, markTutorialWheelPresented, markWheelPresented, recordMatchWin, tutorialWheelToPresent, wheelToPresent, wheelStatuses } from '../logic/Wheels';
+import { grantTutorialSpin, markTutorialWheelPresented, markWheelPresented, recordMatchWin, wheelSpin, wheelStatuses } from '../logic/Wheels';
 import { GUIDE, GUIDE_FIRST_WHEEL, type GuidedMatch } from '../domain/tutorial';
 import { awardMastery, markTutorialSeen } from '../domain/operations';
 import { openWheel, WheelScene } from './WheelScene';
@@ -104,13 +106,23 @@ export interface MatchEndData {
   ranked?: { delta: number; rank: RankId; level: number; position?: number; promotedTo?: RankId; bet?: number; entry?: number; pot?: number };
   /** MISIONES POR PARTIDA cumplidas (docs/MISIONES.md; desde el 23-11-2026 también en el 2v2, las mismas). Sin el campo no hay sección ADICIONALES */
   missions?: MissionId[];
+  /**
+   * (08-12-2026, usuario) partido de EVENTOS (botón TORNEO): sin monedas, monedas 2v2, liga, rachas, ruleta, misiones ni maestría. En vez de las
+   * recompensas, el RESUMEN (retos, errores, qué practicar). CONTINUAR vuelve a la lista de mapas y OTRA VEZ repite el mismo mapa.
+   */
+  eventos?: { map: EventoMapId; summary: EventosSummary; ambiente: string };
 }
 
 const NAVY = 0x0b1733;
+type MatchWheelData = { _matchId?: string; _wheel?: number | null; _playedId?: string; _tutWheel?: number };
 const NEON = 0x3a7bff;
 const GOLD = 0xffc42e;
+const duelCoinIndex = (rank: RankId, tutorial: boolean) => tutorial ? 2 : rank === 'bronze' ? 4 : rank === 'silver' ? 3 : rank === 'gold' ? 4 : 5;
 /** alto de los 3 cuadros de recompensa (monedas · EXP · ruleta) */
 const CARD_H = 196;
+/** (08-12-2026) EVENTOS: alto del resumen (retos en 2 columnas, errores y qué practicar), en lugar de los cuadros de recompensa */
+const EV_ROW = 25;
+const evSummaryH = (s: EventosSummary) => 44 + Math.ceil(s.retos.length / 2) * EV_ROW + 12 + 62 + 34 + s.tips.length * 26 + 8;
 const REWARD_CARD_START_MS = 750;
 const REWARD_CARD_STEP_MS = 380;
 const DUEL_START_MS = REWARD_CARD_START_MS + REWARD_CARD_STEP_MS * 3;
@@ -257,6 +269,13 @@ export class MatchEndScene extends Phaser.Scene {
   }
 
   preload() {
+    if (this.d?.noBet !== true && !this.d?.doubles) {
+      const ranked = this.d?.ranked;
+      const rank: RankId = ranked?.rank ?? myLeague();
+      const coinIndex = duelCoinIndex(rank, !!this.d?.tutorial);
+      const key = `rank-coin-${coinIndex}`;
+      if (!this.textures.exists(key)) this.load.image(key, `assets/monedas-${coinIndex}.png`);
+    }
     for (const c of Object.keys(MAI_END.clips) as (keyof typeof MAI_END.clips)[]) {
       const key = maiEndKey(c);
       if (!this.textures.exists(key)) this.load.spritesheet(key, `${MAI_END.dir}/${c}.webp`, { frameWidth: MAI_END.cell.w, frameHeight: MAI_END.cell.h });
@@ -308,10 +327,9 @@ export class MatchEndScene extends Phaser.Scene {
       if (tb) d.tutBet = tb;
     }
 
-    // ruletas diarias: cada partida COMPLETADA (ganada o perdida; no rendición) cuenta UNA vez (id único guardado)
-    const wstore = d as MatchEndData & { _matchId?: string; _wheel?: number | null; _playedId?: string; _tutWheel?: boolean };
+    const wstore = d as MatchEndData & MatchWheelData;
     // partidas jugadas (PERFIL): toda partida terminada, también la rendida; una sola vez aunque la escena se repita
-    if (!wstore._playedId) {
+    if (!wstore._playedId && !d.eventos) {
       recordPlayed((wstore._playedId = newMatchId()));
       // (27-11-2026, usuario) RACHAS desde el nivel 10 también fuera de la Liga (la Liga ya las cuenta al liquidar): ganar suma, perder la corta
       if (!d.ranked && getPlayer().level >= STREAK_LEVEL) {
@@ -323,17 +341,22 @@ export class MatchEndScene extends Phaser.Scene {
         });
       }
     }
-    if (d.tutorial && !d.surrendered && !wstore._matchId) {
-      // (25-11-2026, usuario) TUTORIAL: UNA ruleta por NIVEL subido (ganado y con sus misiones), fuera del tope diario; se abre sola al salir
-      const allM = !d.missionsRequired || !d.missionList || d.missionList.every((id) => d.missions?.includes(id));
+    if (win && !d.surrendered && !wstore._matchId && !d.eventos) {
       wstore._matchId = d.guide === 'first' ? GUIDE_FIRST_WHEEL : newMatchId();
-      if (win && allM) wstore._tutWheel = grantTutorialSpin(d.guide === 'first' ? GUIDE_FIRST_WHEEL : `tutorial-level:${getPlayer().level}`) >= 0;
-      wstore._wheel = null;
-      if (win) recordWin(wstore._matchId);
-    } else if (!d.surrendered && (d.guide !== 'first' || win) && !wstore._matchId) {
-      wstore._matchId = d.guide === 'first' ? GUIDE_FIRST_WHEEL : newMatchId();
-      wstore._wheel = recordMatchWin(wstore._matchId); // índice de la ruleta desbloqueada (o null)
-      if (win) recordWin(wstore._matchId); // victorias totales (se muestran en la pantalla VS)
+      recordWin(wstore._matchId);
+      if (!d.rivalLeft) {
+        if (d.tutorial) {
+          // Una ruleta por nivel superado con sus misiones, fuera del tope diario.
+          const allM = !d.missionsRequired || !d.missionList || d.missionList.every((id) => d.missions?.includes(id));
+          if (allM) {
+            const index = grantTutorialSpin(d.guide === 'first' ? GUIDE_FIRST_WHEEL : `tutorial-level:${getPlayer().level}`);
+            const spin = index >= 0 ? wheelSpin(index, true) : null;
+            if (spin && !spin.claimed) wstore._tutWheel = index;
+          }
+        } else {
+          wstore._wheel = recordMatchWin(wstore._matchId);
+        }
+      }
     }
 
     // oscurecido ligero (el partido sigue visible)
@@ -350,7 +373,7 @@ export class MatchEndScene extends Phaser.Scene {
     this.banner(W, win);
     const btnH = 84;
     const btnY = H - 26 - btnH / 2;
-    const panelH = 108 + 16 + CARD_H + 22 + (this.duel() ? RANKED_H + (d.doubles ? DUEL_2V2_COIN_ROW : 0) : 0) + (d.missions ? ADD_H + (d.doubles ? ADD_2V2_PAD : 0) : 0);
+    const panelH = 108 + 16 + (d.eventos ? evSummaryH(d.eventos.summary) : CARD_H) + 22 + (this.duel() ? RANKED_H + (d.doubles ? DUEL_2V2_COIN_ROW : 0) : 0) + (d.missions ? ADD_H + (d.doubles ? ADD_2V2_PAD : 0) : 0);
     const panelTop = btnY - btnH / 2 - 14 - panelH;
     this.resultPanel(W, panelTop, panelH);
     this.buttons(W, btnY, btnH);
@@ -446,6 +469,48 @@ export class MatchEndScene extends Phaser.Scene {
     if (win) this.tweens.add({ targets: title, scale: { from: title.scale, to: title.scale * 1.04 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: 600 });
   }
 
+  /** (08-12-2026, usuario) EVENTOS: retos cumplidos, errores frecuentes y qué practicar. */
+  private eventosSummary(c: Phaser.GameObjects.Container, w: number, y0: number, s: EventosSummary) {
+    const done = s.retos.filter((r) => r.done).length;
+    const title = (y: number, t: string) => c.add(this.add.text(0, y, t, { fontFamily: FONT, fontSize: '22px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0.5).setLetterSpacing(1));
+    title(y0 + 14, `RETOS ${done}/${s.retos.length}`);
+    const colW = (w - 48) / 2;
+    const gy = y0 + 44;
+    s.retos.forEach((r, i) => {
+      const x = -w / 2 + 24 + (i % 2) * colW;
+      const y = gy + Math.floor(i / 2) * EV_ROW + EV_ROW / 2;
+      const m = this.add.graphics({ x: x + 10, y });
+      if (r.done) m.fillStyle(0x3ccf5a, 1).fillCircle(0, 0, 9).lineStyle(3, 0xffffff, 1).beginPath().moveTo(-4, 0).lineTo(-1, 3).lineTo(5, -4).strokePath();
+      else m.lineStyle(2, 0x5a6c96, 1).strokeCircle(0, 0, 8);
+      const t = this.add.text(x + 26, y, r.name, { fontFamily: FONT, fontSize: '16px', color: r.done ? '#ffffff' : '#8293bb' }).setOrigin(0, 0.5);
+      fitText(t, colW - 32);
+      c.add([m, t]);
+    });
+    // errores frecuentes
+    const sy = gy + Math.ceil(s.retos.length / 2) * EV_ROW + 12;
+    const boxes: [string, number, string][] = [['LAVA PISADA', s.lavaSteps, '#ff8a3d'], ['PELOTAS PERDIDAS', s.ballsLost, '#ff9aa3'], ['ERRORES', s.ownErrors + s.doubleFaults, '#ffd23f']];
+    const bw = (w - 48 - 16) / 3;
+    boxes.forEach(([label, n, col], i) => {
+      const x = -w / 2 + 24 + i * (bw + 8);
+      const g = this.add.graphics();
+      g.fillStyle(0x0a1638, 0.9).fillRoundedRect(x, sy, bw, 54, 12);
+      g.lineStyle(1.5, 0x2c4a8a, 1).strokeRoundedRect(x, sy, bw, 54, 12);
+      const v = this.add.text(x + bw / 2, sy + 20, String(n), { fontFamily: FONT, fontSize: '24px', color: col }).setOrigin(0.5);
+      const l = this.add.text(x + bw / 2, sy + 42, label, { fontFamily: FONT, fontSize: '12px', color: '#c9d6f2' }).setOrigin(0.5).setLetterSpacing(1);
+      fitText(l, bw - 10);
+      c.add([g, v, l]);
+    });
+    // qué practicar
+    const ty = sy + 62;
+    title(ty + 14, 'QUÉ PRACTICAR');
+    s.tips.forEach((tip, i) => {
+      const t = this.add.text(0, ty + 40 + i * 26, `• ${tip}`, { fontFamily: FONT, fontSize: '16px', color: '#ffffff' }).setOrigin(0.5);
+      fitText(t, w - 40);
+      c.add(t);
+    });
+    if (!s.tips.length) c.add(this.add.text(0, ty + 40, '¡Lo hiciste todo!', { fontFamily: FONT, fontSize: '18px', color: '#9dffb0' }).setOrigin(0.5));
+  }
+
   // ---------------------------------------------------------------- panel de resultado (marcador + XP + ranking)
   private resultPanel(W: number, top: number, h: number) {
     const d = this.d;
@@ -490,6 +555,13 @@ export class MatchEndScene extends Phaser.Scene {
     sep.lineStyle(2, 0x2c4a8a, 0.9).lineBetween(-w / 2 + 24, sepY, w / 2 - 24, sepY);
     c.add(sep);
 
+    // (08-12-2026, usuario) EVENTOS: no hay recompensas; el resumen del partido
+    if (d.eventos) {
+      this.eventosSummary(c, w, sepY + 16, d.eventos.summary);
+      c.setAlpha(0).setY(top + 60);
+      this.tweens.add({ targets: c, alpha: 1, y: top, duration: 460, delay: 350, ease: 'Cubic.easeOut' });
+      return;
+    }
     // --- recompensas (se aplican UNA vez por partida; las reglas de siempre)
     //   XP: victoria XP_WIN, derrota/rendición XP_LOSS · monedas: COINS_WIN / COINS_LOSS / COINS_SURRENDER
     const store = d as MatchEndData & { _xp?: ReturnType<typeof addXp>; _coins?: ReturnType<typeof addCoins> };
@@ -561,12 +633,27 @@ export class MatchEndScene extends Phaser.Scene {
 
     // --- duelo de apuestas: Ranked (con la apuesta real) o, en desarrollo, el partido online (de prueba)
     const duel = this.duel();
-    if (duel) this.rankedDuel(c, w, sepY + 16 + CARD_H + 20, duel);
+    const duelValue = duel ? this.rankedDuel(c, w, sepY + 16 + CARD_H + 20, duel) : null;
     if (d.ranked?.promotedTo) this.levelUp(W / 2, top - 26, 0, '¡ASCENSO DE LIGA!');
     // Los adicionales empiezan a aparecer mientras llegan las últimas monedas del duelo.
     if (d.missions) {
       const missionDelay = DUEL_START_MS + (duel ? DUEL_TRANSFER_MS * 0.9 : 250);
-      this.missionCards(c, w, h - ADD_H - 8 - (d.doubles ? ADD_2V2_PAD : 0), d.missions, missionDelay);
+      this.missionCards(c, w, h - ADD_H - 8 - (d.doubles ? ADD_2V2_PAD : 0), d.missions, missionDelay, () => {
+        // La card del jugador cierra mostrando el premio de la apuesta más las misiones cobradas.
+        // El premio base por victoria (50) permanece fuera de este contador.
+        const missionGain = (d as MatchEndData & { _missionCoins?: number })._missionCoins ?? missionCoins(d.missions!, false);
+        if (!duel || duel.two || duel.demo || !duelValue || !d.win || missionGain <= 0) return;
+        const total = duel.pot + missionGain;
+        const count = { value: Number(duelValue.text.replace(/\D/g, '')) || duel.pot };
+        this.tweens.add({
+          targets: count,
+          value: total,
+          duration: 420,
+          ease: 'Cubic.easeOut',
+          onUpdate: () => duelValue.setText(Math.round(count.value).toLocaleString('es-CL')),
+          onComplete: () => duelValue.setText(total.toLocaleString('es-CL')),
+        });
+      });
     }
 
     // entrada: sube desde abajo junto con los botones
@@ -581,7 +668,7 @@ export class MatchEndScene extends Phaser.Scene {
    * (una vez por partida); aquí solo se muestran.
    */
   private rewardCards(c: Phaser.GameObjects.Container, W: number, top: number, w: number, y0: number) {
-    const d = this.d as MatchEndData & { _xp?: ReturnType<typeof addXp>; _coins?: ReturnType<typeof addCoins>; _wheel?: number | null; _tutWheel?: boolean; _c2?: { before: number; after: number; delta: number; bet: number } };
+    const d = this.d as MatchEndData & MatchWheelData & { _xp?: ReturnType<typeof addXp>; _coins?: ReturnType<typeof addCoins>; _c2?: { before: number; after: number; delta: number; bet: number } };
     const xp = d._xp!;
     // 2v2: la primera card son las MONEDAS 2v2 (cambio con signo, morada); 1v1: las monedas de siempre
     const c2 = d.doubles ? d._c2 : undefined;
@@ -639,7 +726,8 @@ export class MatchEndScene extends Phaser.Scene {
     });
 
     // --- 3) RULETA (se desbloqueó una con esta partida, o no)
-    const unlocked = (d._wheel !== undefined && d._wheel !== null) || !!d._tutWheel;
+    const tutorialWheel = d._tutWheel !== undefined;
+    const unlocked = d._wheel != null || tutorialWheel;
     const r = this.card(c, xs[2], y0, cw, 'RULETA', unlocked ? 0xb27bff : 0x55607a, unlocked ? 0x2a1250 : 0x141c33);
     const wheel = this.add.container(0, r.icon.y);
     const rim = this.add.graphics();
@@ -657,11 +745,13 @@ export class MatchEndScene extends Phaser.Scene {
     const done = wheelStatuses().filter((s) => s !== 'locked').length;
     if (unlocked) {
       r.value.setText('¡NUEVA!').setColor('#ffd23f');
-      r.sub.setText(d._tutWheel ? 'POR SUBIR DE NIVEL' : `${(d._wheel ?? 0) + 1}/${WHEEL.perDay} HOY`);
+      r.sub.setText(tutorialWheel ? 'POR SUBIR DE NIVEL' : `${(d._wheel ?? 0) + 1}/${WHEEL.perDay} HOY`);
     } else {
       wheel.setAlpha(0.45);
-      r.value.setText(d.surrendered ? 'SIN RULETA' : 'MÁXIMO').setColor('#9aa6c4');
-      r.sub.setText(d.surrendered ? 'POR RENDIRTE' : d.tutorial ? 'GANA PARA SUBIR' : `${done}/${WHEEL.perDay} HOY`);
+      const atLimit = !d.tutorial && done >= WHEEL.perDay;
+      r.value.setText(atLimit ? 'MÁXIMO' : 'SIN RULETA').setColor('#9aa6c4');
+      r.sub.setText(atLimit ? `${done}/${WHEEL.perDay} HOY` : d.surrendered ? 'POR RENDIRTE' : d.rivalLeft ? 'PARTIDA INCOMPLETA' : d.tutorial ? 'GANA PARA SUBIR' : 'GANA UNA PARTIDA');
+      fitText(r.sub, cw - 16);
     }
     fitText(r.value, cw - 16);
     this.pop(r.cont, base + step * 2, () => {
@@ -803,21 +893,23 @@ export class MatchEndScene extends Phaser.Scene {
    * Duelo de apuestas: dos cuadros (TÚ · RIVAL) con lo apostado por cada uno. Las monedas del que
    * perdió vuelan al cuadro del que ganó: el ganador sube a la bolsa completa y el perdedor queda en 0.
    */
-  private rankedDuel(c: Phaser.GameObjects.Container, w: number, y0: number, r: Duel) {
+  private rankedDuel(c: Phaser.GameObjects.Container, w: number, y0: number, r: Duel): Phaser.GameObjects.Text | null {
     const d = this.d;
     const entry = r.entry;
     const pot = r.pot;
     const rivalStake = pot - entry;
     const won = r.delta > 0;
+    const animateWinner = !r.two;
+    const winnerCoinTexture = `rank-coin-${duelCoinIndex(d.ranked?.rank ?? myLeague(), !!d.tutBet && d.tutBet.delta !== 0)}`;
     // cabecera: resultado de la apuesta (rendirse = perderla); la de prueba lo dice
     const hy = y0 + 16; // a media altura entre las 3 tarjetas de arriba y los 2 cuadros de abajo
     const two = !!r.two;
     const friendlyWin = d.tutBet?.entry === 0 && won;
-    const headText = friendlyWin ? 'Ganaste las monedas del rival' : `${two ? (won ? 'Ganaron la apuesta' : 'Perdieron la apuesta') : won ? 'Ganaste la apuesta' : 'Has perdido la apuesta'}${r.demo ? ' (PRUEBA, sin monedas)' : ''}:`;
+    const headText = friendlyWin ? 'GANASTE LAS MONEDAS DEL RIVAL' : `${two ? (won ? 'GANARON LA APUESTA' : 'PERDIERON LA APUESTA') : won ? 'GANASTE LA APUESTA' : 'HAS PERDIDO LA APUESTA'}${r.demo ? ' (PRUEBA, SIN MONEDAS)' : ''}:`;
     const head = this.add
-      .text(0, hy, headText, { fontFamily: FONT, fontSize: '22px', color: won ? '#ffd23f' : '#ff9aa3', stroke: '#0a1638', strokeThickness: 5 })
-      .setOrigin(0.5)
-      .setLetterSpacing(1);
+      .text(-w / 2 + 26, hy, headText, { fontFamily: FONT, fontSize: '22px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 5 })
+      .setOrigin(0, 0.5)
+      .setLetterSpacing(2);
     fitText(head, w - 48);
     c.add(head);
     // cuadros (más grandes; sin nombre: el personaje ya dice quién es)
@@ -887,6 +979,10 @@ export class MatchEndScene extends Phaser.Scene {
           gloss.addColorStop(1, 'rgba(255,255,255,0)');
           ctx.fillStyle = gloss;
           ctx.fillRect(0, 0, bwr, bhr * 0.45);
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = name === 'win' ? '#55ff7a' : name === 'lose' ? '#ff5266' : 'rgba(255,255,255,0.16)';
+          path();
+          ctx.stroke();
           ctx.restore();
           tex.refresh();
         }
@@ -1024,13 +1120,15 @@ export class MatchEndScene extends Phaser.Scene {
         const at = () => ({ x: row.x + coin.x, y: coinRowY });
         return { bc, g, val, center, coin, sps, src: at, dst: at };
       }
-      const coin = this.add.container(colR, -24, [coinF(this, 0, 0, 24)]); // (17-11-2026) moneda: imagen moneda-1.webp (2v2: moneda 2v2)
+      const coinArt = coinF(this, 0, 0, 24); // 1v1: imagen moneda-1.webp; 2v2: moneda 2v2
+      const coin = this.add.container(colR, -24, [coinArt]);
+      coin.setScale(0.72);
       const val = this.add.text(colR, 30, amount.toLocaleString('es-CL'), { fontFamily: FONT, fontSize: '32px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0.5);
       bc.add([coin, val]);
       const center = () => fitText(val, bw / 2 - 16);
       center();
       // de dónde salen las monedas del traspaso (la cifra) y a dónde llegan (la moneda)
-      return { bc, g, val, center, coin, sps, src: () => ({ x: x + colR, y: by }), dst: () => ({ x: x + colR, y: by - 24 }) };
+      return { bc, g, val, center, coin, coinArt, sps, src: () => ({ x: x + colR, y: by }), dst: () => ({ x: x + colR, y: by - 24 }) };
     };
     // MAI de frente: sus 3 poses salen de su hoja nueva (tools/build-end-poses.mjs; la del partido no trae derrota)
     const clipsMe = endPosesFor(this, d.clips?.me);
@@ -1049,6 +1147,10 @@ export class MatchEndScene extends Phaser.Scene {
     }
     const me = box(lx, 0x3a7bff, entry, leftWho);
     const rv = box(rx, 0xff4f5e, rivalStake, rightWho);
+    if (!two) {
+      me.g.setTexture(boxTex(won ? 'win' : 'lose'));
+      rv.g.setTexture(boxTex(won ? 'lose' : 'win'));
+    }
     // tu ESTILO DE COLOR tambien en la tarjeta del resultado (el rival, con sus colores de siempre)
     for (const e of me.sps) if (e.mine) applyCharColor(e.sp, getProfile().color, getProfile().skin);
     // al decidirse la apuesta: el ganador celebra y el otro hace su derrota (se quedan en la ultima pose)
@@ -1061,8 +1163,8 @@ export class MatchEndScene extends Phaser.Scene {
       // la derrota termina en su pose mas baja (la de NXO vuelve a ponerse de pie al final de la hoja)
       sp.play({ key: victory ? clip.key : defeatHoldKey(this, clip.key), repeat: 0 });
     };
-    // centro: VS, luego flecha hacia el ganador
-    const vs = this.add.text(0, by, 'VS', { fontFamily: FONT, fontSize: '22px', color: '#7f93bf' }).setOrigin(0.5);
+    // centro: VS; el ganador se destaca con las cards y el brillo, sin flecha.
+    const vs = this.add.text(0, by - 8, 'VS', { fontFamily: FONT, fontSize: '22px', color: '#7f93bf' }).setOrigin(0.5);
     c.add(vs);
     // animación: tras las tarjetas de recompensa
     // el mapa de atrás se sigue alejando de a poco mientras dura todo el duelo: desde ahora hasta que las monedas terminan de pasar
@@ -1078,8 +1180,32 @@ export class MatchEndScene extends Phaser.Scene {
       const from = won ? rv : me;
       const to = won ? me : rv;
       const moved = won ? rivalStake : entry;
-      vs.setText(won ? '◀' : '▶').setColor(won ? '#9fe8a0' : '#ff9aa3').setFontSize(30);
-      this.tweens.add({ targets: vs, scale: { from: 1.5, to: 1 }, duration: 300, ease: 'Back.easeOut' });
+      // Se mantiene el VS en el centro durante todo el traspaso.
+      if (animateWinner) {
+        this.tweens.add({ targets: to.bc, scale: 1.06, duration: 320, ease: 'Back.easeOut' });
+        this.tweens.add({ targets: from.bc, scale: 0.9, duration: 320, ease: 'Cubic.easeOut' });
+        const halo = this.add.ellipse(to.bc.x, by, bw * 1.18, bh * 1.2, 0x44ff70, 0.3).setBlendMode(Phaser.BlendModes.ADD).setDepth(-0.8).setAlpha(0);
+        c.addAt(halo, Math.max(0, c.list.indexOf(to.bc)));
+        this.tweens.add({ targets: halo, alpha: { from: 0.28, to: 0.48 }, scale: { from: 0.94, to: 1.06 }, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        const backGlow = this.add.graphics().setDepth(-0.9).setBlendMode(Phaser.BlendModes.ADD);
+        const paintGlow = (alpha: number) => {
+          backGlow.clear().lineStyle(5, 0x9bffad, alpha).strokeRoundedRect(to.bc.x - bw * 0.53, by - bh * 0.53, bw * 1.06, bh * 1.06, 20);
+          backGlow.lineStyle(14, 0x42ff73, alpha * 0.32).strokeRoundedRect(to.bc.x - bw * 0.53, by - bh * 0.53, bw * 1.06, bh * 1.06, 20);
+        };
+        paintGlow(0.9);
+        c.addAt(backGlow, Math.max(0, c.list.indexOf(to.bc)));
+        this.tweens.addCounter({ from: 0.45, to: 1, duration: 620, yoyo: true, repeat: -1, onUpdate: (tween) => paintGlow(tween.getValue() ?? 0.7) });
+        // Resplandor encima del fondo y detrás de la silueta del ganador.
+        to.sps.forEach(({ sp }) => {
+          const playerGlow = this.add.ellipse(sp.x, sp.y - bodyPx * 0.48, maxW * 0.82, bodyPx * 1.15, 0x76ff91, 0.4)
+            .setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+          to.bc.addAt(playerGlow, Math.max(0, to.bc.list.indexOf(to.g)) + 1);
+          this.tweens.add({ targets: playerGlow, alpha: { from: 0.22, to: 0.52 }, scale: { from: 0.92, to: 1.08 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        });
+        const coinGlow = this.add.circle(to.coin.x, to.coin.y, 35, 0xfff08a, 0.25).setBlendMode(Phaser.BlendModes.ADD).setDepth(to.coin.depth - 1).setAlpha(0);
+        to.bc.addAt(coinGlow, Math.max(0, to.bc.list.indexOf(to.coin)));
+        this.tweens.add({ targets: coinGlow, alpha: { from: 0.15, to: 0.55 }, scale: { from: 0.65, to: 1.35 }, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      }
       // monedas que vuelan de un cuadro al otro: un chorro de ~70 durante 3 s (lo que dura el sonido), llegando una tras otra
       sfx(this, 'recolectar-monedas');
       const FLY = 700; // ms que tarda cada moneda en cruzar
@@ -1119,6 +1245,7 @@ export class MatchEndScene extends Phaser.Scene {
       // cifras: el ganador cuenta hacia arriba, el perdedor hasta 0, al ritmo de las monedas que llegan
       const a0 = won ? entry : rivalStake;
       const cnt = { v: 0 };
+      let coinTransformed = false;
       this.tweens.add({
         targets: cnt,
         v: moved,
@@ -1127,6 +1254,16 @@ export class MatchEndScene extends Phaser.Scene {
         ease: 'Linear',
         onUpdate: () => {
           const v = Math.round(cnt.v);
+          if (!coinTransformed && animateWinner && v > 0 && this.textures.exists(winnerCoinTexture)) {
+            coinTransformed = true;
+            if (to.coinArt instanceof Phaser.GameObjects.Image) to.coinArt.setTexture(winnerCoinTexture);
+            else {
+              const upgradedCoin = this.add.image(0, 0, winnerCoinTexture).setDisplaySize(53, 53);
+              to.coin.remove(to.coinArt, true);
+              to.coinArt = upgradedCoin;
+              to.coin.addAt(upgradedCoin, 0);
+            }
+          }
           to.val.setText((a0 + v).toLocaleString('es-CL'));
           from.val.setText(Math.max(0, moved - v).toLocaleString('es-CL'));
           to.center();
@@ -1138,7 +1275,7 @@ export class MatchEndScene extends Phaser.Scene {
           to.val.setColor('#ffffff'); // (21-11-2026, usuario) las cifras de monedas, siempre en blanco
           from.g.setTexture(boxTex('lose')); // rojo vino tinto: las perdió
           from.val.setColor('#ffffff');
-          this.tweens.add({ targets: to.bc, scale: { from: 1.08, to: 1 }, duration: 300, ease: 'Back.easeOut' });
+          if (animateWinner) this.tweens.add({ targets: to.bc, scale: { from: 1.06, to: 1 }, duration: 300, ease: 'Back.easeOut' });
           const gain = this.add
             .text(two ? me.bc.x + bw / 2 - 40 : me.bc.x + colR, two ? coinRowY : by - 66, won ? `+${moved.toLocaleString('es-CL')}` : `−${entry.toLocaleString('es-CL')}`, { fontFamily: FONT, fontSize: '24px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 })
             .setOrigin(0.5);
@@ -1147,13 +1284,14 @@ export class MatchEndScene extends Phaser.Scene {
         },
       });
     });
+    return won && !two ? me.val : null;
   }
 
   /**
    * ADICIONALES (misiones por partida, docs/MISIONES.md): cabecera con el total y 4 cards, una por misión. Las cumplidas
    * entran doradas con ✓ y su premio; las otras, apagadas. Las monedas ya se sumaron (resultPanel); aquí solo se muestran.
    */
-  private missionCards(c: Phaser.GameObjects.Container, w: number, y0: number, done: readonly MissionId[], startMs: number) {
+  private missionCards(c: Phaser.GameObjects.Container, w: number, y0: number, done: readonly MissionId[], startMs: number, onComplete?: () => void) {
     // (23-11-2026, usuario) 2v2: premios en MONEDAS 2v2 (moneda morada), equivalentes a los del 1v1 (missionReward)
     const dbl = !!this.d.doubles;
     const missions = this.d.missionList
@@ -1265,6 +1403,10 @@ export class MatchEndScene extends Phaser.Scene {
       });
       if (gained > 0) this.time.delayedCall(200 + cards.length * 220 + 400, () => sfx(this, 'recolectar-monedas', 0.8));
     });
+    const lastScoredCard = Math.max(-1, ...cards.map((cd, i) => cd.ok && reward(missions[i]) > 0 ? i : -1));
+    const allCardsDoneMs = 200 + Math.max(0, cards.length - 1) * 220 + 360;
+    const lastCoinsArriveMs = lastScoredCard >= 0 ? 200 + lastScoredCard * 220 + 360 + 8 * 70 + 560 : 0;
+    this.time.delayedCall(startMs + Math.max(allCardsDoneMs, lastCoinsArriveMs), () => onComplete?.());
   }
 
   /** Celebración breve: texto dorado con destello. */
@@ -1359,7 +1501,7 @@ export class MatchEndScene extends Phaser.Scene {
   }
   // ---------------------------------------------------------------- botones
   private buttons(W: number, y: number, bh: number) {
-    const d = this.d;
+    const d = this.d as MatchEndData & MatchWheelData;
     const gap = 16;
     const bw = (Math.min(600, W - 40) - gap) / 2;
     const x0 = W / 2 - (bw + gap) / 2;
@@ -1378,9 +1520,11 @@ export class MatchEndScene extends Phaser.Scene {
         const progress = (this.registry.get('menu.masteryProgress') as MasteryGain[] | undefined) ?? [];
         this.registry.set('menu.masteryProgress', [...progress, gain]);
       }
-      const tutWheel = tutorialWheelToPresent();
-      const wheelIndex = tutWheel >= 0 ? tutWheel : wheelToPresent();
-      if (rematch && wheelIndex < 0 && !leveledUp) {
+      const bonus = d._tutWheel !== undefined;
+      const wheelIndex = d._tutWheel ?? d._wheel ?? -1;
+      const spin = wheelIndex >= 0 ? wheelSpin(wheelIndex, bonus) : null;
+      const presentWheel = !!spin && !spin.claimed && !spin.presented && (bonus || spin.matchId === d._matchId);
+      if (rematch && !presentWheel && !leveledUp) {
         rematch(this);
         return;
       }
@@ -1394,13 +1538,13 @@ export class MatchEndScene extends Phaser.Scene {
           this.scene.bringToTop(WheelScene.KEY);
           return;
         }
-        this.scene.start('Menu');
+        this.scene.start(d.eventos ? 'Eventos' : 'Menu'); // (08-12-2026) EVENTOS: de vuelta a la lista de mapas
       };
-      if (wheelIndex >= 0) {
-        if (tutWheel >= 0) markTutorialWheelPresented(tutWheel);
+      if (presentWheel) {
+        if (bonus) markTutorialWheelPresented(wheelIndex);
         else markWheelPresented(wheelIndex);
         this.input.enabled = false;
-        openWheel(this, wheelIndex, { bonus: tutWheel >= 0, onCovered: () => toMenu(true) });
+        openWheel(this, wheelIndex, { bonus, onCovered: () => toMenu(true) });
         this.time.delayedCall(2500, () => {
           if (!this.scene.isActive(WheelScene.KEY)) toMenu();
         });
@@ -1417,13 +1561,13 @@ export class MatchEndScene extends Phaser.Scene {
         if (tutorialBetLevel(getPlayer().level, isDevMode())) startTutorialBet(this.registry);
         resetMatchEnd(this.scene.get(matchKey));
         this.scene.start(matchKey, { botName: d.botName, rivalLevel: d.rivalLevel, guide: d.guide });
-      }, { palette: 'blue' });
+      }, { palette: 'blue', shape: 'rounded' });
       retry.setAlpha(0).setY(y + 40);
       this.tweens.add({ targets: retry, alpha: 1, y, duration: 380, delay: 550, ease: 'Back.easeOut' });
       return;
     }
     const menuOnly = !!d.guide || (!!d.tutorial && !!d.noBet && !d.win);
-    const cont = arcadeButton(this, menuOnly ? W / 2 : x0, y, bw, bh, 'CONTINUAR', () => leave(), { palette: 'yellow', noShadow: true });
+    const cont = arcadeButton(this, menuOnly ? W / 2 : x0, y, bw, bh, 'CONTINUAR', () => leave(), { palette: 'yellow', noShadow: true, shape: 'rounded' });
     if (menuOnly) {
       cont.setAlpha(0).setY(y + 40);
       this.tweens.add({ targets: cont, alpha: 1, y, duration: 380, delay: 550, ease: 'Back.easeOut' });
@@ -1431,8 +1575,13 @@ export class MatchEndScene extends Phaser.Scene {
     }
     // REVANCHA: misma lógica que ya existía (reiniciar el partido con el mismo rival).
     // En Ranked se vuelve a buscar partida con la misma apuesta (la entrada se paga de nuevo al empezar).
-    const again = arcadeButton(this, x1, y, bw, bh, d.ranked ? 'OTRA DE LIGA' : d.lan ? 'OTRA PARTIDA' : 'REVANCHA', () => leave((source) => {
+    const again = arcadeButton(this, x1, y, bw, bh, d.ranked ? 'OTRA DE LIGA' : d.lan ? 'OTRA PARTIDA' : d.eventos ? 'OTRA VEZ' : 'REVANCHA', () => leave((source) => {
       resetMatchEnd(source.scene.get(matchKey));
+      if (d.eventos) {
+        // (08-12-2026) EVENTOS: el mismo mapa otra vez, contra el mismo rival
+        source.scene.start(matchKey, { botName: d.botName, rivalLevel: d.rivalLevel, rivalSkin: d.rivalSkin, eventos: d.eventos.map, ambiente: d.eventos.ambiente });
+        return;
+      }
       if (d.ranked) {
         source.scene.stop(matchKey);
         source.scene.start('Matchmaking', { ranked: { bet: d.ranked.bet ?? 1 } });
@@ -1450,7 +1599,7 @@ export class MatchEndScene extends Phaser.Scene {
         return;
       }
       source.scene.start(matchKey, d.doubles ? { botName: d.botName, rivalLevel: d.rivalLevel, mode: '2v2', allyName: d.doubles.allyName, rival2Name: d.doubles.rival2Name, duo: d.doubles.duo } : { botName: d.botName, rivalLevel: d.rivalLevel, rivalSkin: d.rivalSkin });
-    }), { palette: 'blue' });
+    }), { palette: 'blue', shape: 'rounded' });
     for (const [b, delay] of [[cont, 550], [again, 620]] as const) {
       b.setAlpha(0).setY(y + 40);
       this.tweens.add({ targets: b, alpha: 1, y, duration: 380, delay, ease: 'Back.easeOut' });

@@ -13,6 +13,7 @@ export function playDefensiveFlash(
   from: { x: number; y: number },
   ball: { x: number; y: number; z: number },
   callbacks: { appear: () => void; hit: () => void; cancel?: () => void },
+  aerial = false,
 ) {
   const { hold, expand, whiteBall, whiteScreen } = FLASH_TIMING;
   // El audio parte exactamente cuando aparece el círculo. La pelota se ilumina
@@ -35,7 +36,7 @@ export function playDefensiveFlash(
   const screen = scene.add.rectangle(0, 0, 1, 1, 0xffffff).setDepth(7990).setAlpha(0);
   actor.resetPose();
   actor.facing = -1;
-  const leadMs = actor.swing(true, false, false, false, true);
+  const leadMs = aerial ? 0 : actor.swing(true, false, false, false, true);
   const hitAtMs = revealAt + leadMs;
   let appeared = false;
   const appear = () => {

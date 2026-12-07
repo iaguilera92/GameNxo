@@ -57,10 +57,38 @@ export function helicopterTakeoff(scene: Phaser.Scene, x: number, y: number, ela
   playTakeoffDust(scene, x, y, elapsed, 0.85, 1);
 }
 
-/** Polvo más suave para el salto del Super Smash del círculo. */
+/** (08-12-2026, usuario) POLVO del salto del SUPER SMASH (assets/fx/super-smash-salto.webp): 7 cuadros de 512 × 192, anclado al suelo. */
+export const SUPER_SMASH_DUST = { key: 'fx-super-smash-salto', file: 'assets/fx/super-smash-salto.webp', w: 512, h: 192, frames: 7, frameMs: 130, size: 0.62 } as const;
+
+export function queueSuperSmashDust(load: Phaser.Loader.LoaderPlugin) {
+  const a = SUPER_SMASH_DUST;
+  if (!load.textureManager.exists(a.key)) load.spritesheet(a.key, a.file, { frameWidth: a.w, frameHeight: a.h });
+}
+
+/**
+ * Polvo del salto del Super Smash del círculo (tú, el bot y el rival online). (08-12-2026, usuario) con su hoja propia, ~0,9 s en tiempo REAL
+ * (antes el del Tornado: 4 cuadros en 0,16 s, pasaba muy rápido). El remate va en cámara lenta: el polvo no se frena con ella.
+ */
 export function superSmashTakeoff(scene: Phaser.Scene, x: number, y: number) {
-  // El remate ralentiza los tweens de la escena. El polvo mantiene su duración real.
-  playTakeoffDust(scene, x, y, 0, 1.3, 0.72)?.setTimeScale(1 / scene.tweens.timeScale);
+  const a = SUPER_SMASH_DUST;
+  if (!scene.textures.exists(a.key)) {
+    playTakeoffDust(scene, x, y, 0, 1.3, 0.72)?.setTimeScale(1 / scene.tweens.timeScale);
+    return;
+  }
+  const p = project(x, y);
+  const total = a.frames * a.frameMs;
+  const puff = scene.add.image(p.sx, p.sy + 4 * p.s, a.key, 0).setOrigin(0.5, 0.92).setScale(p.s * VIEW.CHAR_K * a.size).setDepth(p.sy + 1);
+  scene.tweens.addCounter({
+    from: 0,
+    to: total,
+    duration: total,
+    onUpdate: (tween) => {
+      const ms = tween.getValue() ?? 0;
+      // los 2 últimos cuadros se van desvaneciendo
+      puff.setFrame(Math.min(a.frames - 1, Math.floor(ms / a.frameMs))).setAlpha(Math.min(1, (total - ms) / (a.frameMs * 2)));
+    },
+    onComplete: () => puff.destroy(),
+  }).setTimeScale(1 / Math.max(0.05, scene.tweens.timeScale));
 }
 
 function playTakeoffDust(scene: Phaser.Scene, x: number, y: number, elapsed: number, size: number, opacity: number) {

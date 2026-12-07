@@ -142,7 +142,7 @@ function weeklyReward(s: PlayerState, week: string): WeeklyReward {
 
 /**
  * Pone Ranked al día con `now`: desbloqueo y cierre de semana (recompensa + ascenso de UNA liga con neto ≥ meta + neto a 0).
- * El mes solo se registra: el descenso mensual está EN PAUSA (D6) y las monedas no se recortan nunca.
+ * Al cambiar de mes queda pendiente el aviso del cierre mensual. El descenso sigue en pausa.
  * Pura: devuelve el mismo objeto si no cambia nada.
  */
 export function syncRanked(s: PlayerState, now: number): PlayerState {
@@ -184,9 +184,12 @@ export function syncRanked(s: PlayerState, now: number): PlayerState {
     r.weekReachedAt = 0;
     r.season = newStats();
   }
-  // mes: descenso EN PAUSA (RANKED.monthlyDemotion = false, D6). Cuando se defina el criterio, va aquí (sin recortar monedas).
+  if (r.month && month > r.month) {
+    // Tras varios meses de ausencia se anuncia el último cierre.
+    r.closedSeason = dayId(Date.parse(`${month}-01T00:00:00Z`) - DAY).slice(0, 7);
+  }
   r.week = week;
-  r.month = month;
+  if (month > r.month) r.month = month;
   return n;
 }
 
@@ -447,6 +450,7 @@ export function sanitizeRanked(raw: unknown): PlayerState['ranked'] {
     league: leagueId,
     week: typeof o.week === 'string' ? o.week : '',
     month: typeof o.month === 'string' ? o.month : '',
+    ...(typeof o.closedSeason === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(o.closedSeason) ? { closedSeason: o.closedSeason } : {}),
     weekMatches: int0(o.weekMatches),
     weekNet: Math.max(0, intAny(o.weekNet)), // el neto de la liga nunca es negativo
     weekWins: int0(o.weekWins),

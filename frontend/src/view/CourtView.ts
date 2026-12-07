@@ -57,8 +57,8 @@ export interface Ambiente {
    * relleno con degradado de la pantalla de resultados (MatchEndScene.fitMap), para que no se vea fuera de lugar
    */
   edges?: { top: number; bottom: number };
-  /** (19-11-2026, usuario) mapa EXCLUSIVO de un modo: '2v2' = solo sale en los partidos 2v2 (y el 2v2 solo usa los suyos) */
-  only?: '2v2';
+  /** (19-11-2026, usuario) mapa EXCLUSIVO de un modo: '2v2' = solo sale en los partidos 2v2 (y el 2v2 solo usa los suyos); 'evento' = solo EVENTOS (lo pide su mapa) */
+  only?: '2v2' | 'evento';
   /** (19-11-2026, usuario) colores de la cancha dura: azul (por defecto) o VERDE (a juego con un piso verde, como el del parque) */
   court?: keyof typeof HARD_COLORS;
 }
@@ -89,6 +89,10 @@ export const AMBIENTES: Ambiente[] = [
   // cruzan toda la pantalla). Muro del fondo medido sobre la imagen (borde de arriba en y 313, pie en y 397); no tiene valla encima:
   // fenceTopY = el alto de las vallas verdes del fondo (~236). Piso verde de la imagen y cancha azul (hard)
   // (22-11-2026, usuario) imagen nueva de ChatGPT v9 de ChatGPT ENDEREZADA fila por fila con _temp/enderezar-2v2.mjs: pie de los muros a 140 px de la linea de dobles en todas las filas (23-11: guia _temp/para-chatgpt/2v2-v7-guia-muros-rojo.png, distancia muro-dobles 160/151 arriba -> 139/131 abajo, guia 140; antes v8 172 -> 136; pie muro fondo y 352 de 1254 = 431, borde de arriba y 250 = 306) (antes v6, con escalera a la derecha), redibujada con los muros de los lados paralelos en pantalla a la línea de dobles (guía _temp/para-chatgpt/2v2-guia-muros-rojo.png); muro del fondo al pie y 337 de 1254 = 412
+  // (08-12-2026, usuario) EVENTOS, CANCHA EXTREMA: volcán al fondo, ríos de lava y gradas a los lados (1254 -> 1536; original en
+  // _temp/respaldo_oficial/ambientes/ambiente-evento-1-1254.png). Muro del fondo medido en la de 1254: valla y 190, borde del muro y 232,
+  // pie y 268 (x 1,2249). Cancha de basalto (court 'volcano') con las líneas de halo naranja. Solo sale en EVENTOS (domain/eventosConfig.ts)
+  { key: 'ambiente-evento-1', file: 'ambiente-evento-1.webp', w: 1536, h: 1536, scaleH: 1024, courtDY: 52, zoom: 0.7, fixedScale: true, wallBottomY: 328, wallTopY: 284, fenceTopY: 233, surface: 'hard', court: 'volcano', sky: 0x2b1352, footer: 0x1d1b2b, edges: { top: 0x3a1a62, bottom: 0x1d1b2b }, only: 'evento' },
   { key: 'ambiente-1-2v2', file: 'ambiente-1-2v2.webp', w: 1536, h: 1536, scaleH: 1024, courtDY: 52, zoom: 0.7, fixedScale: true, anchorY: 431, wallBottomY: 387, wallTopY: 285, fenceTopY: 184, surface: 'hard', court: 'green', sky: 0x2a7ba4, footer: 0x0caf36, edges: { top: 0x2e69c7, bottom: 0x02af3a }, only: '2v2' }, // footer = verde del pasto de abajo de la imagen
 ];
 
@@ -189,7 +193,8 @@ export function resolveAmbiente(scene: Phaser.Scene, preferred?: string | null, 
   } catch {
     /* sin almacenamiento */
   }
-  const hit = loaded.find((a) => a.key === forced) ?? available.find((a) => a.key === preferred);
+  // (08-12-2026) los mapas de EVENTOS no entran en ningún sorteo: solo salen cuando su partido los pide
+  const hit = loaded.find((a) => a.key === forced) ?? available.find((a) => a.key === preferred) ?? loaded.find((a) => a.only === 'evento' && a.key === preferred);
   if (hit) return hit;
   const pool = available.length ? available : loaded;
   const rnd = () => (Phaser.Utils.Array.GetRandom(pool) as Ambiente).key;
@@ -319,9 +324,12 @@ const HARD_COLORS = {
   // (23-11-2026, usuario) ambiente-1 v7, piso azul pizarra (#303a62): azul más apagado que `blue` (no choca con el piso y va con el mural) y la
   // luz de los focos cálida, como los faroles. Vista previa: _temp/preview-cancha.mjs
   night: { alley: 0x2a3c7a, near: 0x4f74c8, far: 0x33529e, light: 0xffd9a0 },
+  // (08-12-2026, usuario) EVENTOS, CANCHA EXTREMA: basalto morado oscuro (el piso de la imagen es #2b2840), luz de lava y halo naranja en las
+  // líneas; la lava de las baldosas (fx/LavaFx.ts) resalta encima
+  volcano: { alley: 0x231d33, near: 0x4a3c66, far: 0x30264a, light: 0xff9a4a, halo: 0xff7a2a },
 };
 
-function drawHard(g: Phaser.GameObjects.Graphics, C = HARD_COLORS.blue) {
+function drawHard(g: Phaser.GameObjects.Graphics, C: { alley: number; near: number; far: number; light: number; halo?: number } = HARD_COLORS.blue) {
   // sin sombra ni borde oscuro alrededor (hacían que la cancha pareciera flotar): el borde es la línea blanca
   // pasillos de dobles: el tono profundo; individuales: degradado (más claro cerca)
   g.fillStyle(C.alley, 1);
@@ -352,7 +360,7 @@ function drawHard(g: Phaser.GameObjects.Graphics, C = HARD_COLORS.blue) {
   }
 
   // líneas: halo neón + blanco
-  strokeLines(g, 11, 0x6fd0ff, 0.18);
+  strokeLines(g, 11, C.halo ?? 0x6fd0ff, C.halo ? 0.3 : 0.18);
   strokeLines(g, 5, 0xffffff, 1);
 }
 

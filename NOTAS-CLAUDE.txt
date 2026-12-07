@@ -1,4 +1,4 @@
-NOTAS PARA CLAUDE (pendientes detectados por Kiro, sin corregir)
+﻿NOTAS PARA CLAUDE (pendientes detectados por Kiro, sin corregir)
 =================================================================
 
 1. [RESUELTO 11-11-2026 por Claude] SMASH armado + DASH: el golpe forzado sale SIN la cinemática del SMASH
@@ -3001,3 +3001,109 @@ MAI HD ESPALDAS COMPLETA (16-11-2026): mai-ulti-6 (pickup) instalada; todas las 
 726. (06-12-2026) ONLINE: el log mostró que game:start salía por timeout a los 12 s (19:30:03) y los dos MatchScene recién enviaban sesión a 19:30:04, después de terminar la carga. READY_TIMEOUT_MS por defecto sube a 30 s para permitir cargar sprites/ambiente antes de iniciar; se mantiene la espera común de 700 ms tras ambos READY. tsc pendiente. Sin probar en telefono ni navegador.
 727. (06-12-2026) CARGA: sonidos usados por MatchScene (marcador, cargando, inferno-hit, golpe-fuerte, especial y combo) ahora se precargan en BootScene durante la portada para evitar esperas de audio al entrar al partido. tsc pendiente. Sin probar en telefono ni navegador.
 728. (06-12-2026) CARGA ASÍNCRONA: MenuScene inicia tras entrar al menú una precarga no bloqueante del personaje propio (frente y espalda); el rival/compañero continúa cargándose solo después del emparejamiento. tsc pendiente. Sin probar en telefono ni navegador.
+[cambio 458] MAESTRIAS: x2 al cobrar un premio (MasteryScene: la pantalla del premio showRewardReveal recibe onDouble). Tras ver el anuncio con premio (placement mastery_reward_bonus) se vuelven a dar monedas, monedas 2V2 y dinero del nivel (reaccion y estilo no). operations.claimMasteryAdBonus: solo un nivel ya cobrado y una vez por nivel y personaje (PlayerState.masteryAdBonus, copiado en clonePlayer y saneado en migrate). Sin anuncios configurados el boton no sale; en npm run dev se simula. Probado: logica con un script (cobrar 17 monedas -> x2 34; repetido y nivel pendiente no dan nada; sobrevive a migrate). Pantalla NO probada en telefono ni navegador. Docs MAESTRIAS.md y BASE-DE-DATOS.md. tsc OK, build + cap sync OK.
+[cambio 612] (1) TIENDA, REGALO GRATIS ya reclamado: sin la imagen del regalo; en el medio "RECLAMADO" con un reloj y debajo "Proximo en N h" (o N min la ultima hora) (ShopScene.giftCard). (2) MENU, card del COFRE: la etiqueta del tiempo centrada como la de RIESGO (TAG_X = 8) y el cofre se sacude cada ~3 s mientras espera. Ventana ABRIR YA rehecha (ChestButton.showOpenNow): sin borde, fondo con degradado del color de la rareza (chestPanelTex: claro arriba, profundo abajo, brillo arriba), rayos que giran detras del cofre, chispas, sombra, el cofre flota y se sacude de vez en cuando, la caja del tiempo sin borde, la X sin circulo. Probado en NAVEGADOR (capturas _temp/gift-chest-shots), NO en telefono. tsc OK, build + cap sync OK.
+[cambio 613] DEFENSIVO QUE NO SE ACTIVA: texto breve sobre el personaje con el motivo, como mucho uno cada 5 s por personaje (MatchScene.defFail, DEF_FAIL_TEXT, DEF_FAIL_CD_MS). Tu boton pasa por dashPress: NO LLEGA (no hay punto alcanzable), ESPERA LA PELOTA, SIN RAQUETA, DESPUES DEL RESTO y RECARGANDO (AbilityButton.onNotReady, nuevo). Sin aviso en las pausas guiadas del tutorial (defGuided). activateDash ya no muestra sus textos propios (Espera la pelota / Raqueta / Despues del resto) para no repetirlos. RIVAL ONLINE: tu motivo viaja con la accion 'def-fail' {c} (protocol.ts del juego y del servidor; el servidor la reenvia sin redesplegar) y el otro telefono lo ve sobre su rival. BOT: si uso su DEFENSIVO para esa pelota y el punto es tuyo, NO LLEGO sobre el (botDefTry). 2v2: sin cambios. tsc: solo falla EmoteLoadoutScene.ts ('owned' sin usar, archivo en edicion por otra IA), por eso NO se hizo build. Sin probar en telefono ni navegador. LIMPIEZA: borrados _tmp/backup-pre-* (10) y _tmp/wt-movimiento y wt-pared (244 MB); wt-movimiento era un worktree de git (rama feat/movimiento-jugador, sin commits propios): sus cambios sin commitear del 07-11 quedaron en _temp/wt-movimiento-sin-commitear-20261107.patch (95 KB); la rama sigue existiendo. Ninguno estaba en git.
+[cambio 614] (1) RULETA: los 4 puntos de potencia rehechos (WheelScene.addPips/tapFx): placa oscura redondeada con borde dorado detras, cada punto como gema (cavidad oscura con aro dorado); al tocar se enciende dorada con brillo, un destello en estrella y un halo que late. (2) RULETA, x2 del anuncio: ahora sale SIEMPRE al final del premio (antes no salia si toco un cosmetico o el COFRE): ahi no se duplica el objeto, se suman las monedas de compensacion (dailyWheel.claimAdBonus ya lo hacia) y aparece "+N MONEDAS"; con la caja de regalo cerrada, el x2 aparece al abrirla (giftX2). Sigue sin salir si la app no tiene anuncios configurados. (3) 2v2, sombras (clones) de la ULTI: sin el ColorMatrix de WebGL (preFX) que en el telefono dibujaba cuadros; en el 2v2 GhostTrail.setLook(..., noFx = this.doubles) usa relleno de color en degradado del mismo tono (claro arriba, oscuro abajo). El 1v1 queda igual. Probado en NAVEGADOR (capturas _temp/ulti2v2-shots, _temp/gift-chest-shots/wheel-1.png); los cuadros NO se reproducen en Chrome (es del telefono), falta confirmarlo en el APK. tsc: solo falla EmoteLoadoutScene.ts ('owned' sin usar, de otra IA): sin build.
+[cambio 615] COMBO LISTO = BRILLO DE ESTRELLA (como Mario Kart World), 2,5 s (fx/starPowerFx.ts nuevo, STAR_GLOW_MS): el cuerpo blanco luminoso con un aro de arcoiris que recorre los colores, halo suave detras y destellos de colores; copias del cuadro actual con relleno de color y mezcla aditiva (SIN preFX, regla de sprites) y reloj real (sigue en las cinematicas). Tu jugador: al llegarle la energia (comboReadyBurst) un destello blanco y el brillo; despues el pulso de siempre. Bot, aliado y rivales bot del 2v2: al llenarse su barra (comboCharge). Rival online / companero 2v2: accion 'combo-ready' (protocol.ts juego y servidor; el servidor la reenvia sin redesplegar). Se corta al usar el COMBO. Probado en NAVEGADOR (captura _temp/star-shots), NO en telefono. tsc: solo falla EmoteLoadoutScene.ts ('owned' sin usar, de otra IA): sin build.
+
+[cambio 616] Kiro - Tienda, cartas ULTI misteriosas (cara "?") y efecto de revelar.
+- ShopScene: nueva cara de atras (ultiBackTex: degradado morado, rayas, marco interior y esquinas doradas), brillo que barre,
+  etiqueta "ULTI MISTERIOSA", rayos girando, orbe morado con "?" dorado y estrellas orbitando, pastilla "¡REVELAR!" y "+1 EXP".
+- revealUltiCard: temblor + carga (chispas hacia el orbe), giro con destello blanco, cara de frente, estallido del color de la
+  rareza (rayos, aro, estrellas), sonido (ulti-legendaria-1 si es legendaria, si no equipar), vuela el EXP y rebote final.
+- Se mantienen las 2 caras y el +1 EXP. Rarezas comparadas con 'legendaria' | 'epica' | 'especial' (ItemRarity).
+- Probado solo en navegador (vite 4180, capturas). Sin build: tsc falla solo por EmoteLoadoutScene.ts ('owned' sin usar, archivo de otra IA).
+
+[cambio 617] Kiro - Maestría: nivel 5 = PREMIO OCULTO, nivel 10 = DORADO de cada personaje, icono nuevo del premio oculto.
+- characterPassives: masteryReward(level).mystery (nivel 5) en vez de emote; MASTERY_STYLE + masteryStyleItem(skin) en vez de NXO_MASTERY_STYLE.
+- operations.claimMasteryReward: nivel 5 da una reacción común no tenida (al azar) o 3 de dinero si ya tiene todas; devuelve emote/dupCash.
+  Nivel 10 da color:dorado:<skin> a cualquier personaje de COLOR_SKINS.
+- migrate: dorado retroactivo para toda maestría 10 ya cobrada (antes solo NXO).
+- charColors.COLOR_SKINS + net, flo; CharColorFx SOURCE de net (magenta) y flo (verde azulado; cambia poco: casi no tiene ropa de color).
+  Esto también los mete en los colores del Pase (premio oculto de color) y en Personalización.
+- ui/mysteryIcon.ts (nuevo): orbe morado con aro dorado, rayos, brillo, "?" dorado y destellos. Lo usan el Pase (filas PREMIO OCULTO) y Maestría (nivel 5).
+- MasteryScene: tarjeta nivel 5 con el orbe; nivel 10 con el retrato dorado del personaje; pantalla del premio con la reacción ganada o "<PJ> DORADO".
+- tools/test-mastery.mjs: 21 pruebas OK. Probado solo en navegador (capturas de MAT, NET, FLO y el Pase). Sin build: tsc falla solo por EmoteLoadoutScene.ts.
+
+[cambio 618] Kiro - EVENTOS (botón TORNEO): tiebreak a 7 contra el bot con dificultades extra; primer mapa LAVA. Ver docs/EVENTOS.md.
+- domain/eventosConfig.ts: todos los valores (tiebreak 7 / dif. 2, lava, charcos, giro, retos, recompensas). Cada dificultad con enabled.
+- logic/Score.ts: opción tiebreak (saque 1 punto y luego de 2 en 2; shortMatchPoint). ScoreBoard: "TIEBREAK A 7".
+- logic/eventos/LavaField.ts + EventosRun.ts (puros), fx/LavaFx.ts, ui/EventosHud.ts, scenes/EventosScene.ts (registrada en main.ts).
+- MenuScene: TORNEO (y la pestaña EVENTOS de la barra de respaldo) abre 'Eventos'. Matchmaking: eventos = directo al VS en el ambiente del mapa.
+- MatchScene: evMap (sin tutorial ni guía), lava frena a usuario y bot (maxSp / ai.speed), DEFENSIVO la esquiva, retos en los ganchos
+  existentes (executeServe+bote, playerHit, lungeShot, comboActivate, fireImpact, dashPress, pointTo). Sin misiones.
+- MatchEndScene: eventos = sin monedas, rachas, ruleta, partidas jugadas ni maestría; resumen (retos, errores, qué practicar);
+  CONTINUAR vuelve a EVENTOS, OTRA VEZ repite el mapa.
+- Pendiente: giro de cancha (flip.enabled false), recompensas sin conectar, arte del mapa (usa ambiente-3).
+- Solo usuario y rival bot (online y 2v2 no llevan EVENTOS). Probado solo en navegador. tsc: mis archivos sin errores; quedan
+  operations.ts(59) y EmoteLoadoutScene.ts(37) de otra IA, así que sin build.
+
+[cambio 619] Kiro - Menú, card RULETAS DIARIAS: fondo azul noche (antes esmeralda) para que encaje con el menú.
+- ui/DailyWheels.ts panel(): degradado azul neón -> marino, franjas diagonales suaves con la inclinación de la card, brillo arriba,
+  sombra abajo, puntos de luz y contorno marino. Sin tocar el título ni el brillo que recorre el borde (animateTitleAndBorder).
+- Probado solo en navegador (captura del menú). Sin build: tsc sigue con los 2 errores de otra IA (operations.ts 59, EmoteLoadoutScene.ts 37).
+
+[cambio 620] Kiro - EVENTOS: dos cards (CANCHA EXTREMA y COOPERATIVO próximamente) y ambiente nuevo del volcán.
+- public/ambiente-evento-1.webp (1536) desde la PNG del usuario (original en _temp/respaldo_oficial/ambientes/ambiente-evento-1-1254.png;
+  la PNG salió de public para no ir al APK). CourtView: entrada ambiente-evento-1 (only 'evento', muro medido: valla 190, borde 232,
+  pie 268 de 1254), cancha 'volcano' (basalto morado, halo naranja). resolveAmbiente acepta los mapas 'evento' si el partido los pide.
+- eventosConfig: mapa 'lava' (id fijo) ahora se llama CANCHA EXTREMA y usa ambiente-evento-1; upcoming = COOPERATIVO.
+- EventosScene: card de CANCHA EXTREMA con la imagen del ambiente arriba + mini cancha con lava; card COOPERATIVO apagada, candado, PRÓXIMAMENTE.
+- docs/EVENTOS.md: lista de imágenes a pedir a Codex para animar el mapa.
+- Probado solo en navegador. tsc: mis archivos sin errores; quedan errores de otras IAs (operations.ts, EmoteLoadoutScene.ts, PowerDialog.ts).
+
+[cambio 621] Kiro - SAQUE EXACTO: el aviso ROJO de velocidad y el SUPER EFECTO solo al golpear justo en lo más alto.
+- config SERVE.exactAcc 0.9 (precisión ServeController.pressAcc: < 0,04 s del punto más alto; 0,028 s con efecto). SERVE.spinBigAy 260 -> 300,
+  ahora solo del saque con efecto EXACTO (el perfecto sin clavar lleva el efecto normal, spinAy). BOT_SERVE.exactChance 0.3 (de sus perfectos).
+- MatchScene.executeServe: `exact` (tú: pressAcc; bot y aliado bot: azar entre sus perfectos). bigSpin = efecto && exact ("¡SUPER EFECTO!").
+  announceServeSpeed(exact): exacto = ROJO; si no, como mucho VERDE (amarillo bajo 135 km/h). Sin dato (rival con versión vieja): por km/h.
+- Red: HitMsg.serveExact (frontend y backend protocol) y backend guard lo deja pasar en los saques. El rival online ve tu rojo; 2v2: el invitado
+  ve el de los bots del host. Hace falta DESPLEGAR el servidor (si no, el guard quita el campo y el otro teléfono usa el color por km/h).
+- Usuario, bot y online. Backend: tsc OK, 63 pruebas OK. Sin probar en teléfono ni navegador (el tiempo exacto no se puede automatizar bien).
+
+[cambio 622] Kiro - DEFENSIVO sin el texto RECARGANDO y contadores de recarga al doble.
+- MatchScene: fuera dashBtn.onNotReady (salía RECARGANDO al tocar el DEFENSIVO recargando, también justo después de usarlo) y el código
+  'cool' de DEF_FAIL_TEXT (un 'def-fail' viejo del rival con 'cool' ya no muestra nada). Siguen NO LLEGA / ESPERA LA PELOTA / SIN RAQUETA /
+  DESPUÉS DEL RESTO / NO LLEGÓ. Vale para usuario, bot y rival online.
+- ui/AbilityButton.ts: número de la recarga R × 0,6 -> R × 1,2 (ESPECIAL y DEFENSIVO).
+- Probado solo en navegador (captura del partido con 16 y 4).
+
+[cambio 623] Kiro - IMPACTO del SUPER SMASH con sprite (hoja de ChatGPT del usuario).
+- public/assets/fx/super-smash-impacto.webp (1536 x 768, 8 cuadros de 384 en 4 x 2, sobre negro); original en _temp/respaldo_oficial/fx/.
+- fx/LobMarker.ts: queueSuperSmashFx (MatchScene.preload) y superSmashFx = un sprite ADD a 20 fps (0,4 s) + destello de cámara; sin la hoja,
+  los aros de antes. Reemplaza lo que había dejado otra IA (usaba super-smash-impact.png, la hoja de POLVO del salto, como impacto); esa hoja
+  se sigue cargando en MatchScene.preload para su uso en el salto.
+- Usuario, bot y rival online (los 3 llaman a superSmashFx). Probado solo en navegador.
+
+[cambio 624] Kiro - POLVO del salto del SUPER SMASH con su hoja (la que otra IA usaba como impacto).
+- public/assets/fx/super-smash-salto.webp (3584 x 192, 7 cuadros de 512 x 192); original en _temp/respaldo_oficial/fx/super-smash-salto-3584.png.
+- fx/defensiveFx.ts: SUPER_SMASH_DUST + queueSuperSmashDust (MatchScene.preload, reemplaza la carga de super-smash-impact.png) y
+  superSmashTakeoff = la hoja a 130 ms por cuadro (~0,9 s en tiempo real, sin frenarse con la cámara lenta), anclada al suelo, se
+  desvanece al final. Antes usaba el polvo del Tornado (4 cuadros en 0,16 s). Sin la hoja, el de antes.
+- Lo usan tú, el bot y el rival online (las 4 llamadas a superSmashTakeoff ya existían).
+- Impacto del rival: ya usaba la hoja nueva (cambio 623) en su SUPER SMASH! perfecto, igual que el tuyo. Probado forzando hitBotSmash.
+- Probado solo en navegador.
+
+[cambio 625] Kiro - GOLPE normal con sprite (hoja de ChatGPT del usuario).
+- public/assets/fx/golpe-impacto.webp (1024 x 512, 8 cuadros de 256 en 4 x 2, sobre negro); original en _temp/respaldo_oficial/fx/golpe-impacto-1774.png.
+- fx/shotFx.ts: HIT_FX + queueHitFx (MatchScene.preload); playImpact usa la hoja (ADD, 26 fps, giro al azar) con tamaño por tramo
+  (suave 0,8 · medio 1 · fuerte 1,2 · máximo 1,35) y por perspectiva (persp = project().s: el del rival se ve más chico). El máximo suma su
+  brillo dorado y el temblor. Sin la hoja, el dibujo de antes.
+- MatchScene.hitFx pasa p.s. Todos los golpes sin poder pasan por aquí: tú, bot, rival online y, por ahora, también el SAQUE (hasta su hoja).
+- Probado solo en navegador.
+
+[cambio 626] Kiro - SAQUE con sprite propio (hoja de ChatGPT del usuario).
+- public/assets/fx/saque-impacto.webp (1280 x 640, 8 cuadros de 320 en 4 x 2, sobre negro); original en _temp/respaldo_oficial/fx/saque-impacto-1774.png.
+- fx/shotFx.ts: SERVE_FX (se carga con queueHitFx) y playServeImpact: ADD a 24 fps, tamaño por la fuerza del saque y por perspectiva;
+  volteado en vertical cuando el saque va hacia arriba (el tuyo y el de tu compañero en 2v2).
+- MatchScene.hitFx: con this.serving usa el del saque (tuyo, bot y rival online); si falta la hoja, el golpe normal.
+- Probado solo en navegador.
+
+[cambio 627] Kiro - SMASH SIMPLE con el sprite del saque y partículas extra en el SAQUE EXACTO.
+- MatchScene.simpleSmashImpact (sprite del saque; sin hoja, smashHitImpact): tu remate sin SUPER SMASH! (hacia arriba), el del bot y los dos
+  del rival online (remate normal y remate flojo del círculo). Los demás usos de smashHitImpact (COMBO de EFECTO / FUERZA / AGILIDAD, nivel 8,
+  empujón) no cambian.
+- fx/shotFx.ts playPowerServeFx + MatchScene.powerServeFx: rayas de velocidad hacia donde va el saque, chispas, aro y destello (fx-glow), y un
+  temblor leve en el tuyo. Solo en el saque EXACTO (aviso rojo): tuyo y del bot (executeServe), rival online 1v1 y 2v2 (serveExact del golpe).
+- Probado solo en navegador.

@@ -651,6 +651,7 @@ interface Snap {
   flip: boolean;
   ox: number;
   oy: number;
+  fallbackTint?: number;
 }
 
 /**
@@ -661,11 +662,14 @@ interface Snap {
 export class GhostTrail {
   private imgs: Phaser.GameObjects.Image[] = [];
   private hist: Snap[] = [];
+  private baked = new Map<string, string>();
+  private noFxRamp?: [number, number];
+  private noFxTint = 0xffffff;
   private fadeFrom = 0;
   private active = false;
   private lag = GHOST_LAG_MS;
 
-  constructor(scene: Phaser.Scene) {
+  constructor(private scene: Phaser.Scene) {
     for (let i = 0; i < INFERNO.dash.ghosts; i++) this.imgs.push(scene.add.image(0, 0, '__DEFAULT').setVisible(false).setTint(INFERNO.dash.tint));
     scene.events.on(Phaser.Scenes.Events.POST_UPDATE, this.tick, this);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.events.off(Phaser.Scenes.Events.POST_UPDATE, this.tick, this));
@@ -677,16 +681,30 @@ export class GhostTrail {
    * según su luminosidad (ColorMatrix de WebGL), para que sus colores (p. ej. el rosa de Mai) no se mezclen con el
    * tinte y salgan de otro color. Sin efectos de WebGL (Canvas), el tinte.
    */
-  setLook(tint: number, ramp?: [number, number]) {
+  /**
+   * (07-12-2026, usuario: "en el 2v2 las sombras se desarman y salen cuadros") `noFx`: sin el ColorMatrix (preFX) de WebGL, que en el teléfono con
+   * los 4 personajes dibujaba cuadros en vez de las siluetas. Se hornea el degradado de cada frame en una textura transparente.
+   */
+  setLook(tint: number, ramp?: [number, number], noFx = false) {
+    this.noFxRamp = noFx ? ramp : undefined;
+    this.noFxTint = tint;
     for (const o of this.imgs) {
       if (o.preFX?.list.length) {
         o.preFX.clear();
         o.resetPipeline();
       }
-      if (ramp && o.preFX) {
+      if (ramp && noFx) {
+        // En 2v2 se usa una textura tintada previamente: evita los artefactos
+        // rectangulares del filtro de color al renderizar varios personajes.
+        o.clearTint();
+      } else if (ramp && o.preFX) {
+        o.clearTint();
         o.setTint(0xffffff);
         o.preFX.addColorMatrix().set(rampMatrix(ramp[0], ramp[1]));
-      } else o.setTint(tint);
+      } else {
+        o.clearTint();
+        o.setTint(tint);
+      }
     }
   }
 
@@ -707,7 +725,10 @@ export class GhostTrail {
     if (!this.active || !sprite || !sprite.frame) return;
     const m = sprite.getWorldTransformMatrix();
     const now = performance.now();
-    this.hist.push({ t: now, x: m.tx, y: m.ty, sx: m.scaleX, sy: m.scaleY, rot: m.rotation, key: sprite.texture.key, frame: sprite.frame.name, flip: sprite.flipX, ox: sprite.originX, oy: sprite.originY });
+    const sourceKey = sprite.texture.key;
+    const sourceFrame = sprite.frame.name;
+    const bakedKey = this.noFxRamp ? this.bakedTexture(sourceKey, sourceFrame, this.noFxRamp) : null;
+    this.hist.push({ t: now, x: m.tx, y: m.ty, sx: m.scaleX, sy: m.scaleY, rot: m.rotation, key: bakedKey ?? sourceKey, frame: bakedKey ? 0 : sourceFrame, flip: sprite.flipX, ox: sprite.originX, oy: sprite.originY, ...(this.noFxRamp && !bakedKey ? { fallbackTint: this.noFxTint } : {}) });
     if (this.hist.length > 120) this.hist.shift();
     const n = this.imgs.length;
     for (let k = 0; k < n; k++) {
@@ -730,6 +751,7 @@ export class GhostTrail {
         // Si quedó detrás (el rival avanza hacia la cámara), va detrás como siempre.
         .setDepth(snap.y > m.ty ? depth + 0.02 + k * 0.01 : depth - 0.1 - k * 0.01)
         .setVisible(true);
+      if (this.noFxRamp) o.setTint(snap.fallbackTint ?? 0xffffff);
     }
   }
 
@@ -771,6 +793,49 @@ export class GhostTrail {
     this.active = false;
     this.fadeFrom = 0;
     this.imgs.forEach((o) => o.setVisible(false));
+  }
+
+  /** Convierte una frame en una silueta con degradado conservando su canal alfa. */
+  private bakedTexture(key: string, frameName: string | number, ramp: [number, number]): string | null {
+    const cacheKey = `${key}|${frameName}|${ramp[0]}|${ramp[1]}`;
+    const cached = this.baked.get(cacheKey);
+    if (cached) return cached;
+    if (!this.scene.textures.exists(key)) return null;
+    const texture = this.scene.textures.get(key);
+    const frame = texture.get(frameName);
+    const source = texture.getSourceImage() as CanvasImageSource;
+    const fw = frame.cutWidth;
+    const fh = frame.cutHeight;
+    const outKey = `inferno-ghost-${encodeURIComponent(cacheKey)}`;
+    if (this.scene.textures.exists(outKey)) {
+      this.baked.set(cacheKey, outKey);
+      return outKey;
+    }
+    const out = this.scene.textures.createCanvas(outKey, fw, fh);
+    const ctx = out?.getContext();
+    if (!out || !ctx) return null;
+    try {
+      ctx.drawImage(source, frame.cutX, frame.cutY, fw, fh, 0, 0, fw, fh);
+      const pixels = ctx.getImageData(0, 0, fw, fh);
+      const data = pixels.data;
+      const channels = (color: number) => [(color >> 16) & 255, (color >> 8) & 255, color & 255];
+      const dark = channels(ramp[0]);
+      const light = channels(ramp[1]);
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] === 0) continue;
+        const q = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
+        data[i] = dark[0] + (light[0] - dark[0]) * q;
+        data[i + 1] = dark[1] + (light[1] - dark[1]) * q;
+        data[i + 2] = dark[2] + (light[2] - dark[2]) * q;
+      }
+      ctx.putImageData(pixels, 0, 0);
+      out.refresh();
+      this.baked.set(cacheKey, outKey);
+      return outKey;
+    } catch {
+      this.scene.textures.remove(outKey);
+      return null;
+    }
   }
 }
 

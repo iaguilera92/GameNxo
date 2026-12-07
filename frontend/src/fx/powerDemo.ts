@@ -1461,7 +1461,7 @@ class DefensiveDemo implements PowerDemo {
       this.targetZoom = 1.06;
       this.pl.setCharging(false);
       this.pl.facing = 1;
-      this.pl.swing(true, false, false, false);
+      this.pl.swing(true, true, false, false, true);
       this.strike();
       return;
     }

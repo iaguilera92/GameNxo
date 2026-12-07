@@ -191,13 +191,15 @@ export interface HitMsg {
   /** remate con salto (SMASH o remate del globo en el círculo) y choque eléctrico de la carga al 100 %: el receptor los repite */
   special?: boolean;
   shock?: boolean;
-  /** Reproduce la animación de Combo propia del personaje en la devolución. */
+  /** La devolución usa el combo de la pasiva del actor. */
   combo?: boolean;
   spinCombo?: boolean;
   defensive?: boolean;
   rallyFault?: 'net' | 'out';
   /** saque con efecto (violeta); en saques normales no viene */
   serveSpin?: boolean;
+  /** (08-12-2026, usuario) saque EXACTO (golpe justo en lo más alto): el aviso de velocidad sale ROJO; sin el campo, el color por km/h */
+  serveExact?: boolean;
   /** estirada: lado hacia el que se tira, en las coordenadas del EMISOR (+1 / -1); el receptor lo espeja */
   lunge?: number;
   /** devolución del impacto de una bola de fuego: el emisor está aturdido, el receptor NO anima un golpe */
@@ -257,7 +259,9 @@ export type ActionKind =
   | 'smash-cine'
   | 'inferno-cine'
   | 'serve-timeout'
-  | 'rally-clock';
+  | 'rally-clock'
+  | 'def-fail'
+  | 'combo-ready'; // (07-12-2026) el COMBO de quien lo envía está listo: brillo de estrella sobre él // (07-12-2026) el DEFENSIVO no se activó: c = motivo (late, wait, cool, racket, serve)
 
 export interface ActionMsg {
   kind: ActionKind;

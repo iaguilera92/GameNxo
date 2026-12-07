@@ -242,7 +242,10 @@ export class CustomizeScene extends Phaser.Scene {
   create(data?: { characterChanged?: boolean }) {
     registerNxoAnims(this);
     this.load.maxParallelDownloads = 2;
-    loadBackViewLater(this, getProfile().skin);
+    const selectedSkin = getProfile().skin;
+    loadBackViewLater(this, selectedSkin);
+    // La demo de ZONA usa el personaje de frente, al igual que MAI; carga esa vista si existe.
+    queueNxoSpriteLoads(this.load, sheetsOf([[selectedSkin, 'front']]));
     const W = this.scale.width;
     const H = this.scale.height;
     restartOnResize(this);
@@ -799,7 +802,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       refitWhenFontsReady(text, () => text.setScale(Math.min(1, (w - 68) / text.width)));
       this.add.zone(x + w / 2, y, w, h).setDepth(3).setInteractive({ useHandCursor: true }).on('pointerup', onTap);
     };
-    addAction(emoteY, 'EMOTES', () => this.scene.start(EmoteLoadoutScene.KEY, { skin }));
+    addAction(emoteY, 'REACCIONES', () => this.scene.start(EmoteLoadoutScene.KEY, { skin }));
     addAction(cy, 'CAMBIAR\nPERSONAJE', () => this.openCharacterDialog(skin), true);
 
     const emotes = BUTTON_ART.emotes.key;

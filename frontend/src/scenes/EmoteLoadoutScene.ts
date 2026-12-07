@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { CATALOG, type PlayableSkinId, skinById } from '../characters/catalog';
 import type { SkinId } from '../characters/skins';
-import { equippedEmotes, isLegendaryEmote, LEGENDARY_EMOTE_VARIANTS, MAX_EQUIPPED_EMOTES, ownedEmotes, type EmoteKind } from '../domain/emotes';
+import { EMOTES, equippedEmotes, isLegendaryEmote, LEGENDARY_EMOTE_VARIANTS, MAX_EQUIPPED_EMOTES, ownedEmotes, type EmoteKind } from '../domain/emotes';
 import { toggleEquippedEmote } from '../domain/operations';
 import { commit, getPlayer } from '../domain/playerStore';
 import { sfx } from '../fx/sfx';
@@ -35,8 +35,7 @@ export class EmoteLoadoutScene extends Phaser.Scene {
 
   preload() {
     const { owned } = getPlayer();
-    const variants = LEGENDARY_EMOTE_VARIANTS.filter(({ item }) => owned.includes(item));
-    queueEmoteArt(this.load, [this.skin, ...variants.map(({ skin }) => skin)]);
+    queueEmoteArt(this.load, CATALOG.filter(({ id }) => id !== 'gus').map(({ id }) => id));
   }
 
   create() {
@@ -111,69 +110,75 @@ export class EmoteLoadoutScene extends Phaser.Scene {
     const panel = this.add.graphics();
     panel.fillStyle(0x102748, 0.95).fillRoundedRect(24, 109, 632, 170, 24);
     panel.lineStyle(2, 0x335781, 1).strokeRoundedRect(24, 109, 632, 170, 24);
-    const title = label(340, 53, 'EMOTES', 50).setLetterSpacing(4);
+    const title = label(340, 53, 'REACCIONES', 50).setLetterSpacing(4);
     const back = backButton(this, 54, 53, () => this.scene.start('Customize'));
-    const assignedTitle = label(48, 142, 'EMOTES ASIGNADOS', 26).setOrigin(0, 0.5);
+    const assignedTitle = label(48, 142, 'REACCIONES ASIGNADAS', 26).setOrigin(0, 0.5);
     const count = label(632, 142, '', 22, '#9eecff').setOrigin(1, 0.5);
     const slots = this.add.container();
-    const collectionTitle = label(48, 324, 'EMOTES DESBLOQUEADOS', 31).setOrigin(0, 0.5);
+    const collectionTitle = label(48, 324, 'TODAS LAS REACCIONES', 31).setOrigin(0, 0.5);
     const hint = label(48, 360, '', 20, '#bdd1ed').setOrigin(0, 0.5);
     root.add([panel, title, back, assignedTitle, count, slots, collectionTitle, hint]);
 
-    const toggle = (kind: EmoteKind, selected: boolean) => {
-      const result = commit((state) => toggleEquippedEmote(state, skin, kind));
+    const toggle = (kind: EmoteKind, artSkin: string, selected: boolean) => {
+      const result = commit((state) => toggleEquippedEmote(state, kind, artSkin));
       if (result.ok) {
         if (!selected) sfx(this, 'equipar');
         drawEmotes();
-      } else if (result.error === 'emote_limit') hint.setText('Quita un emote para asignar otro.');
+      } else if (result.error === 'emote_limit') hint.setText('Quita una reacción para asignar otra.');
     };
     const drawEmotes = () => {
       const player = getPlayer();
       const equipped = equippedEmotes(player, skin);
-      const available = ownedEmotes(player.owned, skin);
+      const available = ownedEmotes(player.owned);
+      const emoteSkins = CATALOG.filter(({ id }) => id !== 'gus').map(({ id }) => id);
       const collection = [
-        ...available.filter((kind) => !isLegendaryEmote(kind)).map((kind) => ({ kind, skin })),
-        ...LEGENDARY_EMOTE_VARIANTS.filter(({ item }) => player.owned.includes(item)),
+        ...emoteSkins.flatMap((artSkin) => EMOTES.filter((kind) => !isLegendaryEmote(kind)).map((kind) => ({ kind, skin: artSkin, unlocked: available.includes(kind) }))),
+        ...LEGENDARY_EMOTE_VARIANTS.map((variant) => ({ ...variant, unlocked: player.owned.includes(variant.item) })),
       ];
       count.setText(`${equipped.length}/${MAX_EQUIPPED_EMOTES}`);
-      const emptyHint = 'Consigue emotes en el Pase de Temporada o la Tienda.';
-      hint.setText(collection.length ? 'Toca un emote compatible para asignarlo o quitarlo.' : emptyHint);
+      const emptyHint = 'Consigue reacciones en el Pase de Temporada o la Tienda.';
+      hint.setText('Elige hasta 6 de cualquier personaje; las bloqueadas no se asignan.');
       slots.removeAll(true);
       grid.removeAll(true);
       entryActions = [];
 
       const slotStep = 600 / MAX_EQUIPPED_EMOTES;
       for (let i = 0; i < MAX_EQUIPPED_EMOTES; i++) {
-        const kind = equipped[i];
+        const emote = equipped[i];
         const slot = this.add.container(40 + (i + 0.5) * slotStep, 213);
         const w = slotStep - 12;
         const frame = this.add.graphics();
-        frame.fillStyle(kind ? 0x193d52 : 0x0d1e38, 1).fillRoundedRect(-w / 2, -43, w, 86, 15);
-        frame.lineStyle(2, kind ? 0x66d6d2 : 0x3b5d80, 1).strokeRoundedRect(-w / 2, -43, w, 86, 15);
-        slot.add([frame, kind ? emoteStill(this, 0, 0, kind, skin).setDisplaySize(62, 62) : label(0, -1, '+', 44, '#83bce4')]);
+        frame.fillStyle(emote ? 0x193d52 : 0x0d1e38, 1).fillRoundedRect(-w / 2, -43, w, 86, 15);
+        frame.lineStyle(2, emote ? 0x66d6d2 : 0x3b5d80, 1).strokeRoundedRect(-w / 2, -43, w, 86, 15);
+        slot.add([frame, emote ? emoteStill(this, 0, 0, emote.kind, emote.skin).setDisplaySize(62, 62) : label(0, -1, '+', 44, '#83bce4')]);
         slot.setSize(w, 86).setInteractive({ useHandCursor: true });
         slot.on('pointerup', () => {
-          if (kind) toggle(kind, true);
-          else if (equipped.length < available.length) hint.setText('Elige un emote desbloqueado de la lista.');
-          else if (!available.length && collection.length) hint.setText('No tienes emotes compatibles con tu personaje.');
-          else hint.setText(collection.length ? 'Ya asignaste los emotes disponibles para tu personaje.' : emptyHint);
+          if (emote) toggle(emote.kind, emote.skin, true);
+          else if (equipped.length < available.length) hint.setText('Elige una reacción desbloqueada de la lista.');
+          else if (!available.length && collection.length) hint.setText('No tienes reacciones desbloqueadas.');
+          else hint.setText(collection.length ? 'Ya asignaste todas tus reacciones.' : emptyHint);
         });
         slots.add(slot);
       }
 
-      collection.forEach(({ kind, skin: artSkin }, i) => {
+      collection.forEach(({ kind, skin: artSkin, unlocked }, i) => {
         const x = 40 + (i % COLLECTION_COLUMNS + 0.5) * COLUMN_WIDTH;
         const y = 49 + Math.floor(i / COLLECTION_COLUMNS) * ROW_HEIGHT;
         const entry = this.add.container(x, y);
-        const compatible = artSkin === skin;
-        const selected = compatible && equipped.includes(kind);
-        entry.add([
-          emoteStill(this, 0, -5, kind, artSkin).setDisplaySize(72, 72),
-          label(0, 37, NAMES[kind], 18),
-        ]);
-        if (isLegendaryEmote(kind)) entry.add(label(0, 56, skinById(artSkin).name.toUpperCase(), 14, '#ffe299'));
+        const selected = unlocked && equipped.some((emote) => emote.kind === kind && emote.skin === artSkin);
+        const face = emoteStill(this, 0, -5, kind, artSkin).setDisplaySize(72, 72);
+        if (!unlocked) face.setAlpha(0.32);
+        entry.add([face, label(0, 37, NAMES[kind], 18)]);
+        entry.add(label(0, 56, skinById(artSkin).name.toUpperCase(), 13, isLegendaryEmote(kind) ? '#ffe299' : '#9fb8d8'));
         if (selected) entry.add(label(41, -29, '✓', 23, '#91f9d5'));
-        entryActions.push(compatible ? () => toggle(kind, selected) : undefined);
+        if (!unlocked) {
+          const lock = this.add.graphics();
+          lock.fillStyle(0x071124, 0.78).fillRoundedRect(-20, -23, 40, 38, 9);
+          lock.lineStyle(4, 0xc5d2e5, 1).strokeCircle(0, -8, 8);
+          lock.fillStyle(0xc5d2e5, 1).fillRoundedRect(-11, -8, 22, 17, 4);
+          entry.add([lock, label(0, 72, 'BLOQUEADO', 12, '#c5d2e5')]);
+        }
+        entryActions.push(unlocked ? () => toggle(kind, artSkin, selected) : undefined);
         grid.add(entry);
       });
       setScroll(scroll);

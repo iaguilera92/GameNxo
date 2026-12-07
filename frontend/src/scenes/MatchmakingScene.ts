@@ -28,6 +28,7 @@ import { searchSpinner } from '../ui/searchSpinner';
 import { startIntroMusic, stopIntroMusic } from '../fx/introMusic';
 import { MAX_LEVEL } from '../config';
 import { isDevMode } from '../domain/devMode';
+import { eventoMap, type EventoMapId } from '../domain/eventosConfig';
 import { SINGLES_SEARCH_MS } from '../net/config';
 import { guidedStep, type GuidedMatch } from '../domain/tutorial';
 import { tutorialStakes } from '../domain/tutorialMatch';
@@ -70,7 +71,9 @@ export class MatchmakingScene extends Phaser.Scene {
 
   /** (03-12-2026) nivel 11: el partido 2v2 de la guía (TENDRÁS UN COMPAÑERO al empezar) */
   private intro2v2 = false;
-  init(data?: { ranked?: { bet: number }; unranked?: boolean; from?: string; skipSearch?: boolean; mode?: '2v2'; guide?: GuidedMatch; tutorialBet?: boolean; intro2v2?: boolean }) {
+  init(data?: { ranked?: { bet: number }; unranked?: boolean; from?: string; skipSearch?: boolean; mode?: '2v2'; guide?: GuidedMatch; tutorialBet?: boolean; intro2v2?: boolean; eventos?: EventoMapId }) {
+    // (08-12-2026, usuario) EVENTOS: 1v1 contra el bot directo al VS, en el ambiente del mapa (sin búsqueda ni apuesta)
+    this.evMap = !data?.mode ? eventoMap(data?.eventos)?.id ?? null : null;
     this.guide = data?.guide;
     // (03-12-2026, usuario) también si se entra al 2v2 por otro camino mientras la guía del nivel 11 sigue pendiente
     const pl = getPlayer();
@@ -93,7 +96,7 @@ export class MatchmakingScene extends Phaser.Scene {
         [this.botName] = nextLocalBotNames(1, name);
       }
     }
-    this.skipSearch = !!data?.skipSearch;
+    this.skipSearch = !!data?.skipSearch || !!this.evMap;
     this.rankedBet = data?.ranked?.bet ?? null;
     this.unranked = !this.rankedBet && !!data?.unranked;
     this.from = data?.from ?? 'Menu';
@@ -101,6 +104,8 @@ export class MatchmakingScene extends Phaser.Scene {
 
   /** se va al partido (la música del VS sigue); si no, al salir se para */
   private toMatch = false;
+  /** (08-12-2026) mapa de EVENTOS del partido (null = partido normal) */
+  private evMap: EventoMapId | null = null;
   /** ambiente del próximo partido (elegido al empezar la búsqueda para cargar ya su música) */
   private ambiente = '';
 
@@ -133,6 +138,7 @@ export class MatchmakingScene extends Phaser.Scene {
       this.queueMatchSprites();
     }
     this.ambiente = prepareMatchMusic(this, this.doubles);
+    if (this.evMap) this.ambiente = eventoMap(this.evMap)?.ambiente ?? this.ambiente;
     // (25-11-2026) y su imagen, mientras se busca (el partido ya la encuentra cargada)
     queueAmbiente(this.load, this.ambiente);
     if (!this.load.isLoading()) this.load.start();
@@ -263,7 +269,7 @@ export class MatchmakingScene extends Phaser.Scene {
     const match = { botName, rivalLevel, ambiente: this.ambiente, cover: this.scene.key };
     this.scene.launch('Match', this.doubles
       ? { ...match, mode: '2v2', allyName: this.allyName, rival2Name: this.rival2Name, duo: this.duo, intro2v2: this.intro2v2 }
-      : { ...match, rivalSkin: this.rival1Skin(), guide: this.guide });
+      : { ...match, rivalSkin: this.rival1Skin(), guide: this.guide, ...(this.evMap ? { eventos: this.evMap } : {}) });
     this.scene.bringToTop();
   }
 

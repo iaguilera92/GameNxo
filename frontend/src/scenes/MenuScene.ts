@@ -15,6 +15,7 @@ import { arcadeButton, modeBand, modeShape } from '../ui/modeButtons';
 import { chestStatus } from '../domain/chest';
 import { gameClock } from '../domain/timeSource';
 import { isDevMode } from '../domain/devMode';
+import { EVENTOS } from '../domain/eventosConfig';
 import { clockTimer, maybeShowTutorial } from '../ui/TutorialDialog';
 import { BET_2V2_LEVEL, DOUBLES_LEVEL, GUIDE, guidedStep } from '../domain/tutorial';
 import { tutorialBetLevel } from '../domain/tutorialMatch';
@@ -53,13 +54,13 @@ import { totalPlayed } from '../logic/Stats';
 import type { PlayerState } from '../domain/player';
 import { WheelScene, openWheel, whenWheelReady } from './WheelScene';
 import { MasteryScene, type MasteryGain } from './MasteryScene';
-import { masteryProgress } from '../domain/characterPassives';
-import { skinName } from '../ui/passiveInfo';
+import { masteryLevel, masteryProgress, passiveOf } from '../domain/characterPassives';
+import { drawPassiveIcon } from '../ui/passiveInfo';
 import { chestImage } from '../ui/wheelArt';
 import { uiSound } from '../fx/uiSound';
 import { sfx } from '../fx/sfx';
 import { startIntroMusic } from '../fx/introMusic';
-import { devActivateDailyWheels, grantTestSpin, markTutorialWheelPresented, markWheelPresented, syncWheels, tutorialWheelToPresent, unclaimedTutorialWheel, wheelToPresent } from '../logic/Wheels';
+import { markTutorialWheelPresented, syncWheels, tutorialWheelToPresent, unclaimedTutorialWheel } from '../logic/Wheels';
 
 /** (25-11-2026, usuario) nivel desde el que se ve el botón DIARIO (premio por iniciar sesión) */
 const DAILY_LOGIN_LEVEL = 3;
@@ -378,6 +379,8 @@ export class MenuScene extends Phaser.Scene {
 
   /** EXP ganada en la partida que acaba de terminar (MatchEndScene): se anima al volver; 0 = nada pendiente */
   private xpGain = 0;
+  private masteryGains: MasteryGain[] = [];
+  private hero: { obj: Phaser.GameObjects.Image | Phaser.GameObjects.Container; rect: { x: number; y: number; w: number; h: number } } | null = null;
   /** Entregando premios de la partida o de la ruleta. */
   private rewardsBusy = false;
   private rewardInputLocked = false;
@@ -469,6 +472,7 @@ export class MenuScene extends Phaser.Scene {
     startIntroMusic(this); // música del menú (fx/introMusic.ts): sigue sonando en Personalizar, Tienda, Pase y Ranked
     this.xpGain = (this.registry.get('menu.xpGain') as number | undefined) ?? 0;
     this.registry.remove('menu.xpGain');
+    this.masteryGains = [];
     // premio de una ruleta cobrada ANTES de abrir este menú (viene del final de la partida): la EXP se suma a la presentación de la EXP y las monedas llegan a su card
     const wg = this.registry.get('menu.wheelGain') as { coins: number; xp: number; coins2v2?: number } | undefined;
     const wheelAlreadyOpen = this.wheelOpenNow();
@@ -681,7 +685,7 @@ export class MenuScene extends Phaser.Scene {
       tutorial(25000); // respaldo una vez cerrada la ruleta y empezada la entrega
       const coinsTotal = this.matchCoins + this.pendingCoins;
       this.pendingCoins = 0; // ya va dentro del total
-      const xpStep = () => (this.xpGain > 0 ? (this.playXpGain(() => tutorial(200)), tutorial(9000)) : tutorial(500)); // 9 s: respaldo
+      const xpStep = () => (this.xpGain > 0 ? (this.playXpGain(() => tutorial(200)), tutorial(9000)) : tutorial(500));
       const coins2Step = () => (this.coins2v2Gain > 0 ? this.playCoins2v2(this.coins2v2Gain, xpStep) : xpStep());
       if (coinsTotal > 0) this.playMatchCoins(coinsTotal, coins2Step);
       else coins2Step();
@@ -719,25 +723,14 @@ export class MenuScene extends Phaser.Scene {
       if (gain.skin !== levelUp?.skin) progress.set(gain.skin, { ...gain, before: progress.get(gain.skin)?.before ?? gain.before });
     }
     this.registry.remove('menu.masteryProgress');
+    this.masteryGains = [...progress.values()];
     const finish = () => {
       const rematch = this.registry.get('menu.afterRewards') as ((source: Phaser.Scene) => void) | undefined;
       this.registry.remove('menu.afterRewards');
       if (rematch) rematch(this);
       else onDone();
     };
-    const showProgress = () => {
-      let delay = 0;
-      for (const { skin, before, after } of progress.values()) {
-        const value = masteryProgress(after);
-        this.time.delayedCall(delay, () => {
-          const points = after - before;
-          this.toast(`${skinName(skin).toUpperCase()} · +${points} ${points === 1 ? 'PUNTO' : 'PUNTOS'} DE MAESTRÍA · ${value.into}/${value.need}`);
-        });
-        delay += 1500;
-      }
-      if (delay > 0 && this.registry.has('menu.afterRewards')) this.time.delayedCall(delay, finish);
-      else finish();
-    };
+    const showProgress = () => finish();
     if (levelUp) {
       this.registry.remove('menu.masteryLevelUp');
       this.input.enabled = false;
@@ -747,6 +740,68 @@ export class MenuScene extends Phaser.Scene {
       } });
       this.scene.bringToTop(MasteryScene.KEY);
     } else showProgress();
+  }
+
+  /** Progreso de maestría sin subida de nivel: animación breve de barra sobre el personaje del menú. */
+  private masteryWave(gain: MasteryGain, sx: number, sy: number, done: () => void) {
+    const def = passiveOf(gain.skin);
+    const hero = this.hero;
+    if (!def || !hero || !this.sys.isActive()) return done();
+    const css = `#${def.color.toString(16).padStart(6, '0')}`;
+    const dst = { x: hero.rect.x + hero.rect.w / 2, y: hero.rect.y + hero.rect.h * 0.42 };
+    const N = 5;
+    let arrivals = 0;
+    let flashes = 0;
+    const total = this.add.text(sx, sy, '+1', { fontFamily: FONT, fontSize: '72px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 10 }).setOrigin(0.5).setDepth(201).setShadow(0, 0, css, 14, true, true);
+    this.tweens.add({ targets: total, scale: { from: 0.5, to: 1 }, duration: 300, ease: 'Back.easeOut' });
+    const label = this.add.text(sx, sy - 52, 'MAESTRÍA', { fontFamily: FONT, fontSize: '25px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5).setDepth(201).setLetterSpacing(2);
+    for (let i = 0; i < N; i++) this.time.delayedCall(i * 60, () => {
+      if (!this.sys.isActive()) return;
+      const orb = this.add.container(sx + Phaser.Math.Between(-35, 35), sy + Phaser.Math.Between(-12, 12)).setDepth(202).setScale(0.4);
+      const g = this.add.graphics();
+      g.fillStyle(def.color, 0.32).fillCircle(0, 0, 27);
+      g.fillStyle(0x0a1638, 1).fillCircle(0, 0, 18);
+      const icon = this.add.graphics();
+      drawPassiveIcon(icon, def.id, 13, def.color);
+      orb.add([g, icon]);
+      const startX = orb.x, startY = orb.y;
+      const endX = dst.x + Phaser.Math.Between(-24, 24), endY = dst.y + Phaser.Math.Between(-36, 36);
+      const k = { v: 0 };
+      this.tweens.add({ targets: orb, scale: 1, duration: 150 });
+      this.tweens.add({ targets: k, v: 1, duration: 540, ease: 'Sine.easeIn', onUpdate: () => orb.setPosition(startX + (endX - startX) * k.v, startY + (endY - startY) * k.v - Math.sin(k.v * Math.PI) * 90), onComplete: () => {
+        orb.destroy();
+        arrivals++;
+        if (arrivals < N) return;
+        const before = masteryProgress(gain.before), after = masteryProgress(gain.after);
+        const barW = Math.min(310, hero.rect.w * 0.72);
+        const barX = dst.x - barW / 2, barY = hero.rect.y + hero.rect.h * 0.18;
+        const root = this.add.container(0, 0).setDepth(205);
+        const bar = this.add.graphics();
+        const text = this.add.text(dst.x, barY - 22, `MAESTRÍA ${after.into}/${after.need}`, { fontFamily: FONT, fontSize: '19px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0.5);
+        const paint = (fraction: number) => {
+          bar.clear().fillStyle(0x07142e, 0.95).fillRoundedRect(barX, barY, barW, 18, 9).lineStyle(2, def.color, 1).strokeRoundedRect(barX, barY, barW, 18, 9);
+          const fw = Math.max(0, (barW - 4) * fraction);
+          if (fw) bar.fillStyle(def.color, 1).fillRoundedRect(barX + 2, barY + 2, fw, 14, 7);
+        };
+        paint(before.frac);
+        root.add([bar, text]);
+        this.tweens.addCounter({ from: before.frac, to: after.frac, duration: 850, ease: 'Cubic.easeOut', onUpdate: (tw) => paint(tw.getValue() ?? before.frac) });
+        const up = masteryLevel(gain.after) > masteryLevel(gain.before);
+        const message = this.add.text(dst.x, hero.rect.y + hero.rect.h * 0.1, '+1 MAESTRÍA', { fontFamily: FONT, fontSize: '30px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 8 }).setOrigin(0.5).setDepth(206).setShadow(0, 0, css, 14, true, true);
+        const flash = this.add.ellipse(dst.x, dst.y, hero.rect.w * 1.1, hero.rect.h, def.color, 0.32).setBlendMode(Phaser.BlendModes.ADD).setDepth(194).setScale(0.6);
+        this.tweens.add({ targets: flash, scale: 1.12, alpha: 0, duration: 780, onComplete: () => {
+          flash.destroy();
+          flashes++;
+          if (flashes === 3) message.setText(up ? `¡${def.name.toUpperCase()} NIVEL ${after.level}!` : '+1 MAESTRÍA').setShadow(0, 0, up ? '#ffe14d' : css, 14, true, true);
+        } });
+        this.tweens.add({ targets: hero.obj, scaleX: { from: hero.obj.scaleX, to: hero.obj.scaleX * 1.04 }, scaleY: { from: hero.obj.scaleY, to: hero.obj.scaleY * 1.04 }, duration: 170, yoyo: true });
+        sfx(this, 'recolectar-exp');
+        this.time.delayedCall(1850, () => {
+          root.destroy(); total.destroy(); label.destroy(); message.destroy();
+          done();
+        });
+      } });
+    });
   }
 
   /**
@@ -762,7 +817,6 @@ export class MenuScene extends Phaser.Scene {
     const xChest = W - 26 - w / 2;
     const y = playY - 54 - 18 - 52 - 104 - 30 + (104 - h) / 2; // misma fila que el cofre (dailyWheels); el borde de abajo sigue donde estaba
     const c = this.add.container(xChest, y).setDepth(50).setVisible(false);
-    const off = (pts: Phaser.Math.Vector2[], dx: number, dy: number) => pts.map((p) => ({ x: p.x + dx, y: p.y + dy }));
     const g = this.add.graphics();
     const x2 = this.add.text(0, -3, 'x2', { fontFamily: FONT, fontSize: '40px', color: '#ffffff', stroke: '#4a0d00', strokeThickness: 6 }).setOrigin(0.5);
     const name = this.add.text(0, 26, 'RIESGO', { fontFamily: FONT, fontSize: '14px', color: '#ffd23f', stroke: '#2a0a00', strokeThickness: 3 }).setOrigin(0.5).setLetterSpacing(2);
@@ -831,7 +885,7 @@ export class MenuScene extends Phaser.Scene {
       shown = key;
       const col = live ? 0xd8361e : 0x6a4a56;
       g.clear();
-      g.fillStyle(active ? 0xffb13b : col, 0.5).fillPoints(off(modeShape(w, h, 4), 6, 9), true);
+      // Tarjeta plana: sin sombra inferior 3D.
       g.fillStyle(0x0a1638, 1).fillPoints(modeShape(w, h, 5), true);
       g.fillStyle(live ? 0x3a0d06 : 0x1c1622, 0.97).fillPoints(modeShape(w, h), true);
       g.fillStyle(col, 0.3).fillPoints(modeBand(w, h, -h * 0.44, -h * 0.02, 6, 9), true);
@@ -1242,7 +1296,19 @@ export class MenuScene extends Phaser.Scene {
     };
     if (showLeague) zone(0, NAV.split[0], () => this.openRanked());
     zone(NAV.split[0], NAV.split[1], () => undefined); // INICIO (activa)
-    zone(NAV.split[1], 1, () => this.toast('Eventos: próximamente'));
+    zone(NAV.split[1], 1, () => this.openEventos()); // (08-12-2026, usuario) TORNEO = EVENTOS (mapas con dificultades)
+  }
+
+  /** (08-12-2026, usuario) EVENTOS: tiebreak contra el bot con dificultades extra (scenes/EventosScene.ts). */
+  private openEventos() {
+    if (this.rewardsBusy) return;
+    if (!isDevMode() && getPlayer().level < EVENTOS.unlockLevel) {
+      this.toast(`EVENTOS se abre en el nivel ${EVENTOS.unlockLevel}`);
+      return;
+    }
+    uiSound(this, 'tap');
+    this.cameras.main.fadeOut(200, 0, 0, 0);
+    this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Eventos'));
   }
 
   // ---------------------------------------------------------------- Ranked
@@ -1275,6 +1341,12 @@ export class MenuScene extends Phaser.Scene {
       c.obj?.setDepth(195);
       return { obj: c.obj, prev };
     });
+    const mastery = this.masteryGains.find((gain) => masteryLevel(gain.after) === masteryLevel(gain.before) && gain.skin === getProfile().skin);
+    if (mastery) this.tweens.add({ targets: dim, fillAlpha: 0.34, duration: 260 });
+    if (mastery && this.hero) {
+      lifted.push({ obj: this.hero.obj, prev: this.hero.obj.depth });
+      this.hero.obj.setDepth(195);
+    }
     // total ganado, grande y con aura; baja con cada oleada
     const glow = this.add.circle(src.x, src.y, 150, 0x7ff0ff, 0.22).setBlendMode(Phaser.BlendModes.ADD).setDepth(200).setScale(0.2);
     this.tweens.add({ targets: glow, scale: 1, duration: 420, ease: 'Cubic.easeOut' });
@@ -1368,6 +1440,13 @@ export class MenuScene extends Phaser.Scene {
       this.tweens.add({ targets: dim, fillAlpha: 0, delay: 1100, duration: 500, onComplete: () => {
         dim.destroy();
         lifted.forEach((l) => l.obj?.setDepth(l.prev));
+        if (mastery && this.hero) {
+          this.time.delayedCall(250, () => this.masteryWave(mastery, this.scale.width / 2, this.scale.height * 0.46, () => {
+            this.masteryGains = this.masteryGains.filter((gain) => gain.skin !== mastery.skin);
+            onDone?.();
+          }));
+          return;
+        }
         onDone?.(); // (25-11-2026, usuario) la guía sale apenas termina (antes 6,5 s fijos)
       } });
     };
@@ -1800,7 +1879,6 @@ export class MenuScene extends Phaser.Scene {
 
   /** Devuelve true si se abrió sola una ruleta recién ganada. */
   private dailyWheels(W: number, playY: number): boolean {
-    devActivateDailyWheels();
     syncWheels();
     // mismo ancho que la fila JUGAR + 2v2 (márgenes 26) y su misma forma inclinada
     const w = W - 52;
@@ -1816,17 +1894,30 @@ export class MenuScene extends Phaser.Scene {
     const chestHighY = playY - 54 - 18 - 52 - 104 - 30 + (104 - ch) / 2;
     const chestLowY = playY - 54 - 18 - 52;
     const chestY = () => (!isDevMode() && getPlayer().level < DAILY_WHEELS_UNLOCK_LEVEL && unclaimedTutorialWheel() < 0 ? chestLowY : chestHighY);
-    const makeChest = () => chestButton(this, W - 26 - cw / 2, chestY(), (m) => this.toast(m), cw, ch);
+    const makeChest = (awaitingArrival = false) => chestButton(this, W - 26 - cw / 2, chestY(), (m) => this.toast(m), cw, ch, awaitingArrival);
+    const arrivalKey = 'menu.chestArrival';
+    const savedChest = getPlayer().chest;
+    const awaitingArrival = !!savedChest && this.registry.get(arrivalKey) === savedChest.readyAt;
+    if (!awaitingArrival) this.registry.remove(arrivalKey);
     let chestMove: Phaser.Tweens.Tween | undefined;
-    let chestCard = makeChest();
-    // (27-11-2026, usuario) COFRE recién ganado (o evolucionado): al cerrarse la ruleta vuela del centro a su card (así se ve dónde quedó)
-    let prevLv = getPlayer().chest?.level ?? -1;
-    let flyLv = -1;
-    // recién ganado en la ruleta (se abre encima del menú): la card aparece sin reiniciar el menú
+    let chest = makeChest(awaitingArrival);
+    let prevLv = savedChest?.level ?? -1;
+    let flyLv = awaitingArrival ? prevLv : -1;
+    let flying = false;
+    // El primer cofre aparece al llegar a la tarjeta. El registro conserva la llegada pendiente si se reinicia el menú.
     const offChest = onPlayerChange((s) => {
-      if (s.chest && !chestCard?.active) chestCard = makeChest();
       const lv = s.chest?.level ?? -1;
-      if (lv > prevLv) flyLv = lv;
+      if (!s.chest) {
+        this.registry.remove(arrivalKey);
+        flyLv = -1;
+      } else if (lv > prevLv) {
+        if (prevLv < 0) {
+          this.registry.set(arrivalKey, s.chest.readyAt);
+          chest?.card.destroy();
+          chest = makeChest(true);
+        }
+        flyLv = lv;
+      }
       prevLv = lv;
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => offChest());
@@ -1835,14 +1926,18 @@ export class MenuScene extends Phaser.Scene {
       loop: true,
       callback: () => {
         // (02-12-2026) el cofre sigue a la card de RULETAS del tutorial (abajo si no se ve, arriba si aparece)
-        if (chestCard?.active && flyLv < 0) {
+        const target = chest;
+        if (!target?.card.active || flying) return;
+        const { card } = target;
+        if (flyLv < 0) {
           const ty = chestY();
-          if (Math.abs(chestCard.y - ty) > 1 && !chestMove?.isPlaying()) chestMove = this.tweens.add({ targets: chestCard, y: ty, duration: 260, ease: 'Sine.easeInOut' });
+          if (Math.abs(card.y - ty) > 1 && !chestMove?.isPlaying()) chestMove = this.tweens.add({ targets: card, y: ty, duration: 260, ease: 'Sine.easeInOut' });
+          return;
         }
-        if (flyLv < 0 || this.scene.isActive(WheelScene.KEY) || !chestCard?.active) return;
+        if (this.scene.isActive(WheelScene.KEY) || chestMove?.isPlaying()) return;
         const lv = flyLv;
         flyLv = -1;
-        const card = chestCard;
+        flying = true;
         const W2 = this.scale.width;
         const img = chestImage(this, W2 / 2, this.scale.height * 0.45, Math.min(220, W2 * 0.5), lv).setDepth(9500);
         img.setScale(img.scaleX * 0.3).setAlpha(0);
@@ -1859,7 +1954,11 @@ export class MenuScene extends Phaser.Scene {
           ease: 'Cubic.easeIn',
           onComplete: () => {
             img.destroy();
+            flying = false;
+            if (chest !== target || !card.active) return;
+            target.reveal();
             if (!card.active) return;
+            this.registry.remove(arrivalKey);
             uiSound(this, 'card');
             this.tweens.add({ targets: card, scale: 1.22, duration: 140, yoyo: true, ease: 'Quad.easeOut' });
           },
@@ -1879,10 +1978,6 @@ export class MenuScene extends Phaser.Scene {
       ...(tutCard ? { tutorialPending: () => unclaimedTutorialWheel() >= 0 } : {}),
       onToast: (m) => this.toast(m),
       fromLoading,
-      onTest: () => {
-        const i = grantTestSpin();
-        if (i >= 0) openWheel(this, i, { bonus: true, test: true });
-      },
     });
     if (this.wheelOpenNow()) return true;
     // La ruleta del tutorial también puede abrirse al entrar al menú con un giro pendiente.
@@ -1893,12 +1988,6 @@ export class MenuScene extends Phaser.Scene {
       this.cameras.main.setVisible(false);
       openWheel(this, tutAuto, { bonus: true });
       whenWheelReady(this, () => this.time.delayedCall(150, () => this.cameras.main.setVisible(true)));
-      return true;
-    }
-    const auto = wheelToPresent();
-    if (auto >= 0) {
-      markWheelPresented(auto); // antes de abrir: no se repite aunque se cierre o se reinicie el menú
-      this.time.delayedCall(650, () => openWheel(this, auto));
       return true;
     }
     return false;
@@ -2071,6 +2160,12 @@ export class MenuScene extends Phaser.Scene {
     const portrait = addPortrait(this, p.skin as SkinId, soloX, feetY + 8, soloHeight);
     const actor = portrait ? undefined : new Character(this, soloX - 10, feetY, playerLook(p.skin), 'front').setScale(4.8);
     const player = portrait ?? actor!;
+    const heroBounds = player.getBounds();
+    this.hero = { obj: player, rect: { x: heroBounds.x, y: heroBounds.y, w: heroBounds.width, h: heroBounds.height } };
+    this.refreshLeagueStage = () => {
+      const bounds = player.getBounds();
+      if (this.hero?.obj === player) this.hero.rect = { x: bounds.x, y: bounds.y, w: bounds.width, h: bounds.height };
+    };
     applyCharColor(player, p.color, p.skin);
     if (actor) this.time.addEvent({ delay: 2800, loop: true, callback: () => actor.swing() });
     const movePortrait = portrait && makeHeroTurnable(this, portrait, soloX, -portrait.displayHeight * 0.035);
@@ -2113,6 +2208,8 @@ export class MenuScene extends Phaser.Scene {
         actor.setPosition(x - 10, y);
         actor.shadow.setVisible(!doubles);
       }
+      const hb = player.getBounds();
+      if (this.hero?.obj === player) this.hero.rect = { x: hb.x, y: hb.y, w: hb.width, h: hb.height };
 
       const partnerSkin = this.previewPartnerSkin;
       invite.setVisible(doubles && !partnerSkin);
@@ -3135,7 +3232,7 @@ export class MenuScene extends Phaser.Scene {
 
     if (showLeague) tab('RANKING', W * 0.2, 'rank', false, () => this.openRanked());
     tab('INICIO', W * (showLeague ? 0.5 : 0.25), 'home', true, () => undefined);
-    tab('EVENTOS', W * (showLeague ? 0.8 : 0.75), 'event', false, () => this.toast('Eventos: próximamente'));
+    tab('EVENTOS', W * (showLeague ? 0.8 : 0.75), 'event', false, () => this.openEventos());
   }
 
   // ---------------------------------------------------------------- aviso temporal

@@ -1,8 +1,8 @@
-√ Copying web assets from dist to android\app\src\main\assets\public in 6.52s
-√ Creating capacitor.config.json in android\app\src\main\assets in 3.69ms
-√ copy android in 6.57s
-√ Updating Android plugins in 4.45ms
+√ Copying web assets from dist to android\app\src\main\assets\public in 9.57s
+√ Creating capacitor.config.json in android\app\src\main\assets in 3.85ms
+√ copy android in 9.62s
+√ Updating Android plugins in 8.69ms
 [info] Found 1 Capacitor plugin for android:
        @capacitor-community/admob@6.2.0
-√ update android in 154.20ms
-[info] Sync finished in 6.77s
+√ update android in 256.54ms
+[info] Sync finished in 9.931s

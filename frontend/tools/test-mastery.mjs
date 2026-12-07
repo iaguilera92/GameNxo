@@ -128,8 +128,30 @@ test('el contador incluye solo personajes con maestría completa, incluso de par
   assert.equal(P.completedMasteries(r.state.mastery), 3);
   assert.deepEqual(r.state.masteryPending.mai, [10]);
 });
+test('nivel 5 = PREMIO OCULTO: una reacción común nueva; con todas, dinero', () => {
+  const s = { ...newPlayer(), mastery: { mat: 27 }, masteryPending: { mat: [5] } };
+  const r = OPS.claimMasteryReward(migratePlayer(s), 'mat', 5);
+  assert.ok(r.emote && r.state.owned.includes(`emote:${r.emote}`));
+  const all = migratePlayer({ ...s, owned: [...newPlayer().owned, 'emote:happy', 'emote:cool', 'emote:wow', 'emote:cry'] });
+  const d = OPS.claimMasteryReward(all, 'mat', 5);
+  assert.equal(d.emote, undefined);
+  assert.equal(d.dupCash, P.MASTERY_MYSTERY_DUP_CASH);
+  assert.equal(d.state.gems - all.gems, P.MASTERY_MYSTERY_DUP_CASH);
+});
+test('nivel 10 da el estilo DORADO de cada personaje (Mat, Net, Flo) y se entrega a quien ya lo completó', () => {
+  for (const skin of ['mat', 'net', 'flo', 'isa']) {
+    const item = P.masteryStyleItem(skin);
+    assert.equal(item, `color:dorado:${skin}`);
+    const s = migratePlayer({ ...newPlayer(), mastery: { [skin]: P.MASTERY_MAX_POINTS }, masteryPending: { [skin]: [10] } });
+    assert.ok(!s.owned.includes(item));
+    const r = OPS.claimMasteryReward(s, skin, 10);
+    assert.equal(r.styleGranted, true);
+    assert.ok(r.state.owned.includes(item));
+    assert.ok(migratePlayer({ ...newPlayer(), mastery: { [skin]: P.MASTERY_MAX_POINTS } }).owned.includes(item));
+  }
+});
 test('Nxo Dorado se entrega al cobrar el nivel 10 y se conserva el desbloqueo antiguo', () => {
-  const item = P.NXO_MASTERY_STYLE.item;
+  const item = P.masteryStyleItem('nxo');
   const s = { ...newPlayer(), mastery: { nxo: P.MASTERY_MAX_POINTS - 1, mai: P.MASTERY_MAX_POINTS - 1 } };
   assert.ok(!OPS.awardMastery(s, 'mai').state.owned.includes(item));
   const max = OPS.awardMastery(s, 'nxo').state;

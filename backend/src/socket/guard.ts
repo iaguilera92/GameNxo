@@ -85,6 +85,7 @@ export function sanitizeHit(d: unknown): HitMsg | null {
   if (d.defensive === true) out.defensive = true;
   if (d.kind === 'hit' && (d.rallyFault === 'net' || d.rallyFault === 'out')) out.rallyFault = d.rallyFault;
   if (d.serveSpin === true) out.serveSpin = true;
+  if (d.kind === 'serve' && d.serveExact === true) out.serveExact = true; // (08-12-2026) saque exacto: aviso rojo en el otro teléfono
   if (d.impact === true) out.impact = true;
   const lunge = num(d.lunge);
   if (lunge !== null && lunge !== 0) out.lunge = Math.sign(lunge);

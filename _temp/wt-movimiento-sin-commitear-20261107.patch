@@ -1,0 +1,2015 @@
+﻿diff --git a/src/domain/migrate.ts b/src/domain/migrate.ts
+index d9a1452..1086365 100644
+--- a/src/domain/migrate.ts
++++ b/src/domain/migrate.ts
+@@ -6,6 +6,7 @@
+ import { MAX_LEVEL } from '../config';
+ import { type ItemId, type PlayerState, type StyleId, STARTER_ITEMS, itemId, newPlayer } from './player';
+ import { SHOP_ITEMS } from './shopCatalog';
++import { sanitizeWheel } from './dailyWheel';
+ 
+ /** Todos los ├¡tems que existen (los dem├ís ids guardados se descartan). */
+ const KNOWN_ITEMS = new Set<string>([...STARTER_ITEMS, ...SHOP_ITEMS.map((i) => i.id)]);
+@@ -20,7 +21,9 @@ export function migratePlayer(raw: unknown): PlayerState {
+   const s = newPlayer();
+   if (!raw || typeof raw !== 'object') return s;
+   const r = raw as Raw;
+-  const isV2 = r.version === 2;
++  // v3 = v2 + ruletas diarias: mismo formato para el resto de campos
++  const isV2 = r.version === 2 || r.version === 3;
++  if (r.version === 3) s.wheel = sanitizeWheel(r.wheel);
+ 
+   s.name = str(r.name, s.name);
+   s.level = Math.min(MAX_LEVEL, Math.max(1, Math.floor(num(r.level, 1))));
+diff --git a/src/domain/player.ts b/src/domain/player.ts
+index 6383ecc..2c1e6f8 100644
+--- a/src/domain/player.ts
++++ b/src/domain/player.ts
+@@ -7,8 +7,10 @@
+  */
+ import type { AbilityId } from '../logic/Abilities';
+ import type { SkinId } from '../characters/skins';
++import { type WheelState, cloneWheel, newWheelState } from './wheelState';
+ 
+-export const PLAYER_SCHEMA_VERSION = 2;
++/** v3: + ruletas diarias (`wheel`) */
++export const PLAYER_SCHEMA_VERSION = 3;
+ 
+ export type StyleId = 'classic' | 'red' | 'green' | 'gold';
+ export type ItemKind = 'ability' | 'skin' | 'style';
+@@ -30,6 +32,8 @@ export interface PlayerState {
+   gems: number; // moneda premium (reservada)
+   owned: ItemId[];
+   equipped: Loadout;
++  /** ruletas de recompensas diarias (domain/dailyWheel.ts) */
++  wheel: WheelState;
+ }
+ 
+ export const itemId = {
+@@ -51,6 +55,7 @@ export function newPlayer(): PlayerState {
+     gems: 0,
+     owned: [...STARTER_ITEMS],
+     equipped: { skin: 'nxo', style: 'classic', abilities: ['dash', 'smash'] },
++    wheel: newWheelState(),
+   };
+ }
+ 
+@@ -60,5 +65,5 @@ export function owns(s: PlayerState, id: ItemId) {
+ 
+ /** Copia profunda (las operaciones nunca mutan el estado recibido). */
+ export function clonePlayer(s: PlayerState): PlayerState {
+-  return { ...s, owned: [...s.owned], equipped: { ...s.equipped, abilities: [...s.equipped.abilities] } };
++  return { ...s, owned: [...s.owned], equipped: { ...s.equipped, abilities: [...s.equipped.abilities] }, wheel: cloneWheel(s.wheel) };
+ }
+diff --git a/src/domain/playerStore.ts b/src/domain/playerStore.ts
+index 746fb02..803b25f 100644
+--- a/src/domain/playerStore.ts
++++ b/src/domain/playerStore.ts
+@@ -55,7 +55,7 @@ export function getPlayer(): Readonly<PlayerState> {
+ }
+ 
+ /** Aplica una operaci├│n; si sale bien, guarda y avisa. Devuelve el resultado tal cual. */
+-export function commit<R extends OpResult<object>>(op: (s: PlayerState) => R): R {
++export function commit<R extends OpResult<object> | { ok: true; state: PlayerState } | { ok: false; error: string }>(op: (s: PlayerState) => R): R {
+   const res = op(getPlayer() as PlayerState);
+   if (res.ok) {
+     state = res.state;
+diff --git a/src/logic/Abilities.ts b/src/logic/Abilities.ts
+index 4390513..521fc08 100644
+--- a/src/logic/Abilities.ts
++++ b/src/logic/Abilities.ts
+@@ -25,7 +25,7 @@ export const ABILITIES: Record<AbilityId, AbilityDef> = {
+   dash: {
+     id: 'dash',
+     name: 'Dash',
+-    desc: 'Desapareces y reapareces donde llegar├í la pelota.',
++    desc: 'Sprint explosivo hasta donde llegar├í la pelota.',
+     cooldown: DASH_COOLDOWN,
+     icon: 'dash',
+     color: C.purple,
+diff --git a/src/objects/Ball.ts b/src/objects/Ball.ts
+index 874e865..d4294ac 100644
+--- a/src/objects/Ball.ts
++++ b/src/objects/Ball.ts
+@@ -139,6 +139,8 @@ export class Ball {
+   /** estela reforzada tras un golpe potente: 0..1, se apaga sola */
+   private boost = 0;
+   private boostColor = 0xffffff;
++  /** true = sin estela ni part├¡culas de fuego propias (otro efecto dibuja la pelota, p. ej. INFERNO DRIVE) */
++  quietFx = false;
+ 
+   constructor(private scn: Phaser.Scene) {
+     this.shadow = scn.add.ellipse(0, 0, 30, 12, 0x000000, 0.5);
+@@ -201,6 +203,12 @@ export class Ball {
+     this.guide.clear();
+     if (z > 12) this.guide.lineStyle(2 * ground.s, 0xffffff, Math.min(0.28, z / 500)).lineBetween(ground.sx, ground.sy, air.sx, sy);
+ 
++    // efecto propio encima (bola de fuego de INFERNO DRIVE): sin estela ni chispas de fuego
++    if (this.quietFx) {
++      this.history = [];
++      this.trail.clear();
++      return;
++    }
+     // estela tipo "viento": cinta c├│nica del color del golpe
+     this.boost = Math.max(0, this.boost - dt * 1.3);
+     const col = this.boost > 0.2 ? this.boostColor : this.power ? TRAIL_COLOR.power : TRAIL_COLOR[this.kind];
+diff --git a/src/objects/Character.ts b/src/objects/Character.ts
+index 24b843d..b218a32 100644
+--- a/src/objects/Character.ts
++++ b/src/objects/Character.ts
+@@ -88,6 +88,8 @@ export class Character extends Phaser.GameObjects.Container {
+   private swinging = false;
+   private charging = false;
+   private moving = false;
++  /** sprint del DASH en curso (ignora setMoving) */
++  private sprinting = false;
+   private _facing = 1;
+   /** true cuando el brazo es una imagen (skin); los ├íngulos de pose cambian respecto al vectorial. */
+   private usesSkin = false;
+@@ -360,9 +362,11 @@ export class Character extends Phaser.GameObjects.Container {
+    * Cambia la animaci├│n entre idle y carrera. `dirX` = direcci├│n lateral en pantalla
+    * (>0 derecha, <0 izquierda); con sprites voltea la carrera hacia el lado al que se corre.
+    */
+-  setMoving(m: boolean, dirX = 0) {
++  setMoving(m: boolean, dirX = 0, speedK?: number) {
++    if (this.sprinting) return; // durante el sprint del DASH la animaci├│n la decide setSprint
+     if (this.nxo) {
+-      this.nxo.setMoving(m, dirX);
++      // speedK (0..1, velocidad real con inercia): sin ├®l, comportamiento de siempre (p. ej. el rival)
++      this.nxo.setMoving(m, dirX, speedK);
+       return;
+     }
+     if (m === this.moving) return;
+@@ -371,6 +375,59 @@ export class Character extends Phaser.GameObjects.Container {
+     else this.startBob(1100, 3);
+   }
+ 
++  /**
++   * Sprint del DASH (src/logic/DashSprint.ts): carrera muy r├ípida hacia `dirX`; al terminar, `land` = frenada.
++   * Sin sprites: rebote de carrera r├ípido.
++   */
++  setSprint(on: boolean, dirX = 0, land = false) {
++    this.sprinting = on;
++    if (this.nxo) {
++      this.nxo.setSprint(on, dirX, land);
++      return;
++    }
++    this.moving = on;
++    if (on) this.startBob(90, 7);
++    else this.startBob(1100, 3);
++  }
++
++  // ------------------------------------------------------------ estirada (src/logic/Lunge.ts)
++  /** ┬┐Estirada con sprites? (solo NXO con la hoja de estirada corregida cargada) */
++  hasLungeSprites() {
++    return this.nxo?.hasLungeSprites() ?? false;
++  }
++
++  lungeFrames() {
++    return this.nxo?.lungeFrames() ?? { dive: [], recover: [] };
++  }
++
++  /** Empieza la estirada hacia `side` (ÔêÆ1/+1). 'tilt': inclinaci├│n sincronizada (el golpe lo pone la escena). */
++  lungeStart(side: number, look: 'tilt' | 'sprite') {
++    this.scene.tweens.killTweensOf(this.rig);
++    if (look === 'sprite' && this.nxo) this.nxo.startLunge(side < 0); // la estirada mira a la derecha: a la izquierda se voltea
++  }
++
++  /** Cada fotograma de la estirada (tiempo de simulaci├│n). */
++  lungeTick(st: { angle: number; frame: { sheet: 'dive' | 'recover'; frame: number } | null }, look: 'tilt' | 'sprite') {
++    if (look === 'tilt') this.rig.angle = st.angle;
++    else if (st.frame) this.nxo?.lungeFrame(st.frame.sheet, st.frame.frame);
++  }
++
++  /** Fin (o cancelaci├│n) de la estirada: recto y de pie. */
++  lungeEnd(look: 'tilt' | 'sprite') {
++    this.rig.angle = 0;
++    if (look === 'sprite') this.nxo?.endLunge();
++  }
++
++  /** Se solt├│ el joystick corriendo r├ípido (inercia): la parada lleva frenada. Solo con sprites. */
++  skid() {
++    this.nxo?.skid();
++  }
++
++  /** Cambio de sentido lateral corriendo (inercia): frenada y giro. Solo con sprites de NXO. */
++  brakeTurn(newDir: number) {
++    this.nxo?.brakeTurn(newDir);
++  }
++
+   /** Pose de tiro cargado: raqueta muy atr├ís, temblando, hasta golpear o cancelar. */
+   setCharging(on: boolean) {
+     if (this.nxo) {
+diff --git a/src/objects/HyperAura.ts b/src/objects/HyperAura.ts
+index 8c92c23..9b11460 100644
+--- a/src/objects/HyperAura.ts
++++ b/src/objects/HyperAura.ts
+@@ -104,7 +104,7 @@ export class HyperAura {
+     this.active = true;
+     this.t = 0;
+     this.halo.setVisible(true);
+-    this.ring.setVisible(true);
++    this.ring.setVisible(!this.ringHidden);
+     this.flames.start();
+     this.sparks.start();
+ 
+@@ -126,6 +126,13 @@ export class HyperAura {
+     this.sparks.explode(18, this.ch.x, this.ch.y);
+   }
+ 
++  /** Oculta (o vuelve a mostrar) el anillo de los pies, p. ej. durante las cinem├íticas de golpe especial. */
++  private ringHidden = false;
++  setRingHidden(h: boolean) {
++    this.ringHidden = h;
++    this.ring.setVisible(this.active && !h);
++  }
++
+   stop() {
+     if (!this.active) return;
+     this.active = false;
+diff --git a/src/objects/NxoActor.ts b/src/objects/NxoActor.ts
+index cb3411b..152c3f6 100644
+--- a/src/objects/NxoActor.ts
++++ b/src/objects/NxoActor.ts
+@@ -3,6 +3,9 @@ import { SHEETS, SHEET_IDS, type SheetCfg, type SheetId } from '../characters/sh
+ import { CHAR_UNITS_H, skinMode } from '../characters/skins';
+ import nxoHits from '../characters/nxo-hits.json';
+ import nxoSpecial from '../characters/nxo-special.json';
++import nxoMove from '../characters/nxo-move.json';
++import nxoLunge from '../characters/nxo-lunge.json';
++import { runAnimRate } from '../logic/PlayerMotion';
+ 
+ /**
+  * NXO de espaldas con animaciones por sprites (hoja procesada con tools/build-nxo-sprites.mjs).
+@@ -20,7 +23,7 @@ import nxoSpecial from '../characters/nxo-special.json';
+  * llegue a la pelota casi a la vez.
+  */
+ export type NxoAnim = 'idle' | 'run' | 'runstop' | 'forehand' | 'backhand' | 'serve' | 'smash' | 'victory';
+-type State = 'idle' | 'run' | 'runstop' | 'hold' | 'swing' | 'serve' | 'victory';
++type State = 'idle' | 'run' | 'runstop' | 'hold' | 'swing' | 'serve' | 'victory' | 'turn' | 'sprint' | 'land' | 'lunge';
+ 
+ export type SpriteCharId = SheetId;
+ const CFGS = SHEETS;
+@@ -52,7 +55,57 @@ const SPECIAL = nxoSpecial as { cell: { w: number; h: number }; origin: { x: num
+ const specialKey = (a: SpecialAnim) => `${HITS_FOR}-special-${a}`;
+ const specialReady = (scene: Phaser.Scene) => scene.textures.exists(specialKey('smash-power'));
+ 
++/**
++ * Movimiento de NXO de espaldas (hoja 4, fila 6 "Frenada y cambio de direcci├│n"): corre a la derecha,
++ * frena con polvo y sale hacia la izquierda (volteado = de izquierda a derecha). Hoja propia (celda/ancla
++ * distintas). Si falta la textura, el giro es el volteo instant├íneo de siempre.
++ */
++type MoveAnim = 'brake-turn';
++const MOVE = nxoMove as {
++  cell: { w: number; h: number };
++  origin: { x: number; y: number };
++  standHeight: number;
++  turnExit: number;
++  turnRate: number;
++  /** frenada al terminar el DASH: frames landFrom..landEnd del mismo clip (corre, frena con polvo, guardia) */
++  landFrom: number;
++  landExit: number;
++  landEnd: number;
++  landRate: number;
++  animations: Record<MoveAnim, AnimInfo>;
++};
++/** Ritmo de la carrera durante el sprint del DASH (la de siempre, con raqueta, muy acelerada). */
++const SPRINT_RATE = 1.9;
++
++/**
++ * Estirada (src/logic/Lunge.ts): estirada con el estilo de la hoja 1b + recuperaci├│n de la hoja 4. Cada una con
++ * su celda/ancla. Solo se carga con "ready": true (hasta tener la estirada corregida se usa la inclinaci├│n).
++ * Los frames los pone la escena seg├║n el tiempo de simulaci├│n (no es una animaci├│n de Phaser).
++ */
++type LungeSheet = 'dive' | 'recover';
++type LungeCfg = { file: string; cell: { w: number; h: number }; origin: { x: number; y: number }; frames: number[] };
++const LUNGE_SPR = nxoLunge as { ready: boolean; standHeight: number; dive: LungeCfg; recover: LungeCfg };
++const lungeKey = (s: LungeSheet) => `${HITS_FOR}-lunge-${s}`;
++const lungeReady = (scene: Phaser.Scene) => LUNGE_SPR.ready && scene.textures.exists(lungeKey('dive')) && scene.textures.exists(lungeKey('recover'));
++const moveKey = (a: MoveAnim) => `${HITS_FOR}-move-${a}`;
++const moveReady = (scene: Phaser.Scene) => scene.textures.exists(moveKey('brake-turn')) && scene.anims.exists(moveKey('brake-turn'));
++
+ export function queueNxoSpriteLoads(load: Phaser.Loader.LoaderPlugin) {
++  if (skinMode() !== 'off') {
++    for (const a of Object.keys(MOVE.animations) as MoveAnim[]) {
++      load.spritesheet(moveKey(a), `assets/characters/nxo-move/${MOVE.animations[a].file}`, { frameWidth: MOVE.cell.w, frameHeight: MOVE.cell.h });
++    }
++    if (LUNGE_SPR.ready) {
++      for (const s of ['dive', 'recover'] as LungeSheet[]) {
++        const c = LUNGE_SPR[s];
++        load.spritesheet(lungeKey(s), `assets/characters/nxo-lunge/${c.file}`, { frameWidth: c.cell.w, frameHeight: c.cell.h });
++      }
++    }
++  }
++  queueBaseLoads(load);
++}
++
++function queueBaseLoads(load: Phaser.Loader.LoaderPlugin) {
+   if (skinMode() === 'off') return;
+   for (const id of IDS) {
+     const c = CFGS[id];
+@@ -74,6 +127,12 @@ export function nxoSpritesReady(scene: Phaser.Scene, id: SpriteCharId = 'nxo') {
+ 
+ /** Crea las animaciones (globales del juego). Llamar una vez tras cargar las texturas. */
+ export function registerNxoAnims(scene: Phaser.Scene) {
++  for (const a of Object.keys(MOVE.animations) as MoveAnim[]) {
++    const k = moveKey(a);
++    if (!scene.textures.exists(k) || scene.anims.exists(k)) continue;
++    const info = MOVE.animations[a];
++    scene.anims.create({ key: k, frames: scene.anims.generateFrameNumbers(k, { start: 0, end: info.frames - 1 }), frameRate: info.fps, repeat: 0 });
++  }
+   for (const a of Object.keys(SPECIAL.animations) as SpecialAnim[]) {
+     const k = specialKey(a);
+     if (!scene.textures.exists(k) || scene.anims.exists(k)) continue;
+@@ -156,6 +215,17 @@ export class NxoActor {
+   /** estela de la raqueta (se dibuja encima del sprite, dentro del mismo Character) */
+   private readonly swoosh: Phaser.GameObjects.Graphics;
+   private swooshTween?: Phaser.Tweens.Tween;
++  // movimiento con inercia (src/logic/PlayerMotion.ts). Sin velocidad (p. ej. el rival) = comportamiento de siempre.
++  /** true mientras quien llama no pasa la velocidad real */
++  private legacyMove = true;
++  /** fracci├│n 0..1 de la velocidad m├íxima */
++  private speedK = 1;
++  /** se solt├│ el joystick corriendo r├ípido: la parada lleva animaci├│n de frenada */
++  private skidArmed = false;
++  /** en el giro (brake-turn) ya est├í orientado al nuevo lado: se puede salir a correr */
++  private turnDone = true;
++  /** frenada del DASH ya en guardia: se puede volver a correr / golpear */
++  private landDone = true;
+ 
+   private readonly cfg: SheetCfg;
+   /** usa los golpes rehechos (hoja 1b) en vez de los de la hoja original */
+@@ -175,7 +245,13 @@ export class NxoActor {
+   }
+   /** reproduce un clip ajustando el ancla (las hojas tienen celdas distintas) */
+   private playClip(key: string, startFrame = 0) {
+-    const o = key.startsWith(`${HITS_FOR}-special-`) ? SPECIAL.origin : key.startsWith(`${HITS_FOR}-hit-`) ? HITS.origin : this.cfg.origin;
++    const o = key.startsWith(`${HITS_FOR}-special-`)
++      ? SPECIAL.origin
++      : key.startsWith(`${HITS_FOR}-hit-`)
++        ? HITS.origin
++        : key.startsWith(`${HITS_FOR}-move-`)
++          ? MOVE.origin
++          : this.cfg.origin;
+     this.sprite.setOrigin(o.x, o.y);
+     this.sprite.play({ key, startFrame });
+   }
+@@ -199,15 +275,116 @@ export class NxoActor {
+    * `dirX`: componente lateral del movimiento en pantalla (>0 derecha, <0 izquierda, 0 = solo vertical).
+    * Los sprites de carrera corren hacia la derecha: hacia la izquierda se voltean (flipX) SOLO al correr.
+    */
+-  setMoving(m: boolean, dirX = 0) {
++  setMoving(m: boolean, dirX = 0, speedK?: number) {
+     if (Math.abs(dirX) > 0.15) this.runDir = dirX > 0 ? 1 : -1;
++    this.legacyMove = speedK === undefined;
++    if (speedK !== undefined) this.speedK = speedK;
+     this.moving = m;
+     this.refresh();
+     if (this.state === 'run' || this.state === 'runstop') this.sprite.setFlipX(this.runDir < 0);
++    // carrera al ritmo de la velocidad real (sin patinar al ir despacio)
++    if (this.state === 'run' && !this.legacyMove) this.sprite.anims.timeScale = runAnimRate(this.speedK);
++  }
++
++  /**
++   * Sprint del DASH. on: carrera de siempre (con raqueta) muy acelerada hacia `dirX` (0 = conserva el lado).
++   * off con `land`: frenada de la hoja 4 que termina en guardia; sin `land` (cancelado): vuelve al reposo.
++   * Si mientras tanto empez├│ un golpe (contacto normal, SMASH, INFERNO), el golpe manda y aqu├¡ no se toca nada.
++   */
++  setSprint(on: boolean, dirX = 0, land = false) {
++    if (Math.abs(dirX) > 0.15) this.runDir = dirX > 0 ? 1 : -1;
++    if (on) {
++      if (this.state === 'victory' || this.state === 'serve') return;
++      this.stopShake();
++      this.stopLean();
++      this.moving = false; // el sprint manda en la animaci├│n; al acabar, setMoving vuelve a decidir
++      this.state = 'sprint';
++      this.playClip(this.k('run'));
++      this.sprite.anims.timeScale = SPRINT_RATE;
++      this.sprite.setFlipX(this.runDir < 0);
++      return;
++    }
++    if (this.state !== 'sprint') return;
++    if (land && this.id === HITS_FOR && moveReady(this.scene)) {
++      this.state = 'land';
++      this.landDone = false;
++      // el clip frena corriendo hacia la derecha: hacia la izquierda se voltea
++      this.sprite.setFlipX(this.runDir < 0);
++      this.playClip(moveKey('brake-turn'), MOVE.landFrom);
++      this.sprite.anims.timeScale = MOVE.landRate;
++      return;
++    }
++    this.state = 'idle';
++    this.refresh();
++    if (this.state === 'idle') this.enter('idle');
++  }
++
++  /** ┬┐Hay sprites de estirada + recuperaci├│n para este personaje? (si no, la escena usa la inclinaci├│n) */
++  hasLungeSprites() {
++    return this.id === HITS_FOR && lungeReady(this.scene);
++  }
++
++  /** Frames de la estirada y la recuperaci├│n (los decide nxo-lunge.json). */
++  lungeFrames() {
++    return { dive: [...LUNGE_SPR.dive.frames], recover: [...LUNGE_SPR.recover.frames] };
++  }
++
++  /** Empieza la estirada con sprites: la escena pone cada frame (lungeFrame) y la termina (endLunge). */
++  startLunge(flipX: boolean) {
++    if (this.state === 'victory' || this.state === 'serve') return;
++    this.stopShake();
++    this.stopLean();
++    this.state = 'lunge';
++    this.sprite.anims.stop();
++    this.sprite.setFlipX(flipX);
++  }
++
++  /** Frame de la estirada. Si un golpe la interrumpi├│ (estado swing), el golpe manda y no se toca nada. */
++  lungeFrame(sheet: LungeSheet, frame: number) {
++    if (this.state !== 'lunge') return;
++    const c = LUNGE_SPR[sheet];
++    this.sprite.setOrigin(c.origin.x, c.origin.y);
++    this.sprite.setTexture(lungeKey(sheet), frame);
++  }
++
++  /** Fin de la recuperaci├│n: de pie, vuelve al estado que corresponda (reposo, carrera o guardia). */
++  endLunge() {
++    if (this.state !== 'lunge') return;
++    this.state = 'idle';
++    this.refresh();
++    if (this.state === 'idle') this.enter('idle');
++  }
++
++  /** Se solt├│ el joystick corriendo r├ípido: la pr├│xima parada muestra la frenada (runstop). */
++  skid() {
++    this.skidArmed = true;
++  }
++
++  /**
++   * Cambio de sentido lateral corriendo: frenada con polvo y giro (hoja 4). `newDir`: lado al que va
++   * ahora (1 derecha, -1 izquierda). Solo NXO de espaldas con la hoja cargada; si no, volteo de siempre.
++   */
++  brakeTurn(newDir: number) {
++    if (this.legacyMove || this.id !== HITS_FOR || !moveReady(this.scene)) return;
++    if (this.state !== 'run' && this.state !== 'runstop') return;
++    this.runDir = newDir >= 0 ? 1 : -1;
++    this.state = 'turn';
++    this.turnDone = false;
++    this.skidArmed = false;
++    // el clip va de derecha a izquierda: hacia la derecha se voltea
++    this.sprite.setFlipX(this.runDir > 0);
++    this.sprite.anims.timeScale = MOVE.turnRate;
++    this.playClip(moveKey('brake-turn'));
+   }
+ 
+   setCharging(on: boolean) {
+     this.charging = on;
++    if (on && this.state === 'turn') this.turnDone = true; // cargar corta el giro: guardia al momento
++    // durante el sprint del DASH el jugador no puede cargar: solo INFERNO DRIVE pide la guardia aqu├¡ ÔåÆ manda INFERNO
++    if (on && (this.state === 'sprint' || this.state === 'land')) {
++      this.landDone = true;
++      this.state = 'idle';
++    }
+     this.refresh();
+   }
+ 
+@@ -302,6 +479,9 @@ export class NxoActor {
+     this.moving = false;
+     this.charging = false;
+     this.ready = false;
++    this.skidArmed = false;
++    this.turnDone = true;
++    this.landDone = true;
+     this.state = 'idle';
+     this.sprite.anims.timeScale = 1;
+     this.playClip(this.k('idle'));
+@@ -311,6 +491,10 @@ export class NxoActor {
+   private busy() {
+     // la recuperaci├│n del golpe no bloquea: se puede salir a correr o volver a la guardia
+     if (this.state === 'swing') return !this.swingInterruptible;
++    if (this.state === 'turn') return !this.turnDone; // el giro se ve hasta quedar orientado
++    if (this.state === 'sprint') return true; // lo controla el DASH (setSprint)
++    if (this.state === 'lunge') return true; // estirada: la recuperaci├│n no la cortan ni el joystick ni la carga
++    if (this.state === 'land') return !this.landDone;
+     return this.state === 'serve' || this.state === 'victory';
+   }
+ 
+@@ -323,7 +507,8 @@ export class NxoActor {
+     } else if (wantHold) {
+       if (this.state !== 'hold') this.enterHold();
+     } else if (this.state === 'run') {
+-      this.enter('runstop');
++      // con inercia, la frenada animada solo tras soltar corriendo r├ípido; un paso corto para en reposo
++      this.enter(this.legacyMove || this.skidArmed ? 'runstop' : 'idle');
+     } else if (this.state === 'hold') {
+       this.enter('idle');
+     }
+@@ -336,6 +521,11 @@ export class NxoActor {
+     this.stopLean();
+     this.state = s;
+     this.sprite.anims.timeScale = 1;
++    if (!this.legacyMove) {
++      if (s === 'run') this.sprite.anims.timeScale = runAnimRate(this.speedK);
++      if (s === 'runstop') this.sprite.anims.timeScale = 1.3; // la parada real dura ~50 ms: frenada m├ís viva
++    }
++    this.skidArmed = false;
+     // solo la carrera (y su frenada) se voltea seg├║n la direcci├│n; el reposo mira siempre igual
+     this.sprite.setFlipX((s === 'run' || s === 'runstop') && this.runDir < 0);
+     this.playClip(this.k(s));
+@@ -443,6 +633,24 @@ export class NxoActor {
+ 
+   private onFrame(f: Phaser.Animations.AnimationFrame) {
+     const frame = Number(f.textureFrame);
++    // frenada del DASH: en guardia ya se puede mover; el ├║ltimo frame ├║til termina la frenada (el siguiente
++    // del clip ya sale corriendo al otro lado y no se muestra)
++    if (this.state === 'land') {
++      if (!this.landDone && frame >= MOVE.landExit) {
++        this.landDone = true;
++        this.refresh();
++      }
++      if (this.state === 'land' && frame >= MOVE.landEnd) this.enter('idle');
++      return;
++    }
++    // giro: al quedar orientado al nuevo lado, si sigue corriendo sale a la carrera (no espera al final)
++    if (this.state === 'turn') {
++      if (!this.turnDone && frame >= MOVE.turnExit) {
++        this.turnDone = true;
++        this.refresh();
++      }
++      return;
++    }
+     // saque: parar con el brazo arriba hasta que la pelota est├® a punto de caer al golpeo
+     if (this.state === 'serve') {
+       if (!this.serveReleased && frame === this.geo.serveWait) {
+@@ -483,7 +691,9 @@ export class NxoActor {
+ 
+   private onComplete(animKey: string) {
+     if (this.state === 'victory') return; // se queda en la ├║ltima pose
+-    if (this.state === 'swing' || this.state === 'serve' || this.state === 'runstop') {
++    if (this.state === 'turn') this.turnDone = true;
++    if (this.state === 'land') this.landDone = true;
++    if (this.state === 'swing' || this.state === 'serve' || this.state === 'runstop' || this.state === 'turn' || this.state === 'land') {
+       if (animKey === this.k('idle') || animKey === this.k('run')) return;
+       this.state = 'idle'; // parte del reposo y deja que refresh decida
+       this.sprite.anims.timeScale = 1;
+diff --git a/src/scenes/MatchEndScene.ts b/src/scenes/MatchEndScene.ts
+index 2a1421f..76598f0 100644
+--- a/src/scenes/MatchEndScene.ts
++++ b/src/scenes/MatchEndScene.ts
+@@ -7,6 +7,16 @@ import { fitText } from '../ui/fitText';
+ import { RankBadge } from '../ui/RankBadge';
+ import type { RankId } from '../domain/ranks';
+ import { resetMatchEnd } from '../fx/matchEnd';
++import { recordMatchWin } from '../logic/Wheels';
++
++/** Id ├║nico de partida (ruletas: cada victoria se cuenta una sola vez). */
++function newMatchId(): string {
++  const c = globalThis.crypto;
++  if (c?.randomUUID) return c.randomUUID();
++  const a = new Uint32Array(4);
++  c?.getRandomValues?.(a);
++  return `m-${Date.now().toString(36)}-${[...a].map((x) => x.toString(36)).join('')}-${Math.random().toString(36).slice(2)}`;
++}
+ 
+ /**
+  * Overlay de fin de partido. Se lanza ENCIMA de la escena del partido (que sigue visible detr├ís,
+@@ -71,6 +81,13 @@ export class MatchEndScene extends Phaser.Scene {
+     const d = this.d;
+     const win = d.win;
+ 
++    // ruletas diarias: una victoria (no rendici├│n) cuenta UNA vez por partida (id ├║nico guardado en los datos)
++    const wstore = d as MatchEndData & { _matchId?: string };
++    if (win && !d.surrendered && !wstore._matchId) {
++      wstore._matchId = newMatchId();
++      recordMatchWin(wstore._matchId);
++    }
++
+     // oscurecido ligero (el partido sigue visible)
+     const dim = this.add.rectangle(0, 0, W, H, 0x02060f, 0).setOrigin(0);
+     this.tweens.add({ targets: dim, fillAlpha: win ? 0.28 : 0.38, duration: 500 });
+diff --git a/src/scenes/MatchScene.ts b/src/scenes/MatchScene.ts
+index 822a242..885aaa7 100644
+--- a/src/scenes/MatchScene.ts
++++ b/src/scenes/MatchScene.ts
+@@ -20,7 +20,6 @@ import {
+   SIDE_MARGIN,
+   SMASH_COOLDOWN,
+   SMASH_SPEED_MULT,
+-  STUN_DURATION,
+ } from '../config';
+ import { Ball, type BallState, type ShotKind, aimShot, isInCourt, stepBall } from '../objects/Ball';
+ import { Character, PLAYER_LOOK, playerLook, rivalLook } from '../objects/Character';
+@@ -47,12 +46,32 @@ import { drawCourtView } from '../view/CourtView';
+ import { LOB_SMASH, LobTracker } from '../logic/LobSmash';
+ import { LobMarker, superSmashFx } from '../fx/LobMarker';
+ import { SmokeTrail } from '../fx/SmokeTrail';
++import { SmashCinematic, smashCineEnabled, spritesIn } from '../fx/SmashCinematic';
++import { INFERNO, INFERNO_CINE, InfernoDrive, planInfernoContact } from '../logic/InfernoDrive';
++import { GhostTrail, InfernoFire, infernoImpactFx, infernoShake, infernoSound, queueInfernoArt } from '../fx/InfernoFx';
++import { POWER_IMPACT, type PowerKind, knockbackX, stunSeconds } from '../logic/PowerImpact';
++import { infernoGroundFx, powerImpactFx } from '../fx/ImpactFx';
+ import { playMatchEnd } from '../fx/matchEnd';
+ import { playMatchIntro } from '../fx/matchIntro';
+ import { ServeTurnTag } from '../ui/ServeTurnTag';
+ import { setupUiCamera } from '../view/uiCamera';
++import { TIMING, TimingTracker, type ShotClass, type TimingResult, applyError, evaluateCharge, timedSpeed, timingMods } from '../logic/PerfectTiming';
++import { perfectSound, playTimingFx, vibrate } from '../fx/timingFx';
++import { MOTION, type MotionEvent, createMotion, stepMotion, stopMotion } from '../logic/PlayerMotion';
++import { DASH, type DashRun, createRun, guaranteeStep, planSprint, sampleTrajectory, shouldCancelRun, stepRun } from '../logic/DashSprint';
++import { DashFx } from '../fx/dashFx';
++import { LUNGE, type LungeRun, createLunge, dashBlockedByLunge, lungeTarget, stepLunge } from '../logic/Lunge';
+ 
+ type Who = 'player' | 'bot';
++
++/** Bandera de desarrollo en localStorage ('1' = activa), como dev.botDebug. */
++function devFlagOn(key: string) {
++  try {
++    return localStorage.getItem(key) === '1';
++  } catch {
++    return false;
++  }
++}
+ type Phase = 'intro' | 'serve' | 'toss' | 'rally' | 'pointover' | 'over';
+ 
+ /** Personaje en coordenadas l├│gicas de cancha (x = profundidad, y = lateral). */
+@@ -80,6 +99,11 @@ const clamp = Phaser.Math.Clamp;
+ 
+ /** Solo animaci├│n: altura de pelota desde la que el golpe del jugador se muestra como remate. */
+ const OVERHEAD_Z = 116;
++/**
++ * Salto del saque: `racketTop` = altura de la raqueta en el fotograma de contacto del saque, en unidades
++ * del personaje (medido: borde superior del sprite Ôëê 193); `max` = salto m├íximo.
++ */
++const SERVE_JUMP = { racketTop: 185, max: 190, hangMs: 70, fallMs: 300 };
+ /** Solo animaci├│n: distancia (suelo) a la que el jugador se pone en guardia esperando la pelota. */
+ const READY_DIST = 200;
+ /** DASH: tiempos del teletransporte (s). El r├ípido se usa cuando la pelota llega muy justa. */
+@@ -128,10 +152,41 @@ export class MatchScene extends Phaser.Scene {
+   /** 0..1: cu├ínto zoom de remate hay (jugador dentro del c├¡rculo del globo) */
+   private lobZoomK = 0;
+   /** DASH en curso: el jugador espera en el punto y la devoluci├│n se fuerza en `t` s si hace falta */
+-  private dashHit: { t: number; elapsed: number; x: number; y: number } | null = null;
++  private dashHit: { t: number; elapsed: number; x: number; y: number; sprint?: true } | null = null;
++  /** DASH sprint en curso (src/logic/DashSprint.ts): mueve al jugador en arranque / sprint / frenada */
++  private dashRun: DashRun | null = null;
++  private dashFx!: DashFx;
++  /** estirada sincronizada en curso (src/logic/Lunge.ts) */
++  private lungeRun: LungeRun | null = null;
++  // Perfect Timing (src/logic/PerfectTiming.ts): reloj de simulaci├│n (s, avanza con el dt de la f├¡sica)
++  private timing = new TimingTracker();
++  private simClock = 0;
++  /** performance.now() al terminar el ├║ltimo update (para pasar los toques al reloj de simulaci├│n) */
++  private simRealAt = 0;
++  /** instante (reloj de simulaci├│n) del subpaso de f├¡sica en curso: es el instante real del contacto */
++  private contactClock = 0;
++  /** instante en que la carga en curso lleg├│ al 100 % (null = a├║n no) */
++  private chargeFullAt: number | null = null;
++  private chargeAt = 0;
++  /** velocidad del jugador con inercia ligera (src/logic/PlayerMotion.ts) */
++  private motion = createMotion();
+   /** vi├▒eta de la toma especial del remate (fija en pantalla, bajo el HUD) */
+   private lobVignette!: Phaser.GameObjects.Graphics;
+   private superFlight = false;
++  /** cinem├ítica de 1 s del SMASH especial (fx/SmashCinematic.ts): mientras est├í activa el partido no avanza */
++  private cine!: SmashCinematic;
++  /** INFERNO DRIVE (logic/InfernoDrive.ts): carga por puntos ganados; usa el bot├│n SMASH cuando est├í cargada */
++  private inferno = new InfernoDrive();
++  private ghosts!: GhostTrail;
++  private fire!: InfernoFire;
++  /** playerHit en curso es el de INFERNO DRIVE (lo pone la cinem├ítica justo antes de golpear) */
++  private infernoPending = false;
++  /** la pelota en vuelo es un INFERNO DRIVE (fuego en espiral) */
++  private infernoFlight = false;
++  /** salto del saque en curso (solo visual: desplaza el `rig` del personaje) */
++  private serveJumpState?: { a: Actor; t: number; up: number; rise: number };
++  /** el INFERNO en vuelo ya hizo su explosi├│n de suelo (o impact├│ al rival antes) */
++  private infernoBounced = true;
+   /** saque en curso (la pelota a├║n no ha botado en el cuadro de saque) */
+   private serving = false;
+   /** faltas del saque actual (2 = doble falta) */
+@@ -179,6 +234,7 @@ export class MatchScene extends Phaser.Scene {
+ 
+   preload() {
+     queueButtonArt(this.load); // im├ígenes de DASH, SMASH y los dos saques (si faltan, se dibujan como antes)
++    queueInfernoArt(this.load); // bola de fuego animada de INFERNO DRIVE (si falta, se dibuja por c├│digo)
+   }
+ 
+   init(data: { botName?: string; rivalLevel?: number }) {
+@@ -208,6 +264,14 @@ export class MatchScene extends Phaser.Scene {
+     this.lobZoomK = 0;
+     this.lobVignette = this.makeVignette();
+     this.dashHit = null;
++    this.timing.clear();
++    stopMotion(this.motion);
++    this.dashRun = null;
++    this.dashFx = new DashFx(this, DASH);
++    this.lungeRun = null;
++    this.simClock = 0;
++    this.simRealAt = performance.now();
++    this.contactClock = 0;
+     this.drawCourt();
+ 
+     const mk = (look: typeof PLAYER_LOOK, view: 'front' | 'back', x: number, dir: number): Actor => ({
+@@ -240,7 +304,7 @@ export class MatchScene extends Phaser.Scene {
+     const d = ABILITIES.dash;
+     const s = ABILITIES.smash;
+     this.dashBtn = new AbilityButton(this, 0, 0, 54, DASH_COOLDOWN, d.color, d.colorDark, d.icon, 'DASH', () => this.activateDash());
+-    this.smashBtn = new AbilityButton(this, 0, 0, 64, SMASH_COOLDOWN, s.color, s.colorDark, s.icon, 'SMASH', () => this.activateSmash());
++    this.smashBtn = new AbilityButton(this, 0, 0, 64, SMASH_COOLDOWN, s.color, s.colorDark, s.icon, 'SMASH', () => (this.smashBtn.inferno ? this.armInferno() : this.activateSmash()));
+     this.dashBtn.setArt(BUTTON_ART.dash.key);
+     this.smashBtn.setArt(BUTTON_ART.smash.key);
+     this.surrenderBtn = this.makeSurrenderIcon();
+@@ -261,6 +325,14 @@ export class MatchScene extends Phaser.Scene {
+     this.lobMarker = new LobMarker(this);
+     this.superArmed = false;
+     this.smoke = new SmokeTrail(this);
++    this.cine = new SmashCinematic(this);
++    // INFERNO DRIVE: la carga empieza en 0 en cada partido
++    this.inferno = new InfernoDrive();
++    this.ghosts = new GhostTrail(this);
++    this.fire = new InfernoFire(this);
++    this.infernoPending = false;
++    this.infernoFlight = false;
++    this.smashBtn.setMeter(0, INFERNO.pointsToCharge);
+     this.serveTag = new ServeTurnTag(this, this.botName);
+     this.superFlight = false;
+     this.secondTag = this.add.text(0, 0, '2┬║ SAQUE', textStyle(20, '#ffd23f')).setOrigin(0.5).setScrollFactor(0).setDepth(5500).setVisible(false);
+@@ -276,8 +348,8 @@ export class MatchScene extends Phaser.Scene {
+       kb.on('keydown-J', () => (this.serveUiOn() ? this.serveSpinBtn.press() : this.dashBtn.tryActivate()));
+       kb.on('keydown-E', () => (this.serveUiOn() ? this.serveNormalBtn.press() : this.smashBtn.tryActivate()));
+       kb.on('keydown-K', () => (this.serveUiOn() ? this.serveNormalBtn.press() : this.smashBtn.tryActivate()));
+-      kb.on('keydown-SPACE', () => this.toggleCharge());
+-      kb.on('keydown-L', () => this.toggleCharge());
++      kb.on('keydown-SPACE', (e?: KeyboardEvent) => this.toggleCharge(e?.timeStamp));
++      kb.on('keydown-L', (e?: KeyboardEvent) => this.toggleCharge(e?.timeStamp));
+     }
+     // Toque en la mitad derecha = tiro cargado. Prioridad baja: si el toque cae sobre
+     // un bot├│n (SMASH, DASH, rendirse...) gana el bot├│n y aqu├¡ no se hace nada.
+@@ -289,7 +361,7 @@ export class MatchScene extends Phaser.Scene {
+         this.onServeButton('normal', true);
+         return;
+       }
+-      this.toggleCharge();
++      this.toggleCharge(p.event?.timeStamp);
+     };
+     this.input.on('pointerdown', onTap);
+ 
+@@ -382,7 +454,7 @@ export class MatchScene extends Phaser.Scene {
+   }
+ 
+   private openSurrender() {
+-    if (this.paused || this.phase === 'over') return;
++    if (this.paused || this.phase === 'over' || this.cine.active) return;
+     this.paused = true;
+     this.time.paused = true;
+     this.joy.release();
+@@ -653,11 +725,19 @@ export class MatchScene extends Phaser.Scene {
+   // ---------------------------------------------------------------- habilidades
+   /** DASH: desaparece y reaparece donde llegar├í la pelota. */
+   private activateDash(): boolean {
+-    if (this.paused) return false;
++    if (this.paused || this.cine.active) return false;
++    // recuper├índose de una estirada (0,45 s): sin DASH (no se consume el enfriamiento)
++    if (dashBlockedByLunge(this.player.stun)) {
++      const h = this.headPos(this.player);
++      this.popText(h.x, h.y, 'Espera', '#cfe0ff', 24);
++      return false;
++    }
+     if (this.phase !== 'rally' || this.lastHitter !== 'bot' || this.player.vanished) {
+       this.popText(this.headPos(this.player).x, this.headPos(this.player).y, 'Espera la pelota', '#cfe0ff', 24);
+       return false;
+     }
++    // DASH avanzado: sprint visible hacia la pelota (dev.dashSprint = '0' ÔåÆ el teletransporte de siempre, abajo)
++    if (this.dashSprintOn()) return this.startDashSprint();
+     // DASH = devoluci├│n ASEGURADA: se busca un punto de golpeo antes del 2┬║ bote (tambi├®n si la pelota
+     // a├║n no ha pasado la red). Con tiempo, teletransporte normal; si va justo, uno r├ípido.
+     const normal = this.dashPlan(DASH_WARP.out + DASH_WARP.delay + DASH_WARP.in + 0.02);
+@@ -728,6 +808,27 @@ export class MatchScene extends Phaser.Scene {
+   private updateDashHit(dt: number) {
+     const d = this.dashHit;
+     if (!d) return;
++    if (d.sprint) {
++      // DASH sprint: garant├¡a mientras siga a Ôëñ DASH.leash del punto de llegada; golpe forzado una sola vez
++      const s = this.ball.s;
++      const pl = this.player;
++      const r = guaranteeStep(d, dt, {
++        rally: this.phase === 'rally',
++        playerHit: this.lastHitter === 'player',
++        running: this.dashRun !== null,
++        px: pl.x,
++        py: pl.y,
++        ballOk: s.x < NET_X && s.vx < 0 && this.bounces < 2,
++      });
++      if (r === 'drop') this.dashHit = null;
++      else if (r === 'force') {
++        this.dashHit = null;
++        // NOTA para Claude (NOTAS-CLAUDE.txt): con el SMASH armado este golpe forzado sale sin su cinem├ítica
++        // (pasaba igual con el DASH de teletransporte). No se toca aqu├¡.
++        this.playerHit(true);
++      }
++      return;
++    }
+     if (this.phase !== 'rally' || this.lastHitter === 'player') {
+       this.dashHit = null;
+       return;
+@@ -738,7 +839,71 @@ export class MatchScene extends Phaser.Scene {
+       this.dashHit = null;
+       this.player.vanished = false;
+       this.player.warp = 1;
+-      this.playerHit();
++      this.playerHit(true);
++    }
++  }
++
++  /** ┬┐DASH como sprint? (DASH.enabled y sin localStorage 'dev.dashSprint' = '0') */
++  private dashSprintOn() {
++    if (!DASH.enabled) return false;
++    try {
++      return localStorage.getItem('dev.dashSprint') !== '0';
++    } catch {
++      return true;
++    }
++  }
++
++  /**
++   * DASH avanzado: sprint visible (2,5├ù la velocidad normal, hasta 3,5├ù solo si hace falta) al punto donde la
++   * devoluci├│n est├í asegurada. Mismo alcance y reglas que el DASH de siempre (sampleTrajectory = dashPlan).
++   */
++  private startDashSprint(): boolean {
++    const pl = this.player;
++    if (this.dashRun) return false;
++    const bounds = { xMin: P_X[0], xMax: P_X[1], yMin: Y_MIN, yMax: Y_MAX };
++    const box = { xMin: P_X[0] - 20, xMax: P_X[1] + 30, yMin: Y_MIN - 30, yMax: Y_MAX + 30 };
++    const smp = sampleTrajectory(this.ball.s, this.bounces, stepBall, NET_X, HIT_MAX_Z, box);
++    const plan = smp ? planSprint(smp, { x: pl.x, y: pl.y }, PLAYER_SPEED, bounds) : null;
++    if (!plan) {
++      const h = this.headPos(pl);
++      this.popText(h.x, h.y, '┬íMuy tarde!', '#cfe0ff', 24);
++      return false;
++    }
++    this.stopCharge();
++    stopMotion(this.motion);
++    this.dashRun = createRun({ x: pl.x, y: pl.y }, plan, PLAYER_SPEED);
++    this.dashHit = { t: plan.t, elapsed: 0, x: plan.x, y: plan.y, sprint: true };
++    pl.ch.setSprint(true, this.dashRun.dirX);
++    const p = project(pl.x, pl.y);
++    this.dashFx.burst(p.sx, p.sy, p.s * VIEW.CHAR_K, pl.ch.depth);
++    return true;
++  }
++
++  /**
++   * Cada fotograma (antes del movimiento normal): mueve al jugador por el sprint. Se cancela si ya hubo golpe
++   * (normal, SMASH o INFERNO DRIVE: estos tienen prioridad), si hay cinem├ítica especial o si acaba el peloteo.
++   */
++  private updateDashSprint(dt: number) {
++    const r = this.dashRun;
++    if (!r) return;
++    const pl = this.player;
++    if (shouldCancelRun({ rally: this.phase === 'rally', playerHit: this.lastHitter === 'player', specialActive: this.cine.active || this.inferno.executing })) {
++      this.dashRun = null;
++      pl.ch.setSprint(false, r.dirX, false); // si ya hay un golpe en marcha, el golpe manda
++      return;
++    }
++    const st = stepRun(r, dt);
++    pl.x = st.pos.x;
++    pl.y = st.pos.y;
++    if (st.ghosts.length) {
++      this.renderActors(); // la sombra copia la pose en la posici├│n real de este instante
++      for (const i of st.ghosts) this.dashFx.ghost(pl.ch, i, pl.ch.depth);
++    }
++    if (st.entered === 'land') pl.ch.setSprint(false, r.dirX, true);
++    if (st.phase === 'done') {
++      this.dashRun = null;
++      pl.ch.setSprint(false, r.dirX, false); // por si no hubo frenada (recorrido nulo)
++      stopMotion(this.motion); // libre, con la inercia normal desde 0
+     }
+   }
+ 
+@@ -758,7 +923,7 @@ export class MatchScene extends Phaser.Scene {
+ 
+   /** SMASH: la pelota se prende fuego; el siguiente golpe es una bola de fuego. */
+   private activateSmash(): boolean {
+-    if (this.paused || this.phase === 'over' || this.phase === 'intro' || this.smashArmed) return false;
++    if (this.paused || this.cine.active ||this.phase === 'over' || this.phase === 'intro' || this.smashArmed) return false;
+     this.smashArmed = true;
+     // armado dentro de la ventana del globo: candidato a SMASH potenciado (antes de abrirse = demasiado pronto)
+     this.superArmed = this.lob.windowOpenFor('player', this.player.x, this.player.y);
+@@ -774,10 +939,196 @@ export class MatchScene extends Phaser.Scene {
+     return true;
+   }
+ 
+-  /** El rival toca la bola de fuego: devuelve flojo, sale despedido y queda aturdido. */
++  /**
++   * Cinem├ítica del SMASH especial. Solo se llama desde checkHits con el contacto YA confirmado
++   * (inReach) y el SMASH armado. Reserva el golpe: el jugador queda en la pose de preparaci├│n del
++   * remate especial, todo se congela 1 s y al terminar se ejecuta playerHit() exactamente una vez,
++   * con la pelota en el mismo sitio (direcci├│n, potencia y Perfect Timing salen igual que sin pausa:
++   * el reloj de simulaci├│n y el contacto no avanzan durante la cinem├ítica).
++   */
++  // ---------------------------------------------------------------- INFERNO DRIVE
++  /** Punto ganado: +1 de carga; al completarla el bot├│n SMASH pasa a INFERNO DRIVE. */
++  private onInfernoPoint() {
++    const nowReady = this.inferno.onPointWon();
++    this.smashBtn.setMeter(this.inferno.charge, INFERNO.pointsToCharge);
++    if (nowReady) {
++      this.smashBtn.setInferno(true);
++      this.smashBtn.pulseMeter();
++    }
++  }
++
++  /** Bot├│n en modo INFERNO: arma la t├®cnica (no consume la carga). */
++  private armInferno(): boolean {
++    if (this.paused || this.cine.busy || this.phase !== 'rally' || this.smashArmed || this.player.vanished) return false;
++    if (!this.inferno.arm()) return false;
++    this.smashBtn.setArmed(true);
++    const h = this.headPos(this.player);
++    this.popText(h.x, h.y, '┬íINFERNO!', '#ff8a3a', 34);
++    return true;
++  }
++
++  /** Valida el contacto con el alcance especial (+25 %) y, si es viable, lanza la cinem├ítica. */
++  private tryInferno(): boolean {
++    if (this.cine.active || this.phase !== 'rally') return false;
++    const pl = this.player;
++    if (pl.vanished || pl.stun > 0) return false;
++    const c = planInfernoContact({
++      px: pl.x,
++      py: pl.y,
++      dir: pl.dir,
++      ball: this.ball.s,
++      hitRange: HIT_RANGE,
++      maxZ: HIT_MAX_Z,
++      bounds: { xMin: P_X[0], xMax: P_X[1], yMin: Y_MIN, yMax: Y_MAX },
++    });
++    if (!c) return false; // a├║n (o nunca) alcanzable: no se activa ni se consume
++    this.startInferno(c);
++    return true;
++  }
++
++  /**
++   * Cinem├ítica de 2 s: 0ÔÇô1000 concentraci├│n (todo congelado) ┬À 1000ÔÇô1650 desplazamiento con 4 sombras
++   * hasta la posici├│n de contacto validada ┬À 1650 golpe (una vez) y el partido sigue ┬À hasta 2000 la luz vuelve.
++   */
++  private startInferno(c: { x: number; y: number }) {
++    const pl = this.player;
++    const s = this.ball.s;
++    this.inferno.begin();
++    this.stopCharge();
++    // cargando: pose de espera con la raqueta atr├ís (la de "guardia" de siempre), congelada; el golpe
++    // de m├íxima potencia arranca desde ah├¡ al llegar a la pelota
++    pl.ch.setCharging(true);
++    const sprites = spritesIn(pl.ch);
++    const from = { x: pl.x, y: pl.y };
++    const D = INFERNO.dash;
++    let dashSound = false;
++    infernoSound.charge(this);
++    this.aura.setRingHidden(true); // sin anillos alrededor de los pies durante la cinem├ítica
++    this.cine.start({
++      profile: INFERNO_CINE,
++      freeze: [...sprites, ...spritesIn(this.bot.ch)],
++      executor: sprites,
++      leadMs: 0, // la pose de espera no avanza: el golpe empieza al llegar
++      focus: () => {
++        const p = project(pl.x, pl.y);
++        const h = this.headPos(pl);
++        const b = project(s.x, s.y, s.z);
++        return { x: p.sx, y: (h.y + p.sy) / 2, hh: (p.sy - h.y) / 2, racketX: h.x + (b.sx - h.x) * 0.5, racketY: h.y + (b.sy - h.y) * 0.5, s: p.s, depth: pl.ch.depth };
++      },
++      onCancel: () => {
++        pl.ch.setCharging(false);
++        this.ghosts.clear();
++        this.aura.setRingHidden(false);
++        this.inferno.abort();
++      },
++      onFrame: (e) => {
++        if (e < D.fromMs) return;
++        this.inferno.phase = 'GHOST_DASH';
++        if (!dashSound) {
++          dashSound = true;
++          infernoSound.dash(this);
++          this.ghosts.begin(D.toMs - D.fromMs - 120);
++        }
++        // muy r├ípido pero visible, a velocidad constante (sombras repartidas por el camino) y sin
++        // teletransporte; llega un poco antes del impacto
++        const u = Math.min(1, (e - D.fromMs) / (D.toMs - D.fromMs - 120));
++        const p = u;
++        pl.x = from.x + (c.x - from.x) * p;
++        pl.y = from.y + (c.y - from.y) * p;
++        this.renderActors();
++        // 4 sombras en posiciones anteriores reales (solo mientras se desplaza; luego se quedan y se desvanecen)
++        if (u < 1) this.ghosts.record(sprites[0], pl.ch.depth);
++        else this.ghosts.end();
++      },
++      onHit: () => this.infernoImpact(c),
++    });
++  }
++
++  /** Impacto de INFERNO DRIVE: golpe ├║nico, consumo de la carga y efectos. */
++  private infernoImpact(c: { x: number; y: number }) {
++    const pl = this.player;
++    pl.x = c.x;
++    pl.y = c.y;
++    pl.ch.setCharging(false); // suelta la pose de espera: el golpe sigue desde la raqueta atr├ís
++    this.ghosts.end();
++    this.aura.setRingHidden(false);
++    if (this.phase !== 'rally' || this.lastHitter === 'player') {
++      this.inferno.abort();
++      return;
++    }
++    this.inferno.phase = 'SPECIAL_IMPACT';
++    this.infernoPending = true;
++    try {
++      this.playerHit();
++    } finally {
++      this.infernoPending = false;
++    }
++    this.inferno.consume();
++    this.infernoFlight = true;
++    this.smashBtn.setArmed(false);
++    this.smashBtn.setInferno(false);
++    this.smashBtn.setMeter(0, INFERNO.pointsToCharge);
++    const s = this.ball.s;
++    const b = project(s.x, s.y, s.z);
++    infernoImpactFx(this, b.sx, b.sy, b.s);
++    infernoShake(this);
++    infernoSound.impact(this);
++    this.ball.quietFx = true; // la pelota es ahora la esfera de fuego (sin estela propia)
++    this.infernoBounced = false; // su primer bote tendr├í explosi├│n de fuego
++  }
++
++  /** SMASH / INFERNO: ┬┐remate por arriba (con salto)? SOLO si la pelota llega en globo; si no, golpe fuerte. */
++  private powerOverhead(s: BallState) {
++    return this.ball.shotKind === 'lob' || this.lob.qualifies('player', this.player.x, this.player.y, s);
++  }
++
++  private startSmashCine(): boolean {
++    if (!smashCineEnabled() || this.cine.active || this.phase !== 'rally') return false;
++    const pl = this.player;
++    // misma llamada que har├í playerHit con el SMASH: arranca el clip en su preparaci├│n y se congela ah├¡;
++    // al reanudar, la segunda llamada no reinicia el clip (ya est├í golpeando) ÔåÆ sin saltos visuales
++    this.stopCharge(); // antes de la pose (al soltar la carga el personaje no debe cambiar de animaci├│n)
++    const overhead = this.powerOverhead(this.ball.s);
++    const lead = pl.ch.swing(true, overhead, overhead);
++    this.aura.setRingHidden(true); // sin anillos alrededor de los pies durante la cinem├ítica
++    this.cine.start({
++      onCancel: () => this.aura.setRingHidden(false),
++      freeze: [...spritesIn(pl.ch), ...spritesIn(this.bot.ch)],
++      executor: spritesIn(pl.ch),
++      leadMs: Math.min(lead, 150),
++      focus: () => {
++        const p = project(pl.x, pl.y);
++        const h = this.headPos(pl);
++        // la raqueta va al encuentro de la pelota: punto entre la cabeza y la pelota
++        const b = project(this.ball.s.x, this.ball.s.y, this.ball.s.z);
++        return { x: p.sx, y: (h.y + p.sy) / 2, hh: (p.sy - h.y) / 2, racketX: h.x + (b.sx - h.x) * 0.5, racketY: h.y + (b.sy - h.y) * 0.5, s: p.s, depth: pl.ch.depth };
++      },
++      onHit: () => {
++        this.aura.setRingHidden(false);
++        // golpe pendiente: se consume una vez (playerHit desarma el SMASH)
++        if (this.phase === 'rally' && this.smashArmed && this.lastHitter !== 'player') this.playerHit();
++      },
++    });
++    return true;
++  }
++
++  /**
++   * IMPACTO DIRECTO: el rival alcanza una pelota de SMASH o INFERNO DRIVE (contacto real, el mismo de
++   * siempre). Devuelve flojo, sale despedido y queda aturdido (logic/PowerImpact.ts); explosi├│n seg├║n
++   * el ataque (fx/ImpactFx.ts). Puntuaci├│n y f├¡sica de los tiros: como antes.
++   */
+   private fireImpact() {
+     const s = this.ball.s;
+     const b = this.bot;
++    const kind: PowerKind = this.infernoFlight ? 'inferno' : 'smash';
++    // impacto contra el rival ANTES de botar: este es su efecto (no habr├í explosi├│n de suelo)
++    this.infernoFlight = false;
++    this.infernoBounced = true;
++    // explosi├│n: SMASH centrada en el rival (media altura); INFERNO en el punto de contacto de la bola de fuego
++    const feet = project(b.x, b.y);
++    const head = this.headPos(b);
++    const at = kind === 'inferno' ? project(s.x, s.y, s.z) : { sx: feet.sx, sy: (feet.sy + head.y) / 2 };
++    powerImpactFx(this, kind, at.sx, at.sy, feet.s);
+     b.ch.swing();
+     // devoluci├│n d├®bil (globo al centro)
+     const tx = NET_X - (NET_X - COURT.left) * rand(0.3, 0.6);
+@@ -790,23 +1141,12 @@ export class MatchScene extends Phaser.Scene {
+     this.bounces = 0;
+     this.ai.onBotHit();
+ 
+-    // explosi├│n
+-    const air = project(s.x, s.y, s.z);
+-    for (let i = 0; i < 16; i++) {
+-      const a = Math.random() * Math.PI * 2;
+-      const d = rand(30, 110);
+-      const f = this.add
+-        .circle(air.sx, air.sy, rand(6, 14), Phaser.Utils.Array.GetRandom([0xfff36b, 0xffb020, 0xff6a1e]))
+-        .setDepth(4000)
+-        .setBlendMode(Phaser.BlendModes.ADD);
+-      this.tweens.add({ targets: f, x: air.sx + Math.cos(a) * d, y: air.sy + Math.sin(a) * d * 0.6, alpha: 0, scale: 0.3, duration: 420, onComplete: () => f.destroy() });
+-    }
+-    this.cameras.main.shake(220, 0.014);
+-
+-    // empuje hacia atr├ís + aturdimiento
+-    b.stun = STUN_DURATION;
+-    this.tweens.add({ targets: b, x: Math.min(B_X[1], b.x + KNOCKBACK_DIST), duration: 300, ease: 'Quad.easeOut' });
+-    this.tweens.add({ targets: b.ch.rig, angle: { from: -25 * b.ch.facing, to: 0 }, duration: 600, ease: 'Elastic.easeOut' });
++    // retroceso r├ípido que frena progresivamente (sin salir de su zona) + aturdimiento
++    b.stun = stunSeconds();
++    const kb = POWER_IMPACT.knockback;
++    this.tweens.killTweensOf(b);
++    this.tweens.add({ targets: b, x: knockbackX(b.x, B_X[1], KNOCKBACK_DIST), duration: kb.ms, ease: 'Cubic.easeOut' });
++    this.tweens.add({ targets: b.ch.rig, angle: { from: -POWER_IMPACT.recoilDeg * b.ch.facing, to: 0 }, duration: POWER_IMPACT.stunMs, ease: 'Elastic.easeOut' });
+     const h = this.headPos(b);
+     this.popText(h.x, h.y - 10, '┬íATURDIDO!', '#ffd23f', 30);
+   }
+@@ -904,6 +1244,10 @@ export class MatchScene extends Phaser.Scene {
+     this.bounces = 0;
+     this.ball.setPower(false);
+     this.ball.setIgnited(this.smashArmed);
++    // INFERNO DRIVE: se puede volver a usar; lo que qued├│ armado sin ejecutarse se desarma (no se consume)
++    if (this.inferno.armed) this.smashBtn.setArmed(false);
++    this.inferno.onPointStart();
++    this.infernoFlight = false;
+     this.ball.clearTrail();
+     this.serveLet = false;
+     this.serveNetLoss = false;
+@@ -987,10 +1331,48 @@ export class MatchScene extends Phaser.Scene {
+     const srv = this.srvActor();
+     if (!this.serveCtl.pressHit(srv.ch.serveContactDelay())) return;
+     srv.ch.serveRelease();
++    this.serveJump(srv, srv.ch.serveContactDelay());
+     this.serveNormalBtn.setCue(false);
+     this.serveSpinBtn.setCue(false);
+   }
+ 
++  /**
++   * Salto del saque (solo visual): si en el instante del contacto la pelota va a estar m├ís alta que la
++   * raqueta del personaje de pie, salta lo justo para que la raqueta llegue a la pelota y vuelve al suelo.
++   * No cambia el momento del contacto, la calidad del saque ni la f├¡sica.
++   */
++  private serveJump(a: Actor, contactS: number) {
++    const s = this.ball.s;
++    const t = Math.max(0, contactS);
++    const zc = s.z + s.vz * t - 0.5 * GRAVITY * t * t; // altura prevista de la pelota en el contacto
++    const ch = a.ch;
++    const k = Math.abs(ch.scaleY) || 1;
++    const above = (project(a.x, a.y).sy - project(s.x, s.y, zc).sy) / k; // pelota sobre los pies, en unidades del personaje
++    const up = Math.min(SERVE_JUMP.max, above - SERVE_JUMP.racketTop);
++    if (up <= 4) return;
++    // avanza con el mismo reloj que el saque (update): la cima coincide con el contacto aunque bajen los FPS
++    this.serveJumpState = { a, t: 0, up, rise: Math.max(0.08, t) };
++  }
++
++  /** Avanza el salto del saque (subida hasta el contacto, breve pausa arriba y ca├¡da). */
++  private tickServeJump(dt: number) {
++    const j = this.serveJumpState;
++    if (!j) return;
++    j.t += dt;
++    const hang = SERVE_JUMP.hangMs / 1000;
++    const fall = SERVE_JUMP.fallMs / 1000;
++    let y = 0;
++    if (j.t < j.rise) {
++      const q = j.t / j.rise;
++      y = -j.up * (1 - (1 - q) * (1 - q));
++    } else if (j.t < j.rise + hang) y = -j.up;
++    else if (j.t < j.rise + hang + fall) {
++      const q = (j.t - j.rise - hang) / fall;
++      y = -j.up * (1 - q * q);
++    } else this.serveJumpState = undefined;
++    j.a.ch.rig.y = y;
++  }
++
+   /** Destino (en el cuadro de saque) para un punto de apuntado y un error de ejecuci├│n. */
+   private serveSpot(who: Who, kind: ServeKind, aimT: number, errLat = 0, errDepth = 0) {
+     const b = this.serveBox;
+@@ -1088,6 +1470,13 @@ export class MatchScene extends Phaser.Scene {
+     const mult = SERVE.speed[quality][second] * (kind === 'spin' ? SERVE.spinSpeedMult : 1);
+     this.hitFx(s.x, s.y, s.z, false, clamp((mult - 0.8) / 0.6, 0, 1));
+     if (quality === 'perfect') this.perfectFx(s.x, s.y, s.z, direct);
++    // Perfect Timing en el saque: el saque YA tiene su ventana perfecta y su bonus (SERVE.speed); aqu├¡ solo
++    // se suma el feedback com├║n (sonido + vibraci├│n), sin m├ís potencia (evita acumular bonificaciones)
++    if (quality === 'perfect' && who === 'player' && this.timingOn()) {
++      vibrate(TIMING.fx.vibrateMs);
++      if (TIMING.fx.sound) perfectSound(this);
++    }
++    if (who === 'player' && devFlagOn('dev.timingDebug')) console.info(`[timing] saque ${kind} calidad=${quality} vel=${speed.toFixed(0)} z=${s.z.toFixed(0)}`);
+   }
+ 
+   /** Efecto del saque perfecto: anillo azul ne├│n y texto (dorado y m├ís fuerte si es DIRECTO). */
+@@ -1215,6 +1604,7 @@ export class MatchScene extends Phaser.Scene {
+     this.phase = 'pointover';
+     this.stopCharge();
+     const res = this.score.pointTo(w === 'player' ? 0 : 1);
++    if (w === 'player') this.onInfernoPoint();
+     const g = project(this.ball.s.x, this.ball.s.y, 0);
+     this.popText(g.sx, g.sy - 40, reason, color, 34);
+     this.updateHud();
+@@ -1263,13 +1653,22 @@ export class MatchScene extends Phaser.Scene {
+   }
+ 
+   /** 1er toque: empieza a cargar (quieto). 2┬║ toque: cancela y vuelve a moverse. */
+-  private toggleCharge() {
+-    if (this.paused) return;
++  private toggleCharge(eventMs?: number) {
++    if (this.paused || this.cine.active) return;
++    // DASH sprint en curso: no se carga (frenar├¡a en seco), pero el gesto cuenta para Perfect Timing
++    if (this.dashRun) {
++      if (this.phase === 'rally') this.timing.registerTap(this.tapClock(eventMs));
++      return;
++    }
+     if (this.charging) {
+       this.stopCharge();
++      this.timing.clear(); // cancelar la carga no cuenta como golpe
+       return;
+     }
+     if (!this.canCharge()) return;
++    // Perfect Timing: el toque que empieza la carga es el "swing" del jugador
++    if (this.phase === 'rally') this.timing.registerTap(this.tapClock(eventMs));
++    this.chargeFullAt = null;
+     this.charging = true;
+     this.charge = 0;
+     this.chargeFull = false;
+@@ -1279,6 +1678,37 @@ export class MatchScene extends Phaser.Scene {
+     this.chargeMeter.begin();
+   }
+ 
++  /**
++   * Instante de un toque en el reloj de simulaci├│n. Los eventos llegan entre fotogramas: se suma el
++   * tiempo real transcurrido desde el ├║ltimo update (con el mismo tope que el dt de la f├¡sica).
++   * Usa el timeStamp del evento si es fiable (mismo origen que performance.now()).
++   */
++  private tapClock(eventMs?: number) {
++    const now = performance.now();
++    const at = eventMs !== undefined && eventMs > 0 && Math.abs(now - eventMs) < 1000 ? eventMs : now;
++    return this.simClock + clamp((at - this.simRealAt) / 1000, 0, 0.05);
++  }
++
++  /** ┬┐Inercia del jugador activa? (MOTION.enabled y sin 'dev.playerInertia' = '0') */
++  private inertiaOn() {
++    if (!MOTION.enabled) return false;
++    try {
++      return localStorage.getItem('dev.playerInertia') !== '0';
++    } catch {
++      return true;
++    }
++  }
++
++  /** ┬┐Perfect Timing activo? (TIMING.enabled y sin 'dev.perfectTiming' = '0') */
++  private timingOn() {
++    if (!TIMING.enabled) return false;
++    try {
++      return localStorage.getItem('dev.perfectTiming') !== '0';
++    } catch {
++      return true;
++    }
++  }
++
+   /** Termina la carga: oculta el indicador (con desvanecido suave) y apaga el brillo del personaje. */
+   private stopCharge(soft = true) {
+     if (!this.charging) return;
+@@ -1293,8 +1723,17 @@ export class MatchScene extends Phaser.Scene {
+ 
+   private updateCharge(dt: number) {
+     if (!this.charging) return;
++    const prev = this.charge;
+     this.charge = Math.min(1, this.charge + dt / 1.1);
+     this.chargeFull = this.charge >= 1;
++    // instante exacto (reloj de simulaci├│n) en que el medidor llega al 100 %: para la CARGA PERFECTA
++    if (prev < 1 && this.chargeFull) this.chargeFullAt = this.simClock + (1 - prev) * 1.1;
++    this.chargeAt = this.simClock + dt; // instante al que corresponde `charge`
++  }
++
++  /** Instante de llenado del medidor: el real si ya se llen├│, o el previsto si le falta poco. */
++  private chargeFillTime(): number {
++    return this.chargeFullAt ?? this.chargeAt + (1 - this.charge) * 1.1;
+   }
+ 
+ 
+@@ -1327,6 +1766,12 @@ export class MatchScene extends Phaser.Scene {
+   private handleBounce() {
+     const s = this.ball.s;
+     this.bounceFx(s.x, s.y);
++    // INFERNO DRIVE: explosi├│n de fuego en el punto exacto de su PRIMER bote (una sola vez; solo visual)
++    if (this.infernoFlight && !this.infernoBounced) {
++      this.infernoBounced = true;
++      const g = project(s.x, s.y, 0);
++      infernoGroundFx(this, g.sx, g.sy, g.s);
++    }
+     if (!this.lastHitter) return;
+     if (this.serving) {
+       if (this.inServiceBox(s.x, s.y)) {
+@@ -1398,25 +1843,36 @@ export class MatchScene extends Phaser.Scene {
+     const s = this.ball.s;
+     const pl = this.player;
+     this.stopCharge();
++    this.timing.clear(); // la estirada no se eval├║a con Perfect Timing
+     const side = s.y > pl.y ? 1 : -1; // lado de la pantalla hacia el que se tira
+     pl.ch.facing = side;
+-    pl.ch.swing();
+-
+-    // se desplaza parte del hueco hacia la pelota
+-    const tx = clamp(pl.x + (s.x - 15 - pl.x) * 0.55, P_X[0], P_X[1]);
+-    const ty = clamp(pl.y + (s.y - pl.y) * 0.55, Y_MIN, Y_MAX);
+-    this.tweens.add({ targets: pl, x: tx, y: ty, duration: 140, ease: 'Quad.easeOut' });
+-    // inclinaci├│n de "casi me caigo" y recuperaci├│n tambaleante
+-    const rig = pl.ch.rig;
+-    this.tweens.killTweensOf(rig);
+-    this.tweens.chain({
+-      targets: rig,
+-      tweens: [
+-        { angle: 38 * side, duration: 120, ease: 'Quad.easeOut' },
+-        { angle: 38 * side, duration: 220 },
+-        { angle: 0, duration: 520, ease: 'Elastic.easeOut', easeParams: [1.2, 0.45] },
+-      ],
+-    });
++    const synced = this.lungeAnimOn();
++    if (synced) {
++      // estirada SINCRONIZADA (src/logic/Lunge.ts): mismo desplazamiento (55 % del hueco en 140 ms) y misma
++      // duraci├│n que el aturdimiento; con sprites si existen, si no la inclinaci├│n de siempre comprimida a 0,45 s
++      const look = pl.ch.hasLungeSprites() ? 'sprite' : 'tilt';
++      if (look === 'tilt') pl.ch.swing();
++      pl.ch.lungeStart(side, look);
++      const to = lungeTarget(pl, s, { xMin: P_X[0], xMax: P_X[1], yMin: Y_MIN, yMax: Y_MAX });
++      this.lungeRun = createLunge({ look, side, from: { x: pl.x, y: pl.y }, to, total: LUNGE_RECOVER, frames: pl.ch.lungeFrames() });
++    } else {
++      pl.ch.swing();
++      // se desplaza parte del hueco hacia la pelota
++      const tx = clamp(pl.x + (s.x - 15 - pl.x) * 0.55, P_X[0], P_X[1]);
++      const ty = clamp(pl.y + (s.y - pl.y) * 0.55, Y_MIN, Y_MAX);
++      this.tweens.add({ targets: pl, x: tx, y: ty, duration: 140, ease: 'Quad.easeOut' });
++      // inclinaci├│n de "casi me caigo" y recuperaci├│n tambaleante
++      const rig = pl.ch.rig;
++      this.tweens.killTweensOf(rig);
++      this.tweens.chain({
++        targets: rig,
++        tweens: [
++          { angle: 38 * side, duration: 120, ease: 'Quad.easeOut' },
++          { angle: 38 * side, duration: 220 },
++          { angle: 0, duration: 520, ease: 'Elastic.easeOut', easeParams: [1.2, 0.45] },
++        ],
++      });
++    }
+     pl.stun = LUNGE_RECOVER;
+     this.dustFx(pl.x, pl.y);
+ 
+@@ -1430,11 +1886,49 @@ export class MatchScene extends Phaser.Scene {
+     this.lastHitter = 'player';
+     this.bounces = 0;
+     this.ai.onPlayerHit(false);
+-    this.hitFx(s.x, s.y, s.z, false);
++    // destello ~50 ms despu├®s, con la raqueta extendida (la f├¡sica y la trayectoria ya se aplicaron AHORA)
++    if (synced) this.hitFxAt(LUNGE.fxDelayMs, s.x, s.y, s.z, false);
++    else this.hitFx(s.x, s.y, s.z, false);
+     const h = this.headPos(pl);
+     this.popText(h.x, h.y, '┬íESTIRADA!', '#ffe066', 30);
+   }
+ 
++  /** ┬┐Estirada sincronizada? (LUNGE.enabled y sin localStorage 'dev.lungeAnim' = '0') */
++  private lungeAnimOn() {
++    if (!LUNGE.enabled) return false;
++    try {
++      return localStorage.getItem('dev.lungeAnim') !== '0';
++    } catch {
++      return true;
++    }
++  }
++
++  /**
++   * Cada fotograma de la estirada (tiempo de simulaci├│n): mueve al jugador (primeros 140 ms), pone la pose y
++   * fija el aturdimiento restante = lo que le queda a la animaci├│n ÔåÆ se puede volver a mover justo cuando
++   * est├í de pie y recto. Fuera del peloteo (nuevo punto, fin) se cancela.
++   */
++  private updateLunge(dt: number) {
++    const r = this.lungeRun;
++    if (!r) return;
++    const pl = this.player;
++    if (this.phase !== 'rally' && this.phase !== 'pointover') {
++      this.lungeRun = null;
++      pl.ch.lungeEnd(r.look);
++      return;
++    }
++    const st = stepLunge(r, dt);
++    pl.x = st.pos.x;
++    pl.y = st.pos.y;
++    pl.ch.lungeTick(st, r.look);
++    pl.stun = Math.max(0, r.total - r.elapsed);
++    if (st.phase === 'done') {
++      this.lungeRun = null;
++      pl.stun = 0;
++      pl.ch.lungeEnd(r.look);
++    }
++  }
++
+   /** Polvo en los pies (estirada). */
+   private dustFx(x: number, y: number) {
+     const p = project(x, y);
+@@ -1450,7 +1944,12 @@ export class MatchScene extends Phaser.Scene {
+     const s = this.ball.s;
+     if (this.serving) return;
+     if (this.lastHitter !== 'player' && s.x < NET_X && s.vx < 0) {
+-      if (this.inReach(this.player)) this.playerHit();
++      // INFERNO DRIVE armada: contacto viable con el desplazamiento especial ÔåÆ cinem├ítica de 2 s
++      if (this.inferno.armed && this.tryInferno()) return;
++      if (this.inReach(this.player)) {
++        // SMASH de habilidad con contacto confirmado: 1 s de cinem├ítica y luego el golpe (una vez)
++        if (!(this.smashArmed && this.startSmashCine())) this.playerHit();
++      }
+       else if (this.shouldLunge()) this.playerLunge();
+     } else if (this.lastHitter !== 'bot' && s.x > NET_X && s.vx > 0 && this.bot.stun <= 0 && this.inReach(this.bot)) {
+       if (this.ball.power) this.fireImpact();
+@@ -1458,12 +1957,28 @@ export class MatchScene extends Phaser.Scene {
+     }
+   }
+ 
+-  private playerHit() {
++  /** `forced`: devoluci├│n garantizada del DASH (sin toque del jugador: no se eval├║a el timing). */
++  private playerHit(forced = false) {
+     const s = this.ball.s;
+-    const power = this.smashArmed;
++    // INFERNO DRIVE usa el golpe de m├íxima potencia (como el SMASH) con su propio multiplicador
++    const inferno = this.infernoPending;
++    const power = this.smashArmed || inferno;
+     // el SMASH tiene prioridad sobre el tiro cargado
+     const charged = this.charging && !power;
+     const c = this.charge;
++    // Perfect Timing: el toque (inicio de carga) frente al instante real de este contacto. Se consume siempre.
++    let chargeTimed = false; // PERFECTO por carga llena justo al golpear (cuenta como golpe m├íximo)
++    let timed: TimingResult | null = forced || !this.timingOn() ? null : this.timing.evaluate(this.contactClock);
++    // carga larga (el toque qued├│ fuera de la ventana del swing): se eval├║a si el medidor lleg├│ al 100 % justo al golpear
++    if (timed && charged && (timed.grade === 'none' || timed.grade === 'off')) {
++      const ch = evaluateCharge(this.chargeFillTime(), this.contactClock);
++      if (ch.grade !== 'none') {
++        timed = ch;
++        chargeTimed = true;
++      }
++    }
++    this.timing.clear();
++    this.chargeFullAt = null;
+     const volley = this.bounces === 0; // golpe antes de que bote = volea
+     // SMASH potenciado: armado en la ventana del globo y, AHORA, dentro del c├¡rculo, bajando y a altura de remate
+     const lobOk = this.lob.qualifies('player', this.player.x, this.player.y, s);
+@@ -1477,9 +1992,11 @@ export class MatchScene extends Phaser.Scene {
+       this.smashBtn.setArmed(false);
+       this.aura.stop();
+     }
+-    // remate (animaci├│n 'smash'): con el SMASH, con el remate del globo o con una pelota alta
++    // remate (animaci├│n 'smash', con salto en el SMASH): solo con el remate del globo o una pelota alta / que
++    // llega en globo; el SMASH contra una pelota normal usa el golpe fuerte (derecha / rev├®s potente)
+     // ms hasta que la raqueta llega visualmente a la pelota (el golpe f├¡sico es AHORA; solo el destello espera)
+-    const fxDelay = this.player.ch.swing(power || charged || remate, power || remate || s.z > OVERHEAD_Z, power);
++    const overhead = remate || (power ? this.powerOverhead(s) : s.z > OVERHEAD_Z);
++    const fxDelay = this.player.ch.swing(power || charged || remate, overhead, power && overhead);
+ 
+     const depth = (a: number, b: number) => NET_X + (COURT.right - NET_X) * rand(a, b);
+     const lat = (k: number) => LAT_C + clamp(k, -1, 1) * (HALF_W - 30);
+@@ -1489,11 +2006,19 @@ export class MatchScene extends Phaser.Scene {
+     let margin = 18;
+     let kind: ShotKind = 'normal';
+     let dead = false;
++    /** parte de `speed` que aporta la carga (0 sin cargar): TEMPRANO solo penaliza esto (Perfect Timing) */
++    let chargePart = 0;
+ 
+     if (power) {
+       tx = depth(0.72, 0.9);
+       ty = this.bot.y > LAT_C ? COURT.top + rand(25, 60) : COURT.bottom - rand(25, 60);
+-      speed = SHOT_SPEED * SMASH_SPEED_MULT * (superHit ? LOB_SMASH.powerMult : 1);
++      if (inferno) {
++        // INFERNO DRIVE respeta la direcci├│n elegida con el joystick (si no hay, lejos del rival)
++        const d = this.shotDir();
++        if (Math.abs(d.x) > 0.3) ty = LAT_C + Math.sign(d.x) * rand(0.7, 0.92) * (HALF_W - 30);
++      }
++      // multiplicadores una sola vez (el potenciado del globo solo existe armando el SMASH normal)
++      speed = SHOT_SPEED * SMASH_SPEED_MULT * (inferno ? INFERNO.speedMult : superHit ? LOB_SMASH.powerMult : 1);
+       margin = 6;
+     } else if (remate) {
+       // fuerte, plano y profundo; el joystick elige el lado (si no, lejos del rival)
+@@ -1511,6 +2036,7 @@ export class MatchScene extends Phaser.Scene {
+         tx = depth(0.55, 0.8);
+         ty = lat(d.x * 0.9 + rand(-0.15, 0.15));
+         speed = SHOT_SPEED * (1.4 + 0.35 * c);
++        chargePart = SHOT_SPEED * 0.35 * c;
+         margin = 6;
+         kind = Math.abs(d.x) > 0.3 ? 'side' : 'normal';
+       } else if (shot === 'drop') {
+@@ -1518,6 +2044,7 @@ export class MatchScene extends Phaser.Scene {
+         tx = depth(0.08, 0.2);
+         ty = lat(d.x * 0.6 + rand(-0.2, 0.2));
+         speed = SHOT_SPEED * (0.85 + 0.15 * c);
++        chargePart = SHOT_SPEED * 0.15 * c;
+         margin = 5;
+         dead = true;
+         kind = 'drop';
+@@ -1526,17 +2053,20 @@ export class MatchScene extends Phaser.Scene {
+         tx = depth(0.8, 0.95);
+         ty = lat(d.x * 0.5 + rand(-0.3, 0.3));
+         speed = SHOT_SPEED * (1.45 + 0.4 * c);
++        chargePart = SHOT_SPEED * 0.4 * c;
+         margin = 8;
+       } else if (shot === 'left' || shot === 'right') {
+         tx = depth(0.55, 0.85);
+         ty = lat((shot === 'left' ? -1 : 1) * rand(0.85, 1));
+         speed = SHOT_SPEED * (1.3 + 0.3 * c);
++        chargePart = SHOT_SPEED * 0.3 * c;
+         margin = 10;
+         kind = 'side';
+       } else {
+         tx = depth(0.65, 0.9);
+         ty = lat(rand(-0.4, 0.4));
+         speed = SHOT_SPEED * (1.25 + 0.3 * c);
++        chargePart = SHOT_SPEED * 0.3 * c;
+         margin = 12;
+       }
+     } else {
+@@ -1573,6 +2103,9 @@ export class MatchScene extends Phaser.Scene {
+           ty = lat(rand(-0.35, 0.35));
+       }
+     }
++    if (timed && timed.grade !== 'none') {
++      ({ tx, ty, speed, margin } = this.applyTiming(timed, power ? 'ability' : remate ? 'remate' : chargeTimed || (charged && c >= 0.995) ? 'max' : 'normal', kind, tx, ty, speed, margin, chargePart));
++    }
+     s.z = Math.max(s.z, 22);
+     aimShot(s, tx, ty, speed, margin);
+     if (dead) {
+@@ -1581,6 +2114,11 @@ export class MatchScene extends Phaser.Scene {
+     }
+     this.ball.setPower(power);
+     this.ball.setKind(kind, charged || remate);
++    if (timed && timed.grade !== 'none') {
++      const grade = timed.grade;
++      const contact = project(s.x, s.y, s.z);
++      this.time.delayedCall(fxDelay, () => playTimingFx(this, grade, this.headPos(this.player), { x: contact.sx, y: contact.sy }));
++    }
+     this.lastHitter = 'player';
+     this.bounces = 0;
+     this.ai.onPlayerHit(power || remate);
+@@ -1602,6 +2140,32 @@ export class MatchScene extends Phaser.Scene {
+     }
+   }
+ 
++  /**
++   * Aplica Perfect Timing al golpe ya decidido (no cambia el tipo de golpe ni el destino elegido):
++   * velocidad ├ù calidad (con tope y antiacumulaci├│n), red m├ís justa en el PERFECTO y error en el bote
++   * si fue TEMPRANO / TARDE. Ver TIMING en src/logic/PerfectTiming.ts.
++   */
++  private applyTiming(t: TimingResult, cls: ShotClass, kind: ShotKind, tx: number, ty: number, speed: number, margin: number, chargePart = 0) {
++    const mods = timingMods(t.grade, cls, kind, t.deltaMs);
++    const base = { tx, ty, speed, margin };
++    speed = timedSpeed(speed, mods, SHOT_SPEED, cls, chargePart);
++    margin = Math.max(4, margin * mods.marginMult);
++    if (mods.errLat > 0 || mods.errDep > 0) {
++      const g = () => (Math.random() + Math.random() + Math.random() - 1.5) * 2; // ~ N(0,1)
++      // acotado y dentro de la pista: el mal timing coloca peor (m├ís corta / menos ├íngulo), no regala el punto
++      ({ tx, ty } = applyError(tx, ty, mods, { netX: NET_X, right: COURT.right, top: COURT.top, bottom: COURT.bottom, halfW: HALF_W }, g));
++    }
++    if (devFlagOn('dev.timingDebug')) {
++      const sb = this.ball.s;
++      console.info(
++        `[timing] ${t.grade} ╬ö=${t.deltaMs.toFixed(0)}ms clase=${cls} tipo=${kind} vel ${base.speed.toFixed(0)}ÔåÆ${speed.toFixed(0)} ` +
++          `margen ${base.margin.toFixed(0)}ÔåÆ${margin.toFixed(0)} bote (${base.tx.toFixed(0)},${base.ty.toFixed(0)})ÔåÆ(${tx.toFixed(0)},${ty.toFixed(0)}) ` +
++          `contacto z=${sb.z.toFixed(0)} dist=${this.reachDist(this.player, sb).toFixed(0)}`,
++      );
++    }
++    return { tx, ty, speed, margin };
++  }
++
+   private botHit() {
+     const s = this.ball.s;
+     const fxDelay = this.bot.ch.swing();
+@@ -1718,17 +2282,25 @@ export class MatchScene extends Phaser.Scene {
+ 
+   update(_t: number, deltaMs: number) {
+     if (this.paused) return;
++    // cinem├ítica del SMASH: el partido queda congelado (f├¡sica, jugadores, IA, relojes); solo se animan sus efectos
++    if (this.cine.active) {
++      this.cine.update();
++      return;
++    }
+     const dt = Math.min(deltaMs / 1000, 0.05);
+     this.dashBtn.update(dt);
+     this.smashBtn.update(dt);
+ 
+     // --- jugador
+     const pl = this.player;
++    this.updateDashSprint(dt); // DASH sprint: el recorrido mueve al jugador (arranque / sprint / frenada)
++    this.updateLunge(dt); // estirada: desplazamiento, animaci├│n y aturdimiento con el mismo reloj
+     const frozen =
+       this.charging ||
+       pl.stun > 0 ||
+       pl.vanished ||
+-      this.dashHit !== null || // tras el DASH se queda en el punto hasta devolver
++      (this.dashHit !== null && !this.dashHit.sprint) || // DASH de teletransporte: se queda en el punto hasta devolver
++      this.dashRun !== null || // DASH sprint: mientras corre lo mueve el sprint; al llegar queda libre
+       this.phase === 'over' ||
+       this.phase === 'intro' ||
+       (this.server === 'player' && this.phase === 'toss') ||
+@@ -1744,14 +2316,36 @@ export class MatchScene extends Phaser.Scene {
+       this.lastDirAt = this.time.now;
+     }
+     this.updateCharge(dt);
+-    // pantalla -> cancha: arriba = hacia la red (+x), derecha = +y
++    // velocidad en pantalla (px/s): con inercia ligera (src/logic/PlayerMotion.ts) o instant├ínea (la de siempre)
++    const maxSp = PLAYER_SPEED * (positioning ? SERVE.positionSpeed : 1);
++    const inertia = this.inertiaOn();
++    let motionEvt: MotionEvent = null;
++    if (!inertia || frozen) stopMotion(this.motion); // congelado (carga, DASH, saqueÔÇª): se para en seco, como antes
++    else motionEvt = stepMotion(this.motion, v.x * maxSp, v.y * maxSp, maxSp, dt);
++    const mvx = inertia ? this.motion.vx : v.x * maxSp;
++    const mvy = inertia ? this.motion.vy : v.y * maxSp;
++    // desplazamiento del paso: con inercia, el exacto del modelo (igual a cualquier FPS); sin ella, v┬Àdt de siempre
++    const ddx = inertia ? this.motion.dx : mvx * dt;
++    const ddy = inertia ? this.motion.dy : mvy * dt;
++    // pantalla -> cancha: arriba = hacia la red (+x), derecha = +y. Contra un borde, esa velocidad se anula.
+     if (positioning) {
+-      pl.y = clamp(pl.y + v.x * PLAYER_SPEED * SERVE.positionSpeed * dt, this.serveZone[0], this.serveZone[1]);
++      const ny = pl.y + ddx;
++      pl.y = clamp(ny, this.serveZone[0], this.serveZone[1]);
++      if (pl.y !== ny) this.motion.vx = 0;
+     } else {
+-      pl.x = clamp(pl.x - v.y * PLAYER_SPEED * dt, P_X[0], P_X[1]);
+-      pl.y = clamp(pl.y + v.x * PLAYER_SPEED * dt, Y_MIN, Y_MAX);
++      const nx = pl.x - ddy;
++      const ny = pl.y + ddx;
++      pl.x = clamp(nx, P_X[0], P_X[1]);
++      pl.y = clamp(ny, Y_MIN, Y_MAX);
++      if (pl.x !== nx) this.motion.vy = 0;
++      if (pl.y !== ny) this.motion.vx = 0;
+     }
+-    pl.ch.setMoving(v.lengthSq() > 0.01, v.x); // v.x: lado al que corre en pantalla (voltea la carrera)
++    if (inertia) {
++      const k = Math.hypot(mvx, mvy) / PLAYER_SPEED;
++      pl.ch.setMoving(k > MOTION.moveMin, mvx, k); // ritmo de carrera = velocidad real
++      if (motionEvt === 'skid') pl.ch.skid();
++      else if (motionEvt === 'turn') pl.ch.brakeTurn(Math.sign(v.x));
++    } else pl.ch.setMoving(v.lengthSq() > 0.01, v.x); // v.x: lado al que corre en pantalla (voltea la carrera)
+     this.updateFacing(pl);
+     // guardia con la raqueta atr├ís cuando la pelota viene hacia el jugador y ya est├í cerca
+     const sb = this.ball.s;
+@@ -1802,6 +2396,7 @@ export class MatchScene extends Phaser.Scene {
+       for (let i = 0; i < sub; i++) {
+         const px = this.ball.s.x;
+         const ev = stepBall(this.ball.s, dt / sub);
++        this.contactClock = this.simClock + ((i + 1) * dt) / sub; // instante del contacto si golpea en este subpaso
+         // saque que roza la cinta de la red por encima: si cae en el cuadro es let
+         if (this.serving && this.phase === 'rally' && (px - NET_X) * (this.ball.s.x - NET_X) < 0 && this.ball.s.z >= NET_HEIGHT && this.ball.s.z <= NET_HEIGHT + SERVE.letBand) this.serveLet = true;
+         if (this.phase !== 'rally') continue;
+@@ -1815,6 +2410,7 @@ export class MatchScene extends Phaser.Scene {
+           this.pointTo(rec, '┬íRED!', '#ff7a85');
+         } else if (ev === 'bounce') this.handleBounce();
+         if (this.phase === 'rally') this.checkHits();
++        if (this.cine.active) break; // contacto reservado: la pelota no avanza m├ís
+       }
+       this.updateDashHit(dt);
+     }
+@@ -1831,7 +2427,13 @@ export class MatchScene extends Phaser.Scene {
+     this.ball.render(dt);
+     // humo del SMASH en vuelo (fuerte si es el potenciado)
+     if (!this.ball.power) this.superFlight = false;
+-    this.smoke.update(dt, this.ball.s, this.ball.power, this.superFlight, this.ball.sprite.visible);
++    // (el INFERNO DRIVE no echa humo: su rastro es de fuego)
++    this.smoke.update(dt, this.ball.s, this.ball.power && !this.infernoFlight, this.superFlight, this.ball.sprite.visible);
++    // INFERNO DRIVE: pelota envuelta en llamas mientras dure su trayectoria
++    if (!this.ball.power) this.infernoFlight = false;
++    this.ball.quietFx = this.infernoFlight;
++    this.fire.update(this.ball.s, this.infernoFlight, this.ball.sprite.visible);
++    this.tickServeJump(dt); // salto del saque (visual)
+     this.renderActors();
+     this.renderServeAim();
+     // turno de saque: aparece al terminar la presentaci├│n (INICIO) y se oculta al lanzar la pelota
+@@ -1863,6 +2465,9 @@ export class MatchScene extends Phaser.Scene {
+       cam.setRotation(LOB_SMASH.tilt * ease * (this.player.ch.facing >= 0 ? -1 : 1));
+       this.lobVignette.setAlpha(LOB_SMASH.vignette * ease).setVisible(ease > 0.01);
+     }
++    // reloj de simulaci├│n de Perfect Timing (mismo dt que la f├¡sica)
++    this.simClock += dt;
++    this.simRealAt = performance.now();
+   }
+ }
+ 
+diff --git a/src/scenes/MenuScene.ts b/src/scenes/MenuScene.ts
+index 6c43f28..29e8dbf 100644
+--- a/src/scenes/MenuScene.ts
++++ b/src/scenes/MenuScene.ts
+@@ -10,6 +10,9 @@ import { showRankList } from '../ui/RankListDialog';
+ import { lockedModeButton, playButton } from '../ui/modeButtons';
+ import { fitText } from '../ui/fitText';import { playerRank, playerRankPosition } from '../domain/ranks';
+ import { getPlayer, onPlayerChange } from '../domain/playerStore';
++import { DailyWheels } from '../ui/DailyWheels';
++import { openWheel } from './WheelScene';
++import { markWheelPresented, syncWheels, wheelToPresent } from '../logic/Wheels';
+ 
+ /** ancho m├íximo del n├║mero en los contadores (entre el icono y el bot├│n +) */
+ const COUNTER_TEXT_W = 62;
+@@ -95,6 +98,9 @@ export class MenuScene extends Phaser.Scene {
+     // --- JUGAR
+     this.playRow(W, playY, () => go('Matchmaking'));
+ 
++    // --- ruletas diarias (encima de JUGAR). Una ruleta reci├®n ganada se abre sola UNA vez.
++    this.dailyWheels(W, playY);
++
+     if (this.textures.exists(NAV.key)) this.navImage(W, H);
+     else this.bottomBar(W, navTop, navH);
+   }
+@@ -136,6 +142,21 @@ export class MenuScene extends Phaser.Scene {
+     zone(NAV.split[1], 1, () => this.toast('Eventos: pr├│ximamente'));
+   }
+ 
++  // ---------------------------------------------------------------- ruletas diarias
++  private dailyWheels(W: number, playY: number) {
++    syncWheels();
++    const w = Math.min(W - 52, 600);
++    new DailyWheels(this, W / 2, playY - 54 - 18 - 52, w, {
++      onOpen: (i) => openWheel(this, i),
++      onToast: (m) => this.toast(m),
++    });
++    const auto = wheelToPresent();
++    if (auto >= 0) {
++      markWheelPresented(auto); // antes de abrir: no se repite aunque se cierre o se reinicie el men├║
++      this.time.delayedCall(650, () => openWheel(this, auto));
++    }
++  }
++
+   // ---------------------------------------------------------------- fila JUGAR + 2v2
+   /**
+    * Fila de modos: JUGAR (Ôëê70 %, amarillo, principal) y 2v2 (Ôëê30 %, gris, bloqueado).
+diff --git a/src/ui/AbilityButton.ts b/src/ui/AbilityButton.ts
+index 9878e3b..73b3b69 100644
+--- a/src/ui/AbilityButton.ts
++++ b/src/ui/AbilityButton.ts
+@@ -15,6 +15,14 @@ export class AbilityButton extends Phaser.GameObjects.Container {
+   private hintGlow: Phaser.GameObjects.Arc;
+   private hinting = false;
+   enabled = true;
++  // variante INFERNO DRIVE (mismo bot├│n): aspecto de fuego, sin enfriamiento, con medidor de carga
++  private infernoMode = false;
++  private labelText!: Phaser.GameObjects.Text;
++  private baseLabel = '';
++  private fireRing?: Phaser.GameObjects.Arc;
++  private meter?: Phaser.GameObjects.Container;
++  private meterText?: Phaser.GameObjects.Text;
++  private meterPips?: Phaser.GameObjects.Graphics;
+ 
+   constructor(
+     scene: Phaser.Scene,
+@@ -51,7 +59,9 @@ export class AbilityButton extends Phaser.GameObjects.Container {
+     this.add([this.overlay, this.ring]);
+     this.secs = scene.add.text(0, 0, '', textStyle(Math.round(R * 0.6))).setOrigin(0.5);
+     this.add(this.secs);
+-    this.add(scene.add.text(0, R + 22, label, textStyle(20)).setOrigin(0.5));
++    this.baseLabel = label;
++    this.labelText = scene.add.text(0, R + 22, label, textStyle(20)).setOrigin(0.5);
++    this.add(this.labelText);
+ 
+     this.setSize(R * 2 + 20, R * 2 + 20);
+     this.setInteractive(new Phaser.Geom.Circle(R + 10, R + 10, R + 14), Phaser.Geom.Circle.Contains);
+@@ -75,7 +85,68 @@ export class AbilityButton extends Phaser.GameObjects.Container {
+   }
+ 
+   get ready() {
+-    return this.remaining <= 0 && this.enabled;
++    // INFERNO DRIVE no depende del enfriamiento del SMASH
++    return (this.infernoMode || this.remaining <= 0) && this.enabled;
++  }
++
++  get inferno() {
++    return this.infernoMode;
++  }
++
++  /**
++   * Cambia el bot├│n a INFERNO DRIVE (tonos de fuego, aura y texto) o lo devuelve a su aspecto original.
++   * Misma posici├│n, tama├▒o y zona t├íctil.
++   */
++  setInferno(on: boolean) {
++    if (on === this.infernoMode) return;
++    this.infernoMode = on;
++    const R = this.radius;
++    for (const o of this.face.list) {
++      const img = o as Phaser.GameObjects.Image;
++      if (typeof img.setTint === 'function') on ? img.setTint(0xff8a3a, 0xffc040, 0xff3d1a, 0xff6a1a) : img.clearTint();
++    }
++    if (!this.fireRing) {
++      this.fireRing = this.scene.add.circle(0, 0, R + 14, 0xff5a1a, 0.35).setStrokeStyle(6, 0xffb020, 1).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
++      this.addAt(this.fireRing, 1);
++    }
++    this.scene.tweens.killTweensOf(this.fireRing);
++    this.fireRing.setVisible(on).setScale(1).setAlpha(1);
++    if (on) {
++      this.scene.tweens.add({ targets: this.fireRing, scale: 1.16, alpha: 0.45, duration: 300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
++      // disponible: rebote + destello
++      this.scene.tweens.add({ targets: this.face, scale: { from: 1.3, to: 1 }, duration: 420, ease: 'Back.easeOut' });
++    }
++    this.labelText.setText(on ? 'INFERNO' : this.baseLabel).setColor(on ? '#ffb347' : '#ffffff');
++    this.redraw();
++  }
++
++  /** Medidor discreto de carga encima del bot├│n: "INFERNO n/max" + pips. */
++  setMeter(n: number, max: number) {
++    const R = this.radius;
++    if (!this.meter) {
++      this.meter = this.scene.add.container(0, -R - 34);
++      const bg = this.scene.add.graphics();
++      bg.fillStyle(0x0b1733, 0.85).fillRoundedRect(-62, -15, 124, 30, 15);
++      bg.lineStyle(2, 0xff7a1a, 0.9).strokeRoundedRect(-62, -15, 124, 30, 15);
++      this.meterText = this.scene.add.text(0, -4, '', { fontFamily: '"Lilita One", "Arial Black", sans-serif', fontSize: '14px', color: '#ffd9a8' }).setOrigin(0.5);
++      this.meterPips = this.scene.add.graphics();
++      this.meter.add([bg, this.meterText, this.meterPips]);
++      this.add(this.meter);
++    }
++    const full = n >= max;
++    this.meterText!.setText(`INFERNO ${n}/${max}`).setColor(full ? '#ffe066' : '#ffd9a8');
++    const g = this.meterPips!.clear();
++    const w = 14;
++    const x0 = -((max - 1) * (w + 3)) / 2;
++    for (let i = 0; i < max; i++) {
++      g.fillStyle(i < n ? (full ? 0xffc02a : 0xff6a1a) : 0x2a3a66, 1).fillRoundedRect(x0 + i * (w + 3) - w / 2, 7, w, 4, 2);
++    }
++  }
++
++  /** Peque├▒a animaci├│n de "cargada" en el medidor. */
++  pulseMeter() {
++    if (!this.meter) return;
++    this.scene.tweens.add({ targets: this.meter, scale: { from: 1.35, to: 1 }, duration: 480, ease: 'Back.easeOut' });
+   }
+ 
+   private shake() {
+@@ -94,7 +165,7 @@ export class AbilityButton extends Phaser.GameObjects.Container {
+       this.shake();
+       return false;
+     }
+-    this.remaining = this.cooldown;
++    if (!this.infernoMode) this.remaining = this.cooldown;
+     this.scene.tweens.add({ targets: this.face, scale: 0.82, duration: 70, yoyo: true, ease: 'Quad.easeOut' });
+     this.redraw();
+     return true;
+@@ -140,7 +211,8 @@ export class AbilityButton extends Phaser.GameObjects.Container {
+     const R = this.radius;
+     this.overlay.clear();
+     this.ring.clear();
+-    const busy = this.remaining > 0;
++    // en modo INFERNO no se muestra el enfriamiento del SMASH (sigue contando por detr├ís)
++    const busy = this.remaining > 0 && !this.infernoMode;
+     this.face.setAlpha(busy || !this.enabled ? 0.55 : 1);
+     if (busy) {
+       const frac = this.remaining / this.cooldown; // parte que falta
+diff --git a/src/ui/Joystick.ts b/src/ui/Joystick.ts
+index 2837b45..954d1a7 100644
+--- a/src/ui/Joystick.ts
++++ b/src/ui/Joystick.ts
+@@ -1,5 +1,14 @@
+ import Phaser from 'phaser';
+ import { C } from './theme';
++import { JOY, joyResponse } from '../logic/PlayerMotion';
++
++function devFlag(key: string) {
++  try {
++    return localStorage.getItem(key);
++  } catch {
++    return null;
++  }
++}
+ 
+ /**
+  * Joystick virtual flotante estilo Brawl Stars:
+@@ -13,6 +22,8 @@ export class Joystick {
+   private home = new Phaser.Math.Vector2();
+   private readonly radius = 80;
+   enabled = true;
++  /** respuesta nueva del joystick (JOY.enabled y sin localStorage 'dev.joyCurve' = '0') */
++  private readonly curve = JOY.enabled && devFlag('dev.joyCurve') !== '0';
+ 
+   constructor(private scene: Phaser.Scene) {
+     this.base = scene.add.container(0, 0).setScrollFactor(0).setDepth(5000);
+@@ -81,8 +92,11 @@ export class Joystick {
+     const ny = len > 0 ? dy / len : 0;
+     this.knob.setPosition(this.base.x + nx * cl, this.base.y + ny * cl);
+     const mag = cl / this.radius;
+-    if (mag < 0.12) this.value.set(0, 0);
+-    else this.value.set(nx * mag, ny * mag);
++    // respuesta (src/logic/PlayerMotion.ts): zona muerta reescalada (sin salto al 12 %), curva suave
++    // para los ajustes finos y velocidad m├íxima desde el 85 %. La direcci├│n no se toca.
++    const out = this.curve ? joyResponse(mag) : mag < 0.12 ? 0 : mag;
++    if (out <= 0) this.value.set(0, 0);
++    else this.value.set(nx * out, ny * out);
+   }
+ 
+   private onUp(p: Phaser.Input.Pointer) {
+diff --git a/src/ui/VersusScreen.ts b/src/ui/VersusScreen.ts
+index 486ca3a..9f05627 100644
+--- a/src/ui/VersusScreen.ts
++++ b/src/ui/VersusScreen.ts
+@@ -89,7 +89,9 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
+     const obj: Phaser.GameObjects.Image | Character =
+       portrait ?? new Character(scene, fromX, feetY, side.look, 'front').setScale(height / 150);
+     obj.setDepth(5);
++    // el rival (abajo a la derecha) mira hacia la izquierda, hacia el jugador
+     if (!top && obj instanceof Character) obj.facing = -1;
++    if (!top && portrait) portrait.setFlipX(true);
+     scene.tweens.add({ targets: obj, x, delay: 140, duration: 520, ease: 'Back.easeOut', easeParams: [1.2] });
+     // respiraci├│n
+     scene.tweens.add({ targets: obj, y: obj.y - 6, delay: 700, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+diff --git a/src/ui/fitText.ts b/src/ui/fitText.ts
+index 0136869..f9d1507 100644
+--- a/src/ui/fitText.ts
++++ b/src/ui/fitText.ts
+@@ -4,6 +4,23 @@ import Phaser from 'phaser';
+  * Ajusta un texto a `maxW` (px en pantalla): primero lo achica hasta `minScale` y, si a├║n
+  * no cabe, lo corta y termina en "...". Nunca se sale del ancho dado.
+  */
++/**
++ * Ejecuta `fit` ahora y otra vez cuando la fuente del juego termina de cargar: si el texto se midi├│
++ * con la fuente de respaldo (m├ís estrecha en algunos m├│viles) quedar├¡a desajustado y se saldr├¡a.
++ */
++export function refitWhenFontsReady(t: Phaser.GameObjects.Text, fit: () => void) {
++  fit();
++  const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
++  if (!fonts?.ready) return;
++  const again = () => {
++    if (!t.active || !t.scene) return;
++    t.updateText();
++    fit();
++  };
++  fonts.ready.then(again).catch(() => undefined);
++  fonts.load?.(`40px "Lilita One"`).then(again).catch(() => undefined);
++}
++
+ export function fitText(t: Phaser.GameObjects.Text, maxW: number, minScale = 0.75) {
+   const full = t.text;
+   t.setScale(1);
+diff --git a/src/ui/modeButtons.ts b/src/ui/modeButtons.ts
+index 603e833..2a15fec 100644
+--- a/src/ui/modeButtons.ts
++++ b/src/ui/modeButtons.ts
+@@ -1,6 +1,7 @@
+ import Phaser from 'phaser';
+ import { FONT } from './theme';
+ import { roundedPoly } from './shapes';
++import { refitWhenFontsReady } from './fitText';
+ 
+ /**
+  * Botones de modo de juego (JUGAR / 2v2ÔÇª): forma inclinada del bot├│n JUGAR original,
+@@ -24,15 +25,31 @@ function modeShape(w: number, h: number, grow = 0) {
+   return roundedPoly([[-hw + k, -hh], [hw + k * 0.15, -hh], [hw - k, hh], [-hw - k * 0.15, hh]], 12 + grow);
+ }
+ 
++/**
++ * Franja horizontal de y0 a y1 DENTRO de la forma: sus lados siguen los lados inclinados del bot├│n (misma
++ * inclinaci├│n), metidos `inset` px. Antes cada capa era una forma m├ís baja con MENOS inclinaci├│n y sus
++ * esquinas asomaban por los lados del bot├│n (el fondo claro del texto se sal├¡a).
++ */
++function modeBand(w: number, h: number, y0: number, y1: number, inset: number, r: number) {
++  const k = h * 0.22;
++  const hw = w / 2;
++  const hh = h / 2;
++  const t = (y: number) => (y + hh) / (2 * hh);
++  const xl = (y: number) => (-hw + k) * (1 - t(y)) + (-hw - k * 0.15) * t(y) + inset;
++  const xr = (y: number) => (hw + k * 0.15) * (1 - t(y)) + (hw - k) * t(y) - inset;
++  return roundedPoly([[xl(y0), y0], [xr(y0), y0], [xr(y1), y1], [xl(y1), y1]], r);
++}
++
+ function modeBody(scene: Phaser.Scene, w: number, h: number, pal: BodyPal) {
+   const g = scene.add.graphics();
+   const off = (pts: Phaser.Math.Vector2[], dx: number, dy: number) => pts.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+   g.fillStyle(pal.shadow, pal.shadowA).fillPoints(off(modeShape(w, h, 4), 6, 9), true);
+   g.fillStyle(0x0a1638, 1).fillPoints(modeShape(w, h, 5), true);
+   g.fillStyle(pal.bottom, 1).fillPoints(modeShape(w, h), true);
+-  g.fillStyle(pal.mid, 1).fillPoints(off(modeShape(w, h * 0.84), 0, -h * 0.06), true);
+-  g.fillStyle(pal.top, 1).fillPoints(off(modeShape(w * 0.98, h * 0.42), 0, -h * 0.22), true);
+-  g.fillStyle(0xffffff, pal.glossA).fillPoints(off(modeShape(w * 0.9, h * 0.1), h * 0.06, -h * 0.36), true);
++  // capas del degradado (mismas alturas que antes), siempre dentro del contorno
++  g.fillStyle(pal.mid, 1).fillPoints(modeBand(w, h, -h * 0.44, h * 0.34, 5, 9), true);
++  g.fillStyle(pal.top, 1).fillPoints(modeBand(w, h, -h * 0.42, -h * 0.02, 8, 8), true);
++  g.fillStyle(0xffffff, pal.glossA).fillPoints(modeBand(w, h, -h * 0.39, -h * 0.3, Math.max(14, w * 0.05), 4), true);
+   return g;
+ }
+ 
+@@ -75,8 +92,10 @@ export function arcadeButton(
+       strokeThickness: pal.stroke,
+     })
+     .setOrigin(0.5);
+-  const maxW = w * (chevron ? 0.66 : 0.78);
+-  if (txt.width > maxW) txt.setScale(maxW / txt.width);
++  // el texto nunca se sale del bot├│n (margen por la forma inclinada y el chevron); se reajusta al cargar la fuente
++  const maxW = w * (chevron ? 0.6 : 0.72) - h * 0.2;
++  const maxH = h * 0.72;
++  refitWhenFontsReady(txt, () => txt.setScale(Math.min(1, maxW / Math.max(1, txt.width), maxH / Math.max(1, txt.height))));
+   inner.add(txt);
+   if (chevron) {
+     const ch = scene.add.graphics({ x: w / 2 - h * 0.48, y: 0 });
+@@ -114,9 +133,16 @@ export function lockedModeButton(scene: Phaser.Scene, x: number, y: number, w: n
+   const txt = scene.add.text(0, 0, label, { fontFamily: FONT, fontSize: `${Math.round(h * 0.4)}px`, color: '#8d99b5' }).setOrigin(0, 0.5);
+   const lw = h * 0.26;
+   const gap = h * 0.08;
+-  const lx = -(lw + gap + txt.width) / 2 + lw / 2 - h * 0.03;
+-  txt.setX(lx + lw / 2 + gap);
+-  const lk = scene.add.graphics({ x: lx, y: h * 0.02 });
++  const lk = scene.add.graphics({ x: 0, y: h * 0.02 });
++  // candado + texto centrados y dentro del bot├│n (se recalcula al cargar la fuente)
++  const layout = () => {
++    const maxTxt = Math.max(10, w * 0.78 - h * 0.25 - lw - gap);
++    txt.setScale(Math.min(1, maxTxt / Math.max(1, txt.width)));
++    const lx = -(lw + gap + txt.displayWidth) / 2 + lw / 2 - h * 0.03;
++    lk.setX(lx);
++    txt.setX(lx + lw / 2 + gap);
++  };
++  refitWhenFontsReady(txt, layout);
+   lk.lineStyle(h * 0.05, 0x8d99b5, 1).beginPath().arc(0, -lw * 0.18, lw * 0.3, Math.PI, 0).strokePath();
+   lk.fillStyle(0x8d99b5, 1).fillRoundedRect(-lw / 2, -lw * 0.18, lw, lw * 0.75, lw * 0.14);
+   lk.fillStyle(0x232a3b, 1).fillCircle(0, lw * 0.12, lw * 0.09).fillRect(-lw * 0.035, lw * 0.12, lw * 0.07, lw * 0.2);

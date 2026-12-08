@@ -33,9 +33,25 @@ Aplica a un personaje nuevo y a cualquier cambio en los sprites de los actuales.
   arte (no los genera ningún build); 6) actualizar el documento.
 - **Tiras en WebP, todas,** con transparencia: los dos builds ya convierten con `tools/convert-image.mjs` y dejan los JSON
   apuntando a `.webp`. Revisar los bordes. WebP baja el peso del APK, no la memoria del teléfono: la celda de cada frame
-  tiene que ser la justa. Las herramientas de efectos y botones que aún escriben PNG se convierten a mano.
+  tiene que ser la justa. Todas las herramientas de imágenes guardan con `tools/image-out.mjs` (`saveWebp` / `pngToWebp`: convierten con Chrome, comprueban el tamaño y borran el PNG temporal); ya no hay PNG que convertir a mano. Solo quedan en PNG a propósito los íconos de Android y las miniaturas de emotes.
 - Al cambiar una hoja: la anterior a `_temp/respaldo_oficial/<Personaje>/` (fuera de `frontend/public`, nunca llega al
   APK), la nueva con el nombre exacto que lee la herramienta, regenerar, revisar el log y las tiras, `npx tsc --noEmit` y
   `npm run build`, y comprobar que los demás packs no cambian.
 - Si cambias una hoja, una fila o una herramienta, actualiza `docs/COMO-TRABAJAR-SPRITES-MOVIMIENTOS.md` en el mismo cambio.
 - No poner preFX/postFX en los sprites del personaje (están dentro de un Container: en el APK se rompe el dibujo).
+
+## Efectos del juego (impactos, polvo, rebote, aterrizaje, carga, aturdir)
+
+Hoy se están cambiando sprites pesados por efectos en código o por hojas chicas de efectos (peso del APK y memoria). Detalle, tabla de cada efecto y pasos en
+`docs/COMO-TRABAJAR-SPRITES-MOVIMIENTOS.md` §9.
+
+- **Hoja chica o código:** hoja (ADD sobre negro, 8 cuadros en 4 × 2) si es un dibujo con forma propia que se anima igual cada vez; código si es geometría simple o depende del
+  vuelo, del color o del tamaño. Los efectos ya hechos por hoja: golpe normal, saque, SUPER SMASH y su polvo, aturdir, combo, rebote en el suelo, impacto del
+  DEFENSIVO, aterrizaje, golpe del ESPECIAL y de la ULTI (por color) y el cargando TIEMPO.
+- **Fuente y conversión:** el PNG va en `frontend/art/` (nunca en `public/`, para que no llegue al APK) y el WebP en `frontend/public/assets/fx/`. En Node 20:
+  `node --experimental-websocket tools/convert-image.mjs <in.png> <out.webp> 0.9 <ancho>` (sin la bandera falla con "WebSocket is not defined").
+  Las variantes de color se hacen con las herramientas Pillow (`build-stun-fx.py`, `build-special-fx.py`), no con `setTint`.
+- **En el código:** `queueXxx(load)` en `MatchScene.preload` (y en `queuePowerDemoFx` de `fx/powerDemo.ts` si PERSONALIZAR / la Tienda también lo dibuja), sprite en `ADD`,
+  devolver `false` si falta la hoja para usar el dibujo de antes, y revisarlo en los tres casos del partido. **Sin preFX ni postFX.**
+- **Un `Graphics` que no cambia no se deja por cuadro** (se re-triangula entero en cada cuadro): se hornea a textura con `ui/bakeGfx.ts` o un `RenderTexture`.
+- Al terminar: `npx tsc --noEmit` y anotar en `NOTAS-CLAUDE.txt`.

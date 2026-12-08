@@ -7,8 +7,10 @@ import type { ChargeFxId } from '../domain/chargeFx';
  * máximo → se disipa); el aro de cada frame queda en el mismo sitio (ancla = pies del jugador).
  *
  *   carga 0..1   avanza por los frames 0..5 (el efecto crece con la potencia)
- *   carga 100 %  late entre los frames 5, 6, 5, 4 (el máximo); TIEMPO se queda en el 5 y crece suavemente
+ *   carga 100 %  late entre los frames 5, 6, 5, 4 (el máximo)
  *   al soltar    se disipa con los frames 7..9 (o se apaga rápido si apenas había carga)
+ * Estructura NUEVA (09-12-2026, hoy solo TIEMPO; campo 'loop' de CHARGE_ART): hoja de 8 cuadros (4 x 2) que SIEMPRE se anima en bucle y crece de x'start' al doble
+ * mientras sube la carga (en el máximo se queda ahí y sigue girando); al soltar se desvanece sin frames de salida. Los demás efectos siguen con los 10 cuadros de arriba.
  * El clásico (aro y brillo por código) sigue en MatchScene / fx/shotFx.ts.
  */
 export type SpriteChargeFx = Exclude<ChargeFxId, 'classic'>;
@@ -25,6 +27,12 @@ interface Art {
   ringFill: number;
   /** llamas, energía y rayos suman luz; los pétalos se pintan normales */
   additive: boolean;
+  /**
+   * Estructura NUEVA (09-12-2026): hoja de 'frames' cuadros (4 × 2) que gira en bucle a 'fps' desde que empieza la carga y crece de x'start' a x'start' * (1 + 'grow')
+   * con la carga ('grow' 1 = el doble); al soltar se desvanece en 'outS' s. Sin 'loop' = estructura vieja de 10 cuadros (nace, crece, máximo, se disipa).
+   * Hoja nueva = python tools/build-charge-sheet.py + estos datos; no hace falta tocar el código.
+   */
+  loop?: { frames: number; fps: number; start: number; grow: number; outS: number };
 }
 
 /** valores que imprime tools/build-charge-fx.mjs */
@@ -42,7 +50,8 @@ export const CHARGE_ART: Record<SpriteChargeFx, Art> = {
   wild: { key: 'charge-wild', file: 'assets/charge-wild.webp', cw: 256, ch: 220, anchorFy: 0.859, ringFill: 0.75, additive: true },
   luz: { key: 'charge-luz', file: 'assets/charge-luz.webp', cw: 256, ch: 222, anchorFy: 0.847, ringFill: 0.79, additive: true },
   glitch: { key: 'charge-glitch', file: 'assets/charge-glitch.webp', cw: 256, ch: 228, anchorFy: 0.838, ringFill: 0.88, additive: true },
-  time: { key: 'charge-time', file: 'assets/charge-time.webp', cw: 256, ch: 150, anchorFy: 0.773, ringFill: 0.78, additive: true },
+  // TIEMPO (09-12-2026): hoja nueva de 8 cuadros de 320 x 266 (tools/build-charge-sheet.py time, fuente art/cargando/cargando-time.png)
+  time: { key: 'charge-time', file: 'assets/charge-time.webp', cw: 320, ch: 266, anchorFy: 0.5, ringFill: 0.9, additive: true, loop: { frames: 8, fps: 8, start: 0.8, grow: 1, outS: 0.25 } },
 };
 
 /** Ancho del aro en pantalla (px) a escala 1 de perspectiva: el del aro clásico (120 px) a carga máxima. */
@@ -72,15 +81,17 @@ export const chargeFxReady = (scene: Phaser.Scene, id: ChargeFxId) => isSpriteCh
 export function chargePreview(scene: Phaser.Scene, id: ChargeFxId, x: number, y: number, size: number): Phaser.GameObjects.GameObject {
   if (chargeFxReady(scene, id) && isSpriteCharge(id)) {
     const a = CHARGE_ART[id];
-    const img = scene.add.image(x, y, a.key, id === 'time' ? 0 : 3).setOrigin(0.5, a.anchorFy).setScale(size / a.cw);
+    const lp = a.loop;
+    const img = scene.add.image(x, y, a.key, lp ? 0 : 3).setOrigin(0.5, a.anchorFy).setScale(size / a.cw);
     if (a.additive) img.setBlendMode(Phaser.BlendModes.ADD);
-    const seq = id === 'time' ? [0, 1, 2, 3, 4, 5] : [2, 3, 4, 5, 6, 5, 4, 3];
+    const seq = lp ? Array.from({ length: lp.frames }, (_, k) => k) : [2, 3, 4, 5, 6, 5, 4, 3];
     let i = 0;
     const ev = scene.time.addEvent({ delay: 110, loop: true, callback: () => {
       if (!img.active) return;
-      const frame = id === 'time' ? seq[Math.min(i++, seq.length - 1)] : seq[i++ % seq.length];
-      img.setFrame(frame);
-      if (id === 'time') img.setScale((size / a.cw) * (frame === 5 ? 1.08 : 1));
+      img.setFrame(seq[i % seq.length]);
+      // estructura nueva: gira sin parar y crece despacio (de 0,75 a 1) como en la carga; luego vuelve a empezar
+      if (lp) img.setScale((size / a.cw) * (0.75 + 0.25 * ((i % 24) / 23)));
+      i++;
     } });
     img.once(Phaser.GameObjects.Events.DESTROY, () => ev.remove(false));
     return img;
@@ -104,6 +115,8 @@ export class ChargeSpriteFx {
   private t = 0;
   /** disipándose: tiempo desde que se soltó (null = no) */
   private outT: number | null = null;
+  /** TIEMPO: carga suavizada (0..1) que lo hace crecer */
+  private grow = 0;
 
   constructor(scene: Phaser.Scene) {
     this.img = scene.add.image(0, 0, '__DEFAULT').setVisible(false);
@@ -137,6 +150,7 @@ export class ChargeSpriteFx {
 
   private reset() {
     this.t = 0;
+    this.grow = 0;
     this.outT = null;
     this.value = null;
     this.img.setVisible(false);
@@ -147,17 +161,31 @@ export class ChargeSpriteFx {
     const id = this.id;
     if (!id) return;
     this.t += dt;
+    const a = CHARGE_ART[id];
+    const lp = a.loop;
     let frame: number;
     let alpha = 1;
     let scaleBoost = 1;
     if (this.value !== null) {
-      if (id === 'time') {
-        const progress = Math.max(0, Math.min(1, this.value));
-        frame = progress >= 1 ? 5 : Math.min(5, Math.floor(progress * 5.999));
-        scaleBoost = 1 + progress * 0.1;
+      if (lp) {
+        // estructura nueva: no se detiene nunca; crece de start a start * (1 + grow) con la carga (suavizado: crece despacio, sin saltos)
+        frame = Math.floor(this.t * lp.fps) % lp.frames;
+        this.grow += (Math.max(0, Math.min(1, this.value)) - this.grow) * Math.min(1, dt * 4);
+        scaleBoost = lp.start * (1 + lp.grow * this.grow);
       } else {
         frame = this.value >= 1 ? PEAK[Math.floor(this.t * 12) % PEAK.length] : Math.min(5, Math.floor(this.value * 5.999));
       }
+    } else if (this.outT !== null && lp) {
+      // estructura nueva: sin frames de salida; sigue girando y se desvanece
+      this.outT += dt;
+      if (this.outT >= lp.outS) {
+        this.outT = null;
+        this.img.setVisible(false);
+        return;
+      }
+      frame = Math.floor(this.t * lp.fps) % lp.frames;
+      alpha = 1 - this.outT / lp.outS;
+      scaleBoost = lp.start * (1 + lp.grow * this.grow);
     } else if (this.outT !== null) {
       this.outT += dt;
       const i = Math.floor(this.outT * 20);
@@ -172,7 +200,6 @@ export class ChargeSpriteFx {
       if (this.img.visible) this.img.setVisible(false);
       return;
     }
-    const a = CHARGE_ART[id];
     const w = (RING_W * s) / a.ringFill;
     this.img
       .setVisible(true)

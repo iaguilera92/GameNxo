@@ -142,7 +142,7 @@ const DUEL_2V2_COIN_ROW = 46; // (03-12-2026, usuario) placa de monedas más alt
 /** 2v2: aire extra entre las 4 cards de ADICIONALES y el borde de abajo del panel (23-11-2026, usuario) */
 const ADD_2V2_PAD = 18;
 /** 2v2: el panel del resultado casi a todo el ancho (margen de cada lado) */
-const PANEL_2V2_MARGIN = 8;
+const RESULT_PANEL_SIDE_PADDING = 0.02;
 /** zoom al que llega el mapa de atrás cuando terminan de pasar las monedas (parte de 0,9, el de matchEnd.ts) */
 const MAP_ZOOM_END = 0.74;
 /** (23-11-2026, usuario) cuánto MÁS cerca que "imagen entera en pantalla" queda el mapa en la pantalla de resultados */
@@ -274,7 +274,7 @@ export class MatchEndScene extends Phaser.Scene {
       const rank: RankId = ranked?.rank ?? myLeague();
       const coinIndex = duelCoinIndex(rank, !!this.d?.tutorial);
       const key = `rank-coin-${coinIndex}`;
-      if (!this.textures.exists(key)) this.load.image(key, `assets/monedas-${coinIndex}.png`);
+      if (!this.textures.exists(key)) this.load.image(key, `assets/monedas-${coinIndex}.webp`);
     }
     for (const c of Object.keys(MAI_END.clips) as (keyof typeof MAI_END.clips)[]) {
       const key = maiEndKey(c);
@@ -515,7 +515,7 @@ export class MatchEndScene extends Phaser.Scene {
   private resultPanel(W: number, top: number, h: number) {
     const d = this.d;
     // (23-11-2026, usuario) 2v2: casi todo el ancho, para que entren los dos personajes de cada equipo en su card
-    const w = d.doubles ? W - PANEL_2V2_MARGIN * 2 : Math.min(600, W - 40);
+    const w = W * (1 - RESULT_PANEL_SIDE_PADDING * 2);
     const c = this.add.container(W / 2, top);
 
     // fondo: navy translúcido, borde neón y filete dorado (mismo lenguaje que los diálogos)
@@ -642,6 +642,7 @@ export class MatchEndScene extends Phaser.Scene {
         // La card del jugador cierra mostrando el premio de la apuesta más las misiones cobradas.
         // El premio base por victoria (50) permanece fuera de este contador.
         const missionGain = (d as MatchEndData & { _missionCoins?: number })._missionCoins ?? missionCoins(d.missions!, false);
+        if (duel && !duel.two && !duel.demo && d.win && missionGain > 0) this.coinCard?.countTo(duel.pot + missionGain); // (09-12-2026) card MONEDAS de arriba: 1000 + misiones = 1060
         if (!duel || duel.two || duel.demo || !duelValue || !d.win || missionGain <= 0) return;
         const total = duel.pot + missionGain;
         const count = { value: Number(duelValue.text.replace(/\D/g, '')) || duel.pot };
@@ -650,8 +651,8 @@ export class MatchEndScene extends Phaser.Scene {
           value: total,
           duration: 420,
           ease: 'Cubic.easeOut',
-          onUpdate: () => duelValue.setText(Math.round(count.value).toLocaleString('es-CL')),
-          onComplete: () => duelValue.setText(total.toLocaleString('es-CL')),
+          onUpdate: () => duelValue.setText('+' + Math.round(count.value).toLocaleString('es-CL')),
+          onComplete: () => duelValue.setText('+' + total.toLocaleString('es-CL')),
         });
       });
     }
@@ -667,7 +668,11 @@ export class MatchEndScene extends Phaser.Scene {
    * Entran uno a uno con rebote y sus cifras cuentan hacia arriba. Los valores ya están aplicados
    * (una vez por partida); aquí solo se muestran.
    */
+  /** (09-12-2026, usuario) card MONEDAS de las 3 de arriba en una victoria con apuesta: parte en 0, muestra el total ganado cuando pasan las monedas del rival y suma las misiones al final */
+  private coinCard: { countTo: (target: number) => void } | null = null;
+
   private rewardCards(c: Phaser.GameObjects.Container, W: number, top: number, w: number, y0: number) {
+    this.coinCard = null;
     const d = this.d as MatchEndData & MatchWheelData & { _xp?: ReturnType<typeof addXp>; _coins?: ReturnType<typeof addCoins>; _c2?: { before: number; after: number; delta: number; bet: number } };
     const xp = d._xp!;
     // 2v2: la primera card son las MONEDAS 2v2 (cambio con signo, morada); 1v1: las monedas de siempre
@@ -686,7 +691,40 @@ export class MatchEndScene extends Phaser.Scene {
     m.cont.addAt(mCoin, m.cont.getIndex(m.icon) + 1);
     m.value.setText('+0').setColor(c2 ? '#d2b0ff' : '#ffd23f');
     m.sub.setText(`TOTAL ${coins.before.toLocaleString('es-CL')}`);
+    // (09-12-2026, usuario) victoria con apuesta: la card queda en 0 hasta que pasan las monedas del rival (rankedDuel) y luego suma las misiones (missionCards)
+    const duelNow = c2 ? null : this.duel();
+    const potMode = !!duelNow && !duelNow.two && !duelNow.demo && d.win && duelNow.delta > 0;
+    if (potMode) {
+      const startBal = (d as { _coinsAtStart?: number })._coinsAtStart ?? coins.before;
+      const baseGain = coins.gained; // el premio base de la partida va en el TOTAL, no en la cifra (como la card verde del duelo)
+      const cur = { v: 0 };
+      const paint = () => {
+        const v = Math.round(cur.v);
+        m.value.setText(`+${v.toLocaleString('es-CL')}`);
+        m.sub.setText(`TOTAL ${(startBal + baseGain + v).toLocaleString('es-CL')}`);
+        fitText(m.value, cw - 24);
+        fitText(m.sub, cw - 16);
+      };
+      paint();
+      this.coinCard = {
+        countTo: (target: number) => {
+          this.tweens.killTweensOf(cur);
+          this.tweens.add({
+            targets: cur,
+            v: target,
+            duration: 700,
+            ease: 'Cubic.easeOut',
+            onUpdate: paint,
+            onComplete: () => {
+              paint();
+              this.tweens.add({ targets: mCoin, scale: { from: 1.3, to: 1 }, duration: 300, ease: 'Back.easeOut' });
+            },
+          });
+        },
+      };
+    }
     this.pop(m.cont, base, () => {
+      if (potMode) return;
       if (coins.gained === 0) return m.value.setColor('#7f93bf');
       const cc = { v: 0 };
       this.tweens.add({
@@ -1056,6 +1094,13 @@ export class MatchEndScene extends Phaser.Scene {
         },
       });
     };
+    /** (09-12-2026, usuario) la moneda de cada card, al DOBLE (antes 0,72); la moneda-4 del ganador mide como mucho WIN_COIN_PX en pantalla (dentro de la card) */
+    const COIN_BASE = 1.44;
+    const WIN_COIN_PX = 146; // (09-12-2026, usuario) un poco más grande (antes 116, luego 140 y 143; +2 % cada vez)
+    /** (09-12-2026, usuario) moneda y cifra del GANADOR, un poco más al centro de la card (fracción del ancho) */
+    const WIN_SHIFT = 0.06;
+    const COIN_Y = -30;
+    const VAL_Y = 38;
     const box = (x: number, color: number, amount: number, who: Who[]) => {
       const bc = this.add.container(x, by);
       const shadow = this.add.graphics();
@@ -1121,14 +1166,21 @@ export class MatchEndScene extends Phaser.Scene {
         return { bc, g, val, center, coin, sps, src: at, dst: at };
       }
       const coinArt = coinF(this, 0, 0, 24); // 1v1: imagen moneda-1.webp; 2v2: moneda 2v2
-      const coin = this.add.container(colR, -24, [coinArt]);
-      coin.setScale(0.72);
-      const val = this.add.text(colR, 30, amount.toLocaleString('es-CL'), { fontFamily: FONT, fontSize: '32px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0.5);
+      const coin = this.add.container(colR, COIN_Y, [coinArt]);
+      coin.setScale(COIN_BASE);
+      const val = this.add.text(colR, VAL_Y, amount.toLocaleString('es-CL'), { fontFamily: FONT, fontSize: '32px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0.5);
       bc.add([coin, val]);
-      const center = () => fitText(val, bw / 2 - 16);
+      // (09-12-2026, usuario) la cifra baja de TAMAÑO de letra para caber en la card (antes fitText la cortaba con +1.000 o más)
+      const size = { v: 32 };
+      const center = () => {
+        const maxW = 2 * (bw / 2 - 12 - Math.abs(val.x));
+        let fs = size.v;
+        val.setScale(1).setFontSize(fs);
+        while (fs > 14 && val.width > maxW) val.setFontSize(--fs);
+      };
       center();
       // de dónde salen las monedas del traspaso (la cifra) y a dónde llegan (la moneda)
-      return { bc, g, val, center, coin, coinArt, sps, src: () => ({ x: x + colR, y: by }), dst: () => ({ x: x + colR, y: by - 24 }) };
+      return { bc, g, val, center, size, coin, coinArt, sps, src: () => ({ x: x + colR, y: by }), dst: () => ({ x: x + colR, y: by + COIN_Y }) };
     };
     // MAI de frente: sus 3 poses salen de su hoja nueva (tools/build-end-poses.mjs; la del partido no trae derrota)
     const clipsMe = endPosesFor(this, d.clips?.me);
@@ -1181,30 +1233,47 @@ export class MatchEndScene extends Phaser.Scene {
       const to = won ? me : rv;
       const moved = won ? rivalStake : entry;
       // Se mantiene el VS en el centro durante todo el traspaso.
+      // (09-12-2026, usuario) el VS se corre hacia el lado de la card que se achica (la verde gana espacio) y siempre queda a media distancia entre los bordes interiores de las dos cards
+      const vsMid = (sLeft: number, sRight: number) => (lx + (bw / 2) * sLeft + (rx - (bw / 2) * sRight)) / 2;
       if (animateWinner) {
         this.tweens.add({ targets: to.bc, scale: 1.06, duration: 320, ease: 'Back.easeOut' });
         this.tweens.add({ targets: from.bc, scale: 0.9, duration: 320, ease: 'Cubic.easeOut' });
-        const halo = this.add.ellipse(to.bc.x, by, bw * 1.18, bh * 1.2, 0x44ff70, 0.3).setBlendMode(Phaser.BlendModes.ADD).setDepth(-0.8).setAlpha(0);
-        c.addAt(halo, Math.max(0, c.list.indexOf(to.bc)));
-        this.tweens.add({ targets: halo, alpha: { from: 0.28, to: 0.48 }, scale: { from: 0.94, to: 1.06 }, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        this.tweens.add({ targets: vs, x: won ? vsMid(1.06, 0.9) : vsMid(0.9, 1.06), duration: 320, ease: 'Cubic.easeOut' });
+        // (09-12-2026, usuario) los efectos del ganador NO salen de la card verde: sin el óvalo de luz de fuera; el borde que late queda DENTRO de la card
         const backGlow = this.add.graphics().setDepth(-0.9).setBlendMode(Phaser.BlendModes.ADD);
         const paintGlow = (alpha: number) => {
-          backGlow.clear().lineStyle(5, 0x9bffad, alpha).strokeRoundedRect(to.bc.x - bw * 0.53, by - bh * 0.53, bw * 1.06, bh * 1.06, 20);
-          backGlow.lineStyle(14, 0x42ff73, alpha * 0.32).strokeRoundedRect(to.bc.x - bw * 0.53, by - bh * 0.53, bw * 1.06, bh * 1.06, 20);
+          backGlow.clear().lineStyle(5, 0x9bffad, alpha).strokeRoundedRect(to.bc.x - bw / 2 + 3, by - bh / 2 + 3, bw - 6, bh - 6, 14);
+          backGlow.lineStyle(10, 0x42ff73, alpha * 0.32).strokeRoundedRect(to.bc.x - bw / 2 + 6, by - bh / 2 + 6, bw - 12, bh - 12, 12);
         };
         paintGlow(0.9);
-        c.addAt(backGlow, Math.max(0, c.list.indexOf(to.bc)));
+        c.addAt(backGlow, c.list.indexOf(to.bc) + 1); // encima de la card (dentro de ella), bajo su contenido
         this.tweens.addCounter({ from: 0.45, to: 1, duration: 620, yoyo: true, repeat: -1, onUpdate: (tween) => paintGlow(tween.getValue() ?? 0.7) });
-        // Resplandor encima del fondo y detrás de la silueta del ganador.
+        // (09-12-2026, usuario) resplandor DETRÁS del personaje ganador: una luz suave (degradado radial) en vez del círculo
+        const glowKey = 'end-soft-glow';
+        if (!this.textures.exists(glowKey)) {
+          const gt = this.textures.createCanvas(glowKey, 256, 256);
+          const gx = gt?.getContext();
+          if (gt && gx) {
+            const rg = gx.createRadialGradient(128, 128, 0, 128, 128, 128);
+            rg.addColorStop(0, 'rgba(200,255,210,0.95)');
+            rg.addColorStop(0.3, 'rgba(120,255,160,0.6)');
+            rg.addColorStop(0.65, 'rgba(60,220,110,0.2)');
+            rg.addColorStop(1, 'rgba(40,200,90,0)');
+            gx.fillStyle = rg;
+            gx.fillRect(0, 0, 256, 256);
+            gt.refresh();
+          }
+        }
         to.sps.forEach(({ sp }) => {
-          const playerGlow = this.add.ellipse(sp.x, sp.y - bodyPx * 0.48, maxW * 0.82, bodyPx * 1.15, 0x76ff91, 0.4)
-            .setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+          const gw = Math.min(Math.max(maxW * 1.7, bodyPx * 1.1), bw / 2 - 8);
+          const gh = Math.min(bodyPx * 1.55, bh - 14);
+          const gy = Math.min(sp.y - bodyPx * 0.5, bh / 2 - gh / 2 - 6); // sin salir por abajo de la card
+          const playerGlow = this.add.image(sp.x, gy, glowKey).setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(gw, gh).setAlpha(0);
+          const gsx = playerGlow.scaleX;
+          const gsy = playerGlow.scaleY;
           to.bc.addAt(playerGlow, Math.max(0, to.bc.list.indexOf(to.g)) + 1);
-          this.tweens.add({ targets: playerGlow, alpha: { from: 0.22, to: 0.52 }, scale: { from: 0.92, to: 1.08 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+          this.tweens.add({ targets: playerGlow, alpha: { from: 0.4, to: 0.85 }, scaleX: { from: gsx * 0.94, to: gsx * 1.06 }, scaleY: { from: gsy * 0.94, to: gsy * 1.06 }, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         });
-        const coinGlow = this.add.circle(to.coin.x, to.coin.y, 35, 0xfff08a, 0.25).setBlendMode(Phaser.BlendModes.ADD).setDepth(to.coin.depth - 1).setAlpha(0);
-        to.bc.addAt(coinGlow, Math.max(0, to.bc.list.indexOf(to.coin)));
-        this.tweens.add({ targets: coinGlow, alpha: { from: 0.15, to: 0.55 }, scale: { from: 0.65, to: 1.35 }, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       }
       // monedas que vuelan de un cuadro al otro: un chorro de ~70 durante 3 s (lo que dura el sonido), llegando una tras otra
       sfx(this, 'recolectar-monedas');
@@ -1238,7 +1307,7 @@ export class MatchEndScene extends Phaser.Scene {
           },
           onComplete: () => {
             cg.destroy();
-            if (!pulse || !pulse.isPlaying()) pulse = this.tweens.add({ targets: to.coin, scale: { from: 1.25, to: 1 }, duration: 120 });
+            if (!animateWinner && (!pulse || !pulse.isPlaying())) pulse = this.tweens.add({ targets: to.coin, scale: { from: (animateWinner ? COIN_BASE : 1) * 1.25, to: animateWinner ? COIN_BASE : 1 }, duration: 120 });
           },
         });
       }
@@ -1256,13 +1325,73 @@ export class MatchEndScene extends Phaser.Scene {
           const v = Math.round(cnt.v);
           if (!coinTransformed && animateWinner && v > 0 && this.textures.exists(winnerCoinTexture)) {
             coinTransformed = true;
-            if (to.coinArt instanceof Phaser.GameObjects.Image) to.coinArt.setTexture(winnerCoinTexture);
-            else {
-              const upgradedCoin = this.add.image(0, 0, winnerCoinTexture).setDisplaySize(53, 53);
-              to.coin.remove(to.coinArt!, true);
-              to.coinArt = upgradedCoin;
-              to.coin.addAt(upgradedCoin, 0);
+            // (09-12-2026, usuario) DESTELLO BLANCO: la moneda-1 se ilumina, en el pico cambia a la moneda-4 (que aparece con el mismo brillo) y se apaga
+            const whiteKey = 'end-soft-glow-white';
+            if (!this.textures.exists(whiteKey)) {
+              const wt = this.textures.createCanvas(whiteKey, 256, 256);
+              const wx = wt?.getContext();
+              if (wt && wx) {
+                const rg = wx.createRadialGradient(128, 128, 0, 128, 128, 128);
+                rg.addColorStop(0, 'rgba(255,255,255,1)');
+                rg.addColorStop(0.35, 'rgba(255,255,255,0.7)');
+                rg.addColorStop(0.7, 'rgba(255,255,255,0.18)');
+                rg.addColorStop(1, 'rgba(255,255,255,0)');
+                wx.fillStyle = rg;
+                wx.fillRect(0, 0, 256, 256);
+                wt.refresh();
+              }
             }
+            const flashPx = (WIN_COIN_PX * 1.25) / COIN_BASE; // en el espacio de to.coin (escala COIN_BASE)
+            const flash = this.add.image(0, 0, whiteKey).setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(flashPx, flashPx).setAlpha(0);
+            to.coin.add(flash);
+            const oldArt = to.coinArt;
+            // copia BLANCA de la moneda-1 encima de ella: se enciende hasta el pico
+            const ghost = oldArt instanceof Phaser.GameObjects.Image
+              ? this.add.image(oldArt.x, oldArt.y, oldArt.texture.key, oldArt.frame.name).setScale(oldArt.scaleX, oldArt.scaleY).setTintFill(0xffffff).setAlpha(0)
+              : null;
+            if (ghost) to.coin.add(ghost);
+            to.coin.bringToTop(flash);
+            const FLASH_IN = 200;
+            this.tweens.add({ targets: ghost ? [flash, ghost] : flash, alpha: 1, duration: FLASH_IN, ease: 'Quad.easeIn' });
+            this.time.delayedCall(FLASH_IN, () => {
+              // (09-12-2026, usuario) la moneda-4 (1536 x 1024) se ajusta a WIN_COIN_PX en pantalla como máximo: antes conservaba el tamaño de la moneda-1 y se salía de la card
+              const fr = this.textures.getFrame(winnerCoinTexture);
+              const kFit = WIN_COIN_PX / COIN_BASE / Math.max(fr.realWidth, fr.realHeight);
+              if (to.coinArt instanceof Phaser.GameObjects.Image) to.coinArt.setTexture(winnerCoinTexture).setScale(kFit).setAlpha(1);
+              else {
+                const upgradedCoin = this.add.image(0, 0, winnerCoinTexture).setScale(kFit);
+                to.coin.remove(to.coinArt!, true);
+                to.coinArt = upgradedCoin;
+                to.coin.addAt(upgradedCoin, 0);
+              }
+              // la moneda-4 aparece BLANCA (el mismo brillo) y se le va el blanco: su copia blanca encima se apaga
+              ghost?.destroy();
+              const art = to.coinArt as Phaser.GameObjects.Image;
+              const ghost4 = this.add.image(art.x, art.y, art.texture.key, art.frame.name).setScale(art.scaleX, art.scaleY).setTintFill(0xffffff);
+              to.coin.add(ghost4);
+              to.coin.bringToTop(flash);
+              this.tweens.add({ targets: ghost4, alpha: 0, duration: 380, delay: 60, ease: 'Quad.easeOut', onComplete: () => ghost4.destroy() });
+              this.tweens.add({ targets: flash, alpha: 0, duration: 420, delay: 60, ease: 'Quad.easeOut', onComplete: () => flash.destroy() });
+              // resplandor detrás de la moneda, el mismo del personaje ganador (end-soft-glow), late igual
+              if (this.textures.exists('end-soft-glow')) {
+                const gPx = (WIN_COIN_PX * 1.45) / COIN_BASE;
+                const coinGlow = this.add.image(0, 0, 'end-soft-glow').setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(gPx, gPx * 0.9).setAlpha(0);
+                to.coin.addAt(coinGlow, 0);
+                const gsx = coinGlow.scaleX;
+                const gsy = coinGlow.scaleY;
+                this.tweens.add({ targets: coinGlow, alpha: { from: 0.4, to: 0.85 }, scaleX: { from: gsx * 0.94, to: gsx * 1.06 }, scaleY: { from: gsy * 0.94, to: gsy * 1.06 }, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+              }
+            });
+            // (09-12-2026, usuario) un 2 % más abajo que antes (alto de la card)
+            this.tweens.add({ targets: to.coin, y: COIN_Y - 12 + bh * 0.02, duration: 500, ease: 'Cubic.easeOut' }); // sube un poco: deja sitio a la cifra
+            this.tweens.add({ targets: [to.coin, to.val], x: colR - bw * WIN_SHIFT, duration: 500, ease: 'Cubic.easeOut' });
+          }
+          // (09-12-2026, usuario) la cifra del ganador BAJA y CRECE mientras sube, para no chocar con la moneda
+          if (animateWinner) {
+            const prog = moved > 0 ? Math.min(1, v / moved) : 1;
+            // (09-12-2026, usuario) más chica y menos abajo (antes 48 px y +20): pegada bajo la moneda-4, en su mismo eje
+            if ('size' in to && to.size) to.size.v = Math.round(32 + 8 * prog);
+            to.val.setY(VAL_Y + 2 * prog);
           }
           to.val.setText((a0 + v).toLocaleString('es-CL'));
           from.val.setText(Math.max(0, moved - v).toLocaleString('es-CL'));
@@ -1271,16 +1400,31 @@ export class MatchEndScene extends Phaser.Scene {
         },
         onComplete: () => {
           // ganador en VERDE (ganó las monedas) y perdedor en ROJO suave
+          if (!two && !r.demo && won) this.coinCard?.countTo(r.pot); // (09-12-2026) la card MONEDAS de arriba muestra el total ganado
           to.g.setTexture(boxTex('win')); // verde: ganó las monedas
           to.val.setColor('#ffffff'); // (21-11-2026, usuario) las cifras de monedas, siempre en blanco
           from.g.setTexture(boxTex('lose')); // rojo vino tinto: las perdió
           from.val.setColor('#ffffff');
-          if (animateWinner) this.tweens.add({ targets: to.bc, scale: { from: 1.06, to: 1 }, duration: 300, ease: 'Back.easeOut' });
-          const gain = this.add
-            .text(two ? me.bc.x + bw / 2 - 40 : me.bc.x + colR, two ? coinRowY : by - 66, won ? `+${moved.toLocaleString('es-CL')}` : `−${entry.toLocaleString('es-CL')}`, { fontFamily: FONT, fontSize: '24px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 })
-            .setOrigin(0.5);
-          c.add(gain);
-          this.tweens.add({ targets: gain, y: gain.y - 26, alpha: { from: 1, to: 0 }, duration: 1400, delay: 400 });
+          if (animateWinner) {
+            this.tweens.add({ targets: to.bc, scale: { from: 1.06, to: 1 }, duration: 300, ease: 'Back.easeOut' });
+            // (09-12-2026, usuario) al terminar: el ganador queda en +TOTAL (p. ej. +1.000); el perdedor se QUEDA EN 0 con letra blanca y lo perdido
+            // (p. ej. -500) sale aparte, en ROJO, flotando sobre su card y desvaneciéndose
+            to.val.setText(`+${(a0 + moved).toLocaleString('es-CL')}`);
+            from.val.setText('0').setColor('#ffffff');
+            to.center();
+            from.center();
+            const lost = this.add
+              .text(from.bc.x + colR, by - 66, `−${moved.toLocaleString('es-CL')}`, { fontFamily: FONT, fontSize: '26px', color: '#ff5266', stroke: '#0a1638', strokeThickness: 5 })
+              .setOrigin(0.5);
+            c.add(lost);
+            this.tweens.add({ targets: lost, y: lost.y - 26, alpha: { from: 1, to: 0 }, duration: 1400, delay: 400, onComplete: () => lost.destroy() });
+          } else {
+            const gain = this.add
+              .text(two ? me.bc.x + bw / 2 - 40 : me.bc.x + colR, two ? coinRowY : by - 66, won ? `+${moved.toLocaleString('es-CL')}` : `−${entry.toLocaleString('es-CL')}`, { fontFamily: FONT, fontSize: '24px', color: won ? '#ffffff' : '#ff5266', stroke: '#0a1638', strokeThickness: 5 })
+              .setOrigin(0.5);
+            c.add(gain);
+            this.tweens.add({ targets: gain, y: gain.y - 26, alpha: { from: 1, to: 0 }, duration: 1400, delay: 400 });
+          }
         },
       });
     });
@@ -1503,7 +1647,7 @@ export class MatchEndScene extends Phaser.Scene {
   private buttons(W: number, y: number, bh: number) {
     const d = this.d as MatchEndData & MatchWheelData;
     const gap = 16;
-    const bw = (Math.min(600, W - 40) - gap) / 2;
+    const bw = (W * (1 - RESULT_PANEL_SIDE_PADDING * 2) - gap) / 2;
     const x0 = W / 2 - (bw + gap) / 2;
     const x1 = W / 2 + (bw + gap) / 2;
     const matchKey = d.matchKey ?? 'Match';

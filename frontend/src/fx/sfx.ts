@@ -63,6 +63,7 @@ export const SFX_FILES: Record<string, string> = {
   'ulti-sombra-luz': 'mp3/ulti-sombra-luz.mp3', // (18-11-2026) golpe de la ULTI de SOMBRA y de LUZ (InfernoFx.infernoSound.impact)
   'ulti-legendaria-1': 'mp3/ulti-legendaria-1.mp3',
   'ulti-legendaria-energia': 'mp3/ulti-legendaria-energia.mp3', // (18-11-2026) golpe final de la ULTI BOLA DE ENERGÍA (antes inferno.mp3) // (18-11-2026) smash final de la ULTI HURACÁN (InfernoFx.infernoSound.impact)
+  'jump-super-smash': 'mp3/jump-super-smash.m4a', // (09-12-2026, usuario) despegue del salto del SUPER SMASH (defensiveFx.superSmashTakeoff: tú, el bot y el rival online)
 };
 
 export function queueSfx(load: Phaser.Loader.LoaderPlugin) {

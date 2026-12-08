@@ -1,0 +1,7 @@
+menu 1 true
+dev profile existe true { skin: 'mai', style: 'classic', abilities: [ 'dash', 'smash' ] }
+menu 2 true
+menu: {"tex":true,"imgs":[{"x":547,"y":1145,"w":274,"h":274,"vis":true,"depth":0.05,"alpha":1}],"stored":"perro"}
+personalizar: {"scenes":["Customize"],"imgs":[{"x":523,"y":604,"w":182,"h":182,"vis":true,"depth":0.02}]}
+partido: {"tex":[true,true,true],"pet":{"x":295,"y":1043,"w":87,"h":87,"vis":true,"depth":1040.2256053864537,"anim":"mascota-perro-idle"}}
+errores: [ 'Frame "%s" not found in texture "%s" 7 mai-smash' ]

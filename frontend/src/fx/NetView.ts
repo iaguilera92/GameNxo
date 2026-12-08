@@ -14,6 +14,8 @@ import { NET_SAG, netTapeHeight } from '../config';
  *
  * Coordenadas de cancha (x = profundidad, y = lateral, z = altura); `project` las pasa a pantalla.
  * Lo fijo (sombra, postes) se pinta una vez; malla y cinta se redibujan solo mientras se mueven.
+ * (09-12-2026, rendimiento) en reposo la red es una TEXTURA (RenderTexture a doble resolución): el Graphics de la malla (~6.300 comandos) se
+ * re-triangulaba en cada cuadro aunque estuviera quieta y pesaba ~12-16 % de la CPU del partido. El Graphics solo se muestra mientras ondula.
  */
 export type Projector = (x: number, y: number, z?: number) => { x: number; y: number };
 const LOOK = {
@@ -46,6 +48,10 @@ interface Hit {
 
 export class NetView {
   private readonly g: Phaser.GameObjects.Graphics;
+  /** la red en reposo (textura), ver arriba */
+  private rest!: Phaser.GameObjects.RenderTexture;
+  private restBox = { x: 0, y: 0, w: 0, h: 0 };
+  private static readonly SS = 2;
   private hits: Hit[] = [];
   private brushes: { y: number; t0: number; power: number }[] = [];
   private dirty = true;
@@ -62,6 +68,29 @@ export class NetView {
     this.bakeStatic(depth);
     this.g = scene.add.graphics().setDepth(depth);
     this.draw(0);
+    this.bakeRest(depth);
+  }
+  /** pasa el dibujo de la red en reposo a una textura y esconde el Graphics (que solo se vuelve a mostrar al ondular) */
+  private bakeRest(depth: number) {
+    const { P, netX, y0, y1, H } = this;
+    const ss = NetView.SS;
+    if (!this.rest) {
+      const zTop = H * (1 + NET_SAG) + 8;
+      const pts = [P(netX, y0, 0), P(netX, y1, 0), P(netX, y0, zTop), P(netX, y1, zTop)];
+      const x = Math.floor(Math.min(...pts.map((p) => p.x)) - 24);
+      const y = Math.floor(Math.min(...pts.map((p) => p.y)) - 24);
+      const w = Math.ceil(Math.max(...pts.map((p) => p.x)) + 24 - x);
+      const h = Math.ceil(Math.max(...pts.map((p) => p.y)) + 24 - y);
+      this.restBox = { x, y, w, h };
+      this.rest = this.scene.add.renderTexture(x, y, w * ss, h * ss).setOrigin(0).setScale(1 / ss).setDepth(depth);
+    }
+    const { x, y } = this.restBox;
+    this.g.setScale(ss).setPosition(-x * ss, -y * ss);
+    this.rest.clear();
+    this.rest.draw(this.g, -x * ss, -y * ss);
+    this.g.setScale(1).setPosition(0, 0);
+    this.g.setVisible(false);
+    this.rest.setVisible(true);
   }
 
   /** altura de la cinta en el lateral y (más baja en el centro, como una red real) */
@@ -128,6 +157,13 @@ export class NetView {
     if (!moving && !this.dirty) return;
     this.dirty = moving; // un último dibujo en reposo al acabar
     this.draw(now);
+    if (moving) {
+      // ondulando: el Graphics (vectorial) tapa la textura
+      this.g.setVisible(true);
+      this.rest.setVisible(false);
+    } else {
+      this.bakeRest(this.g.depth); // quieta otra vez: el último dibujo pasa a la textura
+    }
   }
 
   /** desplazamiento en profundidad (x) de un punto de la malla por los golpes */
@@ -237,6 +273,7 @@ export class NetView {
 
   destroy() {
     this.g.destroy();
+    this.rest.destroy();
   }
 }
 

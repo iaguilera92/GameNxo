@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { queuePortraitLoads } from '../characters/portrait';
+import { queueMascotaPerfil } from '../mascotas/mascotaArt';
 import { getPlayer } from '../domain/playerStore';
 import type { PlayerState } from '../domain/player';
 import { equippedFrame } from '../domain/profileFrames';
@@ -115,6 +117,8 @@ export class MatchmakingScene extends Phaser.Scene {
   }
 
   preload() {
+    queuePortraitLoads(this.load); // (09-12-2026, memoria) el partido libera los retratos que no usa: se vuelven a pedir aquí (pantalla VS)
+    queueMascotaPerfil(this.load, getPlayer().equipped.mascota);
     if (!this.textures.exists('menu-bg')) this.load.image('menu-bg', 'assets/menu-bg.webp');
     if (this.rankedBet || this.unranked) preloadRankBadges(this.load, [rankedView().league]);
     preloadSearchTimer(this.load);
@@ -219,7 +223,7 @@ export class MatchmakingScene extends Phaser.Scene {
     const masteredCharacters = tutorial ? undefined : completedMasteries(getPlayer().mastery);
     showVersusScreen(
       this,
-      { name: this.doubles ? `${p.name} + ${this.allyName}` : p.name, level: p.level, look: playerLook(p.skin), portraitSkin: p.skin as SkinId, wins: tutorial ? undefined : totalWins(), masteredCharacters, streak: p.level >= STREAK_LEVEL ? (getPlayer() as PlayerState).ranked.total.streak : 0, color: p.color, frame: tutorial ? null : equippedFrame(getPlayer() as PlayerState) },
+      { name: this.doubles ? `${p.name} + ${this.allyName}` : p.name, level: p.level, look: playerLook(p.skin), portraitSkin: p.skin as SkinId, mascota: getPlayer().equipped.mascota, wins: tutorial ? undefined : totalWins(), masteredCharacters, streak: p.level >= STREAK_LEVEL ? (getPlayer() as PlayerState).ranked.total.streak : 0, color: p.color, frame: tutorial ? null : equippedFrame(getPlayer() as PlayerState) },
       {
         name: botName,
         level: rivalLevel,

@@ -70,6 +70,11 @@ export interface BotTickInput {
   returnTarget?: { x: number; y: number };
   /** Pelota abierta que el rival persigue desde la red. */
   chaseTarget?: { x: number; y: number };
+  /**
+   * (09-12-2026, usuario) s que tarda SU DEFENSIVO (dash, destello, sombra…) en llevarlo de `from` a `to`. Con él, antes de lanzarlo
+   * comprueba que llega a la pelota; si no llega, no lo gasta (la escena avisa NO LLEGÓ). Sin él, como antes.
+   */
+  defensiveEta?: (from: { x: number; y: number }, to: { x: number; y: number }) => number;
 }
 
 export interface BotTickResult {
@@ -156,6 +161,8 @@ const DASH_AI = {
    * a ~40 px y le quedan ~0,1 s, lo que dura la frenada. La velocidad extra sigue hasta acabar `time` (mismo juego).
    */
   landDist: 30,
+  /** (09-12-2026) margen (s) al comprobar si llega con el DEFENSIVO: aceleración, frenada y el golpe */
+  etaSlack: 0.08,
 };
 const SMASH_AI = {
   /**
@@ -208,6 +215,13 @@ export class BotBrain {
    * alcance extra al pasar la pelota). Se apaga con la pelota siguiente y en cada punto.
    */
   dashBall = false;
+  /** (09-12-2026, usuario) para la pelota que viene quería el DEFENSIVO pero no llegaba ni con él: no lo usó (la escena muestra NO LLEGÓ si pierde el punto) */
+  dashHopeless = false;
+  /** (09-12-2026) última decisión del DEFENSIVO (solo diagnóstico: MatchScene la escribe en el log de localhost y la pone a null) */
+  lastDash: {
+    forced: boolean; need: number; why: string; body: { x: number; y: number }; target: { x: number; y: number };
+    plan: { x: number; y: number; t: number } | null; eta: number | null; speed: number;
+  } | null = null;
   private wasReading = false;
   /** (05-12-2026) REMATE_RESCUE (MatchScene): recogió la raqueta con tu SUPER SMASH en juego: usa el DEFENSIVO ya si lo tiene listo */
   private forceDash = false;
@@ -340,7 +354,16 @@ export class BotBrain {
     this.dashT = 0;
     this.dashDecided = false;
     this.dashBall = false;
+    this.dashHopeless = false;
     if (devFlag('dev.botDebug') === '1') console.info(`[rival] punto ${points.join('-')}${key ? ' (clave)' : ''}: modo ${mode}, dificultad ${this.ai.d.toFixed(2)}`);
+  }
+
+  /** (09-12-2026) s que tarda el sprint del DASH (DASH_AI.mult durante DASH_AI.time y luego su velocidad normal) en ir de `from` a `to`. */
+  sprintEta(from: { x: number; y: number }, to: { x: number; y: number }) {
+    const d = Math.max(0, Math.hypot(to.x - from.x, to.y - from.y) - HIT_RANGE * 0.4); // le basta tener la pelota a su alcance
+    const v = this.ai.speed;
+    const fast = v * DASH_AI.mult * DASH_AI.time;
+    return d <= fast ? d / (v * DASH_AI.mult) : DASH_AI.time + (d - fast) / v;
   }
 
   /** Dificultad actual (0..1). */
@@ -361,6 +384,7 @@ export class BotBrain {
     if (reading && !this.wasReading) {
       this.dashDecided = false;
       this.dashBall = false; // pelota nueva: el DEFENSIVO de la anterior ya no cuenta
+      this.dashHopeless = false;
     }
     this.wasReading = reading;
     const forced = this.forceDash && !frozen && phase === 'rally' && inp.ball.vx > 0; // espera a que tu SMASH salga hacia él
@@ -369,7 +393,21 @@ export class BotBrain {
       this.dashDecided = true;
       const target = inp.chaseTarget ?? this.ai.target;
       const need = Math.hypot(target.x - body.x, target.y - body.y) / this.ai.speed;
-      if (!inp.noAbilities && !this.netPractice && !this.safeFeed && this.dashCd <= 0 && (forced ? this.abil.dash > 0 : need > DASH_AI.needS && Math.random() < this.abil.dash)) {
+      const wants = !inp.noAbilities && !this.netPractice && !this.safeFeed && this.dashCd <= 0 && (forced ? this.abil.dash > 0 : need > DASH_AI.needS && Math.random() < this.abil.dash);
+      // (09-12-2026, usuario) antes de gastarlo: ¿con SU DEFENSIVO llega a donde la pelota cruza su profundidad, antes que ella? (si no, lo guarda)
+      const plan = wants && inp.defensiveEta ? BotAI.intercept(inp.ball, body.x) : undefined;
+      const reachable = !wants || !inp.defensiveEta || (!!plan && inp.defensiveEta(body, plan) + DASH_AI.etaSlack <= plan.t);
+      if (wants && !reachable) this.dashHopeless = true;
+      // (09-12-2026, usuario) diagnóstico (MatchScene lo escribe en _temp/logs/bot-defensivo.txt solo en localhost)
+      if (forced || need > DASH_AI.needS) {
+        const why = wants ? (reachable ? 'USA' : 'NO-LLEGA') : inp.noAbilities ? 'sin-habilidades' : this.netPractice ? 'practica-red' : this.safeFeed ? 'safeFeed'
+          : this.dashCd > 0 ? `recarga ${this.dashCd.toFixed(1)}s` : 'sorteo';
+        this.lastDash = {
+          forced, need, why, body: { x: body.x, y: body.y }, target: { x: target.x, y: target.y },
+          plan: plan ?? null, eta: plan && inp.defensiveEta ? inp.defensiveEta(body, plan) : null, speed: this.ai.speed,
+        };
+      }
+      if (wants && reachable) {
         this.dashT = DASH_AI.time;
         this.dashCd = DASH_COOLDOWN * this.cdK;
         this.dashAnim = true;

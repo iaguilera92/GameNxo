@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { queuePortraitLoads } from '../characters/portrait';
 import { EVENTOS, activeRetos, type EventoMap } from '../domain/eventosConfig';
 import { uiSound } from '../fx/uiSound';
 import { arcadeButton } from '../ui/modeButtons';
@@ -22,6 +23,7 @@ export class EventosScene extends Phaser.Scene {
   }
 
   preload() {
+    queuePortraitLoads(this.load); // (09-12-2026, memoria) el partido libera los retratos que no usa: se vuelven a pedir aquí (pantalla VS)
     if (!this.textures.exists('menu-bg')) this.load.image('menu-bg', 'assets/menu-bg.webp');
     // la imagen de cada mapa (la misma del partido: ya queda cargada para jugar)
     for (const m of EVENTOS.maps) queueAmbiente(this.load, m.ambiente);

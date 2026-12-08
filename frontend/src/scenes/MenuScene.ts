@@ -5,7 +5,8 @@ import { getProfile, levelProgress } from '../logic/Profile';
 import { makeHeroTurnable } from '../ui/heroTurn';
 import { queueNxoSpriteLoads, registerNxoAnims, releaseCharacterSprites, sheetsOf } from '../objects/NxoActor';
 import { releaseAmbientes } from '../view/CourtView';
-import { addPortrait, portraitDef } from '../characters/portrait';
+import { addPortrait, portraitDef, queuePortraitLoads } from '../characters/portrait';
+import { addPetIdle, addPetShadow, placePetBeside, queueMascotaPerfil, queueMascotaQuieto } from '../mascotas/mascotaArt';
 import { applyCharColor } from '../fx/CharColorFx';
 import type { SkinId } from '../characters/skins';
 import { roundedPoly } from '../ui/shapes';
@@ -350,9 +351,12 @@ export class MenuScene extends Phaser.Scene {
   }
 
   preload() {
+    queuePortraitLoads(this.load); // (09-12-2026, memoria) el partido libera los retratos que no usa: aquí se vuelven a pedir los que falten
+    queueMascotaPerfil(this.load, getPlayer().equipped.mascota);
+    queueMascotaQuieto(this.load, getPlayer().equipped.mascota); // (09-12-2026, usuario) el menú muestra la mascota en REPOSO (animada)
     const skin = getProfile().skin;
     const portrait = portraitDef(skin);
-    if (!portrait || !this.textures.exists(portrait.key)) queueNxoSpriteLoads(this.load, sheetsOf([[skin, 'front']]));
+    if (!portrait) queueNxoSpriteLoads(this.load, sheetsOf([[skin, 'front']]));
     if (!this.textures.exists('menu-bg')) this.load.image('menu-bg', 'assets/menu-bg.webp');
     if (!this.textures.exists('menu-bg-2v2')) this.load.image('menu-bg-2v2', 'assets/menu-bg-2v2.webp');
     if (!this.textures.exists('guide-click')) this.load.image('guide-click', 'assets/ui/guide-click.webp'); // mano del tutorial (guideFocus)
@@ -472,7 +476,9 @@ export class MenuScene extends Phaser.Scene {
     startIntroMusic(this); // música del menú (fx/introMusic.ts): sigue sonando en Personalizar, Tienda, Pase y Ranked
     this.xpGain = (this.registry.get('menu.xpGain') as number | undefined) ?? 0;
     this.registry.remove('menu.xpGain');
-    this.masteryGains = [];
+    // (09-12-2026, usuario) el progreso de MAESTRÍA de la partida se conoce ANTES de repartir monedas y EXP: playXpGain lo busca al terminar la EXP para mostrar
+    // la barra sobre el personaje (antes se calculaba después, en finishMatchRewards, y la barra nunca salía)
+    this.masteryGains = this.queuedMasteryProgress();
     // premio de una ruleta cobrada ANTES de abrir este menú (viene del final de la partida): la EXP se suma a la presentación de la EXP y las monedas llegan a su card
     const wg = this.registry.get('menu.wheelGain') as { coins: number; xp: number; coins2v2?: number } | undefined;
     const wheelAlreadyOpen = this.wheelOpenNow();
@@ -685,7 +691,17 @@ export class MenuScene extends Phaser.Scene {
       tutorial(25000); // respaldo una vez cerrada la ruleta y empezada la entrega
       const coinsTotal = this.matchCoins + this.pendingCoins;
       this.pendingCoins = 0; // ya va dentro del total
-      const xpStep = () => (this.xpGain > 0 ? (this.playXpGain(() => tutorial(200)), tutorial(9000)) : tutorial(500));
+      // (09-12-2026, usuario) sin EXP que repartir, la barra de MAESTRÍA igual sale sobre el personaje (con EXP la muestra playXpGain al terminar)
+      const masteryOnly = () => {
+        const g = this.masteryGains.find((x) => masteryLevel(x.after) === masteryLevel(x.before) && x.skin === getProfile().skin);
+        if (!g || !this.hero) return tutorial(500);
+        this.masteryWave(g, this.scale.width / 2, this.scale.height * 0.46, () => {
+          this.masteryGains = this.masteryGains.filter((x) => x.skin !== g.skin);
+          tutorial(200);
+        });
+        tutorial(9000);
+      };
+      const xpStep = () => (this.xpGain > 0 ? (this.playXpGain(() => tutorial(200)), tutorial(9000)) : masteryOnly());
       const coins2Step = () => (this.coins2v2Gain > 0 ? this.playCoins2v2(this.coins2v2Gain, xpStep) : xpStep());
       if (coinsTotal > 0) this.playMatchCoins(coinsTotal, coins2Step);
       else coins2Step();
@@ -715,15 +731,20 @@ export class MenuScene extends Phaser.Scene {
   /** zonas de los botones JUGAR y 2v2 (playRow): el MODO RIESGO los hace brillar mientras corre */
   private modeRects: { x: number; y: number; w: number; h: number }[] = [];
 
-  private finishMatchRewards(onDone: () => void) {
+  /** Maestría ganada en la partida SIN subir de nivel (una por personaje, con el efore más antiguo); no consume el registro. */
+  private queuedMasteryProgress(): MasteryGain[] {
     const levelUp = this.registry.get('menu.masteryLevelUp') as MasteryGain | undefined;
     const queued = this.registry.get('menu.masteryProgress') as MasteryGain[] | undefined;
     const progress = new Map<string, MasteryGain>();
     for (const gain of queued ?? []) {
       if (gain.skin !== levelUp?.skin) progress.set(gain.skin, { ...gain, before: progress.get(gain.skin)?.before ?? gain.before });
     }
+    return [...progress.values()];
+  }
+  private finishMatchRewards(onDone: () => void) {
+    const levelUp = this.registry.get('menu.masteryLevelUp') as MasteryGain | undefined;
     this.registry.remove('menu.masteryProgress');
-    this.masteryGains = [...progress.values()];
+    this.masteryGains = [];
     const finish = () => {
       const rematch = this.registry.get('menu.afterRewards') as ((source: Phaser.Scene) => void) | undefined;
       this.registry.remove('menu.afterRewards');
@@ -740,6 +761,58 @@ export class MenuScene extends Phaser.Scene {
       } });
       this.scene.bringToTop(MasteryScene.KEY);
     } else showProgress();
+  }
+
+  /**
+   * (09-12-2026, usuario) efecto de SUBIDA DE NIVEL sobre el personaje del menú cuando le llega la maestría: columna de luz, dos anillos en los pies,
+   * chispas que suben y un "salto" de escala. Todo en ADD, con el color de su pasiva.
+   */
+  private masteryLevelUpFx(color: number) {
+    const hero = this.hero;
+    if (!hero || !this.sys.isActive()) return;
+    const b = hero.obj.getBounds();
+    const cx = b.centerX;
+    const feet = b.bottom - b.height * 0.04;
+    const D = 196;
+    const beam = this.add.rectangle(cx, feet, b.width * 0.55, b.height * 1.25, color, 0.5).setOrigin(0.5, 1).setBlendMode(Phaser.BlendModes.ADD).setDepth(D).setScale(0.2, 0.3);
+    const core = this.add.rectangle(cx, feet, b.width * 0.18, b.height * 1.25, 0xffffff, 0.55).setOrigin(0.5, 1).setBlendMode(Phaser.BlendModes.ADD).setDepth(D).setScale(0.2, 0.3);
+    this.tweens.add({ targets: [beam, core], scaleX: 1, scaleY: 1, duration: 260, ease: 'Cubic.easeOut' });
+    this.tweens.add({ targets: [beam, core], alpha: 0, scaleX: 1.4, delay: 320, duration: 520, ease: 'Quad.easeIn', onComplete: () => { beam.destroy(); core.destroy(); } });
+    for (let k = 0; k < 2; k++) {
+      const ring = this.add.ellipse(cx, feet, b.width * 0.7, b.width * 0.2, color, 0).setStrokeStyle(5, k ? 0xffffff : color, 0.95).setBlendMode(Phaser.BlendModes.ADD).setDepth(D).setScale(0.3);
+      this.tweens.add({ targets: ring, scale: 1.9, alpha: 0, delay: k * 160, duration: 620, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+    }
+    for (let i = 0; i < 16; i++) {
+      const sp = this.add.circle(cx + Phaser.Math.Between(-b.width * 0.35, b.width * 0.35), feet - Phaser.Math.Between(0, b.height * 0.5), Phaser.Math.Between(3, 6), i % 3 ? color : 0xffffff, 1)
+        .setBlendMode(Phaser.BlendModes.ADD).setDepth(D + 1);
+      this.tweens.add({ targets: sp, y: sp.y - Phaser.Math.Between(80, 180), alpha: 0, scale: 0.3, delay: Phaser.Math.Between(0, 220), duration: Phaser.Math.Between(600, 900), ease: 'Quad.easeOut', onComplete: () => sp.destroy() });
+    }
+    const sx = hero.obj.scaleX;
+    const sy = hero.obj.scaleY;
+    this.tweens.add({ targets: hero.obj, scaleX: sx * 1.08, scaleY: sy * 1.08, duration: 160, yoyo: true, ease: 'Quad.easeOut', onComplete: () => hero.obj.setScale(sx, sy) });
+  }
+
+  /**
+   * (09-12-2026, usuario) PRUEBA (solo modo dev, botón bajo la card de RIESGO): la entrega de un partido sin subir de nivel de maestría, SOLO VISUAL
+   * (no guarda nada): 1 moneda, 1 EXP y luego +1 MAESTRÍA al personaje elegido, con los mismos tiempos que al volver de un partido.
+   */
+  private devMasteryTest() {
+    if (this.rewardsBusy || !this.hero) return;
+    const pr = getProfile();
+    let gain: MasteryGain = { skin: pr.skin, before: pr.masteryPoints, after: pr.masteryPoints + 1 };
+    // sin subir de nivel (esta entrega es la de "sin subida"): si +1 lo subiría, se simula el punto anterior
+    if (masteryLevel(gain.after) !== masteryLevel(gain.before)) gain = { skin: pr.skin, before: Math.max(0, pr.masteryPoints - 1), after: pr.masteryPoints };
+    this.setRewardsBusy(true);
+    const end = () => this.setRewardsBusy(false);
+    this.masteryGains = [gain];
+    this.playMatchCoins(1, () => {
+      this.xpGain = 1;
+      this.playXpGain(() => {
+        this.xpGain = 0;
+        end();
+      });
+      this.time.delayedCall(12000, end); // respaldo
+    });
   }
 
   /** Progreso de maestría sin subida de nivel: animación breve de barra sobre el personaje del menú. */
@@ -773,8 +846,11 @@ export class MenuScene extends Phaser.Scene {
         arrivals++;
         if (arrivals < N) return;
         const before = masteryProgress(gain.before), after = masteryProgress(gain.after);
+        this.masteryLevelUpFx(def.color); // (09-12-2026, usuario) al llegarle la maestría: efecto de SUBIDA DE NIVEL sobre el personaje
         const barW = Math.min(310, hero.rect.w * 0.72);
-        const barX = dst.x - barW / 2, barY = hero.rect.y + hero.rect.h * 0.18;
+        // (09-12-2026, usuario) la barra va SOBRE LA CABEZA del personaje (antes a un 18 % de su recuadro, encima de la cara)
+        const headTop = hero.obj.getBounds().y;
+        const barX = dst.x - barW / 2, barY = Math.max(48, headTop - 30);
         const root = this.add.container(0, 0).setDepth(205);
         const bar = this.add.graphics();
         const text = this.add.text(dst.x, barY - 22, `MAESTRÍA ${after.into}/${after.need}`, { fontFamily: FONT, fontSize: '19px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0.5);
@@ -787,15 +863,14 @@ export class MenuScene extends Phaser.Scene {
         root.add([bar, text]);
         this.tweens.addCounter({ from: before.frac, to: after.frac, duration: 850, ease: 'Cubic.easeOut', onUpdate: (tw) => paint(tw.getValue() ?? before.frac) });
         const up = masteryLevel(gain.after) > masteryLevel(gain.before);
-        const message = this.add.text(dst.x, hero.rect.y + hero.rect.h * 0.1, '+1 MAESTRÍA', { fontFamily: FONT, fontSize: '30px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 8 }).setOrigin(0.5).setDepth(206).setShadow(0, 0, css, 14, true, true);
+        const message = this.add.text(dst.x, barY - 58, '+1 MAESTRÍA', { fontFamily: FONT, fontSize: '30px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 8 }).setOrigin(0.5).setDepth(206).setShadow(0, 0, css, 14, true, true);
         const flash = this.add.ellipse(dst.x, dst.y, hero.rect.w * 1.1, hero.rect.h, def.color, 0.32).setBlendMode(Phaser.BlendModes.ADD).setDepth(194).setScale(0.6);
         this.tweens.add({ targets: flash, scale: 1.12, alpha: 0, duration: 780, onComplete: () => {
           flash.destroy();
           flashes++;
           if (flashes === 3) message.setText(up ? `¡${def.name.toUpperCase()} NIVEL ${after.level}!` : '+1 MAESTRÍA').setShadow(0, 0, up ? '#ffe14d' : css, 14, true, true);
         } });
-        this.tweens.add({ targets: hero.obj, scaleX: { from: hero.obj.scaleX, to: hero.obj.scaleX * 1.04 }, scaleY: { from: hero.obj.scaleY, to: hero.obj.scaleY * 1.04 }, duration: 170, yoyo: true });
-        sfx(this, 'recolectar-exp');
+        sfx(this, 'recolectar-exp'); // (el salto de escala del personaje lo hace masteryLevelUpFx)
         this.time.delayedCall(1850, () => {
           root.destroy(); total.destroy(); label.destroy(); message.destroy();
           done();
@@ -861,6 +936,17 @@ export class MenuScene extends Phaser.Scene {
         tagText.setShadow(0, 0, '#ffb13b', 8 * f, false, true);
       },
     );
+    // (09-12-2026, usuario) PRUEBA de la entrega de MAESTRÍA (solo modo dev): pastilla bajo la card de RIESGO (la sigue si se corre por el cofre)
+    let devBtn: Phaser.GameObjects.Container | null = null;
+    if (isDevMode()) {
+      const bw2 = 112;
+      const bh2 = 30;
+      const bg = this.add.graphics();
+      bg.fillStyle(0x0a1638, 0.95).fillRoundedRect(-bw2 / 2, -bh2 / 2, bw2, bh2, bh2 / 2).lineStyle(2, 0x7ff0ff, 1).strokeRoundedRect(-bw2 / 2, -bh2 / 2, bw2, bh2, bh2 / 2);
+      const tx = this.add.text(0, 0, 'PROBAR MAESTRÍA', { fontFamily: FONT, fontSize: '12px', color: '#7ff0ff' }).setOrigin(0.5);
+      devBtn = this.add.container(xChest, y + h / 2 + 30, [bg, tx]).setDepth(50).setSize(bw2, bh2).setInteractive({ useHandCursor: true });
+      devBtn.on('pointerup', () => this.devMasteryTest());
+    }
     const glow = this.riskGlow();
     let shown = '';
     const paint = () => {
@@ -874,6 +960,7 @@ export class MenuScene extends Phaser.Scene {
       if (!on) return;
       // con cofre, su sitio es del cofre: esta card a su izquierda
       c.x = chestStatus(getPlayer() as never, gameClock.now()).kind !== 'none' ? xChest - w - gap : xChest;
+      devBtn?.setX(c.x);
       // la máscara del destello sigue a la card (posición en pantalla)
       hotMask.clear().fillStyle(0xffffff).fillPoints(modeShape(w, h).map((p) => ({ x: p.x + c.x, y: p.y + c.y })), true);
       const live = unlocked && rs.phase !== 'closed';
@@ -2160,6 +2247,7 @@ export class MenuScene extends Phaser.Scene {
     const portrait = addPortrait(this, p.skin as SkinId, soloX, feetY + 8, soloHeight);
     const actor = portrait ? undefined : new Character(this, soloX - 10, feetY, playerLook(p.skin), 'front').setScale(4.8);
     const player = portrait ?? actor!;
+    const pet = addPetIdle(this, getPlayer().equipped.mascota)?.setPosition(soloX, feetY + 8).setOrigin(0.5, 1).setDepth(0.05).setVisible(false) // (refreshLeagueStage la coloca) (09-12-2026) DELANTE del personaje: en el menú no hay sitio a su derecha y quedaba tapada
     const heroBounds = player.getBounds();
     this.hero = { obj: player, rect: { x: heroBounds.x, y: heroBounds.y, w: heroBounds.width, h: heroBounds.height } };
     this.refreshLeagueStage = () => {
@@ -2190,6 +2278,7 @@ export class MenuScene extends Phaser.Scene {
 
     let partner: Phaser.GameObjects.Image | undefined;
     let displayedPartnerSkin: string | undefined;
+    let petShadow: Phaser.GameObjects.Ellipse | undefined;
     this.refreshLeagueStage = () => {
       const doubles = this.leagueMode === '2v2';
       const bgKey = doubles && this.textures.exists('menu-bg-2v2') ? 'menu-bg-2v2' : 'menu-bg';
@@ -2201,6 +2290,17 @@ export class MenuScene extends Phaser.Scene {
       const scale = doubles ? duoScale : soloScale;
       shadow.setPosition(x, y).setScale(doubles ? duoWidth / 460 : 1, doubles ? 40 / 90 : 1);
       player.setScale(scale);
+      // (09-12-2026, usuario) la mascota a la DERECHA del personaje, del alto de su rodilla al pie (mascotaArt.placePetBeside)
+      if (pet) {
+        const k = scale / soloScale;
+        // sin salirse por la derecha ni meterse bajo la card de RIESGO (a la derecha, a la altura de los pies)
+        placePetBeside(pet, x, y + 8, soloWidth * k, (portrait ? soloHeight : 150 * soloScale) * k).setVisible(true);
+        pet.setX(W - 36 - pet.displayWidth * 0.5); // (09-12-2026, usuario) más a la derecha: pegada al borde derecho (antes tope W - 128, W - 92, W - 64)
+        // (09-12-2026, usuario) su sombra, como la del personaje (mismo color y opacidad)
+        petShadow ??= addPetShadow(this, pet, 0x0a1a3a, 0.5, 1);
+        const sw = pet.displayWidth * 0.64; // (09-12-2026, usuario) sombra un poco menos grande (antes 0,8) // (el cuadro de la hoja de reposo trae aire a los lados)
+        petShadow.setPosition(pet.x, pet.y - sw * 0.06).setSize(sw, sw / 3).setDisplaySize(sw, sw / 3);
+      }
       if (portrait && movePortrait) {
         portrait.setY(y + 8);
         movePortrait(x, -portrait.displayHeight * 0.035);

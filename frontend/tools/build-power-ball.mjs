@@ -1,9 +1,9 @@
 // Arma la hoja de una BOLA DE PODER del INFERNO (hielo, viento, rayo…) a partir de una hoja con FONDO TRANSPARENTE y
 // los frames repartidos en filas (p. ej. 9 = 5 + 4, o 10 = 5 + 5).
-//   node tools/build-power-ball.mjs [hoja.png] [frames=9] [salida.png]
-//   hielo:  node tools/build-power-ball.mjs %USERPROFILE%/Downloads/inferno-ball-ice.png 9 public/assets/inferno-ball-ice.png
-//   viento: node tools/build-power-ball.mjs %USERPROFILE%/Downloads/inferno-ball-wild.png 10 public/assets/inferno-ball-wind.png
-//   rayo:   node tools/build-power-ball.mjs %USERPROFILE%/Downloads/inferno-ball-light.png 10 public/assets/inferno-ball-lightning.png
+//   node tools/build-power-ball.mjs [hoja.png] [frames=9] [salida.webp]
+//   hielo:  node tools/build-power-ball.mjs %USERPROFILE%/Downloads/inferno-ball-ice.png 9 public/assets/inferno-ball-ice.webp
+//   viento: node tools/build-power-ball.mjs %USERPROFILE%/Downloads/inferno-ball-wild.png 10 public/assets/inferno-ball-wind.webp
+//   rayo:   node tools/build-power-ball.mjs %USERPROFILE%/Downloads/inferno-ball-light.png 10 public/assets/inferno-ball-lightning.webp
 // - Cada frame se separa por las franjas vacías (sin alfa) entre filas y entre columnas, en orden de lectura.
 // - Igual que la bola de fuego (tools/build-inferno-ball.mjs): cada frame se centra en SU cuerpo (la pieza conexa más
 //   grande) y se escala con UN solo factor para que quepa entero (cristales, hojas, chispas) en una celda de 192 px.

@@ -1,5 +1,5 @@
 // Corta la hoja de la PALOMA del ambiente (art/ambiente/ambiente-paloma.png: 8 columnas x 3 filas, celdas de 271,5 x 241,3 px)
-// en una cuadrícula limpia de celdas enteras y a la mitad de tamaño -> public/assets/ambiente/paloma.png.
+// en una cuadrícula limpia de celdas enteras y a la mitad de tamaño -> public/assets/ambiente/paloma.webp.
 //   fila 1  en el suelo: quieta, camina, picotea (8 frames, en bucle)
 //   fila 2  despegue: de pie -> alas abiertas -> en el aire (8 frames; al revés = aterrizaje)
 //   fila 3  vuelo (8 frames, en bucle)
@@ -8,7 +8,7 @@
 // AVIÓN: node tools/build-paloma.mjs avion
 //   art/ambiente/ambiente-avion.png (8 columnas x 1 fila, mirando a la derecha; se va achicando = se aleja)
 // Las hojas fuente viven en art/ (fuera de public/: no van al APK).
-//   -> public/assets/ambiente/avion.png (fx/AmbientPlane.ts)
+//   -> public/assets/ambiente/avion.webp (fx/AmbientPlane.ts)
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

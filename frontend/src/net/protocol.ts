@@ -138,7 +138,7 @@ export interface BallWire {
   vx: number;
   vy: number;
   vz: number;
-  /** amortiguación / fricción especiales (dejada muerta); 0 = normales */
+  /** amortiguación / fricción especiales (dejada muerta); 0 = normales. damp > 1 (09-12-2026) = 1 + restitución del PRIMER bote, sin el reescalado por la gravedad propia (ESPECIAL en la red; Ball.stepBall) */
   damp?: number;
   fric?: number;
   /** aceleración lateral del saque con efecto (curva en el aire); el receptor la espeja */

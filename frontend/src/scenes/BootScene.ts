@@ -46,6 +46,7 @@ export class BootScene extends Phaser.Scene {
     for (const [key, file] of [
       ['marcador', 'mp3/marcador.mp3'],
       ['cargando', 'mp3/cargando.mp3'],
+      ['nagi-2', 'mp3/nagi-2.m4a'],
       ['inferno-hit', 'mp3/inferno.mp3'],
       ['golpe-fuerte', 'mp3/golpe-fuerte.mp3'],
       ['especial', 'mp3/especial.mp3'],

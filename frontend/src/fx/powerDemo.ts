@@ -30,7 +30,8 @@ import type { DefensivePower } from '../domain/defensivePowers';
 import type { SmashPower } from '../domain/smashPowers';
 import { SMASH_LOOK, smashCine } from './smashFx';
 import { INFERNO_LOOK, InfernoFire, type FxElement, type InfernoElement, infernoCine, infernoImpactFx, infernoSound, playUltiFile } from './InfernoFx';
-import { infernoGroundFx, powerImpactFx } from './ImpactFx';
+import { bounceImpactFx, defensiveImpactFx, infernoGroundFx, powerImpactFx, queueBounceFx, queueDefensiveImpactFx, queueSpecialImpactFx, queueStunImpactFx, queueUltiImpactFx, specialImpactFx, ultiImpactFx } from './ImpactFx';
+import { playImpact, queueHitFx } from './shotFx';
 import type { DemoRect, PowerDemo } from '../ui/PowerDialog';
 import { type TrailFx, type TrailLook, TrailParticles, drawRibbon } from './ballTrailFx';
 import { EnergyDemo } from './energyDemo';
@@ -65,6 +66,20 @@ const MUZZLE_Z = 59;
  * (× SHOT_SPEED). Antes 0,8: la pelota tardaba ~1,95 s en llegar a la raqueta; con 1,15, ~1,35 s (le llega a ~48 de alto tras el bote)
  */
 export const SPECIAL_SERVE_K = 1.15;
+
+/**
+ * (09-12-2026, usuario) hojas de efectos del partido que las demostraciones EN ACCIÓN (PERSONALIZAR y Tienda) también dibujan: rebote, aterrizaje del salto,
+ * impacto del defensivo, golpe del ESPECIAL y de la ULTI, aturdir y golpe normal. La escena que muestra la demostración lo llama en su preload.
+ */
+export function queuePowerDemoFx(load: Phaser.Loader.LoaderPlugin) {
+  queueBounceFx(load);
+  defFx.queueLandingFx(load);
+  queueDefensiveImpactFx(load);
+  queueSpecialImpactFx(load);
+  queueUltiImpactFx(load);
+  queueStunImpactFx(load);
+  queueHitFx(load);
+}
 /** dónde bota el ESPECIAL antes de llegar a la máquina (su cancha, entre la línea de saque y el fondo) */
 const SPECIAL_BOUNCE_X = COURT.right - 200;
 /** altura a la que la bola de la ULTI llega a la máquina (su cuerpo) */
@@ -644,7 +659,7 @@ class DefensiveDemo implements PowerDemo {
           infernoGroundFx(this.st, p.sx, p.sy, p.s, 'fire');
         } else if (!(this.rb?.power && !this.infernoFlight && this.special?.kind === 'smash'
           && this.ball.x > NET_X && this.specialBounces === 1
-          && smashBounceImpactFx(this.st, this.el as SmashPower, p.sx, p.sy, p.s, p.sy - 0.4))) {
+          && smashBounceImpactFx(this.st, this.el as SmashPower, p.sx, p.sy, p.s, p.sy - 0.4)) && !bounceImpactFx(this.st, p.sx, p.sy, p.s, p.sy - 0.4)) {
           const r = this.st.add.ellipse(p.sx, p.sy, 34 * p.s, 11 * p.s).setStrokeStyle(2.5 * p.s, 0xffffff, 0.8).setDepth(p.sy - 0.4);
           this.scene.tweens.add({ targets: r, scale: 2.4, alpha: 0, duration: 300, ease: 'Cubic.easeOut', onComplete: () => r.destroy() });
         }
@@ -697,10 +712,16 @@ class DefensiveDemo implements PowerDemo {
     aimShot(b, COURT.right - 230, LAT_C - this.side * 90, SHOT_SPEED * 0.95, 18);
     this.bounces = 0;
     const p = project(b.x, b.y, b.z);
-    const ring = this.st.add.circle(p.sx, p.sy, 16, 0xffffff, 0).setStrokeStyle(6, 0xffffff, 0.95).setDepth(p.sy + 8).setBlendMode(Phaser.BlendModes.ADD);
-    this.scene.tweens.add({ targets: ring, scale: 4, alpha: 0, duration: 320, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
-    const star = this.st.add.star(p.sx, p.sy, 8, 6, 44, 0xfff1b8, 0.9).setDepth(p.sy + 9).setBlendMode(Phaser.BlendModes.ADD).setScale(0.3);
-    this.scene.tweens.add({ targets: star, scale: 1.2, angle: 40, alpha: 0, duration: 260, ease: 'Cubic.easeOut', onComplete: () => star.destroy() });
+    // (09-12-2026) como en el partido: el golpe del DEFENSIVO lleva su escudo; el de un efecto de pelota, el golpe normal; sin las hojas, el aro de antes
+    const drawn = this.look
+      ? this.st.textures.exists('fx-golpe') && (playImpact(this.st, p.sx, p.sy, 0.5, p.s), true)
+      : defensiveImpactFx(this.st, p.sx, p.sy, p.s, p.sy + 9);
+    if (!drawn) {
+      const ring = this.st.add.circle(p.sx, p.sy, 16, 0xffffff, 0).setStrokeStyle(6, 0xffffff, 0.95).setDepth(p.sy + 8).setBlendMode(Phaser.BlendModes.ADD);
+      this.scene.tweens.add({ targets: ring, scale: 4, alpha: 0, duration: 320, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+      const star = this.st.add.star(p.sx, p.sy, 8, 6, 44, 0xfff1b8, 0.9).setDepth(p.sy + 9).setBlendMode(Phaser.BlendModes.ADD).setScale(0.3);
+      this.scene.tweens.add({ targets: star, scale: 1.2, angle: 40, alpha: 0, duration: 260, ease: 'Cubic.easeOut', onComplete: () => star.destroy() });
+    }
     this.shake(3);
     this.snd('golpe-fuerte', 0.7);
     this.phase = 'after';
@@ -1640,6 +1661,7 @@ class DefensiveDemo implements PowerDemo {
       this.fireBall?.setElement(el);
       const p = project(b.x, b.y, b.z);
       infernoImpactFx(this.st, p.sx, p.sy, p.s, el);
+      ultiImpactFx(this.st, el, p.sx, p.sy, p.s, 3502); // (09-12-2026) el golpe de la ULTI del partido (sprite)
       infernoSound.impact(this.st, el);
       this.shake(8);
     } else {
@@ -1652,6 +1674,9 @@ class DefensiveDemo implements PowerDemo {
       if (el === 'kraken' || el === 'dragon' || el === 'paint' || el === 'prism' || el === 'comet') {
         const p = project(b.x, b.y, b.z);
         smashStrikeFx(this.st, el, p.sx, p.sy, p.s, 3500);
+      } else {
+        const p = project(b.x, b.y, b.z);
+        specialImpactFx(this.st, el, p.sx, p.sy, p.s, 3501); // (09-12-2026) el golpe del ESPECIAL del partido (sprite del color del poder)
       }
       // (18-11-2026, usuario) ESPECIAL de SOMBRA o de LUZ: su propio golpe (especial-sombra-luz)
       const own = (el === 'shadow' || el === 'light') && this.scene.cache.audio.exists('especial-sombra-luz');

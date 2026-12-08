@@ -1,0 +1,6 @@
+GPU: ANGLE (AMD, AMD Radeon RX 6600 (0x000073FF) Direct3D11 vs_5_0 ps_5_0, D3D11) | CPU x 1
+partido listo: true
+partido (recien empezado): {"mb":319.4,"portraits":"portrait-mai,portrait-nxo","menuBg":false,"skin":"mai/nxo"}
+partido (+2,5 s)         : {"mb":319.4,"portraits":"portrait-mai,portrait-nxo","menuBg":false,"skin":"mai/nxo"}
+menu (tras volver)       : {"portraits":"portrait-flo,portrait-gus,portrait-isa,portrait-jun,portrait-mai,portrait-mat,portrait-net,portrait-nxo,portrait-rin,portrait-zac","menuBg":true}
+errores: 0 

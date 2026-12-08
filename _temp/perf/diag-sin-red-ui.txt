@@ -1,0 +1,219 @@
+GPU: ANGLE (AMD, AMD Radeon RX 6600 (0x000073FF) Direct3D11 vs_5_0 ps_5_0, D3D11) | CPU x 4
+partido listo: true
+ocultos por PERF_HIDE: 46
+{
+ "gpu": "ANGLE (AMD, AMD Radeon RX 6600 (0x000073FF) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+ "cpuX": 4,
+ "partido": {
+  "phase": "serve",
+  "score": "{\"shortMatch\":false,\"alternateServeEachPoint\":false,\"tiebreak\":null,\"games\":[1,0],\"points\":[2,0],\"serverOffset\":0,\"freeFrom\":0,\"pl",
+  "fpsActual": 234.14444602673615
+ },
+ "cuadros": {
+  "n": 14140,
+  "fpsMedio": 231.6,
+  "msMedio": 4.44,
+  "p50": 4.2,
+  "p95": 4.3,
+  "p99": 8.4,
+  "max": 1843.5,
+  "sobre20ms": 16,
+  "sobre33ms": 4,
+  "sobre50ms": 2
+ },
+ "webgl": {
+  "drawPorCuadro": 1.3,
+  "drawMax": 7,
+  "cambiosProgramaPorCuadro": 1.4,
+  "subidasTexturaPorSeg": 5.62,
+  "mbTexturaPorSeg": 0.04,
+  "kbBufferPorCuadro": 34.7,
+  "framebufferPorCuadro": 0.3,
+  "bindTexPorCuadro": 5.9
+ },
+ "longTasks": {
+  "n": 0,
+  "msTotal": 0
+ },
+ "objetos": {
+  "totalMedio": 419,
+  "totalMax": 429,
+  "tweensMedio": 6,
+  "tweensMax": 12,
+  "timersMedio": 2.1,
+  "textosMedio": 5.2,
+  "porTipoMedio": {
+   "Image(oculto)": 251,
+   "Graphics(oculto)": 52.8,
+   "Container(oculto)": 21.3,
+   "Text(oculto)": 18.5,
+   "Container": 15.7,
+   "Graphics": 11.2,
+   "Arc(oculto)": 8.1,
+   "Image": 6.1,
+   "Star(oculto)": 6,
+   "Ellipse": 5.5
+  }
+ },
+ "memoria": {
+  "heapMB0": 51.2,
+  "heapMB1": 48.8,
+  "texturasMB": 405,
+  "texturas": 320
+ },
+ "cpu": {
+  "scriptMs": 21073,
+  "taskMs": 32152
+ },
+ "perfil": {
+  "totalMs": 62717,
+  "idleMs": 31141,
+  "busyMs": 31576
+ }
+}
+--- Texturas por grupo
+mai-x x21 31.7MB
+nxof-x x22 20.8MB
+fx-ulti x6 15.2MB
+inferno-ball x8 13.5MB
+mai-front x12 12.6MB
+fx-aturdir x4 12.5MB
+nxo-front x10 12.1MB
+fx-especial x6 12.0MB
+maif-x x15 11.0MB
+mai-hit x7 10.2MB
+ambiente-3 x1 9.0MB
+fx-super x2 7.1MB
+ruleta-frame x3 7.0MB
+nxof-hit x7 6.5MB
+mai-u x5 6.1MB
+menu-bg x1 6.0MB
+portrait-isa x1 6.0MB
+portrait-flo x1 6.0MB
+portrait-rin x1 6.0MB
+portrait-mai x1 6.0MB
+portrait-mat x1 6.0MB
+portrait-zac x1 6.0MB
+--- CPU por archivo
+ 73.3 %  45958 ms (nativo)
+ 21.3 %  13346 ms phaser.js
+  3.1 %   1955 ms /src/scenes/MatchScene.ts
+  0.5 %    283 ms /src/fx/NetView.ts
+  0.4 %    237 ms /src/objects/NxoActor.ts
+  0.3 %    211 ms /src/objects/Ball.ts
+  0.2 %    111 ms /src/ui/Emotes.ts
+  0.1 %     48 ms /src/objects/Character.ts
+  0.1 %     41 ms /src/logic/PlayerMotion.ts
+  0.1 %     41 ms /src/fx/shotFx.ts
+  0.1 %     36 ms /src/config.ts
+  0.1 %     34 ms /src/view/projection.ts
+    0 %     30 ms /src/view/uiCamera.ts
+    0 %     30 ms /src/fx/timingFx.ts
+    0 %     28 ms /src/ai/BotBrain.ts
+    0 %     28 ms /src/fx/InfernoFx.ts
+--- Graphics / Text / formas visibles por origen (promedio). Comandos Graphics medios: 383 | formas medias: 8.4
+   0.9 vistos     143 cmd Graphics new Ball (/src/objects/Ball.ts:301:26)
+   0.4 vistos     101 cmd Graphics band (/src/fx/pointSplash.ts:32:25)
+   0.1 vistos      22 cmd Graphics new NxoActor (/src/objects/NxoActor.ts:713:29)
+     1 vistos      21 cmd Graphics extendTop (/src/view/CourtView.ts:134:26)
+     1 vistos      21 cmd Graphics drawCourtView (/src/view/CourtView.ts:117:26)
+     1 vistos      14 cmd Graphics MatchScene.layout (/src/scenes/MatchScene.ts:2821:66)
+   0.2 vistos      13 cmd Graphics showServeSpeedNotice (/src/fx/sideNotice.ts:92:23)
+   0.1 vistos      11 cmd Graphics showSideNotice (/src/fx/sideNotice.ts:55:23)
+   0.9 vistos       9 cmd Graphics new Ball (/src/objects/Ball.ts:300:26)
+   0.1 vistos       7 cmd Graphics Emotes.makeBubble (/src/ui/Emotes.ts:303:30)
+   0.1 vistos       5 cmd Graphics MatchScene.showServeHint (/src/scenes/MatchScene.ts:7924:24)
+   0.1 vistos       4 cmd Graphics new ServeTurnTag (/src/ui/ServeTurnTag.ts:22:27)
+   0.1 vistos       4 cmd Graphics MatchScene.outMark (/src/scenes/MatchScene.ts:10827:24)
+   0.1 vistos       3 cmd Graphics Object.show (/src/fx/sideNotice.ts:144:23)
+     0 vistos       2 cmd Graphics MatchScene.create (/src/scenes/MatchScene.ts:2468:30)
+     0 vistos       2 cmd Graphics new ServeButton (/src/ui/ServeButton.ts:13:27)
+   0.1 vistos       1 cmd Graphics new ServeButton (/src/ui/ServeButton.ts:24:29)
+     2 vistos       0 cmd ParticleEmitter HyperAura.build (/src/objects/HyperAura.ts:53:29)
+--- Pilas de las funciones mas caras (tiempo propio)
+ 17.5 % (program) (nativo):0 <= (root) (nativo):0
+  1.4 % GraphicsWebGLRenderer phaser.js:30284 <= render phaser.js:101753 <= render phaser.js:6312 <= render phaser.js:112611 <= render phaser.js:110764 <= step phaser.js:8614 <= g.step errorGuard.ts:28
+  1.3 % update /src/scenes/MatchScene.ts:14356 <= step phaser.js:112593 <= update phaser.js:110743 <= step phaser.js:8614 <= g.step errorGuard.ts:28 <= stepLimitFPS phaser.js:9035 <= step phaser.js:16404
+  1.2 % step phaser.js:112593 <= update phaser.js:110743 <= step phaser.js:8614 <= g.step errorGuard.ts:28 <= stepLimitFPS phaser.js:9035 <= step phaser.js:16404 <= (root) (nativo):0
+  1.1 % step phaser.js:8614 <= g.step errorGuard.ts:28 <= stepLimitFPS phaser.js:9035 <= step phaser.js:16404 <= (root) (nativo):0
+  0.9 % StableSort phaser.js:138217 <= depthSort phaser.js:17590 <= render phaser.js:112611 <= render phaser.js:110764 <= step phaser.js:8614 <= g.step errorGuard.ts:28 <= stepLimitFPS phaser.js:9035
+  0.9 % requestAnimationFrame (nativo):0 <= tick (nativo):17 <= (root) (nativo):0
+  0.8 % render phaser.js:101753 <= render phaser.js:6312 <= render phaser.js:112611 <= render phaser.js:110764 <= step phaser.js:8614 <= g.step errorGuard.ts:28 <= stepLimitFPS phaser.js:9035
+  0.7 % willRender phaser.js:18056 <= getVisibleChildren phaser.js:6337 <= render phaser.js:6312 <= render phaser.js:112611 <= render phaser.js:110764 <= step phaser.js:8614
+  0.7 % isEarHashed phaser.js:55095 <= earcutLinked phaser.js:55053 <= earcut phaser.js:55000 <= batchFillPath phaser.js:104586 <= GraphicsWebGLRenderer phaser.js:30284 <= render phaser.js:101753 <= render phaser.js:6312
+  0.6 % indexCurve phaser.js:55210 <= earcutLinked phaser.js:55053 <= earcut phaser.js:55000 <= batchFillPath phaser.js:104586 <= GraphicsWebGLRenderer phaser.js:30284 <= render phaser.js:101753 <= render phaser.js:6312
+  0.6 % batchFillPath phaser.js:104586 <= GraphicsWebGLRenderer phaser.js:30284 <= render phaser.js:101753 <= render phaser.js:6312 <= render phaser.js:112611 <= render phaser.js:110764 <= step phaser.js:8614
+  0.5 % bufferSubData (nativo):0 <= proto.<computed> (nativo):3 <= flush phaser.js:98977 <= flush phaser.js:97148 <= flush phaser.js:100904 <= setBlendMode phaser.js:101037 <= render phaser.js:101753
+  0.5 % ContainerWebGLRenderer phaser.js:27719 <= render phaser.js:101753 <= render phaser.js:6312 <= render phaser.js:112611 <= render phaser.js:110764 <= step phaser.js:8614 <= g.step errorGuard.ts:28
+--- Inclusivo (funcion y todo lo que llama)
+ 31.1 %  19493 ms step phaser.js:16404
+ 30.8 %  19301 ms stepLimitFPS phaser.js:9035
+ 30.7 %  19255 ms g.step /src/debug/errorGuard.ts:28
+ 30.7 %  19241 ms step phaser.js:8614
+ 16.8 %  10527 ms render phaser.js:110764
+ 15.9 %   9960 ms render phaser.js:112611
+   15 %   9391 ms render phaser.js:6312
+ 13.9 %   8730 ms render phaser.js:101753
+ 10.7 %   6739 ms update phaser.js:110743
+ 10.5 %   6589 ms step phaser.js:112593
+  6.1 %   3810 ms update /src/scenes/MatchScene.ts:14356
+  5.9 %   3678 ms GraphicsWebGLRenderer phaser.js:30284
+  5.7 %   3586 ms emit phaser.js:83
+  5.2 %   3292 ms ContainerWebGLRenderer phaser.js:27719
+  3.4 %   2158 ms batchFillPath phaser.js:104586
+  2.8 %   1766 ms earcut phaser.js:55000
+  2.3 %   1445 ms earcutLinked phaser.js:55053
+  2.2 %   1356 ms proto.<computed> (nativo):3
+  2.1 %   1298 ms flush phaser.js:98977
+  1.7 %   1091 ms flush phaser.js:97148
+  1.7 %   1085 ms flush phaser.js:100904
+  1.4 %    887 ms setBlendMode phaser.js:101037
+  1.2 %    774 ms depthSort phaser.js:17590
+  1.2 %    773 ms StableSort phaser.js:138217
+  1.2 %    770 ms tick (nativo):17
+  1.1 %    696 ms onRender phaser.js:104803
+  1.1 %    688 ms requestAnimationFrame (nativo):0
+  1.1 %    679 ms update phaser.js:133530
+  1.1 %    674 ms indexCurve phaser.js:55210
+  1.1 %    673 ms step phaser.js:133545
+  1.1 %    664 ms bufferSubData (nativo):0
+    1 %    631 ms update phaser.js:136098
+    1 %    622 ms setUniform1 phaser.js:102584
+  0.9 %    565 ms isEarHashed phaser.js:55095
+  0.9 %    544 ms setProgram phaser.js:101273
+  0.9 %    542 ms preRender phaser.js:101711
+  0.8 %    528 ms willRender phaser.js:18056
+  0.8 %    496 ms (anonima) phaser.js:6338
+  0.8 %    480 ms getVisibleChildren phaser.js:6337
+  0.7 %    441 ms RectangleWebGLRenderer phaser.js:45383
+--- CPU por funcion (tiempo propio)
+ 49.7 %  31141 ms (idle) (nativo):0
+ 17.5 %  10966 ms (program) (nativo):0
+  1.7 %   1037 ms GraphicsWebGLRenderer phaser.js:30284
+  1.3 %    801 ms update /src/scenes/MatchScene.ts:14356
+  1.2 %    758 ms step phaser.js:112593
+  1.1 %    692 ms emit phaser.js:83
+  1.1 %    688 ms requestAnimationFrame (nativo):0
+  1.1 %    664 ms bufferSubData (nativo):0
+  1.1 %    663 ms step phaser.js:8614
+    1 %    617 ms StableSort phaser.js:138217
+    1 %    609 ms ContainerWebGLRenderer phaser.js:27719
+  0.8 %    528 ms willRender phaser.js:18056
+  0.8 %    526 ms render phaser.js:101753
+  0.8 %    516 ms isEarHashed phaser.js:55095
+  0.7 %    428 ms indexCurve phaser.js:55210
+  0.6 %    401 ms batchFillPath phaser.js:104586
+  0.5 %    292 ms FillPathWebGL phaser.js:42646
+  0.4 %    281 ms bindTexture (nativo):0
+  0.4 %    273 ms update phaser.js:136661
+  0.4 %    271 ms clear (nativo):0
+  0.4 %    252 ms earcut phaser.js:55000
+  0.4 %    232 ms (garbage collector) (nativo):0
+  0.3 %    219 ms tick (nativo):17
+  0.3 %    216 ms sortLinked phaser.js:55222
+  0.3 %    192 ms earcutLinked phaser.js:55053
+  0.3 %    184 ms P.<computed> (nativo):5
+  0.3 %    172 ms render /src/objects/Ball.ts:454
+  0.3 %    158 ms batchSprite phaser.js:104251
+  0.2 %    156 ms sortByDepth phaser.js:17607
+  0.2 %    147 ms flush phaser.js:98977

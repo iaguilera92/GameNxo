@@ -28,9 +28,9 @@ const PORTRAITS: Partial<Record<SkinId, PortraitDef>> = {
   nxo: {
     key: 'portrait-nxo',
     file: 'personajes/Nxo/pj-nxo.webp',
-    w: 1024, // (20-11-2026) retrato nuevo: nuca más corta y cuerdas rectas (verde croma quitado, también dentro de la raqueta)
+    w: 1024, // (08-12-2026) retrato actualizado desde pj-nxo.png; croma verde quitado
     h: 1535,
-    box: { x0: 136, y0: 11, x1: 992, y1: 1396 },
+    box: { x0: 118, y0: 15, x1: 992, y1: 1439 },
   },
   mai: {
     key: 'portrait-mai',
@@ -41,9 +41,20 @@ const PORTRAITS: Partial<Record<SkinId, PortraitDef>> = {
   },
 };
 
-/** Encola la carga de los retratos (se llama desde la escena de arranque). */
+/**
+ * Encola la carga de los retratos que falten (BootScene y el preload de Menu, Matchmaking, LanSearch y Eventos: tras un partido hay que volver a pedirlos,
+ * ver `releasePortraits`).
+ */
 export function queuePortraitLoads(load: Phaser.Loader.LoaderPlugin) {
-  for (const p of Object.values(PORTRAITS)) if (p) load.image(p.key, p.file);
+  for (const p of Object.values(PORTRAITS)) if (p && !load.textureManager.exists(p.key)) load.image(p.key, p.file);
+}
+/**
+ * (09-12-2026, memoria) Libera los retratos que el partido no usa (~6 MB de memoria gráfica cada uno; son 9): quedan los de `keepSkins` (los que juegan).
+ * MatchScene lo llama cuando la pantalla VS ya se quitó. Los scenes que los dibujan los vuelven a pedir en su preload con `queuePortraitLoads`.
+ */
+export function releasePortraits(scene: Phaser.Scene, keepSkins: readonly string[]) {
+  const keep = new Set(keepSkins.map((s) => PORTRAITS[s as SkinId]?.key));
+  for (const p of Object.values(PORTRAITS)) if (p && !keep.has(p.key) && scene.textures.exists(p.key)) scene.textures.remove(p.key);
 }
 
 /**

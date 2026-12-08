@@ -1,0 +1,4 @@
+GPU: ANGLE (AMD, AMD Radeon RX 6600 (0x000073FF) Direct3D11 vs_5_0 ps_5_0, D3D11) | CPU x 1
+partido listo: true
+{"inicio":{"vis":true,"scale":0.456,"frame":"__BASE"},"maximo":{"vis":true,"scale":0.778,"frame":"__BASE"},"soltando":{"vis":true,"alpha":0.68},"fin":{"vis":false},"fuego":{"vis":true,"frame":"__BASE"},"fuegoFin":{"vis":false}}
+errores: 0 

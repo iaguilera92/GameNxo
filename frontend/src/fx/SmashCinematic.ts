@@ -89,6 +89,85 @@ export const ULTI_CHARGE_ART = {
   key: 'ulti-charge', file: 'assets/ulti-charge.webp', w: 192, h: 256, frames: 8, fps: 14,
 } as const;
 
+/**
+ * (09-12-2026, usuario) AURA DE HUMO de la pose de carga del ESPECIAL (el cuadro 4 del golpe fuerte alterno, `windup`): vapor que sube DETRÁS de la espalda del personaje,
+ * 4 cuadros en bucle. Hoja de solo humo sobre negro (ADD): `tools/build-aura-humo.py` desde art/aura/aura-humo.png. Todos los personajes hacen el mismo movimiento, así que se
+ * ancla al cuadro del propio sprite (su `getBounds()`): el cuadro de origen es un CUADRADO del alto del cuadro del personaje y `crop` es donde está el humo dentro de él
+ * (fracciones). Se espeja si el sprite está espejado. `scale` / `dx` / `dy` (fracciones del alto) para ajustar a ojo.
+ */
+export const AURA_SMOKE = {
+  key: 'fx-aura-humo', file: 'assets/fx/aura-humo.webp', frames: 4, fps: 8, w: 438, h: 480,
+  // (09-12-2026, usuario) hoja GENÉRICA de la pose del cuadro 4 del golpe fuerte de derecha (forehand-power, golpes-3): el humo nace del contorno general de
+  // esa pose. `crop` = dónde está el humo dentro del cuadro de la hoja (ancho / alto = cellAspect); `cell` = el cuadro de la hoja respecto a la SILUETA del
+  // personaje (sus píxeles opacos): x / y desde su esquina y alto, en fracciones de su ancho / alto. Medido superponiendo la hoja al cuadro 4 de NXO.
+  crop: { x0: 0.009, y0: 0.007, x1: 0.963, y1: 0.897 },
+  cellAspect: 578.5 / 680,
+  cell: { x: -0.3, y: -0.05, h: 1.15 },
+  /** solo con estas animaciones: derecha fuerte (golpes-3, para la que se dibujó), revés fuerte y la derecha alterna (golpes-10); (09-12-2026, usuario) */
+  anims: ['-hit-forehand-power', '-hit-backhand-power', '-hit-forehand-power-alt'],
+  dx: 0, dy: 0, alpha: 1, white: 0.65,
+} as const;
+/** caja de los píxeles OPACOS de un cuadro, en fracciones de su tamaño real (con el recorte del atlas); se mide una vez por cuadro */
+/** `armLeft`: en la franja 35-50 % del alto la silueta llega más lejos a la IZQUIERDA (el brazo estirado): la pose está espejada respecto a la de la hoja del humo (NXO, brazo a la derecha) */
+type OpaqueBox = { x0: number; y0: number; x1: number; y1: number; armLeft: boolean };
+const opaqueBoxes = new Map<string, OpaqueBox | null>();
+function opaqueBox(fr: Phaser.Textures.Frame) {
+  const id = `${fr.texture.key}#${fr.name}`;
+  if (opaqueBoxes.has(id)) return opaqueBoxes.get(id)!;
+  let out: OpaqueBox | null = null;
+  try {
+    const cw = fr.cutWidth;
+    const ch = fr.cutHeight;
+    const cv = document.createElement('canvas');
+    cv.width = cw;
+    cv.height = ch;
+    const cx = cv.getContext('2d', { willReadFrequently: true });
+    if (cx && cw > 0 && ch > 0) {
+      cx.drawImage(fr.source.image as CanvasImageSource, fr.cutX, fr.cutY, cw, ch, 0, 0, cw, ch);
+      const d = cx.getImageData(0, 0, cw, ch).data;
+      let x0 = cw, y0 = ch, x1 = -1, y1 = -1;
+      for (let y = 0; y < ch; y++) {
+        for (let x = 0; x < cw; x++) {
+          if (d[(y * cw + x) * 4 + 3] > 40) {
+            if (x < x0) x0 = x;
+            if (x > x1) x1 = x;
+            if (y < y0) y0 = y;
+            if (y > y1) y1 = y;
+          }
+        }
+      }
+      if (x1 >= x0) {
+        const ss = fr.trimmed ? (fr as unknown as { data?: { spriteSourceSize?: { x: number; y: number } } }).data?.spriteSourceSize : undefined;
+        const ox = ss?.x ?? 0;
+        const oy = ss?.y ?? 0;
+        // lado del brazo estirado: alcance a cada lado del centro en la franja 35-50 % del alto
+        let bl = cw, br = -1;
+        for (let y = Math.floor(y0 + 0.35 * (y1 - y0)); y < y0 + 0.5 * (y1 - y0); y++) {
+          for (let x = x0; x <= x1; x++) {
+            if (d[(y * cw + x) * 4 + 3] > 40) {
+              if (x < bl) bl = x;
+              if (x > br) br = x;
+            }
+          }
+        }
+        const mid = (x0 + x1 + 1) / 2;
+        const armLeft = br >= bl && mid - bl > br + 1 - mid;
+        out = { x0: (ox + x0) / fr.realWidth, y0: (oy + y0) / fr.realHeight, x1: (ox + x1 + 1) / fr.realWidth, y1: (oy + y1 + 1) / fr.realHeight, armLeft };
+      }
+    }
+  } catch {
+    out = null;
+  }
+  opaqueBoxes.set(id, out);
+  return out;
+}
+export function queueAuraSmoke(load: Phaser.Loader.LoaderPlugin) {
+  const a = AURA_SMOKE;
+  if (!load.textureManager.exists(a.key)) load.spritesheet(a.key, a.file, { frameWidth: a.w, frameHeight: a.h });
+}
+/** (09-12-2026, usuario) sonido del humo (nagi-2): volumen y fundido de salida (ms) */
+const SMOKE_VOL = 0.8;
+const SMOKE_FADE_MS = 500;
 export function smashCineEnabled() {
   if (!SMASH_CINE.enabled) return false;
   try {
@@ -122,6 +201,8 @@ export interface CineStart {
   freeze: Phaser.GameObjects.Sprite[];
   /** sprites del ejecutor: se sueltan `leadMs` antes del golpe para que la raqueta llegue al impacto justo */
   executor: Phaser.GameObjects.Sprite[];
+  /** sprite del personaje al que se le pega el AURA DE HUMO detrás mientras dura la pose de carga (AURA_SMOKE); sin él, sin humo */
+  smoke?: Phaser.GameObjects.Sprite;
   leadMs: number;
   /** Una preparación animada antes del efecto, con pose de impacto controlada por la cinemática. */
   windup?: {
@@ -161,6 +242,55 @@ export class SmashCinematic {
   private racketGlow: Phaser.GameObjects.Image;
   private flashImg: Phaser.GameObjects.Image;
   private ultiCharge?: Phaser.GameObjects.Image;
+  private smokeImg?: Phaser.GameObjects.Image;
+  private smokeSnd?: Phaser.Sound.BaseSound;
+  private smokeOn = false;
+  /** silueta (fracciones del cuadro) de la pose al empezar el humo */
+  private smokeBox?: OpaqueBox;
+  private smokeFade = 0;
+  private smokeEnd = 0;
+  /** sonido del humo (nagi-2): suena una vez y sus últimos SMOKE_FADE_MS bajan de volumen (antes terminaba de golpe) */
+  private playSmokeSnd() {
+    if (!this.scene.cache.audio.exists('nagi-2')) return;
+    this.stopSmokeSnd();
+    const snd = this.scene.sound.add('nagi-2', { volume: SMOKE_VOL }) as Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound;
+    this.smokeSnd = snd;
+    snd.once('complete', () => {
+      if (this.smokeSnd !== snd) return;
+      this.stopSmokeSnd();
+    });
+    snd.play();
+    const ms = (snd.duration || 0) * 1000;
+    if (ms > SMOKE_FADE_MS) this.smokeEnd = window.setTimeout(() => this.fadeSmokeSnd(), ms - SMOKE_FADE_MS);
+  }
+  /** baja el volumen hasta 0 en SMOKE_FADE_MS (tiempo real: la cinemática pausa los tweens de la escena) y lo para */
+  private fadeSmokeSnd() {
+    const snd = this.smokeSnd as (Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound) | undefined;
+    window.clearTimeout(this.smokeEnd);
+    if (!snd || !snd.isPlaying || this.smokeFade) return;
+    const v0 = snd.volume;
+    const t0 = performance.now();
+    this.smokeFade = window.setInterval(() => {
+      const k = Math.min(1, (performance.now() - t0) / SMOKE_FADE_MS);
+      if (this.smokeSnd !== snd || !snd.isPlaying || k >= 1) {
+        if (this.smokeSnd === snd) this.stopSmokeSnd();
+        else {
+          window.clearInterval(this.smokeFade);
+          this.smokeFade = 0;
+        }
+        return;
+      }
+      snd.setVolume(v0 * (1 - k));
+    }, 30);
+  }
+  private stopSmokeSnd() {
+    window.clearTimeout(this.smokeEnd);
+    window.clearInterval(this.smokeFade);
+    this.smokeFade = 0;
+    this.smokeSnd?.stop();
+    this.smokeSnd?.destroy();
+    this.smokeSnd = undefined;
+  }
   private front: Phaser.GameObjects.Graphics;
   private parts: Particle[] = [];
   private lastE = 0;
@@ -269,6 +399,10 @@ export class SmashCinematic {
   private finish() {
     const o = this.opts;
     this.ultiCharge?.setVisible(false);
+    this.smokeImg?.setVisible(false);
+    this.smokeOn = false;
+    this.smokeBox = undefined;
+    this.fadeSmokeSnd(); // (09-12-2026, usuario) baja en 0,5 s en vez de cortarse de golpe
     this.lastMs = performance.now() - this.t0 + (o?.windup?.durationMs ?? 0);
     if (o) this.lastFocus = o.focus();
     this.unfreeze();
@@ -326,6 +460,10 @@ export class SmashCinematic {
     this.racketGlow.setVisible(false);
     this.flashImg.setVisible(false);
     this.ultiCharge?.setVisible(false);
+    this.smokeImg?.setVisible(false);
+    this.smokeOn = false;
+    this.smokeBox = undefined;
+    this.fadeSmokeSnd(); // (09-12-2026, usuario) baja en 0,5 s en vez de cortarse de golpe
     this.dragonBody?.clear().setVisible(false);
     this.dragonFire?.clear().setVisible(false);
     this.krakenWater?.clear().setVisible(false);
@@ -523,6 +661,50 @@ export class SmashCinematic {
         .setDepth(f.depth + 0.5).setTint(C.gold)
         .setAlpha((0.2 + 0.7 * energy) * darkK * fade).setVisible(true);
     } else this.ultiCharge?.setVisible(false);
+    // --- aura de HUMO detrás del personaje (pose de carga del ESPECIAL): cuadrado del alto de su cuadro, el humo a la izquierda (espalda)
+    const smokeSp = this.opts?.smoke;
+    const sm = AURA_SMOKE;
+    if (smokeSp && smokeSp.active && e < P.hitAtMs && this.scene.textures.exists(sm.key) && sm.anims.some((k) => !!smokeSp.anims.currentAnim?.key.endsWith(k))) {
+      this.smokeImg ??= this.scene.add.image(0, 0, sm.key, 0).setOrigin(0, 0).setBlendMode(Phaser.BlendModes.ADD);
+      if (!this.smokeOn) {
+        this.smokeOn = true;
+        this.playSmokeSnd();
+      }
+      // (09-12-2026, usuario: "debe salir del cuerpo") se ancla a la SILUETA real del cuadro de la pose (sus píxeles opacos, medidos una vez al empezar),
+      // no al cuadro entero del sprite (que trae mucho aire alrededor)
+      if (!this.smokeBox) this.smokeBox = opaqueBox(smokeSp.frame) ?? { x0: 0.25, y0: 0.05, x1: 0.75, y1: 1, armLeft: true };
+      const ob = this.smokeBox;
+      const b = smokeSp.getBounds();
+      const m = smokeSp.getWorldTransformMatrix();
+      const mirror = (m.a < 0) !== smokeSp.flipX; // el sprite se ve espejado
+      // (09-12-2026) NXO hace la pose con el brazo a la DERECHA y el resto de personajes a la IZQUIERDA: el humo sigue la pose del cuadro, no solo el espejo del sprite
+      const flipSmoke = mirror !== ob.armLeft;
+      const bodyX0 = b.x + (mirror ? 1 - ob.x1 : ob.x0) * b.width;
+      const bodyX1 = b.x + (mirror ? 1 - ob.x0 : ob.x1) * b.width;
+      const bodyY0 = b.y + ob.y0 * b.height;
+      const bodyH = (ob.y1 - ob.y0) * b.height;
+      const bodyW = bodyX1 - bodyX0;
+      // cuadro de la hoja sobre la silueta (espejado alrededor de ella si el sprite mira al otro lado) y, dentro, el recorte del humo
+      const cellH = sm.cell.h * bodyH;
+      const cellW = cellH * sm.cellAspect;
+      const cellX = flipSmoke ? bodyX1 - sm.cell.x * bodyW - cellW : bodyX0 + sm.cell.x * bodyW;
+      const cellY = bodyY0 + sm.cell.y * bodyH;
+      const w = (sm.crop.x1 - sm.crop.x0) * cellW;
+      const h = (sm.crop.y1 - sm.crop.y0) * cellH;
+      const left = (flipSmoke ? cellX + (1 - sm.crop.x1) * cellW : cellX + sm.crop.x0 * cellW) + (flipSmoke ? -sm.dx : sm.dx) * bodyH;
+      const top = cellY + sm.crop.y0 * cellH + sm.dy * bodyH;
+      const mixWhite = (c: number) => Phaser.Display.Color.GetColor(
+        Math.round(((c >> 16) & 255) * (1 - sm.white) + 255 * sm.white), Math.round(((c >> 8) & 255) * (1 - sm.white) + 255 * sm.white), Math.round((c & 255) * (1 - sm.white) + 255 * sm.white));
+      this.smokeImg
+        .setFrame(Math.floor((e * sm.fps) / 1000) % sm.frames)
+        .setFlipX(flipSmoke)
+        .setPosition(left, top)
+        .setDisplaySize(w, h)
+        .setDepth(f.depth - 0.4)
+        .setTint(mixWhite(C.hot))
+        .setAlpha(sm.alpha * clamp01(e / 250) * clamp01((P.hitAtMs - e) / 120))
+        .setVisible(true);
+    } else { this.smokeImg?.setVisible(false); this.smokeOn = false; this.smokeBox = undefined; }
     const throb = 1 + Math.sin(e / 38) * 0.06;
     const aura: [number, number, number][] = P.aura ?? [
       [1.25, C.hot, 0.16],

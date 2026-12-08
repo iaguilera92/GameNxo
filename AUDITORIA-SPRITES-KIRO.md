@@ -8,6 +8,38 @@ Revisión de los cambios de Kiro del 12-11-2026: `build-moves.mjs`, `build-ulti.
 - Anotar en `NOTAS-CLAUDE.txt` lo que se cambie.
 - Al terminar, correr `npx tsc --noEmit`, `npm run build` y `node tools/test-*.mjs` desde `frontend/`.
 
+## Estado al 09-12-2026 (Kiro)
+
+Revisado contra el código de hoy. Lo de abajo reemplaza a la lista de pendientes de más arriba; el texto original se deja como historial.
+
+**Resuelto**
+- **1. Tira vieja sin aviso:** `pngToWebp` (`tools/image-out.mjs`) convierte a un `.tmp.webp`, comprueba que mida lo mismo que el PNG y solo entonces reemplaza al `.webp` final;
+  si Chrome falla, se cuelga o deja un archivo vacío, la herramienta se detiene con un error claro. `build-moves` y `build-ulti` guardan con `saveWebp`.
+- **2. `make-button-sprites.mjs`:** lee el original con `webpToPng` y escribe `public/assets/ui/*.webp` con `saveWebp`; `src/ui/buttonArt.ts` carga esos `.webp`.
+- **3. Herramientas que escribían PNG:** `build-inferno-ball`, `build-power-ball`, `build-trail-ball`, `build-charge-fx`, `build-paloma`, `build-nxo-sprites`,
+  `build-helicopter-rival` y `build-end-poses` salen en WebP por `saveWebp` / `pngToWebp`. Quedan en PNG a propósito: íconos de Android (`make-android-icons`),
+  miniaturas de emotes, vistas previas (`preview-char-colors`) y `remove-*chroma` (editan fuentes).
+- **4. Personaje nuevo = una entrada:** la lista exacta de lo que se toca a mano está en la regla 9 de la guía.
+- **5. Guía desactualizada:** árbol de carpetas, nombre `<prefix>-ulti.png`, tabla de herramientas y valores fijos del contrato ya están al día. Hoy se quitaron dos `$1` sueltos
+  y se añadió la §9 (efectos del juego: cuáles van por hoja y cuáles por código, y cómo añadir uno).
+- **6. Valores fijos:** documentados en la §3 de la guía ("Valores fijos del contrato"); no se movieron al registro.
+- **Menor:** el código muerto de `build-moves.mjs` (`keepMain`, `WEBP`) y las referencias viejas de `README.md` y `vite.config.ts` ya no existen.
+
+**Hecho el 09-12-2026 (segunda tanda)**
+- **`monedas-2..5.png`:** pasadas a WebP de 640 px (de 5 MB a 230 KB, y de ~6 MB a ~1,6 MB de memoria gráfica cada una); los PNG originales quedaron en `frontend/art/monedas/` y `MatchEndScene.ts` carga los `.webp`.
+  Ya no queda ningún PNG del juego en `public/assets/` fuera de `personajes/`.
+- **Retratos y `menu-bg` en el partido:** `MatchScene` los libera cuando la pantalla VS ya se quitó (quedan los retratos de quienes juegan) y `Menu`, `Matchmaking`, `LanSearch` y `Eventos`
+  los vuelven a pedir en su preload (`queuePortraitLoads` ahora solo carga los que faltan). Medido en el partido: 374 -> 319 MB de texturas; al volver al Menú regresan los 10 retratos y el fondo, sin errores de consola.
+- **Cargando golpe:** `fx/chargeFx.ts` ya no tiene código propio de TIEMPO: la estructura nueva (8 cuadros en bucle que crecen con la carga) es el campo `loop` de `CHARGE_ART`. La herramienta
+  `tools/build-charge-sheet.py <id>` (reemplaza a `build-charge-time.py`; reproduce `charge-time.webp` byte a byte) procesa cualquier hoja nueva. Hoja nueva = ejecutar esa herramienta y pegar sus valores.
+- **Comentarios viejos:** las cabeceras de `build-power-ball`, `build-inferno-ball`, `build-trail-ball` y `build-paloma` decían que sacaban `.png` (y sus ejemplos con salida `.png` habrían fallado);
+  `InfernoFx.ts` nombraba a `build-ice-ball.mjs` (no existe; es `build-power-ball.mjs`).
+
+**Pendiente**
+- **Cargando golpe:** faltan por rehacer (hojas nuevas de 8 cuadros, 4 × 2): fuego, energía, hielo, tulipán, rayo, viento, sombra, luz y glitch. Mientras tanto siguen con los 10 cuadros de `build-charge-fx.mjs`.
+- **`.gitignore`:** `_temp/` (80 MB de respaldos) no está; no lo agregué (lo decide el usuario: hoy los respaldos se versionan).
+- **Menor sin revisar:** `flipX` con `COLS[1]` en `build-moves.mjs`; errores con volcado de Node en vez de `fail()`; `build-ulti all png`.
+- **Sin verificar a mano:** la lista del final de este documento sigue vigente.
 ## Lo que ya está bien (verificado)
 - `tsc`, `npm run build` y los 5 `test-*.mjs` pasan.
 - `dist` pesa 21,1 MB y no trae ningún PNG en `assets/characters/`.

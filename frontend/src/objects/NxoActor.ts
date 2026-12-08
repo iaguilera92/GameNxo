@@ -695,6 +695,11 @@ const SWING = {
   followPower: 0.5,
   recover: 0.75, // Ãºltimos 2 frames
   maxImpactMs: 80, // (20-11-2026, usuario: "no está preciso el golpe con el sprite") antes 160: la pelota salía y la raqueta llegaba tarde // (impacto en el frame 8: la raqueta tarda algo mÃ¡s en llegar) // el destello nunca se retrasa mÃ¡s que esto respecto al golpe fÃ­sico
+  // (09-12-2026, usuario) variante del especial de derecha (forehand-power-alt, hoja golpes-10): los cuadros 5, 6 y 7 pasan rápido (antes cada uno ~130 ms tras el impacto) y
+  // se queda en el 8 un rato al terminar
+  altHitStopMs: 45,
+  altFollow: 1.6,
+  altHoldMs: 650,
   followLock: 3, // frames tras el impacto en que el seguimiento no se corta al moverse (se ven el 7 y el 8 completos)
 };
 /** Estela de la raqueta (arco en el impacto), en unidades del Character (alto = CHAR_UNITS_H). */
@@ -1271,7 +1276,7 @@ export class NxoActor {
     this.rivalRemateFall = rivalRemateFall;
     this.followHold = useAlt ? 7 : rivalRemateFall ? 6 : -1;
     this.followHeld = false;
-    this.followMs = useAlt ? 500 : 0;
+    this.followMs = useAlt ? SWING.altHoldMs : 0;
     // la velocidad sube lo justo para que el contacto llegue dentro de maxImpactMs aunque el golpe arranque lejos del impacto
     const maxImpactMs = useAlt && chargePose ? 150 : SWING.maxImpactMs;
     const need = (impact - start) / (info.fps * (maxImpactMs / 1000));
@@ -2292,11 +2297,12 @@ export class NxoActor {
       this.scene.tweens.add({ targets: this.sprite, angle: (power ? -6 : -4) * this.facing, duration: 70, yoyo: true, ease: 'Quad.easeOut' });
       if (!this.swingInferno) this.playSwoosh(power);
       // (20-11-2026, usuario) ESPECIAL: se queda en el frame del golpe `impactHoldMs` (holdImpact) y luego sigue
-      const stopMs = Math.max(power ? SWING.hitStopPowerMs : SWING.hitStopMs, this.impactHoldMs);
+      const isAlt = anim?.key === hitKey(ALT_FOREHAND, this.P.key);
+      const stopMs = Math.max(isAlt ? SWING.altHitStopMs : power ? SWING.hitStopPowerMs : SWING.hitStopMs, this.impactHoldMs);
       this.impactHoldMs = 0;
       this.scene.time.delayedCall(stopMs, () => {
         if (this.state !== 'swing') return;
-        this.sprite.anims.timeScale = power ? SWING.followPower : SWING.follow;
+        this.sprite.anims.timeScale = isAlt ? SWING.altFollow : power ? SWING.followPower : SWING.follow;
         this.sprite.anims.resume();
       });
       return;
@@ -2318,7 +2324,7 @@ export class NxoActor {
     if (!this.rivalRemateFall && !advancingCombo && anim?.key !== hitKey(ALT_FOREHAND, this.P.key) &&
       this.swingHitDone && frame >= Math.min(this.swingFrames - 1, this.swingImpact + SWING.followLock)) this.swingInterruptible = true;
     // recuperaciÃ³n: los dos Ãºltimos frames algo mÃ¡s lentos (no salta de golpe al reposo)
-    if (frame >= this.swingFrames - 2) this.sprite.anims.timeScale = SWING.recover;
+    if (frame >= this.swingFrames - 2 && anim?.key !== hitKey(ALT_FOREHAND, this.P.key)) this.sprite.anims.timeScale = SWING.recover; // (la variante alt no se frena al final)
     // si el jugador ya se mueve o carga, sale de la recuperaciÃ³n sin esperar al final
     const wantsRun = this.moving && !this.charging;
     const wantsHold = this.charging && !this.moving;

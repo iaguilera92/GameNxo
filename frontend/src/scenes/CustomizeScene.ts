@@ -12,16 +12,18 @@ import { GUS, skinById } from '../characters/catalog';
 import { loadBackViewLater, queueNxoSpriteLoads, registerNxoAnims, sheetsOf } from '../objects/NxoActor';
 import { passHeroSkin, rosterPortrait } from '../characters/passPortrait';
 import { addPortrait, portraitDef } from '../characters/portrait';
+import { MASCOTA_PERRO_PERFIL, MASCOTA_PERRO_QUIETO, addPetIdle, addPetShadow, placePetBeside, queueMascotaPerfil, queueMascotaQuieto } from '../mascotas/mascotaArt';
 import type { SkinId } from '../characters/skins';
 import { ABILITIES, type AbilityDef, type AbilityId } from '../logic/Abilities';
 import { bakeImage } from '../ui/bakeImage';
 import { drawAbilityIcon, drawDefensiveIcon, drawDisc } from '../ui/icons';
 import { DEFENSIVE_POWERS, type DefensivePower, defensiveOwned, defensivePowerDef, defensivePowerOf } from '../domain/defensivePowers';
-import { createDefensiveDemo, createSpecialDemo, createStyleDemo } from '../fx/powerDemo';
+import { createDefensiveDemo, createSpecialDemo, createStyleDemo, queuePowerDemoFx } from '../fx/powerDemo';
 import { roundedPoly } from '../ui/shapes';
 import { arcadeButton } from '../ui/modeButtons';
 import { hyperTexture } from '../ui/AbilityButton';
 import { commit, getPlayer } from '../domain/playerStore';
+import { clonePlayer } from '../domain/player';
 import { shopOffers } from '../domain/shopRotation';
 import type { ItemKind } from '../domain/player';
 import { isDevMode } from '../domain/devMode';
@@ -222,6 +224,7 @@ export class CustomizeScene extends Phaser.Scene {
 
   preload() {
     releaseSceneTexturesOnExit(this); // (25-11-2026) sus imágenes propias se liberan al salir (ui/sceneTextures.ts)
+    queuePowerDemoFx(this.load); // (09-12-2026) efectos del partido que dibujan las demostraciones EN ACCIÓN (fx/powerDemo.ts)
     // La vitrina usa el retrato. Solo necesita la hoja frontal si falta el retrato.
     const skin = getProfile().skin;
     const portrait = portraitDef(skin);
@@ -230,6 +233,7 @@ export class CustomizeScene extends Phaser.Scene {
     if (!this.textures.exists('icon-zona')) this.load.image('icon-zona', 'assets/icon-zona.webp');
     if (!this.textures.exists('personalizar-title')) this.load.image('personalizar-title', 'assets/personalizar-titulo.webp'); // (18-11-2026) título en imagen
     for (const k of ['estilos', 'efecto', 'cargando', 'mascotas']) if (!this.textures.exists(`personalizar-${k}`)) this.load.image(`personalizar-${k}`, `assets/personalizar-${k}.webp`);
+    if (isDevMode() || getPlayer().equipped.mascota === 'perro') { queueMascotaPerfil(this.load, 'perro'); queueMascotaQuieto(this.load, 'perro'); } // (09-12-2026) las mismas texturas que el menú (la vitrina usa la de REPOSO)
     const emotes = BUTTON_ART.emotes;
     if (!this.textures.exists(emotes.key)) this.load.image(emotes.key, emotes.file);
     for (const art of Object.values(ABILITY_ART)) if (art && !this.textures.exists(art.key)) this.load.image(art.key, art.file);
@@ -495,6 +499,18 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       addPortrait(this, skin, cx + bodyShift, feetY + 6, heroH * 0.94) ??
       new Character(this, cx, feetY, playerLook(skin), 'front').setScale((heroH * 0.9) / 150);
     this.tweens.add({ targets: hero, y: hero.y - 6, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    // (09-12-2026, usuario) MASCOTA equipada: a la DERECHA del personaje, sentada en el pedestal, del alto de su rodilla al pie
+    const petObj = addPetIdle(this, getPlayer().equipped.mascota); // (09-12-2026, usuario) la mascota en REPOSO (animada), no el perfil quieto
+    if (petObj) {
+      const box = portraitDef(skin)?.box;
+      const visH = heroH * 0.94;
+      const visW = box && hero instanceof Phaser.GameObjects.Image ? (box.x1 - box.x0) * hero.scaleX : visH * 0.6;
+      const pet = placePetBeside(petObj, cx, feetY + 6, visW, visH);
+      pet.x -= visW * 0.1; // (09-12-2026, usuario) un poco más a la izquierda, más pegada al personaje
+      addPetShadow(this, pet.setDepth(0.02), 0x000000, 0.35); // (09-12-2026, usuario) su sombra en el pedestal (no flota)
+      // (09-12-2026, usuario) flota con el personaje (mismo vaivén, sincronizado)
+      this.tweens.add({ targets: pet, y: pet.y - 6, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
     // ESTILO DE COLOR elegido (fx/CharColorFx.ts): la vitrina ya lo muestra
     applyCharColor(hero, getProfile().color, skin);
 
@@ -559,7 +575,11 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     plate.lineStyle(3, NEON, 1).strokePoints(shape, true, true);
     this.add.text(px + pw / 2, py + ph / 2, name, { fontFamily: FONT, fontSize: '32px', color: '#ffffff' }).setOrigin(0.5).setLetterSpacing(2);
 
-    this.showcaseActions(W - 40, py + ph / 2, skin);
+    // (09-12-2026, usuario) CON MASCOTA (fuera del tutorial): la mascota va a la derecha del personaje, así que CAMBIAR PERSONAJE y REACCIONES pasan a la
+    // izquierda, sobre la placa del nombre (REACCIONES justo encima). Sin mascota o en el tutorial, como siempre (a la derecha)
+    const pl = getPlayer();
+    const petLeft = pl.equipped.mascota === 'perro' && (this.textures.exists(MASCOTA_PERRO_QUIETO) || this.textures.exists(MASCOTA_PERRO_PERFIL)) && (isDevMode() || !guidedStep(pl.level, pl.tutorial));
+    this.showcaseActions(W - 40, py + ph / 2, skin, petLeft ? { x: px, top: py } : undefined);
 
     // (el color del personaje se elige en la tarjeta ESTILOS, debajo)
   }
@@ -585,11 +605,45 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     const cc = this.cosCol(W, 0);
     this.miniCard(cc, y, h, PASSIVES.charge.color, 'personalizar-cargando', () => this.openChargeDialog(), 1, 'charge');
     this.lockCard(cc.x, y, cc.w, h, 'charge', 16);
-    // MASCOTAS: aún no existen; se abrirán al llegar a la LIGA ORO
     const mc = this.cosCol(W, 3);
-    this.miniCard(mc, y, h, 0xffc42e, 'personalizar-mascotas', () => this.toast('Mascotas: se desbloquean al llegar a la LIGA ORO'), 0.9);
-    const goldReached = LEAGUE_ORDER.indexOf(rankedState().league) >= LEAGUE_ORDER.indexOf('gold');
-    if (!goldReached) this.lockOverlay(mc.x, y, mc.w, h, 'LIGA ORO', 'Mascotas: se desbloquean al llegar a la LIGA ORO');
+    // (09-12-2026, usuario) la card de siempre (su dibujo, sin "PERRO ✓"); en modo dev abre el diálogo de MASCOTAS, donde se ve cuál está equipada
+    if (isDevMode()) this.miniCard(mc, y, h, 0xffc42e, 'personalizar-mascotas', () => this.openPetDialog(), 0.9, 'mascota', -6);
+    else {
+      this.miniCard(mc, y, h, 0xffc42e, 'personalizar-mascotas', () => this.toast('Mascotas: se desbloquean al llegar a la LIGA ORO'), 0.9, undefined, -6); // (09-12-2026, usuario) su dibujo (y el texto MASCOTAS) un poco más arriba
+      const goldReached = LEAGUE_ORDER.indexOf(rankedState().league) >= LEAGUE_ORDER.indexOf('gold');
+      if (!goldReached) this.lockOverlay(mc.x, y, mc.w, h, 'LIGA ORO', 'Mascotas: se desbloquean al llegar a la LIGA ORO');
+    }
+  }
+
+  private openPetDialog() {
+    if (!isDevMode() || !this.textures.exists(MASCOTA_PERRO_PERFIL)) return;
+    const preview = (x: number, y: number, size: number) => {
+      const dog = this.add.image(x, y, MASCOTA_PERRO_PERFIL, trimFrame(this, MASCOTA_PERRO_PERFIL));
+      dog.setScale((size * 0.9) / Math.max(dog.width, dog.height));
+      return dog;
+    };
+    openPowerDialog(this, {
+      title: 'MASCOTAS',
+      color: 0xffc42e,
+      bigTv: true,
+      iconScale: 1.2,
+      pulse: 0.12,
+      slots: [{
+        id: 'perro',
+        name: 'PERRO',
+        desc: 'Tu primera mascota: te acompaña en el menú, en PERSONALIZAR, en la presentación y en el partido.',
+        owned: true,
+        equipped: getPlayer().equipped.mascota === 'perro',
+        preview,
+        thumb: preview,
+        onEquip: () => commit((state) => {
+          const next = clonePlayer(state);
+          next.equipped.mascota = 'perro';
+          return { ok: true, state: next };
+        }),
+      }],
+      onClose: ({ changed }) => { if (changed) this.restartEquipped('mascota'); },
+    });
   }
 
   /** Tarjeta de la pasiva del personaje. Toda la tarjeta abre Maestría. */
@@ -660,13 +714,13 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
   }
 
   /** Tarjeta pequeña (1/4 de ancho): solo su imagen, centrada y ajustada al cuadro. */
-  private miniCard(col: { x: number; w: number }, y: number, h: number, color: number, key: string, onTap: () => void, size = 1, id?: string) {
+  private miniCard(col: { x: number; w: number }, y: number, h: number, color: number, key: string, onTap: () => void, size = 1, id?: string, dy = 0) {
     const { x, w } = col;
     if (id) this.cardRects[id] = { x, y, w, h };
     this.card(x, y, w, h, { line: color, glow: 0.2, r: 16 });
     if (this.textures.exists(key)) {
       // sin el margen transparente de cada archivo (traen márgenes distintos): así las 4 se ven del mismo tamaño
-      const img = this.add.image(x + w / 2, y + h / 2, key, trimFrame(this, key));
+      const img = this.add.image(x + w / 2, y + h / 2 + dy, key, trimFrame(this, key));
       img.setScale(Math.min((w - 6) / img.width, (h - 6) / img.height) * size);
     }
     const hit = this.add.zone(x + w / 2, y + h / 2, w, h).setInteractive({ useHandCursor: true });
@@ -786,12 +840,14 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
   }
 
   /** Accesos del personaje a la derecha de la vitrina. */
-  private showcaseActions(right: number, cy: number, skin: SkinId) {
+  private showcaseActions(right: number, cy0: number, skin: SkinId, left?: { x: number; top: number }) {
     const w = 164;
     const h = 60;
-    const x = right - w;
+    const x = left ? left.x : right - w;
     const ix = x + 28;
-    const emoteY = cy - h - 12;
+    // a la izquierda (con mascota): REACCIONES sobre la placa del nombre y CAMBIAR PERSONAJE encima de ella
+    const emoteY = left ? left.top - 12 - h / 2 : cy0 - h - 12;
+    const cy = left ? emoteY - h - 12 : cy0;
     const addAction = (y: number, label: string, onTap: () => void, primary = false) => {
       const top = y - h / 2;
       const g = this.card(x, top, w, h, { line: primary ? 0x8ce4ff : NEON, glow: primary ? 0.35 : 0.12, r: 18 }).setDepth(1);

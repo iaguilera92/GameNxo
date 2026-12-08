@@ -182,6 +182,10 @@ que pedir su hoja en su `preload` y llamar a `registerNxoAnims` en su `create`.
 10. **En el juego.** No poner preFX/postFX en los sprites del personaje: están dentro de un Container y en el APK se rompe
    el dibujo. El estilo de color usa su propio pipeline de dibujo (`fx/CharColorFx.ts`).
 
+11. **Efectos del juego** (impactos, polvo, rebote, aterrizaje, carga, aturdir…) no son hojas de personaje: van por **hoja chica** en
+   `public/assets/fx/` o por **código**, según la §9. La fuente PNG va en `frontend/art/` (nunca en `public/`: llegaría al APK) y la
+   hoja se convierte a WebP. Regla de memoria: la celda de cada cuadro, lo más justa posible.
+
 ## 1. Dónde están las imágenes
 
 Las imágenes con las que trabajamos los sprites están **siempre** en `frontend/public/personajes/<Personaje>/`:
@@ -300,6 +304,8 @@ Es un proceso aproximado: lo ideal es entregar el retrato sobre VERDE croma o ya
 
 **Retrato de Nxo, 3.ª versión (20-11-2026):** nuca más corta y cuerdas rectas, sobre verde croma (1024 × 1535). Se quitó el verde (dominancia del verde) y, solo DENTRO del aro de la raqueta, también las manchas negras y verde oscuro entre las cuerdas. Caja visible: 136, 11, 992, 1396. Respaldo: `_temp/respaldo_oficial/Nxo/pj-nxo-antes-20-11.*`. El `pj-nxo.png` (fuente) no se pudo reemplazar (archivo bloqueado).
 
+**Retrato actual de Nxo (08-12-2026):** se actualizó `Nxo/pj-nxo.png` (1024 × 1535, verde croma) y se regeneró `Nxo/pj-nxo.webp`, que carga el juego en los retratos de menú, selección, perfil y VS. Se quitó el croma verde con el mismo despill de `build-hd.mjs`; los huecos verdes del encordado quedan transparentes. Caja visible: 118, 15, 992, 1439. Respaldo del WebP anterior: `_temp/respaldo_oficial/Nxo/pj-nxo-antes-08-12-2026.webp`.
+
 Los respaldos de hojas NO viven en `personajes/`: están fuera de `frontend/public/`, en `_temp/respaldo_oficial/`
 (en la raíz del repo), con la misma estructura (`Nxo/`, `Nxo/rival/`, `Mai/`, `Mai/rival/`), para que nunca lleguen al APK.
 Ahí también están `assets-sin-uso/`, `ui-png-originales/` y `tools-viejas/`.
@@ -384,7 +390,7 @@ npx tsc --noEmit
 npm run build
 ```
 
-**Contrato único:** todos los personajes y vistas traen las mismas 4 hojas (8 filas × 8 frames, mismo orden de filas, mismos movimientos); solo cambia el diseño. Hoy NXO lo cumple y **las hojas 3 y 4 de MAI no** (aturdido en la fila 4 de la hoja 3, sin recuperación izquierda, hoja 4 con 9 columnas y sus filas 1-2 sin bote ni lanzamiento): esas diferencias están marcadas como TEMPORALES en `tools/characters.mjs` (`MAI_LEGACY_MOVES`) y se borran cuando lleguen sus hojas nuevas con el orden de NXO. Solo hay DOS herramientas, y valen para cualquier personaje: `build-moves.mjs` (las 4 hojas de movimientos) y `build-ulti.mjs` (la ULTI). Lo que cambia de un personaje a otro (carpeta de las hojas, nombre de las hojas, orden de filas, columnas, cortes a mano, espejos, posición de la raqueta en el saque) vive en **`tools/characters.mjs`**, una entrada por pack (`nxo`, `nxo-front`, `mai`, `mai-front`); las herramientas no se tocan. $1
+**Contrato único:** todos los personajes y vistas traen las mismas 4 hojas (8 filas × 8 frames, mismo orden de filas, mismos movimientos); solo cambia el diseño. Hoy NXO lo cumple y **las hojas 3 y 4 de MAI no** (aturdido en la fila 4 de la hoja 3, sin recuperación izquierda, hoja 4 con 9 columnas y sus filas 1-2 sin bote ni lanzamiento): esas diferencias están marcadas como TEMPORALES en `tools/characters.mjs` (`MAI_LEGACY_MOVES`) y se borran cuando lleguen sus hojas nuevas con el orden de NXO. Solo hay DOS herramientas, y valen para cualquier personaje: `build-moves.mjs` (las 4 hojas de movimientos) y `build-ulti.mjs` (la ULTI). Lo que cambia de un personaje a otro (carpeta de las hojas, nombre de las hojas, orden de filas, columnas, cortes a mano, espejos, posición de la raqueta en el saque) vive en **`tools/characters.mjs`**, una entrada por pack (`nxo`, `nxo-front`, `mai`, `mai-front`); las herramientas no se tocan.
 
 **APK limpio.** El APK de debug se actualiza sobre el archivo anterior y arrastra espacio muerto (el 12-11-2026 pasó de 26,9 MB reales a
 101,9 MB). Tras quitar o cambiar muchos assets, borrar `android/app/build/outputs/apk/` antes de `npm run apk`.
@@ -432,12 +438,14 @@ está en `_temp/respaldo_oficial/tools-viejas/`.
 | `build-end-poses.mjs` | Poses de la pantalla de resultado para un personaje de frente sin hoja nueva (`mai-front-end/`). | En uso para Mai rival. |
 | `png-lite.mjs` | Lector/escritor PNG mínimo, sin dependencias. | Librería interna. |
 | `build-inferno-ball.mjs`, `build-power-ball.mjs`, `build-trail-ball.mjs` | Hojas de las bolas del INFERNO (fuego, hielo, viento, rayo, tulipán). | En uso. Salen en WebP. |
-| `build-charge-fx.mjs` | Hoja del aro de carga bajo el jugador. | En uso. |
+| `build-charge-fx.mjs` | Hoja del aro de carga bajo el jugador (10 cuadros, 5 × 2). TIEMPO ya no pasa por aquí (09-12-2026). | En uso. |
+| `build-charge-sheet.py <id>` | Cargando golpe con la estructura NUEVA: 8 cuadros (4 × 2) sobre verde, negro o alfa -> `assets/charge-<id>.webp` con alfa (misma caja para todos, imprime los valores de `CHARGE_ART`). Hoy: TIEMPO. | En uso (Python + Pillow). |
+| `build-stun-fx.py`, `build-special-fx.py` | Variantes de COLOR (tono HSV) de los impactos de aturdir, del golpe del ESPECIAL y del golpe de la ULTI (`assets/fx/*-<color>.webp`). | En uso (Python + Pillow). |
+| `build-bounce-fx.py`, `build-landing-fx.py` | Recortan la franja baja de cada cuadro del rebote de la pelota y del aterrizaje del salto (menos memoria) -> `assets/fx/rebote-suelo.webp`, `aterrizaje.webp`. | En uso (Python + Pillow). |
 | `build-paloma.mjs`, `make-button-sprites.mjs` | Paloma del ambiente y botones ligeros del partido (`assets/ui/*.webp`, leen el original `.webp`). | En uso. Salen en WebP. |
 | `build-emote-thumbs.mjs`, `make-android-icons.mjs` | Miniaturas de emotes (`assets/emotes/*.png`) e íconos de la app (PNG, los exige Android). | En uso. Siguen en PNG a propósito. |
 | `preview-char-colors.mjs` | Vista previa de los estilos de color (`fx/CharColorFx.ts`). | Auxiliar. |
 
-$1
 **Valores fijos del contrato** (iguales para todos los personajes; si cambian, cambian en la herramienta y aquí, no en el registro):
 - `build-moves.mjs`: celda de la hoja = ancho/columnas × alto/8; el cuerpo se detecta por píxeles oscuros (RGB < 70: pelo y ropa oscuros) y los pies caen al 95 % de la altura de la celda; `fps`, bucles y frames clave de cada clip (bloque `K` y `write(...)`), `RUN_LIKE` y `LAST_STAND` para igualar escalas. Un personaje de pelo y ropa claros no tendría "cuerpo" con esa regla y el corte fallaría: si aparece uno, el umbral pasa a ser un campo del registro.
 - `build-ulti.mjs`: `STAND_H = 140` (alto del guardia), fps y bucle de las 6 filas (`GRID_CLIPS`), 9 columnas × 6 filas, misma detección de cuerpo por píxeles oscuros.
@@ -795,6 +803,8 @@ Personaje nuevo: las mismas 4 hojas, la ULTI y la mirada, con este contrato. Pas
 
 ## 8. Pendiente de arte (hojas por redibujar)
 
+**Caminata de entrada del elenco actualizada.** Nxo, Mat, Mai, Jun, Isa, Rin, Zac, Net, Flo y Gus ya tienen `walk-intro` aplicado para Rival y Jugador. Para nuevos personajes, usar `Nxo/rival/hd/nxo-rival-extras-1.png` como referencia de estilo y movimiento; crear una hoja Rival (`<id>-rival-extras-1.png`) y espejar cada cuadro conservando el orden para Jugador (`<id>-extras-1.png`). Mantener ocho poses distintas en rejilla 4 × 2, alternar claramente los pasos entre filas y balancear brazo y raqueta con el paso. Para cada personaje, tomar también su diseño y hoja frontal como referencia de identidad.
+
 **Gus (03-12-2026).** Las hojas fuente de reposo en guardia son `Gus/jugador/gus-movimientos-1.png` y
 `Gus/rival/hd/gus-rival-movimientos-1.png`. Cada una tiene ocho cuadros en 4 × 2, con croma verde y la raqueta en la derecha.
 El retrato `gus_portrait_v4.webp` define el uniforme crema y burdeos, la gorra al revés y el pelo canoso.
@@ -867,3 +877,73 @@ Las hojas 1 de Mai rival y de espaldas, la 2 de espaldas y la ULTI de los cuatro
 - (20-11-2026) MAI de espaldas igual que NXO: dive-right / dive-left nuevas (movimientos-9 / -10) con levantada, en `DIVE_SELF_RECOVER`; sin recover-* (hojas 11/12 en _temp/respaldo_oficial/Mai/).
 - (20-11-2026) MAI RIVAL (mai-front): dive-right / dive-left nuevas con levantada, en `DIVE_SELF_RECOVER`; sin recover-* (hojas 11/12 borradas). Falta NXO rival.
 - (20-11-2026) NXO RIVAL (nxo-front) igual: estiradas nuevas con levantada, sin recover-* (hojas 11/12 borradas). Desde hoy NINGUN personaje usa recover-right / recover-left: las estiradas (movimientos-9 / -10) traen la levantada en los cuadros 6-8 y van en `DIVE_SELF_RECOVER`.
+
+## 9. Efectos del juego: hoja chica o código (09-12-2026)
+
+**Por qué.** Los sprites pesados se están cambiando por efectos hechos en código o por hojas chicas de efectos, para bajar el peso del APK y la
+memoria del teléfono. Esta sección dice cuáles van por cada vía y cómo añadir uno. Los personajes (hojas de movimientos, ULTI, HD) siguen
+las secciones 1 a 8.
+
+**Cuándo hoja y cuándo código**
+- **Hoja** si es un dibujo con forma propia que se anima igual cada vez (impacto, polvo, escudo, reloj). Es ADD sobre negro (la luz se suma), sin alfa.
+- **Código** si es geometría simple o depende del vuelo, del color o del tamaño (aros, chispas, estelas, humo, líneas de velocidad, sombras).
+- **Nunca un `Graphics` por cuadro para algo que no cambia**: Phaser lo vuelve a triangular entero en cada cuadro (medido: 25-32 % de la CPU del
+  partido). Lo fijo se hornea a textura: `ui/bakeGfx.ts` (`bakedImage`) o un `RenderTexture` (como `fx/NetView.ts`).
+
+**Efectos con hoja (todos WebP, cuadros en rejilla 4 × 2 salvo que se diga; fuente PNG en `frontend/art/`)**
+
+| Efecto | Archivo en `public/assets/` | Cuadros (celda, fps) | Código | Fuente y herramienta |
+|---|---|---|---|---|
+| Golpe normal | `fx/golpe-impacto.webp` | 8 (256, 26) | `fx/shotFx.ts`: `HIT_FX`, `queueHitFx`, `playImpact` | respaldo en `_temp/respaldo_oficial/fx/` |
+| Saque y SMASH simple | `fx/saque-impacto.webp` | 8 (320, 24) | `fx/shotFx.ts`: `SERVE_FX`, `playServeImpact` | ídem |
+| SUPER SMASH (impacto) | `fx/super-smash-impacto.webp` | 8 (384, 20) | `fx/LobMarker.ts`: `SS_FX`, `superSmashFx` | ídem |
+| Polvo del salto del SUPER SMASH | `fx/super-smash-salto.webp` | 7 (512 × 192, 130 ms) | `fx/defensiveFx.ts`: `SUPER_SMASH_DUST`, `superSmashTakeoff` (cuadros 1 y 2 detrás del personaje) | ídem |
+| Aturdir | `fx/aturdir-impact.webp` + `-blue/-green/-violet` | 8 (320, 18) | `fx/ImpactFx.ts`: `STUN_*`, `stunImpactFx` (ULTI ×1,4) | `art/aturdir-impact.png`; `build-stun-fx.py` |
+| Golpe del COMBO (los 4) | `fx/combo-impact.webp` | 8 (384, 20) | `fx/ImpactFx.ts`: `COMBO_FX`, `comboImpactFx`; `MatchScene.comboImpact` | `art/combo-impact.png` |
+| Rebote en el suelo | `fx/rebote-suelo.webp` | 8 (384 × 139, 24) | `fx/ImpactFx.ts`: `BOUNCE_FX`, `bounceImpactFx` (solo suelo) | `art/ball-impact-suelo.png`; `build-bounce-fx.py` |
+| Impacto del DEFENSIVO | `fx/defensivo-impact.webp` | 8 (384, 20) | `fx/ImpactFx.ts`: `DEF_FX`; `MatchScene.defensiveFxUntil` (solo si el golpe es del DEFENSIVO) | `art/defensivo-impact.png` |
+| Aterrizaje (SUPERSALTO y VOLTERETA) | `fx/aterrizaje.webp` | 8 (384 × 268, 20) | `fx/defensiveFx.ts`: `LANDING_FX`, `jumpLand`, `flipLand` | `art/aterrizaje-impact.png`; `build-landing-fx.py` |
+| Golpe con ESPECIAL | `fx/especial-impact-<gold,red,blue,green,violet,white>.webp` | 8 (256, 24) | `fx/ImpactFx.ts`: `SPECIAL_*`, `specialImpactFx` | `art/especial-impact.png`; `build-special-fx.py` |
+| Golpe con ULTI | `fx/ulti-impact-<color>.webp` | 8 (288, 22; ×1,5) | `fx/ImpactFx.ts`: `ULTI_*`, `ultiImpactFx` | `art/ulti-impact.png`; `build-special-fx.py` |
+| Cargando golpe TIEMPO | `charge-time.webp` | 8 (320 × 266, 8 fps en bucle; crece de ×0,8 a ×1,6 con la carga) | `fx/chargeFx.ts`: `CHARGE_ART.time`, `ChargeSpriteFx` | `art/cargando/cargando-time.png`; `build-charge-sheet.py time` |
+
+Los demás cargando (`charge-*.webp`, 10 cuadros en 5 × 2, `build-charge-fx.mjs`), el polvo del despegue de Tornado, la carga de Huracán y el
+¡A LAS ESTRELLAS! siguen como están descritos arriba. Los cargando se irán rehaciendo con la estructura nueva (2 filas × 4 cuadros): llega la hoja a `frontend/art/cargando/cargando-<id>.png`, se corre `python tools/build-charge-sheet.py <id>` (`--bg green|black|alpha`) y se pega lo que imprime en la entrada de `CHARGE_ART` junto con `loop: { frames: 8, fps: 8, start: 0.8, grow: 1, outS: 0.25 }` (`fx/chargeFx.ts`); el código ya no se toca. Falta rehacer: fuego, energía, hielo, tulipán, rayo, viento, sombra, luz y glitch.
+
+**Colores por poder.** El tono se cambia con Pillow (HSV, el negro y el blanco no cambian) y el color de cada poder está en las tablas
+`STUN_LOOK`, `SPECIAL_LOOK` y `ULTI_LOOK` de `fx/ImpactFx.ts`: fuego rojo; hielo y energía azul; viento y ultra verde; sombra y tulipán violeta; rayo y
+helicóptero blanco; default blanco en el ESPECIAL y dorado en la ULTI; luz, huracán y ráfaga dorado. **No** teñir con `setTint`: con ADD sobre un naranja
+queda apagado. Kraken, dragón, paint, prism y comet conservan su `smashStrikeFx` por código.
+
+**Memoria.** Las hojas de color de aturdir, ESPECIAL y ULTI se piden en `MatchScene.preload` solo para tus poderes equipados; las demás, la primera
+vez que hacen falta (`lazySheet` en `ImpactFx.ts`; esa primera vez cae al dibujo de antes). Las demostraciones de PERSONALIZAR y la Tienda
+cargan todas con `queuePowerDemoFx` (`fx/powerDemo.ts`) y las liberan al salir.
+Los retratos de los personajes y el fondo del menú (~60 MB) los libera `MatchScene` cuando la pantalla VS ya se quitó (quedan los de quienes juegan) y los vuelven a pedir el preload de `Menu`, `Matchmaking`, `LanSearch` y `Eventos` (`queuePortraitLoads` carga solo los que faltan): una pantalla nueva que dibuje retratos y se pueda abrir justo después de un partido tiene que llamarla en su `preload`.
+
+**Efectos por código (no llevan hoja)**
+- Aro y brillo del cargando CLÁSICO (`fx/shotFx.ts`) y el aro de carga de fallback.
+- Rastro y estelas de la pelota (`fx/ballTrailFx.ts`, `SmokeTrail`), humo y fuego del ESPECIAL y de las pelotas del INFERNO por elemento
+  (`fx/smashElementFx.ts`, `InfernoFx.ts`; kraken, dragón, paint, prism y comet con `smashStrikeFx`) y las explosiones de poder por elemento
+  (`fx/elementImpactFx.ts`: hielo, viento, rayo, sombra, luz, cometa, dragón).
+- Líneas de velocidad, chispas y aro del SAQUE EXACTO (`playPowerServeFx`, imágenes `fx-glow`), marca oscura del bote, sombras, onda del DASH
+  (`fx/dashFx.ts`), portal del DESTELLO, humo de la SOMBRA, grietas del aterrizaje (`jumpCrack`), niebla del aturdido (`fx/stunFog.ts`),
+  confeti y textos flotantes.
+- Si falta una hoja, cada efecto de hoja cae a su dibujo por código de antes (aro y estrellas, aros del salto, etc.).
+
+**Añadir un efecto nuevo, en orden**
+1. Pedir la hoja: 8 cuadros en 4 × 2 sobre NEGRO (ADD), 2048 × 1024, centrado y con margen. Si necesita alfa (no ADD), sobre verde croma.
+   Dejarla en `frontend/art/<nombre>.png` (si llega a `public/assets/`, moverla a `art/`).
+2. Si reemplaza a otra, respaldar la anterior en `_temp/respaldo_oficial/fx/`.
+3. Convertir con Node 20: `node --experimental-websocket tools/convert-image.mjs art/<n>.png public/assets/fx/<n>.webp 0.9 <ancho>`
+   (ancho = cuadro × 4; sin la bandera falla con "WebSocket is not defined"). Si el dibujo ocupa solo una franja del cuadro, recortarla con un
+   script Pillow como `build-bounce-fx.py`; si tiene variantes de color, como `build-special-fx.py`.
+4. Código: constante `{ key, file, frame, frames, fps, scale }`, `queueXxx(load)` en `MatchScene.preload` (y en `queuePowerDemoFx` si la demostración
+   de PERSONALIZAR / Tienda también lo dibuja), y una función que cree la animación una vez (`anims.exists`), ponga un sprite en `ADD` con
+   profundidad y tamaño por la perspectiva (`project().s`) y lo destruya en `ANIMATION_COMPLETE`. Devolver `false` si falta la hoja para usar el
+   dibujo de antes. **Sin preFX ni postFX** y sin tocar los sprites de personaje.
+5. Mirar los tres casos del partido (usuario, rival bot, rival online) y las demostraciones.
+6. `npx tsc --noEmit` y anotar el cambio en `NOTAS-CLAUDE.txt`.
+
+**Medir el rendimiento.** `_temp/perf/perf-match.mjs` (Chrome + CDP, sin dependencias) juega un 1v1 contra el bot con AUTO y mide cuadros,
+llamadas de dibujo, objetos por archivo de origen, memoria de texturas y perfil de CPU: `node --experimental-websocket perf-match.mjs
+http://localhost:5173/ 60 salida.json gpu 4`. Con `PERF_HIDE=<archivo|archivo>` oculta objetos para medir cuánto cuestan.

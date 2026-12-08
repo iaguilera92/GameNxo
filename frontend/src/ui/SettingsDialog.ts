@@ -51,8 +51,8 @@ export function showSettings(scene: Phaser.Scene, o: { depth?: number; onClose?:
   // PRIVACIDAD DE ANUNCIOS: solo donde aplica el aviso de consentimiento (UE); en Chile no aparece
   const privacy = adsPrivacyAvailable();
   const dev = isDevMode(); // (24-11-2026) con el modo desarrollo: fila PROBAR TUTORIAL LVL
-  const rows = 8 + (privacy ? 1 : 0) + (dev ? 1 : 0); // (26-11-2026, usuario) + REPORTAR BUG (última fila, antes de CERRAR)
-  const rowH = rows > 7 ? 100 : 108;
+  const rows = 9 + (privacy ? 1 : 0) + (dev ? 1 : 0); // (09-12-2026, usuario) + MASCOTA (ocultarla en el partido) // (26-11-2026, usuario) + REPORTAR BUG (última fila, antes de CERRAR)
+  const rowH = rows > 9 ? 92 : rows > 7 ? 100 : 108;
   const ph = headH + rowH * rows + footH;
   const panel = scene.add.container(W / 2, H / 2).setScrollFactor(0).setDepth(depth + 1);
   panel.add(scene.add.rectangle(0, 0, pw, ph, 0x000000, 0.001).setInteractive()); // no cierra al tocar dentro
@@ -109,15 +109,19 @@ export function showSettings(scene: Phaser.Scene, o: { depth?: number; onClose?:
   label(3, 'RIVAL', 'AUTO = según tu nivel', rivalIcon);
   panel.add(cycler(scene, x + pw - 34, rowY(3), s.rival, (v) => setSettings({ rival: v })));
 
+  // (09-12-2026, usuario) MASCOTA: ocultarla en el PARTIDO (a algunos jugadores competitivos les molesta); en la VS y en el menú se sigue viendo
+  label(4, 'OCULTAR MASCOTA', 'En el partido (en la VS se ve)', petIcon);
+  panel.add(toggle(scene, x + pw - 92, rowY(4), s.hidePetInMatch, (on) => setSettings({ hidePetInMatch: on })));
+
   // MODO ONLINE: ON = servidor (buscar rival real); OFF = sin multijugador (JUGAR va directo al BOT). Se guarda en el dispositivo.
   const onlineHost = ONLINE_URL.replace(/^https?:\/\//, '');
   const onlineSub = (on: boolean) => (on ? 'Servidor · ' + onlineHost : 'Sin conexión · solo contra BOT');
-  const subOnline = label(4, 'MODO ONLINE', onlineSub(getOnlineMode()), globeIcon);
+  const subOnline = label(5, 'MODO ONLINE', onlineSub(getOnlineMode()), globeIcon);
   panel.add(
     toggle(
       scene,
       x + pw - 92,
-      rowY(4),
+      rowY(5),
       getOnlineMode(),
       (on) => {
         setOnlineMode(on);
@@ -133,12 +137,12 @@ export function showSettings(scene: Phaser.Scene, o: { depth?: number; onClose?:
   // pasar a OFF se borra y empieza de cero (nivel 1, nada desbloqueado).
   // La app arranca en ON. Al cambiarlo se guarda y la app se REINICIA, para que arranque entera con el perfil que corresponde.
   const devSub = (on: boolean) => (on ? `Nivel ${DEV_LEVEL} · todo desbloqueado · ${DEV_COINS.toLocaleString('es-CL')} monedas` : 'Empieza de cero: nivel 1, nada desbloqueado');
-  const subDev = label(5, 'MODO DESARROLLO', devSub(isDevMode()), devIcon);
+  const subDev = label(6, 'MODO DESARROLLO', devSub(isDevMode()), devIcon);
   panel.add(
     toggle(
       scene,
       x + pw - 92,
-      rowY(5),
+      rowY(6),
       isDevMode(),
       (on) => {
         writeDevMode(on);
@@ -157,7 +161,7 @@ export function showSettings(scene: Phaser.Scene, o: { depth?: number; onClose?:
 
   // (24-11-2026, usuario) PROBAR TUTORIAL LVL (solo con el modo desarrollo): perfil NORMAL nuevo en el nivel elegido, con el tutorial de los
   // niveles anteriores ya visto; pasa a modo OFF (sin el borrado de siempre) y reinicia la app (domain/devMode.ts startTutorialAt)
-  let next = 6;
+  let next = 7;
   if (dev) {
     const subTut = label(next, 'TUTORIAL LVL', 'Perfil normal desde ese nivel', tutorialIcon);
     let lvl = 1;
@@ -429,6 +433,12 @@ function devIcon(g: Phaser.GameObjects.Graphics) {
   g.beginPath().moveTo(-6, -9).lineTo(-15, 0).lineTo(-6, 9).strokePath();
   g.beginPath().moveTo(6, -9).lineTo(15, 0).lineTo(6, 9).strokePath();
   g.lineStyle(3.5, 0xffd23f, 1).lineBetween(3, -12, -3, 12);
+}
+
+function petIcon(g: Phaser.GameObjects.Graphics) {
+  // huella: almohadilla y 4 dedos
+  g.fillStyle(0xffffff, 1).fillEllipse(0, 6, 18, 14);
+  g.fillCircle(-10, -4, 4).fillCircle(-4, -11, 4).fillCircle(4, -11, 4).fillCircle(10, -4, 4);
 }
 
 function globeIcon(g: Phaser.GameObjects.Graphics) {

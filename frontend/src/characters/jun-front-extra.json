@@ -36,7 +36,7 @@
       },
       "origin": {
         "x": 0.5,
-        "y": 0.96450
+        "y": 0.9645
       }
     },
     "serve-spin": {
@@ -174,12 +174,12 @@
       "fps": 8,
       "loop": true,
       "cell": {
-        "w": 106,
-        "h": 159
+        "w": 146,
+        "h": 198
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97484
+        "y": 0.9798
       }
     },
     "point-doubt": {
@@ -215,8 +215,14 @@
       "frames": 3,
       "fps": 12,
       "loop": false,
-      "cell": { "w": 112, "h": 143 },
-      "origin": { "x": 0.5, "y": 0.97203 }
+      "cell": {
+        "w": 112,
+        "h": 143
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.97203
+      }
     },
     "combo-passive": {
       "file": "combo-passive.webp",

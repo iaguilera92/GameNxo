@@ -1,5 +1,5 @@
 // Arma la hoja de la BOLA DE FUEGO del INFERNO (public/assets/inferno-ball.webp) a partir de una fila de frames sobre verde.
-//   node tools/build-inferno-ball.mjs [fila.png] [frames=9] [salida.png]
+//   node tools/build-inferno-ball.mjs [fila.png] [frames=9] [salida.webp]
 // - Fondo verde -> alfa (con despill en los bordes).
 // - Cada frame se corta de su celda (ancho/frames), se centra en SU cuerpo (la pieza conexa mas grande, sin chispas sueltas)
 //   y se escala con UN solo factor para que quepa entera (chispas incluidas) en una celda de 192 px.

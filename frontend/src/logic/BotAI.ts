@@ -114,18 +114,25 @@ export class BotAI {
     this.errScale = this.errorFloor;
     this.replanIn = 0;
     if (!live || atX === undefined) return;
-    // INTERCEPCIÓN: el punto donde la pelota (de verdad) cruza su profundidad actual a altura de golpe. Antes iba al punto
-    // "cómodo" ~0,3 s tras el bote, a menudo detrás de su límite de cancha: el sprint se iba hacia atrás y no llegaba de lado
+    const p = BotAI.intercept(live, atX);
+    if (!p) return;
+    this.target.set(p.x, p.y);
+    this.tracking = false; // se queda con este punto (no replanifica hacia el de "después del bote")
+  }
+
+  /**
+   * INTERCEPCIÓN: el punto donde la pelota (de verdad) cruza su profundidad actual a altura de golpe, y en cuántos s (`t`). Antes iba al punto
+   * "cómodo" ~0,3 s tras el bote, a menudo detrás de su límite de cancha: el sprint se iba hacia atrás y no llegaba de lado.
+   * (09-12-2026, usuario) también lo usa BotBrain ANTES de lanzar el DEFENSIVO: si no llega a tiempo, no lo gasta.
+   */
+  static intercept(live: BallState, atX: number): { x: number; y: number; t: number } | null {
     const s = { ...live };
     const reachX = atX - 15; // el alcance está delante del cuerpo (mira hacia la red)
     for (let t = 0; t < 2; t += 1 / 120) {
-      if (stepBall(s, 1 / 120) === 'net') return;
-      if (s.vx > 0 && s.x >= reachX && s.z <= DEFENSIVE_CONTACT_Z) {
-        this.target.set(Math.max(atX, s.x + 15), s.y);
-        this.tracking = false; // se queda con este punto (no replanifica hacia el de "después del bote")
-        return;
-      }
+      if (stepBall(s, 1 / 120) === 'net') return null;
+      if (s.vx > 0 && s.x >= reachX && s.z <= DEFENSIVE_CONTACT_Z) return { x: Math.max(atX, s.x + 15), y: s.y, t: t + 1 / 120 };
     }
+    return null;
   }
 
   reset(x: number, y: number) {

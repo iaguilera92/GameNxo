@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { C } from './theme';
 import { JOY, joyResponse } from '../logic/PlayerMotion';
+import { bakedImage } from './bakeGfx';
 
 function devFlag(key: string) {
   try {
@@ -18,6 +19,17 @@ export class Joystick {
   readonly value = new Phaser.Math.Vector2(0, 0);
   private base: Phaser.GameObjects.Container;
   private knob: Phaser.GameObjects.Container;
+  private baseImg!: Phaser.GameObjects.Image;
+  private knobImg!: Phaser.GameObjects.Image;
+  private baseKeys!: { idle: string; on: string };
+  private knobKeys!: { idle: string; on: string };
+  /** reposo / tocado: cambia la textura horneada (cada una ya lleva su opacidad por capa) y el contenedor solo aplica k (la atenuación dim) */
+  private applyLook(active: boolean, k = this.dim) {
+    this.baseImg.setTexture(active ? this.baseKeys.on : this.baseKeys.idle);
+    this.knobImg.setTexture(active ? this.knobKeys.on : this.knobKeys.idle);
+    this.base.setAlpha(k);
+    this.knob.setAlpha(k);
+  }
   private pointerId: number | null = null;
   private home = new Phaser.Math.Vector2();
   private readonly radius = 80;
@@ -34,31 +46,40 @@ export class Joystick {
 
   constructor(private scene: Phaser.Scene) {
     this.base = scene.add.container(0, 0).setScrollFactor(0).setDepth(5000);
-    const g = scene.add.graphics();
-    g.fillStyle(C.outline, 0.45).fillCircle(0, 0, this.radius + 14);
-    // (21-11-2026, usuario) la base (aro y relleno) en AZUL en vez de blanco
-    g.lineStyle(6, 0x3a8dff, 0.75).strokeCircle(0, 0, this.radius + 6);
-    g.fillStyle(0x2f7bff, 0.14).fillCircle(0, 0, this.radius);
-    this.base.add(g);
-
+    // (09-12-2026, rendimiento) la base y la perilla son dibujos fijos: se hornean a textura (ui/bakeGfx.ts); antes dos Graphics que se re-triangulaban en cada cuadro.
+    // El contenedor tenía opacidad 0,28 / 0,38 (en reposo) y 0,55 / 0,75 (tocado) y cada capa del dibujo la recibía POR SEPARADO (las capas se suman y la perilla se ve
+    // más sólida que un solo 0,38): para conservar ese aspecto se hornea una versión con la opacidad ya aplicada a cada capa, en reposo y tocada
+    const baseSize = (this.radius + 14) * 2 + 10;
+    const drawBase = (g: Phaser.GameObjects.Graphics, a: number) => {
+      g.fillStyle(C.outline, 0.45 * a).fillCircle(0, 0, this.radius + 14);
+      // (21-11-2026, usuario) la base (aro y relleno) en AZUL en vez de blanco
+      g.lineStyle(6, 0x3a8dff, 0.75 * a).strokeCircle(0, 0, this.radius + 6);
+      g.fillStyle(0x2f7bff, 0.14 * a).fillCircle(0, 0, this.radius);
+    };
+    const drawKnob = (k: Phaser.GameObjects.Graphics, a: number) => {
+      // (21-11-2026, usuario) perilla AZUL como el botón btn-dash: aro biselado (claro arriba, oscuro abajo) con un disco central azul.
+      // Sin degradados nativos en los círculos: se apilan círculos desplazados (la luz viene de arriba).
+      k.fillStyle(0x000000, 0.4 * a).fillCircle(0, 5, 44); // sombra
+      k.fillStyle(0x123a7e, a).fillCircle(0, 0, 44); // borde inferior oscuro del aro (azul noche)
+      k.fillStyle(0x2f6bdf, a).fillCircle(0, -1, 43);
+      k.fillStyle(0x4f93ff, a).fillCircle(0, -2.2, 41.5);
+      k.fillStyle(0x8fc4ff, a).fillCircle(0, -3.4, 39.5); // brillo del aro (arriba)
+      k.fillStyle(0x1f55b8, a).fillCircle(0, 1, 29.5); // canal que separa el aro del disco
+      k.lineStyle(1.5, 0x0d2f6e, 0.9 * a).strokeCircle(0, 1, 29.5);
+      k.fillStyle(0x2f7bff, a).fillCircle(0, 0.5, 28); // disco central azul: más oscuro abajo...
+      k.fillStyle(0x6fb2ff, a).fillCircle(0, -1.2, 26.5); // ...y claro arriba
+      k.fillStyle(0xaed6ff, 0.9 * a).fillEllipse(-2, -7, 36, 24); // luz suave del disco
+      k.fillStyle(0xffffff, 0.6 * a).fillEllipse(-12, -26, 22, 7); // destello del aro
+    };
+    this.baseKeys = { idle: 'joy-base-idle', on: 'joy-base-on' };
+    this.knobKeys = { idle: 'joy-knob-idle', on: 'joy-knob-on' };
+    this.baseImg = bakedImage(scene, this.baseKeys.idle, baseSize, baseSize, (g) => drawBase(g, 0.28));
+    bakedImage(scene, this.baseKeys.on, baseSize, baseSize, (g) => drawBase(g, 0.55)).destroy();
+    this.base.add(this.baseImg);
     this.knob = scene.add.container(0, 0).setScrollFactor(0).setDepth(5001);
-    const k = scene.add.graphics();
-    // (21-11-2026, usuario) perilla AZUL como el botón btn-dash: aro biselado (claro arriba, oscuro abajo) con un disco central azul.
-    // Sin degradados nativos en los círculos: se apilan círculos desplazados (la luz viene de arriba).
-    k.fillStyle(0x000000, 0.4).fillCircle(0, 5, 44); // sombra
-    k.fillStyle(0x123a7e).fillCircle(0, 0, 44); // borde inferior oscuro del aro (azul noche)
-    k.fillStyle(0x2f6bdf).fillCircle(0, -1, 43);
-    k.fillStyle(0x4f93ff).fillCircle(0, -2.2, 41.5);
-    k.fillStyle(0x8fc4ff).fillCircle(0, -3.4, 39.5); // brillo del aro (arriba)
-    k.fillStyle(0x1f55b8).fillCircle(0, 1, 29.5); // canal que separa el aro del disco
-    k.lineStyle(1.5, 0x0d2f6e, 0.9).strokeCircle(0, 1, 29.5);
-    k.fillStyle(0x2f7bff).fillCircle(0, 0.5, 28); // disco central azul: más oscuro abajo...
-    k.fillStyle(0x6fb2ff).fillCircle(0, -1.2, 26.5); // ...y claro arriba
-    k.fillStyle(0xaed6ff, 0.9).fillEllipse(-2, -7, 36, 24); // luz suave del disco
-    k.fillStyle(0xffffff, 0.6).fillEllipse(-12, -26, 22, 7); // destello del aro
-    this.knob.add(k);
-
-    this.layout();
+    this.knobImg = bakedImage(scene, this.knobKeys.idle, 104, 104, (k) => drawKnob(k, 0.38));
+    bakedImage(scene, this.knobKeys.on, 104, 104, (k) => drawKnob(k, 0.75)).destroy();
+    this.knob.add(this.knobImg);    this.layout();
     this.setIdleLook();
 
     scene.input.on('pointerdown', this.onDown, this);
@@ -84,8 +105,7 @@ export class Joystick {
 
   // opacidad baja para no tapar la cancha
   private setIdleLook() {
-    this.base.setAlpha(0.28 * this.dim);
-    this.knob.setAlpha(0.38 * this.dim);
+    this.applyLook(false);
   }
 
   /** (21-11-2026, usuario) atenúa más el joystick mientras dura la ULTI (1 = normal, p. ej. 0.35 = más opaco). */
@@ -139,8 +159,7 @@ export class Joystick {
   }
   setDim(k: number) {
     this.dim = k;
-    this.base.setAlpha((this.pointerId === null ? 0.28 : 0.55) * k);
-    this.knob.setAlpha((this.pointerId === null ? 0.38 : 0.75) * k);
+    this.applyLook(this.pointerId !== null, k);
   }
 
   private onDown(p: Phaser.Input.Pointer) {
@@ -153,8 +172,9 @@ export class Joystick {
     // zona del joystick: mitad izquierda, parte inferior de la pantalla (vertical)
     if (p.x > this.scene.scale.width * 0.55 || p.y < this.scene.scale.height * 0.4) return;
     this.pointerId = p.id;
-    this.base.setPosition(p.x, p.y).setAlpha(0.55);
-    this.knob.setPosition(p.x, p.y).setAlpha(0.75);
+    this.base.setPosition(p.x, p.y);
+    this.knob.setPosition(p.x, p.y);
+    this.applyLook(true);
     this.scene.tweens.add({ targets: this.base, scale: { from: 0.8, to: 1 }, duration: 160, ease: 'Back.easeOut' });
     this.value.set(0, 0);
   }

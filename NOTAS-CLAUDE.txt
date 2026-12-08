@@ -3107,3 +3107,172 @@ MAI HD ESPALDAS COMPLETA (16-11-2026): mai-ulti-6 (pickup) instalada; todas las 
 - fx/shotFx.ts playPowerServeFx + MatchScene.powerServeFx: rayas de velocidad hacia donde va el saque, chispas, aro y destello (fx-glow), y un
   temblor leve en el tuyo. Solo en el saque EXACTO (aviso rojo): tuyo y del bot (executeServe), rival online 1v1 y 2v2 (serveExact del golpe).
 - Probado solo en navegador.
+[cambio 628] Kiro - IMPACTO de ATURDIR (hoja de ChatGPT del usuario) en TODOS los poderes, teñido por elemento; la ULTI más grande.
+- Hoja naranja public/assets/fx/aturdir-impact.webp (1280 x 640, 8 cuadros de 320 en 4 x 2, 18 fps, ADD); fuente frontend/art/aturdir-impact.png.
+  Variantes de color -blue / -green / -violet generadas con frontend/tools/build-stun-fx.py (Pillow; cambia el tono HSV, ~55 KB cada una).
+- fx/ImpactFx.ts: STUN_FX, STUN_SHEETS, STUN_LOOK, queueStunImpactFx (carga las 4 hojas en MatchScene.preload, antes de queueHitFx) y stunImpactFx(look).
+  powerImpactFx lo dibuja al principio, para todo aturdido (antes solo el ESPECIAL de fuego). Color: hielo/rayo/energía/kraken azul; viento/ultra verde;
+  sombra/tulipán violeta; el resto naranja. ULTI (kind 'inferno') x1,4 (STUN_FX.ultiScale); ESPECIAL x0,9.
+- Lo ven igual tú, el bot y el rival online (todos pasan por powerImpactFx). tsc OK. Sin probar en partido ni en powerDemo / energyDemo (ajustar STUN_FX.scale / ultiScale).
+- Memoria: 4 texturas de 1280 x 640 (~3,3 MB de GPU cada una).
+[cambio 633] Kiro - GOLPE con ESPECIAL con sprite, del color del poder (hoja de ChatGPT del usuario, dorada).
+- Fuente frontend/art/especial-impact.png (la moví de public/assets). tools/build-special-fx.py genera 6 hojas en public/assets/fx/especial-impact-<color>.webp
+  (1024 x 512, 8 cuadros de 256 en 4 x 2, ~60 KB y ~2 MB de GPU cada una): gold, red, blue, green, violet, white.
+- fx/ImpactFx.ts: SPECIAL_FX, SPECIAL_LOOK, queueSpecialImpactFx (MatchScene.preload) y specialImpactFx. Colores: fuego rojo; hielo y energía azul; viento y ultra verde;
+  sombra y tulipán violeta; rayo, default y helicóptero blanco; luz, huracán y ráfaga dorado. Kraken, dragón, paint, prism y comet siguen con smashStrikeFx.
+- MatchScene.hitFx (rama power): dibuja el sprite y conserva el temblor y el destello de cámara; sin la hoja, el aro y las 10 estrellas de antes. El mismo camino lo usan tú, el bot,
+  el aliado y el rival online, y también la ULTI cuando pasa por hitFx. tsc OK. Sin probar en partido (ajustar SPECIAL_FX.scale 1,1).
+[cambio 634] Kiro - GOLPE de la ULTI con sprite, del color del poder (hoja de ChatGPT del usuario, dorada).
+- Fuente frontend/art/ulti-impact.png (la moví de public/assets). tools/build-special-fx.py (ahora con las dos fuentes) genera public/assets/fx/ulti-impact-<color>.webp
+  (1152 x 576, 8 cuadros de 288 en 4 x 2, ~110 KB y ~2,6 MB de GPU cada una; 6 colores: gold, red, blue, green, violet, white).
+- fx/ImpactFx.ts: ULTI_FX, ULTI_LOOK, queueUltiImpactFx (MatchScene.preload) y ultiImpactFx (escala 1,5, arranca a 0,8 y revienta en 160 ms). Colores: fuego rojo; hielo y energía azul;
+  viento y ultra verde; sombra y tulipán violeta; rayo y helicóptero blanco; default, luz, huracán y ráfaga dorado.
+- MatchScene.hitFx: ulti = power && silent (se mira antes de que el DRAGÓN cambie silent). La ULTI dibuja su sprite con temblor 260 ms / 0,02 y destello 180 ms; ya no pasa por el sprite del ESPECIAL.
+  Sin la hoja, cae al sprite del ESPECIAL. Lo usan tú, el bot, el aliado y el rival online. tsc OK. Sin probar en partido (ajustar ULTI_FX.scale 1,5).
+[cambio 635] Kiro - IMPACTO de aturdir NÍTIDO cuando TÚ quedas aturdido, y texto ¡ATURDIDO! / ¡RESISTE! 2 % más arriba.
+- Causa: MatchScene.playerImpact dibujaba powerImpactFx sin stunFog.keepNew, así que el impacto (y el sprite de aturdir) salía en la cámara principal, desenfocada por la niebla del
+  aturdido (el rival y el bot sí llamaban keepNew desde el cambio del 19-11). Ahora playerImpact llama stunFog.keepNew(children, 900) justo antes de powerImpactFx.
+- stunTextLift() = 2 % de la altura de la pantalla: se resta a la posición del texto en stunPop (bot y aliado), en playerImpact (tú) y en el aviso del rival online.
+- tsc OK. Sin probar en partido (la niebla solo la ve el jugador aturdido: probar recibiendo un ESPECIAL y la ULTI).
+[cambio 636] Kiro - CARGANDO GOLPE legendario TIEMPO con la hoja nueva (reloj dorado), que crece al doble mientras carga.
+- Fuente frontend/art/cargando/cargando-time.png (la moví de public/assets), 8 cuadros en 4 x 2 sobre fondo verde. tools/build-charge-time.py quita el verde (croma + despill),
+  recorta todos los cuadros con la misma caja y escribe public/assets/charge-time.webp (1280 x 532, cuadros de 320 x 266, 242 KB, con alfa). La hoja anterior (10 cuadros de 256 x 150)
+  quedó en _temp/respaldo_oficial/cargando/charge-time-anterior.webp. (tools/build-charge-fx.mjs ya no debe regenerar 'time'.)
+- fx/chargeFx.ts: CHARGE_ART.time = cw 320, ch 266, anchorFy 0.5, ringFill 0.9, ADD. ChargeSpriteFx: TIEMPO gira en bucle (TIME_FPS 8, 8 cuadros) SIEMPRE, y su tamaño va de TIME_START (0,8)
+  a el doble con la carga (suavizada: `grow`); en el máximo se queda al doble y sigue girando; al soltar se desvanece en 0,25 s (sin cuadros de salida). chargePreview (Personalizar y Tienda):
+  gira en bucle y crece de 0,75 a 1 cada 2,6 s.
+- tsc OK. Sin probar en partido (ajustar TIME_START, TIME_FPS y el tamaño base RING_W 140). Los otros cargando conservan su estructura de 10 cuadros hasta que lleguen sus hojas nuevas.
+[cambio 637] Kiro - Los sprites nuevos también en las DEMOSTRACIONES EN ACCIÓN (PERSONALIZAR y Tienda, fx/powerDemo.ts).
+- Faltaba: esas escenas no cargaban las hojas (el aterrizaje, el aturdir y el resto solo estaban en MatchScene.preload) y la demo dibujaba sus propios aros. Ahora
+  powerDemo.queuePowerDemoFx(load) (rebote, aterrizaje, defensivo, ESPECIAL, ULTI, aturdir y golpe normal) se llama en el preload de CustomizeScene y ShopScene
+  (con releaseSceneTexturesOnExit: se liberan al salir).
+- powerDemo: rebote en el suelo = bounceImpactFx (antes un aro; sin la hoja, el aro); golpe del DEFENSIVO = defensiveImpactFx; golpe de un efecto de pelota = playImpact (golpe normal);
+  golpe del ESPECIAL = specialImpactFx (kraken, dragón, paint, prism y comet siguen con smashStrikeFx); golpe de la ULTI = ultiImpactFx (+ infernoImpactFx de antes);
+  el aterrizaje del SUPERSALTO / VOLTERETA y el aturdir de la máquina ya usaban funciones compartidas: ahora tienen su hoja cargada.
+- ImpactFx: defensiveImpactFx devuelve boolean y bounceImpactFx acepta depth. Combo: la demo no tiene combos, no aplica. tsc OK. Sin probar en pantalla (abrir cada demo y mirar).
+- Memoria: ~30 MB de GPU más mientras PERSONALIZAR / Tienda están abiertas (mismas hojas que el partido).
+[cambio 638] Kiro - PANTALLA de victoria / derrota (MatchEndScene.rankedDuel y rewardCards), 1v1 con apuesta.
+- Moneda de cada card de personajes al DOBLE (COIN_BASE 1,44; antes 0,72), subida a COIN_Y -30 y la cifra a VAL_Y 38 para que no choquen.
+- Moneda-4 (1536 x 1024) del ganador: antes setTexture conservaba el tamaño de la moneda-1 (y el pulso reseteaba la escala a 1) y se salía de la card verde. Ahora se ajusta a WIN_COIN_PX = 84 px
+  en pantalla como máximo (aspecto conservado) y el pulso es relativo a COIN_BASE.
+- El VS se corre mientras la card verde crece (1,06) y la roja se encoge (0,9): siempre a media distancia entre los bordes interiores (vsMid), hacia el lado de la que se achica.
+- La cifra del ganador baja (hasta +20 px) y crece (32 -> 48 px) mientras cuenta; la moneda sube 12 px al cambiar a moneda-4.
+- El brillo del personaje ganador ya no es un círculo (ellipse): es un resplandor radial suave detrás (textura 'end-soft-glow', canvas con degradado, ADD) que late.
+- Card MONEDAS de las 3 de arriba (victoria con apuesta, no 2v2 ni demo): parte en +0; al terminar el traspaso muestra el total ganado (pot, p. ej. 1000) y al terminar los ADICIONALES suma las misiones (1060).
+  El premio base de la partida (50) va solo en la línea TOTAL, no en la cifra (igual que la card verde del duelo). Derrotas, sin apuesta y 2v2 siguen como antes.
+- tsc OK. Sin probar en pantalla (ajustar WIN_COIN_PX, tamaños de cifra y el alcance del VS).
+[cambio 639] Kiro - (1) BARRA DE MAESTRÍA en el menú tras la partida y (2) escudo del DEFENSIVO solo cuando de verdad se usa el defensivo.
+- MenuScene: la barra de maestría (masteryWave: orbes al personaje y barra "MAESTRÍA n/N" que se llena) nunca salía en victoria sin subir de nivel: playXpGain la buscaba en
+  this.masteryGains, pero esa lista se llenaba DESPUÉS (finishMatchRewards, que corre al terminar la EXP). Ahora queuedMasteryProgress() la calcula en create (sin consumir el registro) y
+  finishMatchRewards solo consume el registro. Sin EXP que repartir, masteryOnly() muestra la barra igual. Con subida de nivel (4/4) sigue igual: pantalla MasteryScene con la subida y la recompensa.
+- MatchScene.alignDefensiveContact(a, contact, defensive = true): el bot alinea el contacto también cuando persigue una pelota fuera de la cancha (rivalContact con `outside`), sin usar el
+  DEFENSIVO; ahora arma el escudo solo con brain.dashBall. Antes salía en su devolución normal. Tú, tu aliado y el rival online (h.defensive) no cambian.
+- tsc OK. Sin probar en partido ni en el menú (ganar una partida y ver la barra sobre el personaje tras las monedas y la EXP).
+[cambio 640] Kiro - SMASH normal desde el fondo, ESPECIAL en la red y retoques de la pantalla de victoria / derrota.
+- MatchScene.backcourtSmashK(): 1 en la red y 0,7 en la línea de fondo. Se aplica al SMASH normal (REMATE sin SMASH!): al remate automático del globo (LOB_SMASH.remateMult) y al del aro
+  (REMATE.speed early / late, vía soften). El SUPER SMASH (perfect) y el ESPECIAL no cambian.
+- ESPECIAL en la red (jugador, x >= NET_ZONE_X): `shortSpecial` ya no exige 2v2. Ahora, también en 1v1, va al lado del joystick (guideTargetY) y cae en el CUADRO DE SAQUE del rival (a mitad
+  entre la red y su línea de saque, aimDipShot); antes (netSpecial) seguía tu altura y salía a la línea de saque con la velocidad del SMASH. La ULTI no cambia. Sin probar (la rama netSpecial queda sin uso).
+- MatchEndScene.rankedDuel (1v1): moneda-4 más grande (WIN_COIN_PX 116); sin el pulso de la moneda al llegar ni el brillo de la moneda; el óvalo de luz de fuera de la card se quitó y el borde que late
+  queda dentro de la card; el resplandor del personaje se limita al tamaño de la card. Al terminar, el ganador queda en "+TOTAL" (p. ej. +1.000; las misiones lo suben como "+1.060") y el perdedor
+  en "-PERDIDO" (p. ej. -500) con la letra roja #ff5266; ya no sale el "+500" flotante en 1v1. El 2v2 conserva el pulso y el texto flotante.
+- tsc OK. Sin probar en partido ni en pantalla.
+[cambio 641] Kiro - polvo del SUPER SMASH, rival lento tras su COMBO y sprite del COMBO de AGILIDAD.
+- fx/defensiveFx.ts superSmashTakeoff: los cuadros 1 y 2 del polvo van DETRÁS del personaje (depth = sy - 1; su profundidad es sy) y del 3.º en adelante delante (sy + 1) como antes.
+- MatchScene: botComboSlowUntil / BOT_COMBO_RECOVER_MS (1600 ms). botComboContact (solo el rival, no el aliado) lo arma; mientras dura, ai.speed va al 35 % y sube lineal al 100 %, así
+  el rival vuelve despacio a la T tras su COMBO (antes casi al instante). Usuario, bot y online no cambian (el rival online se mueve por red).
+- startComboAgilityCine: añade comboImpact al contacto de la estirada de AGILIDAD (nunca pasaba por playerHit, por eso no salía el sprite). tsc OK. Sin probar en partido.
+[cambio 642] Kiro - variante del ESPECIAL de derecha (forehand-power-alt, hoja golpes-10 de espaldas) más ágil y que termina en el cuadro 8.
+- objects/NxoActor.ts SWING: altHitStopMs 45 (antes 110 del golpe con poder), altFollow 1,6 (antes 0,5: cada cuadro tras el impacto duraba ~130 ms, ahora ~40 ms) y altHoldMs 650
+  (antes 500): tras golpear, los cuadros 5 a 7 pasan rápido y se queda en el 8 (followHold 7) hasta que se suelta solo; el clip alt ya no frena sus 2 últimos cuadros (SWING.recover).
+- Es código común: lo usan todos los packs (jugador de espaldas y rival de frente) cuando alternan el especial de derecha. Sin probar en partido (ajustar altFollow / altHoldMs).
+[cambio 643] Kiro - DIAGNÓSTICO de fluidez del partido 1v1 (solo medición, sin cambios en el juego).
+- Herramienta: _temp/perf/perf-match.mjs (Chrome + CDP; node --experimental-websocket perf-match.mjs <url> <s> <salida.json> gpu 4). Lanza un 1v1 contra el bot con AUTO, GPU real (RX 6600),
+  CPU x4 más lenta, y mide cuadros, WebGL, objetos de Phaser por archivo de origen, memoria y perfil de CPU. Resultados en _temp/perf/prueba1..3.json y diag-*.json.
+- 3 pruebas de 60 s: render = 41-53 % del tiempo medido, Graphics = 25-32 % (earcut = 10-12 %), update de escena 9-12 % (MatchScene.update 5-6 %), flush WebGL 5-7 %, GC ~1 %.
+  Cuadros: p50 4,2 ms, p95 8,5-14,4 ms, p99 12,7-21,1 ms.
+- FACTOR 1: NetView.g (fx/NetView.ts:31) = 6.319 de los ~7.300 comandos de Graphics que se re-triangulan EN CADA CUADRO aunque la red esté quieta (solo se redibuja al moverse, pero Phaser
+  vuelve a renderizar todo el commandBuffer). Ocultándola: Graphics 25-32 % -> 15,8 %, p95 8,5-14,4 -> 4,5 ms.
+- FACTOR 2: el resto de Graphics por código que se renderiza siempre: Joystick (~380 cmd), AbilityButton, ScoreBoard.artBoard, Ball, ambientLights, pointSplash. Ocultar red + Joystick +
+  AbilityButton + ScoreBoard: Graphics 15,8 % -> 5,9 %.
+- FACTOR 3: memoria de texturas 403 MB (322 texturas) en el partido: 9 retratos (54 MB), menu-bg (6 MB), las 6 hojas de color del golpe del ESPECIAL (12 MB), de la ULTI (15 MB) y del
+  aturdir (12,5 MB), aunque en un partido se ven 1-2 colores.
+- Pendiente: pedir confirmación al usuario antes de aplicar (hornear la red y los Graphics estáticos a textura; cargar solo los colores y retratos que se usan).
+[cambio 644] Kiro - FLUIDEZ del partido: lo diagnosticado en el cambio 643.
+- fx/NetView.ts: en reposo la red es una RenderTexture al doble de resolución (bakeRest); el Graphics de la malla (6.300 comandos) solo se muestra mientras ondula (hit / brush) y al quedar
+  quieta se vuelve a hornear. Probado: antes {g:false, rest:true}, durante el golpe {g:true, rest:false}, después {g:false, rest:true}; capturas de la red idénticas (textura vs vector).
+- ui/bakeGfx.ts (nuevo): bakedImage() pasa un dibujo fijo de Graphics a textura (una vez por clave, a 2x) y lo muestra como imagen. Usado en ui/Joystick.ts (base y perilla, en reposo y tocado:
+  cada textura lleva la opacidad aplicada POR CAPA, así conserva el aspecto de antes; setDim usa el alfa del contenedor) y fx/ambientLights.ts (bombilla del farol).
+- fx/ImpactFx.ts: lazySheet() — las hojas de color del golpe del ESPECIAL, de la ULTI y del aturdir ya no se cargan todas en el partido: el preload pide solo los colores de tus poderes
+  (getProfile().smash / inferno) y las demás se piden la primera vez que salen (esa primera vez cae al aro y las estrellas de antes). Las demostraciones de PERSONALIZAR / Tienda siguen cargando todas.
+- Medido (60 s, CPU x4, mismo script): tiempo de cuadro 34-44 s -> 28 s, render 26-33 -> 18 s, Graphics 16-20 -> 8 s, earcut 6,4-7,7 -> 3,1 s, comandos de Graphics 7.100-7.300 -> 680,
+  cuadros > 20 ms 37-144 -> 22, texturas 403 -> 374 MB. Update (lógica) sin cambio (~7 s).
+- No hecho: retratos (54 MB) y menu-bg (6 MB): los pide BootScene y siguen siendo compartidos (revancha / VS / PERSONALIZAR los necesitan); liberarlos en el partido pide una carga bajo demanda en
+  cada pantalla. Quedan Graphics dinámicos (pelota, salpicadura de punto) y las pelotas de saque / puntos del marcador (pequeños).
+- Se corrigieron de paso 2 caracteres BEL (0x07) que había en comentarios de MatchScene.ts (líneas ~8870 y ~9473). tsc OK.
+[cambio 645] Kiro - DOCUMENTACIÓN de los efectos del juego y estado de la auditoría.
+- docs/COMO-TRABAJAR-SPRITES-MOVIMIENTOS.md: regla 11 en la §0; filas nuevas en la tabla de herramientas de la §3 (build-charge-time.py, build-stun-fx.py, build-special-fx.py,
+  build-bounce-fx.py, build-landing-fx.py); §9 nueva "Efectos del juego: hoja chica o código" (criterio, tabla de los 12 efectos por hoja con archivo / cuadros / fps / código / herramienta,
+  colores por poder, memoria y lazySheet, lista de efectos por código, pasos para añadir uno y cómo medir con _temp/perf/perf-match.mjs). Se quitaron 2 "$1" sueltos que había en la guía.
+- .kiro/steering/sprites.md: se corrigió la frase de que "las herramientas de efectos y botones aún escriben PNG" (ya no es cierto: todas usan tools/image-out.mjs) y se añadió la
+  sección "Efectos del juego" (hoja o código, fuente en art/, conversión en Node 20, Graphics fijos a textura, sin preFX).
+- AUDITORIA-SPRITES-KIRO.md: bloque "Estado al 09-12-2026": puntos 1, 2, 3, 4, 5 y 6 resueltos (con dónde se ve); pendientes: monedas-2..5.png (5 MB en PNG), los demás cargando con la
+  estructura vieja, retratos y menu-bg en memoria, y lo menor sin revisar.
+- tools/build-charge-fx.mjs: se quitó la entrada `tiempo` (correr la herramienta sin argumentos pisaba la hoja nueva charge-time.webp). node --check OK. Solo documentación y esa herramienta.
+[cambio 646] Kiro - ESPECIAL cerca de la red: cae junto a la línea de la T, con buena velocidad y un buen bote para que siga.
+- Causa (medida con Ball.ts real en _temp/perf/sim-especial-red*.mjs): el vuelo duraba como mínimo 0,55 s (velocidad 430-555, antes de 1.120) y, al golpear bajo, aimDipShot subía la
+  gravedad propia (g 1.200-1.800) para que cayera corto; Ball.stepBall reescala el bote por GRAVITY / g, así que el primer bote salía de 16-31 de alto y seguía con 2-3 botes de 6, 2, 1.
+- MatchScene (shortSpecial, ya sin exigir 2v2 desde el cambio 640): destino = rivalServiceLine - 35 (antes a mitad entre la red y su línea de saque); vuelo = distancia / (velocidad del
+  ESPECIAL x 0,8) con mínimo 0,3 s (~900 de velocidad); si hay gravedad propia, damp = 1 + min(BOUNCE_DAMP, 420 / velocidad de caída).
+- Ball.stepBall: damp > 1 = "1 + restitución del primer bote", aplicado sin el reescalado por g y solo en ese bote (después vuelve al normal). Ningún otro golpe usa damp > 1 (0,12 a 0,62).
+  Viaja en BallWire.damp (el servidor solo lo limita a +-1e5, mirrorBall lo copia): el rival online hace el mismo bote. Comentado en net/protocol.ts.
+- Simulado: velocidad 896 (antes 426-555); primer bote en x 858 (T = 893), 47-93 de alto (antes 16-31); la pelota cruza el fondo 0,33 s después del bote a z 47-87 (< HIT_MAX_Z 135): el rival
+  puede devolverla. Sin probar en partido. tools/test-*.mjs no corren con Node 20 (importan .ts: piden Node 22+); no se pudieron correr.
+[cambio 647] Kiro - PENDIENTES de la auditoría: monedas, memoria del partido, cargando (preparación) y comentarios.
+- MONEDAS: public/assets/monedas-2..5.png (5 MB) -> monedas-N.webp de 640 px (230 KB en total; ~1,6 MB de GPU cada una en vez de ~6); los PNG a frontend/art/monedas/. MatchEndScene.ts:277 carga .webp.
+  Ya no queda ningún PNG del juego en public/assets fuera de personajes/.
+- MEMORIA: characters/portrait.ts: queuePortraitLoads solo carga los que faltan y releasePortraits(scene, keepSkins) libera los demás. MatchScene.scheduleMenuArtFree() (create) espera a que la pantalla VS
+  (la `cover`) ya no esté activa y libera los retratos que no juegan + 'menu-bg'. Menu, Matchmaking, LanSearch y Eventos llaman queuePortraitLoads en su preload (Menu ya no cae al fallback de la hoja
+  del personaje: ahora solo si no hay definición de retrato). Probado con el script (_temp/perf, PERF_MEMTEST): en el partido quedan portrait-mai y portrait-nxo y sin menu-bg (319 MB de texturas, antes 374);
+  al volver al Menu regresan los 10 retratos y el fondo; 0 errores. Sin probar a mano: revancha, 2v2 online y EVENTOS (mismos preloads).
+- CARGANDO: fx/chargeFx.ts: la estructura nueva es el campo `loop` de CHARGE_ART ({ frames, fps, start, grow, outS }); se quitaron las constantes y ramas propias de TIEMPO (mismo comportamiento: probado
+  con el script, PERF_CHARGETEST). tools/build-charge-sheet.py <id> [--src] [--bg green|black|alpha] reemplaza a build-charge-time.py y reproduce charge-time.webp byte a byte. Faltan por rehacer (arte nuevo del
+  usuario): fuego, energía, hielo, tulipán, rayo, viento, sombra, luz y glitch.
+- COMENTARIOS: cabeceras de build-power-ball / build-inferno-ball / build-trail-ball / build-paloma (decían .png; los ejemplos con salida .png fallaban) e InfernoFx.ts (build-ice-ball.mjs no existe).
+- No hecho: `_temp/` en .gitignore (decisión del usuario). Guía §3 / §9 y AUDITORIA-SPRITES-KIRO.md actualizados. tsc OK.
+
+- cambio 648 AURA DE HUMO (cargando del ESPECIAL, solo jugador): art/aura/aura-humo.png -> tools/build-aura-humo.py -> public/assets/fx/aura-humo.webp (4 cuadros, 36 KB). SmashCinematic.ts: AURA_SMOKE, queueAuraSmoke, CineStart.smoke; sprite ADD detras del personaje (getBounds, espejo segun flip). MatchScene: preload + startSmashCine (smoke solo con windup). Rival bot/online pendiente. Sin probar a ojo; tsc OK.
+- cambio 649: audio nagi-2 (public/mp3/nagi-2.m4a, key 'nagi-2' en BootScene) suena una vez al aparecer el humo (SmashCinematic smokeOn/smokeSnd); se corta en finish/clearGfx. tsc OK.
+- cambio 650: el humo solo salia con golpes-10 (windup); el ESPECIAL alterna golpes-3 / golpes-10, ahora MatchScene pasa smoke siempre al jugador. tsc OK.
+- cambio 651: aura-humo nueva (la dejo el usuario en public/assets/aura-humo.png). build-aura-humo.py acepta [hoja.png]; webp 808x960 (4 x 404x480, 52 KB); AURA_SMOKE w 404 y crop nuevo. Falta mover el PNG a art/aura/ (no debe ir al APK). tsc OK.
+- cambio 652: MatchEndScene duelo 1v1: WIN_COIN_PX 116->140; moneda y cifra del ganador se corren WIN_SHIFT (6% del ancho) al centro de la card; la cifra baja el fontSize para caber (antes fitText la cortaba). tsc OK.
+- cambio 653: (1) remate que sale del DEFENSIVO (aerialDefensive / forced) x LOB_SMASH.defensiveK 0.75 en playerHit (el rival online lo ve de su telefono, que usa el mismo codigo; el bot no remata desde el DEFENSIVO). (2) salto del SUPER SMASH: canStartRemate y la guia del nivel 5 piden LOB_SMASH.jumpRadiusK 0.55 del radio (LobSmash.contains(x,y,k)); el bot ya va al punto exacto (6 u). tsc OK.
+- cambio 654: polvo del salto del SUPER SMASH: el cuadro 1 va bajo la profundidad real del sprite (superSmashTakeoff(..., charDepth), los 4 llamados pasan a.ch.depth: jugador, bot y rival online). tsc OK.
+- cambio 655: DEFENSIVO del BOT (1v1 y rival bot): (1) BotBrain, antes de lanzarlo, mira con BotAI.intercept (punto y t en que la pelota cruza su profundidad) y defensiveEta (MatchScene.botDefensiveEta: dash = BotBrain.sprintEta, destello = BLINK.fastOut, sombra/salto/voltereta/patinaje = botFlyDur) si llega con DASH_AI.etaSlack 0.08 s; si no, no lo gasta (dashHopeless) y al perder el punto sale solo NO LLEGO. (2) MatchScene: tras el DEFENSIVO, si rivalContact no da contacto ya no hace return: le queda el golpe normal (antes la pelota pasaba aunque estaba a su alcance). Aliado bot 2v2 y rival online sin cambios. tsc OK, sin probar en partido.
+- cambio 656: sonido del humo (nagi-2) con fundido de salida de 0,5 s (SMOKE_FADE_MS, tiempo real con setInterval: la cine pausa los tweens): al acercarse su final y al terminar o cancelarse la cinematica (antes stop() de golpe). SmashCinematic playSmokeSnd / fadeSmokeSnd / stopSmokeSnd. tsc OK.
+- cambio 657: LOG del DEFENSIVO del bot SOLO localhost: vite.config.ts plugin devLog (apply serve, POST /__dev-log?f=nombre -> _temp/logs/nombre.txt); src/debug/devLog.ts (import.meta.env.DEV + hostname localhost). MatchScene botDefLog*: DECIDE (motivo: USA / NO-LLEGA / recarga / sorteo / sin-habilidades, tiempo que le falta, corte y ETA), ARRANCA, GOLPEA (contacto o golpe normal), PUNTO (lo mas cerca que estuvo y motivo sin contacto). Archivo: _temp/logs/bot-defensivo.txt. BotBrain.lastDash. tsc OK.
+- cambio 658: MatchEndScene cifra del ganador: crece hasta 40 px (antes 48) y baja 2 px (antes 20), bajo la moneda-4 y en su eje (WIN_SHIFT). tsc OK.
+- cambio 659: humo del ESPECIAL mas visible y hacia la espalda: build-aura-humo.py curva de niveles (GAMMA 0.7, GAIN 1.3, casi negro a negro; webp 75 KB); AURA_SMOKE alpha 1, white 0.65 (tinte), dx -0.1 espejado con el sprite. tsc OK.
+- cambio 660: MatchEndScene moneda-1 -> moneda-4: destello blanco (copia blanca + luz end-soft-glow-white, 200 ms) y en el pico la moneda-4 aparece blanca y se aclara (380 ms); resplandor end-soft-glow detras de la moneda, late como el del personaje; WIN_COIN_PX 143 (+2 %), baja 2 % del alto de la card. tsc OK.
+- cambio 661: humo nuevo (ChatGPT, public/personajes/Nxo/aura-humo.png; vite no lo copia al build). build-aura-humo.py [hoja] --no-levels (la hoja ya es brillante); webp 588x960 (4 x 294x480, 50 KB); AURA_SMOKE crop nuevo y dx 0. tsc OK.
+- cambio 662: humo anclado a la SILUETA de la pose (opaqueBox: pixeles opacos del cuadro actual, medidos una vez por cuadro) en vez del cuadro del sprite: borde recto del humo metido AURA_SMOKE.overlap 0.3 del ancho del cuerpo tras la espalda, alto scale 1.12 de la silueta, empieza lift 0.08 sobre la cabeza; espejado con el sprite. tsc OK.
+- cambio 663: salto del SUPER SMASH: corriendo pide LOB_SMASH.jumpRadiusK 0.8 del radio (antes 0.55, con los pies dentro no saltaba); quieto (joystick < 0.2) basta estar dentro del circulo dibujado (k 1; LobMarker dibuja con la misma metrica). Guia del nivel 5 sigue con jumpRadiusK. tsc OK.
+- cambio 664: humo GENERICO de la pose del cuadro 4 de forehand-power (golpes-3): hoja ChatGPT public/personajes/Nxo/aura-humo.png -> aura-humo.webp (4 x 438x480, 36 KB); AURA_SMOKE.cell (cuadro de la hoja respecto a la silueta opaca, medido superponiendo con NXO: x -0.3, y -0.05, h 1.15), solo con anim *-hit-forehand-power; opaqueBox.armLeft espeja el humo segun la pose (NXO brazo a la derecha, los otros 9 a la izquierda: NXO no cumple el contrato en ese cuadro). Pendiente decision del usuario.
+- cambio 665: MenuScene MAESTRIA sin subir de nivel: al llegar los orbes, masteryLevelUpFx (columna de luz, 2 anillos, chispas, salto de escala) y la barra sobre la cabeza (getBounds().y - 30). Boton PROBAR MAESTRIA (solo isDevMode) bajo la card de RIESGO: devMasteryTest = 1 moneda, 1 EXP y +1 maestria, solo visual. tsc OK.
+- cambio 666: (1) dashPress: cargando + DEFENSIVO -> stopCharge + timing.clear antes de activateDash (jugador). (2) humo tambien con -hit-backhand-power y -hit-forehand-power-alt (AURA_SMOKE.anims). (3) MatchEndScene: el perdedor queda en 0 blanco; el -500 sale como texto rojo flotante sobre su card (y el - del caso sin animacion tambien rojo). WIN_COIN_PX 146. tsc OK.
+- cambio 667: SUPER SMASH del jugador desde el fondo: startRemate baja la altura de contacto en REMATE_BACK_JUMP_CUT 0.2 x backK x lift (20 % menos salto en la linea de fondo, 0 en la red); se golpea mas tarde y mas atras. El rival online recibe cz (lo ve igual). tsc OK.
+- cambio 668: pausa del COMBO: los demas personajes con la animacion en pausa (pause.frozen en startComboPause / clearComboPause; remoteComboFrozen en netRemoteComboPause, se reanuda al limpiar o al vencer remoteComboUntil). COMBO de EFECTO del jugador: zoom pequeno SPIN_COMBO_ZOOM_K 0.3 (camara de TIEMPO LENTO, como FUERZA 0.5 / RESISTENCIA 1). tsc OK.
+- cambio 669: sonido jump-super-smash (public/mp3/jump-super-smash.m4a, SFX_FILES) en defensiveFx.superSmashTakeoff (jugador, bot y rival online). tsc: mis archivos OK; quedan 3 errores ajenos en curso (MatchScene petFollower/petFollowPos sin usar, MenuScene 2249 Profile.equipped) de otro cambio de mascotas.
+- cambio 670: MASCOTA (perro) junto al personaje: mascotaArt.placePetBeside / PET_BESIDE (a la DERECHA, alto 0.3 del personaje = rodilla-pie). MenuScene (refreshLeagueStage, solo y 2v2) y CustomizeScene (vitrina; usa MASCOTA_PERRO_PERFIL en vez de la textura duplicada 'mascota-perro'). perro-perfil.webp 1024x1536 (302 KB) -> 512x768 (85 KB), el anterior en _temp/respaldo_oficial/mascotas/. Partido 1v1: el seguidor (renderPetFollower) ya estaba. tsc OK.
+- cambio 671: PERSONALIZAR con mascota (fuera del tutorial): showcaseActions(..., left) pone REACCIONES sobre la placa del nombre y CAMBIAR PERSONAJE encima, a la izquierda (la mascota queda libre a la derecha); sin mascota o en el tutorial, como antes. Card MASCOTAS (dev): texto a h-22 (antes h-13) y el perro un poco mas arriba. tsc OK.
+- cambio 672: mascota probada con _temp/perf/pet-test.mjs (Chrome headless, perfil dev con equipped.mascota='perro'): se ve en menu, PERSONALIZAR y partido 1v1. Menu: quedaba tapada por el personaje y la card de RIESGO -> placePetBeside(..., maxRight W-128) y depth 0.05 (delante del personaje). Solo sale con la mascota EQUIPADA (card PERRO con check). tsc OK.
+- cambio 673: MASCOTA: card de MASCOTAS vuelve a su dibujo (sin PERRO check; en dev abre el dialogo; dibujo 6 px mas arriba), petMiniCard borrado. PET_BESIDE.heightK 0.36 (menu, PERSONALIZAR, VS). PERSONALIZAR: flota con el personaje. VS: placePetBeside a la derecha del personaje, entra y respira con el. Partido: a la DERECHA del jugador en su misma linea (PET_SIDE_Y 58 en +y, misma x), x1.2 (PET_MATCH_K) y quieto mira hacia el jugador. tsc OK; menu/PERSONALIZAR/partido probados con pet-test.mjs, VS sin probar.
+- cambio 674: SOMBRA de la mascota (mascotaArt.addPetShadow): partido (petShadow, elipse negra 0.3 como Character.shadow, 0.5 del alto del cuerpo), menu (0x0a1a3a 0.5 como la del personaje), PERSONALIZAR (en el pedestal, no flota) y VS (entra con ella). create() reinicia petFollower/petFollowPos/petShadow (escena reutilizada). tsc OK; partido y menu probados con pet-test.mjs.
+- cambio 675: menu, mascota mas a la derecha: tope placePetBeside W-92 (antes W-128). Ojo: otra sesion rehizo las hojas del perro a las 18:15-18:37 (perfil mas ancho, nuevas celebrando/sorprendido).
+- cambio 676: partido: la mascota se veia aplastada (setDisplaySize con otra proporcion que el cuadro 192x192) -> setScale uniforme, sentado = PET_MATCH_H 0.42 del alto (PET_FRAME_VIS_H 185 px visibles). PERSONALIZAR: mascota 10 % del ancho del personaje mas a la izquierda. tsc OK; probado con pet-test.mjs.
+- cambio 677: menu y PERSONALIZAR muestran la mascota en REPOSO animada (mascotaArt.addPetIdle: hoja perro-quieto, anim MASCOTA_PERRO_IDLE_ANIM, mirando al personaje; sin la hoja, el perfil). Partido: aturdido -> stunFog.keepSharp(mascota y su sombra), nitidas como el personaje. tsc OK; menu y PERSONALIZAR probados con pet-test.mjs, el aturdido sin probar.
+- cambio 678: AJUSTES > OCULTAR MASCOTA (fila 4, toggle SI/NO, icono huella): GameSettings.hidePetInMatch (nxo.settings, por dispositivo). MatchScene no carga ni crea la mascota con el ajuste; menu, PERSONALIZAR y VS no cambian. Filas de AJUSTES +1 (rowH 92 con 10+ filas). tsc OK.
+- cambio 679: hoja de REPOSO del perro nueva (mirando a la DERECHA, como las demas): public/assets/mascotas/perro-quieto.webp <- art/mascotas/propuestas/perro-quieto-mirando-derecha.webp; art/mascotas/perro-quieto.png espejado para que coincida. Las anteriores (mirando a la izquierda) en _temp/respaldo_oficial/mascotas/. Con el espejo del codigo, en menu/PERSONALIZAR/partido mira hacia el personaje. Probado con pet-test.mjs.
+- cambio 680: sombra de la mascota 20 % mas chica (addPetShadow widthK 0.68, menu 0.64, partido 0.4 del cuerpo).
+- cambio 681: menu, mascota mas a la derecha (tope W-64, antes W-92).
+- cambio 682: menu, mascota pegada al borde derecho (x = W - 36 - ancho/2; antes el tope de placePetBeside). Probado con pet-test.mjs.

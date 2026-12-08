@@ -34,7 +34,7 @@ import { CASH_PACKS, LEGENDARY_EMOTE_CLP, RARITY_LABEL, TUTORIAL_DEFENSIVES, clp
 import { openShopPreview } from '../ui/ShopPreviewDialog';
 import { createZoneDemo } from '../fx/zoneDemo';
 import { ZONE_SKINS, type ZoneSkinId, zoneSkinOwned } from '../domain/zoneSkins';
-import { createDefensiveDemo, createSpecialDemo, createStyleDemo } from '../fx/powerDemo';
+import { createDefensiveDemo, createSpecialDemo, createStyleDemo, queuePowerDemoFx } from '../fx/powerDemo';
 import { addBallPreview, ensureBallAnims, queueInfernoArt } from '../fx/InfernoFx';
 import { infernoPowerDef, type InfernoPower } from '../domain/infernoPowers';
 import { type ChargeFxId, chargeFxDef, chargeFxOwned } from '../domain/chargeFx';
@@ -155,6 +155,7 @@ export class ShopScene extends Phaser.Scene {
     for (const k of ['btn-comprar', 'btn-comprar-oro']) if (!this.textures.exists(k)) this.load.image(k, `assets/${k}.webp`);
     if (!this.textures.exists('daily-gift-art')) this.load.image('daily-gift-art', 'assets/regalo.webp'); // (03-12-2026) REGALO GRATIS
     releaseSceneTexturesOnExit(this); // (25-11-2026) sus imágenes propias se liberan al salir (ui/sceneTextures.ts)
+    queuePowerDemoFx(this.load); // (09-12-2026) efectos del partido que dibujan las demostraciones EN ACCIÓN (fx/powerDemo.ts)
     if (!this.textures.exists('menu-bg')) this.load.image('menu-bg', 'assets/menu-bg.webp');
     if (!this.textures.exists('pase-fondo')) this.load.image('pase-fondo', 'assets/fondo-pase.webp'); // (03-12-2026, usuario) mismo fondo que el pase
     if (!this.textures.exists('shop-title')) this.load.image('shop-title', 'assets/tienda-titulo.webp');

@@ -497,7 +497,8 @@ export class WheelScene extends Phaser.Scene {
 
   /** Sin botón: se toca cualquier parte. Indicación pulsante + 4 marcas de potencia. */
   private tapHint(W: number) {
-    const y = this.cy + this.outerR + 62;
+    // En la ruleta tutorial los cuatro puntos están más abajo: deja el texto después de ellos.
+    const y = this.cy + this.outerR + (this.tutorialWheel ? 202 : 62);
     const h = this.add
       .text(W / 2, y, 'TOCA LA PANTALLA\nPARA GIRAR', { fontFamily: FONT, fontSize: '40px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 9, align: 'center' })
       .setOrigin(0.5)

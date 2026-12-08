@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { queuePortraitLoads } from '../characters/portrait';
+import { queueMascotaPerfil } from '../mascotas/mascotaArt';
 import { getPlayer } from '../domain/playerStore';
 import type { PlayerState } from '../domain/player';
 import { equippedFrame, isFrameId } from '../domain/profileFrames';
@@ -72,6 +74,8 @@ export class LanSearchScene extends Phaser.Scene {
   }
 
   preload() {
+    queuePortraitLoads(this.load); // (09-12-2026, memoria) el partido libera los retratos que no usa: se vuelven a pedir aquí (pantalla VS)
+    queueMascotaPerfil(this.load, getPlayer().equipped.mascota);
     // liga de la apuesta (la misma pantalla que la búsqueda contra el BOT)
     if (this.rk) preloadRankBadges(this.load, [rankedView().league]);
     preloadSearchTimer(this.load);
@@ -298,7 +302,7 @@ export class LanSearchScene extends Phaser.Scene {
     const masteredCharacters = completedMasteries(getPlayer().mastery);
     showVersusScreen(
       this,
-      { name: duo ? p.name + ' / ' + opp.name : p.name, level: p.level, look: playerLook(p.skin), portraitSkin: p.skin as SkinId, wins: totalWins(), masteredCharacters, color: p.color, frame: equippedFrame(getPlayer() as PlayerState) },
+      { name: duo ? p.name + ' / ' + opp.name : p.name, level: p.level, look: playerLook(p.skin), portraitSkin: p.skin as SkinId, mascota: getPlayer().equipped.mascota, wins: totalWins(), masteredCharacters, color: p.color, frame: equippedFrame(getPlayer() as PlayerState) },
       // el rival con SU personaje (opponent.skin); si no se conoce, el respaldo de siempre
       duo
         ? { name: b1 + ' / ' + b2, level: Math.round((p.level + opp.level) / 2), look: lookForSkin(bots.rival1, 'front', p.skin), portraitSkin: bots.rival1, wins: 0, frame: null }

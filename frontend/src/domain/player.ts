@@ -42,6 +42,7 @@ export const newLoginState = (): LoginState => ({ last: '', streak: 0, adBonusDa
 
 /** Efectos de pelota (estelas). `classic` = POR DEFECTO (sin estela). Los ids no se cambian nunca. */
 export type StyleId = 'classic' | 'blue' | 'red' | 'green' | 'gold' | 'pink' | 'rainbow' | 'ember' | 'frost' | 'tulip' | 'hearts' | 'stars' | 'neon' | 'smoke';
+export type MascotaId = 'perro';
 export type ItemKind = 'ability' | 'skin' | 'style' | 'inferno' | 'charge' | 'defensive' | 'smash' | 'emote' | 'color' | 'zone';
 /** Id único de ítem. Los emotes legendarios también llevan el id del personaje. */
 export type ItemId = `ability:${AbilityId}` | `skin:${SkinId}` | 'skin:rin' | 'skin:zac' | 'skin:flo' | `style:${StyleId}` | `inferno:${InfernoPower}` | `charge:${ChargeFxId}` | `defensive:${DefensivePower}` | `smash:${SmashPower}` | `emote:${Exclude<EmoteKind, LegendaryEmoteKind>}` | LegendaryEmoteItem | `color:${CharColorId}` | `color:${CharColorId}:${ColorSkin}` | `zone:${'fire' | 'shadow' | 'ice' | 'toxic' | 'divine'}`;
@@ -70,6 +71,8 @@ export interface Loadout {
   frame?: RankId;
   /** MARCO 2v2 del perfil (domain/profileFrames.ts: el de una liga 2v2 ya alcanzada); si está, manda sobre `frame` en la card del perfil */
   frame2v2?: RankId;
+  /** Mascota seleccionada. Por ahora solo disponible en el modo desarrollador. */
+  mascota?: MascotaId;
 }
 
 import type { ChestState } from './chest';

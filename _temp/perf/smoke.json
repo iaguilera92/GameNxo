@@ -1,0 +1,311 @@
+{
+ "gpu": "ANGLE (AMD, AMD Radeon RX 6600 (0x000073FF) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+ "segundos": 20,
+ "partido": {
+  "phase": "rally",
+  "score": "{\"shortMatch\":true,\"alternateServeEachPoint\":false,\"tiebreak\":null,\"games\":[0,0],\"points\":[2,0],\"serverOffset\":0,\"freeFrom\":0,\"played\":2,\"fixedServer\":null}",
+  "fpsActual": 220.42618127554329,
+  "w": 720,
+  "h": 1560.0507829030894
+ },
+ "cuadros": {
+  "n": 4498,
+  "fpsMedio": 224.9,
+  "msMedio": 4.63,
+  "p50": 4.2,
+  "p95": 5.7,
+  "p99": 8.2,
+  "max": 562.4,
+  "sobre33ms": 1,
+  "sobre50ms": 1
+ },
+ "webgl": {
+  "drawPorCuadro": 1.6,
+  "drawMax": 10,
+  "cambiosProgramaPorCuadro": 1.4,
+  "subidasTexturaPorSeg": 6.2,
+  "mbTexturaPorSeg": 0.04,
+  "texSubPorSeg": 0,
+  "kbBufferPorCuadro": 214.9,
+  "framebufferPorCuadro": 0.3,
+  "bindTexPorCuadro": 10.7
+ },
+ "longTasks": {
+  "n": 0,
+  "msTotal": 0
+ },
+ "objetos": {
+  "totalMedio": 321,
+  "totalMax": 324,
+  "tweensMedio": 4.6,
+  "tweensMax": 9,
+  "timersMedio": 3.4,
+  "textosMedio": 1,
+  "porTipoMedio": {
+   "Image(oculto)": 243,
+   "Graphics(oculto)": 20.4,
+   "Container(oculto)": 14.1,
+   "Graphics": 10.8,
+   "Container": 8.6,
+   "Sprite": 4.5,
+   "ParticleEmitter": 4,
+   "Image": 3,
+   "Ellipse(oculto)": 2.2,
+   "Ellipse": 2.1
+  }
+ },
+ "memoria": {
+  "heapMB0": 51.7,
+  "heapMB1": 47.3,
+  "texturasMB": 403.5,
+  "texturas": 319,
+  "topTexturas": [
+   "ambiente-2 1536x1536 9.0MB",
+   "menu-bg 941x1672 6.0MB",
+   "portrait-isa 1122x1402 6.0MB",
+   "portrait-flo 1122x1402 6.0MB",
+   "portrait-rin 1122x1402 6.0MB",
+   "portrait-mai 1122x1402 6.0MB",
+   "portrait-mat 1024x1536 6.0MB",
+   "portrait-jun 1024x1536 6.0MB",
+   "portrait-net 1024x1536 6.0MB",
+   "portrait-zac 1024x1536 6.0MB",
+   "portrait-gus 1024x1536 6.0MB",
+   "tornado-spin-lightning 2172x724 6.0MB"
+  ]
+ },
+ "cpu": {
+  "scriptMs": 3345,
+  "layoutMs": 0,
+  "styleMs": 0,
+  "taskMs": 5103,
+  "gcNote": "JSHeap ver memoria"
+ },
+ "perfil": {
+  "totalMs": 20768,
+  "fn": [
+   {
+    "k": "(idle) (nativo):0",
+    "ms": 16108,
+    "pct": 77.6
+   },
+   {
+    "k": "(program) (nativo):0",
+    "ms": 1501,
+    "pct": 7.2
+   },
+   {
+    "k": "GraphicsWebGLRenderer /node_modules/.vite/deps/phaser.js:30284",
+    "ms": 497,
+    "pct": 2.4
+   },
+   {
+    "k": "isEarHashed /node_modules/.vite/deps/phaser.js:55095",
+    "ms": 212,
+    "pct": 1
+   },
+   {
+    "k": "indexCurve /node_modules/.vite/deps/phaser.js:55210",
+    "ms": 207,
+    "pct": 1
+   },
+   {
+    "k": "batchLine /node_modules/.vite/deps/phaser.js:104682",
+    "ms": 189,
+    "pct": 0.9
+   },
+   {
+    "k": "batchQuad /node_modules/.vite/deps/phaser.js:99279",
+    "ms": 148,
+    "pct": 0.7
+   },
+   {
+    "k": "bufferSubData (nativo):0",
+    "ms": 136,
+    "pct": 0.7
+   },
+   {
+    "k": "(garbage collector) (nativo):0",
+    "ms": 99,
+    "pct": 0.5
+   },
+   {
+    "k": "earcutLinked /node_modules/.vite/deps/phaser.js:55053",
+    "ms": 95,
+    "pct": 0.5
+   },
+   {
+    "k": "batchFillPath /node_modules/.vite/deps/phaser.js:104586",
+    "ms": 91,
+    "pct": 0.4
+   },
+   {
+    "k": "earcut /node_modules/.vite/deps/phaser.js:55000",
+    "ms": 79,
+    "pct": 0.4
+   },
+   {
+    "k": "requestAnimationFrame (nativo):0",
+    "ms": 65,
+    "pct": 0.3
+   },
+   {
+    "k": "update /src/scenes/MatchScene.ts:14356",
+    "ms": 62,
+    "pct": 0.3
+   },
+   {
+    "k": "render /node_modules/.vite/deps/phaser.js:101753",
+    "ms": 61,
+    "pct": 0.3
+   },
+   {
+    "k": "ContainerWebGLRenderer /node_modules/.vite/deps/phaser.js:27719",
+    "ms": 59,
+    "pct": 0.3
+   },
+   {
+    "k": "FillPathWebGL /node_modules/.vite/deps/phaser.js:42646",
+    "ms": 46,
+    "pct": 0.2
+   },
+   {
+    "k": "batchStrokePath /node_modules/.vite/deps/phaser.js:104642",
+    "ms": 39,
+    "pct": 0.2
+   },
+   {
+    "k": "emit /node_modules/.vite/deps/phaser.js:83",
+    "ms": 39,
+    "pct": 0.2
+   },
+   {
+    "k": "tick (nativo):17",
+    "ms": 38,
+    "pct": 0.2
+   },
+   {
+    "k": "bindTexture (nativo):0",
+    "ms": 38,
+    "pct": 0.2
+   },
+   {
+    "k": "step /node_modules/.vite/deps/phaser.js:112593",
+    "ms": 38,
+    "pct": 0.2
+   },
+   {
+    "k": "TextWebGLRenderer /node_modules/.vite/deps/phaser.js:48283",
+    "ms": 33,
+    "pct": 0.2
+   },
+   {
+    "k": "batchSprite /node_modules/.vite/deps/phaser.js:104251",
+    "ms": 32,
+    "pct": 0.2
+   },
+   {
+    "k": "Point /node_modules/.vite/deps/phaser.js:30272",
+    "ms": 32,
+    "pct": 0.2
+   },
+   {
+    "k": "clear (nativo):0",
+    "ms": 29,
+    "pct": 0.1
+   },
+   {
+    "k": "render /node_modules/.vite/deps/phaser.js:6312",
+    "ms": 28,
+    "pct": 0.1
+   },
+   {
+    "k": "GetCalcMatrix /node_modules/.vite/deps/phaser.js:18499",
+    "ms": 25,
+    "pct": 0.1
+   }
+  ],
+  "file": [
+   {
+    "k": "(nativo)",
+    "ms": 18113,
+    "pct": 87.2
+   },
+   {
+    "k": "/node_modules/.vite/deps/phaser.js",
+    "ms": 2402,
+    "pct": 11.6
+   },
+   {
+    "k": "/src/scenes/MatchScene.ts",
+    "ms": 174,
+    "pct": 0.8
+   },
+   {
+    "k": "/src/objects/NxoActor.ts",
+    "ms": 30,
+    "pct": 0.1
+   },
+   {
+    "k": "/src/objects/Ball.ts",
+    "ms": 10,
+    "pct": 0
+   },
+   {
+    "k": "/src/logic/PlayerMotion.ts",
+    "ms": 8,
+    "pct": 0
+   },
+   {
+    "k": "/src/ui/Emotes.ts",
+    "ms": 6,
+    "pct": 0
+   },
+   {
+    "k": "/src/view/projection.ts",
+    "ms": 5,
+    "pct": 0
+   },
+   {
+    "k": "/src/fx/ballTrailFx.ts",
+    "ms": 3,
+    "pct": 0
+   },
+   {
+    "k": "/src/fx/smashElementFx.ts",
+    "ms": 2,
+    "pct": 0
+   },
+   {
+    "k": "/src/logic/BotAI.ts",
+    "ms": 2,
+    "pct": 0
+   },
+   {
+    "k": "/src/fx/NetView.ts",
+    "ms": 2,
+    "pct": 0
+   },
+   {
+    "k": "/src/logic/Settings.ts",
+    "ms": 2,
+    "pct": 0
+   },
+   {
+    "k": "/src/ai/BotBrain.ts",
+    "ms": 2,
+    "pct": 0
+   },
+   {
+    "k": "/src/fx/InfernoFx.ts",
+    "ms": 2,
+    "pct": 0
+   },
+   {
+    "k": "/src/fx/sideNotice.ts",
+    "ms": 2,
+    "pct": 0
+   }
+  ]
+ }
+}

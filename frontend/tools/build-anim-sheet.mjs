@@ -1,5 +1,5 @@
-// Hoja ANIMADA genérica de 8 frames (2 filas x 4 sobre verde croma, 1536x1024) → celdas cuadradas en 4 x 2 (18-11-2026).
-//   node tools/build-anim-sheet.mjs <fuente.png> <salida.webp> [celda=192] [--alpha]
+// Hoja ANIMADA genérica de 4 columnas, con 1 fila por defecto o 2 filas con --rows=2.
+//   node tools/build-anim-sheet.mjs <fuente.png> <salida.webp> [celda=192] [--alpha] [--rows=1|2]
 // Usos: EMOTE LEGENDARIO animado (personajes/Nxo/emojis/animados/ → assets/emotes/emote-nxo-legendario-*.webp; ui/Emotes.ts).
 // - Verde -> alfa por defecto. --alpha conserva el alfa de la fuente, incluido el verde del personaje.
 // - Todos los frames comparten el MISMO recorte (unión de lo ocupado en su casilla): el dibujo no salta entre frames.
@@ -14,10 +14,11 @@ const SRC = process.argv[2];
 const OUT = process.argv[3];
 if (!SRC || !OUT) throw new Error('uso: node tools/build-anim-sheet.mjs <fuente.png> <salida.webp> [celda]');
 const COLS = 4;
-const ROWS = 2;
-const NF = COLS * ROWS;
 const args = process.argv.slice(4);
-const CELL = Number(args.find((arg) => arg !== '--alpha') ?? 192);
+const ROWS = Number(args.find((arg) => arg.startsWith('--rows='))?.split('=')[1] ?? 2);
+if (!Number.isInteger(ROWS) || ROWS < 1) throw new Error('--rows debe ser un entero positivo');
+const NF = COLS * ROWS;
+const CELL = Number(args.find((arg) => arg !== '--alpha' && !arg.startsWith('--rows=')) ?? 192);
 const PAD = 4;
 const A = 30; // alfa mínimo que cuenta para el recorte (ignora el halo casi transparente)
 

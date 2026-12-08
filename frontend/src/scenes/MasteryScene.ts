@@ -100,29 +100,24 @@ export class MasteryScene extends Phaser.Scene {
     };
     const rewardTokens = (y: number, { coins, coins2v2, cash }: ReturnType<typeof masteryReward>) => {
       const tokens = this.add.container(0, y);
-      const left = cash ? -103 : -62;
-      const right = cash ? -17 : 62;
-      const amount = (x: number, value: number, color: string, iconGap = 35) => {
-        const text = label(x + iconGap, 0, `+${value}`, 23, color).setOrigin(0, 0.5);
+      // Cada premio es un grupo centrado de icono + cantidad. Espaciado uniforme para que
+      // las monedas 1v1 y 2v2 no choquen cuando el nivel incluye también dinero.
+      const count = cash ? 3 : 2;
+      const step = 135;
+      const first = -((count - 1) * step) / 2;
+      const rewardX = (index: number) => first + index * step;
+      const amount = (value: number, color: string) => {
+        const text = label(16, 0, `+${value}`, 23, color).setOrigin(0, 0.5);
         refitWhenFontsReady(text, () => text.setScale(Math.min(1, 40 / text.width)));
         return text;
       };
-      const solo = this.add.container(left, 0, [coinIcon(this, 0, 0, 28), amount(0, coins, '#ffe5aa')]);
-      const duo = this.add.container(right, 0, [coin2v2Image(this, 0, 0, 28), amount(0, coins2v2, '#e2cbff')]);
-      const billsX = cash ? 105 : 93;
-      const duoLockedX = cash ? 40 : 52;
-      const billsLockedX = cash ? 163 : 151;
-      const bills = cash ? this.add.container(billsX, 0, [cashArt(0, 0, 54), amount(0, cash, '#adffd1')]) : undefined;
+      const iconX = -24;
+      const solo = this.add.container(rewardX(0), 0, [coinIcon(this, iconX, 0, 24), amount(coins, '#ffe5aa')]);
+      const duo = this.add.container(rewardX(1), 0, [coin2v2Image(this, iconX, 0, 24), amount(coins2v2, '#e2cbff')]);
+      const bills = cash ? this.add.container(rewardX(2), 0, [cashArt(iconX, 0, 50), amount(cash, '#adffd1')]) : undefined;
       tokens.add([solo, duo]);
       if (bills) tokens.add(bills);
-      return {
-        tokens,
-        setLocked(locked: boolean) {
-          solo.setX(locked ? -103 : left);
-          duo.setX(locked ? duoLockedX : right);
-          bills?.setX(locked ? billsLockedX : billsX);
-        },
-      };
+      return { tokens };
     };
     this.cameras.main.setBackgroundColor('#10112a').fadeIn(200, 0, 0, 0);
     const art = this.add.graphics();
@@ -313,7 +308,7 @@ export class MasteryScene extends Phaser.Scene {
         line.fillStyle(0xffffff, 1).fillCircle(BAR_X, marker, 5);
       }
       const highlighted = Math.min(progress.level, rows.length - 1);
-      rows.forEach(({ number, point, y, badge, badgeArt, badgeNumber, reward, rewardTitle, prizes, claimBackground, disabledVeil, border, lock, gold, shine, setPlateCollected, w, h }, i) => {
+      rows.forEach(({ number, point, y, badge, badgeArt, badgeNumber, reward, rewardTitle, claimBackground, disabledVeil, border, lock, gold, shine, setPlateCollected, w, h }, i) => {
         const reached = current.points >= point;
         const unlocking = unlockAnimating && number === target.level;
         const claimable = reached && pending.has(number) && !unlocking;
@@ -340,7 +335,6 @@ export class MasteryScene extends Phaser.Scene {
         rewardTitle.setColor(next ? '#ffe891' : claimable ? '#fff6c8' : '#d0d6ef');
         claimBackground.setVisible(claimable);
         disabledVeil.setVisible(locked);
-        prizes.setLocked(locked);
         border.clear().lineStyle(next || claimable ? 3.5 : 1.8, next ? GOLD : claimable ? 0xffed8a : gold && !collected ? 0xab825b : 0x777cab, 0.95)
           .strokeRoundedRect(-w, -h, w * 2, h * 2, 16);
         lock.setVisible(locked);

@@ -67,7 +67,7 @@ export const FIREBALL_ART = { key: 'inferno-ball', file: 'assets/inferno-ball.we
 
 /**
  * BOLA DE HIELO (INFERNO de Mai, public/assets/inferno-ball-ice.webp): misma rejilla, frames y ritmo que la de fuego
- * (tools/build-ice-ball.mjs). Su remolino ocupa ~88 % de la celda; con fill 0,7 se ve de un tamaño parecido a la
+ * (tools/build-power-ball.mjs). Su remolino ocupa ~88 % de la celda; con fill 0,7 se ve de un tamaño parecido a la
  * bola de fuego (cuyas llamas sobresalen más de su cuerpo).
  */
 export const ICEBALL_ART = { key: 'inferno-ball-ice', file: 'assets/inferno-ball-ice.webp', cell: 192, frames: 9, fps: 14, anim: 'inferno-ball-ice-spin', fill: 0.7 };

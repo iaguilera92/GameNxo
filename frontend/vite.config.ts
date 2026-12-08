@@ -1,5 +1,5 @@
 import { defineConfig, searchForWorkspaceRoot, type Plugin } from 'vite';
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -37,9 +37,33 @@ function trimSourceArt(): Plugin {
   };
 }
 
+/**
+ * (09-12-2026, usuario) SOLO localhost (vite dev): POST /__dev-log?f=<nombre> agrega el texto a _temp/logs/<nombre>.txt (raíz del repo).
+ * Lo usa src/debug/devLog.ts (p. ej. el log del DEFENSIVO del bot). No existe en el build ni en el APK.
+ */
+function devLog(): Plugin {
+  const dir = fileURLToPath(new URL('../_temp/logs/', import.meta.url));
+  return {
+    name: 'dev-log',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__dev-log', (req, res) => {
+        const name = (new URL(req.url ?? '', 'http://x').searchParams.get('f') ?? 'dev').replace(/[^a-z0-9-]/gi, '').slice(0, 40) || 'dev';
+        let body = '';
+        req.on('data', (c) => { if (body.length < 200_000) body += c; });
+        req.on('end', () => {
+          mkdirSync(dir, { recursive: true });
+          appendFileSync(join(dir, `${name}.txt`), body);
+          res.statusCode = 204;
+          res.end();
+        });
+      });
+    },
+  };
+}
 export default defineConfig({
   base: './',
-  plugins: [trimSourceArt()],
+  plugins: [trimSourceArt(), devLog()],
   server: {
     fs: {
       allow: [

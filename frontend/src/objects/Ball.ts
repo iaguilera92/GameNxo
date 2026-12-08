@@ -143,7 +143,12 @@ export function stepBall(s: BallState, dt: number, crossing?: NetCrossing): Ball
       return 'bounce';
     }
     // tras un vuelo con gravedad propia (globo disparado) el bote es el de un globo normal: la velocidad de caída se reescala
-    s.vz = -s.vz * (s.damp ?? BOUNCE_DAMP) * (s.g ? GRAVITY / s.g : 1);
+    // (09-12-2026) damp > 1 = "rebote natural del primer bote" (ESPECIAL en la red: vuela con gravedad propia para caer corto y rápido, y esa gravedad
+    // le quitaba casi todo el bote): el valor es 1 + la restitución, se aplica SIN el reescalado por la gravedad y solo en ese bote (después, el normal).
+    // Ningún otro golpe usa damp > 1 (van de 0,12 a 0,62); viaja por la red en BallWire.damp.
+    const nat = s.damp !== undefined && s.damp > 1;
+    s.vz = -s.vz * (nat ? s.damp! - 1 : (s.damp ?? BOUNCE_DAMP) * (s.g ? GRAVITY / s.g : 1));
+    if (nat) s.damp = undefined;
     s.g = undefined;
     if (s.ay) {
       // el efecto se transforma en un bote abierto hacia el lado

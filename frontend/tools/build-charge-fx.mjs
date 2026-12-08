@@ -36,7 +36,7 @@ const SHEETS = {
   luz: { id: 'luz', mode: 'grid', inset: 0, edgeFade: 24, ramp: [64, 255], floor: 6, strong: 90, src: 'art/cargando/charge-luz.png' },
   hielo: { id: 'hielo', mode: 'grid', inset: 0, edgeFade: 24, ramp: [64, 255], floor: 6, strong: 90, src: 'art/cargando/charge-hielo.png' },
   glitch: { id: 'glitch', mode: 'grid', inset: 0, edgeFade: 24, ramp: [64, 255], floor: 6, strong: 90, src: 'art/cargando/charge-glitch.png' },
-  tiempo: { id: 'time', mode: 'grid', inset: 0, edgeFade: 24, ramp: [64, 255], floor: 6, strong: 90, src: 'art/cargando/charge-time.png' },
+  // tiempo: YA NO se genera aquí (09-12-2026): su hoja nueva (8 cuadros, 4 x 2, sobre verde) la hace tools/build-charge-sheet.py time desde art/cargando/cargando-time.png
 };
 const COLS = 5;
 const ROWS = 2;

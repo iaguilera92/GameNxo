@@ -1,0 +1,711 @@
+{
+ "gpu": "ANGLE (AMD, AMD Radeon RX 6600 (0x000073FF) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+ "estrangulamientoCPU": 4,
+ "segundos": 61.051,
+ "partido": {
+  "phase": "serve",
+  "score": "{\"shortMatch\":false,\"alternateServeEachPoint\":false,\"tiebreak\":null,\"games\":[1,0],\"points\":[2,0],\"serverOffset\":0,\"freeFrom\":0,\"pl",
+  "fpsActual": 229.6589218253471
+ },
+ "cuadros": {
+  "n": 13257,
+  "fpsMedio": 217.1,
+  "msMedio": 4.8,
+  "p50": 4.2,
+  "p95": 8.4,
+  "p99": 12.4,
+  "max": 2569.3,
+  "sobre20ms": 22,
+  "sobre33ms": 5,
+  "sobre50ms": 4
+ },
+ "webgl": {
+  "drawPorCuadro": 1.7,
+  "drawMax": 10,
+  "cambiosProgramaPorCuadro": 1.5,
+  "subidasTexturaPorSeg": 5.57,
+  "mbTexturaPorSeg": 0.04,
+  "kbBufferPorCuadro": 123.5,
+  "framebufferPorCuadro": 0.4,
+  "bindTexPorCuadro": 12.7
+ },
+ "longTasks": {
+  "n": 2,
+  "msTotal": 116
+ },
+ "graficosPorOrigen": [
+  {
+   "k": "Graphics new NetView (/src/fx/NetView.ts:32:24)",
+   "vistos": 0,
+   "comandosGraphics": 209
+  },
+  {
+   "k": "Graphics new Ball (/src/objects/Ball.ts:301:26)",
+   "vistos": 0.9,
+   "comandosGraphics": 127
+  },
+  {
+   "k": "Graphics band (/src/fx/pointSplash.ts:32:25)",
+   "vistos": 0.4,
+   "comandosGraphics": 93
+  },
+  {
+   "k": "Graphics ScoreBoard.artBoard (/src/ui/ScoreBoard.ts:116:33)",
+   "vistos": 1,
+   "comandosGraphics": 57
+  },
+  {
+   "k": "Graphics new AbilityButton (/src/ui/AbilityButton.ts:40:28)",
+   "vistos": 1.8,
+   "comandosGraphics": 49
+  },
+  {
+   "k": "Graphics extendTop (/src/view/CourtView.ts:134:26)",
+   "vistos": 1,
+   "comandosGraphics": 21
+  },
+  {
+   "k": "Graphics drawCourtView (/src/view/CourtView.ts:117:26)",
+   "vistos": 1,
+   "comandosGraphics": 21
+  },
+  {
+   "k": "Graphics ScoreBoard.artBoard (/src/ui/ScoreBoard.ts:111:34)",
+   "vistos": 4,
+   "comandosGraphics": 18
+  },
+  {
+   "k": "Graphics MatchScene.layout (/src/scenes/MatchScene.ts:2822:66)",
+   "vistos": 1,
+   "comandosGraphics": 14
+  },
+  {
+   "k": "Graphics showServeSpeedNotice (/src/fx/sideNotice.ts:92:23)",
+   "vistos": 0.2,
+   "comandosGraphics": 13
+  },
+  {
+   "k": "Graphics new NxoActor (/src/objects/NxoActor.ts:713:29)",
+   "vistos": 0.1,
+   "comandosGraphics": 11
+  },
+  {
+   "k": "Graphics showSideNotice (/src/fx/sideNotice.ts:55:23)",
+   "vistos": 0.1,
+   "comandosGraphics": 9
+  },
+  {
+   "k": "Graphics new Ball (/src/objects/Ball.ts:300:26)",
+   "vistos": 0.9,
+   "comandosGraphics": 8
+  },
+  {
+   "k": "Graphics Emotes.makeBubble (/src/ui/Emotes.ts:303:30)",
+   "vistos": 0.1,
+   "comandosGraphics": 7
+  },
+  {
+   "k": "Graphics new ServeTurnTag (/src/ui/ServeTurnTag.ts:22:27)",
+   "vistos": 0.1,
+   "comandosGraphics": 5
+  },
+  {
+   "k": "Graphics MatchScene.outMark (/src/scenes/MatchScene.ts:10828:24)",
+   "vistos": 0.1,
+   "comandosGraphics": 5
+  },
+  {
+   "k": "Graphics MatchScene.showServeHint (/src/scenes/MatchScene.ts:7925:24)",
+   "vistos": 0.1,
+   "comandosGraphics": 4
+  },
+  {
+   "k": "Graphics Object.show (/src/fx/sideNotice.ts:144:23)",
+   "vistos": 0.1,
+   "comandosGraphics": 3
+  }
+ ],
+ "comandosGraphicsMedio": 678,
+ "formasMedio": 12.1,
+ "objetos": {
+  "totalMedio": 420,
+  "totalMax": 443,
+  "tweensMedio": 6.3,
+  "tweensMax": 31,
+  "timersMedio": 2.3,
+  "textosMedio": 16.8,
+  "porTipoMedio": {
+   "Image(oculto)": 248.1,
+   "Graphics(oculto)": 40.3,
+   "Graphics": 21.6,
+   "Container": 19.6,
+   "Container(oculto)": 17.3,
+   "Text": 16.8,
+   "Image": 11.4,
+   "Text(oculto)": 6.9,
+   "Star(oculto)": 6,
+   "Ellipse": 5.4
+  }
+ },
+ "gruposTexturas": [
+  "mai-x x21 31.7MB",
+  "nxof-x x22 20.8MB",
+  "inferno-ball x8 13.5MB",
+  "mai-front x12 12.6MB",
+  "nxo-front x10 12.1MB",
+  "maif-x x15 11.0MB",
+  "mai-hit x7 10.2MB",
+  "ambiente-3 x1 9.0MB",
+  "fx-super x2 7.1MB",
+  "ruleta-frame x3 7.0MB",
+  "nxof-hit x7 6.5MB",
+  "mai-u x5 6.1MB",
+  "menu-bg x1 6.0MB",
+  "portrait-isa x1 6.0MB",
+  "portrait-flo x1 6.0MB",
+  "portrait-rin x1 6.0MB",
+  "portrait-mai x1 6.0MB",
+  "portrait-mat x1 6.0MB",
+  "portrait-jun x1 6.0MB",
+  "portrait-net x1 6.0MB",
+  "portrait-zac x1 6.0MB",
+  "portrait-gus x1 6.0MB"
+ ],
+ "memoria": {
+  "heapMB0": 48.3,
+  "heapMB1": 60.6,
+  "texturasMB": 373.7,
+  "texturas": 309,
+  "topTexturas": [
+   "ambiente-3 1536x1536 9.0MB",
+   "menu-bg 941x1672 6.0MB",
+   "portrait-isa 1122x1402 6.0MB",
+   "portrait-flo 1122x1402 6.0MB",
+   "portrait-rin 1122x1402 6.0MB",
+   "portrait-mai 1122x1402 6.0MB",
+   "portrait-mat 1024x1536 6.0MB",
+   "portrait-jun 1024x1536 6.0MB",
+   "portrait-net 1024x1536 6.0MB",
+   "portrait-zac 1024x1536 6.0MB",
+   "portrait-gus 1024x1536 6.0MB",
+   "tornado-spin-lightning 2172x724 6.0MB"
+  ]
+ },
+ "cpu": {
+  "scriptMs": 30508,
+  "taskMs": 43048
+ },
+ "perfil": {
+  "totalMs": 63439,
+  "idleMs": 21010,
+  "busyMs": 42429,
+  "fn": [
+   {
+    "k": "(idle) (nativo):0",
+    "ms": 21010,
+    "pct": 33.1
+   },
+   {
+    "k": "(program) (nativo):0",
+    "ms": 12336,
+    "pct": 19.4
+   },
+   {
+    "k": "GraphicsWebGLRenderer phaser.js:30284",
+    "ms": 2379,
+    "pct": 3.7
+   },
+   {
+    "k": "bufferSubData (nativo):0",
+    "ms": 1568,
+    "pct": 2.5
+   },
+   {
+    "k": "ContainerWebGLRenderer phaser.js:27719",
+    "ms": 1224,
+    "pct": 1.9
+   },
+   {
+    "k": "indexCurve phaser.js:55210",
+    "ms": 1129,
+    "pct": 1.8
+   },
+   {
+    "k": "isEarHashed phaser.js:55095",
+    "ms": 1106,
+    "pct": 1.7
+   },
+   {
+    "k": "batchLine phaser.js:104682",
+    "ms": 960,
+    "pct": 1.5
+   },
+   {
+    "k": "batchQuad phaser.js:99279",
+    "ms": 896,
+    "pct": 1.4
+   },
+   {
+    "k": "render phaser.js:101753",
+    "ms": 890,
+    "pct": 1.4
+   },
+   {
+    "k": "update /src/scenes/MatchScene.ts:14357",
+    "ms": 875,
+    "pct": 1.4
+   },
+   {
+    "k": "requestAnimationFrame (nativo):0",
+    "ms": 755,
+    "pct": 1.2
+   },
+   {
+    "k": "emit phaser.js:83",
+    "ms": 743,
+    "pct": 1.2
+   },
+   {
+    "k": "batchFillPath phaser.js:104586",
+    "ms": 684,
+    "pct": 1.1
+   },
+   {
+    "k": "step phaser.js:112593",
+    "ms": 674,
+    "pct": 1.1
+   },
+   {
+    "k": "step phaser.js:8614",
+    "ms": 526,
+    "pct": 0.8
+   },
+   {
+    "k": "earcut phaser.js:55000",
+    "ms": 484,
+    "pct": 0.8
+   },
+   {
+    "k": "FillPathWebGL phaser.js:42646",
+    "ms": 471,
+    "pct": 0.7
+   },
+   {
+    "k": "bindTexture (nativo):0",
+    "ms": 456,
+    "pct": 0.7
+   },
+   {
+    "k": "willRender phaser.js:18056",
+    "ms": 448,
+    "pct": 0.7
+   },
+   {
+    "k": "StableSort phaser.js:138217",
+    "ms": 374,
+    "pct": 0.6
+   },
+   {
+    "k": "(garbage collector) (nativo):0",
+    "ms": 367,
+    "pct": 0.6
+   },
+   {
+    "k": "earcutLinked phaser.js:55053",
+    "ms": 360,
+    "pct": 0.6
+   },
+   {
+    "k": "TextWebGLRenderer phaser.js:48283",
+    "ms": 309,
+    "pct": 0.5
+   },
+   {
+    "k": "update phaser.js:136661",
+    "ms": 306,
+    "pct": 0.5
+   },
+   {
+    "k": "render phaser.js:6312",
+    "ms": 289,
+    "pct": 0.5
+   },
+   {
+    "k": "clear (nativo):0",
+    "ms": 282,
+    "pct": 0.4
+   },
+   {
+    "k": "ImageWebGLRenderer phaser.js:31914",
+    "ms": 268,
+    "pct": 0.4
+   },
+   {
+    "k": "batchSprite phaser.js:104251",
+    "ms": 268,
+    "pct": 0.4
+   },
+   {
+    "k": "tick (nativo):17",
+    "ms": 230,
+    "pct": 0.4
+   }
+  ],
+  "file": [
+   {
+    "k": "(nativo)",
+    "ms": 38825,
+    "pct": 61.2
+   },
+   {
+    "k": "phaser.js",
+    "ms": 20976,
+    "pct": 33.1
+   },
+   {
+    "k": "/src/scenes/MatchScene.ts",
+    "ms": 2151,
+    "pct": 3.4
+   },
+   {
+    "k": "/src/objects/NxoActor.ts",
+    "ms": 277,
+    "pct": 0.4
+   },
+   {
+    "k": "/src/fx/NetView.ts",
+    "ms": 248,
+    "pct": 0.4
+   },
+   {
+    "k": "/src/objects/Ball.ts",
+    "ms": 168,
+    "pct": 0.3
+   },
+   {
+    "k": "/src/ui/Emotes.ts",
+    "ms": 96,
+    "pct": 0.2
+   },
+   {
+    "k": "/src/fx/shotFx.ts",
+    "ms": 62,
+    "pct": 0.1
+   },
+   {
+    "k": "/src/logic/PlayerMotion.ts",
+    "ms": 46,
+    "pct": 0.1
+   },
+   {
+    "k": "/src/objects/Character.ts",
+    "ms": 44,
+    "pct": 0.1
+   },
+   {
+    "k": "/src/view/projection.ts",
+    "ms": 43,
+    "pct": 0.1
+   },
+   {
+    "k": "/src/domain/devMode.ts",
+    "ms": 42,
+    "pct": 0.1
+   },
+   {
+    "k": "/src/fx/InfernoFx.ts",
+    "ms": 42,
+    "pct": 0.1
+   },
+   {
+    "k": "/src/config.ts",
+    "ms": 34,
+    "pct": 0.1
+   },
+   {
+    "k": "/src/view/uiCamera.ts",
+    "ms": 32,
+    "pct": 0
+   },
+   {
+    "k": "/src/fx/parkWalkers.ts",
+    "ms": 28,
+    "pct": 0
+   }
+  ],
+  "stacks": [
+   {
+    "k": "(program) (nativo):0 <= (root) (nativo):0",
+    "ms": 12336,
+    "pct": 19.4
+   },
+   {
+    "k": "GraphicsWebGLRenderer phaser.js:30284 <= ContainerWebGLRenderer phaser.js:27719 <= render phaser.js:101753 <= render phaser.js:6312 <= render phaser.js:112611 <= render phaser.js:110764 <= step phaser.js:8614",
+    "ms": 939,
+    "pct": 1.5
+   },
+   {
+    "k": "update /src/scenes/MatchScene.ts:14357 <= step phaser.js:112593 <= update phaser.js:110743 <= step phaser.js:8614 <= g.step errorGuard.ts:28 <= stepLimitFPS phaser.js:9035 <= step phaser.js:16404",
+    "ms": 872,
+    "pct": 1.4
+   },
+   {
+    "k": "bufferSubData (nativo):0 <= proto.<computed> (nativo):3 <= flush phaser.js:98977 <= step phaser.js:8614 <= g.step errorGuard.ts:28 <= stepLimitFPS phaser.js:9035 <= step phaser.js:16404",
+    "ms": 861,
+    "pct": 1.4
+   },
+   {
+    "k": "render phaser.js:101753 <= render phaser.js:6312 <= render phaser.js:112611 <= render phaser.js:110764 <= step phaser.js:8614 <= g.step errorGuard.ts:28 <= stepLimitFPS phaser.js:9035",
+    "ms": 803,
+    "pct": 1.3
+   },
+   {
+    "k": "ContainerWebGLRenderer phaser.js:27719 <= render phaser.js:101753 <= render phaser.js:6312 <= render phaser.js:112611 <= render phaser.js:110764 <= step phaser.js:8614 <= g.step errorGuard.ts:28",
+    "ms": 792,
+    "pct": 1.2
+   },
+   {
+    "k": "step phaser.js:112593 <= update phaser.js:110743 <= step phaser.js:8614 <= g.step errorGuard.ts:28 <= stepLimitFPS phaser.js:9035 <= step phaser.js:16404 <= (root) (nativo):0",
+    "ms": 674,
+    "pct": 1.1
+   },
+   {
+    "k": "GraphicsWebGLRenderer phaser.js:30284 <= render phaser.js:101753 <= render phaser.js:6312 <= render phaser.js:112611 <= render phaser.js:110764 <= step phaser.js:8614 <= g.step errorGuard.ts:28",
+    "ms": 597,
+    "pct": 0.9
+   },
+   {
+    "k": "GraphicsWebGLRenderer phaser.js:30284 <= ContainerWebGLRenderer phaser.js:27719 <= ContainerWebGLRenderer phaser.js:27719 <= render phaser.js:101753 <= render phaser.js:6312 <= render phaser.js:112611 <= render phaser.js:110764",
+    "ms": 551,
+    "pct": 0.9
+   },
+   {
+    "k": "requestAnimationFrame (nativo):0 <= tick (nativo):17 <= (root) (nativo):0",
+    "ms": 540,
+    "pct": 0.9
+   },
+   {
+    "k": "step phaser.js:8614 <= g.step errorGuard.ts:28 <= stepLimitFPS phaser.js:9035 <= step phaser.js:16404 <= (root) (nativo):0",
+    "ms": 526,
+    "pct": 0.8
+   },
+   {
+    "k": "indexCurve phaser.js:55210 <= earcutLinked phaser.js:55053 <= earcut phaser.js:55000 <= batchFillPath phaser.js:104586 <= GraphicsWebGLRenderer phaser.js:30284 <= render phaser.js:101753 <= render phaser.js:6312",
+    "ms": 503,
+    "pct": 0.8
+   },
+   {
+    "k": "isEarHashed phaser.js:55095 <= earcutLinked phaser.js:55053 <= earcut phaser.js:55000 <= batchFillPath phaser.js:104586 <= GraphicsWebGLRenderer phaser.js:30284 <= ContainerWebGLRenderer phaser.js:27719 <= render phaser.js:101753",
+    "ms": 444,
+    "pct": 0.7
+   },
+   {
+    "k": "isEarHashed phaser.js:55095 <= earcutLinked phaser.js:55053 <= earcut phaser.js:55000 <= batchFillPath phaser.js:104586 <= GraphicsWebGLRenderer phaser.js:30284 <= render phaser.js:101753 <= render phaser.js:6312",
+    "ms": 440,
+    "pct": 0.7
+   }
+  ],
+  "inclusive": [
+   {
+    "k": "step phaser.js:16404",
+    "ms": 28817,
+    "pct": 45.4
+   },
+   {
+    "k": "stepLimitFPS phaser.js:9035",
+    "ms": 28528,
+    "pct": 45
+   },
+   {
+    "k": "g.step /src/debug/errorGuard.ts:28",
+    "ms": 28462,
+    "pct": 44.9
+   },
+   {
+    "k": "step phaser.js:8614",
+    "ms": 28434,
+    "pct": 44.8
+   },
+   {
+    "k": "render phaser.js:110764",
+    "ms": 18188,
+    "pct": 28.7
+   },
+   {
+    "k": "render phaser.js:6312",
+    "ms": 17271,
+    "pct": 27.2
+   },
+   {
+    "k": "render phaser.js:101753",
+    "ms": 16417,
+    "pct": 25.9
+   },
+   {
+    "k": "render phaser.js:112611",
+    "ms": 16108,
+    "pct": 25.4
+   },
+   {
+    "k": "ContainerWebGLRenderer phaser.js:27719",
+    "ms": 12414,
+    "pct": 19.6
+   },
+   {
+    "k": "GraphicsWebGLRenderer phaser.js:30284",
+    "ms": 7997,
+    "pct": 12.6
+   },
+   {
+    "k": "update phaser.js:110743",
+    "ms": 7214,
+    "pct": 11.4
+   },
+   {
+    "k": "step phaser.js:112593",
+    "ms": 7085,
+    "pct": 11.2
+   },
+   {
+    "k": "update /src/scenes/MatchScene.ts:14357",
+    "ms": 4082,
+    "pct": 6.4
+   },
+   {
+    "k": "emit phaser.js:83",
+    "ms": 4061,
+    "pct": 6.4
+   },
+   {
+    "k": "batchFillPath phaser.js:104586",
+    "ms": 3762,
+    "pct": 5.9
+   },
+   {
+    "k": "earcut phaser.js:55000",
+    "ms": 3080,
+    "pct": 4.9
+   },
+   {
+    "k": "flush phaser.js:98977",
+    "ms": 2643,
+    "pct": 4.2
+   },
+   {
+    "k": "earcutLinked phaser.js:55053",
+    "ms": 2588,
+    "pct": 4.1
+   },
+   {
+    "k": "proto.<computed> (nativo):3",
+    "ms": 2538,
+    "pct": 4
+   },
+   {
+    "k": "batchLine phaser.js:104682",
+    "ms": 1738,
+    "pct": 2.7
+   },
+   {
+    "k": "bufferSubData (nativo):0",
+    "ms": 1568,
+    "pct": 2.5
+   },
+   {
+    "k": "batchStrokePath phaser.js:104642",
+    "ms": 1390,
+    "pct": 2.2
+   },
+   {
+    "k": "flush phaser.js:100904",
+    "ms": 1320,
+    "pct": 2.1
+   },
+   {
+    "k": "flush phaser.js:97148",
+    "ms": 1319,
+    "pct": 2.1
+   },
+   {
+    "k": "indexCurve phaser.js:55210",
+    "ms": 1129,
+    "pct": 1.8
+   },
+   {
+    "k": "isEarHashed phaser.js:55095",
+    "ms": 1114,
+    "pct": 1.8
+   },
+   {
+    "k": "ArcWebGLRenderer phaser.js:43300",
+    "ms": 1061,
+    "pct": 1.7
+   },
+   {
+    "k": "setBlendMode phaser.js:101037",
+    "ms": 1033,
+    "pct": 1.6
+   },
+   {
+    "k": "batchQuad phaser.js:99279",
+    "ms": 927,
+    "pct": 1.5
+   },
+   {
+    "k": "onRender phaser.js:104803",
+    "ms": 860,
+    "pct": 1.4
+   },
+   {
+    "k": "setUniform1 phaser.js:102584",
+    "ms": 794,
+    "pct": 1.3
+   },
+   {
+    "k": "update phaser.js:133530",
+    "ms": 785,
+    "pct": 1.2
+   },
+   {
+    "k": "step phaser.js:133545",
+    "ms": 771,
+    "pct": 1.2
+   },
+   {
+    "k": "tick (nativo):17",
+    "ms": 769,
+    "pct": 1.2
+   },
+   {
+    "k": "requestAnimationFrame (nativo):0",
+    "ms": 755,
+    "pct": 1.2
+   },
+   {
+    "k": "ImageWebGLRenderer phaser.js:31914",
+    "ms": 725,
+    "pct": 1.1
+   },
+   {
+    "k": "setProgram phaser.js:101273",
+    "ms": 708,
+    "pct": 1.1
+   },
+   {
+    "k": "update phaser.js:136098",
+    "ms": 696,
+    "pct": 1.1
+   },
+   {
+    "k": "StrokePathWebGL phaser.js:42930",
+    "ms": 647,
+    "pct": 1
+   },
+   {
+    "k": "TextWebGLRenderer phaser.js:48283",
+    "ms": 606,
+    "pct": 1
+   }
+  ]
+ }
+}

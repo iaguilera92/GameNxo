@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { VIEW, project } from '../view/projection';
+import { sfx } from './sfx';
 
 /**
  * EFECTOS VISUALES de los DEFENSIVOS (portal del DESTELLO y del DASH, polvo, despegue y aterrizaje del SUPERSALTO, humo de la SOMBRA, caída de la
@@ -69,7 +70,8 @@ export function queueSuperSmashDust(load: Phaser.Loader.LoaderPlugin) {
  * Polvo del salto del Super Smash del círculo (tú, el bot y el rival online). (08-12-2026, usuario) con su hoja propia, ~0,9 s en tiempo REAL
  * (antes el del Tornado: 4 cuadros en 0,16 s, pasaba muy rápido). El remate va en cámara lenta: el polvo no se frena con ella.
  */
-export function superSmashTakeoff(scene: Phaser.Scene, x: number, y: number) {
+export function superSmashTakeoff(scene: Phaser.Scene, x: number, y: number, charDepth?: number) {
+  sfx(scene, 'jump-super-smash'); // (09-12-2026, usuario) sonido del salto, con el polvo (los 3 casos pasan por aquí)
   const a = SUPER_SMASH_DUST;
   if (!scene.textures.exists(a.key)) {
     playTakeoffDust(scene, x, y, 0, 1.3, 0.72)?.setTimeScale(1 / scene.tweens.timeScale);
@@ -77,7 +79,7 @@ export function superSmashTakeoff(scene: Phaser.Scene, x: number, y: number) {
   }
   const p = project(x, y);
   const total = a.frames * a.frameMs;
-  const puff = scene.add.image(p.sx, p.sy + 4 * p.s, a.key, 0).setOrigin(0.5, 0.92).setScale(p.s * VIEW.CHAR_K * a.size).setDepth(p.sy + 1);
+  const puff = scene.add.image(p.sx, p.sy + 4 * p.s, a.key, 0).setOrigin(0.5, 0.92).setScale(p.s * VIEW.CHAR_K * a.size).setDepth(Math.min(p.sy, charDepth ?? p.sy) - 1);
   scene.tweens.addCounter({
     from: 0,
     to: total,
@@ -85,7 +87,11 @@ export function superSmashTakeoff(scene: Phaser.Scene, x: number, y: number) {
     onUpdate: (tween) => {
       const ms = tween.getValue() ?? 0;
       // los 2 últimos cuadros se van desvaneciendo
-      puff.setFrame(Math.min(a.frames - 1, Math.floor(ms / a.frameMs))).setAlpha(Math.min(1, (total - ms) / (a.frameMs * 2)));
+      const frame = Math.min(a.frames - 1, Math.floor(ms / a.frameMs));
+      // (09-12-2026, usuario) los cuadros 1 y 2 van DETRÁS del personaje (su profundidad es la de sus pies); del 3.º en adelante, delante como antes
+      // (09-12-2026, usuario) el cuadro 1 seguía encima: se pone bajo la profundidad REAL del sprite del personaje (`charDepth`), no la de sus pies calculada aquí
+      const behind = Math.min(p.sy, charDepth ?? p.sy) - 1;
+      puff.setFrame(frame).setAlpha(Math.min(1, (total - ms) / (a.frameMs * 2))).setDepth(frame === 0 ? behind : frame < 2 ? p.sy - 1 : p.sy + 1);
     },
     onComplete: () => puff.destroy(),
   }).setTimeScale(1 / Math.max(0.05, scene.tweens.timeScale));
@@ -115,12 +121,38 @@ function playTakeoffDust(scene: Phaser.Scene, x: number, y: number, elapsed: num
 export function jumpLand(st: FxStage, x: number, y: number) {
   const p = project(x, y);
   const k = p.s * VIEW.CHAR_K;
+  if (landingSprite(st, p.sx, p.sy, k, 0.78)) {
+    jumpCrack(st, p.sx, p.sy, k);
+    return;
+  }
   for (const [d, col] of [[0, 0xffffff], [80, 0xff9a3d]] as const) {
     const ring = st.add.ellipse(p.sx, p.sy, 90 * k, 30 * k).setStrokeStyle(6 * k, col, 0.95).setDepth(p.sy - 0.5).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
     st.tweens.add({ targets: ring, scale: 3.2, alpha: { from: 0.95, to: 0 }, delay: d, duration: 420, ease: 'Cubic.easeOut', onStart: () => ring.setAlpha(0.95), onComplete: () => ring.destroy() });
   }
   dust(st, x, y);
   jumpCrack(st, p.sx, p.sy, k);
+}
+
+/**
+ * (aterrizaje-impact) hoja del ATERRIZAJE (assets/fx/aterrizaje.webp): 8 cuadros de 384 x 268 (4 × 2) sobre negro, ADD; el suelo cae al 95 % del alto.
+ * Fuente: frontend/art/aterrizaje-impact.png, recortada con tools/build-landing-fx.py. La usan jumpLand (SUPERSALTO) y flipLand (VOLTERETA).
+ */
+export const LANDING_FX = { key: 'fx-aterrizaje', file: 'assets/fx/aterrizaje.webp', w: 384, h: 268, frames: 8, fps: 20, groundY: 0.95 } as const;
+
+export function queueLandingFx(load: Phaser.Loader.LoaderPlugin) {
+  if (!load.textureManager.exists(LANDING_FX.key)) load.spritesheet(LANDING_FX.key, LANDING_FX.file, { frameWidth: LANDING_FX.w, frameHeight: LANDING_FX.h });
+}
+
+/** Sprite del aterrizaje en (sx, sy) de pantalla; `k` = escala del personaje, `size` = tamaño relativo. false si falta la hoja (se dibuja lo de siempre). */
+function landingSprite(st: FxStage, sx: number, sy: number, k: number, size: number): boolean {
+  const sc = st as unknown as Phaser.Scene;
+  if (!sc.textures?.exists(LANDING_FX.key) || !sc.anims) return false;
+  const anim = `${LANDING_FX.key}-play`;
+  if (!sc.anims.exists(anim)) sc.anims.create({ key: anim, frames: sc.anims.generateFrameNumbers(LANDING_FX.key, { start: 0, end: LANDING_FX.frames - 1 }), frameRate: LANDING_FX.fps, repeat: 0 });
+  const sp = sc.add.sprite(sx, sy, LANDING_FX.key, 0).setOrigin(0.5, LANDING_FX.groundY).setDepth(sy + 1).setScale(size * k).setBlendMode(Phaser.BlendModes.ADD);
+  sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sp.destroy());
+  sp.play(anim);
+  return true;
 }
 
 /** Grietas en el suelo que se abren desde el punto de caída, destello naranja y trozos de cancha (pantalla: sx, sy; k = escala del personaje). */
@@ -201,6 +233,7 @@ export function shadowTrailPuff(st: FxStage, now: number, ch: Phaser.GameObjects
 export function flipLand(st: FxStage, x: number, y: number) {
   const p = project(x, y);
   const k = p.s * VIEW.CHAR_K;
+  if (landingSprite(st, p.sx, p.sy, k, 0.6)) return;
   const ring = st.add.ellipse(p.sx, p.sy, 80 * k, 26 * k).setStrokeStyle(5 * k, 0xffffff, 0.95).setDepth(p.sy - 0.5).setBlendMode(Phaser.BlendModes.ADD);
   st.tweens.add({ targets: ring, scale: 2.6, alpha: 0, duration: 360, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
   dust(st, x, y);

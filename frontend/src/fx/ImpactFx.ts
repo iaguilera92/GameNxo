@@ -14,6 +14,22 @@ const IB = Phaser.Math.Between;
 const pick = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
 
 /**
+ * (09-12-2026, memoria) Las hojas de COLOR de los golpes (ESPECIAL, ULTI, aturdir) ya no se cargan todas en el partido (eran ~40 MB de GPU y en un
+ * partido se ven 1 o 2 colores): el preload pide solo las de tus poderes equipados y las demás se piden la primera vez que hacen falta
+ * (el rival, un color nuevo). Esa primera vez el efecto cae al dibujo de siempre (aro y estrellas) y las siguientes ya llevan el sprite.
+ */
+const requestedAt = new Map<string, number>();
+function lazySheet(scene: Phaser.Scene, key: string, file: string, frame: number): boolean {
+  if (scene.textures.exists(key)) return true;
+  const last = requestedAt.get(key);
+  if (!scene.load || (last !== undefined && scene.time.now - last < 4000)) return false;
+  requestedAt.set(key, scene.time.now);
+  scene.load.spritesheet(key, file, { frameWidth: frame, frameHeight: frame });
+  if (!scene.load.isLoading()) scene.load.start();
+  return false;
+}
+
+/**
  * Colores de las explosiones del INFERNO según el poder elegido (fuego, hielo, viento, rayo: domain/infernoPowers.ts).
  * Las mismas formas (lenguas, bocanadas, fragmentos) teñidas con los colores de cada poder.
  */
@@ -40,6 +56,188 @@ const BLAST: Record<Exclude<InfernoElement, 'helicopter'>, { flash: number; tong
 };
 
 /**
+ * Hoja del impacto de ATURDIR (assets/fx/aturdir-impact*.webp): 8 cuadros de 320 (4 × 2) sobre negro, sumada como luz (ADD).
+ * Fuente: frontend/art/aturdir-impact.png (naranja). Las variantes de color (azul, verde, violeta) las genera tools/build-stun-fx.py.
+ * La ULTI (inferno) la dibuja más grande (ultiScale).
+ */
+const STUN_FX = { frame: 320, frames: 8, fps: 18, scale: 0.9, ultiScale: 1.4 };
+const STUN_SHEETS = {
+  orange: { key: 'fx-aturdir-impact', file: 'assets/fx/aturdir-impact.webp' },
+  blue: { key: 'fx-aturdir-impact-blue', file: 'assets/fx/aturdir-impact-blue.webp' },
+  green: { key: 'fx-aturdir-impact-green', file: 'assets/fx/aturdir-impact-green.webp' },
+  violet: { key: 'fx-aturdir-impact-violet', file: 'assets/fx/aturdir-impact-violet.webp' },
+};
+type StunLook = keyof typeof STUN_SHEETS;
+/** Color del impacto de aturdir según el poder (SMASH: smashPowerOf(el); ULTI: el). Lo que no está aquí va en naranja. */
+const STUN_LOOK: Partial<Record<string, StunLook>> = {
+  ice: 'blue', lightning: 'blue', energy: 'blue', kraken: 'blue',
+  wind: 'green', ultra: 'green',
+  shadow: 'violet', tulip: 'violet',
+};
+
+/**
+ * (combo-impact) hoja del golpe del COMBO (assets/fx/combo-impact.webp): 8 cuadros de 384 (4 × 2) sobre negro, sumada como luz (ADD).
+ * Fuente: frontend/art/combo-impact.png. La usan los 4 combos (FUERZA, EFECTO, AGILIDAD, PRECISIÓN) de tú, el bot, el aliado y el rival online.
+ */
+const COMBO_FX = { key: 'fx-combo-impact', file: 'assets/fx/combo-impact.webp', frame: 384, frames: 8, fps: 20, scale: 1.1 };
+
+/** Carga la hoja del combo (MatchScene.preload). Sin ella, el combo no dibuja este impacto. */
+export function queueComboImpactFx(load: Phaser.Loader.LoaderPlugin) {
+  if (!load.textureManager.exists(COMBO_FX.key)) load.spritesheet(COMBO_FX.key, COMBO_FX.file, { frameWidth: COMBO_FX.frame, frameHeight: COMBO_FX.frame });
+}
+
+/** Impacto del combo en (x, y) de pantalla; `persp` = project().s (el del rival se ve más chico). */
+export function comboImpactFx(scene: Phaser.Scene, x: number, y: number, persp: number, depth: number) {
+  if (!scene.textures.exists(COMBO_FX.key)) return;
+  const anim = `${COMBO_FX.key}-play`;
+  if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(COMBO_FX.key, { start: 0, end: COMBO_FX.frames - 1 }), frameRate: COMBO_FX.fps, repeat: 0 });
+  const k = COMBO_FX.scale * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
+  const sp = scene.add.sprite(x, y, COMBO_FX.key, 0).setDepth(depth).setScale(k).setAngle(Phaser.Math.Between(0, 359)).setBlendMode(Phaser.BlendModes.ADD);
+  sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sp.destroy());
+  sp.play(anim);
+}
+
+/**
+ * (rebote-suelo) hoja del REBOTE de la pelota en el suelo (assets/fx/rebote-suelo.webp): 8 cuadros de 384 x 139 (4 × 2) sobre negro, ADD.
+ * Fuente: frontend/art/ball-impact-suelo.png, recortada con tools/build-bounce-fx.py. Solo el suelo (no la pared). El suelo cae al 78 % del alto del cuadro.
+ */
+const BOUNCE_FX = { key: 'fx-rebote-suelo', file: 'assets/fx/rebote-suelo.webp', w: 384, h: 139, frames: 8, fps: 24, scale: 0.3, groundY: 0.78 };
+
+export function queueBounceFx(load: Phaser.Loader.LoaderPlugin) {
+  if (!load.textureManager.exists(BOUNCE_FX.key)) load.spritesheet(BOUNCE_FX.key, BOUNCE_FX.file, { frameWidth: BOUNCE_FX.w, frameHeight: BOUNCE_FX.h });
+}
+
+/** Rebote en (x, y) de pantalla; `persp` = project().s. false si falta la hoja (la escena dibuja el aro de siempre). */
+export function bounceImpactFx(scene: Phaser.Scene, x: number, y: number, persp: number, depth = 2): boolean {
+  if (!scene.textures.exists(BOUNCE_FX.key)) return false;
+  const anim = `${BOUNCE_FX.key}-play`;
+  if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(BOUNCE_FX.key, { start: 0, end: BOUNCE_FX.frames - 1 }), frameRate: BOUNCE_FX.fps, repeat: 0 });
+  const k = BOUNCE_FX.scale * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
+  const sp = scene.add.sprite(x, y, BOUNCE_FX.key, 0).setOrigin(0.5, BOUNCE_FX.groundY).setDepth(depth).setScale(k).setBlendMode(Phaser.BlendModes.ADD);
+  sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sp.destroy());
+  sp.play(anim);
+  return true;
+}
+
+/**
+ * (defensivo-impact) hoja del impacto del DEFENSIVO (assets/fx/defensivo-impact.webp): 8 cuadros de 384 (4 × 2) sobre negro, ADD. Escudo azul y verde menta.
+ * Fuente: frontend/art/defensivo-impact.png. Sale en el golpe del DEFENSIVO (tú, aliado, bot y rival online), nunca en poderes.
+ */
+const DEF_FX = { key: 'fx-defensivo-impact', file: 'assets/fx/defensivo-impact.webp', frame: 384, frames: 8, fps: 20, scale: 0.9 };
+
+export function queueDefensiveImpactFx(load: Phaser.Loader.LoaderPlugin) {
+  if (!load.textureManager.exists(DEF_FX.key)) load.spritesheet(DEF_FX.key, DEF_FX.file, { frameWidth: DEF_FX.frame, frameHeight: DEF_FX.frame });
+}
+
+/** Impacto del defensivo en (x, y) de pantalla; `persp` = project().s. false (sin dibujar) si falta la hoja. */
+export function defensiveImpactFx(scene: Phaser.Scene, x: number, y: number, persp: number, depth: number): boolean {
+  if (!scene.textures.exists(DEF_FX.key)) return false;
+  const anim = `${DEF_FX.key}-play`;
+  if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(DEF_FX.key, { start: 0, end: DEF_FX.frames - 1 }), frameRate: DEF_FX.fps, repeat: 0 });
+  const k = DEF_FX.scale * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
+  const sp = scene.add.sprite(x, y, DEF_FX.key, 0).setDepth(depth).setScale(k).setBlendMode(Phaser.BlendModes.ADD);
+  sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sp.destroy());
+  sp.play(anim);
+  return true;
+}
+
+/**
+ * (especial-impact) hoja del golpe con ESPECIAL / ULTI sobre la pelota (assets/fx/especial-impact-<color>.webp): 8 cuadros de 256 (4 × 2) sobre negro, ADD.
+ * Fuente: frontend/art/especial-impact.png (dorada). Las variantes de color las genera tools/build-special-fx.py. El color sale del poder (SPECIAL_LOOK).
+ * Kraken, dragón, paint, prism y comet siguen con su smashStrikeFx propio.
+ */
+const SPECIAL_FX = { frame: 256, frames: 8, fps: 24, scale: 1.1 };
+const SPECIAL_COLORS = ['gold', 'red', 'blue', 'green', 'violet', 'white'] as const;
+type SpecialColor = (typeof SPECIAL_COLORS)[number];
+const specialKey = (c: SpecialColor) => `fx-especial-impact-${c}`;
+const SPECIAL_LOOK: Partial<Record<string, SpecialColor>> = {
+  fire: 'red',
+  ice: 'blue', energy: 'blue',
+  wind: 'green', ultra: 'green',
+  shadow: 'violet', tulip: 'violet',
+  lightning: 'white', helicopter: 'white', default: 'white',
+  light: 'gold', hurricane: 'gold', barrage: 'gold',
+};
+
+/** Carga las hojas del ESPECIAL: las de los poderes els (el partido) o todas (las demostraciones). */
+export function queueSpecialImpactFx(load: Phaser.Loader.LoaderPlugin, els?: readonly string[]) {
+  const colors = els ? [...new Set(els.map((e) => SPECIAL_LOOK[e] ?? 'gold'))] : SPECIAL_COLORS;
+  for (const c of colors) {
+    if (!load.textureManager.exists(specialKey(c))) load.spritesheet(specialKey(c), `assets/fx/especial-impact-${c}.webp`, { frameWidth: SPECIAL_FX.frame, frameHeight: SPECIAL_FX.frame });
+  }
+}
+
+/** Golpe del ESPECIAL en (x, y) de pantalla, del color del poder `el`; `persp` = project().s. false si falta la hoja (la escena dibuja el aro y las estrellas de siempre). */
+export function specialImpactFx(scene: Phaser.Scene, el: string | undefined, x: number, y: number, persp: number, depth: number): boolean {
+  const color = SPECIAL_LOOK[el ?? 'fire'] ?? 'gold';
+  const key = specialKey(color);
+  if (!lazySheet(scene, key, `assets/fx/especial-impact-${color}.webp`, SPECIAL_FX.frame)) return false;
+  const anim = `${key}-play`;
+  if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(key, { start: 0, end: SPECIAL_FX.frames - 1 }), frameRate: SPECIAL_FX.fps, repeat: 0 });
+  const k = SPECIAL_FX.scale * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
+  const sp = scene.add.sprite(x, y, key, 0).setDepth(depth).setScale(k).setAngle(Phaser.Math.Between(0, 359)).setBlendMode(Phaser.BlendModes.ADD);
+  sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sp.destroy());
+  sp.play(anim);
+  return true;
+}
+
+/**
+ * (ulti-impact) hoja del golpe de la ULTI sobre la pelota (assets/fx/ulti-impact-<color>.webp): 8 cuadros de 288 (4 × 2) sobre negro, ADD. Más grande que la del ESPECIAL.
+ * Fuente: frontend/art/ulti-impact.png (dorada); las variantes de color las genera tools/build-special-fx.py. El color sale del poder de la ULTI (ULTI_LOOK).
+ */
+const ULTI_FX = { frame: 288, frames: 8, fps: 22, scale: 1.5 };
+const ultiKey = (c: SpecialColor) => `fx-ulti-impact-${c}`;
+const ULTI_LOOK: Partial<Record<string, SpecialColor>> = {
+  fire: 'red',
+  ice: 'blue', energy: 'blue',
+  wind: 'green', ultra: 'green',
+  shadow: 'violet', tulip: 'violet',
+  lightning: 'white', helicopter: 'white',
+  default: 'gold', light: 'gold', hurricane: 'gold', barrage: 'gold',
+};
+
+/** Carga las hojas de la ULTI: las de los poderes els (el partido) o todas (las demostraciones). */
+export function queueUltiImpactFx(load: Phaser.Loader.LoaderPlugin, els?: readonly string[]) {
+  const colors = els ? [...new Set(els.map((e) => ULTI_LOOK[e] ?? 'gold'))] : SPECIAL_COLORS;
+  for (const c of colors) {
+    if (!load.textureManager.exists(ultiKey(c))) load.spritesheet(ultiKey(c), `assets/fx/ulti-impact-${c}.webp`, { frameWidth: ULTI_FX.frame, frameHeight: ULTI_FX.frame });
+  }
+}
+
+/** Golpe de la ULTI en (x, y) de pantalla, del color de su poder `el`; `persp` = project().s. false si falta la hoja. */
+export function ultiImpactFx(scene: Phaser.Scene, el: string | undefined, x: number, y: number, persp: number, depth: number): boolean {
+  const color = ULTI_LOOK[el ?? 'default'] ?? 'gold';
+  const key = ultiKey(color);
+  if (!lazySheet(scene, key, `assets/fx/ulti-impact-${color}.webp`, ULTI_FX.frame)) return false;
+  const anim = `${key}-play`;
+  if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(key, { start: 0, end: ULTI_FX.frames - 1 }), frameRate: ULTI_FX.fps, repeat: 0 });
+  const k = ULTI_FX.scale * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
+  const sp = scene.add.sprite(x, y, key, 0).setDepth(depth).setScale(k * 0.8).setAngle(Phaser.Math.Between(0, 359)).setBlendMode(Phaser.BlendModes.ADD);
+  scene.tweens.add({ targets: sp, scale: k, duration: 160, ease: 'Cubic.easeOut' }); // arranca algo más chico y revienta
+  sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sp.destroy());
+  sp.play(anim);
+  return true;
+}
+
+/** Carga las hojas (MatchScene.preload). Sin ellas, powerImpactFx dibuja lo de siempre. */
+export function queueStunImpactFx(load: Phaser.Loader.LoaderPlugin, els?: readonly string[]) {
+  const looks = els ? [...new Set(els.map((e) => STUN_LOOK[e] ?? 'orange'))] : (Object.keys(STUN_SHEETS) as StunLook[]);
+  for (const { key, file } of looks.map((l) => STUN_SHEETS[l])) {
+    if (!load.textureManager.exists(key)) load.spritesheet(key, file, { frameWidth: STUN_FX.frame, frameHeight: STUN_FX.frame });
+  }
+}
+
+function stunImpactFx(scene: Phaser.Scene, look: StunLook, x: number, y: number, s: number, depth: number) {
+  const { key, file } = STUN_SHEETS[look];
+  if (!lazySheet(scene, key, file, STUN_FX.frame)) return;
+  const anim = `${key}-play`;
+  if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(key, { start: 0, end: STUN_FX.frames - 1 }), frameRate: STUN_FX.fps, repeat: 0 });
+  const sp = scene.add.sprite(x, y, key, 0).setDepth(depth).setScale(STUN_FX.scale * s).setBlendMode(Phaser.BlendModes.ADD);
+  sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sp.destroy());
+  sp.play(anim);
+}
+
+/**
  * Explosión al impactar SMASH / INFERNO DRIVE contra el rival (solo visual, procedural y breve).
  *   SMASH    energía blanca y dorada + líneas de impacto radiales
  *   INFERNO  fuego naranja, rojo y amarillo (o hielo azul, `el`) + núcleo luminoso + onda expansiva
@@ -55,6 +253,8 @@ export function powerImpactFx(scene: Phaser.Scene, kind: PowerKind, x: number, y
   const D = 3800; // por encima de personajes y pelota
   const s = Math.max(0.7, k);
   const sp = kind === 'smash' ? smashPowerOf(el) : null;
+  // (aturdir-impact) estallido con estrellas al quedar aturdido, en todos los poderes; teñido por elemento y más grande en la ULTI
+  stunImpactFx(scene, STUN_LOOK[sp ?? el] ?? 'orange', x, y, kind === 'inferno' ? s * STUN_FX.ultiScale : s, D + 3);
   const sh = POWER_IMPACT.shake[kind];
   if (kind === 'inferno' && el === 'fire' && smashPlayerImpactFx(scene, 'dragon', x, y, s * 2, D)) {
     const ring = shapeRing(scene, x, y, 28 * s, 5 * s, BLAST.fire.wave)
@@ -83,6 +283,7 @@ export function powerImpactFx(scene: Phaser.Scene, kind: PowerKind, x: number, y
   else if (sp === 'comet') cometBlast(scene, x, y, s * 0.95, D); // (17-11-2026) ÉPICA: algo más grande que los especiales (×0,85)
   else if (sp === 'dragon') dragonBlast(scene, x, y, s * 1.05, D); // (18-11-2026) LEGENDARIA: el más grande de los ESPECIALES
   else if (kind === 'smash') {
+
     // colores según el poder del SMASH (el: fuego = blanco y dorado de siempre; hielo = blanco azulado + cristales)
     const B = SMASH_LOOK[smashPowerOf(el)].blast;
     // destello blanco inicial (muy breve)

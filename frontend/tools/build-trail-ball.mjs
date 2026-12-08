@@ -3,14 +3,14 @@
 //   node tools/build-trail-ball.mjs            (todas las de SHEETS)
 //   node tools/build-trail-ball.mjs tulipan    (solo una)
 // Fuentes: art/inferno/inferno-ball-<nombre>.png y art/inferno/inferno-ball-<nombre>-rastro.png
-// Salida:  public/assets/inferno-ball-<id>.png y public/assets/inferno-ball-<id>-trail.png
+// Salida:  public/assets/inferno-ball-<id>.webp y public/assets/inferno-ball-<id>-trail.webp
 //
 // Contrato de las fuentes: las DOS hojas del mismo tamaño, 10 frames en 5 columnas x 2 filas (rejilla uniforme, en orden de
 // lectura), fondo transparente, la estela en HORIZONTAL con la cabeza a la DERECHA y la cola a la izquierda. El rastro
 // está dibujado en el mismo sitio que la bola en cada celda (son dos capas del mismo efecto).
 // A diferencia de tools/build-power-ball.mjs NO se centra cada frame: todos los frames de las dos hojas comparten recorte
 // y ancla (la cabeza = donde va la pelota), así la bola y su rastro calzan. La herramienta imprime la celda y el ancla
-// (originX / originY) que van en BALL_ART (src/fx/InfernoFx.ts). Revisar a ojo public/assets/inferno-ball-<id>*.png.
+// (originX / originY) que van en BALL_ART (src/fx/InfernoFx.ts). Revisar a ojo public/assets/inferno-ball-<id>*.webp.
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decode } from './png-lite.mjs';

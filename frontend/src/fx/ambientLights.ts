@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { AmbientClock } from './ambientClock';
+import { bakedImage } from '../ui/bakeGfx';
 /**
  * (21-11-2026, usuario) FAROL QUE FALLA: en la imagen del ambiente el farol está dibujado APAGADO y su luz la pone este código
  * (solo la bombilla, en modo ADD; desde el 22-11 sin halo ni cono). Siempre encendido, pero unas 4 veces por partido parpadea (2-3 cortes rápidos) y vuelve.
@@ -30,11 +31,14 @@ export function startAmbientLights(scene: Phaser.Scene, ambiente: string, img: {
   if (!lamps) return;
   for (const L of lamps) {
     const s = img.s;
-    const g = scene.add.graphics({ x: img.left + L.x * s, y: img.top + L.y * s }).setDepth(-19.45).setBlendMode(Phaser.BlendModes.ADD);
     // (22-11-2026, usuario) sin cono ni halo: solo la bombilla, que sigue prendiendo y apagando
-    // bombilla (cara de abajo de la cabeza)
-    g.fillStyle(0xfff2c0, 0.95);
-    g.fillEllipse(0, 0, L.w * 0.55 * s, L.w * 0.16 * s);
+    // bombilla (cara de abajo de la cabeza). (09-12-2026, rendimiento) una imagen horneada en vez de un Graphics que se re-triangulaba en cada cuadro
+    const ew = L.w * 0.55 * s;
+    const eh = L.w * 0.16 * s;
+    const g = bakedImage(scene, `lamp-bulb-${Math.round(ew)}x${Math.round(eh)}`, Math.ceil(ew) + 4, Math.ceil(eh) + 4, (b) => {
+      b.fillStyle(0xfff2c0, 0.95);
+      b.fillEllipse(0, 0, ew, eh);
+    }).setPosition(img.left + L.x * s, img.top + L.y * s).setDepth(-19.45).setBlendMode(Phaser.BlendModes.ADD);
     // parpadeo: cortes rápidos y vuelve a encenderse
     const blink = () => {
       const steps = Phaser.Math.Between(2, 3);

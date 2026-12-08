@@ -35,6 +35,13 @@ export const LOB_SMASH = {
   powerMult: 1.15,
   // --- REMATE (sin SMASH): golpe fuerte y directo automático al recibir el globo dentro del círculo
   remateMult: 1.45, // sobre SHOT_SPEED (golpe normal = 1; SMASH = SMASH_SPEED_MULT)
+  /** (09-12-2026, usuario) el remate que sale de un DEFENSIVO (pelota alta) es más flojo: ×0,75 sobre remateMult (≈ 1,09 × golpe normal) */
+  defensiveK: 0.75,
+  /**
+   * (09-12-2026, usuario) el salto del SUPER SMASH (REMATE con cámara lenta) empieza con el jugador CORRIENDO en esta fracción del radio (antes, al pisar
+   * el borde; 0,55 era demasiado: con los pies dentro no saltaba). Quieto (sin joystick) basta con estar dentro del círculo dibujado.
+   */
+  jumpRadiusK: 0.8,
   // --- cámara: zoom suave al jugador mientras está dentro del círculo (solo cuando él recibe)
   zoom: 1.18,
   /** toma "especial": viñeta en los bordes (0..1). La cámara ya no se inclina (12-11-2026): solo zoom y encuadre */
@@ -167,13 +174,13 @@ export class LobTracker {
     return st;
   }
 
-  /** ¿La posición real (x, y de cancha) está dentro del círculo? */
-  contains(x: number, y: number) {
+  /** ¿La posición real (x, y de cancha) está dentro del círculo? `k` = fracción del radio (el salto del SUPER SMASH pide estar más al centro) */
+  contains(x: number, y: number, k = 1) {
     const st = this.state;
     if (!st.active) return false;
     const dx = x - st.x;
     const dy = (y - st.y) * 1.25;
-    return Math.hypot(dx, dy) <= LOB_SMASH.radius;
+    return Math.hypot(dx, dy) <= LOB_SMASH.radius * k;
   }
 
   /** ¿Se puede armar ahora un SMASH potenciado para `side` en (x, y)? */

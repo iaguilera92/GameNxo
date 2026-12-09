@@ -85,6 +85,8 @@ export interface MatchEndData {
   rivalLevel?: number;
   /** (25-11-2026) rival del 1v1 elegido por la búsqueda (modo desarrollo); la revancha lo repite */
   rivalSkin?: string;
+  /** (09-12-2026) nivel del bot sorteado (modo desarrollo): la revancha lo repite */
+  botRank?: string;
   /** (21-11-2026) 2v2 contra bots: la REVANCHA vuelve a ser 2v2 con los mismos nombres */
   doubles?: { allyName: string; rival2Name: string; duo?: DoublesSkins };
   /** partido en red (multijugador 1v1): REVANCHA vuelve a buscar rival */
@@ -104,6 +106,16 @@ export interface MatchEndData {
    * el partido (MatchScene) no necesita saber nada de Ranked. `delta` = monedas netas (premio − entrada).
    */
   ranked?: { delta: number; rank: RankId; level: number; position?: number; promotedTo?: RankId; bet?: number; entry?: number; pot?: number };
+  /**
+   * (09-12-2026, usuario) ME GUSTA del 2v2 (resultado): ids de cada card (host / guest = los dos humanos o tú y tu compañero bot; b1 / b2 = los
+   * rivales bot), qué bots dan su me gusta en este teléfono, cómo se envía el tuyo (online) y cómo llegan los del otro teléfono.
+   */
+  likes?: {
+    ids: { me: string; ally: string; r1: string; r2: string };
+    bots: string[];
+    send?: (from: string, to: string) => void;
+    listen: (cb: (from: string, to: string) => void) => void;
+  };
   /** MISIONES POR PARTIDA cumplidas (docs/MISIONES.md; desde el 23-11-2026 también en el 2v2, las mismas). Sin el campo no hay sección ADICIONALES */
   missions?: MissionId[];
   /**
@@ -1025,7 +1037,85 @@ export class MatchEndScene extends Phaser.Scene {
       // centrado en alto dentro del cuadro (si el ancho lo achica, no queda pegado al borde de abajo)
       sp.setOrigin(b.cx / b.fw, b.bottom / b.fh).setScale(s).setY(Math.min(feetY, (b.h * s) / 2 + 6));
     };
-    type Who = { clips?: DuelClips; pose?: { key: string; frame: number }; skin?: SkinId; pts?: number; mvp?: boolean; mine?: boolean };
+    type Who = { clips?: DuelClips; pose?: { key: string; frame: number }; skin?: SkinId; pts?: number; mvp?: boolean; mine?: boolean; likeId?: string };
+    // (09-12-2026, usuario) ME GUSTA (2v2): un botón de corazón sobre cada uno de los otros 3 (solo puedes dar uno) y, sobre cada card, los que recibe
+    const LK = d.likes;
+    const likeSlots = new Map<string, { bc: Phaser.GameObjects.Container; x: number; y: number; n: number; badge?: Phaser.GameObjects.Container; btn?: Phaser.GameObjects.Container }>();
+    let likeGiven = !LK;
+    const heart = (g: Phaser.GameObjects.Graphics, r: number, fill: number, line?: number) => {
+      const pts: Phaser.Math.Vector2[] = [];
+      for (let t = 0; t < Math.PI * 2; t += 0.15) {
+        const x = 16 * Math.sin(t) ** 3;
+        const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+        pts.push(new Phaser.Math.Vector2((x * r) / 17, (y * r) / 17 - r * 0.05));
+      }
+      g.fillStyle(fill, 1).fillPoints(pts, true);
+      if (line !== undefined) g.lineStyle(2.5, line, 1).strokePoints(pts, true, true);
+    };
+    /** muestra un me gusta que recibe `to` (de quien sea): corazón que sube y el contador de su card */
+    const showLike = (to: string) => {
+      const sl = likeSlots.get(to);
+      if (!sl) return;
+      sl.n++;
+      if (!sl.badge) {
+        const b = this.add.container(sl.x, sl.y);
+        const g = this.add.graphics();
+        g.fillStyle(0x0a1638, 0.92).fillRoundedRect(-30, -15, 60, 30, 15);
+        g.lineStyle(2, 0xff6b8a, 1).strokeRoundedRect(-30, -15, 60, 30, 15);
+        const hg = this.add.graphics({ x: -12, y: 0 });
+        heart(hg, 9, 0xff4f6e);
+        const t = this.add.text(4, 0, '1', { fontFamily: FONT, fontSize: '20px', color: '#ffffff' }).setOrigin(0, 0.5).setName('n');
+        b.add([g, hg, t]);
+        sl.bc.add(b);
+        sl.badge = b;
+        b.setScale(0);
+      }
+      (sl.badge.getByName('n') as Phaser.GameObjects.Text).setText(String(sl.n));
+      this.tweens.add({ targets: sl.badge, scale: { from: 1.5, to: 1 }, duration: 320, ease: 'Back.easeOut' });
+      // corazón grande que sube desde el personaje
+      const fly = this.add.graphics({ x: sl.x, y: sl.y + 50 });
+      heart(fly, 22, 0xff4f6e, 0xffffff);
+      fly.setBlendMode(Phaser.BlendModes.NORMAL).setScale(0.3);
+      sl.bc.add(fly);
+      this.tweens.add({ targets: fly, y: sl.y - 10, scale: 1.2, duration: 420, ease: 'Back.easeOut' });
+      this.tweens.add({ targets: fly, alpha: 0, y: sl.y - 50, delay: 520, duration: 380, onComplete: () => fly.destroy() });
+      sfx(this, 'equipar', 0.6);
+    };
+    const giveLike = (to: string) => {
+      if (likeGiven || !LK) return;
+      likeGiven = true;
+      for (const [id, sl] of likeSlots) {
+        if (!sl.btn) continue;
+        if (id === to) sl.btn.destroy();
+        else this.tweens.add({ targets: sl.btn, alpha: 0, scale: 0.6, duration: 200, onComplete: () => sl.btn?.destroy() });
+        sl.btn = undefined;
+      }
+      showLike(to);
+      LK.send?.(LK.ids.me, to);
+    };
+    /** el hueco de me gusta de una card (y su botón, si no es la tuya) */
+    const likeSlot = (bc: Phaser.GameObjects.Container, x: number, id: string, mine: boolean, delay: number) => {
+      const y = -bh / 2 + 22;
+      const sl: { bc: Phaser.GameObjects.Container; x: number; y: number; n: number; btn?: Phaser.GameObjects.Container } = { bc, x, y, n: 0 };
+      likeSlots.set(id, sl);
+      if (mine || likeGiven) return;
+      const btn = this.add.container(x + (bw / 4 - 22) * (x < 0 ? -1 : 1), y).setScale(0);
+      const g = this.add.graphics();
+      g.fillStyle(0x000000, 0.35).fillCircle(1, 3, 20);
+      g.fillStyle(0x0a1638, 0.95).fillCircle(0, 0, 20);
+      g.lineStyle(2.5, 0xff8aa3, 1).strokeCircle(0, 0, 20);
+      const hg = this.add.graphics({ y: 1 });
+      heart(hg, 11, 0xff4f6e, 0xffd0da);
+      btn.add([g, hg]);
+      btn.setSize(48, 48).setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+        this.tweens.add({ targets: btn, scale: { from: 0.8, to: 1 }, duration: 160 });
+        giveLike(id);
+      });
+      bc.add(btn);
+      sl.btn = btn;
+      this.tweens.add({ targets: btn, scale: 1, duration: 320, delay, ease: 'Back.easeOut' });
+      this.tweens.add({ targets: hg, scale: { from: 1, to: 1.15 }, duration: 600, yoyo: true, repeat: -1, delay: delay + 320, ease: 'Sine.easeInOut' });
+    };
     /** pastilla de puntos sobre un personaje (2v2); la del que hizo MÁS puntos va dorada, con brillo */
     // (23-11-2026, usuario) los puntos van en la 2.ª fila de la card, DEBAJO de cada personaje: placa ancha con la cifra grande y "PTS"
     // pequeño al lado; entra con un rebote y cuenta desde 0. La del que hizo MÁS puntos es dorada, con ★ y brillo que late.
@@ -1126,6 +1216,7 @@ export class MatchEndScene extends Phaser.Scene {
           else if (useDefault) bc.add(this.add.image(cx, feetY, 'portrait-nxo').setOrigin(0.5, 1).setDisplaySize(two ? 56 : 84, two ? 72 : 108));
         }
         if (two && u.pts !== undefined) pill(bc, cx, u.pts, !!u.mvp, 900 + ((x > 0 ? 2 : 0) + i) * 140); // una tras otra: tu equipo y luego el rival
+        if (two && LK && u.likeId) likeSlot(bc, cx, u.likeId, !!u.mine, 1700 + ((x > 0 ? 2 : 0) + i) * 120);
       });
       c.add(bc);
       if (two) {
@@ -1185,11 +1276,32 @@ export class MatchEndScene extends Phaser.Scene {
       const ps = d.pointStats;
       const max = ps ? Math.max(ps.me, ps.ally, ps.r1, ps.r2) : 0;
       const pt = (n?: number) => (ps ? { pts: n ?? 0, mvp: max > 0 && n === max } : {});
-      leftWho = [{ clips: endPosesFor(this, d.clips2?.me), skin: d.skins?.mate, ...pt(ps?.ally) }, { ...meWho, ...pt(ps?.me) }];
-      rightWho = [{ clips: endPosesFor(this, d.clips2?.rival), skin: d.skins?.rival2, ...pt(ps?.r2) }, { ...rivalWho, ...pt(ps?.r1) }];
+      const ids = d.likes?.ids;
+      leftWho = [{ clips: endPosesFor(this, d.clips2?.me), skin: d.skins?.mate, ...pt(ps?.ally), likeId: ids?.ally }, { ...meWho, ...pt(ps?.me), likeId: ids?.me }];
+      rightWho = [{ clips: endPosesFor(this, d.clips2?.rival), skin: d.skins?.rival2, ...pt(ps?.r2), likeId: ids?.r2 }, { ...rivalWho, ...pt(ps?.r1), likeId: ids?.r1 }];
     }
     const me = box(lx, 0x3a7bff, entry, leftWho);
     const rv = box(rx, 0xff4f5e, rivalStake, rightWho);
+    if (two && LK) {
+      // los me gusta del otro teléfono; y los bots que se deciden aquí dan el suyo (a veces), con preferencia por el que hizo más puntos
+      LK.listen((_from, to) => showLike(to));
+      const all = [LK.ids.me, LK.ids.ally, LK.ids.r1, LK.ids.r2];
+      const ps = d.pointStats;
+      const ptsOf: Record<string, number> = ps ? { [LK.ids.me]: ps.me, [LK.ids.ally]: ps.ally, [LK.ids.r1]: ps.r1, [LK.ids.r2]: ps.r2 } : {};
+      const max = Math.max(0, ...Object.values(ptsOf));
+      LK.bots.forEach((from, k) => {
+        if (Math.random() > 0.7) return;
+        const opts = all.filter((id) => id !== from);
+        const weights = opts.map((id) => (max > 0 && ptsOf[id] === max ? 3 : 1));
+        let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+        const to = opts.find((_, i) => (r -= weights[i]) < 0) ?? opts[0];
+        this.time.delayedCall(2600 + k * 900 + Math.random() * 1400, () => {
+          if (!this.sys.isActive()) return;
+          showLike(to);
+          LK.send?.(from, to);
+        });
+      });
+    }
     if (!two) {
       me.g.setTexture(boxTex(won ? 'win' : 'lose'));
       rv.g.setTexture(boxTex(won ? 'lose' : 'win'));
@@ -1733,7 +1845,7 @@ export class MatchEndScene extends Phaser.Scene {
         source.scene.start('LanSearch', { fallback: { unranked: true, from: 'Menu' } });
         return;
       }
-      source.scene.start(matchKey, d.doubles ? { botName: d.botName, rivalLevel: d.rivalLevel, mode: '2v2', allyName: d.doubles.allyName, rival2Name: d.doubles.rival2Name, duo: d.doubles.duo } : { botName: d.botName, rivalLevel: d.rivalLevel, rivalSkin: d.rivalSkin });
+      source.scene.start(matchKey, d.doubles ? { botName: d.botName, rivalLevel: d.rivalLevel, mode: '2v2', allyName: d.doubles.allyName, rival2Name: d.doubles.rival2Name, duo: d.doubles.duo } : { botName: d.botName, rivalLevel: d.rivalLevel, rivalSkin: d.rivalSkin, ...(d.botRank ? { botRank: d.botRank } : {}) });
     }), { palette: 'blue', shape: 'rounded' });
     for (const [b, delay] of [[cont, 550], [again, 620]] as const) {
       b.setAlpha(0).setY(y + 40);

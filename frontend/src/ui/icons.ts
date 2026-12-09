@@ -147,7 +147,27 @@ export function drawSlowmoIcon(g: Phaser.GameObjects.Graphics, R: number) {
   g.fillStyle(0xffd23f).fillCircle(0, 0, R * 0.08);
 }
 
-/** Icono de un poder del DEFENSIVO que no es el DASH (DESTELLO, SOMBRA, SUPERSALTO, VOLTERETA, PATINAJE, RELÁMPAGO, TIEMPO LENTO). */
+/** (09-12-2026, usuario) Icono del METEORO (id 'slowmo'): bola de fuego que cae en diagonal con su cola de llamas y chispas. */
+export function drawMeteorIcon(g: Phaser.GameObjects.Graphics, R: number) {
+  // cola: tres llamas que se afinan hacia arriba a la derecha (de donde viene)
+  // (contorno oscuro y colores claros: se lee sobre el disco naranja del poder)
+  // el ancho va perpendicular a la cola (que sale hacia arriba a la derecha); fillTriangle directo
+  const tail = (col: number, w: number, tip: number) =>
+    g.fillStyle(col, 1).fillTriangle(-R * 0.22 + R * w * 0.5, R * 0.2 + R * w * 0.5, R * tip, -R * tip, -R * 0.22 - R * w * 0.5, R * 0.2 - R * w * 0.5);
+  tail(C.outline, 0.66, 0.84);
+  tail(0xffd23f, 0.54, 0.76);
+  tail(0xfff1a8, 0.36, 0.7);
+  tail(0xffffff, 0.18, 0.6);
+  // bola: contorno, fuego y núcleo claro
+  g.fillStyle(C.outline).fillCircle(-R * 0.22, R * 0.2, R * 0.44);
+  g.fillStyle(0xc8250a).fillCircle(-R * 0.22, R * 0.2, R * 0.36);
+  g.fillStyle(0xff7a1a).fillCircle(-R * 0.26, R * 0.24, R * 0.26);
+  g.fillStyle(0xffe68a).fillCircle(-R * 0.3, R * 0.28, R * 0.13);
+  // chispas
+  g.fillStyle(0xffe68a).fillCircle(R * 0.42, -R * 0.1, R * 0.07).fillCircle(R * 0.1, -R * 0.42, R * 0.06).fillCircle(-R * 0.62, -R * 0.12, R * 0.05);
+}
+
+/** Icono de un poder del DEFENSIVO que no es el DASH (DESTELLO, SOMBRA, SUPERSALTO, VOLTERETA, PATINAJE, RELÁMPAGO, METEORO). */
 
 export function drawDefensiveIcon(g: Phaser.GameObjects.Graphics, id: string, R: number) {
   if (id === 'shadow') drawShadowIcon(g, R);
@@ -155,7 +175,7 @@ export function drawDefensiveIcon(g: Phaser.GameObjects.Graphics, id: string, R:
   else if (id === 'flip') drawFlipIcon(g, R);
   else if (id === 'skate') drawSkateIcon(g, R);
   else if (id === 'lightning') drawLightningIcon(g, R);
-  else if (id === 'slowmo') drawSlowmoIcon(g, R);
+  else if (id === 'slowmo') drawMeteorIcon(g, R); // (09-12-2026) METEORO (antes el reloj de TIEMPO LENTO: drawSlowmoIcon)
   else if (id === 'wings') {
     // (03-12-2026) ALAS DE FUEGO: dos alas de llama abiertas (rojo, naranja y amarillo) con el centro brillante
     const wing = [[0, 0], [0.2, -0.3], [0.5, -0.55], [0.82, -0.62], [0.68, -0.4], [0.8, -0.3], [0.6, -0.18], [0.66, -0.04], [0.36, 0.06], [0.14, 0.12]];
@@ -172,6 +192,15 @@ export function drawDefensiveIcon(g: Phaser.GameObjects.Graphics, id: string, R:
       { x: 0, y: R * 0.57 }, { x: -R * 0.16, y: R * 0.16 },
       { x: -R * 0.57, y: 0 }, { x: -R * 0.16, y: -R * 0.16 },
     ], true);
+  }
+  else if (id === 'perro' || id === 'flaca' || id === 'gorda') {
+    // (usuario) EMBESTIDA del PERRO: huella (almohadilla y 4 dedos), con borde oscuro
+    const pad = (x: number, y: number, rx: number, ry: number) => {
+      g.fillStyle(0x3a1d06, 1).fillEllipse(x * R, y * R, (rx + 0.07) * 2 * R, (ry + 0.07) * 2 * R);
+      g.fillStyle(0xffffff, 1).fillEllipse(x * R, y * R, rx * 2 * R, ry * 2 * R);
+    };
+    pad(0, 0.22, 0.3, 0.25);
+    for (const [x, y] of [[-0.42, -0.12], [-0.16, -0.38], [0.16, -0.38], [0.42, -0.12]] as const) pad(x, y, 0.12, 0.15);
   }
   else drawBlinkIcon(g, R);
 }

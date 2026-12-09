@@ -8,11 +8,107 @@ export const MASCOTA_PERRO_PATITAS = 'mascota-perro-patitas';
 export const MASCOTA_PERRO_ANIM = 'mascota-perro-run';
 export const MASCOTA_PERRO_IDLE_ANIM = 'mascota-perro-idle';
 export const MASCOTA_PERRO_PATITAS_ANIM = 'mascota-perro-patitas-anim';
+/**
+ * (09-12-2026, usuario) partido: SORPRENDIDO mientras tu personaje está aturdido; CELEBRANDO al ganar un juego y el partido.
+ * v2 (09-12-2026): 4 × 2 = 8 cuadros de 192 que miran a la DERECHA, como las demás (fuente art/mascotas/perro-*-v2.png, tools/build-pet-sheet.py).
+ */
+export const MASCOTA_PERRO_SORPRENDIDO = 'mascota-perro-sorprendido';
+export const MASCOTA_PERRO_CELEBRANDO = 'mascota-perro-celebrando';
+export const MASCOTA_PERRO_SORPRENDIDO_ANIM = 'mascota-perro-sorprendido-anim';
+export const MASCOTA_PERRO_CELEBRANDO_ANIM = 'mascota-perro-celebrando-anim';
+
+/** frames de las hojas de reacción (v2: 8) */
+export const MASCOTA_REACCION_FRAMES = 8;
+
+/**
+ * (09-12-2026, usuario) ARTE DE CADA MASCOTA: JAMES (id 'perro') y FLACA (gata). Mismas hojas en las dos (4 × 2 de 192, mirando a la derecha,
+ * tools/build-pet-sheet.py con --ref la hoja del perro: mismo tamaño en pantalla y misma línea de pies). Las texturas de JAMES conservan sus claves.
+ * `patitasFrames`: JAMES 4 (4 × 1), FLACA 8. `hit`: punto que golpea la pelota en el cuadro del coletazo (desde el centro y el pie del cuadro).
+ */
+export interface PetArt {
+  perfil: string; corriendo: string; quieto: string; patitas: string; sorprendido: string; celebrando: string; dash: string; golpe: string;
+  files: Record<'perfil' | 'corriendo' | 'quieto' | 'patitas' | 'sorprendido' | 'celebrando' | 'dash' | 'golpe', string>;
+  anim: { run: string; idle: string; patitas: string; sorprendido: string; celebrando: string };
+  patitasFrames: number;
+  hit: { x: number; y: number };
+  /** (09-12-2026) cuadro del coletazo en que la cola toca la pelota (índice) y duración de cada cuadro; sin dar: los del perro */
+  hitFrame?: number;
+  /** (09-12-2026, usuario) color de la estela de velocidad (el de su pelaje) */
+  trail: number;
+  buttMs?: readonly number[];
+}
+export const MASCOTA_IDS: readonly MascotaId[] = ['perro', 'flaca', 'gorda'];
+/** nombre que se muestra */
+export const MASCOTA_NAME: Record<MascotaId, string> = { perro: 'JAMES', flaca: 'FLACA', gorda: 'GORDA' };
+const A = (f: string) => `assets/mascotas/${f}.webp`;
+export const PET_ART: Record<MascotaId, PetArt> = {
+  perro: {
+    perfil: MASCOTA_PERRO_PERFIL, corriendo: MASCOTA_PERRO_CORRIENDO, quieto: MASCOTA_PERRO_QUIETO, patitas: MASCOTA_PERRO_PATITAS,
+    sorprendido: MASCOTA_PERRO_SORPRENDIDO, celebrando: MASCOTA_PERRO_CELEBRANDO, dash: 'mascota-perro-dash', golpe: 'mascota-perro-coletazo',
+    files: { perfil: A('perro-perfil'), corriendo: A('perro-corriendo'), quieto: A('perro-quieto'), patitas: A('perro-patitas'), sorprendido: A('perro-sorprendido'), celebrando: A('perro-celebrando'), dash: A('perro-dash'), golpe: A('perro-coletazo') },
+    anim: { run: MASCOTA_PERRO_ANIM, idle: MASCOTA_PERRO_IDLE_ANIM, patitas: MASCOTA_PERRO_PATITAS_ANIM, sorprendido: MASCOTA_PERRO_SORPRENDIDO_ANIM, celebrando: MASCOTA_PERRO_CELEBRANDO_ANIM },
+    patitasFrames: 4,
+    trail: 0xf0a94a, // dorado
+    hit: { x: 0.39, y: 0.45 }, // punta de la cola con la estrella (perro-coletazo.webp, cuadro 5: x 0,89 · y 0,55 desde arriba)
+  },
+  flaca: {
+    perfil: 'mascota-flaca-perfil', corriendo: 'mascota-flaca-corriendo', quieto: 'mascota-flaca-quieto', patitas: 'mascota-flaca-patitas',
+    sorprendido: 'mascota-flaca-sorprendida', celebrando: 'mascota-flaca-celebrando', dash: 'mascota-flaca-dash', golpe: 'mascota-flaca-coletazo',
+    files: { perfil: A('flaca-perfil'), corriendo: A('flaca-corriendo'), quieto: A('flaca-quieto'), patitas: A('flaca-patitas'), sorprendido: A('flaca-sorprendida'), celebrando: A('flaca-celebrando'), dash: A('flaca-dash'), golpe: A('flaca-coletazo') },
+    anim: { run: 'mascota-flaca-run', idle: 'mascota-flaca-idle', patitas: 'mascota-flaca-patitas-anim', sorprendido: 'mascota-flaca-sorprendida-anim', celebrando: 'mascota-flaca-celebrando-anim' },
+    patitasFrames: 8,
+    trail: 0x9aa3c4, // blanco y negro: gris azulado
+    hit: { x: 0.34, y: 0.43 }, // flaca-coletazo.webp, cuadro 5: x 0,84 · y 0,57 desde arriba
+  },
+  // (09-12-2026, usuario) GORDA: gata tricolor. Su coletazo golpea en el cuadro 6 (índice 5; el 5 es el giro)
+  gorda: {
+    perfil: 'mascota-gorda-perfil', corriendo: 'mascota-gorda-corriendo', quieto: 'mascota-gorda-quieto', patitas: 'mascota-gorda-patitas',
+    sorprendido: 'mascota-gorda-sorprendida', celebrando: 'mascota-gorda-celebrando', dash: 'mascota-gorda-dash', golpe: 'mascota-gorda-coletazo',
+    files: { perfil: A('gorda-perfil'), corriendo: A('gorda-corriendo'), quieto: A('gorda-quieto'), patitas: A('gorda-patitas'), sorprendido: A('gorda-sorprendida'), celebrando: A('gorda-celebrando'), dash: A('gorda-dash'), golpe: A('gorda-coletazo') },
+    anim: { run: 'mascota-gorda-run', idle: 'mascota-gorda-idle', patitas: 'mascota-gorda-patitas-anim', sorprendido: 'mascota-gorda-sorprendida-anim', celebrando: 'mascota-gorda-celebrando-anim' },
+    patitasFrames: 8,
+    trail: 0xe0782c, // tricolor: naranja
+    hit: { x: 0.27, y: 0.49 }, // gorda-coletazo.webp, cuadro 6: x 0,77 · y 0,51 desde arriba
+    hitFrame: 5,
+    buttMs: [120, 280, 170, 170, 130, 320, 110, 120], // (09-12-2026) giro más rápido
+  },
+};
+export const isMascotaId = (v: unknown): v is MascotaId => typeof v === 'string' && (MASCOTA_IDS as readonly string[]).includes(v);
+/** arte de la mascota `id` (sin id válido: JAMES) */
+export const petArt = (id?: string): PetArt => PET_ART[isMascotaId(id) ? id : 'perro'];
+
+const sheet = (load: Phaser.Loader.LoaderPlugin, key: string, file: string) => {
+  if (!load.textureManager.exists(key)) load.spritesheet(key, file, { frameWidth: 192, frameHeight: 192 });
+};
+
+/**
+ * Crea (una vez) las animaciones de la mascota cuyas hojas estén cargadas: carrera, reposo, patitas y las dos reacciones.
+ * Velocidades: carrera 12, reposo 6, patitas 5 (una vez), sorprendida 8 y celebrando 10 (en bucle).
+ */
+export function ensurePetAnims(scene: Phaser.Scene, id?: string) {
+  const a = petArt(id);
+  const mk = (key: string, tex: string, end: number, fps: number, repeat: number) => {
+    if (scene.textures.exists(tex) && !scene.anims.exists(key)) scene.anims.create({ key, frames: scene.anims.generateFrameNumbers(tex, { start: 0, end }), frameRate: fps, repeat });
+  };
+  mk(a.anim.run, a.corriendo, 7, 12, -1);
+  mk(a.anim.idle, a.quieto, 7, 6, -1);
+  mk(a.anim.patitas, a.patitas, a.patitasFrames - 1, 5, 0);
+  mk(a.anim.sorprendido, a.sorprendido, MASCOTA_REACCION_FRAMES - 1, 8, -1);
+  mk(a.anim.celebrando, a.celebrando, MASCOTA_REACCION_FRAMES - 1, 10, -1);
+  return a;
+}
+
+export function queueMascotaReacciones(load: Phaser.Loader.LoaderPlugin, id?: MascotaId) {
+  if (!isMascotaId(id)) return;
+  const a = PET_ART[id];
+  sheet(load, a.sorprendido, a.files.sorprendido);
+  sheet(load, a.celebrando, a.files.celebrando);
+}
 
 export function queueMascotaPerfil(load: Phaser.Loader.LoaderPlugin, id?: MascotaId) {
-  if (id === 'perro' && !load.textureManager.exists(MASCOTA_PERRO_PERFIL)) {
-    load.image(MASCOTA_PERRO_PERFIL, 'assets/mascotas/perro-perfil.webp');
-  }
+  if (!isMascotaId(id)) return;
+  const a = PET_ART[id];
+  if (!load.textureManager.exists(a.perfil)) load.image(a.perfil, a.files.perfil);
 }
 
 /**
@@ -45,30 +141,173 @@ export function addPetShadow(scene: Phaser.Scene, pet: Phaser.GameObjects.Image 
  * IZQUIERDA (hacia el personaje, que queda a su izquierda). Sin la hoja, el perfil quieto de siempre. undefined = no hay arte cargado.
  */
 export function addPetIdle(scene: Phaser.Scene, id?: MascotaId): Phaser.GameObjects.Sprite | Phaser.GameObjects.Image | undefined {
-  if (id !== 'perro') return undefined;
-  if (scene.textures.exists(MASCOTA_PERRO_QUIETO)) {
-    if (!scene.anims.exists(MASCOTA_PERRO_IDLE_ANIM)) {
-      scene.anims.create({ key: MASCOTA_PERRO_IDLE_ANIM, frames: scene.anims.generateFrameNumbers(MASCOTA_PERRO_QUIETO, { start: 0, end: 7 }), frameRate: 6, repeat: -1 });
-    }
-    return scene.add.sprite(0, 0, MASCOTA_PERRO_QUIETO, 0).setFlipX(true).play(MASCOTA_PERRO_IDLE_ANIM);
-  }
-  return scene.textures.exists(MASCOTA_PERRO_PERFIL) ? scene.add.image(0, 0, MASCOTA_PERRO_PERFIL) : undefined;
+  if (!isMascotaId(id)) return undefined;
+  const a = ensurePetAnims(scene, id);
+  if (scene.textures.exists(a.quieto)) return scene.add.sprite(0, 0, a.quieto, 0).setFlipX(true).play(a.anim.idle);
+  return scene.textures.exists(a.perfil) ? scene.add.image(0, 0, a.perfil) : undefined;
 }
 
 export function queueMascotaCorriendo(load: Phaser.Loader.LoaderPlugin, id?: MascotaId) {
-  if (id === 'perro' && !load.textureManager.exists(MASCOTA_PERRO_CORRIENDO)) {
-    load.spritesheet(MASCOTA_PERRO_CORRIENDO, 'assets/mascotas/perro-corriendo.webp', { frameWidth: 192, frameHeight: 192 });
-  }
+  if (isMascotaId(id)) sheet(load, PET_ART[id].corriendo, PET_ART[id].files.corriendo);
 }
 
 export function queueMascotaQuieto(load: Phaser.Loader.LoaderPlugin, id?: MascotaId) {
-  if (id === 'perro' && !load.textureManager.exists(MASCOTA_PERRO_QUIETO)) {
-    load.spritesheet(MASCOTA_PERRO_QUIETO, 'assets/mascotas/perro-quieto.webp', { frameWidth: 192, frameHeight: 192 });
+  if (isMascotaId(id)) sheet(load, PET_ART[id].quieto, PET_ART[id].files.quieto);
+}
+
+/**
+ * (usuario) DEFENSIVO del PERRO: carrera (perro-dash, 8 cuadros en bucle) y golpe (8 cuadros una vez). 4 × 2 de 192 px, mirando a la derecha.
+ * (09-12-2026, usuario) el golpe ya NO es el cabezazo (perro-embestida.webp queda sin uso): es el COLETAZO (art/mascotas/perro-coletazo.png ->
+ * assets/mascotas/perro-coletazo.webp con tools/build-pet-sheet.py): frena, gira, golpea la pelota con la COLA en el cuadro 5 y sigue corriendo.
+ * MASCOTA_PERRO_EMBESTIDA (nombre de siempre en el código) es ahora la hoja del coletazo.
+ */
+export const MASCOTA_PERRO_DASH = 'mascota-perro-dash';
+export const MASCOTA_PERRO_EMBESTIDA = 'mascota-perro-coletazo';
+/** (09-12-2026) hojas del DEFENSIVO de la mascota `id` (sin id: las de todas, p. ej. para ver el del rival online) */
+export function queueMascotaDefensivo(load: Phaser.Loader.LoaderPlugin, id?: MascotaId) {
+  for (const p of id ? [id] : MASCOTA_IDS) {
+    sheet(load, PET_ART[p].dash, PET_ART[p].files.dash);
+    sheet(load, PET_ART[p].golpe, PET_ART[p].files.golpe);
   }
+}
+/** ¿están cargadas las hojas del DEFENSIVO de la mascota `id`? */
+export const petDefReady = (scene: Phaser.Scene, id?: string) => scene.textures.exists(petArt(id).dash) && scene.textures.exists(petArt(id).golpe);
+
+/**
+ * (usuario) EMBESTIDA del PERRO: tiempos (ms reales: el partido está congelado) y el cuadro de cada momento. La carrera va en bucle a `dashFps`
+ * y dura según la distancia (`speed` unidades de cancha / s, entre `minRunMs` y `maxRunMs`); el cabezazo, sus 8 cuadros UNA vez (cada uno lo
+ * que diga DOG_BUTT_MS), con el contacto al empezar el cuadro `hitFrame` (el 4.º: el del golpe de cabeza).
+ */
+// (usuario: "el sprite va muy rápido, que vaya acorde al tiempo") carrera algo más lenta y sus patas a 11 cuadros/s (antes 1100 u/s y 16 fps)
+// (09-12-2026, usuario) COLETAZO: el contacto es el cuadro 5 (hitFrame 4: la cola golpea con la estrella)
+export const DOG_DEFENSIVE = { speed: 520, minRunMs: 260, maxRunMs: 1700, dashFps: 11, hitFrame: 4, buttFrames: 8, dashFrames: 8 } as const;
+/**
+ * (usuario: "que tarde 1 s más antes de golpear, para que se aprecie" y "no veo bien el impacto") ms de cada cuadro del cabezazo: el 1.º
+ * (agachado frente a la pelota) dura 1 s más; el del golpe de cabeza (4.º, con la estrella) se queda ~0,3 s para que se vea.
+ */
+// (09-12-2026) COLETAZO: llega (1), frena derrapando (2, la espera larga de antes), gira (3-4), COLA en la pelota (5, se queda), sigue corriendo (6-8).
+// Hasta el contacto, lo mismo que el cabezazo (~1,26 s)
+// (09-12-2026, usuario) el giro antes del golpe, más rápido (antes 160, 520, 290, 290)
+export const DOG_BUTT_MS = [120, 340, 190, 190, 320, 110, 110, 120] as const;
+
+export interface DogDefPose {
+  key: string;
+  frame: number;
+  /** avance de la carrera (0..1) */
+  run: number;
+  /** subida del salto del cabezazo (0..1): 1 en el contacto */
+  lift: number;
+  /** (09-12-2026) tras el coletazo sigue corriendo: avance (0..1) de los cuadros posteriores al contacto */
+  post: number;
+  /** la mascota (su arte y su punto de golpe) */
+  pet: MascotaId;
+  /** 'dash' (carrera) o 'golpe' (coletazo) */
+  kind: 'dash' | 'golpe';
+  done: boolean;
+}
+
+/** Cuadro y avance de la EMBESTIDA a los `ms` de empezar (misma cuenta en los dos teléfonos y en la demostración). */
+export function dogDefPose(ms: number, runMs: number, petId?: string): DogDefPose {
+  const D = DOG_DEFENSIVE;
+  const pet: MascotaId = isMascotaId(petId) ? petId : 'perro';
+  const a = PET_ART[pet];
+  if (ms < runMs) return { key: a.dash, frame: Math.floor((ms / 1000) * D.dashFps) % D.dashFrames, run: ms / runMs, lift: 0, post: 0, pet, kind: 'dash', done: false };
+  // b = cuadro del cabezazo con su fracción (cada cuadro dura lo suyo: DOG_BUTT_MS)
+  let t = ms - runMs;
+  let b = D.buttFrames;
+  const BM = a.buttMs ?? DOG_BUTT_MS;
+  const HF = a.hitFrame ?? D.hitFrame;
+  for (let f = 0; f < D.buttFrames; f++) {
+    if (t < BM[f]) {
+      b = f + t / BM[f];
+      break;
+    }
+    t -= BM[f];
+  }
+  const frame = Math.min(D.buttFrames - 1, Math.floor(b));
+  // sube del cuadro 2 al del golpe (hasta la altura de la pelota) y baja en el siguiente; después, en el suelo
+  const lift = b < 1 ? 0 : b < HF + 1 ? Math.min(1, (b - 1) / (HF - 1)) : b < HF + 2 ? 1 - (b - HF - 1) : 0;
+  const post = Math.max(0, Math.min(1, (b - HF - 1) / (D.buttFrames - HF - 1)));
+  return { key: a.golpe, frame, run: 1, lift: Math.max(0, Math.min(1, lift)), post, pet, kind: 'golpe', done: b >= D.buttFrames };
+}
+
+/**
+ * el punto que toca la pelota en el cuadro del golpe, desde el centro (x) y el pie (y) del cuadro, en fracción del cuadro.
+ * (09-12-2026) COLETAZO: la punta de la cola con la estrella del cuadro 5 (medida en perro-coletazo.webp: x 0,89 · y 0,55 desde arriba)
+ */
+export const DOG_HEAD = { x: 0.39, y: 0.45 } as const;
+/** (09-12-2026, usuario: "y luego sigue") cuánto avanza (en anchos de cuadro) en los cuadros tras el coletazo */
+export const DOG_POST_RUN = 0.55;
+
+/**
+ * (usuario: "con el sprite baja mucho el tamaño") en perro-dash y perro-embestida el perro ocupa menos del cuadro y queda más arriba que en las
+ * hojas de siempre (corriendo/quieto): se dibuja a `scale` y con el pie del cuadro en `originY` (los pies tocan el suelo).
+ * Medido en art/mascotas: dash ≈ 85 de 443 px vacíos bajo los pies; embestida (cuadro 1) ≈ 38.
+ */
+// (09-12-2026) por tipo de hoja (las de FLACA se hicieron con la escala y los pies de las del perro)
+export const DOG_DEF_SHEET: Record<'dash' | 'golpe', { scale: number; originY: number }> = {
+  dash: { scale: 1.3, originY: 0.81 },
+  golpe: { scale: 1.3, originY: 0.83 }, // (09-12-2026) coletazo: pies a 158 de 192
+};
+
+type ScreenPt = { sx: number; sy: number; s: number };
+/**
+ * Dónde se dibuja el perro de la EMBESTIDA (en pantalla): corre en línea desde `from` (sus pies) hasta quedar con la cabeza en la pelota
+ * (`ball` = la pelota en el aire; `ground` = su sombra en el suelo) y, en el cabezazo, salta hasta su altura. `scaleAt(s)` = escala de la mascota
+ * a esa profundidad. Mismo cálculo en el partido (los dos teléfonos) y en la demostración.
+ */
+export function dogDefLayout(pose: DogDefPose, from: ScreenPt, ground: ScreenPt, ball: { sx: number; sy: number }, scaleAt: (s: number) => number) {
+  const sh = DOG_DEF_SHEET[pose.kind];
+  const hit = DOG_DEF_SHEET.golpe;
+  const H = PET_ART[pose.pet].hit; // (09-12-2026) el punto de golpe de ESA mascota
+  // la cola en el cuadro del golpe, desde el punto de apoyo (originY) de la hoja del golpe
+  const fw = 192 * scaleAt(ground.s) * hit.scale;
+  // (09-12-2026, usuario) mira HACIA la pelota: si está a su izquierda, la hoja (que mira a la derecha) va en espejo y la cola queda a la izquierda
+  const flip = ball.sx < from.sx;
+  const sg = flip ? -1 : 1;
+  const endX = ball.sx - sg * H.x * fw;
+  const maxLift = Math.max(0, ground.sy - (ball.sy + (H.y - (1 - hit.originY)) * fw));
+  // (09-12-2026, usuario) frena al llegar: sale rápido y llega más lento
+  const u = 1 - Math.pow(1 - pose.run, 1.7);
+  const sx = from.sx + (endX - from.sx) * u + sg * pose.post * DOG_POST_RUN * fw;
+  const sy = from.sy + (ground.sy - from.sy) * u;
+  const s = from.s + (ground.s - from.s) * u;
+  return { sx, sy, s, scale: scaleAt(s) * sh.scale, originY: sh.originY, lift: pose.lift * maxLift, flip };
+}
+
+/** ms desde que empieza hasta el contacto del cabezazo. */
+const ghostAt = new WeakMap<object, number>();
+/**
+ * (09-12-2026, usuario: "que se vea que va rápido") EFECTO DE VELOCIDAD de la carrera del DEFENSIVO: imágenes que se quedan atrás y se
+ * apagan, y líneas de velocidad detrás (cada 40 ms). `dir` = 1 si corre a la derecha, -1 a la izquierda.
+ */
+export function petDashFx(add: Phaser.GameObjects.GameObjectFactory, tweens: Phaser.Tweens.TweenManager, spr: Phaser.GameObjects.Sprite, dir: number, petId?: string) {
+  const col = petArt(petId).trail;
+  const now = performance.now();
+  if (now - (ghostAt.get(spr) ?? 0) < 48) return; // (09-12-2026, usuario: "se ve mucho el rastro") menos seguidas
+  ghostAt.set(spr, now);
+  const g = add.sprite(spr.x, spr.y, spr.texture.key, spr.frame.name).setOrigin(spr.originX, spr.originY).setScale(spr.scaleX, spr.scaleY)
+    .setFlipX(spr.flipX).setDepth(spr.depth - 0.05).setAlpha(0.38).setTintFill(col);
+  tweens.add({ targets: g, alpha: 0, x: g.x - dir * 10, duration: 220, ease: 'Quad.easeOut', onComplete: () => g.destroy() });
+  const h = spr.displayHeight;
+  const ln = add.rectangle(spr.x - dir * spr.displayWidth * 0.3, spr.y - h * (0.1 + Math.random() * 0.5), h * (0.35 + Math.random() * 0.3), Math.max(2, h * 0.03), col, 0.75)
+    .setOrigin(dir > 0 ? 1 : 0, 0.5).setDepth(spr.depth - 0.04);
+  tweens.add({ targets: ln, alpha: 0, scaleX: 0.2, x: ln.x - dir * h * 0.4, duration: 240, onComplete: () => ln.destroy() });
+}
+
+export function dogDefHitMs(runMs: number, petId?: string) {
+  const a = petArt(petId);
+  let ms = runMs;
+  for (let f = 0; f < (a.hitFrame ?? DOG_DEFENSIVE.hitFrame); f++) ms += (a.buttMs ?? DOG_BUTT_MS)[f];
+  return ms;
+}
+
+export function dogDefRunMs(dist: number) {
+  const D = DOG_DEFENSIVE;
+  // (09-12-2026, usuario: "no van igual a izquierda y derecha") misma velocidad siempre: el mínimo solo para distancias muy cortas
+  return Math.round(Math.max(D.minRunMs, Math.min(D.maxRunMs, (dist / D.speed) * 1000)));
 }
 
 export function queueMascotaPatitas(load: Phaser.Loader.LoaderPlugin, id?: MascotaId) {
-  if (id === 'perro' && !load.textureManager.exists(MASCOTA_PERRO_PATITAS)) {
-    load.spritesheet(MASCOTA_PERRO_PATITAS, 'assets/mascotas/perro-patitas.webp', { frameWidth: 192, frameHeight: 192 });
-  }
+  if (isMascotaId(id)) sheet(load, PET_ART[id].patitas, PET_ART[id].files.patitas);
 }

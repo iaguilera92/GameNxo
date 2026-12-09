@@ -222,7 +222,7 @@ export interface HitMsg {
  *  serve-timeout                2v2: el invitado se quedó sin tiempo para sacar (le tocaba): el host aplica la falta
  *  smash-cine                   empieza la cinemática del SMASH del emisor (data: x, y, overhead, ms, element = su poder)
  *  inferno-cine                 empieza la cinemática del INFERNO del emisor (data: x, y, tx, ty, ms, power; con la ULTI LEGENDARIA power = energy además bx, by = el rival visto por el emisor y seed = semilla del peloteo automático, 17-11-2026)
- *  defensive                    Defensivo del emisor (data: kind = shadow | jump | flip | skate | blink | warp | lightning | slowmo | flash, x, y, tx, ty, ms | out, in, delay | chg para lightning | side para slowmo)
+ *  defensive                    Defensivo del emisor (data: kind = shadow | jump | flip | skate | blink | warp | lightning | slowmo | flash | wings | meteor | perro, x, y, tx, ty, ms | out, in, delay | chg para lightning | side para slowmo; meteor = METEORO, el poder 'slowmo' desde el 09-12-2026)
  *  racket                       raqueta del emisor tras recibir la ULTI (data: lost = true + x, y donde cae · lost = false: la recogió)
  *  timing                       nota del golpe del emisor (data: grade = perfect | good | early | late, streak, ms)
  *  lunge                        el emisor empieza su ESTIRADA (data: side, x, y, tx, ty, ms)
@@ -261,7 +261,8 @@ export type ActionKind =
   | 'serve-timeout'
   | 'rally-clock'
   | 'def-fail'
-  | 'combo-ready'; // (07-12-2026) el COMBO de quien lo envía está listo: brillo de estrella sobre él // (07-12-2026) el DEFENSIVO no se activó: c = motivo (late, wait, cool, racket, serve)
+  | 'combo-ready'
+  | 'like'; // (07-12-2026) el COMBO de quien lo envía está listo: brillo de estrella sobre él // (07-12-2026) el DEFENSIVO no se activó: c = motivo (late, wait, cool, racket, serve)
 
 export interface ActionMsg {
   kind: ActionKind;

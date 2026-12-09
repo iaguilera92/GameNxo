@@ -1,63 +1,62 @@
 /**
  * EMOTES (las caritas del partido): datos puros, sin Phaser.
- * Los emotes comunes son compartidos (`emote:<id>`) y pueden usar el arte de cualquier
- * personaje. Cada legendario se desbloquea para un personaje (`emote:<id>:<skin>`).
+ * (09-12-2026, usuario) NINGÚN emote es compartido: cada uno es de un personaje (`emote:<id>:<skin>`) y se gana jugando
+ * (Pase, MAESTRÍA). Los `emote:<id>` de antes (comunes compartidos) se convierten en el del personaje equipado (migrate.ts).
  */
 import { CATALOG } from '../characters/catalog';
 import type { PlayerState } from './player';
 
-export type EmoteKind = 'happy' | 'cool' | 'wow' | 'cry' | 'shades' | 'treasure'; // cry = LLORANDO; LEGENDARIOS animados (18-11-2026): shades = LENTES, treasure = TESORO
-export const EMOTES: EmoteKind[] = ['happy', 'cool', 'wow', 'cry', 'shades', 'treasure'];
+export type EmoteKind = 'happy' | 'cool' | 'wow' | 'cry' | 'furious' | 'laugh2' | 'nervous' | 'heartbreak' | 'shades' | 'treasure'; // cry = LLORANDO; LEGENDARIOS animados (18-11-2026): shades = LENTES, treasure = TESORO
+export const EMOTES: EmoteKind[] = ['happy', 'cool', 'wow', 'cry', 'furious', 'laugh2', 'nervous', 'heartbreak', 'shades', 'treasure']; // (09-12-2026) furious = FURIOSO, laugh2 = RISA 2, nervous = NERVIOSO, heartbreak = CORAZÓN ROTO
 export const MAX_EQUIPPED_EMOTES = 6;
 /** Emotes LEGENDARIOS (animados, ui/Emotes.ts EMOTE_ANIM). */
 export const LEGENDARY_EMOTES = ['shades', 'treasure'] as const satisfies readonly EmoteKind[];
 export type LegendaryEmoteKind = (typeof LEGENDARY_EMOTES)[number];
+/** Emotes comunes (no animados). */
+export const COMMON_EMOTES = ['happy', 'cool', 'wow', 'cry', 'furious', 'laugh2', 'nervous', 'heartbreak'] as const satisfies readonly EmoteKind[];
+/** (09-12-2026, usuario) reacciones nuevas que solo tienen arte algunos personajes (el resto, cuando se dibujen). */
+export const EMOTE_ONLY_SKINS: Partial<Record<EmoteKind, readonly string[]>> = { furious: ['nxo'], laugh2: ['nxo'], nervous: ['nxo'], heartbreak: ['nxo'] };
+const hasArt = (kind: EmoteKind, skin: string) => EMOTE_ONLY_SKINS[kind]?.includes(skin) ?? true;
 
-const LEGENDARY_EMOTE_CHARACTERS = {
-  nxo: LEGENDARY_EMOTES,
-  mai: LEGENDARY_EMOTES,
-  mat: LEGENDARY_EMOTES,
-  isa: LEGENDARY_EMOTES,
-  jun: LEGENDARY_EMOTES,
-  net: LEGENDARY_EMOTES,
-  zac: LEGENDARY_EMOTES,
-  rin: LEGENDARY_EMOTES,
-  flo: LEGENDARY_EMOTES,
-} as const;
-export type LegendaryEmoteSkin = keyof typeof LEGENDARY_EMOTE_CHARACTERS;
-export type LegendaryEmoteItem = `emote:${LegendaryEmoteKind}:${LegendaryEmoteSkin}`;
+/** Personajes con arte de emotes (GUS aún no tiene). */
+export const EMOTE_ART_SKINS = ['nxo', 'mai', 'mat', 'isa', 'jun', 'net', 'zac', 'rin', 'flo'] as const;
+export type EmoteSkin = (typeof EMOTE_ART_SKINS)[number];
+export type LegendaryEmoteSkin = EmoteSkin;
+export type EmoteItem = `emote:${EmoteKind}:${EmoteSkin}`;
+export type LegendaryEmoteItem = `emote:${LegendaryEmoteKind}:${EmoteSkin}`;
 export interface EquippedEmote { kind: EmoteKind; skin: string }
 
-export const legendaryEmoteItem = (kind: LegendaryEmoteKind, skin: LegendaryEmoteSkin): LegendaryEmoteItem => `emote:${kind}:${skin}`;
-export const LEGENDARY_EMOTE_VARIANTS = (Object.keys(LEGENDARY_EMOTE_CHARACTERS) as LegendaryEmoteSkin[])
-  .flatMap((skin) => LEGENDARY_EMOTE_CHARACTERS[skin].map((kind) => ({ skin, kind, item: legendaryEmoteItem(kind, skin) })));
-export const EMOTE_ART_SKINS = Object.keys(LEGENDARY_EMOTE_CHARACTERS) as LegendaryEmoteSkin[];
+export const isEmoteSkin = (skin: unknown): skin is EmoteSkin => typeof skin === 'string' && (EMOTE_ART_SKINS as readonly string[]).includes(skin);
+export const emoteItem = (kind: EmoteKind, skin: EmoteSkin): EmoteItem => `emote:${kind}:${skin}`;
+export const legendaryEmoteItem = (kind: LegendaryEmoteKind, skin: EmoteSkin): LegendaryEmoteItem => `emote:${kind}:${skin}`;
+/** Todas las reacciones que existen: cada tipo para cada personaje. */
+export const EMOTE_VARIANTS = EMOTE_ART_SKINS.flatMap((skin) => EMOTES.filter((kind) => hasArt(kind, skin)).map((kind) => ({ skin, kind, item: emoteItem(kind, skin) })));
+export const COMMON_EMOTE_VARIANTS = EMOTE_VARIANTS.filter(({ kind }) => !isLegendaryEmote(kind));
+export const LEGENDARY_EMOTE_VARIANTS = EMOTE_ART_SKINS.flatMap((skin) => LEGENDARY_EMOTES.map((kind) => ({ skin, kind, item: legendaryEmoteItem(kind, skin) })));
 
 export const LEGACY_LEGENDARY_EMOTE_ITEMS = {
   'emote:shades': legendaryEmoteItem('shades', 'nxo'),
   'emote:treasure': legendaryEmoteItem('treasure', 'mai'),
 } as const;
+/** (09-12-2026) `emote:<común>` de antes (compartido) -> el de `skin` (o NXO). */
+export function legacyCommonEmoteItem(raw: unknown, skin: unknown): EmoteItem | undefined {
+  if (typeof raw !== 'string' || !raw.startsWith('emote:')) return undefined;
+  const kind = raw.slice(6);
+  return (COMMON_EMOTES as readonly string[]).includes(kind) ? emoteItem(kind as EmoteKind, isEmoteSkin(skin) ? skin : 'nxo') : undefined;
+}
 
-export const isLegendaryEmote = (kind: EmoteKind): kind is LegendaryEmoteKind => kind === 'shades' || kind === 'treasure';
+export function isLegendaryEmote(kind: EmoteKind): kind is LegendaryEmoteKind { return kind === 'shades' || kind === 'treasure'; }
 
 export const hasEmoteVariant = (kind: EmoteKind, skin: string): boolean =>
-  !isLegendaryEmote(kind) || LEGENDARY_EMOTE_VARIANTS.some((variant) => variant.skin === skin && variant.kind === kind);
+  EMOTE_VARIANTS.some((variant) => variant.skin === skin && variant.kind === kind);
 
 /** Tipos de emote desbloqueados, independientemente de qué arte tenga asignado el jugador. */
 export function ownedEmotes(owned: readonly string[], _skin?: string): EmoteKind[] {
-  return EMOTES.filter((kind) => isLegendaryEmote(kind)
-    ? LEGENDARY_EMOTE_VARIANTS.some(({ item, kind: variantKind }) => variantKind === kind && owned.includes(item))
-    : owned.includes(`emote:${kind}`));
+  return EMOTES.filter((kind) => EMOTE_VARIANTS.some(({ item, kind: variantKind }) => variantKind === kind && owned.includes(item)));
 }
 
 export function ownedEmoteVariants(owned: readonly string[]): EquippedEmote[] {
-  const common = EMOTE_ART_SKINS.flatMap((skin) => EMOTES
-    .filter((kind) => !isLegendaryEmote(kind) && owned.includes(`emote:${kind}`))
-    .map((kind) => ({ kind, skin })));
-  const legendary = LEGENDARY_EMOTE_VARIANTS
-    .filter(({ item }) => owned.includes(item))
-    .map(({ kind, skin }) => ({ kind, skin }));
-  return [...common, ...legendary];
+  return EMOTE_VARIANTS.filter(({ item }) => owned.includes(item)).map(({ kind, skin }) => ({ kind, skin }));
 }
 
 export type EmoteLoadouts = Partial<Record<string, EquippedEmote[]>>;
@@ -69,9 +68,7 @@ function validSelection(list: readonly unknown[], owned: readonly string[], fall
   const valid = list.flatMap((raw): EquippedEmote[] => {
     if (typeof raw === 'string' && EMOTES.includes(raw as EmoteKind)) {
       const kind = raw as EmoteKind;
-      const match = isLegendaryEmote(kind)
-        ? available.find((emote) => emote.kind === kind)
-        : available.find((emote) => emote.kind === kind && emote.skin === fallbackSkin) ?? available.find((emote) => emote.kind === kind);
+      const match = available.find((emote) => emote.kind === kind && emote.skin === fallbackSkin) ?? available.find((emote) => emote.kind === kind);
       return match ? [match] : [];
     }
     if (!raw || typeof raw !== 'object') return [];
@@ -91,7 +88,7 @@ export function equippedEmotes(player: Readonly<PlayerState>, skin: string): Equ
   const saved = emotes?.['*'] ?? emotes?.[skin] ?? (emoteDefaultsFrom ? emotes?.[emoteDefaultsFrom] : undefined);
   return Array.isArray(saved)
     ? validSelection(saved, player.owned, emoteDefaultsFrom ?? skin)
-    : validSelection(ownedEmoteVariants(player.owned).filter((emote) => emote.skin === skin || isLegendaryEmote(emote.kind)), player.owned, skin);
+    : validSelection([...ownedEmoteVariants(player.owned)].sort((a, b) => Number(b.skin === skin) - Number(a.skin === skin)), player.owned, skin);
 }
 
 export function sanitizeEmoteLoadouts(raw: unknown, owned: readonly string[]): EmoteLoadouts | undefined {

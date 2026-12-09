@@ -11,10 +11,10 @@ import { SPECIAL_SERVE_K } from './powerDemo';
 import { EnergyCineFx } from './energyBallCine';
 import { ENERGY_COL, EnergyImpactFx } from './energyBallFx';
 import { type InfernoFire, infernoImpactFx, infernoSound } from './InfernoFx';
-import { powerImpactFx } from './ImpactFx';
+import { powerImpactFx, ultiImpactFx } from './ImpactFx';
 import { playImpact, shockFx } from './shotFx';
 import { electricWave, TORNADO_STRIKE_MS, windBlast } from './elementImpactFx';
-import { helicopterTakeoff } from './defensiveFx';
+import { jumpLand, superSmashTakeoff } from './defensiveFx';
 import { applyCharColor } from './CharColorFx';
 import { getProfile } from '../logic/Profile';
 import { getPlayer } from '../domain/playerStore';
@@ -256,7 +256,7 @@ export class EnergyDemo {
   /** Elige la ULTI LEGENDARIA que se muestra (antes de `reset`). */
   setPower(p: 'energy' | 'hurricane' | 'helicopter') {
     this.power = p;
-    this.cineFx.setPalette(p === 'hurricane' ? H_PAL : undefined);
+    this.cineFx.setPalette(p === 'energy' ? undefined : H_PAL); // (09-12-2026) TORNADO: la carga del HURACÁN
   }
 
   /** Todo en su sitio (máquinas en pie y encendidas) y la pelota a punto de salir. */
@@ -474,7 +474,7 @@ export class EnergyDemo {
   private startCharge() {
     const h = this.h;
     const pl = h.pl;
-    const cp = this.power === 'helicopter' ? ENERGY_MATCH_CINE : this.hur ? H_CINE : DEMO_CINE;
+    const cp = this.power === 'helicopter' ? HURRICANE_MATCH_CINE : this.hur ? H_CINE : DEMO_CINE; // (09-12-2026) TORNADO: la carga del HURACÁN (en el partido)
     this.phase = 'cine';
     if (!pl.infernoHold()) pl.setCharging(true);
     h.playCharge(0.8);
@@ -602,9 +602,12 @@ export class EnergyDemo {
         // (21-11-2026, usuario) 1.er golpe MAS POTENTE, como en el partido: efecto al doble, sonido de inferno.mp3, mas sacudida y destello
         // (21-11-2026, usuario) EXACTAMENTE el golpe del partido (MatchScene.legendHitFx): impacto de la pelota, choque eléctrico y destello de contacto, además del viento
         const FH = HURRICANE.firstHit;
-        playImpact(h.st, p.sx, p.sy, 0.15);
-        shockFx(h.st, p.sx, p.sy, p.s * FH.k);
-        contactFlash(h.st, p.sx, p.sy, p.s * FH.k);
+        // (09-12-2026, usuario) TORNADO: el sprite del golpe de la ULTI, como en el partido
+        if (!(helicopter && ultiImpactFx(h.st, 'helicopter', p.sx, p.sy, p.s, 3502))) {
+          playImpact(h.st, p.sx, p.sy, 0.15);
+          shockFx(h.st, p.sx, p.sy, p.s * FH.k);
+          contactFlash(h.st, p.sx, p.sy, p.s * FH.k);
+        }
         windShotFx(h.st, p.sx, p.sy, p.s * FH.k, (to.sx - p.sx) / len, (to.sy - p.sy) / len);
         h.snd(FH.sound, FH.volume);
         this.rumble(FH.shakeMs, 12); // (sin flash completo, como en el partido: tapaba el golpe)
@@ -796,8 +799,7 @@ export class EnergyDemo {
     if (!this.jumped && t >= lift.t0) {
       this.jumped = true;
       if (!pl.remateJump()) pl.remateHold();
-      helicopterTakeoff(h.st, hop.from.x, hop.from.y, t - lift.t0);
-      h.snd('dash-jump');
+      superSmashTakeoff(h.st, hop.from.x, hop.from.y, pl.depth); // (09-12-2026, usuario) el polvo y el sonido del salto del SUPER SMASH
     }
     const spinAt = hop.spinAt;
     if (t >= spinAt) {
@@ -871,6 +873,8 @@ export class EnergyDemo {
       h.setBall(false, false);
     }
     if (t < landing) return;
+    jumpLand(h.st, pa.x, pa.y); // (09-12-2026, usuario) al caer: el aterrizaje del SUPERSALTO
+    h.shake(6);
     this.clearHelicopterPose();
     this.phase = 'end';
     this.t = 0;

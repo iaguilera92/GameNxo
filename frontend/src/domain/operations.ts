@@ -17,8 +17,18 @@ import { type InfernoPower, infernoOwned, isInfernoPower } from './infernoPowers
 import { type ChargeFxId, chargeFxOwned, isChargeFx } from './chargeFx';
 import { type CharColorId, charColorOwned, isCharColor } from './charColors';
 import { type SmashPower, isSmashPower, smashOwned } from './smashPowers';
-import { type DefensivePower, defensiveOwned, isDefensivePower } from './defensivePowers';
-import { type EmoteKind, equippedEmotes, MAX_EQUIPPED_EMOTES, ownedEmoteVariants } from './emotes';
+import { type DefensivePower, defensiveOwned, isDefensivePower, petOfDefensive } from './defensivePowers';
+import type { MascotaId } from './player';
+import { petsUnlocked } from './pets';
+
+/** (09-12-2026, usuario) Guarda que las MASCOTAS están desbloqueadas aunque no haya llegado a PLATA (solo el MODO DESARROLLO: todo abierto). */
+export function devUnlockPets(s: PlayerState): OpResult {
+  if (s.petsUnlocked === true) return { ok: true, state: s };
+  const n = clonePlayer(s);
+  n.petsUnlocked = true;
+  return { ok: true, state: n };
+}
+import { type EmoteKind, emoteItem, equippedEmotes, hasEmoteVariant, isEmoteSkin, MAX_EQUIPPED_EMOTES, ownedEmoteVariants } from './emotes';
 
 export type OpError =
   | 'invalid_amount'
@@ -214,14 +224,14 @@ export function claimMasteryReward(s: PlayerState, skin: string, level: number):
   n.coins += coins;
   n.coins2v2 = (n.coins2v2 ?? 0) + coins2v2;
   n.gems += cash;
-  // PREMIO OCULTO: una reacción común que no tengas; si ya tienes todas, dinero
+  // PREMIO OCULTO: una reacción común DE ESTE PERSONAJE que no tengas (09-12-2026: ya no son compartidas); si ya tienes todas, dinero
   let emote: EmoteKind | undefined;
   let dupCash: number | undefined;
   if (mystery) {
-    const pool = MASTERY_MYSTERY_EMOTES.filter((k) => !n.owned.includes(`emote:${k}`));
-    if (pool.length) {
+    const pool = isEmoteSkin(skin) ? MASTERY_MYSTERY_EMOTES.filter((k) => hasEmoteVariant(k, skin) && !n.owned.includes(emoteItem(k, skin))) : [];
+    if (pool.length && isEmoteSkin(skin)) {
       emote = pool[Math.floor(Math.random() * pool.length)];
-      n.owned.push(`emote:${emote}`);
+      n.owned.push(emoteItem(emote, skin));
     } else {
       dupCash = MASTERY_MYSTERY_DUP_CASH;
       n.gems += dupCash;
@@ -328,8 +338,27 @@ export function equipColor(s: PlayerState, id: CharColorId): OpResult {
 export function equipDefensive(s: PlayerState, power: DefensivePower): OpResult {
   if (!isDefensivePower(power)) return fail('not_found');
   if (!defensiveOwned(s.owned, power)) return fail('not_owned');
+  // (usuario) el DEFENSIVO de una mascota solo con esa mascota puesta (se asigna en MASCOTAS)
+  const pet = petOfDefensive(power);
+  if (pet && s.equipped.mascota !== pet) return fail('not_owned');
   const n = clonePlayer(s);
   n.equipped.defensive = power;
+  return { ok: true, state: n };
+}
+
+/** (usuario) MASCOTAS: pone la mascota (gratis, con las MASCOTAS desbloqueadas en LIGA PLATA: domain/pets.ts). */
+export function equipMascota(s: PlayerState, id: MascotaId): OpResult {
+  if (!petsUnlocked(s)) return fail('not_owned');
+  const n = clonePlayer(s);
+  n.equipped.mascota = id;
+  return { ok: true, state: n };
+}
+
+/** (usuario) MASCOTAS · QUITAR: sin mascota; su DEFENSIVO (si estaba asignado) vuelve al DASH. */
+export function unequipMascota(s: PlayerState): OpResult {
+  const n = clonePlayer(s);
+  delete n.equipped.mascota;
+  if (n.equipped.defensive && petOfDefensive(n.equipped.defensive)) delete n.equipped.defensive;
   return { ok: true, state: n };
 }
 

@@ -37,7 +37,7 @@ export type BpReward =
    * (02-12-2026, usuario) PREMIO SORPRESA: la celda muestra "?" y al reclamarlo sale uno de ese tipo que la cuenta NO tiene (de cualquier
    * personaje). `legend` = reacción legendaria. Si se agota la categoría, se elige otro cosmético disponible del Pase.
    */
-  | { kind: 'mystery'; cat: MysteryCat; legend?: true };
+  | { kind: 'mystery'; cat: MysteryCat; legend?: true; first?: { item: ItemId; name: string } }; // first: lo que da si aún no lo tienes (09-12-2026)
 
 export type MysteryCat = 'emote' | 'color' | 'charge' | 'style';
 
@@ -54,6 +54,8 @@ const coins = (amount: number): BpReward => ({ kind: 'coins', amount });
 const coins2v2 = (amount: number): BpReward => ({ kind: 'coins2v2', amount });
 const chest: BpReward = { kind: 'chest' };
 const mystery = (cat: MysteryCat, legend?: true): BpReward => ({ kind: 'mystery', cat, ...(legend ? { legend } : {}) });
+/** (09-12-2026, usuario) el GRIS (ropa gris claro, para todos tus personajes) ya no es regalo del tutorial: sale en la sorpresa de color de pasada la mitad del pase */
+const GRIS: BpReward = { kind: 'mystery', cat: 'color', first: { item: 'color:gris', name: 'Gris · Todos' } };
 const ant: BpReward = { kind: 'character', skin: 'ant', name: 'Ant', soon: true };
 
 export const BP_SEASON = {
@@ -119,7 +121,7 @@ export const BP_SEASON = {
     { free: mystery('emote'), prem: $(2) }, // 14
     { free: $(2), prem: mystery('charge') }, // 15
     { free: $(2), prem: $(2) }, // 16
-    { free: mystery('color'), prem: $(2) }, // 17
+    { free: GRIS, prem: $(2) }, // 17 (09-12-2026: sorpresa que da el GRIS si aún no lo tienes)
     { free: $(2), prem: $(2) }, // 18
     { free: coins2v2(100), prem: $(2) }, // 19
     { free: mystery('emote'), prem: $(3) }, // 20

@@ -4,7 +4,7 @@ import { project } from '../view/projection';
 import { INFERNO, INFERNO_CINE, shakeLevel } from '../logic/InfernoDrive';
 import { type InfernoPower, infernoPowerOf } from '../domain/infernoPowers';
 import type { CineProfile } from './SmashCinematic';
-import { DRAGON_BALL, KRAKEN_BALL, PRISM_BALL, PAINT_BALL, SMASH_IMPACT_ART, DropZeroFx } from './smashElementFx';
+import { DRAGON_BALL, KRAKEN_BALL, LAVA_BALL, PRISM_BALL, PAINT_BALL, SMASH_IMPACT_ART, DropZeroFx } from './smashElementFx';
 import { BarrageTrail, addBarragePreview, barrageFan, isShown } from './barrageFx';
 import { EnergyBallFx, addEnergyPreview, energyBurst, previewTicker } from './energyBallFx';
 import { HurricaneBallFx, addHurricanePreview, hurricaneBurst } from './hurricaneFx';
@@ -134,7 +134,7 @@ const TULIPBALL_ART: BallArt = {
 /** Elemento de la bola del INFERNO = el poder que eligió el jugador (domain/infernoPowers.ts). */
 export type InfernoElement = InfernoPower;
 /** Elemento de CUALQUIER bola de poder: los de la ULTI más los que solo existen en el ESPECIAL (sombra, estrella). */
-type SpecialFxElement = 'shadow' | 'light' | 'comet' | 'prism' | 'paint' | 'dragon' | 'kraken';
+type SpecialFxElement = 'shadow' | 'light' | 'comet' | 'prism' | 'paint' | 'dragon' | 'kraken' | 'lava';
 export type FxElement = InfernoElement | SpecialFxElement;
 /** Colores del destello de golpe de SOMBRA y LUZ (ESPECIAL y ULTI; los demás, INFERNO_LOOK[el].hit). OJO: INFERNO_LOOK.shadow.hit y .light.hit no se usan: el destello se cambia aquí. */
 const EXTRA_HIT: Record<SpecialFxElement, { ring: number; star: number; flash: [number, number, number] }> = {
@@ -145,6 +145,7 @@ const EXTRA_HIT: Record<SpecialFxElement, { ring: number; star: number; flash: [
   paint: { ring: 0xff3e9b, star: 0xffe05d, flash: [255, 176, 216] },
   dragon: { ring: 0xff3b1e, star: 0xffd23f, flash: [255, 120, 50] }, // (18-11-2026) DRAGÓN: aro rojo y chispas doradas
   kraken: { ring: 0x16cbea, star: 0xc4ffff, flash: [100, 215, 255] },
+  lava: { ring: 0xff5a1a, star: 0xfff06a, flash: [255, 140, 60] }, // (09-12-2026) LAVA
 };
 /** Destello de golpe de un poder (ULTI o ESPECIAL). */
 export function hitLookOf(el: FxElement = 'fire') {
@@ -613,7 +614,7 @@ export function queueInfernoArt(load: Phaser.Loader.LoaderPlugin) {
     if (art.trail && !load.scene.textures.exists(art.trail.key)) load.spritesheet(art.trail.key, art.trail.file, size);
   }
   // (18-11-2026) PELOTA DRAGÓN del ESPECIAL LEGENDARIO (fx/smashElementFx.ts): partido y vistas previas
-  for (const art of [DRAGON_BALL, KRAKEN_BALL, PRISM_BALL, PAINT_BALL]) {
+  for (const art of [DRAGON_BALL, KRAKEN_BALL, LAVA_BALL, PRISM_BALL, PAINT_BALL]) {
     if (!load.scene.textures.exists(art.key)) load.spritesheet(art.key, art.file, { frameWidth: art.cell, frameHeight: art.cell });
   }
   for (const art of SMASH_IMPACT_ART) {

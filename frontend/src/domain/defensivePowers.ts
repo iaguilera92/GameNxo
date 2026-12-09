@@ -7,7 +7,8 @@
  * - Se elige en PERSONALIZACIÓN (tarjeta DEFENSIVO › PODERES) y se guarda en `PlayerState.equipped.defensive`.
  *   Todos usan el mismo botón y la misma recarga (DASH_COOLDOWN); solo cambia lo que hace al activarse.
  */
-export type DefensivePower = 'dash' | 'blink' | 'shadow' | 'jump' | 'flip' | 'skate' | 'lightning' | 'slowmo' | 'flash' | 'wings';
+export type DefensivePower = 'dash' | 'blink' | 'shadow' | 'jump' | 'flip' | 'skate' | 'lightning' | 'slowmo' | 'flash' | 'wings' | 'perro' | 'flaca' | 'gorda';
+import type { MascotaId } from './player';
 
 export interface DefensivePowerDef {
   id: DefensivePower;
@@ -16,6 +17,11 @@ export interface DefensivePowerDef {
   /** color de la interfaz (borde, texto) */
   color: number;
   css: string;
+  /**
+   * (usuario) DEFENSIVO DE MASCOTA: lo hace la mascota, no el personaje. Solo se compra y se asigna en MASCOTAS (no sale en el diálogo del
+   * DEFENSIVO ni en la Tienda) y solo se puede equipar con esa mascota puesta.
+   */
+  pet?: MascotaId;
 }
 
 export const DEFENSIVE_POWERS: DefensivePowerDef[] = [
@@ -29,12 +35,27 @@ export const DEFENSIVE_POWERS: DefensivePowerDef[] = [
   { id: 'skate', name: 'PATINAJE', desc: 'Patinas hasta la pelota dejando un camino de hielo que se derrite.', color: 0xa6dcff, css: '#e6f7ff' },
   // (18-11-2026) RELÁMPAGO: DEFENSIVO ÉPICO (solo dinero real)
   { id: 'lightning', name: 'RELÁMPAGO', desc: 'Te vuelves azul neón y te conviertes en un rayo que llega a la pelota dejando una estela de rayos en el suelo; devuelves con un revés.', color: 0x2f9bff, css: '#bfe3ff' },
-  // (18-11-2026) TIEMPO LENTO: DEFENSIVO LEGENDARIO (precio de toda legendaria)
-  { id: 'slowmo', name: 'TIEMPO LENTO', desc: 'El tiempo se frena mientras corres a la pelota; al llegar, la cámara se acerca y la devuelves con una estirada y un golpe a máxima potencia.', color: 0x9be7ff, css: '#e3f8ff' },
+  // (18-11-2026) DEFENSIVO LEGENDARIO (precio de toda legendaria). (09-12-2026, usuario) METEORO reemplaza a TIEMPO LENTO: mismo id ('slowmo', no se
+  // cambia nunca: lo comprado se conserva), otro nombre y otro movimiento (fx/meteorFx.ts)
+  { id: 'slowmo', name: 'METEORO', desc: 'Saltas altísimo y caes sobre la pelota como un meteoro de fuego: el impacto sacude la cancha y la devuelves.', color: 0xff6a1a, css: '#ffc59a' },
   { id: 'flash', name: 'FLASH', desc: 'Congela la jugada, envuelve la pelota con un círculo de luz y reaparece para devolverla de revés.', color: 0xe9ccff, css: '#f6eaff' },
   // (03-12-2026, usuario) ALAS DE FUEGO: DEFENSIVO LEGENDARIO (fx/fireWings.ts)
   { id: 'wings', name: 'ALAS DE FUEGO', desc: 'Te salen alas de fuego y vuelas en arco hasta la pelota soltando plumas encendidas; caes con una explosión de fuego y la devuelves.', color: 0xff7a1a, css: '#ffd0a0' },
+  // (usuario) EMBESTIDA: DEFENSIVO ÉPICO del PERRO (id fijo 'perro'; hojas perro-dash y perro-embestida). Solo en MASCOTAS
+  { id: 'perro', name: 'EMBESTIDA', desc: 'Se congela la jugada: James corre hasta la pelota y la devuelve de un coletazo.', color: 0xffb347, css: '#ffd9a0', pet: 'perro' },
+  // (09-12-2026, usuario) COLETAZO: DEFENSIVO ÉPICO de FLACA (id fijo 'flaca'; hojas flaca-dash y flaca-coletazo). Solo en MASCOTAS
+  { id: 'flaca', name: 'COLETAZO', desc: 'Se congela la jugada: Flaca corre hasta la pelota y la devuelve de un coletazo.', color: 0xffb347, css: '#ffd9a0', pet: 'flaca' },
+  // (09-12-2026, usuario) COLETAZO de GORDA (id fijo 'gorda'; hojas gorda-dash y gorda-coletazo). Solo en MASCOTAS
+  { id: 'gorda', name: 'COLETAZO', desc: 'Se congela la jugada: Gorda corre hasta la pelota y la devuelve de un coletazo.', color: 0xffb347, css: '#ffd9a0', pet: 'gorda' },
 ];
+
+/** El DEFENSIVO de una mascota (undefined = no es de mascota). */
+export function petOfDefensive(id: DefensivePower): MascotaId | undefined {
+  return DEFENSIVE_POWERS.find((p) => p.id === id)?.pet;
+}
+
+/** DEFENSIVO propio de cada mascota (lo que se compra y asigna en MASCOTAS). */
+export const PET_DEFENSIVE: Record<MascotaId, DefensivePower> = { perro: 'perro', flaca: 'flaca', gorda: 'gorda' };
 
 const IDS = new Set<string>(DEFENSIVE_POWERS.map((p) => p.id));
 

@@ -19,6 +19,7 @@ import { type ItemId, type PlayerState, clonePlayer, owns } from './player';
 import { COSMETIC_CATALOG, WEIGHT_TOTAL, WHEEL, type WheelSlot } from './wheelConfig';
 import { GUIDE_FIRST_WHEEL } from './tutorial';
 import { SHOP_ITEMS } from './shopCatalog';
+import { isUnlocked } from './unlocks';
 import { COLOR_SKINS, charColorItem, charColorOwned, type CharColorId } from './charColors';
 import { type WheelReward, type WheelSpin, type WheelState, type WheelTier, newWheelState } from './wheelState';
 
@@ -231,9 +232,12 @@ const GIFT_COLORS: CharColorId[] = ['azul', 'verde', 'morado'];
  * (charge:*) y ESTILO DE PERSONAJE (color de ropa para tu personaje equipado). Antes salía siempre un efecto de pelota fijo (Oro, Rojo, Verde).
  */
 export function giftPool(s: PlayerState): { id: ItemId; name: string }[] {
-  const shop = SHOP_ITEMS.filter((i) => i.available && i.rarity === 'especial' && (i.kind === 'style' || i.kind === 'charge')).map((i) => ({ id: i.id as ItemId, name: i.name }));
+  // (09-12-2026, usuario) cada tipo sale solo desde el nivel en que se desbloquea su sección de PERSONALIZAR:
+  // EFECTO PELOTA (trail, 12), CARGANDO GOLPE (charge, 10), ESTILOS (styles, 14)
+  const open = (kind: 'style' | 'charge') => isUnlocked(kind === 'style' ? 'trail' : 'charge', s.level);
+  const shop = SHOP_ITEMS.filter((i) => i.available && i.rarity === 'especial' && (i.kind === 'style' || i.kind === 'charge') && open(i.kind)).map((i) => ({ id: i.id as ItemId, name: i.name }));
   const skin = s.equipped.skin as string;
-  const colors = (COLOR_SKINS as readonly string[]).includes(skin)
+  const colors = isUnlocked('styles', s.level) && (COLOR_SKINS as readonly string[]).includes(skin)
     ? GIFT_COLORS.filter((c) => !charColorOwned(s.owned, c, skin)).map((c) => ({ id: charColorItem(c, skin) as ItemId, name: c[0].toUpperCase() + c.slice(1) }))
     : [];
   return [...shop, ...colors];

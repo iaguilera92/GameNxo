@@ -221,6 +221,24 @@ export const SMASH_LOOK: Record<SmashPower, SmashLook> = {
       flashTint: 0xffc6e5,
     },
   },
+  // (09-12-2026, usuario) LAVA (LEGENDARIA): magma naranja y rojo con humo oscuro (la pelota: fx/smashElementFx.ts LAVA_BALL)
+  lava: {
+    ball: { core: 0xfff06a, trail: 0xff5a1a, flames: [0xfff06a, 0xffb03a, 0xff5a1a, 0xa8160e], rise: -0.1, shards: false },
+    smoke: {
+      normal: { colors: [0x2a0c06, 0x4a1a0c, 0x6a2a12], alpha: 0.45 },
+      strong: { colors: [0x1a0804, 0x3a120a, 0x5a2010, 0x9a3412], alpha: 0.55 },
+      sparks: [0xfff06a, 0xff7a1e, 0xffd23f],
+      additive: false,
+    },
+    aura: { col: 0x8a160e, hot: 0xff5a1a, core: 0xfff06a },
+    blast: { flash: 0xfff1c8, core: 0xffb03a, ring: 0xff5a1a, lines: [0xff7a1e, 0xfff06a], sparks: [0xfff06a, 0xff7a1e, 0xd9261c] },
+    ring: 0xff5a1a,
+    cine: {
+      colors: { core: 0xfff1c8, gold: 0xffb03a, hot: 0xd9261c, cyan: 0xff7a1e },
+      aura: [[1.3, 0x5a0a06, 0.34], [1.08, 0xd9261c, 0.3], [0.86, 0xffb03a, 0.26]],
+      flashTint: 0xffd0a0,
+    },
+  },
   // (18-11-2026) DRAGÓN (LEGENDARIA): fuego rojo y dorado; la pelota es la cabeza de un dragón (fx/smashElementFx.ts drawDragon) y en la
   // cinemática un dragón gigante se alza detrás del que golpea (SmashCinematic, `dragon`)
   dragon: {

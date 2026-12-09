@@ -517,6 +517,10 @@ export class Character extends Phaser.GameObjects.Container {
   setReady(on: boolean) {
     this.nxo?.setReady(on);
   }
+  /** (09-12-2026) cargando con la pose de la derecha (golpes-3): el aro de la carga va un poco a la izquierda */
+  chargingForehand(): boolean {
+    return this.nxo?.chargingForehand() ?? false;
+  }
 
   holdComboCharge(kind: 'precision' | 'strength' | 'spin'): boolean {
     return this.nxo?.holdComboCharge(kind) ?? false;

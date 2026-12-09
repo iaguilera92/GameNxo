@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { FONT, textStyle } from './theme';
 import type { ArcadePalette } from './modeButtons';
+import { addBuyButtons } from './buyButtons';
 import { sfx } from '../fx/sfx';
 import { RARITY_LABEL, type ItemRarity } from '../domain/shopCatalog';
 import { RARITY_STYLE, drawRarityFrame } from './rarity';
@@ -63,6 +64,8 @@ export interface PowerSlot {
    * (CAMBIAR PERSONAJE: JUN y NET). Sin esto, un hueco bloqueado solo muestra un candado.
    */
   showLocked?: boolean;
+  /** (09-12-2026) sin demostración (p. ej. una mascota que aún no llega): no se desliza a EN ACCIÓN */
+  noDemo?: boolean;
   /** rareza del poder: su marco en el hueco (ausente = sin marco: gratis o sin clasificar) */
   rarity?: ItemRarity;
   /** (03-12-2026) está a la venta AHORA en la Tienda (los poderes rotan): el botón dice EN TIENDA */
@@ -71,6 +74,8 @@ export interface PowerSlot {
   badge?: string;
   /** equipar este hueco (solo si lo tiene); el diálogo marca el cambio y llama a `onClose({ changed })` al cerrar */
   onEquip?: () => void;
+  /** (09-12-2026, usuario) quitar lo equipado (solo la MASCOTA): con él, el botón de lo equipado es QUITAR en vez de EQUIPADO */
+  onUnequip?: () => void;
 }
 
 export interface PowerDialogOpts {
@@ -109,6 +114,27 @@ export interface PowerDialogOpts {
   pulse?: number;
   /** página 2 de la televisión: una demostración en acción (se llega deslizando; ver PowerDemo) */
   demo?: { create: (parent: Phaser.GameObjects.Container, outer: DemoRect, inner: DemoRect, id: string | undefined) => PowerDemo };
+  /** (09-12-2026) con `demo`: además del personaje, lo que debe estar cargado antes de crearla (p. ej. las hojas de las mascotas) */
+  demoReady?: () => boolean;
+  /**
+   * (usuario, MASCOTAS) con `demo`: en la página EN ACCIÓN el botón de abajo se cambia por los dos de COMPRAR (dinero virtual y dinero real,
+   * ui/buyButtons.ts); al volver a INFORMACIÓN vuelve el de siempre (EQUIPAR / QUITAR).
+   */
+  demoBuy?: {
+    price: number;
+    clp: number;
+    priceDim?: boolean;
+    /** compra con dinero virtual; true = se compró (los botones pasan a ASIGNAR) */
+    onCash: () => boolean | void;
+    onReal: () => void;
+    /** (usuario) ya lo tiene: en vez de COMPRAR, ASIGNAR (amarillo) o, si ya está asignado, QUITAR (rojo); los dos cierran el diálogo (`changed`) */
+    owned?: () => boolean;
+    assigned?: () => boolean;
+    onAssign?: () => void;
+    onUnassign?: () => void;
+    assignLabel?: string;
+    unassignLabel?: string;
+  };
   /** En el tutorial hay que ver la demostración antes de equipar el poder. */
   requireDemoBeforeEquip?: boolean;
   /** (27-11-2026, usuario) tutorial: explicación que se lee ANTES de deslizar (todo oscuro, sin tocar nada, reloj de 4 s) */
@@ -349,6 +375,8 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
   let gridCleanup: () => void = () => undefined;
   let syncDemo: (i: number) => void = () => undefined;
   let demoCleanup: () => void = () => undefined;
+  /** se llama al final de `show`: con `demoBuy` y en EN ACCIÓN, deja los botones de COMPRAR */
+  let afterShow: () => void = () => undefined;
   if (demo) {
     const BAR_H = 42;
     const mid = { x: sx + sw / 2, y: sy + sh / 2 };
@@ -438,7 +466,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       const backBaseSpriteId = spriteId?.replace(/-front$/, '') as SheetId | undefined;
       const demoUsesBackSprites = skin !== 'gus';
       const ready = () => (!spriteId || nxoSpritesReady(scene, spriteId) && nxoSpritesReady(scene, backBaseSpriteId))
-        && (!demoUsesBackSprites || !backSpriteId || nxoSpritesReady(scene, backSpriteId));
+        && (!demoUsesBackSprites || !backSpriteId || nxoSpritesReady(scene, backSpriteId)) && (opts.demoReady?.() ?? true);
       if (ready()) {
         if (spriteId) registerNxoAnims(scene);
         demoCtl = safeDemo(() => demo.create(demoRoot, { x: sx, y: sy, w: sw, h: sh }, { x: sx, y: sy + 30, w: sw, h: sh - 30 - 40 }, id));
@@ -465,9 +493,14 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
 
     const go = (p: 0 | 1) => {
       if (closed) return;
-      if (p === 1 && !slots[selected]) return; // sin poder elegido no hay qué mostrar
+      if (p === 1 && (!slots[selected] || slots[selected]?.noDemo)) return; // sin poder elegido (o sin demostración) no hay qué mostrar
+      const was = page;
       page = p;
       drawDots();
+      if (opts.demoBuy && p !== was) {
+        if (p === 1) renderBuy();
+        else show(selected); // vuelve el botón de siempre
+      }
       offTween?.remove();
       if (p === 1 && !demoCtl) {
         createDemoWhenReady(slots[selected]?.id);
@@ -552,12 +585,33 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
 
     syncDemo = (i: number) => {
       const sl = slots[i];
-      if (!sl) {
+      if (!sl || sl.noDemo) {
         if (page === 1) go(0);
         return;
       }
       cap.setText(`EN ACCIÓN · ${(sl.demoName ?? sl.name).toUpperCase()}`);
       demoCtl?.setPower(sl.id);
+    };
+    const renderBuy = () => {
+      const b = opts.demoBuy;
+      if (!b) return;
+      clearAction();
+      action.setScale(1);
+      if (b.owned?.()) {
+        const done = (fn?: () => void) => () => {
+          fn?.();
+          sfx(scene, 'equipar');
+          changed = true;
+          close();
+        };
+        if (b.assigned?.()) tag(b.unassignLabel ?? 'QUITAR', 'red' as ArcadePalette, done(b.onUnassign));
+        else tag(b.assignLabel ?? 'ASIGNAR', 'yellow', done(b.onAssign));
+        return;
+      }
+      addBuyButtons(scene, action, 0, 0, pw - 56, { ...b, onCash: () => { if (b.onCash() === true) renderBuy(); } });
+    };
+    afterShow = () => {
+      if (opts.demoBuy && page === 1) renderBuy();
     };
     demoCleanup = () => {
       scene.input.off('pointermove', onMove);
@@ -608,6 +662,18 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     green: { fill: 0x1f9a45, band: 0xffffff, bandA: 0.12, stroke: '#0d4a22', text: '#ffffff' },
     blue: { fill: 0x2f6fe0, band: 0xffffff, bandA: 0.18, stroke: '#0a2a6b', text: '#ffffff' },
     grey: { fill: 0x44506b, band: 0xffffff, bandA: 0.08, stroke: '#1b2338', text: '#c4cfe8' },
+    red: { fill: 0xd2354a, band: 0xffffff, bandA: 0.16, stroke: '#5a0f1a', text: '#ffffff' },
+  };
+  /** (09-12-2026, usuario) lo equipado: QUITAR (rojo) si se puede quitar; si no, EQUIPADO (verde, quieto) */
+  const equippedTag = (s: PowerSlot) => {
+    if (!s.onUnequip) return tag('EQUIPADO', 'green', undefined, true);
+    tag('QUITAR', 'red' as ArcadePalette, () => {
+      s.onUnequip?.();
+      sfx(scene, 'equipar');
+      changed = true;
+      slots.forEach((q) => { if (q) q.equipped = false; });
+      close();
+    });
   };
   const tag = (label: string, palette: ArcadePalette, onTap?: () => void, check = false) => {
     // (25-11-2026, usuario) tutorial: EQUIPAR se ve pero no se puede tocar hasta deslizar y ver la demostración
@@ -821,7 +887,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       screen.add(scene.add.graphics().lineStyle(1.5, 0x2c3d66, 0.9).lineBetween(sx + half, midY - 110, sx + half, midY + 110));
       // --- botón de acción (igual que en la televisión de siempre)
       if (s.owned) {
-        if (s.equipped) tag('EQUIPADO', 'green', undefined, true);
+        if (s.equipped) equippedTag(s);
         else if (s.onEquip) {
           tag('EQUIPAR', 'yellow', () => {
             s.onEquip?.();
@@ -869,7 +935,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
         screen.add(nm);
         screen.add(scene.add.text(tx, ty + (side ? 24 : 32), s.desc, { fontFamily: FONT, fontSize: '14px', color: '#b9d9f2', align, wordWrap: { width: tw } }).setOrigin(origin, 0));
       }
-      if (s.equipped) tag('EQUIPADO', 'green', undefined, true);
+      if (s.equipped) equippedTag(s);
       else if (s.onEquip) {
         tag('EQUIPAR', 'yellow', () => {
           // se equipa y el diálogo se cierra al instante: la escena (onClose con `changed`) ya muestra lo equipado
@@ -917,7 +983,8 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       pill.lineStyle(2.5, RS.main, 1).strokeRoundedRect(-pw2 / 2, -ph2 / 2, pw2, ph2, 15);
       const tag2 = scene.add.container(sx + sw - 16 - pw2 / 2, sy + 16 + ph2 / 2, [pill, lab]);
       screen.add(tag2);
-    }  };
+    }
+    afterShow();  };
 
   // ---------------------------------------------------------------- huecos (2 filas × 5; con varias páginas se desliza de lado)
   const grid = scene.add.container(0, 0);

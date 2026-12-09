@@ -21,6 +21,12 @@ const VOLUME = 0.22;
  * Para sumar una canción: dejarla en public/mp3/<nombre>.mp3 (56 kbps) y añadir su nombre aquí.
  */
 export const MATCH_TRACKS = ['soundtrack-1', 'soundtrack-2', 'soundtrack-3', 'soundtrack-6', 'soundtrack-7'];
+/**
+ * (09-12-2026, usuario, peso) estas van en Opus 40 kbps (public/mp3/<nombre>.ogg, aprobado de oído por el usuario): -24 % frente al mp3 de 56 kbps.
+ * Se hacen desde el ORIGINAL (_temp/respaldo_oficial/audio/<nombre>.m4a): ffmpeg -i <original> -c:a libopus -b:a 40k <nombre>.ogg. Las demás
+ * siguen en mp3 hasta tener su original (desde el mp3 de 56 kbps sonaría peor).
+ */
+const OPUS_TRACKS = new Set(['soundtrack-6', 'soundtrack-7']);
 /** canción al azar */
 // (26-11-2026, usuario) tutorial: sin repetir canción hasta conocerlas todas (fx/tutorialVariety.ts)
 const randomTrack = () => freshPick('music', MATCH_TRACKS, () => MATCH_TRACKS[Math.floor(Math.random() * MATCH_TRACKS.length)]);
@@ -54,7 +60,7 @@ function ensureLoaded(scene: Phaser.Scene, key: string, onReady?: () => void) {
     return;
   }
   requested.add(key);
-  scene.load.audio(key, `mp3/${key}.mp3`);
+  scene.load.audio(key, `mp3/${key}.${OPUS_TRACKS.has(key) ? 'ogg' : 'mp3'}`);
   // si el archivo falta, COMPLETE llega igual y simplemente no suena (sin error)
   if (onReady) scene.load.once(Phaser.Loader.Events.COMPLETE, onReady);
   if (!scene.load.isLoading()) scene.load.start();

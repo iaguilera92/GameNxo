@@ -381,6 +381,7 @@ const AFTER: Record<SmashPower | 'tulip', { main: number; light: number; flash: 
   paint: { main: 0xff3e9b, light: 0xffe05d, flash: null },
   dragon: { main: 0xff3b1e, light: 0xffd23f, flash: null }, // (18-11-2026) DRAGÓN: dragonBlast ya da su destello
   kraken: { main: 0x16cbea, light: 0xc4ffff, flash: [100, 215, 255] },
+  lava: { main: 0xff5a1a, light: 0xfff06a, flash: [255, 140, 60] }, // (09-12-2026) LAVA
 };
 
 /** Elementos de la ULTI que dejan también la huella del ESPECIAL (suelo y cuerpo). Ultra efecto, ráfaga y energía tienen la suya propia. */

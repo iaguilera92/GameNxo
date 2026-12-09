@@ -1,3 +1,0 @@
-src/scenes/EmoteLoadoutScene.ts(37,11): error TS6133: 'owned' is declared but its value is never read.
-src/scenes/ShopScene.ts(1202,57): error TS2367: This comparison appears to be unintentional because the types '"default" | "especial" | "epica" | undefined' and '"épica"' have no overlap.
-exit 0  

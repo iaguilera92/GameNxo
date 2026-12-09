@@ -104,4 +104,10 @@ export const LIGHTNING = { chg: 0.16, out: 0.04, in: 0.1, fastChg: 0.04, fastOut
  * del contacto, con un mínimo de `minT` s para poder verlo) y entonces empieza una cinemática de `hitMs` ms con el partido congelado:
  * la cámara se acerca (`zoom`, en `zoomInMs`) y te estiras a por la pelota en cámara lenta (`leadMs` ms de estirada, a `spriteK`).
  */
+/**
+ * (09-12-2026, usuario) TIEMPO LENTO nuevo: el SPRINT del DASH (mismos sprites y sombras) con el mundo a cámara lenta (`k`) y un zoom suave (`cam`: fracción
+ * del acercamiento de SLOWMO, ~1,12x); al llegar golpea como el DASH. La versión anterior (cinemática con estirada) sigue con localStorage 'dev.slowmoCine' = '1'.
+ */
+// (09-12-2026, usuario) k 0,3: ~1 s más hasta la pelota que con 0,45; `dark`: oscurecido de todo menos la pelota, tu personaje y tu mascota
+export const SLOW_DASH = { k: 0.3, cam: 0.32, camRate: 1.4, demoZoom: 1.16, dark: 0.62 };
 export const SLOWMO = { k: 0.4, minT: 0.6, lead: 0.1, hitMs: 2000, leadMs: 1000, zoomInMs: 700, zoom: 1.55, zoomEnd: 1.95, demoZoom: 1.7, dark: 0.62, ax: 40, ay: 80, focusLift: 120, spriteK: 0.44, side: 40 };

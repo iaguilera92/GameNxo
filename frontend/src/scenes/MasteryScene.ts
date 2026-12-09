@@ -32,7 +32,7 @@ export interface MasteryGain {
 
 type MasterySceneData = { gain: MasteryGain; onContinue: () => void } | { skin: string; points: number };
 
-const EMOTE_LABEL: Partial<Record<EmoteKind, string>> = { happy: 'DE RISA', cool: 'PENSANDO', wow: 'ENOJADO', cry: 'LLORANDO' };
+const EMOTE_LABEL: Partial<Record<EmoteKind, string>> = { happy: 'DE RISA', cool: 'PENSANDO', wow: 'ENOJADO', cry: 'LLORANDO', furious: 'FURIOSO', laugh2: 'DE RISA', nervous: 'NERVIOSO', heartbreak: 'CORAZÓN ROTO' };
 const WIDTH = 680;
 const ROW_HEIGHT = 124;
 const FINAL_ROW_HEIGHT = 324;

@@ -31,6 +31,7 @@ import { startIntroMusic, stopIntroMusic } from '../fx/introMusic';
 import { MAX_LEVEL } from '../config';
 import { isDevMode } from '../domain/devMode';
 import { eventoMap, type EventoMapId } from '../domain/eventosConfig';
+import { type BotRankId, botRankDef, rollBotRank } from '../ai/botProduction';
 import { SINGLES_SEARCH_MS } from '../net/config';
 import { guidedStep, type GuidedMatch } from '../domain/tutorial';
 import { tutorialStakes } from '../domain/tutorialMatch';
@@ -99,6 +100,8 @@ export class MatchmakingScene extends Phaser.Scene {
       }
     }
     this.skipSearch = !!data?.skipSearch || !!this.evMap;
+    // (09-12-2026, usuario) modo desarrollo, 1v1 contra el bot fuera del tutorial: nivel del bot por sus victorias (ai/botProduction.ts ranks)
+    this.botRank = isDevMode() && !this.doubles && !this.guide && !this.tutBet ? rollBotRank() : null;
     this.rankedBet = data?.ranked?.bet ?? null;
     this.unranked = !this.rankedBet && !!data?.unranked;
     this.from = data?.from ?? 'Menu';
@@ -106,6 +109,8 @@ export class MatchmakingScene extends Phaser.Scene {
 
   /** se va al partido (la música del VS sigue); si no, al salir se para */
   private toMatch = false;
+  /** (09-12-2026) nivel del bot sorteado (null = el de siempre) */
+  private botRank: BotRankId | null = null;
   /** (08-12-2026) mapa de EVENTOS del partido (null = partido normal) */
   private evMap: EventoMapId | null = null;
   /** ambiente del próximo partido (elegido al empezar la búsqueda para cargar ya su música) */
@@ -231,7 +236,8 @@ export class MatchmakingScene extends Phaser.Scene {
         look: lookForSkin(this.rival1Skin(), 'front', p.skin),
         portraitSkin: this.rival1Skin(),
         // el rival simulado también lleva victorias (proporcionales a su nivel), como un jugador real
-        wins: tutorial ? undefined : Math.round(rivalLevel * Phaser.Math.FloatBetween(2, 5)),
+        // (09-12-2026, usuario) con el nivel sorteado, sus victorias dicen qué tan bueno es (élite +100, bueno +50, normal menos de 25)
+        wins: tutorial ? undefined : this.botRank ? Phaser.Math.Between(botRankDef(this.botRank)!.wins[0], botRankDef(this.botRank)!.wins[1]) : Math.round(rivalLevel * Phaser.Math.FloatBetween(2, 5)),
         // en la Liga el rival simulado también luce un marco (de su liga o de una anterior; a veces ninguno), como un jugador real
         frame: !tutorial && tier >= 0 && (this.rankedBet || this.unranked) && Math.random() < 0.75 ? LEAGUE_ORDER[Phaser.Math.Between(0, tier)] : null,
       },
@@ -273,7 +279,7 @@ export class MatchmakingScene extends Phaser.Scene {
     const match = { botName, rivalLevel, ambiente: this.ambiente, cover: this.scene.key };
     this.scene.launch('Match', this.doubles
       ? { ...match, mode: '2v2', allyName: this.allyName, rival2Name: this.rival2Name, duo: this.duo, intro2v2: this.intro2v2 }
-      : { ...match, rivalSkin: this.rival1Skin(), guide: this.guide, ...(this.evMap ? { eventos: this.evMap } : {}) });
+      : { ...match, rivalSkin: this.rival1Skin(), guide: this.guide, ...(this.evMap ? { eventos: this.evMap } : {}), ...(this.botRank ? { botRank: this.botRank } : {}) });
     this.scene.bringToTop();
   }
 

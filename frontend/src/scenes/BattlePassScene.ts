@@ -17,7 +17,7 @@ import { BP_SEASON, BP_TIERS, type BpReward, type BpTrack, bpBonusSpinIndex, bpB
 import type { PlayerState } from '../domain/player';
 import { type ChargeFxId, chargeFxDef } from '../domain/chargeFx';
 import type { EmoteKind } from '../domain/emotes';
-import { EMOTE_ANIM, EMOTE_TEXTURE, emoteTexture, ensureEmoteAnims, queueEmoteArt } from '../ui/Emotes';
+import { EMOTE_ANIM, emoteTexture, ensureEmoteAnims, queueEmoteArt } from '../ui/Emotes';
 import { styleLook } from '../ui/styleLook';
 import { passiveOf } from '../domain/characterPassives';
 import { openPassiveDialog } from '../ui/passiveInfo';
@@ -543,7 +543,7 @@ export class BattlePassScene extends Phaser.Scene {
         const [, kind, skin] = reward.item.split(':') as [string, EmoteKind, string?];
         if (EMOTE_ANIM[kind]) this.legendEmoteArt(c, cx, iy, w, h, kind, skin);
         else {
-          const key = EMOTE_TEXTURE[kind];
+          const key = emoteTexture(this, kind, skin ?? 'nxo'); // (09-12-2026) cada reacción es de su personaje
           if (key && this.textures.exists(key)) c.add(this.add.image(cx, iy, key).setDisplaySize(76, 76));
         }
       }
@@ -875,7 +875,7 @@ export class BattlePassScene extends Phaser.Scene {
       g.fillStyle(accent, 0.25).fillCircle(0, 0, 23);
     } else if (r.item.startsWith('emote:')) {
       // emote: disco claro detrás de la carita (la imagen la pone rewardCell); el LEGENDARIO trae su propio fondo (legendEmoteArt)
-      if (!EMOTE_ANIM[r.item.slice(6) as EmoteKind]) {
+      if (!EMOTE_ANIM[r.item.split(':')[1] as EmoteKind]) {
         g.fillStyle(0x07152f, 1).fillCircle(0, 0, 29);
         g.fillStyle(0xffffff, 0.9).fillCircle(0, 0, 26);
       }

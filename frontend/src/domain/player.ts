@@ -19,7 +19,7 @@ import type { InfernoPower } from './infernoPowers';
 import type { ChargeFxId } from './chargeFx';
 import type { SmashPower } from './smashPowers';
 import type { DefensivePower } from './defensivePowers';
-import type { EmoteKind, EmoteLoadouts, LegendaryEmoteItem, LegendaryEmoteKind } from './emotes';
+import type { EmoteItem, EmoteKind, EmoteLoadouts, EmoteSkin } from './emotes';
 import type { CharColorId, ColorSkin } from './charColors';
 
 /** v3: + ruletas diarias (`wheel`) · v4: + pase de batalla (`bp`) · v5: + Ranked (`ranked`) y premio diario (`login`) */
@@ -42,10 +42,10 @@ export const newLoginState = (): LoginState => ({ last: '', streak: 0, adBonusDa
 
 /** Efectos de pelota (estelas). `classic` = POR DEFECTO (sin estela). Los ids no se cambian nunca. */
 export type StyleId = 'classic' | 'blue' | 'red' | 'green' | 'gold' | 'pink' | 'rainbow' | 'ember' | 'frost' | 'tulip' | 'hearts' | 'stars' | 'neon' | 'smoke';
-export type MascotaId = 'perro';
+export type MascotaId = 'perro' | 'flaca' | 'gorda'; // (09-12-2026) perro = JAMES, flaca = FLACA (gata), gorda = GORDA (gata tricolor)
 export type ItemKind = 'ability' | 'skin' | 'style' | 'inferno' | 'charge' | 'defensive' | 'smash' | 'emote' | 'color' | 'zone';
 /** Id único de ítem. Los emotes legendarios también llevan el id del personaje. */
-export type ItemId = `ability:${AbilityId}` | `skin:${SkinId}` | 'skin:rin' | 'skin:zac' | 'skin:flo' | `style:${StyleId}` | `inferno:${InfernoPower}` | `charge:${ChargeFxId}` | `defensive:${DefensivePower}` | `smash:${SmashPower}` | `emote:${Exclude<EmoteKind, LegendaryEmoteKind>}` | LegendaryEmoteItem | `color:${CharColorId}` | `color:${CharColorId}:${ColorSkin}` | `zone:${'fire' | 'shadow' | 'ice' | 'toxic' | 'divine'}`;
+export type ItemId = `ability:${AbilityId}` | `skin:${SkinId}` | 'skin:rin' | 'skin:zac' | 'skin:flo' | `style:${StyleId}` | `inferno:${InfernoPower}` | `charge:${ChargeFxId}` | `defensive:${DefensivePower}` | `smash:${SmashPower}` | EmoteItem | `color:${CharColorId}` | `color:${CharColorId}:${ColorSkin}` | `zone:${'fire' | 'shadow' | 'ice' | 'toxic' | 'divine'}`;
 
 export interface Loadout {
   skin: SkinId;
@@ -120,6 +120,8 @@ export interface PlayerState {
   onboarded?: boolean;
   /** (27-11-2026, usuario) cuenta vinculada (domain/account.ts); sin ella = INVITADO */
   account?: AccountLink;
+  /** (09-12-2026, usuario) MASCOTAS desbloqueadas (al llegar a LIGA PLATA en 1v1 o 2v2: domain/pets.ts). Queda para siempre; sin desbloquear = undefined */
+  petsUnlocked?: true;
 }
 /** categorías de la Tienda ya cambiadas en una semana (week = lunes AAAA-MM-DD) */
 export interface ShopRerollState {
@@ -136,7 +138,7 @@ export const itemId = {
   charge: (id: ChargeFxId): ItemId => `charge:${id}`,
   smash: (id: SmashPower): ItemId => `smash:${id}`,
   defensive: (id: DefensivePower): ItemId => `defensive:${id}`,
-  emote: (id: Exclude<EmoteKind, LegendaryEmoteKind>): ItemId => `emote:${id}`,
+  emote: (id: EmoteKind, skin: EmoteSkin): ItemId => `emote:${id}:${skin}`,
   color: (id: CharColorId): ItemId => `color:${id}`,
 };
 

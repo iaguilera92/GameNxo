@@ -18,7 +18,10 @@ import type { RankedView } from '../domain/ranked';
 import { LEAGUE_2V2, type LeagueHubView, league2v2Economy } from '../domain/league2v2';
 import { claimWeekly2v2, league2v2State, leagueView2v2, markLeague2v2Seen, pendingWeekly2v2, syncLeague2v2 } from '../logic/League2v2';
 import type { WeeklyReward } from '../domain/rankedState';
-import { onPlayerChange } from '../domain/playerStore';
+import { getPlayer, onPlayerChange } from '../domain/playerStore';
+import { LEAGUE_ORDER } from '../domain/rankedConfig';
+import { PETS_UNLOCK_LEAGUE } from '../domain/pets';
+import { GUIDE } from '../domain/tutorial';
 import { claimWeekly, consumeClosedLeagueSeason, markRankedSeen, pendingWeekly, rankedState, rankedView, syncRanked } from '../logic/Ranked';
 
 const NAVY = 0x0b1733;
@@ -1164,6 +1167,15 @@ export class RankedScene extends Phaser.Scene {
       fitText(mt, W - 40);
       objs.push(mt);
       this.tweens.add({ targets: mt, alpha: 1, duration: 420, delay: 1450 });
+    }
+    // (09-12-2026, usuario) llegó a LIGA PLATA (1v1 o 2v2) y aún no vio las MASCOTAS: "NUEVO: MASCOTAS" (se abren en PERSONALIZAR)
+    const pi = LEAGUE_ORDER.indexOf(PETS_UNLOCK_LEAGUE);
+    if (LEAGUE_ORDER.indexOf(from) < pi && LEAGUE_ORDER.indexOf(to) >= pi && !(getPlayer().tutorial ?? []).includes(GUIDE.pets)) {
+      const pt = this.add.text(cx, cy + (two ? 262 : 226), 'NUEVO: MASCOTAS', { fontFamily: FONT, fontSize: '26px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5).setDepth(8005).setAlpha(0).setLetterSpacing(2);
+      fitText(pt, W - 40);
+      objs.push(pt);
+      this.tweens.add({ targets: pt, alpha: 1, duration: 420, delay: 1550 });
+      this.tweens.add({ targets: pt, scale: { from: 1, to: 1.08 }, duration: 600, delay: 2000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
     const btn = arcadeButton(this, cx, H - 120, 300, 80, 'GENIAL', () => {
       if (two) markLeague2v2Seen();

@@ -439,7 +439,7 @@ está en `_temp/respaldo_oficial/tools-viejas/`.
 | `png-lite.mjs` | Lector/escritor PNG mínimo, sin dependencias. | Librería interna. |
 | `build-inferno-ball.mjs`, `build-power-ball.mjs`, `build-trail-ball.mjs` | Hojas de las bolas del INFERNO (fuego, hielo, viento, rayo, tulipán). | En uso. Salen en WebP. |
 | `build-charge-fx.mjs` | Hoja del aro de carga bajo el jugador (10 cuadros, 5 × 2). TIEMPO ya no pasa por aquí (09-12-2026). | En uso. |
-| `build-charge-sheet.py <id>` | Cargando golpe con la estructura NUEVA: 8 cuadros (4 × 2) sobre verde, negro o alfa -> `assets/charge-<id>.webp` con alfa (misma caja para todos, imprime los valores de `CHARGE_ART`). Hoy: TIEMPO. | En uso (Python + Pillow). |
+| `build-charge-sheet.py <id>` | Cargando golpe con la estructura NUEVA: 8 cuadros (4 × 2) sobre verde, negro o alfa -> `assets/charge-<id>.webp` con alfa (misma caja para todos, imprime los valores de `CHARGE_ART`). Hoy: todas las hojas 2 × 4 (`--cols 2 --rows 4 --fw 360`; WebP calidad 85 por defecto, `--q`). | En uso (Python + Pillow). |
 | `build-stun-fx.py`, `build-special-fx.py` | Variantes de COLOR (tono HSV) de los impactos de aturdir, del golpe del ESPECIAL y del golpe de la ULTI (`assets/fx/*-<color>.webp`). | En uso (Python + Pillow). |
 | `build-bounce-fx.py`, `build-landing-fx.py` | Recortan la franja baja de cada cuadro del rebote de la pelota y del aterrizaje del salto (menos memoria) -> `assets/fx/rebote-suelo.webp`, `aterrizaje.webp`. | En uso (Python + Pillow). |
 | `build-paloma.mjs`, `make-button-sprites.mjs` | Paloma del ambiente y botones ligeros del partido (`assets/ui/*.webp`, leen el original `.webp`). | En uso. Salen en WebP. |
@@ -905,7 +905,7 @@ las secciones 1 a 8.
 | Aterrizaje (SUPERSALTO y VOLTERETA) | `fx/aterrizaje.webp` | 8 (384 × 268, 20) | `fx/defensiveFx.ts`: `LANDING_FX`, `jumpLand`, `flipLand` | `art/aterrizaje-impact.png`; `build-landing-fx.py` |
 | Golpe con ESPECIAL | `fx/especial-impact-<gold,red,blue,green,violet,white>.webp` | 8 (256, 24) | `fx/ImpactFx.ts`: `SPECIAL_*`, `specialImpactFx` | `art/especial-impact.png`; `build-special-fx.py` |
 | Golpe con ULTI | `fx/ulti-impact-<color>.webp` | 8 (288, 22; ×1,5) | `fx/ImpactFx.ts`: `ULTI_*`, `ultiImpactFx` | `art/ulti-impact.png`; `build-special-fx.py` |
-| Cargando golpe TIEMPO | `charge-time.webp` | 8 (320 × 266, 8 fps en bucle; crece de ×0,8 a ×1,6 con la carga) | `fx/chargeFx.ts`: `CHARGE_ART.time`, `ChargeSpriteFx` | `art/cargando/cargando-time.png`; `build-charge-sheet.py time` |
+| Cargando golpe (todos, estructura nueva) | `charge-<id>.webp` | 8 en 2 × 4 (360 de ancho; alto en `CHARGE_ART`; 8 fps en bucle) | `fx/chargeFx.ts`: `CHARGE_ART.time`, `ChargeSpriteFx` | `art/cargando/cargando-time.png`; `build-charge-sheet.py time` |
 
 Los demás cargando (`charge-*.webp`, 10 cuadros en 5 × 2, `build-charge-fx.mjs`), el polvo del despegue de Tornado, la carga de Huracán y el
 ¡A LAS ESTRELLAS! siguen como están descritos arriba. Los cargando se irán rehaciendo con la estructura nueva (2 filas × 4 cuadros): llega la hoja a `frontend/art/cargando/cargando-<id>.png`, se corre `python tools/build-charge-sheet.py <id>` (`--bg green|black|alpha`) y se pega lo que imprime en la entrada de `CHARGE_ART` junto con `loop: { frames: 8, fps: 8, start: 0.8, grow: 1, outS: 0.25 }` (`fx/chargeFx.ts`); el código ya no se toca. Falta rehacer: fuego, energía, hielo, tulipán, rayo, viento, sombra, luz y glitch.

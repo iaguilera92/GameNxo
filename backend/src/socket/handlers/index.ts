@@ -63,6 +63,9 @@ export function registerSocketHandlers(io: Server) {
   /** LOG: sala y rol de cada conexión, también unos segundos DESPUÉS del fin (el juego manda el log del final tarde) */
   const logRoom = new Map<string, { roomId: string; role: string; mode: Room['mode']; until: number }>();
   const LOG_AFTER_MS = 30_000;
+  /** (09-12-2026, usuario) ME GUSTA del 2v2: tras el fin, los dos humanos siguen unidos este tiempo para mandarse sus 'like' (la sala ya cerró) */
+  const afterPeers = new Map<string, { peer: string; until: number }>();
+  const LIKE_AFTER_MS = 90_000;
   /** RECONEXIÓN: jugador ausente (clave) -> temporizador que lo da por perdido */
   const awayTimers = new Map<string, NodeJS.Timeout>();
   /** duración máxima de cada partido en curso */
@@ -90,6 +93,12 @@ export function registerSocketHandlers(io: Server) {
     }
     log(`sala ${short(room.id)} terminada: gana ${msg.winner} (${msg.reason}) ${msg.games.host}-${msg.games.guest}`);
     room.players.forEach((p, i) => logRoom.set(p.id, { roomId: room.id, role: i === 0 ? 'host' : 'guest', mode: room.mode, until: Date.now() + LOG_AFTER_MS }));
+    if (room.players.length === 2) {
+      const [a, b] = room.players;
+      const until = Date.now() + LIKE_AFTER_MS;
+      afterPeers.set(a.id, { peer: b.id, until });
+      afterPeers.set(b.id, { peer: a.id, until });
+    }
     logForRoom(room, 'srv', { ev: 'over', winner: msg.winner, reason: msg.reason, games: `${msg.games.host}-${msg.games.guest}` });
     rooms.finish(room.id);
     started.delete(room.id);
@@ -268,7 +277,12 @@ export function registerSocketHandlers(io: Server) {
         const data = sanitize(raw);
         if (!data) return;
         const room = rooms.roomOf(socket.id);
-        if (!room || room.status !== 'PLAYING') return;
+        if (!room || room.status !== 'PLAYING') {
+          // (09-12-2026) ME GUSTA tras el partido: la sala ya cerró, va al otro humano de esa sala (unos segundos)
+          const peer = afterPeers.get(socket.id);
+          if (ev === EV.ACTION && (data as { kind?: unknown }).kind === 'like' && peer && peer.until > Date.now()) io.to(peer.peer).emit(ev, data);
+          return;
+        }
         const opp = rooms.opponentOf(room, socket.id);
         if (!opp) return;
         (volatile ? io.to(opp.id).volatile : io.to(opp.id)).emit(ev, data);
@@ -376,6 +390,7 @@ export function registerSocketHandlers(io: Server) {
     socket.on('disconnect', (why: string) => {
       log(`desconectado ${short(socket.id)} (${why})`);
       devices.delete(socket.id);
+      afterPeers.delete(socket.id); // (09-12-2026) ME GUSTA tras el partido
       const lr = logRoom.get(socket.id);
       if (lr && Date.now() > lr.until) logRoom.delete(socket.id);
       try {

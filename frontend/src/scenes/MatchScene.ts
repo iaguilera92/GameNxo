@@ -50,16 +50,16 @@ import { botNamesFor, hostServesGame } from '../net/doubles';
 import { tapHint } from '../ui/guideFocus';
 import { coverY, homeY as doublesHomeY, smoothToward } from '../ai/doublesPositioning';
 import { profileForMatch, rivalLevelFor } from '../ai/BotProfile';
-import { BOT_PRODUCTION } from '../ai/botProduction';
+import { BOT_PRODUCTION, botRankDef } from '../ai/botProduction';
 import { type ServeKind, ServeController } from '../logic/ServeController';
 import { type BotServePlan, ServeAI } from '../logic/ServeAI';
 import { NEON, ServeButton } from '../ui/ServeButton';
 import { ChargeMeter } from '../ui/ChargeMeter';
-import { BUTTON_ART, queueButtonArt } from '../ui/buttonArt';
+import { BUTTON_ART, defButtonKey, queueButtonArt, queueDefButtonArt } from '../ui/buttonArt';
 import { ChargeAura, ChargeSparks, TIER_TRAIL, playImpact, playPowerServeFx, playServeImpact, queueHitFx, shockFx, tierOf } from '../fx/shotFx';
 import { getProfile } from '../logic/Profile';
-import { type ChargeFxId, chargeFxOf } from '../domain/chargeFx';
-import { ChargeSpriteFx, chargeFxReady, isSpriteCharge, queueChargeFxArt } from '../fx/chargeFx';
+import { type ChargeFxId, chargeFxOf, CHARGE_FULL_BURST } from '../domain/chargeFx';
+import { CHARGE_FOREHAND_DX, ChargeSpriteFx, chargeFxReady, isSpriteCharge, queueChargeFxArt } from '../fx/chargeFx';
 import { styleLook } from '../ui/styleLook';
 import { HyperAura } from '../objects/HyperAura';
 import { Score } from '../logic/Score';
@@ -73,7 +73,11 @@ import { AbilityButton } from '../ui/AbilityButton';
 import { Emotes, queueEmoteArt } from '../ui/Emotes';
 import { equippedEmotes } from '../domain/emotes';
 import { commit, getPlayer } from '../domain/playerStore';
-import { MASCOTA_PERRO_ANIM, MASCOTA_PERRO_CORRIENDO, MASCOTA_PERRO_IDLE_ANIM, MASCOTA_PERRO_PATITAS, MASCOTA_PERRO_PATITAS_ANIM, MASCOTA_PERRO_QUIETO, queueMascotaCorriendo, queueMascotaPatitas, queueMascotaQuieto } from '../mascotas/mascotaArt';
+import { ensurePetAnims, isMascotaId, petArt, petDefReady, queueMascotaCorriendo, queueMascotaPatitas, queueMascotaQuieto, queueMascotaReacciones } from '../mascotas/mascotaArt';
+import { dogDefHitMs, dogDefLayout, dogDefPose, dogDefRunMs, petDashFx, queueMascotaDefensivo } from '../mascotas/mascotaArt';
+import { petOfDefensive } from '../domain/defensivePowers';
+import type { MascotaId } from '../domain/player';
+import { METEOR, applySuperJump, meteorLand, meteorPose, meteorTakeoff, meteorTrail } from '../fx/meteorFx';
 import { markTutorialSeen } from '../domain/operations';
 import type { PlayerState } from '../domain/player';
 import { PASSIVES, masteryLevel, passiveOf } from '../domain/characterPassives';
@@ -88,7 +92,7 @@ import { SmokeTrail } from '../fx/SmokeTrail';
 import { DropZeroFx, SmashElementFx, dropZeroBounceFx, smashBounceImpactFx, smashStrikeFx } from '../fx/smashElementFx';
 import { SMASH_CINE, SmashCinematic, type CineFocus, queueAuraSmoke, smashCineEnabled, spritesIn } from '../fx/SmashCinematic';
 import { SMASH_LOOK, smashCine } from '../fx/smashFx';
-import { type SmashPower, isSmashPower } from '../domain/smashPowers';
+import { type SmashPower, isSmashPower, smashArmedGlow } from '../domain/smashPowers';
 import { elementTexture } from '../ui/AbilityButton';
 import { INFERNO, INFERNO_CINE, InfernoDrive, planInfernoContact } from '../logic/InfernoDrive';
 import { GhostTrail, INFERNO_LOOK, InfernoFire, infernoCine, infernoElementFor, infernoImpactFx, infernoShake, infernoSound, playUltiFile, queueInfernoArt, hitLookOf, type FxElement, type InfernoElement } from '../fx/InfernoFx';
@@ -211,7 +215,7 @@ import { HitDebug, type HitActor } from '../fx/hitDebug';
 import { IceTrail, iceSprayFx } from '../fx/iceTrailFx';
 import { SLOWMO_CINE } from '../fx/slowmoCine';
 import { playDefensiveFlash } from '../fx/flashDefensive';
-import { BLINK, DASH_WARP, FLIP, JUMP, LIGHTNING, SLOWMO, SHADOW, SKATE, flipPose, skateEase, skateLean } from '../logic/DefensiveMoves';
+import { BLINK, DASH_WARP, FLIP, JUMP, LIGHTNING, SLOW_DASH, SLOWMO, SHADOW, SKATE, flipPose, skateEase, skateLean } from '../logic/DefensiveMoves';
 import * as defFx from '../fx/defensiveFx';
 import { type FireWings, WINGS, attachFireWings, wingsLand, wingsTakeoff } from '../fx/fireWings';
 import { placeActor } from '../fx/actorPose';
@@ -553,6 +557,8 @@ const PET_MATCH_K = 1.2;
 /** alto del perro SENTADO / alto del jugador (sobre PET_MATCH_K) y su alto visible dentro del cuadro de 192 px de las hojas */
 const PET_MATCH_H = 0.42;
 const PET_FRAME_VIS_H = 185;
+/** (usuario) EMBESTIDA: penumbra, zoom de ida y vuelta hacia la pelota (extra y cuánto se centra) y estela de la devolución (normal ≈ 0,45-0,8) */
+const DOG_DEF_FX = { dark: 0.55, zoom: 0.35, center: 0.6, trail: 1, impact: 1.6 };
 /** (09-12-2026, usuario) COMBO de EFECTO del jugador: acercamiento pequeño durante su pausa (fracción del de RESISTENCIA = 1; FUERZA 0,5) */
 const SPIN_COMBO_ZOOM_K = 0.3;
 /** (02-12-2026, usuario) P1 del nivel 9: golpe NORMAL del rival en el peloteo automático (antes 0,8 x SHOT_SPEED y 30 de margen: parecía globo) */
@@ -945,9 +951,15 @@ export class MatchScene extends Phaser.Scene {
   private rivalLevel = 1;
   private player!: Actor;
   private petFollower: Phaser.GameObjects.Sprite | null = null;
+  /** (09-12-2026) arte de la mascota que te sigue (JAMES o FLACA) */
+  private petA = petArt();
   private petFollowPos: { x: number; y: number } | null = null;
   private petShadow: Phaser.GameObjects.Ellipse | null = null;
   private petPatitasNextAt = 0;
+  /** (09-12-2026, usuario) la mascota CELEBRA hasta este instante (al ganar un juego; al ganar el partido, Infinity) */
+  private petCelebrateUntil = 0;
+  /** juegos ganados por ti la última vez que se miró (para celebrar al ganar uno, también en red) */
+  private petGamesSeen = 0;
   private bot!: Actor;
   private ball!: Ball;
   /** cerebro del rival (src/ai/BotBrain.ts): movimiento + plan de golpe */
@@ -1802,7 +1814,7 @@ export class MatchScene extends Phaser.Scene {
   private botDashFx: { t: number; ghosts: number } | null = null;
   /** SOMBRA / SUPERSALTO del rival en curso (aviso 'defensive'): manda sobre su posición hasta terminar */
   /** (19-11-2026) `actor` = el que lo lanzó: en el 2v2 el rival activo (`this.bot`) cambia durante el punto y el recorrido movía al OTRO rival */
-  private netBotFly: { kind: 'shadow' | 'jump' | 'flip' | 'skate' | 'wings'; wings?: FireWings; from: { x: number; y: number }; to: { x: number; y: number }; t: number; dur: number; ghosts: number; puff: { t: number }; clone?: Character; mid?: boolean; trail?: IceTrail; actor?: Actor } | null = null;
+  private netBotFly: { kind: 'shadow' | 'jump' | 'flip' | 'skate' | 'wings' | 'meteor'; wings?: FireWings; /** cuadros del salto del SUPER SMASH (METEORO, ALAS) */ jump?: { f: number }; from: { x: number; y: number }; to: { x: number; y: number }; t: number; dur: number; ghosts: number; puff: { t: number }; clone?: Character; mid?: boolean; trail?: IceTrail; actor?: Actor } | null = null;
   /** lanzamiento del rival que llegó antes de que aquí empezara el punto */
   private netPendingToss: string | null = null;
   /** datos REALES del golpe propio que se enviarán en game:hit (los rellenan playerHit / executeServe / playerLunge / playerImpact) */
@@ -1933,7 +1945,12 @@ export class MatchScene extends Phaser.Scene {
   private lobCurve = false;
   private maxLobK = 0;
   /** DASH en curso: el jugador espera en el punto y la devolución se fuerza en `t` s si hace falta */
-  private dashHit: { t: number; elapsed: number; x: number; y: number; sprint?: true; blink?: true; flash?: true; slowmo?: { side: number; started: boolean; rate: number } } | null = null;
+  private dashHit: { t: number; elapsed: number; x: number; y: number; sprint?: true; blink?: true; flash?: true; dog?: true; slowmo?: { side: number; started: boolean; rate: number } } | null = null;
+  /**
+   * (usuario) EMBESTIDA del PERRO en curso (la tuya: 'player'; la del rival online: 'bot'). Partido congelado (cine) mientras corre y salta;
+   * tras el cabezazo terminan sus cuadros con el partido ya en marcha. `t0` = performance.now() al empezar (tiempo real).
+   */
+  private dogDef: { who: 'player' | 'bot'; pet: MascotaId; spr: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; from: { x: number; y: number }; ball: { x: number; y: number; z: number }; runMs: number; t0: number } | null = null;
   /** TIEMPO LENTO (DEFENSIVO LEGENDARIO): cuánto se acercó la cámara (0..1) y si se mantiene (cinemática en curso) o se suelta sola */
   private slowCam = 0;
   private slowCamHold = false;
@@ -2205,6 +2222,12 @@ export class MatchScene extends Phaser.Scene {
     queueMascotaCorriendo(this.load, petId);
     queueMascotaQuieto(this.load, petId);
     queueMascotaPatitas(this.load, petId);
+    // (usuario) EMBESTIDA del PERRO: tu DEFENSIVO (aunque la mascota esté oculta en el partido) o la del rival online (1v1)
+    // (09-12-2026) el de TU mascota (JAMES o FLACA); online 1v1, los de todas (el rival puede traer cualquiera)
+    const myPetDef = petOfDefensive(getProfile().defensive);
+    if (this.net && !this.net2) queueMascotaDefensivo(this.load);
+    else if (myPetDef) queueMascotaDefensivo(this.load, myPetDef);
+    queueMascotaReacciones(this.load, petId);
     const ally = this.net2 ? this.net?.opponent.skin : this.duo?.ally ?? this.rivalSkin();
     queueNxoSpriteLoads(this.load, sheetsOf([[me, 'back'], [me, 'front'], [this.rivalSkin(), 'front'], [this.vsOpp?.skin, 'front'], ...(this.doubles ? [[ally, 'back'], [this.rival2Skin(), 'front']] as [string | undefined, 'back' | 'front'][] : [])]));
     queueEmoteArt(this.load); // miniaturas de 160 px (antes las fuentes de ~1,1 MB cada una)
@@ -2226,6 +2249,7 @@ export class MatchScene extends Phaser.Scene {
     this.load.audio('especial', 'mp3/especial.mp3'); // sonido genérico al impactar un ESPECIAL
     this.load.audio('combo', 'mp3/combo.mp3'); // energía que llega al personaje al completar el Combo
     queueButtonArt(this.load); // imágenes de DASH, SMASH y los dos saques (si faltan, se dibujan como antes)
+    queueDefButtonArt(this.load, getProfile().defensive); // (09-12-2026) el botón del DEFENSIVO equipado
     queueMissionAlertArt(this.load); // placa de la alerta de LOGRO (fx/missionAlert.ts)
     defFx.queueLandingFx(this.load); // (aterrizaje-impact) hoja del aterrizaje del SUPERSALTO y la VOLTERETA
     defFx.queueSuperSmashDust(this.load); // (08-12-2026, usuario) polvo del salto del SUPER SMASH (antes se usaba como impacto)
@@ -2278,6 +2302,33 @@ export class MatchScene extends Phaser.Scene {
   /** (02-12-2026) datos con que se abrió el partido (para reiniciarlo con otro personaje: botón de pruebas del nivel 9) */
   private initData: Parameters<MatchScene['init']>[0] = {};
   private skinSwapping = false; // reinicio por el botón de cambio de personaje (el personaje original no vuelve todavía)
+  /** (09-12-2026, usuario) nivel del bot sorteado por sus victorias (ai/botProduction.ts ranks); la revancha lo repite */
+  private botRank: string | null = null;
+  /** (09-12-2026, usuario) ME GUSTA del 2v2: a quién avisa la pantalla de resultados y los que llegaron antes de que se abriera */
+  private likeSink: ((from: string, to: string) => void) | null = null;
+  private likeQueue: [string, string][] = [];
+  private netLike(d: ActionMsg['data']) {
+    const ok = (v: unknown): v is string => v === 'host' || v === 'guest' || v === 'b1' || v === 'b2';
+    if (!ok(d?.from) || !ok(d?.to)) return;
+    if (this.likeSink) this.likeSink(d.from, d.to);
+    else if (this.likeQueue.length < 8) this.likeQueue.push([d.from, d.to]);
+  }
+  /** ids de las cards del 2v2 para los me gusta (iguales en los dos teléfonos del 2v2 online) */
+  private likeData() {
+    const me = this.net2 ? this.net!.role : 'host';
+    const r1 = `b${Math.max(0, this.rivalActors.indexOf(this.bot)) + 1}`;
+    this.likeSink = null;
+    return {
+      ids: { me, ally: me === 'host' ? 'guest' : 'host', r1, r2: r1 === 'b1' ? 'b2' : 'b1' },
+      // los bots dan su me gusta en un solo teléfono: contra bots, el tuyo (compañero y rivales); online, el host (los rivales)
+      bots: !this.net ? ['guest', 'b1', 'b2'] : this.net2host ? ['b1', 'b2'] : [],
+      ...(this.net2 ? { send: (from: string, to: string) => this.net?.sendAction('like', { from, to }) } : {}),
+      listen: (cb: (from: string, to: string) => void) => {
+        this.likeSink = cb;
+        for (const [f, t] of this.likeQueue.splice(0)) cb(f, t);
+      },
+    };
+  }
 
   // ---------------------------------------------------------------- EVENTOS (08-12-2026, usuario: tiebreak con dificultades extra, botón TORNEO)
   /** mapa de EVENTOS de este partido (null = partido normal). Solo contra el bot: online y 2v2 no lo llevan */
@@ -2359,11 +2410,14 @@ export class MatchScene extends Phaser.Scene {
     if (o.inferno) ev.mark('ulti');
   }
 
-  init(data: { botName?: string; rivalLevel?: number; net?: MatchNet; ambiente?: string; mode?: '2v2'; allyName?: string; rival2Name?: string; duo?: DoublesSkins; rivalSkin?: string; cover?: string; guide?: GuidedMatch; intro2v2?: boolean; eventos?: EventoMapId }) {
+  init(data: { botName?: string; rivalLevel?: number; net?: MatchNet; ambiente?: string; mode?: '2v2'; allyName?: string; rival2Name?: string; duo?: DoublesSkins; rivalSkin?: string; cover?: string; guide?: GuidedMatch; intro2v2?: boolean; eventos?: EventoMapId; botRank?: string }) {
     // (03-12-2026, usuario) nivel 11: partido 2v2 de la guía. Al terminar la entrada: TENDRÁS UN COMPAÑERO (MatchEndScene marca la guía)
     this.intro2v2 = !!data?.intro2v2 && data?.mode === '2v2' && !data?.net;
     if (this.intro2v2) this.registry.set('tut.l11Pending', true);
     this.initData = data ?? {};
+    this.likeSink = null;
+    this.likeQueue = [];
+    this.botRank = !data?.net && !data?.mode ? data?.botRank ?? null : null; // (09-12-2026) nivel del bot sorteado en la búsqueda
     // (08-12-2026, usuario) EVENTOS: solo 1v1 contra el bot; sin tutorial ni guía (se juegan todas las mecánicas tal cual)
     this.evMap = !data?.net && !data?.mode ? eventoMap(data?.eventos)?.id ?? null : null;
     this.ev = null;
@@ -2406,6 +2460,9 @@ export class MatchScene extends Phaser.Scene {
     this.g8DescTitle = undefined;
     this.guideZone = undefined;
     this.guideDim = undefined;
+    this.slowDim = undefined; // (09-12-2026) TIEMPO LENTO
+    this.slowDimA = 0;
+    this.slowDash = false;
     this.guideZonePts = [];
     this.guideZoneSuccess = undefined;
     this.guideCheckObjs = [];
@@ -2533,19 +2590,16 @@ export class MatchScene extends Phaser.Scene {
     this.petFollower = null;
     this.petFollowPos = null;
     this.petShadow = null;
-    if (getPlayer().equipped.mascota === 'perro' && !getSettings().hidePetInMatch && this.textures.exists(MASCOTA_PERRO_CORRIENDO)) {
-      if (!this.anims.exists(MASCOTA_PERRO_ANIM)) {
-        this.anims.create({ key: MASCOTA_PERRO_ANIM, frames: this.anims.generateFrameNumbers(MASCOTA_PERRO_CORRIENDO, { start: 0, end: 7 }), frameRate: 12, repeat: -1 });
-      }
-      if (this.textures.exists(MASCOTA_PERRO_QUIETO) && !this.anims.exists(MASCOTA_PERRO_IDLE_ANIM)) {
-        this.anims.create({ key: MASCOTA_PERRO_IDLE_ANIM, frames: this.anims.generateFrameNumbers(MASCOTA_PERRO_QUIETO, { start: 0, end: 7 }), frameRate: 6, repeat: -1 });
-      }
-      if (this.textures.exists(MASCOTA_PERRO_PATITAS) && !this.anims.exists(MASCOTA_PERRO_PATITAS_ANIM)) {
-        this.anims.create({ key: MASCOTA_PERRO_PATITAS_ANIM, frames: this.anims.generateFrameNumbers(MASCOTA_PERRO_PATITAS, { start: 0, end: 3 }), frameRate: 5, repeat: 0 });
-      }
+    this.dogDef = null;
+    const petEq = getPlayer().equipped.mascota;
+    this.petA = petArt(petEq);
+    if (isMascotaId(petEq) && !getSettings().hidePetInMatch && this.textures.exists(this.petA.corriendo)) {
+      ensurePetAnims(this, petEq); // (09-12-2026) carrera, reposo, patitas y reacciones de JAMES o FLACA
+      this.petCelebrateUntil = 0;
+      this.petGamesSeen = this.score?.games?.[0] ?? 0; // (el marcador aún no existe aquí en la primera partida de la escena)
       this.petFollowPos = { x: this.player.x, y: this.player.y + PET_SIDE_Y };
       this.petPatitasNextAt = this.time.now + Phaser.Math.Between(6500, 11000);
-      this.petFollower = this.add.sprite(0, 0, MASCOTA_PERRO_CORRIENDO, 0).setOrigin(0.5, 1).setVisible(false);
+      this.petFollower = this.add.sprite(0, 0, this.petA.corriendo, 0).setOrigin(0.5, 1).setVisible(false);
     }
     // en red el rival se ve con SU personaje (el que llega en opponent.skin; respaldo: rivalLook); contra el BOT, como siempre
     this.bot = mk(this.rivalLk(), 'front', COURT.right + 40, -1);
@@ -2597,7 +2651,7 @@ export class MatchScene extends Phaser.Scene {
     // (03-12-2026, usuario) puede salir de la cancha a por la pelota abierta (1v1 y los dos rivales del 2v2)
     const botBounds = { xMin: B_X[0], xMax: B_X[1], yMin: Y_MIN - BOT_WIDE_RUN, yMax: Y_MAX + BOT_WIDE_RUN, wide: this.doubles };
     const prodTier = this.botProd ? BOT_PRODUCTION.tier : undefined;
-    this.brain = new BotBrain(botBounds, profileForMatch(this.rivalLevel, prodTier));
+    this.brain = new BotBrain(botBounds, profileForMatch(this.rivalLevel, prodTier, this.botProd ? botRankDef(this.botRank) : null));
     this.ai = this.brain.ai;
     // (21-11-2026) 2v2: el aliado (el otro personaje, de espaldas) y el 2.º rival (de frente), cada uno con su dibujo y su cerebro
     if (this.doubles) {
@@ -2672,7 +2726,9 @@ export class MatchScene extends Phaser.Scene {
     }
     // (21-11-2026, usuario) el botón DEFENSIVO lleva SIEMPRE su arte (el corredor), sea cual sea el poder equipado (antes cambiaba al icono de la SOMBRA,
     // el DESTELLO…). El poder equipado sigue siendo el que se activa.
-    this.dashBtn.setArt(BUTTON_ART.dash.key);
+    // (09-12-2026, usuario) ahora con el botón de SU poder (btn-def-<id>); el DASH y el de la mascota, el de siempre
+    const defKey = defButtonKey(getProfile().defensive);
+    this.dashBtn.setArt(defKey && this.textures.exists(defKey) ? defKey : BUTTON_ART.dash.key);
     this.smashEl = getProfile().smash;
     this.smashFlightEl = 'fire';
     this.netRivalSmashEl = 'fire';
@@ -2711,7 +2767,7 @@ export class MatchScene extends Phaser.Scene {
     this.emotes = new Emotes(this, () => this.headPos(this.player), equippedEmotes(getPlayer(), emoteSkin));
     this.emotes.setSkins(emoteSkin, this.vsOpp?.skin ?? this.rivalSkin());
     this.emotes.canSend = () => !this.cineLock && !this.remateCine && !this.botRemate && !this.netRemoteCine
-      && !this.dashRun && !this.dashHit && !this.shadowRun && !this.slowmoActive && !this.flashCineActive;
+      && !this.dashRun && !this.dashHit && !this.shadowRun && !this.slowmoActive && !this.flashCineActive && !this.dogDef;
     // en red: tus emotes también los ve el rival; el aura del SMASH armado del rival; sin restos de una partida anterior
     this.netHit = {};
     this.netLastState = null;
@@ -4688,7 +4744,7 @@ export class MatchScene extends Phaser.Scene {
     }
     const ok = this.activateDash();
     if (ok) this.ev?.mark('defensive');
-    if (!ok && !guided && !(this.net2 && getProfile().defensive === 'slowmo')) this.defFail('player', why);
+    if (!ok && !guided && !(this.net2 && petOfDefensive(getProfile().defensive))) this.defFail('player', why);
     return ok;
   }
 
@@ -4712,16 +4768,19 @@ export class MatchScene extends Phaser.Scene {
     // RELÁMPAGO (épico): azul neón, rayo hasta la pelota con rastro de rayos en el suelo + revés
     if (getProfile().defensive === 'lightning') return this.startLightning();
     if (getProfile().defensive === 'flash') return this.startFlash();
-    // TIEMPO LENTO (legendario): corres en cámara lenta y, al llegar, cinemática de 2 s con la cámara cerca y una estirada
-    if (getProfile().defensive === 'slowmo') {
-      // 2v2 online: frenar el mundo en UN teléfono descuadraría a los bots del host y a tu compañero (el 1v1 lo tolera: el juez es quien lo usa)
+    // (usuario) EMBESTIDA (DEFENSIVO del PERRO): se congela la jugada y el perro devuelve de un cabezazo
+    if (petOfDefensive(getProfile().defensive)) { // (09-12-2026) EMBESTIDA de JAMES o COLETAZO de FLACA
+      // 2v2 online: congelar UN teléfono descuadraría a los bots del host y al compañero (como TIEMPO LENTO)
       if (this.net2) {
         const hd = this.headPos(this.player);
-        this.popText(hd.x, hd.y, 'TIEMPO LENTO: aún no en 2v2 online', '#cfe0ff', 22);
+        this.popText(hd.x, hd.y, 'Aún no en 2v2 online', '#cfe0ff', 22);
         return false;
       }
-      return this.startSlowmo();
+      return this.startDogDef();
     }
+    // (09-12-2026, usuario) METEORO (legendario, id 'slowmo': reemplaza a TIEMPO LENTO): salto altísimo y caída en picada de fuego sobre la pelota.
+    // No frena el mundo: vale también en el 2v2 online. (La cinemática anterior de TIEMPO LENTO sigue solo con localStorage 'dev.slowmoCine' = '1')
+    if (getProfile().defensive === 'slowmo') return this.slowmoCineOn() && !this.net2 ? this.startSlowmo() : this.startMeteor();
     // SOMBRA (clon que corre y cambio de lugar) y SUPERSALTO (salto hasta el punto)
     if (getProfile().defensive === 'shadow') return this.startShadow();
     if (getProfile().defensive === 'jump') return this.startJump();
@@ -4938,7 +4997,6 @@ export class MatchScene extends Phaser.Scene {
     pl.ch.setMoving(false, 0);
     this.dashHit = { t: plan.t, elapsed: 0, x: tx, y: ty };
     wingsTakeoff(this, pl.x, pl.y);
-    this.takeoffSquash(pl);
     sfx(this, 'dash-jump');
     const h0 = this.headPos(pl);
     this.popText(h0.x, h0.y - 10, 'DEFENSIVO', '#ffb35a', 26);
@@ -4946,19 +5004,26 @@ export class MatchScene extends Phaser.Scene {
     this.net?.sendAction('defensive', { kind: 'wings', x: from.x, y: from.y, tx, ty, ms: dur * 1000 });
     const wings = attachFireWings(this, pl.ch, dur * 1000 + 80);
     const st = { k: 0 };
+    const jump = { f: 0 }; // (09-12-2026, usuario) los cuadros del salto del SUPER SMASH
+    applySuperJump(pl.ch, 0, jump);
     this.tweens.add({
       targets: st,
       k: 1,
       duration: dur * 1000,
       ease: 'Linear',
       onUpdate: () => {
-        if (!pl.vanished) return void wings.stop(); // el punto terminó o se canceló
+        if (!pl.vanished) {
+          pl.ch.releaseRemate();
+          return void wings.stop(); // el punto terminó o se canceló
+        }
         pl.x = from.x + (tx - from.x) * st.k;
         pl.y = from.y + (ty - from.y) * st.k;
         pl.lift = 4 * WINGS.height * st.k * (1 - st.k);
+        applySuperJump(pl.ch, st.k, jump);
       },
       onComplete: () => {
         pl.lift = 0;
+        pl.ch.releaseRemate();
         wings.stop();
         if (!pl.vanished) return;
         pl.x = tx;
@@ -4968,6 +5033,68 @@ export class MatchScene extends Phaser.Scene {
       },
     });
     return true;
+  }
+
+  /**
+   * (09-12-2026, usuario) METEORO (DEFENSIVO LEGENDARIO, id 'slowmo'): salta MUY alto hasta quedar sobre la pelota y cae en picada envuelto en fuego
+   * (fx/meteorFx.ts); la caída sacude la cancha. Devolución asegurada como el SUPERSALTO (dashHit). El rival online ve lo mismo (aviso 'defensive'
+   * kind 'meteor' → netRemoteDefensive / net2Defensive). El bot no lo usa (legendario).
+   */
+  private startMeteor(): boolean {
+    const pl = this.player;
+    const plan = this.dashPlan(METEOR.airMin + 0.06);
+    if (!plan) return false;
+    const tx = clamp(plan.x - 18, P_X[0], P_X[1]);
+    const ty = clamp(plan.y, Y_MIN, Y_MAX);
+    const dur = clamp(plan.t - 0.06, METEOR.airMin, METEOR.airMax);
+    this.stopCharge();
+    stopMotion(this.motion);
+    const from = { x: pl.x, y: pl.y };
+    pl.vanished = true; // en el aire: sin moverse ni golpe normal
+    pl.ch.setMoving(false, 0);
+    this.dashHit = { t: plan.t, elapsed: 0, x: tx, y: ty };
+    meteorTakeoff(this, pl.x, pl.y);
+    sfx(this, 'dash-jump');
+    const h0 = this.headPos(pl);
+    this.popText(h0.x, h0.y - 10, 'DEFENSIVO', '#ff9a4a', 26);
+    navigator.vibrate?.(25);
+    this.net?.sendAction('defensive', { kind: 'meteor', x: from.x, y: from.y, tx, ty, ms: dur * 1000 });
+    const st = { k: 0 };
+    const jump = { f: 0 }; // (usuario) los cuadros del salto del SUPER SMASH
+    applySuperJump(pl.ch, 0, jump);
+    this.tweens.add({
+      targets: st,
+      k: 1,
+      duration: dur * 1000,
+      ease: 'Linear',
+      onUpdate: () => {
+        if (!pl.vanished) return void pl.ch.releaseRemate(); // el punto terminó o se canceló
+        const po = meteorPose(from, { x: tx, y: ty }, st.k);
+        pl.x = po.x;
+        pl.y = po.y;
+        pl.lift = po.lift;
+        applySuperJump(pl.ch, st.k, jump);
+        meteorTrail(this, po.x, po.y, po.lift, pl.ch.depth, po.falling);
+      },
+      onComplete: () => {
+        pl.lift = 0;
+        pl.ch.releaseRemate();
+        if (!pl.vanished) return;
+        pl.x = tx;
+        pl.y = ty;
+        pl.vanished = false;
+        this.meteorLandFx(tx, ty, true, pl);
+      },
+    });
+    return true;
+  }
+
+  /** METEORO (caída): explosión de fuego, grietas, agachado, temblor fuerte y vibración. Usuario y rival online. */
+  private meteorLandFx(x: number, y: number, mine: boolean, a?: Actor) {
+    meteorLand(this, x, y);
+    if (a) this.landSquash(a);
+    this.cameras.main.shake(260, mine ? 0.016 : 0.01);
+    if (mine) navigator.vibrate?.([40, 20, 80]);
   }
 
   /** ALAS DE FUEGO (caída): explosión de fuego, agachado, temblor y vibración. Usuario y rival online. */
@@ -5494,6 +5621,176 @@ export class MatchScene extends Phaser.Scene {
     return true;
   }
 
+  /**
+   * (usuario) EMBESTIDA, el DEFENSIVO del PERRO: como el FLASH, si la pelota ya está en tu campo y al alcance se congela la jugada al momento;
+   * si no, espera a que llegue (dashHit.dog) y entonces se congela. Sin ESPECIAL ni ULTI del rival en juego (esas las devuelve tu raqueta).
+   */
+  private startDogDef(): boolean {
+    if (this.serveBlocked(this.player) || this.rallyForcedShot || this.ball.power || this.infernoFlight) return false;
+    if (!petDefReady(this, petOfDefensive(getProfile().defensive))) return false;
+    const plan = this.dashPlan(0.05);
+    if (!plan) return false;
+    this.stopCharge();
+    // (usuario) empieza cuando la pelota ya botó en tu campo; si aún no, espera al punto previsto (tras el bote)
+    if (this.bounces >= 1 && this.dogReturn()) return true;
+    this.dashHit = { ...plan, elapsed: 0, dog: true };
+    return true;
+  }
+
+  /** La pelota está donde el perro puede devolverla: en tu campo, viniendo hacia ti y a altura de golpe. */
+  private dogCanReach(b: BallState) {
+    return b.vx < 0 && b.x <= NET_X - 30 && b.x >= P_X[0] - DASH_BACK_REACH && b.y >= Y_MIN - 30 && b.y <= Y_MAX + 30 && b.z <= this.defensiveMaxZ();
+  }
+
+  /** Congela la jugada y lanza la EMBESTIDA (tu perro sale de tu lado). El rival online ve lo mismo ('defensive' kind 'perro'). */
+  private dogReturn(): boolean {
+    if (this.cineLock || this.phase !== 'rally' || this.serving || this.ball.power || this.infernoFlight) return false;
+    const b = this.ball.s;
+    if (!this.dogCanReach(b)) return false;
+    const pl = this.player;
+    const from = this.petFollowPos ? { ...this.petFollowPos } : { x: clamp(pl.x, P_X[0], P_X[1]), y: clamp(pl.y + PET_SIDE_Y, Y_MIN - 20, Y_MAX + 60) };
+    const ball = { x: b.x, y: b.y, z: b.z };
+    const runMs = dogDefRunMs(Math.hypot(ball.x - from.x, ball.y - from.y));
+    this.stopCharge();
+    const pet = petOfDefensive(getProfile().defensive) ?? 'perro';
+    // (09-12-2026) kind 'perro' para todas las mascotas (así lo entienden las versiones anteriores); `pet` dice cuál
+    this.net?.sendAction('defensive', { kind: 'perro', pet, x: from.x, y: from.y, bx: ball.x, by: ball.y, bz: ball.z, run: runMs });
+    this.playDogDef('player', pet, from, ball, runMs, { hit: () => this.dogShot() });
+    return true;
+  }
+
+  /** El cabezazo: devolución normal (sin carga ni poder) hacia el fondo del rival; cuenta como DEFENSIVO (recordHit). */
+  private dogShot() {
+    if (this.phase !== 'rally' || this.lastHitter === 'player' || this.serving) return;
+    this.hitDbg?.why('perro');
+    const s = this.ball.s;
+    this.timing.clear();
+    this.stopCharge();
+    const tgx = NET_X + (COURT.right - NET_X) * rand(0.55, 0.85);
+    const tgy = LAT_C + rand(-0.6, 0.6) * (HALF_W - 30);
+    s.z = Math.max(s.z, 20);
+    aimShot(s, tgx, tgy, SHOT_SPEED * 1.1, 12);
+    this.ball.setPower(false);
+    this.ball.setKind('normal');
+    if (this.net) this.netHit = { charged: false, overhead: false, volley: false };
+    this.recordHit('player', true);
+    this.bounces = 0;
+    this.ai.onPlayerHit(false);
+    sfx(this, 'golpe-fuerte', 0.7);
+  }
+
+  /** EMBESTIDA del rival online: su perro (de su lado, mirando a la derecha) hace lo mismo con el partido congelado; su golpe llega con game:hit. */
+  private netRemoteDog(d: ActionMsg['data']) {
+    if (this.cineLock || this.phase !== 'rally' || this.duel) return;
+    const pet: MascotaId = isMascotaId(d?.pet) ? d.pet : 'perro';
+    if (!petDefReady(this, pet)) return;
+    const n = [d?.x, d?.y, d?.bx, d?.by, d?.bz].map(Number);
+    if (!n.every(Number.isFinite)) return;
+    const [x, y, bx, by, bz] = n;
+    const runMs = clamp(Number(d?.run) || 400, 200, 1700);
+    this.netDeferred = [];
+    this.netRemoteCine = true;
+    this.playDogDef('bot', pet, { x: mirrorX(x), y: mirrorY(y) }, { x: mirrorX(bx), y: mirrorY(by), z: clamp(bz, 0, 400) }, runMs, {
+      // su golpe (defensivo) no hace el golpe de raqueta del rival: lo dio el perro
+      hit: () => {
+        this.netFlashSwing = { actor: this.bot, at: performance.now() };
+        this.netEndRemoteCine();
+      },
+      cancel: () => this.netEndRemoteCine(true),
+    });
+  }
+
+  /** Crea el perro de la EMBESTIDA y congela el partido hasta el cabezazo (SmashCinematic sin efectos: solo los sprites del perro). */
+  private playDogDef(who: 'player' | 'bot', pet: MascotaId, from: { x: number; y: number }, ball: { x: number; y: number; z: number }, runMs: number, cb: { hit: () => void; cancel?: () => void }) {
+    this.endDogDef();
+    const spr = this.add.sprite(0, 0, petArt(pet).dash, 0).setOrigin(0.5, 1);
+    const shadow = this.add.ellipse(0, 0, 10, 4, 0x000000, 0.3);
+    this.dogDef = { who, pet, spr, shadow, from, ball, runMs, t0: performance.now() };
+    // el que te sigue sale corriendo: no se ve mientras dura (con el partido congelado renderPetFollower no lo oculta)
+    if (who === 'player') {
+      this.petFollower?.setVisible(false);
+      this.petShadow?.setVisible(false);
+    }
+    this.tickDogDef();
+    const hitMs = dogDefHitMs(runMs, pet);
+    const bs = project(ball.x, ball.y, ball.z);
+    // (usuario) con la pelota quieta: penumbra (solo se ven los personajes, la mascota y la pelota) y la cámara se ACERCA a la pelota y vuelve a
+    // alejarse justo al cabezazo (curva seno: 0 → 1 → 0). Al terminar, la cámara queda exactamente como estaba
+    const cam = this.cameras.main;
+    const cam0 = { zoom: cam.zoom, x: cam.scrollX, y: cam.scrollY };
+    const restoreCam = () => {
+      cam.setZoom(cam0.zoom);
+      cam.scrollX = cam0.x;
+      cam.scrollY = cam0.y;
+    };
+    this.legendFade = false;
+    this.cine.start({
+      profile: { ...SMASH_CINE, durationMs: hitMs, hitAtMs: hitMs },
+      drawFx: false,
+      freeze: this.freezeSprites(),
+      executor: [],
+      leadMs: 0,
+      focus: () => ({ x: bs.sx, y: bs.sy, s: bs.s, depth: spr.depth, racketX: bs.sx, racketY: bs.sy }),
+      onFrame: (e) => {
+        this.tickDogDef();
+        this.energyCine.drawDark(DOG_DEF_FX.dark, 0.016);
+        const k = Math.sin(Math.PI * clamp(e / hitMs, 0, 1));
+        cam.setZoom(cam0.zoom * (1 + DOG_DEF_FX.zoom * k));
+        cam.scrollX = cam0.x + (bs.sx - this.scale.width / 2 - cam0.x) * DOG_DEF_FX.center * k;
+        cam.scrollY = cam0.y + (bs.sy - this.scale.height / 2 - cam0.y) * DOG_DEF_FX.center * k;
+      },
+      onHit: () => {
+        restoreCam();
+        this.legendFade = true; // la penumbra se va sola (update)
+        // el cabezazo: el impacto del SMASH normal (sprite del saque) y la pelota sale con la estela algo más ancha que un golpe normal
+        // (usuario: "no veo bien el impacto") el del saque, más grande y por encima de todo; sin su hoja, el impacto de siempre
+        if (!playServeImpact(this, bs.sx, bs.sy, 1, bs.s, who === 'player', DOG_DEF_FX.impact)) this.smashHitImpact(ball.x, ball.y, ball.z);
+        cb.hit();
+        this.ball.setImpactTrail(DOG_DEF_FX.trail, 0xffffff);
+        this.time.delayedCall(40, () => this.ball.setImpactTrail(DOG_DEF_FX.trail, 0xffffff)); // (el golpe del rival online llega después y pondría la suya)
+      },
+      onCancel: () => {
+        restoreCam();
+        this.legendFade = true;
+        this.endDogDef();
+        cb.cancel?.();
+      },
+    });
+  }
+
+  /**
+   * Cada fotograma de la EMBESTIDA: carrera en bucle (perro-dash) desde su sitio hasta quedar con la cabeza en la pelota y el cabezazo
+   * (perro-embestida, una vez), saltando hasta la altura de la pelota. Siempre de perfil mirando a la derecha y con la escala de la mascota.
+   */
+  private tickDogDef() {
+    const d = this.dogDef;
+    if (!d) return;
+    const pose = dogDefPose(performance.now() - d.t0, d.runMs, d.pet);
+    if (pose.done) {
+      this.endDogDef();
+      return;
+    }
+    const scaleAt = (s: number) => (150 * s * VIEW.CHAR_K * PET_MATCH_K * PET_MATCH_H) / PET_FRAME_VIS_H;
+    const L = dogDefLayout(pose, project(d.from.x, d.from.y), project(d.ball.x, d.ball.y), project(d.ball.x, d.ball.y, d.ball.z), scaleAt);
+    d.spr.setTexture(pose.key, pose.frame).setFlipX(L.flip).setOrigin(0.5, L.originY).setScale(L.scale).setPosition(L.sx, L.sy + 2 - L.lift).setDepth(L.sy + 0.5);
+    if (pose.kind === 'dash') petDashFx(this.add, this.tweens, d.spr, L.flip ? -1 : 1, d.pet); // (09-12-2026) efecto de velocidad
+    const shW = 150 * L.s * VIEW.CHAR_K * PET_MATCH_K * 0.4;
+    d.shadow.setPosition(L.sx, L.sy).setDisplaySize(shW, shW / 3).setDepth(L.sy - 1.01).setAlpha(0.3 * (1 - 0.5 * pose.lift));
+  }
+
+  private endDogDef() {
+    const d = this.dogDef;
+    if (!d) return;
+    this.dogDef = null;
+    d.spr.destroy();
+    d.shadow.destroy();
+    // tu perro sigue desde donde dio el cabezazo (vuelve corriendo a tu lado)
+    if (d.who === 'player' && this.petFollowPos) {
+      this.petFollowPos.x = clamp(d.ball.x, P_X[0], P_X[1]);
+      this.petFollowPos.y = d.ball.y - 20;
+    }
+  }
+
   /** Corta el TIEMPO LENTO en curso (punto terminado, cancelación): tiempo y cámara normales y el personaje en pie. */
   private slowmoAbort() {
     const pl = this.player;
@@ -5590,6 +5887,10 @@ export class MatchScene extends Phaser.Scene {
       if (this.flashReturn()) this.dashHit = null;
       return;
     }
+    if (d.dog) {
+      if (this.dogReturn()) this.dashHit = null;
+      return;
+    }
     if (this.defensiveContact(pl, s)) {
       this.dashHit = null;
       this.forcedHit(false, !!d.blink);
@@ -5639,6 +5940,52 @@ export class MatchScene extends Phaser.Scene {
       },
     });
     return true;
+  }
+
+  /** (09-12-2026) ¿TIEMPO LENTO con la cinemática anterior? solo con localStorage 'dev.slowmoCine' = '1' */
+  private slowmoCineOn() {
+    try {
+      return localStorage.getItem('dev.slowmoCine') === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  /** (09-12-2026) TIEMPO LENTO nuevo en curso (sprint del DASH en cámara lenta) */
+  private slowDash = false;
+
+  // (09-12-2026, usuario) el TIEMPO LENTO con el sprint del DASH a cámara lenta (startSlowDash) se quitó: el poder ahora es el METEORO (startMeteor).
+  // `slowDash` queda siempre en false (updateSlowDash no hace nada).
+
+  /** (09-12-2026, usuario) oscurecido de TIEMPO LENTO: todo menos la pelota, tu personaje y tu mascota (van por encima con depthBoost) */
+  private slowDim?: Phaser.GameObjects.Graphics;
+  private slowDimA = 0;
+
+  /** Cada fotograma: acerca un poco la cámara y oscurece mientras corre; al golpear o cortarse la jugada, vuelve todo a la normalidad. */
+  private updateSlowDash(realDt: number) {
+    if (this.slowDash) {
+      const done = this.phase !== 'rally' || this.lastHitter === 'player' || (!this.dashRun && !this.dashHit);
+      if (done) {
+        this.slowDash = false;
+        this.setSlowMo(1);
+        this.slowCamHold = false; // (la cámara se suelta sola: slowCam baja en ~0,15 s)
+      } else this.slowCam = Math.min(SLOW_DASH.cam, this.slowCam + realDt * SLOW_DASH.camRate);
+    }
+    if (!this.slowDash && this.slowDimA === 0) return;
+    if (this.guideDim?.visible) return; // (el tutorial maneja su propio oscurecido)
+    this.slowDimA += ((this.slowDash ? SLOW_DASH.dark : 0) - this.slowDimA) * Math.min(1, realDt * 6);
+    if (!this.slowDash && this.slowDimA < 0.01) {
+      this.slowDimA = 0;
+      this.slowDim?.setVisible(false);
+      this.player.depthBoost = 0;
+      this.ball.depthBoost = 0;
+      return;
+    }
+    this.slowDim ??= this.add.graphics().setDepth(5600);
+    const v = this.cameras.main.worldView;
+    this.slowDim.clear().fillStyle(0x02060f, this.slowDimA).fillRect(v.x - 4, v.y - 4, v.width + 8, v.height + 8).setVisible(true);
+    this.player.depthBoost = 6000;
+    this.ball.depthBoost = 6000;
   }
 
   /** ¿DASH como sprint? (DASH.enabled y sin localStorage 'dev.dashSprint' = '0') */
@@ -5740,7 +6087,7 @@ export class MatchScene extends Phaser.Scene {
     if (this.ally) sides.push(['mate', this.ally, this.net2 && this.allyRemote && this.net2MateArmed && this.phase !== 'over', this.net2MateEl]);
     for (const [k, a, on, el] of sides) {
       let g = this.smashGlow[k];
-      if (!on || a.vanished) {
+      if (!on || a.vanished || !smashArmedGlow(el)) {
         if (g) {
           g.destroy();
           this.smashGlow[k] = null;
@@ -6258,10 +6605,12 @@ export class MatchScene extends Phaser.Scene {
     showInfernoGaze(this, INFERNO_CINE.hitAtMs - GAZE_END_BEFORE_HIT_MS, this.gazeY(), this.skinOf(att === 'player' ? this.player : this.bot), power);
     this.ghosts.setLook(INFERNO_LOOK[power].ghostTint, INFERNO_LOOK[power].ghostRamp, this.doubles);
     this.legendZoneOn(run);
-    this.energyCine.setPalette(power === 'hurricane' ? HURRICANE_COL_CHARGE : undefined); // HURACÁN: la misma carga en oro y viento
+    // (09-12-2026, usuario) TORNADO: la MISMA carga del HURACÁN (sprite de concentración de la ULTI, oro y viento)
+    const hurCharge = power === 'hurricane' || power === 'helicopter';
+    this.energyCine.setPalette(hurCharge ? HURRICANE_COL_CHARGE : undefined); // HURACÁN: la misma carga en oro y viento
     this.energyCine.start();
     this.cine.start({
-      profile: power === 'hurricane' ? HURRICANE_MATCH_CINE : ENERGY_MATCH_CINE, // (17-11-2026) 1,8 s (antes 6 s)
+      profile: hurCharge ? HURRICANE_MATCH_CINE : ENERGY_MATCH_CINE, // (17-11-2026) 1,8 s (antes 6 s)
       freeze: this.doubles ? this.freezeSprites() : [...sprites, ...spritesIn(V.ch)], // 2v2: los cuatro (como las demás cinemáticas)
       executor: sprites,
       leadMs: 0,
@@ -6294,7 +6643,7 @@ export class MatchScene extends Phaser.Scene {
     const now = performance.now();
     const dt = Math.min(0.05, (now - run.lastAt) / 1000);
     run.lastAt = now;
-    if (run.power !== 'hurricane') {
+    if (run.power === 'energy') {
       const f = this.cineFocus(A);
       this.energyCine.drawCharge(e / ENERGY_MATCH_K, { ...f, feetY: project(A.x, A.y).sy });
     }
@@ -6511,7 +6860,12 @@ export class MatchScene extends Phaser.Scene {
       const FH = HURRICANE.firstHit;
       shotBallAt(s0, s0.t0, run.pb);
       this.legendLocal(run, run.pb, run.pb);
-      this.legendHitFx(run.pb.x, run.pb.y, run.pb.z, FH.k, FH.sound, FH.volume);
+      // (09-12-2026, usuario) TORNADO: el 1.er golpe con el sprite del golpe de la ULTI (ulti-impact) en vez del choque eléctrico
+      const up = project(run.pb.x, run.pb.y, run.pb.z);
+      if (helicopter && ultiImpactFx(this, 'helicopter', up.sx, up.sy, up.s, 3502)) {
+        sfx(this, FH.sound, FH.volume);
+        this.cameras.main.flash(160, 220, 240, 255);
+      } else this.legendHitFx(run.pb.x, run.pb.y, run.pb.z, FH.k, FH.sound, FH.volume);
       // (30-11-2026) HELICÓPTERO: el 1.er golpe ya sale como la pelota eléctrica de la ULTI (el HURACÁN, con su viento)
       if (helicopter) this.fire.setElement('helicopter');
       else {
@@ -6634,8 +6988,8 @@ export class MatchScene extends Phaser.Scene {
       if (!actor.ch.remateJump()) actor.ch.remateHold();
       this.energyCine.hideCharge();
       const takeoff = this.legendLocal(run, hop.from, { ...hop.from });
-      defFx.helicopterTakeoff(this, takeoff.x, takeoff.y, t - lift.t0);
-      sfx(this, 'dash-jump');
+      // (09-12-2026, usuario) el salto con el polvo (y sonido) del SUPER SMASH
+      defFx.superSmashTakeoff(this, takeoff.x, takeoff.y, actor.ch.depth);
     }
     const spinT = t - hop.spinAt;
     if (spinT < 0) return false;
@@ -6995,7 +7349,11 @@ export class MatchScene extends Phaser.Scene {
           onUpdate: keepTornadoPose ? (tween) => {
             if (tween.progress >= guardProgress) A.ch.setHelicopterFrame();
           } : undefined,
-          onComplete: keepTornadoPose ? () => A.ch.setHelicopterFrame() : undefined,
+          onComplete: () => {
+            if (keepTornadoPose) A.ch.setHelicopterFrame();
+            // (09-12-2026, usuario) TORNADO: al caer tras el último golpe, el aterrizaje del SUPERSALTO (sprite en el suelo, grietas y temblor)
+            if (run.power === 'helicopter' && landingMs > 0) this.jumpLandFx(A.x, A.y, run.att === 'player');
+          },
         });
       }
     }
@@ -10090,6 +10448,7 @@ export class MatchScene extends Phaser.Scene {
 
     if (res.matchWinner !== null) {
       const win = res.matchWinner === 0;
+      if (win) this.petCelebrateUntil = Infinity; // (09-12-2026, usuario) la mascota celebra el partido ganado hasta el final
       if (win) this.tutMission('tWin'); // (24-11-2026) misión del tutorial "Gana el partido"
       // (19-11-2026, usuario) en el 2v2, los CUATRO: celebra la pareja ganadora y la otra hace su derrota
       const tm = this.teams();
@@ -10214,6 +10573,7 @@ export class MatchScene extends Phaser.Scene {
     if (this.botAura?.active) this.botAura.stop();
   }
   private endMatch(win: boolean, surrendered = false, rivalLeft = false) {
+    if (win) this.petCelebrateUntil = Infinity; // (09-12-2026) también al ganar por rendición / fin del servidor (red)
     this.duelAbort('end');
     this.zoneOffAll();
     this.phase = 'over';
@@ -10248,7 +10608,8 @@ export class MatchScene extends Phaser.Scene {
         botName: this.botName,
         rivalLevel: this.rivalLevel,
         rivalSkin: this.rivalPick ?? undefined, // (25-11-2026) la revancha, con el mismo rival
-        ...(this.doubles ? { doubles: { allyName: this.allyName, rival2Name: this.rival2Name, duo: this.duo ?? undefined }, pointStats: this.bot === this.rivalActors[1] ? { ...this.pointStats, r1: this.pointStats.r2, r2: this.pointStats.r1 } : { ...this.pointStats } } : {}),
+        ...(this.botRank ? { botRank: this.botRank } : {}), // (09-12-2026) y con el mismo nivel
+        ...(this.doubles ? { likes: this.likeData(), doubles: { allyName: this.allyName, rival2Name: this.rival2Name, duo: this.duo ?? undefined }, pointStats: this.bot === this.rivalActors[1] ? { ...this.pointStats, r1: this.pointStats.r2, r2: this.pointStats.r1 } : { ...this.pointStats } } : {}),
         lan: !!this.net,
         // MISIONES POR PARTIDA cumplidas (MatchEndScene las paga en ADICIONALES); en 2v2 no hay
         // (08-12-2026, usuario) EVENTOS: sin misiones; el resumen de retos y errores
@@ -10563,7 +10924,21 @@ export class MatchScene extends Phaser.Scene {
     this.chargeFull = this.charge >= 1;
     // instante exacto (reloj de simulación) en que el medidor llega al 100 %: para la CARGA PERFECTA
     if (prev < 1 && this.chargeFull) this.chargeFullAt = this.simClock + (1 - prev) * 1.1;
+    if (prev < 1 && this.chargeFull) this.chargeFullBurst();
     this.chargeAt = this.simClock + dt; // instante al que corresponde `charge`
+  }
+
+  /** (09-12-2026, usuario) VOLCÁN / GALAXIA (legendarios): al llenar la carga tiembla la pantalla y sale una onda de su color desde los pies */
+  private chargeFullBurst() {
+    const col = this.chargeSpriteOn ? CHARGE_FULL_BURST[this.chargeKind] : undefined;
+    if (col === undefined) return;
+    this.cameras.main.shake(this.chargeKind === 'volcan' ? 320 : 240, this.chargeKind === 'volcan' ? 0.007 : 0.005);
+    const p = project(this.player.x, this.player.y);
+    const w = 150 * p.s * VIEW.CHAR_K;
+    for (const [d, a] of [[0, 0.9], [110, 0.6]] as const) {
+      const e = this.add.ellipse(p.sx, p.sy, w, w * 0.32).setStrokeStyle(6, col, a).setFillStyle(col, 0.12).setBlendMode(Phaser.BlendModes.ADD).setDepth(p.sy - 0.5 + (this.player.depthBoost ?? 0)).setScale(0.8);
+      this.tweens.add({ targets: e, scale: 2.6, alpha: 0, delay: d, duration: 480, ease: 'Cubic.easeOut', onComplete: () => e.destroy() });
+    }
   }
 
   /** Instante de llenado del medidor: el real si ya se llenó, o el previsto si le falta poco. */
@@ -10589,7 +10964,7 @@ export class MatchScene extends Phaser.Scene {
     // efecto con sprites: también se dibuja al soltar (se disipa con sus últimos frames)
     if (sprite) {
       if (this.charging) this.chargeSprite.setCharge(this.charge);
-      this.chargeSprite.render(dt, p.sx, p.sy, p.s, p.sy + boost);
+      this.chargeSprite.render(dt, p.sx, p.sy, p.s, p.sy + boost, this.charging ? (this.player.ch.chargingForehand() ? CHARGE_FOREHAND_DX : 0) : undefined);
     }
     if (!this.charging) return;
     const k = p.s * VIEW.CHAR_K;
@@ -12450,7 +12825,7 @@ export class MatchScene extends Phaser.Scene {
     const x = p.sx;
     const y = p.sy;
     if (power) {
-      if ((el === 'kraken' || el === 'dragon' || el === 'paint' || el === 'prism' || el === 'comet') && smashStrikeFx(this, el, x, y, p.s, 3500)) {
+      if ((el === 'kraken' || el === 'dragon' || el === 'lava' || el === 'paint' || el === 'prism' || el === 'comet') && smashStrikeFx(this, el, x, y, p.s, 3500)) {
         this.cameras.main.shake(90, 0.005);
         return;
       }
@@ -12856,6 +13231,7 @@ export class MatchScene extends Phaser.Scene {
 
   /** Mascota equipada: sigue al jugador con retraso y corre detrás de él, respetando la perspectiva de la cancha. */
   private renderPetFollower() {
+    this.tickDogDef(); // (usuario) EMBESTIDA: los cuadros que quedan tras el cabezazo, con el partido ya en marcha
     const pet = this.petFollower;
     const pos = this.petFollowPos;
     if (!pet || !pos) return;
@@ -12872,20 +13248,30 @@ export class MatchScene extends Phaser.Scene {
     pos.y += (goal.y - pos.y) * ease;
     const to = project(pos.x, pos.y);
     const moving = Math.hypot(goal.x - pos.x, goal.y - pos.y) > 5;
-    if (moving) {
-      if (pet.anims.currentAnim?.key !== MASCOTA_PERRO_ANIM || !pet.anims.isPlaying) pet.play(MASCOTA_PERRO_ANIM);
+    // (09-12-2026, usuario) REACCIONES: CELEBRA al ganar un juego (2,5 s) y el partido (hasta el final); SORPRENDIDO mientras tu personaje está aturdido.
+    // (v2) sus hojas miran a la DERECHA, como las demás: espejo para mirar al jugador, que está a su izquierda
+    if (this.score.games[0] > this.petGamesSeen) this.petCelebrateUntil = Math.max(this.petCelebrateUntil, this.time.now + 2500);
+    this.petGamesSeen = this.score.games[0];
+    const an = this.petA.anim;
+    const react = this.time.now < this.petCelebrateUntil && this.anims.exists(an.celebrando) ? an.celebrando
+      : pl.stun > 0 && this.anims.exists(an.sorprendido) ? an.sorprendido : null;
+    if (react) {
+      if (pet.anims.currentAnim?.key !== react || !pet.anims.isPlaying) pet.play(react);
+      pet.setFlipX(project(pl.x, pl.y).sx < to.sx);
+    } else if (moving) {
+      if (pet.anims.currentAnim?.key !== an.run || !pet.anims.isPlaying) pet.play(an.run);
       pet.setFlipX(to.sx < from.sx);
     } else {
       // (09-12-2026, usuario: "mira para el otro lado") quieto mira HACIA el jugador, que está a su izquierda (las hojas miran a la derecha: espejo)
       const faceJ = project(pl.x, pl.y).sx < to.sx;
-      if (pet.anims.currentAnim?.key === MASCOTA_PERRO_PATITAS_ANIM && pet.anims.isPlaying) {
+      if (pet.anims.currentAnim?.key === an.patitas && pet.anims.isPlaying) {
         pet.setFlipX(faceJ);
-      } else if (this.anims.exists(MASCOTA_PERRO_PATITAS_ANIM) && this.time.now >= this.petPatitasNextAt) {
-        pet.play(MASCOTA_PERRO_PATITAS_ANIM);
+      } else if (this.anims.exists(an.patitas) && this.time.now >= this.petPatitasNextAt) {
+        pet.play(an.patitas);
         pet.setFlipX(faceJ);
         this.petPatitasNextAt = this.time.now + Phaser.Math.Between(9000, 16000);
-      } else if (this.anims.exists(MASCOTA_PERRO_IDLE_ANIM)) {
-        if (pet.anims.currentAnim?.key !== MASCOTA_PERRO_IDLE_ANIM || !pet.anims.isPlaying) pet.play(MASCOTA_PERRO_IDLE_ANIM);
+      } else if (this.anims.exists(an.idle)) {
+        if (pet.anims.currentAnim?.key !== an.idle || !pet.anims.isPlaying) pet.play(an.idle);
         pet.setFlipX(faceJ);
       }
     }
@@ -12896,11 +13282,14 @@ export class MatchScene extends Phaser.Scene {
     // (09-12-2026, usuario) SOMBRA de la mascota, como la del personaje (elipse negra al 30 % en el suelo, bajo ella)
     this.petShadow ??= this.add.ellipse(0, 0, 10, 4, 0x000000, 0.3);
     const shW = bodyH * 0.4; // (09-12-2026, usuario) un poco menos grande (antes 0,5)
-    this.petShadow.setPosition(to.sx, to.sy).setSize(shW, shW / 3).setDisplaySize(shW, shW / 3).setDepth(to.sy - 1.01).setVisible(!pl.vanished && !pl.launched);
+    // (usuario) mientras hace la EMBESTIDA, el perro es el del DEFENSIVO (dogDef): el que te sigue no se ve
+    const petOn = !pl.vanished && !pl.launched && this.dogDef?.who !== 'player';
+    const petBoost = this.slowDimA > 0 ? 6000 : 0; // (09-12-2026, usuario) TIEMPO LENTO: tu mascota por encima del oscurecido
+    this.petShadow.setPosition(to.sx, to.sy).setSize(shW, shW / 3).setDisplaySize(shW, shW / 3).setDepth(to.sy - 1.01 + petBoost).setVisible(petOn);
     pet.setPosition(to.sx, to.sy + 2)
       .setScale(petScale)
-      .setDepth(to.sy - 1)
-      .setVisible(!pl.vanished && !pl.launched);
+      .setDepth(to.sy - 1 + petBoost)
+      .setVisible(petOn);
     // (09-12-2026, usuario) ATURDIDO: la mascota (y su sombra) se ven NÍTIDAS como tu personaje, no bajo la niebla (stunFog.keepSharp; se registra una vez)
     this.stunFog?.keepSharp(pet);
     this.stunFog?.keepSharp(this.petShadow);
@@ -16849,6 +17238,7 @@ export class MatchScene extends Phaser.Scene {
     // --- jugador
     const pl = this.player;
     this.updateDashSprint(dt); // DASH sprint: el recorrido mueve al jugador (arranque / sprint / frenada)
+    this.updateSlowDash(realDt); // (09-12-2026) TIEMPO LENTO: cámara lenta y zoom suave mientras corre
     this.updateShadowRun(dt); // SOMBRA: el clon corre al punto y al llegar cambias tu lugar con él
     const frozen =
       this.g8ControlsBlocked() ||
@@ -19632,7 +20022,7 @@ export class MatchScene extends Phaser.Scene {
    * tiempos. Su recorrido lo dibujan sus estados (llega a donde llegó él).
    */
   private net2Defensive(a: Actor, d: ActionMsg['data']) {
-    if (!d || this.phase === 'over' || d.kind === 'slowmo') return;
+    if (!d || this.phase === 'over' || d.kind === 'slowmo' || d.kind === 'perro') return; // (EMBESTIDA: aún no en 2v2 online)
     if (d.kind === 'flash') {
       this.net2YieldCine();
       this.netRemoteFlash(a, d);
@@ -19690,16 +20080,41 @@ export class MatchScene extends Phaser.Scene {
       const ms = clamp(Number(d.ms) || 300, 150, 1000);
       this.tweens.add({ targets: a, lift: 70, duration: ms / 2, yoyo: true, ease: 'Sine.easeOut', onComplete: () => (a.lift = 0) });
     }
+    if (d.kind === 'meteor') {
+      // (09-12-2026) METEORO del compañero / rival 2v2: despegue de fuego, sube alto y cae con la explosión (su recorrido llega por los estados)
+      meteorTakeoff(this, a.x, a.y);
+      sfx(this, 'dash-jump');
+      const ms = clamp(Number(d.ms) || 600, 150, 1000);
+      const st = { k: 0 };
+      const jump = { f: 0 }; // (09-12-2026, usuario) los cuadros del salto del SUPER SMASH
+      this.tweens.add({
+        targets: st, k: 1, duration: ms, ease: 'Linear',
+        onUpdate: () => {
+          const po = meteorPose({ x: 0, y: 0 }, { x: 0, y: 0 }, st.k);
+          a.lift = po.lift * 0.6;
+          applySuperJump(a.ch, st.k, jump);
+          meteorTrail(this, a.x, a.y, a.lift, a.ch.depth, po.falling);
+        },
+        onComplete: () => {
+          a.lift = 0;
+          a.ch.releaseRemate();
+          if (this.phase !== 'over') this.meteorLandFx(a.x, a.y, false, a);
+        },
+      });
+    }
     if (d.kind === 'wings') {
       // (03-12-2026) ALAS DE FUEGO del compañero / rival 2v2: despegue de fuego, alas durante el vuelo y caída con explosión
       wingsTakeoff(this, a.x, a.y);
-      this.takeoffSquash(a);
       sfx(this, 'dash-jump');
       const ms = clamp(Number(d.ms) || 400, 150, 1000);
       attachFireWings(this, a.ch, ms + 60);
+      // (09-12-2026, usuario) los cuadros del salto del SUPER SMASH durante el vuelo
+      const jump = { f: 0 };
+      this.tweens.addCounter({ from: 0, to: 1, duration: ms, onUpdate: (tw) => applySuperJump(a.ch, tw.getValue() ?? 0, jump) });
       this.tweens.add({
         targets: a, lift: 95, duration: ms / 2, yoyo: true, ease: 'Sine.easeOut', onComplete: () => {
           a.lift = 0;
+          a.ch.releaseRemate();
           if (this.phase !== 'over') this.wingsLandFx(a.x, a.y, false, a);
         }
       });
@@ -20251,6 +20666,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   private netApplyAction(a: ActionMsg) {
+    if (a.kind === 'like') return this.netLike(a.data); // (09-12-2026) ME GUSTA del 2v2 (también tras el partido)
     // (07-12-2026) el DEFENSIVO del rival no se activó: su motivo sobre él (una vez cada 5 s)
     if (a.kind === 'def-fail') return this.defFail('bot', String(a.data?.c ?? ''), true);
     if (a.kind !== 'ping' && a.kind !== 'pong') this.wdTouch();
@@ -20367,6 +20783,10 @@ export class MatchScene extends Phaser.Scene {
       this.netRemoteWarp(d);
       return;
     }
+    if (d?.kind === 'perro') {
+      this.netRemoteDog(d);
+      return;
+    }
     if (d?.kind === 'slowmo') {
       // TIEMPO LENTO del rival: él corre en cámara lenta (llega por sus estados) y al llegar empieza su cinemática: aquí se congela el
       // partido el mismo tiempo, él se estira en cámara lenta y su golpe (game:hit) se aplica al terminar. Sin mover nuestra cámara.
@@ -20440,7 +20860,7 @@ export class MatchScene extends Phaser.Scene {
       });
       return;
     }
-    const kind = d?.kind === 'shadow' || d?.kind === 'jump' || d?.kind === 'flip' || d?.kind === 'skate' || d?.kind === 'wings' ? d.kind : null;
+    const kind = d?.kind === 'shadow' || d?.kind === 'jump' || d?.kind === 'flip' || d?.kind === 'skate' || d?.kind === 'wings' || d?.kind === 'meteor' ? d.kind : null;
     const from = this.netBotPos(d?.x, d?.y);
     const to = this.netBotPos(d?.tx, d?.ty);
     if (!kind || !from || !to || this.phase === 'over') return;
@@ -20475,10 +20895,16 @@ export class MatchScene extends Phaser.Scene {
     } else if (kind === 'wings') {
       // (03-12-2026) ALAS DE FUEGO del rival: despegue de fuego y sus alas durante el vuelo
       wingsTakeoff(this, bt.x, bt.y);
-      this.takeoffSquash(bt);
+      fly.jump = { f: 0 }; // (09-12-2026, usuario) con los cuadros del salto del SUPER SMASH
       sfx(this, 'dash-jump');
       fly.wings = attachFireWings(this, bt.ch, dur * 1000 + 80);
       this.popText(h.x, h.y - 10, 'DEFENSIVO', '#ffb35a', 26);
+    } else if (kind === 'meteor') {
+      // (09-12-2026) METEORO del rival: despegue de fuego; el vuelo y la caída los dibuja netBotFlyTick / netEndBotFly
+      meteorTakeoff(this, bt.x, bt.y);
+      fly.jump = { f: 0 };
+      sfx(this, 'dash-jump');
+      this.popText(h.x, h.y - 10, 'DEFENSIVO', '#ff9a4a', 26);
     } else {
       // SUPERSALTO / VOLTERETA del rival: despegue con polvo
       this.dustFx(bt.x, bt.y);
@@ -20592,10 +21018,18 @@ export class MatchScene extends Phaser.Scene {
         this.renderActorPose(bt);
         this.dashFx.ghost(bt.ch, f.ghosts++, bt.ch.depth);
       }
+    } else if (f.kind === 'meteor') {
+      const po = meteorPose(f.from, f.to, k);
+      bt.x = po.x;
+      bt.y = po.y;
+      bt.lift = po.lift;
+      if (f.jump) applySuperJump(bt.ch, k, f.jump);
+      meteorTrail(this, po.x, po.y, po.lift, bt.ch.depth, po.falling);
     } else {
       bt.x = x;
       bt.y = y;
       bt.lift = 4 * (f.kind === 'wings' ? WINGS.height : JUMP.height) * k * (1 - k);
+      if (f.jump) applySuperJump(bt.ch, k, f.jump);
       if (f.kind !== 'wings' && f.ghosts < 3 && k >= (f.ghosts + 1) / 4) {
         this.renderActorPose(bt);
         this.dashFx.ghost(bt.ch, f.ghosts++, bt.ch.depth);
@@ -20616,6 +21050,7 @@ export class MatchScene extends Phaser.Scene {
     bt.spin = undefined;
     f.trail?.finish(); // el camino de hielo se derrite aunque el vuelo se corte
     f.wings?.stop();
+    if (f.jump) bt.ch.releaseRemate(); // (salto del SUPER SMASH: vuelve a su pose normal)
     if (f.kind === 'skate') bt.ch.setSprint(false, Math.sign(f.to.y - f.from.y) || 1, arrived);
     if (f.clone) {
       const c = f.clone;
@@ -20630,6 +21065,7 @@ export class MatchScene extends Phaser.Scene {
     } else if (f.kind === 'flip') this.flipLandFx(bt, f.to.x, f.to.y, false);
     else if (f.kind === 'skate') iceSprayFx(this, f.to.x, f.to.y, Math.sign(f.to.y - f.from.y) || 1);
     else if (f.kind === 'wings') this.wingsLandFx(f.to.x, f.to.y, false, bt);
+    else if (f.kind === 'meteor') this.meteorLandFx(f.to.x, f.to.y, false, bt);
     else this.jumpLandFx(f.to.x, f.to.y, false, bt);
     bt.x = f.to.x;
     bt.y = f.to.y;

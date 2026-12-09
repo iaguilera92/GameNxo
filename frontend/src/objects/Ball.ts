@@ -255,7 +255,7 @@ const TRAIL_COLOR: Record<ShotKind, number> = {
   normal: 0xffffff, // sin uso: el golpe normal no deja estela salvo con un estilo equipado (Ball.update)
   drop: 0xffffff, // corta: blanca (la única con estela blanca)
   lob: 0xffd23f, // globo: amarillo (jugador y rival)
-  side: 0x6ec1ff, // cruzada izquierda/derecha: azul suave
+  side: 0x6ec1ff, // cruzada izquierda/derecha: sin uso sin estilo (09-12-2026, como el normal)
   power: 0xff7a1e, // smash: naranja
 };
 const COMBO_SPIN_COLOR = 0x63ffc2;
@@ -665,8 +665,9 @@ export class Ball {
     // estela tipo "viento": cinta cónica del color del golpe
     this.boost = Math.max(0, this.boost - dt * 1.3);
     const styled = this.look && (this.kind === 'normal' || this.kind === 'side') ? this.look.trail : null;
-    // golpe NORMAL sin estilo equipado (POR DEFECTO): sin estela
-    if (!this.power && this.kind === 'normal' && !this.look && !this.comboSpinActive && !this.comboStrength && !this.comboPrecision) {
+    // golpe NORMAL y CRUZADO (izquierda / derecha) sin estilo equipado (POR DEFECTO): sin estela. (09-12-2026, usuario) el cruzado ya no deja
+    // su estela azul por defecto: el azul es la ESTELA AZUL (style:blue), premio sorpresa del Pase
+    if (!this.power && (this.kind === 'normal' || this.kind === 'side') && !this.look && !this.comboSpinActive && !this.comboStrength && !this.comboPrecision) {
       this.history = [];
       this.trail.clear();
       this.fxParts.tick(null, air.sx, sy, scale, dt); // deja que se apaguen solas las partículas del golpe anterior

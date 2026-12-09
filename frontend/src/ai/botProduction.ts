@@ -27,4 +27,32 @@ export const BOT_PRODUCTION = Object.freeze({
   dropZero: Object.freeze({ chance: 0.7, cooldownS: 12 }),
   /** SUPER SMASH: probabilidad en cada globo (sin límite por juego) */
   remateChance: 1,
+  /**
+   * (09-12-2026, usuario) NIVEL DEL BOT según sus VICTORIAS (las que muestra la VS), sorteado en cada búsqueda 1v1 con el modo desarrollo:
+   *  élite  +100 victorias, muy bueno y difícil de ganar (30 %)
+   *  bueno  +50 victorias, juega bien (30 %)
+   *  normal menos de 25 victorias, el bot de siempre (40 %): el tramo de `tier`
+   * `difficulty` = la de BotProfile (difícil 0,6 · experto 0,75); null = la de `tier`. AJUSTES › rival o 'dev.botTier' mandan si están puestos.
+   */
+  ranks: Object.freeze([
+    Object.freeze({ id: 'elite', chance: 0.3, wins: [100, 180] as const, difficulty: 0.92 as number | null, name: 'Élite' }),
+    Object.freeze({ id: 'bueno', chance: 0.3, wins: [50, 99] as const, difficulty: 0.78 as number | null, name: 'Bueno' }),
+    Object.freeze({ id: 'normal', chance: 0.4, wins: [5, 24] as const, difficulty: null as number | null, name: '' }),
+  ]),
 });
+
+export type BotRankId = 'elite' | 'bueno' | 'normal';
+
+/** Sortea el nivel del bot (BOT_PRODUCTION.ranks). */
+export function rollBotRank(rnd = Math.random): BotRankId {
+  let r = rnd();
+  for (const k of BOT_PRODUCTION.ranks) {
+    if (r < k.chance) return k.id as BotRankId;
+    r -= k.chance;
+  }
+  return 'normal';
+}
+
+export function botRankDef(id: string | null | undefined) {
+  return BOT_PRODUCTION.ranks.find((k) => k.id === id) ?? null;
+}

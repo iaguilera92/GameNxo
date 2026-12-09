@@ -128,11 +128,11 @@ test('el contador incluye solo personajes con maestría completa, incluso de par
   assert.equal(P.completedMasteries(r.state.mastery), 3);
   assert.deepEqual(r.state.masteryPending.mai, [10]);
 });
-test('nivel 5 = PREMIO OCULTO: una reacción común nueva; con todas, dinero', () => {
+test('nivel 5 = PREMIO OCULTO: una reacción común nueva DE ESE PERSONAJE; con todas, dinero', () => {
   const s = { ...newPlayer(), mastery: { mat: 27 }, masteryPending: { mat: [5] } };
   const r = OPS.claimMasteryReward(migratePlayer(s), 'mat', 5);
-  assert.ok(r.emote && r.state.owned.includes(`emote:${r.emote}`));
-  const all = migratePlayer({ ...s, owned: [...newPlayer().owned, 'emote:happy', 'emote:cool', 'emote:wow', 'emote:cry'] });
+  assert.ok(r.emote && r.state.owned.includes(`emote:${r.emote}:mat`));
+  const all = migratePlayer({ ...s, owned: [...newPlayer().owned, 'emote:happy:mat', 'emote:cool:mat', 'emote:wow:mat', 'emote:cry:mat'] });
   const d = OPS.claimMasteryReward(all, 'mat', 5);
   assert.equal(d.emote, undefined);
   assert.equal(d.dupCash, P.MASTERY_MYSTERY_DUP_CASH);

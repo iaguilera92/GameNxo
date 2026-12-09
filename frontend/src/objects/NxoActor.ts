@@ -1148,6 +1148,11 @@ export class NxoActor {
     this.playClip(this.mk('brake-turn'));
   }
 
+  /** (09-12-2026) ¿cargando con la pose de la DERECHA (forehand-power, golpes-3)? (el aro de la carga se corre a la izquierda) */
+  chargingForehand(): boolean {
+    return this.charging && this.facing > 0;
+  }
+
   setCharging(on: boolean) {
     const changed = this.charging !== on;
     this.charging = on;

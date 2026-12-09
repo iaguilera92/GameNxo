@@ -37,25 +37,42 @@ interface Art {
 
 /** valores que imprime tools/build-charge-fx.mjs */
 export const CHARGE_ART: Record<SpriteChargeFx, Art> = {
+  // (09-12-2026, usuario, optimización de peso) TODAS las hojas nuevas bajadas de cuadros de 480 a 360 de ancho, WebP calidad 85 (6,5 MB -> 3,7 MB y
+  // ~44 % menos memoria): el aro se ve a ~200 px en el teléfono, 360 sobra. Las de 480 en _temp/respaldo_oficial/cargando/hojas-480-q92/.
+  // Hoja nueva: build-charge-sheet.py <id> ... --fw 360 (calidad 85 por defecto). Las notas "--fw 480" / "cuadros 480 x N" de abajo son de antes.
   // Fuego actualizado (22-11-2026): valores recalculados desde charge-fire.png.
-  fire: { key: 'charge-fire', file: 'assets/charge-fire.webp', cw: 256, ch: 226, anchorFy: 0.832, ringFill: 0.72, additive: true },
-  energy: { key: 'charge-energy', file: 'assets/charge-energy.webp', cw: 256, ch: 230, anchorFy: 0.83, ringFill: 0.88, additive: true },
-  hielo: { key: 'charge-hielo', file: 'assets/charge-hielo.webp', cw: 256, ch: 243, anchorFy: 0.848, ringFill: 0.85, additive: true },
-  // tulipán (11-11-2026): hoja nueva en .webp (la herramienta saca el .png y tools/convert-image.mjs lo pasa a webp)
-  tulip: { key: 'charge-tulip', file: 'assets/charge-tulip.webp', cw: 256, ch: 256, anchorFy: 0.84, ringFill: 0.83, additive: false },
-  light: { key: 'charge-light', file: 'assets/charge-light.webp', cw: 256, ch: 204, anchorFy: 0.809, ringFill: 0.82, additive: true },
-  // Sombra y Viento (id interno `wild`, 22-11-2026): valores calculados por tools/build-charge-fx.mjs.
-  shadow: { key: 'charge-shadow', file: 'assets/charge-shadow.webp', cw: 256, ch: 193, anchorFy: 0.829, ringFill: 0.76, additive: true },
-  // (22-11-2026, usuario: se veía cortado) Viento recortado por franjas (mode 'bands'), ya no por rejilla
-  wild: { key: 'charge-wild', file: 'assets/charge-wild.webp', cw: 256, ch: 220, anchorFy: 0.859, ringFill: 0.75, additive: true },
-  luz: { key: 'charge-luz', file: 'assets/charge-luz.webp', cw: 256, ch: 222, anchorFy: 0.847, ringFill: 0.79, additive: true },
-  glitch: { key: 'charge-glitch', file: 'assets/charge-glitch.webp', cw: 256, ch: 228, anchorFy: 0.838, ringFill: 0.88, additive: true },
-  // TIEMPO (09-12-2026): hoja nueva de 8 cuadros de 320 x 266 (tools/build-charge-sheet.py time, fuente art/cargando/cargando-time.png)
-  time: { key: 'charge-time', file: 'assets/charge-time.webp', cw: 320, ch: 266, anchorFy: 0.5, ringFill: 0.9, additive: true, loop: { frames: 8, fps: 8, start: 0.8, grow: 1, outS: 0.25 } },
+  // (09-12-2026, usuario) FUEGO rehecho con la estructura nueva y más HD: art/cargando/cargando-fire.png (8 cuadros 2 x 4 sobre negro, 1024 x 1536) ->
+  // py tools/build-charge-sheet.py fire --bg black --cols 2 --rows 4 --fw 480 (cuadros 480 x 363; la hoja de 10 cuadros en _temp/respaldo_oficial/cargando/)
+  fire: { key: 'charge-fire', file: 'assets/charge-fire.webp', cw: 360, ch: 272, anchorFy: 0.774, ringFill: 0.9, additive: true, loop: { frames: 8, fps: 8, start: 0.8, grow: 0.25, outS: 0.25 } },
+  // (09-12-2026, usuario) TODOS rehechos como el FUEGO (Codex): art/cargando/cargando-<id>.png, 8 cuadros 2 x 4 de 1024 x 1536, sobre NEGRO (tulipán y sombra
+  // sobre verde, se pintan normales) -> py tools/build-charge-sheet.py <id> --bg black|green --cols 2 --rows 4 --fw 480. anchorFy / ringFill medidos con el
+  // centro del hueco del aro (+0,017, la misma corrección que el fuego aprobado). Las tiras de 10 cuadros, en _temp/respaldo_oficial/cargando/*-anterior.webp
+  energy: { key: 'charge-energy', file: 'assets/charge-energy.webp', cw: 360, ch: 234, anchorFy: 0.746, ringFill: 0.89, additive: true, loop: { frames: 8, fps: 8, start: 0.8, grow: 0.25, outS: 0.25 } },
+  hielo: { key: 'charge-hielo', file: 'assets/charge-hielo.webp', cw: 360, ch: 251, anchorFy: 0.781, ringFill: 0.89, additive: true, loop: { frames: 8, fps: 8, start: 0.8, grow: 0.25, outS: 0.25 } },
+  light: { key: 'charge-light', file: 'assets/charge-light.webp', cw: 360, ch: 263, anchorFy: 0.796, ringFill: 0.89, additive: true, loop: { frames: 8, fps: 8, start: 0.8, grow: 0.25, outS: 0.25 } },
+  wild: { key: 'charge-wild', file: 'assets/charge-wild.webp', cw: 360, ch: 229, anchorFy: 0.781, ringFill: 0.91, additive: true, loop: { frames: 8, fps: 8, start: 0.8, grow: 0.25, outS: 0.25 } },
+  luz: { key: 'charge-luz', file: 'assets/charge-luz.webp', cw: 360, ch: 262, anchorFy: 0.808, ringFill: 0.88, additive: true, loop: { frames: 8, fps: 8, start: 0.8, grow: 0.25, outS: 0.25 } },
+  glitch: { key: 'charge-glitch', file: 'assets/charge-glitch.webp', cw: 360, ch: 199, anchorFy: 0.755, ringFill: 0.9, additive: true, loop: { frames: 8, fps: 8, start: 0.8, grow: 0.25, outS: 0.25 } },
+  tulip: { key: 'charge-tulip', file: 'assets/charge-tulip.webp', cw: 360, ch: 252, anchorFy: 0.833, ringFill: 0.94, additive: false, loop: { frames: 8, fps: 8, start: 0.8, grow: 0.25, outS: 0.25 } },
+  shadow: { key: 'charge-shadow', file: 'assets/charge-shadow.webp', cw: 360, ch: 257, anchorFy: 0.833, ringFill: 0.93, additive: false, loop: { frames: 8, fps: 8, start: 0.8, grow: 0.25, outS: 0.25 } },
+  pulso: { key: 'charge-pulso', file: 'assets/charge-pulso.webp', cw: 360, ch: 130, anchorFy: 0.616, ringFill: 0.9, additive: true, loop: { frames: 8, fps: 8, start: 0.8, grow: 0.25, outS: 0.25 } },
+  // (09-12-2026, usuario) TIEMPO rehecho (Codex) con el formato nuevo: 2 x 4 sobre negro, cuadros 480 x 361; anchorFy medido con el centro de las bandas del aro
+  // calibrado con el fuego aprobado (+0,044). La hoja 4 x 2 anterior en _temp/respaldo_oficial/cargando/charge-time-4x2-anterior.webp
+  // (09-12-2026, usuario) LEGENDARIOS nuevos (Codex, 2 x 4; cada fila venía más arriba: alineadas en la fuente). VOLCÁN sobre verde (rocas oscuras: sin suma de luz)
+  // (09-12-2026, usuario) ARENA (épico, Codex 2 x 4 sobre verde; fila 3 bajada 17 px en la fuente)
+  arena: { key: 'charge-arena', file: 'assets/charge-arena.webp', cw: 360, ch: 224, anchorFy: 0.764, ringFill: 0.96, additive: false, loop: { frames: 8, fps: 8, start: 0.8, grow: 0.25, outS: 0.25 } },
+  volcan: { key: 'charge-volcan', file: 'assets/charge-volcan.webp', cw: 360, ch: 238, anchorFy: 0.791, ringFill: 0.88, additive: false, loop: { frames: 8, fps: 8, start: 0.8, grow: 0.25, outS: 0.25 } },
+  galaxia: { key: 'charge-galaxia', file: 'assets/charge-galaxia.webp', cw: 360, ch: 223, anchorFy: 0.757, ringFill: 0.9, additive: true, loop: { frames: 8, fps: 8, start: 0.8, grow: 0.25, outS: 0.25 } },
+  time: { key: 'charge-time', file: 'assets/charge-time.webp', cw: 360, ch: 271, anchorFy: 0.789, ringFill: 0.9, additive: true, loop: { frames: 8, fps: 8, start: 0.8, grow: 0.25, outS: 0.25 } }, // (09-12-2026, usuario) crece menos: x1,25 (antes al doble)
 };
 
 /** Ancho del aro en pantalla (px) a escala 1 de perspectiva: el del aro clásico (120 px) a carga máxima. */
 const RING_W = 140;
+/**
+ * (09-12-2026, usuario) con la pose de carga de la DERECHA (forehand-power, hoja golpes-3) el aro va un poco a la izquierda (fracción del ancho del aro);
+ * con el revés (backhand-power, golpes-4) queda centrado. Lo usan el partido (jugador) y EN ACCIÓN (PERSONALIZAR y Tienda).
+ */
+export const CHARGE_FOREHAND_DX = -0.1;
 const PEAK = [5, 6, 5, 4];
 const OUT = [7, 8, 9];
 
@@ -149,6 +166,7 @@ export class ChargeSpriteFx {
   }
 
   private reset() {
+    this.dxK = 0;
     this.t = 0;
     this.grow = 0;
     this.outT = null;
@@ -157,7 +175,11 @@ export class ChargeSpriteFx {
   }
 
   /** Se llama en cada fotograma. (x, y) = pies del jugador en pantalla; `s` = escala de perspectiva. */
-  render(dt: number, x: number, y: number, s: number, depth: number) {
+  /** corrimiento horizontal actual (fracción del ancho del aro), suavizado */
+  private dxK = 0;
+  /** `dxK`: corrimiento deseado (CHARGE_FOREHAND_DX con la pose de la derecha); sin pasarlo se conserva el último (al soltar se disipa donde estaba) */
+  render(dt: number, x: number, y: number, s: number, depth: number, dxK?: number) {
+    if (dxK !== undefined) this.dxK = this.t === 0 ? dxK : this.dxK + (dxK - this.dxK) * Math.min(1, dt * 12);
     const id = this.id;
     if (!id) return;
     this.t += dt;
@@ -204,7 +226,7 @@ export class ChargeSpriteFx {
     this.img
       .setVisible(true)
       .setFrame(frame)
-      .setPosition(x, y)
+      .setPosition(x + this.dxK * RING_W * s, y)
       .setScale((w / a.cw) * scaleBoost)
       .setAlpha(alpha)
       .setDepth(depth - 0.8);

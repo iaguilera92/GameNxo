@@ -17,7 +17,7 @@ import { arcadeButton } from '../ui/modeButtons';
 import { commit, getPlayer, onPlayerChange } from '../domain/playerStore';
 import { REROLL_PRICE, ROTATION, rotationWindow, canReroll, offersChangeIn, purchaseOffered, rerollShop, rerolledThisWeek, shopOffers, type ShopOffer } from '../domain/shopRotation';
 import { type SmashPower, smashOwned, smashPowerDef } from '../domain/smashPowers';
-import { BUTTON_ART, queueButtonArt } from '../ui/buttonArt';
+import { BUTTON_ART, queueButtonArt, addDefButton, queueDefButtonArt } from '../ui/buttonArt';
 import { elementTexture } from '../ui/AbilityButton';
 import { type DefensivePower, defensiveOwned, defensivePowerDef } from '../domain/defensivePowers';
 import { drawDefensiveIcon, drawDisc } from '../ui/icons';
@@ -36,6 +36,7 @@ import { createZoneDemo } from '../fx/zoneDemo';
 import { ZONE_SKINS, type ZoneSkinId, zoneSkinOwned } from '../domain/zoneSkins';
 import { createDefensiveDemo, createSpecialDemo, createStyleDemo, queuePowerDemoFx } from '../fx/powerDemo';
 import { addBallPreview, ensureBallAnims, queueInfernoArt } from '../fx/InfernoFx';
+import { queueAuraSmoke } from '../fx/SmashCinematic';
 import { infernoPowerDef, type InfernoPower } from '../domain/infernoPowers';
 import { type ChargeFxId, chargeFxDef, chargeFxOwned } from '../domain/chargeFx';
 import { chargePreview, queueChargeFxArt } from '../fx/chargeFx';
@@ -72,7 +73,7 @@ const SHOP_BAKE = 'shop-bake-';
 /** Lo comprado en la ventana actual sigue a la vista con el borde verde hasta que cambia la rotación. */
 const SHOP_KEEP_KEY = 'shop.keep';
 /** (17-11-2026) artículos LEGENDARIOS que SÍ tienen botón VER en la Tienda (los demás legendarios, no) */
-const LEGEND_VIEWABLE: ReadonlySet<string> = new Set(['inferno:energy', 'inferno:hurricane', 'smash:dragon', 'smash:kraken']);
+const LEGEND_VIEWABLE: ReadonlySet<string> = new Set(['inferno:energy', 'inferno:hurricane', 'smash:dragon', 'smash:kraken', 'smash:lava']);
 /** Fondo de las tarjetas de PODERES ULTI: morado degradado con brillo, sin borde. */
 const ULTI_TOP = '#8a4cf0';
 const ULTI_MID = '#5a22b8';
@@ -98,7 +99,7 @@ const INFO = {
   },
   defensive: {
     title: 'PODERES DEFENSIVOS',
-    text: `El DEFENSIVO te ayuda a llegar a pelotas lejanas y se recarga cada ${DASH_COOLDOWN} segundos.\n\nCada poder cambia lo que hace: el DASH (gratis) es un sprint hasta la pelota, el DESTELLO te teletransporta, la SOMBRA cambia tu lugar con un clon, el SUPERSALTO salta hasta ella, la VOLTERETA llega con dos volteretas, el PATINAJE patina dejando un camino de hielo, el RELÁMPAGO (épico) te vuelve un rayo azul neón que deja rayos en el suelo y el TIEMPO LENTO (legendario) frena el tiempo mientras corres y te estira hacia la pelota con la cámara cerca. Todos devuelven asegurado y se recargan igual.\n\nLa Tienda muestra 3 a la vez y cambia la selección cada 12 horas.`,
+    text: `El DEFENSIVO te ayuda a llegar a pelotas lejanas y se recarga cada ${DASH_COOLDOWN} segundos.\n\nCada poder cambia lo que hace: el DASH (gratis) es un sprint hasta la pelota, el DESTELLO te teletransporta, la SOMBRA cambia tu lugar con un clon, el SUPERSALTO salta hasta ella, la VOLTERETA llega con dos volteretas, el PATINAJE patina dejando un camino de hielo, el RELÁMPAGO (épico) te vuelve un rayo azul neón que deja rayos en el suelo y el METEORO (legendario) salta altísimo y cae sobre la pelota como un meteoro de fuego. Todos devuelven asegurado y se recargan igual.\n\nLa Tienda muestra 3 a la vez y cambia la selección cada 12 horas.`,
   },
   zone: {
     title: 'ZONA',
@@ -170,8 +171,10 @@ export class ShopScene extends Phaser.Scene {
     queueEmoteArt(this.load); // emotes legendarios animados de esa oferta
     queuePassPortraits(this); // retrato del personaje del Pase (tarjeta del Pase)
     if (!this.textures.exists('shop-pj-card')) this.load.image('shop-pj-card', 'assets/tienda-pj.webp'); // (21-11-2026) marco de las tarjetas de PERSONAJES
+    queueDefButtonArt(this.load); // (09-12-2026) botones de los DEFENSIVOS
+    queueAuraSmoke(this.load); // (09-12-2026) humo de la pose de carga del ESPECIAL (EN ACCIÓN)
     queueInfernoArt(this.load); // bolas de los poderes (vista previa)
-    queueChargeFxArt(this.load, ['fire', 'energy', 'hielo', 'light', 'wild', 'glitch', 'tulip', 'shadow', 'luz', 'time']); // aros de carga (vista previa)
+    queueChargeFxArt(this.load, ['fire', 'energy', 'hielo', 'light', 'wild', 'glitch', 'tulip', 'shadow', 'luz', 'time', 'pulso', 'volcan', 'galaxia', 'arena']); // aros de carga (vista previa)
     queueButtonArt(this.load); // botón SMASH (vista previa de sus poderes)
     // sonidos del partido que usan las demostraciones EN ACCIÓN (fx/powerDemo.ts): carga, golpe y golpe de la ULTI
     for (const [k, file] of [['cargando', 'mp3/cargando.mp3'], ['inferno-hit', 'mp3/inferno.mp3'], ['golpe-fuerte', 'mp3/golpe-fuerte.mp3']] as const) if (!this.cache.audio.exists(k)) this.load.audio(k, file);
@@ -1580,10 +1583,15 @@ export class ShopScene extends Phaser.Scene {
     this.body.add(c);
     c.add(this.card(x, y, w, h, { line: has ? def.color : 0x2c3d66, glow: has ? 0.3 : 0.1, rarity: it?.rarity }));
     const sx = x + w / 2;
-    const ic = this.add.graphics({ x: sx, y: y + 66 });
-    drawDisc(ic, 36, def.color, 0x1b3a6b);
-    drawDefensiveIcon(ic, id, 36);
-    c.add(ic);
+    // (09-12-2026, usuario) el botón nuevo del poder (btn-def-<id>); sin imagen, el disco dibujado
+    const icImg = addDefButton(this, sx, y + 66, id, 36);
+    if (icImg) c.add(icImg);
+    else {
+      const ic = this.add.graphics({ x: sx, y: y + 66 });
+      drawDisc(ic, 36, def.color, 0x1b3a6b);
+      drawDefensiveIcon(ic, id, 36);
+      c.add(ic);
+    }
     c.add(this.add.text(sx, y + 128, def.name, { fontFamily: FONT, fontSize: '24px', color: def.css }).setOrigin(0.5));
     c.add(this.add.text(sx, y + 154, shopBlurb('defensive', id, def.desc), { fontFamily: FONT, fontSize: '13px', color: '#9fb4e0', align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5, 0));
     if (has) {
@@ -1594,7 +1602,8 @@ export class ShopScene extends Phaser.Scene {
     }
     const by = y + h - 64;
     const bw = w - 24;
-    if (it.rarity !== 'legendaria' || id === 'flash' || id === 'wings') c.add(this.viewButton(sx, by, bw, () => this.openPreview(it), false, it.rarity === 'legendaria'));
+    // (09-12-2026) el METEORO (slowmo) también se ve EN ACCIÓN, como FLASH y ALAS DE FUEGO
+    if (it.rarity !== 'legendaria' || id === 'flash' || id === 'wings' || id === 'slowmo') c.add(this.viewButton(sx, by, bw, () => this.openPreview(it), false, it.rarity === 'legendaria'));
     else c.add(this.buyButton(sx, by, bw, it, s.level < it.minLevel)); // (02-12-2026, usuario) COMPRAR: los precios en el diálogo
   }
 
@@ -2071,9 +2080,12 @@ export class ShopScene extends Phaser.Scene {
     drawFadingRays(rays, 10, 170, def.color, 0.3); // (26-11-2026, usuario) se difuminan al alejarse
     root.add(rays);
     this.tweens.add({ targets: rays, angle: 360, duration: 9000, repeat: -1 });
-    const ic = this.add.graphics({ x: cx, y: iy });
-    drawDisc(ic, 62, def.color, 0x1b3a6b);
-    drawDefensiveIcon(ic, dp, 62);
+    const icImg = addDefButton(this, cx, iy, dp, 62); // (09-12-2026) el botón nuevo del poder
+    const ic = icImg ? this.add.container(cx, iy, [icImg.setPosition(0, 0)]) : this.add.graphics({ x: cx, y: iy });
+    if (!icImg) {
+      drawDisc(ic as Phaser.GameObjects.Graphics, 62, def.color, 0x1b3a6b);
+      drawDefensiveIcon(ic as Phaser.GameObjects.Graphics, dp, 62);
+    }
     root.add(ic);
     ic.setScale(0.3);
     this.tweens.add({ targets: ic, scale: 1, duration: 480, ease: 'Back.easeOut' });

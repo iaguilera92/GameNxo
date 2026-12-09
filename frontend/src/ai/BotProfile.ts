@@ -47,7 +47,7 @@ export function rivalLevelFor(playerLevel: number, rnd = Math.random): number {
 /**
  * Perfil para un partido. Pruebas: localStorage 'dev.botTier' = 'experto' (etc.) fuerza el tramo.
  */
-export function profileForMatch(rivalLevel: number, defaultTier?: BotTier): BotProfile {
+export function profileForMatch(rivalLevel: number, defaultTier?: BotTier, rank?: { difficulty: number | null; name: string } | null): BotProfile {
   const p = profileForLevel(rivalLevel);
   let forced: string | null = null;
   try {
@@ -60,6 +60,8 @@ export function profileForMatch(rivalLevel: number, defaultTier?: BotTier): BotP
     const chosen = getSettings().rival;
     if (chosen !== 'auto') forced = chosen;
   }
+  // (09-12-2026, usuario) BOT PRODUCCIÓN con nivel por victorias (ai/botProduction.ts ranks): si nada lo eligió, su dificultad
+  if (!forced && rank?.difficulty != null) return { tier: 'experto', name: rank.name || 'Experto', difficulty: rank.difficulty, level: p.level };
   // (05-12-2026) BOT PRODUCCIÓN: su tramo si nada lo eligió
   const f = TIERS.find((x) => x.tier === (forced ?? defaultTier));
   return f ? { tier: f.tier, name: f.name, difficulty: f.difficulty, level: p.level } : p;

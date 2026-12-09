@@ -63,7 +63,7 @@ semanal). Quien gana menos de la mitad las pierde poco a poco; quien gana más, 
 
 - Premio por posición de la semana: Top 1 = 5.000 + 50 de dinero · Top 10 = 2.000 + 20 · Top 50 = 500 + 5. Hoy los
   rivales simulados ocupan puestos en la tabla (`botsCountForPositionPrizes = true`).
-- La LIGA ORO desbloquea las Mascotas (Personalizar).
+- (09-12-2026, usuario) La LIGA PLATA (1v1 o 2v2, lo que pase primero) desbloquea las Mascotas (Personalizar), para siempre (`domain/pets.ts`).
 
 **Meta "10 Ranked"** (pedida el 12-11-2026): del nivel 1 al 20 el jugador tiene monedas para al menos 10 entradas de
 su liga. Simulado en 60 días, el 99 % de las partidas del casual empieza con 10 entradas o más. En el peor caso de 20

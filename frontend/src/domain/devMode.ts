@@ -16,7 +16,7 @@ import { CATALOG } from '../characters/catalog';
 import { type ItemId, type PlayerState, clonePlayer, newPlayer } from './player';
 import { TUTORIAL_GIFTS, tutorialSeenBefore } from './tutorial';
 import { SHOP_ITEMS } from './shopCatalog';
-import { EMOTES, isLegendaryEmote, LEGENDARY_EMOTE_VARIANTS } from './emotes';
+import { EMOTE_VARIANTS } from './emotes';
 import { CHAR_COLOR_LIST, COLOR_SKINS, charColorItem } from './charColors';
 import { BP_SEASON } from './battlePassConfig';
 import { newBattlePass } from './battlePassState';
@@ -91,8 +91,8 @@ export function allItems(): ItemId[] {
   return [
     ...SHOP_ITEMS.map((i) => i.id),
     ...CATALOG.map((s) => `skin:${s.id}` as ItemId),
-    ...EMOTES.filter((kind) => !isLegendaryEmote(kind)).map((kind) => `emote:${kind}` as const),
-    ...LEGENDARY_EMOTE_VARIANTS.map(({ item }) => item),
+    'charge:pulso' as ItemId,
+    ...EMOTE_VARIANTS.map(({ item }) => item),
     ...CHAR_COLOR_LIST.filter((c) => c.id !== 'classic').map((c) => `color:${c.id}` as ItemId),
     ...CHAR_COLOR_LIST.filter((c) => c.id !== 'classic').flatMap((c) => COLOR_SKINS.map((sk) => charColorItem(c.id, sk) as ItemId)),
   ];

@@ -13,7 +13,7 @@ import { type ItemId, type PlayerState, clonePlayer, itemId, owns } from './play
 import { gainChest } from './chest';
 import { addCoins2v2 } from './coins2v2';
 import { CHAR_COLOR_LIST, COLOR_SKINS, charColorItem } from './charColors';
-import { LEGENDARY_EMOTE_VARIANTS } from './emotes';
+import { COMMON_EMOTE_VARIANTS, emoteItem, isEmoteSkin, LEGENDARY_EMOTE_VARIANTS } from './emotes';
 import { SHOP_ITEMS } from './shopCatalog';
 import { gameClock } from './timeSource';
 import { newBattlePass } from './battlePassState';
@@ -111,7 +111,19 @@ function grantBpReward(player: PlayerState, reward: BpReward): { state: PlayerSt
   }
   if (reward.kind === 'mystery') {
     const unowned = ({ item }: { item: ItemId }) => !owns(n, item);
-    const preferred = mysteryPool(reward.cat, !!reward.legend).filter(unowned);
+    if (reward.first && unowned(reward.first)) {
+      const result = grantItem(n, reward.first.item);
+      return { state: result.ok ? result.state : n, given: { kind: 'item', item: reward.first.item, name: reward.first.name } };
+    }
+    // (09-12-2026, usuario) la PRIMERA reacción (tutorial, nivel 2 del pase) es la RISA de tu personaje; después, de preferencia de los personajes que tienes
+    if (reward.cat === 'emote' && !reward.legend && !COMMON_EMOTE_VARIANTS.some(({ item }) => owns(n, item))) {
+      const item = emoteItem('happy', isEmoteSkin(n.equipped.skin) ? n.equipped.skin : 'nxo');
+      const result = grantItem(n, item);
+      return { state: result.ok ? result.state : n, given: { kind: 'item', item, name: mysteryPool('emote', false).find((p) => p.item === item)?.name ?? 'Risa' } };
+    }
+    const mine = ({ item }: { item: ItemId }) => reward.cat !== 'emote' || n.owned.includes(`skin:${item.split(':')[2]}` as ItemId);
+    const all = mysteryPool(reward.cat, !!reward.legend).filter(unowned);
+    const preferred = all.some(mine) ? all.filter(mine) : all;
     const pool = preferred.length ? preferred : MYSTERY_CATEGORIES.flatMap((cat) => mysteryPool(cat, false)).filter(unowned);
     if (!pool.length) return { state: n, given: reward };
     const pick = pool[Math.floor(Math.random() * pool.length)];
@@ -146,18 +158,18 @@ function grantBpReward(player: PlayerState, reward: BpReward): { state: PlayerSt
 }
 
 const MYSTERY_CATEGORIES: readonly MysteryCat[] = ['charge', 'color', 'emote', 'style'];
-const EMOTE_NAME: Record<string, string> = { happy: 'Risa', cool: 'Pensando', wow: 'Enojado', cry: 'Llorando', shades: 'Lentes', treasure: 'Tesoro' };
+const EMOTE_NAME: Record<string, string> = { happy: 'Risa', cool: 'Pensando', wow: 'Enojado', cry: 'Llorando', furious: 'Furioso', laugh2: 'Risa 2', nervous: 'Nervioso', heartbreak: 'Corazón roto', shades: 'Lentes', treasure: 'Tesoro' };
 const cap = (t: string) => t.charAt(0) + t.slice(1).toLowerCase();
 /** posibles premios SORPRESA de un tipo (emotes de todos los personajes; colores de todos; cargando / efectos no legendarios) */
 export function mysteryPool(cat: MysteryCat, legend: boolean): { item: ItemId; name: string }[] {
   if (cat === 'emote') {
     if (legend) return LEGENDARY_EMOTE_VARIANTS.map((v) => ({ item: v.item as ItemId, name: `${EMOTE_NAME[v.kind]} · ${v.skin.toUpperCase()}` }));
-    return ['happy', 'cool', 'wow', 'cry'].map((k) => ({ item: `emote:${k}` as ItemId, name: EMOTE_NAME[k] }));
+    return COMMON_EMOTE_VARIANTS.map((v) => ({ item: v.item as ItemId, name: `${EMOTE_NAME[v.kind]} · ${v.skin.toUpperCase()}` }));
   }
   if (cat === 'color') {
     return CHAR_COLOR_LIST.filter((c) => c.id !== 'classic').flatMap((c) => COLOR_SKINS.map((sk) => ({ item: charColorItem(c.id, sk) as ItemId, name: `${cap(c.name)} · ${sk.toUpperCase()}` })));
   }
-  return SHOP_ITEMS.filter((i) => i.kind === cat && i.rarity !== 'legendaria').map((i) => ({ item: i.id, name: i.name }));
+  return SHOP_ITEMS.filter((i) => i.kind === cat && i.rarity !== 'legendaria' && !i.petOnly).map((i) => ({ item: i.id, name: i.name }));
 }
 
 /** Reclama el bonus único compartido por ambos caminos al completar la temporada. */

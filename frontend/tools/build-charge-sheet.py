@@ -22,6 +22,8 @@ ap.add_argument('--bg', choices=['green', 'black', 'alpha'])
 ap.add_argument('--fw', type=int, default=320)
 ap.add_argument('--cols', type=int, default=4)
 ap.add_argument('--rows', type=int, default=2)
+# (09-12-2026, optimización de peso) calidad WebP 85 (antes 92 fijo) y, para las hojas 2 x 4 de hoy, --fw 360 (antes 480): mitad de peso, se ve igual
+ap.add_argument('--q', type=int, default=85)
 a = ap.parse_args()
 
 SRC = Path(a.src) if a.src else Path(f'art/cargando/cargando-{a.id}.png')
@@ -61,6 +63,6 @@ for rr in range(ROWS):
     for cc in range(COLS):
         box = (round(cc * cw + x0), round(rr * ch + y0), round(cc * cw + x1), round(rr * ch + y1))
         sheet.paste(img.crop(box).resize((FW, fh), Image.Resampling.LANCZOS), (cc * FW, rr * fh))
-sheet.save(DST, format='WEBP', quality=92, method=6)
+sheet.save(DST, format='WEBP', quality=a.q, method=6)
 print(DST, sheet.size, DST.stat().st_size, 'bytes (fondo', BG + ')')
 print(f"CHARGE_ART.{a.id} = cw {FW}, ch {fh}, anchorFy ~0.5 (centro del aro: medir), ringFill ~{(bw - 2 * pad) / bw:.2f}")

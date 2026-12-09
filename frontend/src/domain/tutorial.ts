@@ -187,7 +187,8 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
  * (ítem `color:gris`); AZUL = estela de pelota. Los da `grantTutorialGifts` (domain/operations.ts).
  */
 export const TUTORIAL_GIFTS: { level: number; item: string }[] = [
-  { level: UNLOCK_LEVEL.styles, item: 'color:gris' }, // con ESTILOS
+  { level: UNLOCK_LEVEL.charge, item: 'charge:pulso' }, // (09-12-2026, usuario) con CARGANDO GOLPE: el PULSO
+  // (09-12-2026, usuario) el GRIS ya no se regala aquí: sale en la sorpresa de color del nivel 17 del Pase (battlePassConfig GRIS)
   { level: UNLOCK_LEVEL.trail, item: 'style:blue' }, // con EFECTO PELOTA
 ];
 
@@ -225,6 +226,8 @@ export const GUIDE = {
   bet2v2: 'guide-bet-2v2',
   /** (04-12-2026, usuario) nivel 12, al empezar el primer partido completo: A 2 JUEGOS (puntos 15, 30, 40, AD) */
   fullMatch: 'guide-full-match',
+  /** (09-12-2026, usuario) MASCOTAS recién desbloqueadas (LIGA PLATA): la card se abre con su animación y la mano (una vez) */
+  pets: 'guide-pets',
 } as const;
 /** nivel desde el que se apuesta en el 2v2 (el diálogo muestra la tarjeta de apuesta) */
 export const BET_2V2_LEVEL = 12;

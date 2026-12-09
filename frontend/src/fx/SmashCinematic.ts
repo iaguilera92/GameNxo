@@ -695,11 +695,22 @@ export class SmashCinematic {
       const top = cellY + sm.crop.y0 * cellH + sm.dy * bodyH;
       const mixWhite = (c: number) => Phaser.Display.Color.GetColor(
         Math.round(((c >> 16) & 255) * (1 - sm.white) + 255 * sm.white), Math.round(((c >> 8) & 255) * (1 - sm.white) + 255 * sm.white), Math.round((c & 255) * (1 - sm.white) + 255 * sm.white));
+      // (09-12-2026) dentro de un contenedor escalado (la demo EN ACCIÓN de PERSONALIZAR / Tienda): de mundo a coordenadas del contenedor
+      let lx = left, ly = top, lw = w, lh = h;
+      const pc = this.smokeImg.parentContainer;
+      if (pc) {
+        const pm = pc.getWorldTransformMatrix();
+        const pt = pm.applyInverse(left, top);
+        lx = pt.x;
+        ly = pt.y;
+        lw = w / Math.abs(pm.scaleX || 1);
+        lh = h / Math.abs(pm.scaleY || 1);
+      }
       this.smokeImg
         .setFrame(Math.floor((e * sm.fps) / 1000) % sm.frames)
         .setFlipX(flipSmoke)
-        .setPosition(left, top)
-        .setDisplaySize(w, h)
+        .setPosition(lx, ly)
+        .setDisplaySize(lw, lh)
         .setDepth(f.depth - 0.4)
         .setTint(mixWhite(C.hot))
         .setAlpha(sm.alpha * clamp01(e / 250) * clamp01((P.hitAtMs - e) / 120))

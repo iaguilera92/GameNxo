@@ -7,7 +7,7 @@ import { applyCharColor } from '../fx/CharColorFx';
 import type { SkinId } from '../characters/skins';
 import type { FrameId } from '../domain/profileFrames';
 import type { MascotaId } from '../domain/player';
-import { MASCOTA_PERRO_PERFIL, addPetShadow, placePetBeside } from '../mascotas/mascotaArt';
+import { addPetShadow, petArt, placePetBeside } from '../mascotas/mascotaArt';
 import { FRAME_IDS } from '../domain/profileFrames';
 import { MASTERY_CHARACTER_COUNT } from '../domain/characterPassives';
 import { LEAGUE_STYLE } from './leagueStyle';
@@ -224,11 +224,12 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
     if (!top && obj instanceof Character) obj.facing = -1;
     if (!top && portrait) portrait.setFlipX(true);
     scene.tweens.add({ targets: obj, x, delay: 140, duration: 520, ease: 'Back.easeOut', easeParams: [1.2] });
-    if (!top && side.mascota === 'perro' && scene.textures.exists(MASCOTA_PERRO_PERFIL)) {
+    const perfil = side.mascota && petArt(side.mascota).perfil; // (09-12-2026) JAMES o FLACA
+    if (!top && perfil && scene.textures.exists(perfil)) {
       // (09-12-2026, usuario: "muy lejos del pj") a la DERECHA del personaje, pegada a él y del alto rodilla-pie (como en el menú); entra con él
       const box = side.portraitSkin ? portraitDef(side.portraitSkin)?.box : undefined;
       const visW = box && portrait ? (box.x1 - box.x0) * portrait.scaleX : height * 0.55;
-      const petPhoto = placePetBeside(scene.add.image(0, 0, MASCOTA_PERRO_PERFIL), x, feetY + 6, visW, height, W - 8).setDepth(7);
+      const petPhoto = placePetBeside(scene.add.image(0, 0, perfil), x, feetY + 6, visW, height, W - 8).setDepth(7);
       const dx = petPhoto.x - x;
       const petSh = addPetShadow(scene, petPhoto, 0x000000, 0.4); // (09-12-2026, usuario) su sombra, como la del personaje
       petPhoto.setX(fromX + dx);
@@ -268,9 +269,11 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
   else fighter(rival, true);
   if (duoOn) duoScene(scene, { right: duo!.mySkin, left: duo!.mateSkin }, false, W, H, yL, yR, twoBot ? botCloseUps : []);
   else fighter(player, false);
-  if (duo && duoOn && player.mascota === 'perro' && scene.textures.exists(MASCOTA_PERRO_PERFIL)) {
+  const duoPet = player.mascota && petArt(player.mascota).perfil;
+  if (duo && duoOn && duoPet && scene.textures.exists(duoPet)) {
     const size = Math.min(76, H * 0.085);
-    scene.add.image(W * 0.88, H * 0.88, MASCOTA_PERRO_PERFIL).setOrigin(0.5, 1).setDisplaySize(size * 0.68, size).setDepth(7);
+    const im = scene.add.image(W * 0.88, H * 0.88, duoPet).setOrigin(0.5, 1).setDepth(7);
+    im.setDisplaySize((size * im.width) / im.height, size); // (09-12-2026) con la proporción de cada foto
   }
 
   // ---------------------------------------------------------------- placas de nombre

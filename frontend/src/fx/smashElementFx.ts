@@ -42,6 +42,7 @@ const GLOW: Record<SmashPower, [number, number]> = {
   paint: [0xc30b73, 0xffd545],
   dragon: [0xd6201e, 0xffd23f], // (18-11-2026) DRAGÓN
   kraken: [0x087ab9, 0x9dfaff],
+  lava: [0xd9261c, 0xffb03a], // (09-12-2026) LAVA
 };
 
 const R = Phaser.Math.FloatBetween;
@@ -51,15 +52,20 @@ const R = Phaser.Math.FloatBetween;
  * (tools/build-dragon-ball.mjs → public/assets/ball-dragon.webp, 8 frames en bucle). Se gira hacia donde vuela y lleva detrás el rastro de
  * fuego. `size` = alto en pantalla respecto a la escala de la pelota; `lead` = cuánto se adelanta la imagen para que la CABEZA quede en la pelota.
  */
-export const DRAGON_BALL = { key: 'ball-dragon', file: 'assets/ball-dragon.webp', cell: 256, frames: 8, fps: 14, anim: 'ball-dragon-fly', size: 73, lead: 0.28 };
+export const DRAGON_BALL = { key: 'ball-dragon', file: 'assets/ball-dragon.webp', cell: 288, frames: 8, fps: 14, anim: 'ball-dragon-fly', size: 73, lead: 0.28 };
 export const KRAKEN_BALL = { key: 'ball-kraken', file: 'assets/ball-kraken.webp', cell: 256, frames: 8, fps: 14, anim: 'ball-kraken-fly', size: 83, lead: 0.29 };
 export const PRISM_BALL = { key: 'prisma', file: 'assets/prisma.webp', cell: 256, frames: 4, fps: 10, anim: 'prisma-fly', size: 54, lead: 0 };
+/** (09-12-2026, usuario) PELOTA LAVA (LEGENDARIA): art/especiales/lava.png → tools/build-lava-ball.py → ball-lava.webp, 8 cuadros de 320 con la pelota CENTRADA (lead 0) */
+export const LAVA_BALL = { key: 'ball-lava', file: 'assets/ball-lava.webp', cell: 320, frames: 8, fps: 14, anim: 'ball-lava-fly', size: 108, lead: 0, rotationOffset: -0.83 };
 export const PAINT_BALL = { key: 'pintura', file: 'assets/pintura.webp', cell: 256, frames: 4, fps: 12, anim: 'pintura-fly', size: 81, lead: 0, rotationOffset: -Math.PI / 5 };
 const KRAKEN_IMPACT = { key: 'kraken-impact', file: 'assets/kraken-impact.webp', w: 384, h: 256, anchorY: 185 / 256, scale: 0.52 };
 const KRAKEN_PLAYER_HIT = { key: 'kraken-player-hit', file: 'assets/kraken-player-hit.webp', w: 384, h: 288, anchorY: 0.5, scale: 0.70 };
 const DRAGON_IMPACT = { key: 'dragon-impact', file: 'assets/dragon-impact.webp', w: 384, h: 256, anchorY: 185 / 256, scale: 0.58 };
 const DRAGON_PLAYER_HIT = { key: 'dragon-player-hit', file: 'assets/dragon-player-hit.webp', w: 384, h: 288, anchorY: 0.5, scale: 0.70 };
-export const SMASH_IMPACT_ART = [KRAKEN_IMPACT, KRAKEN_PLAYER_HIT, DRAGON_IMPACT, DRAGON_PLAYER_HIT];
+// (09-12-2026, usuario) LAVA: bote e impacto propios, 8 cuadros de 320 (tools/build-lava-impacts.py); el contacto al 72 % (suelo) y al 62 % (rival)
+const LAVA_IMPACT = { key: 'lava-impact', file: 'assets/lava-impact.webp', w: 320, h: 320, anchorY: 0.727, scale: 0.63, animation: { key: 'lava-bounce', frames: [0, 1, 2, 3, 4, 5, 6, 7], fps: 15 } };
+const LAVA_PLAYER_HIT = { key: 'lava-player-hit', file: 'assets/lava-player-hit.webp', w: 320, h: 320, anchorY: 0.62, scale: 0.72, animation: { key: 'lava-player-hit', frames: [0, 1, 2, 3, 4, 5, 6, 7], fps: 16 } };
+export const SMASH_IMPACT_ART = [KRAKEN_IMPACT, KRAKEN_PLAYER_HIT, DRAGON_IMPACT, DRAGON_PLAYER_HIT, LAVA_IMPACT, LAVA_PLAYER_HIT];
 const KRAKEN_STRIKE = {
   ...KRAKEN_PLAYER_HIT,
   scale: 0.32,
@@ -77,6 +83,7 @@ const PAINT_IMPACT = { key: PAINT_BALL.key, file: PAINT_BALL.file, w: PAINT_BALL
 const STRIKE_ART: Partial<Record<SmashPower, SmashImpactArt>> = {
   kraken: KRAKEN_STRIKE,
   dragon: DRAGON_STRIKE,
+  lava: { ...LAVA_PLAYER_HIT, scale: 0.33, animation: { key: 'lava-strike', frames: [0, 1, 4, 5], fps: 20 } }, // (09-12-2026) LAVA: chispazo al golpear
   paint: { ...PAINT_IMPACT, scale: 0.36, animation: { key: 'pintura-strike', frames: [8, 9, 10, 11], fps: 20 } },
   prism: { ...PRISM_IMPACT, scale: 0.36, animation: { key: 'prisma-strike', frames: [8, 9, 10, 11], fps: 20 } },
 };
@@ -95,12 +102,14 @@ const COMET_STRIKE_STAR_POINTS = Array.from({ length: 10 }, (_, i) => {
 });
 const BOUNCE_ART: Partial<Record<SmashPower, SmashImpactArt>> = {
   dragon: DRAGON_IMPACT,
+  lava: LAVA_IMPACT,
   kraken: KRAKEN_IMPACT,
   prism: { ...PRISM_IMPACT, animation: { key: 'prisma-bounce', frames: [4, 5, 6, 7], fps: 11 } },
   paint: { ...PAINT_IMPACT, animation: { key: 'pintura-bounce', frames: [4, 5, 6, 7], fps: 11 } },
 };
 const PLAYER_HIT_ART: Partial<Record<SmashPower, SmashImpactArt>> = {
   dragon: DRAGON_PLAYER_HIT,
+  lava: LAVA_PLAYER_HIT,
   kraken: KRAKEN_PLAYER_HIT,
   prism: { ...PRISM_IMPACT, scale: 1.05, animation: { key: 'prisma-player-hit', frames: [8, 9, 10, 11], fps: 13 } },
   paint: { ...PAINT_IMPACT, scale: 1.05, animation: { key: 'pintura-player-hit', frames: [8, 9, 10, 11], fps: 13 } },
@@ -234,6 +243,9 @@ export class SmashElementFx {
       else if (this.el === 'paint') this.drawProjectile(PAINT_BALL, bx, by, k * S, dx, dy, ground.sy);
       else if (this.el === 'dragon') {
         if (!this.drawDragonSprite(bx, by, k * S, dx, dy, dt, strong, ground.sy)) this.drawDragon(bx, by, k * S, dx, dy, dt, strong);
+      } else if (this.el === 'lava') {
+        this.drawProjectile(LAVA_BALL, bx, by, k * S, dx, dy, ground.sy);
+        this.drawMagma(bx, by, k * S, dx, dy, dt, strong);
       } else if (this.el === 'kraken') {
         this.drawProjectile(KRAKEN_BALL, bx, by, k * S, dx, dy, ground.sy);
         this.drawFoam(bx, by, k * S, dx, dy, dt);
@@ -797,6 +809,22 @@ export class SmashElementFx {
     img.setPosition(x - dx * hgt * art.lead, y - dy * hgt * art.lead);
     img.setDepth(groundY + 3.2);
     return true;
+  }
+
+  /** (09-12-2026) LAVA: gotas de magma que caen y brasas que suben por el camino de la pelota */
+  private drawMagma(x: number, y: number, k: number, dx: number, dy: number, dt: number, strong: boolean) {
+    this.emit -= dt;
+    while (this.emit <= 0) {
+      this.emit += strong ? 0.022 : 0.034;
+      const side = R(-12, 12) * k;
+      const drop = Math.random() < 0.55;
+      this.add({
+        x: x - dx * 22 * k - dy * side, y: y - dy * 22 * k + dx * side,
+        vx: -dx * 40 + R(-25, 25), vy: drop ? R(40, 110) : -R(25, 70),
+        life: R(0.3, 0.6), rot: 0, vr: 0, size: (drop ? R(3, 5.5) : R(2, 3.5)) * k,
+        col: Phaser.Utils.Array.GetRandom(drop ? [0xff7a1e, 0xd9261c, 0xffb03a] : [0xfff06a, 0xffd23f, 0xff7a1e]),
+      });
+    }
   }
 
   private drawFoam(x: number, y: number, k: number, dx: number, dy: number, dt: number) {

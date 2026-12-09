@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
+import { CHARGE_FULL_BURST } from '../domain/chargeFx';
 import { NetView } from './NetView';
 import { ALLEY, COURT, GRAVITY, HIT_MAX_Z, HIT_RANGE, LUNGE_ARM, NET_HEIGHT, NET_OVERHANG, NET_X, PLAYER_SPEED, SHOT_SPEED, SIDE_MARGIN, SMASH_SPEED_MULT } from '../config';
 import { Character, playerLook } from '../objects/Character';
 import { Ball, type BallState, aimShot, stepBall } from '../objects/Ball';
 import { SmashCinematic } from './SmashCinematic';
-import { ChargeSpriteFx, chargeFxReady, isSpriteCharge } from './chargeFx';
+import { CHARGE_FOREHAND_DX, ChargeSpriteFx, chargeFxReady, isSpriteCharge } from './chargeFx';
 import type { ChargeFxId } from '../domain/chargeFx';
 import { SmokeTrail } from './SmokeTrail';
 import { SmashElementFx, smashBounceImpactFx, smashStrikeFx } from './smashElementFx';
@@ -27,15 +28,29 @@ import { applyCharColor } from './CharColorFx';
 import { dashSfx, sfx } from './sfx';
 import { getProfile } from '../logic/Profile';
 import type { DefensivePower } from '../domain/defensivePowers';
-import type { SmashPower } from '../domain/smashPowers';
+import { type SmashPower, smashArmedGlow } from '../domain/smashPowers';
 import { SMASH_LOOK, smashCine } from './smashFx';
 import { INFERNO_LOOK, InfernoFire, type FxElement, type InfernoElement, infernoCine, infernoImpactFx, infernoSound, playUltiFile } from './InfernoFx';
 import { bounceImpactFx, defensiveImpactFx, infernoGroundFx, powerImpactFx, queueBounceFx, queueDefensiveImpactFx, queueSpecialImpactFx, queueStunImpactFx, queueUltiImpactFx, specialImpactFx, ultiImpactFx } from './ImpactFx';
-import { playImpact, queueHitFx } from './shotFx';
+import { playImpact, playServeImpact, queueHitFx } from './shotFx';
+import { METEOR, applySuperJump, meteorLand, meteorPose, meteorTakeoff, meteorTrail } from './meteorFx';
 import type { DemoRect, PowerDemo } from '../ui/PowerDialog';
 import { type TrailFx, type TrailLook, TrailParticles, drawRibbon } from './ballTrailFx';
 import { EnergyDemo } from './energyDemo';
 import { HELICOPTER } from '../logic/EnergyRally';
+import { dogDefHitMs, dogDefLayout, dogDefPose, dogDefRunMs, ensurePetAnims, petArt, petDashFx, petDefReady } from '../mascotas/mascotaArt';
+import { petOfDefensive } from '../domain/defensivePowers';
+import type { MascotaId } from '../domain/player';
+import { FONT } from '../ui/theme';
+/** mascota de la demo: a la derecha del personaje (unidades de cancha en +y), como PET_SIDE_Y del partido */
+const DEMO_PET_SIDE_Y = 58;
+/**
+ * (09-12-2026, usuario) DEFENSIVO DE MASCOTA en EN ACCIÓN: el personaje CAMINA hacia la pelota a velocidad fija (igual a izquierda y derecha, unidades de
+ * cancha por segundo) con su animación de moverse más lenta (`anim`), y queda un poco detrás de la mascota, del lado del que viene (`back`)
+ */
+const DOG_PJ = { speed: 240, anim: 0.24, back: 95 }; // (09-12-2026, usuario) mascota más lenta (520) pero siempre antes que él; su carrera más lenta
+/** cámara de la EMBESTIDA: se acerca a la pelota y vuelve (zoom extra y cuánto se centra en ella), penumbra y estela ancha de la devolución */
+const DOG_CAM = { zoom: 0.55, center: 0.75, dark: 0.55, trailK: 1.9 };
 
 /**
  * DEMOSTRACIÓN DEL DEFENSIVO (selector de PERSONALIZAR, página 2 de la televisión): tu personaje, de espaldas, contra una MÁQUINA DE PELOTAS que
@@ -71,9 +86,18 @@ export const SPECIAL_SERVE_K = 1.15;
  * (09-12-2026, usuario) hojas de efectos del partido que las demostraciones EN ACCIÓN (PERSONALIZAR y Tienda) también dibujan: rebote, aterrizaje del salto,
  * impacto del defensivo, golpe del ESPECIAL y de la ULTI, aturdir y golpe normal. La escena que muestra la demostración lo llama en su preload.
  */
+function slowmoCineDev() {
+  try {
+    return localStorage.getItem('dev.slowmoCine') === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function queuePowerDemoFx(load: Phaser.Loader.LoaderPlugin) {
   queueBounceFx(load);
   defFx.queueLandingFx(load);
+  defFx.queueSuperSmashDust(load); // (09-12-2026) salto de la ULTI TORNADO (energyDemo)
   queueDefensiveImpactFx(load);
   queueSpecialImpactFx(load);
   queueUltiImpactFx(load);
@@ -228,6 +252,9 @@ class DefensiveDemo implements PowerDemo {
   private chargeFx: ChargeSpriteFx | null = null;
   private chargeRing: Phaser.GameObjects.Ellipse | null = null;
   private chargeT: number | null = null;
+  /** (09-12-2026) efecto de carga en uso y si ya hizo su estallido de carga llena (VOLCÁN / GALAXIA) */
+  private chargeId: ChargeFxId = 'classic';
+  private chargeBurstDone = false;
   private readonly fxParts: TrailParticles | null = null;
   private readonly ribbon: { x: number; y: number; col: number }[] = [];
   private lastDt = 1 / 60;
@@ -384,7 +411,7 @@ class DefensiveDemo implements PowerDemo {
     }
     const p = id as DefensivePower | undefined;
     if (!p || p === this.power) return;
-    if (this.power === 'flash') this.cleanupRun();
+    if (this.power === 'flash' || petOfDefensive(this.power)) this.cleanupRun();
     this.power = p;
     if (this.active) this.cut(false);
   }
@@ -470,6 +497,10 @@ class DefensiveDemo implements PowerDemo {
     this.netView.update(); // la red solo se redibuja mientras ondula
     this.renderBall();
     placeActor(this.pl, this.pa);
+    this.renderPet(realDt);
+    // EMBESTIDA: la cámara se acerca y se aleja (seno 0 → 1 → 0) en lo que dura la pausa hasta el cabezazo (tiempo real: el mundo está quieto)
+    const dr = this.dogRun;
+    this.dogCam = dr && !this.struck ? Math.sin(Math.PI * Math.min(1, (performance.now() - dr.t0) / dr.hitMs)) : 0;
     // El contenedor no se ordena solo. Evita reordenarlo cuando las capas siguen en el mismo orden.
     const layers = this.stage.list as (Phaser.GameObjects.GameObject & { depth?: number })[];
     let previousDepth = -Infinity;
@@ -512,8 +543,21 @@ class DefensiveDemo implements PowerDemo {
       cx += (f.sx - cx) * e;
       cy += (f.sy - 70 * f.s * VIEW.CHAR_K - cy) * e;
     }
-    this.stage.setScale(k);
-    this.stage.setPosition(i.x + i.w / 2 - k * cx + this.shakeX, i.y + i.h / 2 - k * cy + this.shakeY);
+    let kk = k;
+    if (this.pet) {
+      // MASCOTAS: cámara más cerca, entre el personaje y la mascota (lo que importa es la mascota y su habilidad)
+      const f = project(this.pet.pos.x * 0.5 + this.pa.x * 0.5, this.pet.pos.y * 0.5 + this.pa.y * 0.5);
+      void f; // (usuario) la cancha parte como siempre (sin el acercamiento a la mascota): solo se acerca durante la EMBESTIDA
+      // (usuario) EMBESTIDA: con la pelota quieta la cámara se acerca a ella y vuelve a alejarse (dogCam: 0 → 1 → 0)
+      const e = this.dogCam;
+      if (e > 0.001 && this.dogCamPt) {
+        cx += (this.dogCamPt.sx - cx) * DOG_CAM.center * e;
+        cy += (this.dogCamPt.sy - cy) * DOG_CAM.center * e;
+        kk *= 1 + DOG_CAM.zoom * e;
+      }
+    }
+    this.stage.setScale(kk);
+    this.stage.setPosition(i.x + i.w / 2 - kk * cx + this.shakeX, i.y + i.h / 2 - kk * cy + this.shakeY);
   }
 
   private shake(amp: number) {
@@ -548,6 +592,7 @@ class DefensiveDemo implements PowerDemo {
     this.ballOn = false;
     this.keepFlight = false;
     this.trailPts.length = 0;
+    this.wideTrail = false;
     this.ballTrail.clear();
     this.ribbon.length = 0;
     this.fxParts?.clear();
@@ -624,7 +669,8 @@ class DefensiveDemo implements PowerDemo {
     this.bounces = 0;
     this.phase = 'flight';
     this.clock = 0;
-    this.pl.setReady(true);
+    // (09-12-2026, usuario) DEFENSIVO DE MASCOTA: mientras viene la pelota, el personaje sigue en REPOSO (movimientos-1), sin la guardia
+    this.pl.setReady(!(petOfDefensive(this.power) && !this.special));
     this.machineLight.setFillStyle(0x35c85a);
     this.snd('golpe-fuerte', 0.5);
     // retroceso de la máquina y fogonazo en la boca
@@ -700,6 +746,10 @@ class DefensiveDemo implements PowerDemo {
   /** El contacto: la pelota sale devuelta hacia la máquina y se ve el golpe. */
   private strike() {
     this.struck = true;
+    if (this.power === 'slowmo' && !this.special) {
+      this.slowK = 1; // (09-12-2026) TIEMPO LENTO: al golpear, el mundo vuelve a su velocidad y se aclara
+      this.darkWant = 0;
+    }
     const b = this.ball;
     b.z = Math.max(b.z, 22);
     if (this.special) {
@@ -781,7 +831,8 @@ class DefensiveDemo implements PowerDemo {
       const a = this.trailPts[i - 1];
       const b = this.trailPts[i];
       const t = i / n;
-      g.lineStyle((2 + t * 9) * scale, 0xffffff, t * 0.4).lineBetween(a.x, a.y, b.x, b.y);
+      const wk = this.wideTrail ? DOG_CAM.trailK : 1; // (usuario) la devolución de la EMBESTIDA, más ancha
+      g.lineStyle((2 + t * 9) * scale * wk, 0xffffff, t * (this.wideTrail ? 0.55 : 0.4)).lineBetween(a.x, a.y, b.x, b.y);
     }
   }
 
@@ -813,7 +864,8 @@ class DefensiveDemo implements PowerDemo {
       case 'lightning':
         return this.execLightning();
       case 'slowmo':
-        return this.execSlowmo();
+        // (09-12-2026, usuario) METEORO (id 'slowmo'); la cinemática anterior de TIEMPO LENTO solo con localStorage 'dev.slowmoCine' = '1' (como el partido)
+        return slowmoCineDev() ? this.execSlowmo() : this.execMeteor();
       case 'flash':
         return this.execFlash();
       case 'shadow':
@@ -826,6 +878,10 @@ class DefensiveDemo implements PowerDemo {
         return this.execFlip();
       case 'skate':
         return this.execSkate();
+      case 'perro':
+      case 'flaca':
+      case 'gorda':
+        return this.execDog() ?? this.execDash();
       default:
         return this.execDash();
     }
@@ -1037,6 +1093,152 @@ class DefensiveDemo implements PowerDemo {
     };
   }
 
+  /**
+   * (usuario) EMBESTIDA del PERRO, como en el partido (MatchScene.playDogDef): al llegar la pelota se congela todo (slowK 0), el perro corre en
+   * bucle (perro-dash) hasta ella, le da el cabezazo (perro-embestida, una vez) y la devuelve; el mundo sigue y acaba sus cuadros. Sin efectos.
+   */
+  /** cámara de la EMBESTIDA (0 = normal, 1 = cerca de la pelota) y el punto de la pelota (pantalla del escenario) */
+  private dogCam = 0;
+  private dogCamPt: { sx: number; sy: number } | null = null;
+  private dogRun: { spr: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; from: { x: number; y: number }; ball: { x: number; y: number; z: number }; runMs: number; hitMs: number; t0: number } | null = null;
+  /** la devolución del cabezazo lleva la estela más ancha (hasta el siguiente ciclo) */
+  private wideTrail = false;
+
+  private execDog(): Run | null {
+    const p = this.pet;
+    if (!p || !petDefReady(this.scene, this.petId)) return null;
+    const plan = this.plan(0.05);
+    if (!plan) return null;
+    let elapsed = 0;
+    let hitMs = 0;
+    let pjFrom: { x: number; y: number } | null = null;
+    let pjTo: { x: number; y: number } | null = null;
+    let pjDir = 1;
+    let pjRunMs = 1;
+    let pjWalk = false;
+    return {
+      hitAt: Infinity,
+      swingAt: Infinity,
+      facing: -1,
+      update: (dt) => {
+        if (!this.dogRun) {
+          if (this.struck) return;
+          elapsed += dt;
+          // (usuario) cuando la pelota da el BOTE (ya subiendo un poco) se pausa y empieza; sin bote (volea), en el punto previsto
+          const bounced = this.bounces >= 1 && this.ball.z > 12 && this.ball.vz > 0;
+          if (!bounced && elapsed < plan.t + 0.25) return;
+          // la pelota llegó: se congela la jugada y sale el perro
+          const ball = { x: this.ball.x, y: this.ball.y, z: this.ball.z };
+          const from = { ...p.pos };
+          const runMs = dogDefRunMs(Math.hypot(ball.x - from.x, ball.y - from.y));
+          hitMs = dogDefHitMs(runMs, this.petId);
+          this.slowK = 0;
+          // penumbra: solo se ven el personaje, la mascota y la pelota (la misma del TIEMPO LENTO)
+          this.dk ??= new EnergyCineFx(this.st);
+          this.darkWant = DOG_CAM.dark;
+          this.darkOn = true;
+          this.dogRun = { spr: this.st.add.sprite(0, 0, petArt(this.petId).dash, 0).setOrigin(0.5, 1), shadow: this.st.add.ellipse(0, 0, 10, 4, 0x000000, 0.3), from, ball, runMs, hitMs, t0: performance.now() };
+          this.dogCamPt = project(ball.x, ball.y, ball.z);
+          // (usuario) el personaje también va hacia la pelota, CAMINANDO y más lento que la mascota: queda a su lado, un poco detrás
+          pjFrom = { x: this.pa.x, y: this.pa.y };
+          const side = Math.sign(ball.y - this.pa.y) || 1;
+          pjTo = { x: clamp(ball.x - 28, P_X[0], P_X[1]), y: clamp(ball.y - side * DOG_PJ.back, Y_MIN, Y_MAX) };
+          pjDir = Math.sign(pjTo.y - pjFrom.y) || 1;
+          pjRunMs = Math.max(1, (Math.hypot(pjTo.x - pjFrom.x, pjTo.y - pjFrom.y) / DOG_PJ.speed) * 1000);
+          pjWalk = true;
+          // (09-12-2026, usuario) al pausarse la pelota sale CORRIENDO (de reposo a la carrera); al golpear la mascota vuelve al reposo
+          this.pl.setReady(false);
+          this.pl.setMoving(true, pjDir);
+          this.pjAnimRate(DOG_PJ.anim);
+          return;
+        }
+        // misma velocidad todo el camino; al llegar se para (aunque la mascota aún no golpee)
+        if (pjFrom && pjTo && !this.struck) {
+          const k = Math.min(1, (performance.now() - this.dogRun.t0) / pjRunMs);
+          if (k >= 1 && pjWalk) {
+            pjWalk = false;
+            this.pl.setMoving(false, 0);
+            this.pjAnimRate(1);
+          }
+          this.pa.x = pjFrom.x + (pjTo.x - pjFrom.x) * k;
+          this.pa.y = pjFrom.y + (pjTo.y - pjFrom.y) * k;
+        }
+        if (!this.struck && performance.now() - this.dogRun.t0 >= hitMs) {
+          this.slowK = 1;
+          this.strikeDog();
+          // (09-12-2026, usuario) al devolver la mascota, el personaje se queda QUIETO (reposo, movimientos-1) donde está
+          if (pjFrom && pjWalk) {
+            pjWalk = false;
+            this.pl.setMoving(false, 0);
+            this.pjAnimRate(1);
+          }
+        }
+      },
+      cleanup: () => {
+        this.slowK = 1;
+        this.darkWant = 0;
+        this.scene.tweens.killTweensOf(this.pa);
+        if (pjFrom) {
+          this.pl.setSprint(false, 0);
+          this.pl.setMoving(false, 0);
+          this.pjAnimRate(1);
+        }
+        this.endDogRun();
+      },
+    };
+  }
+
+  /** Ritmo de las animaciones del personaje (1 = el de siempre). */
+  private pjAnimRate(rate: number) {
+    for (const sp of spritesIn(this.pl)) if (sp.anims) sp.anims.timeScale = rate;
+  }
+
+  /** El cabezazo de la demostración: la pelota vuelve hacia la máquina (sin el destello ni el escudo del golpe: solo los sprites del perro). */
+  private strikeDog() {
+    this.struck = true;
+    const b = this.ball;
+    b.z = Math.max(b.z, 20);
+    // el impacto del SMASH normal (el sprite del saque, como MatchScene.simpleSmashImpact) y la estela más ancha
+    const p = project(b.x, b.y, b.z);
+    if (!playServeImpact(this.st, p.sx, p.sy, 1, p.s, true, 1.6)) playImpact(this.st, p.sx, p.sy, 0.9, p.s); // (usuario) más grande: que se note
+    this.wideTrail = true;
+    this.darkWant = 0;
+    aimShot(b, COURT.right - 230, LAT_C - this.side * 90, SHOT_SPEED * 0.95, 18);
+    this.bounces = 0;
+    this.snd('golpe-fuerte', 0.6);
+    this.shake(3);
+    this.phase = 'after';
+    this.clock = 0;
+  }
+
+  private endDogRun() {
+    const d = this.dogRun;
+    if (!d) return;
+    this.dogRun = null;
+    d.spr.destroy();
+    d.shadow.destroy();
+    // el perro de siempre sigue desde donde dio el cabezazo (vuelve corriendo al lado del personaje)
+    if (this.pet) Object.assign(this.pet.pos, { x: clamp(d.ball.x, P_X[0], P_X[1]), y: d.ball.y - 20 });
+  }
+
+  /** Cada fotograma de la EMBESTIDA (la misma cuenta que el partido: mascotas/mascotaArt.ts). true = el perro de la EMBESTIDA está en pantalla. */
+  private renderDogRun(): boolean {
+    const d = this.dogRun;
+    if (!d) return false;
+    const pose = dogDefPose(performance.now() - d.t0, d.runMs, this.petId);
+    if (pose.done) {
+      this.endDogRun();
+      return false;
+    }
+    const scaleAt = (s: number) => (150 * s * VIEW.CHAR_K * 1.2 * 0.42) / 185;
+    const L = dogDefLayout(pose, project(d.from.x, d.from.y), project(d.ball.x, d.ball.y), project(d.ball.x, d.ball.y, d.ball.z), scaleAt);
+    d.spr.setTexture(pose.key, pose.frame).setFlipX(L.flip).setOrigin(0.5, L.originY).setScale(L.scale).setPosition(L.sx, L.sy - L.lift).setDepth(L.sy + 0.5);
+    if (pose.kind === 'dash') petDashFx(this.st.add, this.scene.tweens, d.spr, L.flip ? -1 : 1, this.petId);
+    const shW = 150 * L.s * VIEW.CHAR_K * 1.2 * 0.4;
+    d.shadow.setPosition(L.sx, L.sy).setDisplaySize(shW, shW / 3).setDepth(L.sy - 1.01).setAlpha(0.3 * (1 - 0.5 * pose.lift));
+    return true;
+  }
+
   /** Corre en cámara lenta, se estira con la cámara cerca y devuelve la pelota. */
   private execSlowmo(): Run | null {
     const plan = this.plan(SLOWMO.minT);
@@ -1242,7 +1444,8 @@ class DefensiveDemo implements PowerDemo {
     const dur = clamp(plan.t - 0.06, WINGS.airMin, WINGS.airMax);
     this.pl.setMoving(false, 0);
     wingsTakeoff(this.st, from.x, from.y);
-    this.takeoffSquash();
+    const jump = { f: 0 }; // (09-12-2026, usuario) los cuadros del salto del SUPER SMASH, como en el partido
+    applySuperJump(this.pl, 0, jump);
     this.snd('dash-jump');
     const wings = new FireWings(this.st, this.pl);
     let landed = false;
@@ -1259,10 +1462,12 @@ class DefensiveDemo implements PowerDemo {
         this.pa.y = from.y + (ty - from.y) * k;
         this.pa.lift = 4 * WINGS.height * k * (1 - k);
         placeActor(this.pl, this.pa);
+        applySuperJump(this.pl, k, jump);
         wings.update(dt);
         if (k >= 1) {
           landed = true;
           wings.stop();
+          this.pl.releaseRemate();
           this.pa.lift = 0;
           this.pa.x = tx;
           this.pa.y = ty;
@@ -1273,6 +1478,54 @@ class DefensiveDemo implements PowerDemo {
       },
       cleanup: () => {
         wings.stop();
+        this.pl.releaseRemate();
+        this.pa.lift = 0;
+      },
+    };
+  }
+
+  /** (09-12-2026, usuario) METEORO: salto altísimo hasta quedar sobre la pelota y caída en picada de fuego (los mismos pasos que el partido: fx/meteorFx.ts). */
+  private execMeteor(): Run | null {
+    const plan = this.plan(METEOR.airMin + 0.06);
+    if (!plan) return null;
+    const from = { x: this.pa.x, y: this.pa.y };
+    const to = { x: clamp(plan.x - 18, P_X[0], P_X[1]), y: clamp(plan.y, Y_MIN, Y_MAX) };
+    const dur = clamp(plan.t - 0.06, METEOR.airMin, METEOR.airMax);
+    this.pl.setMoving(false, 0);
+    meteorTakeoff(this.st, from.x, from.y);
+    const jump = { f: 0 }; // (09-12-2026, usuario) los cuadros del salto del SUPER SMASH, como en el partido
+    applySuperJump(this.pl, 0, jump);
+    this.snd('dash-jump');
+    let landed = false;
+    let t = 0;
+    return {
+      hitAt: plan.t,
+      swingAt: plan.t - SWING_LEAD,
+      facing: 0,
+      update: (dt) => {
+        t += dt;
+        if (landed) return;
+        const k = Math.min(1, t / dur);
+        const po = meteorPose(from, to, k);
+        this.pa.x = po.x;
+        this.pa.y = po.y;
+        this.pa.lift = po.lift;
+        placeActor(this.pl, this.pa);
+        applySuperJump(this.pl, k, jump);
+        meteorTrail(this.st, po.x, po.y, po.lift, this.pl.depth, po.falling);
+        if (k >= 1) {
+          landed = true;
+          this.pl.releaseRemate();
+          this.pa.lift = 0;
+          this.pa.x = to.x;
+          this.pa.y = to.y;
+          meteorLand(this.st, to.x, to.y);
+          this.landSquash();
+          this.shake(7);
+        }
+      },
+      cleanup: () => {
+        this.pl.releaseRemate();
         this.pa.lift = 0;
       },
     };
@@ -1399,12 +1652,14 @@ class DefensiveDemo implements PowerDemo {
       // CARGANDO GOLPE: se pone en guardia de carga apenas sale la pelota y el aro crece hasta el máximo mientras viene
       this.pl.setCharging(true);
       this.chargeT = 0;
+      this.chargeBurstDone = false;
       this.playCharge(0.5);
       return;
     }
     this.rb?.setElement((sp.kind === 'smash' ? this.el : 'fire') as SmashPower);
     if (sp.kind === 'smash') {
       this.playCharge(0.6);
+      if (!smashArmedGlow(this.el as SmashPower)) return; // (09-12-2026, usuario) épicos y legendarios: sin halo
       const col = SMASH_LOOK[this.el as SmashPower].ring;
       this.glow = this.scene.textures.exists('fx-inferno-glow') ? this.st.add.image(0, 0, 'fx-inferno-glow').setTint(col) : this.st.add.ellipse(0, 0, 100, 100, col, 0.5);
       this.glow.setBlendMode(Phaser.BlendModes.ADD);
@@ -1413,6 +1668,7 @@ class DefensiveDemo implements PowerDemo {
 
   /** Elige el efecto de CARGA: con su hoja (fuego, energía, tulipán, rayo) el ChargeSpriteFx del partido; el clásico (o sin hoja), el aro dibujado. */
   private useCharge(id: ChargeFxId) {
+    this.chargeId = id;
     this.chargeFx?.hide();
     this.chargeRing?.setVisible(false);
     if (isSpriteCharge(id) && chargeFxReady(this.scene, id)) {
@@ -1432,9 +1688,16 @@ class DefensiveDemo implements PowerDemo {
     if (this.chargeT !== null) this.chargeT += dt;
     const v = this.chargeT === null ? null : Math.min(1, this.chargeT / 1.1);
     const p = project(this.pa.x, this.pa.y);
+    // (09-12-2026, usuario) VOLCÁN / GALAXIA: al llenar, temblor y destello de su color (como en el partido)
+    const burst = CHARGE_FULL_BURST[this.chargeId];
+    if (v !== null && v >= 1 && !this.chargeBurstDone && this.chargeFx && burst !== undefined) {
+      this.chargeBurstDone = true;
+      this.shake(this.chargeId === 'volcan' ? 7 : 5);
+      this.flash(90, burst);
+    }
     if (this.chargeFx) {
       if (v !== null) this.chargeFx.setCharge(v);
-      this.chargeFx.render(dt, p.sx, p.sy, p.s, p.sy);
+      this.chargeFx.render(dt, p.sx, p.sy, p.s, p.sy, this.chargeT !== null ? (this.pl.chargingForehand() ? CHARGE_FOREHAND_DX : 0) : undefined);
       return;
     }
     const r = this.chargeRing;
@@ -1482,7 +1745,9 @@ class DefensiveDemo implements PowerDemo {
       this.targetZoom = 1.06;
       this.pl.setCharging(false);
       this.pl.facing = 1;
-      this.pl.swing(true, true, false, false, true);
+      // (09-12-2026, usuario) la DERECHA FUERTE (golpes-3) desde su pose de carga, como al soltar la carga en el partido. Antes el 2.º argumento
+      // (overhead) iba en true: salía un remate (smash) y, sin esa animación (en la Tienda), el personaje se quedaba en la pose de carga
+      this.pl.swing(true, false, false, false, true);
       this.strike();
       return;
     }
@@ -1515,6 +1780,7 @@ class DefensiveDemo implements PowerDemo {
       freeze: spritesIn(pl),
       executor: spritesIn(pl),
       leadMs: Math.min(lead, 150),
+      smoke: spritesIn(pl)[0], // (09-12-2026, usuario) el HUMO detrás del personaje en la pose de carga, como en el partido
       focus: () => this.focus(),
       onHit: () => this.strike(),
     });
@@ -1671,7 +1937,7 @@ class DefensiveDemo implements PowerDemo {
       this.elFx?.setElement(el);
       rb.setPower(true);
       rb.setKind('normal', true);
-      if (el === 'kraken' || el === 'dragon' || el === 'paint' || el === 'prism' || el === 'comet') {
+      if (el === 'kraken' || el === 'dragon' || el === 'lava' || el === 'paint' || el === 'prism' || el === 'comet') {
         const p = project(b.x, b.y, b.z);
         smashStrikeFx(this.st, el, p.sx, p.sy, p.s, 3500);
       } else {
@@ -1923,6 +2189,102 @@ class DefensiveDemo implements PowerDemo {
   }
 
   // ------------------------------------------------------------------ dibujo del escenario
+  /**
+   * (usuario) MASCOTAS · EN ACCIÓN: el perro acompaña al personaje como en el partido (a su derecha, misma línea, con retraso) y lleva un AURA
+   * del color de la rareza de su habilidad (la habilidad aún no existe: el aura y los destellos la anuncian). Solo se dibuja: sin preFX/postFX.
+   */
+  private pet: { spr: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; aura: Phaser.GameObjects.Ellipse; ring: Phaser.GameObjects.Ellipse; pos: { x: number; y: number }; color: number; sparkT: number; ringT: number } | null = null;
+
+  /** `fx` = aura, aro y destellos de la habilidad bajo la mascota (sin ellos, solo la mascota: la EMBESTIDA ya se ve en acción) */
+  private petFx = true;
+
+  /** (09-12-2026) la mascota de la demostración: JAMES o FLACA */
+  private petId: MascotaId = 'perro';
+
+  enablePet(color: number, fx = true, id?: MascotaId) {
+    this.petFx = fx;
+    if (id) this.petId = id;
+    if (!this.ballOn) this.side = -1; // (09-12-2026, usuario) el primer tiro de la máquina va a la DERECHA (luego izquierda)
+    if (this.pet || this.destroyed) return;
+    const a = ensurePetAnims(this.scene, this.petId);
+    const run = this.scene.textures.exists(a.corriendo);
+    const idle = this.scene.textures.exists(a.quieto);
+    if (!run && !idle) return;
+    const add = this.st.add;
+    // (sin ADD: sobre la cancha azul el morado se volvía casi blanco)
+    const aura = add.ellipse(0, 0, 10, 4, color, 0.55);
+    const ring = add.ellipse(0, 0, 10, 4).setStrokeStyle(5, color, 1);
+    const shadow = add.ellipse(0, 0, 10, 4, 0x000000, 0.3);
+    const spr = add.sprite(0, 0, run ? a.corriendo : a.quieto, 0).setOrigin(0.5, 1);
+    this.pet = { spr, shadow, aura, ring, pos: { x: this.pa.x, y: this.pa.y + DEMO_PET_SIDE_Y }, color, sparkT: 0, ringT: 0 };
+    this.scene.tweens.add({ targets: aura, alpha: { from: 0.3, to: 0.7 }, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
+
+  /** (09-12-2026) MASCOTAS: al pasar de JAMES a FLACA (o al revés) cambia la mascota y su DEFENSIVO */
+  setPetPower(power: DefensivePower) {
+    const id = petOfDefensive(power);
+    if (!id || this.destroyed || (id === this.petId && power === this.power)) return;
+    this.cleanupRun();
+    const p = this.pet;
+    if (p) {
+      this.scene.tweens.killTweensOf(p.aura);
+      [p.spr, p.shadow, p.aura, p.ring].forEach((o) => o.destroy());
+      this.pet = null;
+    }
+    this.power = power;
+    this.enablePet(p?.color ?? 0xffb347, this.petFx, id);
+    if (this.active) this.cut(false);
+  }
+
+  private renderPet(dt: number) {
+    const p = this.pet;
+    if (!p) return;
+    // (usuario) durante la EMBESTIDA se ve solo el perro del DEFENSIVO (sin el que acompaña ni su aura)
+    const dogOn = this.renderDogRun();
+    p.spr.setVisible(!dogOn);
+    p.shadow.setVisible(!dogOn);
+    p.aura.setVisible(!dogOn && this.petFx);
+    p.ring.setVisible(!dogOn && this.petFx);
+    if (dogOn) return;
+    const goal = { x: clamp(this.pa.x, P_X[0], P_X[1]), y: clamp(this.pa.y + DEMO_PET_SIDE_Y, Y_MIN - 20, Y_MAX + 60) };
+    // tras un corte (el personaje vuelve a su sitio) la mascota también: sin cruzar la cancha corriendo
+    if (Math.hypot(goal.x - p.pos.x, goal.y - p.pos.y) > 260) Object.assign(p.pos, goal);
+    const from = project(p.pos.x, p.pos.y);
+    const ease = 1 - Math.exp(-5.5 * dt);
+    p.pos.x += (goal.x - p.pos.x) * ease;
+    p.pos.y += (goal.y - p.pos.y) * ease;
+    const to = project(p.pos.x, p.pos.y);
+    const pet = p.spr;
+    const moving = Math.hypot(goal.x - p.pos.x, goal.y - p.pos.y) > 5;
+    const anims = this.scene.anims;
+    const an = petArt(this.petId).anim;
+    if (moving && anims.exists(an.run)) {
+      if (pet.anims.currentAnim?.key !== an.run || !pet.anims.isPlaying) pet.play(an.run);
+      if (Math.abs(to.sx - from.sx) > 0.05) pet.setFlipX(to.sx < from.sx);
+    } else if (anims.exists(an.idle)) {
+      if (pet.anims.currentAnim?.key !== an.idle || !pet.anims.isPlaying) pet.play(an.idle);
+      pet.setFlipX(project(this.pa.x, this.pa.y).sx < to.sx); // quieto mira al personaje
+    }
+    // mismo tamaño que en el partido (MatchScene.renderPetFollower: 150 × CHAR_K × 1,2 × 0,42 sobre los 185 px visibles del cuadro)
+    const bodyH = 150 * to.s * VIEW.CHAR_K * 1.2;
+    pet.setScale((bodyH * 0.42) / 185).setPosition(to.sx, to.sy).setDepth(to.sy);
+    const shW = bodyH * 0.4;
+    p.shadow.setPosition(to.sx, to.sy).setDisplaySize(shW, shW / 3).setDepth(to.sy - 1.01);
+    const auW = bodyH * 0.95;
+    p.aura.setPosition(to.sx, to.sy - 2).setDisplaySize(auW, auW / 3).setDepth(to.sy - 1.02);
+    // aro que se abre bajo la mascota cada 1,1 s y destellos que suben: se nota que la mascota tiene un poder
+    p.sparkT += dt;
+    p.ringT += dt;
+    const u = (p.ringT % 1.1) / 1.1;
+    p.ring.setPosition(to.sx, to.sy - 2).setDisplaySize(auW * (0.5 + u * 0.9), (auW * (0.5 + u * 0.9)) / 3).setAlpha(1 - u).setDepth(to.sy - 1.015);
+    if (this.petFx && p.sparkT > 0.18) {
+      p.sparkT -= 0.18;
+      const h = bodyH * 0.42;
+      const s = this.st.add.star(to.sx + rand(-0.45, 0.45) * h, to.sy - rand(0.1, 0.8) * h, 4, 2, 7, Phaser.Math.RND.pick([0xffffff, p.color, p.color])).setDepth(to.sy + 1).setScale(to.s * 1.2);
+      this.scene.tweens.add({ targets: s, y: s.y - h * 0.5, alpha: 0, angle: 90, scale: 0.2, duration: 650, ease: 'Sine.easeOut', onComplete: () => s.destroy() });
+    }
+  }
+
   private P(x: number, y: number, z = 0) {
     const p = project(x, y, z);
     return new Phaser.Math.Vector2(p.sx, p.sy);
@@ -2017,4 +2379,36 @@ export function createStyleDemo(scene: Phaser.Scene, parent: Phaser.GameObjects.
   // con `lookOf` (selector de PERSONALIZAR) cambia de efecto al elegir otro de la lista
   (d as unknown as { lookOf: ((id: string) => TrailLook) | null }).lookOf = lookOf ?? null;
   return d;
+}
+
+/**
+ * (usuario) MASCOTAS · EN ACCIÓN: tu personaje en la cancha contra la máquina y tu mascota a su lado; cuando llega la pelota, la mascota usa su
+ * DEFENSIVO (`power`: la EMBESTIDA del perro). Arriba a la derecha, el rótulo de la habilidad.
+ */
+export function createPetDemo(scene: Phaser.Scene, parent: Phaser.GameObjects.Container, outer: DemoRect, inner: DemoRect, skin: string, power: DefensivePower, ability: { title: string; sub: string; color: number; light: number }): PowerDemo {
+  const d = new DefensiveDemo(scene, parent, outer, inner, skin, power);
+  d.enablePet(ability.color, false, petOfDefensive(power));
+  // rótulo (encima del escenario y de la cortinilla). (09-12-2026, usuario) solo "DEFENSIVO ÉPICO" (sin el nombre del poder)
+  const tag = scene.add.container(outer.x + outer.w - 18, outer.y + 22);
+  const t1 = scene.add.text(-6, 6, ability.sub, { fontFamily: FONT, fontSize: '17px', color: '#' + ability.light.toString(16).padStart(6, '0'), stroke: '#1a0633', strokeThickness: 4 }).setOrigin(1, 0.5).setLetterSpacing(2);
+  const g = scene.add.graphics();
+  const w = t1.width + 34;
+  g.fillStyle(0x12052a, 0.82).fillRoundedRect(-w + 12, -14, w, 40, 14);
+  g.lineStyle(2.5, ability.color, 1).strokeRoundedRect(-w + 12, -14, w, 40, 14);
+  tag.add([g, t1]);
+  parent.add(tag);
+  scene.tweens.add({ targets: g, alpha: { from: 0.75, to: 1 }, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  return {
+    // (09-12-2026) el id del hueco es la mascota (perro / flaca): su DEFENSIVO
+    setPower: (id) => {
+      if (id !== 'perro' && id !== 'flaca' && id !== 'gorda') return;
+      d.setPetPower(id);
+    },
+    setActive: (on: boolean) => d.setActive(on),
+    destroy: () => {
+      d.destroy();
+      scene.tweens.killTweensOf(g);
+      tag.destroy(true);
+    },
+  };
 }

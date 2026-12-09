@@ -12,18 +12,19 @@ import { GUS, skinById } from '../characters/catalog';
 import { loadBackViewLater, queueNxoSpriteLoads, registerNxoAnims, sheetsOf } from '../objects/NxoActor';
 import { passHeroSkin, rosterPortrait } from '../characters/passPortrait';
 import { addPortrait, portraitDef } from '../characters/portrait';
-import { MASCOTA_PERRO_PERFIL, MASCOTA_PERRO_QUIETO, addPetIdle, addPetShadow, placePetBeside, queueMascotaPerfil, queueMascotaQuieto } from '../mascotas/mascotaArt';
+import { MASCOTA_IDS, MASCOTA_NAME, PET_ART, addPetIdle, addPetShadow, isMascotaId, petArt, petDefReady, placePetBeside, queueMascotaCorriendo, queueMascotaDefensivo, queueMascotaPerfil, queueMascotaQuieto } from '../mascotas/mascotaArt';
+import type { MascotaId } from '../domain/player';
 import type { SkinId } from '../characters/skins';
 import { ABILITIES, type AbilityDef, type AbilityId } from '../logic/Abilities';
 import { bakeImage } from '../ui/bakeImage';
 import { drawAbilityIcon, drawDefensiveIcon, drawDisc } from '../ui/icons';
-import { DEFENSIVE_POWERS, type DefensivePower, defensiveOwned, defensivePowerDef, defensivePowerOf } from '../domain/defensivePowers';
-import { createDefensiveDemo, createSpecialDemo, createStyleDemo, queuePowerDemoFx } from '../fx/powerDemo';
+import { DEFENSIVE_POWERS, type DefensivePower, PET_DEFENSIVE, defensiveOwned, defensivePowerDef, defensivePowerOf, petOfDefensive } from '../domain/defensivePowers';
+import { createDefensiveDemo, createPetDemo, createSpecialDemo, createStyleDemo, queuePowerDemoFx } from '../fx/powerDemo';
 import { roundedPoly } from '../ui/shapes';
 import { arcadeButton } from '../ui/modeButtons';
 import { hyperTexture } from '../ui/AbilityButton';
 import { commit, getPlayer } from '../domain/playerStore';
-import { clonePlayer } from '../domain/player';
+import { itemId } from '../domain/player';
 import { shopOffers } from '../domain/shopRotation';
 import type { ItemKind } from '../domain/player';
 import { isDevMode } from '../domain/devMode';
@@ -34,15 +35,22 @@ import { equipStyle, upgradeZoneStat } from '../domain/operations';
 import type { StyleId } from '../domain/player';
 import { STYLE_LOOK, styleLook } from '../ui/styleLook';
 import { createTrailPreview, drawTrailStatic } from '../fx/ballTrailFx';
-import { rankedState } from '../logic/Ranked';
-import { LEAGUE_ORDER, RANKED } from '../domain/rankedConfig';
+import { RANKED } from '../domain/rankedConfig';
 import { LEAGUE_2V2 } from '../domain/league2v2';
 import { ZONE_STAT_KEYS, ZONE_STAT_MAX, type ZoneStatKey, zoneStatsOf } from '../domain/zoneProgress';
 import { INFERNO_POWERS, infernoOwned, infernoPowerDef, isLegendaryInferno, type InfernoPower } from '../domain/infernoPowers';
 import { addBallPreview, ensureBallAnims, queueInfernoArt } from '../fx/InfernoFx';
+import { queueAuraSmoke } from '../fx/SmashCinematic';
 import { type PowerSlot, openPowerDialog } from '../ui/PowerDialog';
 import { SMASH_POWERS, type SmashPower, smashOwned, smashPowerDef, smashPowerOf } from '../domain/smashPowers';
-import { itemRarity } from '../domain/shopCatalog';
+import { itemRarity, priceFor, shopItem } from '../domain/shopCatalog';
+import { devUnlockPets, equipDefensive, equipMascota, purchase, unequipMascota } from '../domain/operations';
+import { petsUnlocked, syncPetsUnlock } from '../domain/pets';
+/** (09-12-2026, usuario) aviso de la card MASCOTAS bloqueada (corto y simple) */
+const PETS_LOCKED_MSG = 'SUBE A LIGA PLATA (1v1 o 2v2)';
+import { sfx } from '../fx/sfx';
+import { RARITY_STYLE } from '../ui/rarity';
+import { slideAlert } from '../ui/slideAlert';
 import { elementTexture } from '../ui/AbilityButton';
 import { CHARGE_FX, type ChargeFxId, chargeFxOf, chargeFxOwned } from '../domain/chargeFx';
 import { chargePreview, queueChargeFxArt } from '../fx/chargeFx';
@@ -53,7 +61,7 @@ import { createZoneDemo } from '../fx/zoneDemo';
 import { masteryProgress, passiveOf } from '../domain/characterPassives';
 import { PASSIVE_LABEL, drawPassiveIcon, skinName } from '../ui/passiveInfo';
 import { refitWhenFontsReady } from '../ui/fitText';
-import { BUTTON_ART } from '../ui/buttonArt';
+import { BUTTON_ART, addDefButton, queueDefButtonArt } from '../ui/buttonArt';
 import { EmoteLoadoutScene } from './EmoteLoadoutScene';
 import { MasteryScene } from './MasteryScene';
 
@@ -187,6 +195,9 @@ function inShopNow(id: string): boolean {
   return shopOffers(kind, Date.now(), getPlayer()).some((it) => it.id === id);
 }
 
+/** (09-12-2026) ODDIE (perro): mascota aún bloqueada en MASCOTAS (solo su imagen de reposo) */
+const ODDIE_KEY = 'mascota-oddie-quieto';
+
 export class CustomizeScene extends Phaser.Scene {
   private guideOverlay?: Phaser.GameObjects.Container;
   private guideDefensiveRect?: { x: number; y: number; w: number; h: number };
@@ -233,14 +244,20 @@ export class CustomizeScene extends Phaser.Scene {
     if (!this.textures.exists('icon-zona')) this.load.image('icon-zona', 'assets/icon-zona.webp');
     if (!this.textures.exists('personalizar-title')) this.load.image('personalizar-title', 'assets/personalizar-titulo.webp'); // (18-11-2026) título en imagen
     for (const k of ['estilos', 'efecto', 'cargando', 'mascotas']) if (!this.textures.exists(`personalizar-${k}`)) this.load.image(`personalizar-${k}`, `assets/personalizar-${k}.webp`);
-    if (isDevMode() || getPlayer().equipped.mascota === 'perro') { queueMascotaPerfil(this.load, 'perro'); queueMascotaQuieto(this.load, 'perro'); } // (09-12-2026) las mismas texturas que el menú (la vitrina usa la de REPOSO)
+    // (09-12-2026) JAMES y FLACA
+    if (isDevMode() || isMascotaId(getPlayer().equipped.mascota) || petsUnlocked(getPlayer())) {
+      for (const id of MASCOTA_IDS) { queueMascotaPerfil(this.load, id); queueMascotaQuieto(this.load, id); }
+      if (!this.textures.exists(ODDIE_KEY)) this.load.image(ODDIE_KEY, 'assets/mascotas/oddie-quieto.webp'); // (09-12-2026) ODDIE: aún bloqueada
+    } // (09-12-2026) las mismas texturas que el menú (la vitrina usa la de REPOSO)
     const emotes = BUTTON_ART.emotes;
     if (!this.textures.exists(emotes.key)) this.load.image(emotes.key, emotes.file);
     for (const art of Object.values(ABILITY_ART)) if (art && !this.textures.exists(art.key)) this.load.image(art.key, art.file);
+    queueDefButtonArt(this.load); // (09-12-2026) botones de los DEFENSIVOS
+    queueAuraSmoke(this.load); // (09-12-2026) humo de la pose de carga del ESPECIAL (EN ACCIÓN)
     queueInfernoArt(this.load); // bolas de los poderes del INFERNO (vista previa del selector)
     // sonidos del partido que usan las demostraciones del ESPECIAL y la ULTI (fx/powerDemo.ts): carga, golpe y golpe de la ULTI
     for (const [k, file] of [['cargando', 'mp3/cargando.mp3'], ['inferno-hit', 'mp3/inferno.mp3'], ['golpe-fuerte', 'mp3/golpe-fuerte.mp3']] as const) if (!this.cache.audio.exists(k)) this.load.audio(k, file);
-    queueChargeFxArt(this.load, ['fire', 'energy', 'hielo', 'light', 'wild', 'glitch', 'tulip', 'shadow', 'luz', 'time']); // aros de carga (vista previa del diálogo CARGANDO GOLPE)
+    queueChargeFxArt(this.load, ['fire', 'energy', 'hielo', 'light', 'wild', 'glitch', 'tulip', 'shadow', 'luz', 'time', 'pulso', 'volcan', 'galaxia', 'arena']); // aros de carga (vista previa del diálogo CARGANDO GOLPE)
   }
 
   create(data?: { characterChanged?: boolean }) {
@@ -256,6 +273,10 @@ export class CustomizeScene extends Phaser.Scene {
     installTapSound(this); // clic de interfaz en cada botón / diálogo
     this.cardRects = {};
     this.guideDone = false;
+    this.petsUnlockLock = undefined;
+    this.petsGuideTimer = undefined;
+    // (09-12-2026, usuario) llegó a LIGA PLATA (1v1 o 2v2): las MASCOTAS quedan desbloqueadas en el perfil, para siempre
+    commit((s) => ({ ok: true, state: syncPetsUnlock(s) }));
     this.infernoBox = undefined; // la escena se reinicia (p. ej. al subir un atributo de Zona)
     ensureBallAnims(this);
     if (!data?.characterChanged) this.cameras.main.fadeIn(200, 0, 0, 0);
@@ -377,6 +398,8 @@ export class CustomizeScene extends Phaser.Scene {
     const justEquipped = this.registry.get('custom.equipped') as string | undefined;
     this.registry.remove('custom.equipped');
     if (justEquipped && this.cardRects[justEquipped]) this.time.delayedCall(260, () => this.playEquipFx(this.cardRects[justEquipped]));
+    // (09-12-2026, usuario) MASCOTAS recién desbloqueadas: se abre su candado y sale la mano (una vez)
+    if (this.petsUnlockLock) this.time.delayedCall(500, () => this.playPetsUnlock());
   }
 
   /** Reinicia la pantalla para mostrar lo equipado; al volver, playEquipFx hace brillar la tarjeta id. */
@@ -486,11 +509,25 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     beam.fillStyle(NEON, 0.1).fillTriangle(cx - 60, beamTop, cx + 60, beamTop, cx + 230, feetY);
     beam.fillTriangle(cx - 60, beamTop, cx - 230, feetY, cx + 230, feetY);
     // pedestal: anillos neón
+    // (09-12-2026, usuario) con MASCOTA equipada el pedestal es un 30 % más ancho (cabe la mascota); se anima solo al equiparla o quitarla
+    const PED_W = 330;
+    const hasPet = !!getPlayer().equipped.mascota;
+    const petToggled = this.registry.get('custom.equipped') === 'mascota'; // recién equipada / quitada (restartEquipped)
+    const pedW = hasPet ? PED_W * 1.3 : PED_W;
     const ped = this.add.graphics();
-    ped.fillStyle(0x05112c, 0.75).fillEllipse(cx, feetY, 330, 70);
-    ped.lineStyle(4, NEON, 0.9).strokeEllipse(cx, feetY, 330, 70);
     // (15-11-2026) un solo círculo en el suelo: se quitó el anillo interior
-    const glow = this.add.ellipse(cx, feetY, 330, 70, NEON, 0.25).setBlendMode(Phaser.BlendModes.ADD);
+    const glow = this.add.ellipse(cx, feetY, PED_W, 70, NEON, 0.25).setBlendMode(Phaser.BlendModes.ADD);
+    const drawPed = (w: number) => {
+      ped.clear();
+      ped.fillStyle(0x05112c, 0.75).fillEllipse(cx, feetY, w, 70);
+      ped.lineStyle(4, NEON, 0.9).strokeEllipse(cx, feetY, w, 70);
+      glow.setSize(w, 70);
+    };
+    if (petToggled) {
+      const from = hasPet ? PED_W : PED_W * 1.3;
+      drawPed(from);
+      this.tweens.addCounter({ from, to: pedW, duration: 480, delay: 120, ease: hasPet ? 'Back.easeOut' : 'Cubic.easeOut', onUpdate: (tw) => drawPed(tw.getValue() ?? pedW) });
+    } else drawPed(pedW);
     this.tweens.add({ targets: glow, alpha: { from: 0.15, to: 0.45 }, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
     // el retrato se centra por su caja (incluye la raqueta a la derecha): se corre para centrar el CUERPO
@@ -578,7 +615,8 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     // (09-12-2026, usuario) CON MASCOTA (fuera del tutorial): la mascota va a la derecha del personaje, así que CAMBIAR PERSONAJE y REACCIONES pasan a la
     // izquierda, sobre la placa del nombre (REACCIONES justo encima). Sin mascota o en el tutorial, como siempre (a la derecha)
     const pl = getPlayer();
-    const petLeft = pl.equipped.mascota === 'perro' && (this.textures.exists(MASCOTA_PERRO_QUIETO) || this.textures.exists(MASCOTA_PERRO_PERFIL)) && (isDevMode() || !guidedStep(pl.level, pl.tutorial));
+    const eqPet = pl.equipped.mascota;
+    const petLeft = isMascotaId(eqPet) && (this.textures.exists(petArt(eqPet).quieto) || this.textures.exists(petArt(eqPet).perfil)) && (isDevMode() || !guidedStep(pl.level, pl.tutorial));
     this.showcaseActions(W - 40, py + ph / 2, skin, petLeft ? { x: px, top: py } : undefined);
 
     // (el color del personaje se elige en la tarjeta ESTILOS, debajo)
@@ -606,43 +644,180 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     this.miniCard(cc, y, h, PASSIVES.charge.color, 'personalizar-cargando', () => this.openChargeDialog(), 1, 'charge');
     this.lockCard(cc.x, y, cc.w, h, 'charge', 16);
     const mc = this.cosCol(W, 3);
-    // (09-12-2026, usuario) la card de siempre (su dibujo, sin "PERRO ✓"); en modo dev abre el diálogo de MASCOTAS, donde se ve cuál está equipada
-    if (isDevMode()) this.miniCard(mc, y, h, 0xffc42e, 'personalizar-mascotas', () => this.openPetDialog(), 0.9, 'mascota', -6);
-    else {
-      this.miniCard(mc, y, h, 0xffc42e, 'personalizar-mascotas', () => this.toast('Mascotas: se desbloquean al llegar a la LIGA ORO'), 0.9, undefined, -6); // (09-12-2026, usuario) su dibujo (y el texto MASCOTAS) un poco más arriba
-      const goldReached = LEAGUE_ORDER.indexOf(rankedState().league) >= LEAGUE_ORDER.indexOf('gold');
-      if (!goldReached) this.lockOverlay(mc.x, y, mc.w, h, 'LIGA ORO', 'Mascotas: se desbloquean al llegar a la LIGA ORO');
+    // (09-12-2026, usuario) MASCOTAS: se abren en LIGA PLATA (1v1 o 2v2, domain/pets.ts; para siempre). Antes, candado "LIGA PLATA" y un aviso corto.
+    // En modo desarrollo, siempre abiertas. Su dibujo (y el texto MASCOTAS) va un poco más arriba (-6)
+    const pl = getPlayer();
+    const open = isDevMode() || petsUnlocked(pl);
+    this.miniCard(mc, y, h, 0xffc42e, 'personalizar-mascotas', () => (open ? this.openPetDialog() : this.toast(PETS_LOCKED_MSG)), 0.9, 'mascota', -6);
+    // recién desbloqueadas (primera vez en PERSONALIZAR tras llegar a PLATA, sin otra guía en curso): el candado se dibuja para abrirse (playPetsUnlock)
+    const fresh = !isDevMode() && open && !(pl.tutorial ?? []).includes(GUIDE.pets) && !guidedStep(pl.level, pl.tutorial);
+    if (!open || fresh) {
+      const lock = this.lockOverlay(mc.x, y, mc.w, h, 'LIGA PLATA', PETS_LOCKED_MSG);
+      if (fresh) this.petsUnlockLock = { ...lock, rect: { x: mc.x, y, w: mc.w, h } };
     }
   }
 
+  /** la mano de MASCOTAS por salir (se cancela si ya se tocó la card) */
+  private petsGuideTimer?: Phaser.Time.TimerEvent;
+  /** candado de la card MASCOTAS que se abre al entrar (recién desbloqueadas); undefined = nada que animar */
+  private petsUnlockLock?: { objs: Phaser.GameObjects.GameObject[]; lock: Phaser.GameObjects.Graphics; hit: Phaser.GameObjects.Zone; rect: { x: number; y: number; w: number; h: number } };
+
+  /**
+   * (09-12-2026, usuario) MASCOTAS DESBLOQUEADAS (una vez): el candado tiembla, salta y se va girando, el velo se apaga, la card brilla y rebota
+   * (playEquipFx, el mismo efecto que al equipar) y sale la mano con "¡MASCOTAS!" / "Toca para elegir tu mascota" (guideFocus, estilo de las guías).
+   */
+  private playPetsUnlock() {
+    const u = this.petsUnlockLock;
+    this.petsUnlockLock = undefined;
+    if (!u || !this.sys.isActive()) return;
+    commit((s) => markTutorialSeen(s, GUIDE.pets));
+    u.hit.destroy(); // la card ya abre MASCOTAS
+    const lk = u.lock;
+    const rest = u.objs.filter((o) => o !== lk);
+    sfx(this, 'equipar', 0.8);
+    this.tweens.add({
+      targets: lk, angle: { from: -14, to: 14 }, duration: 70, yoyo: true, repeat: 3, ease: 'Sine.easeInOut',
+      onComplete: () => {
+        lk.setAngle(0);
+        this.tweens.add({ targets: lk, y: lk.y - 46, scale: 1.5, angle: 200, alpha: 0, duration: 520, ease: 'Cubic.easeOut', onComplete: () => lk.destroy() });
+        this.tweens.add({ targets: rest, alpha: 0, duration: 360, onComplete: () => rest.forEach((o) => o.destroy()) });
+        this.time.delayedCall(140, () => this.playEquipFx(u.rect));
+        const r = u.rect;
+        this.petsGuideTimer = this.time.delayedCall(900, () => {
+          this.petsGuideTimer = undefined;
+          if (!this.sys.isActive()) return;
+          this.guideOverlay?.destroy();
+          this.guideOverlay = guideFocus(this, { x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h }, '¡MASCOTAS!', { big: true, sub: 'Toca para elegir tu mascota', fadeMs: 300 });
+        });
+      },
+    });
+  }
+
   private openPetDialog() {
-    if (!isDevMode() || !this.textures.exists(MASCOTA_PERRO_PERFIL)) return;
-    const preview = (x: number, y: number, size: number) => {
-      const dog = this.add.image(x, y, MASCOTA_PERRO_PERFIL, trimFrame(this, MASCOTA_PERRO_PERFIL));
-      dog.setScale((size * 0.9) / Math.max(dog.width, dog.height));
-      return dog;
+    if (this.guideDone) return; // (tras equipar en la guía del tutorial: solo VOLVER AL MENÚ)
+    if (!isDevMode() && !petsUnlocked(getPlayer())) return this.toast(PETS_LOCKED_MSG);
+    if (!this.textures.exists(PET_ART.perro.perfil)) return;
+    // la guía de MASCOTAS recién desbloqueadas termina al tocar la card (también si aún no salía la mano)
+    this.petsGuideTimer?.remove(false);
+    this.petsGuideTimer = undefined;
+    this.guideOverlay?.destroy();
+    this.guideOverlay = undefined;
+    // MODO DESARROLLO: todo abierto (equipMascota exige el desbloqueo: se guarda aquí)
+    if (isDevMode()) commit((s) => devUnlockPets(s));
+    // EN ACCIÓN: la mascota corre junto al personaje y hace su DEFENSIVO (esas hojas solo las carga el partido)
+    if (MASCOTA_IDS.some((id) => !this.textures.exists(PET_ART[id].corriendo) || !petDefReady(this, id))) {
+      for (const id of MASCOTA_IDS) queueMascotaCorriendo(this.load, id);
+      queueMascotaDefensivo(this.load);
+      if (!this.load.isLoading()) this.load.start();
+    }
+    // (09-12-2026, usuario) JAMES (perro) y FLACA (gata). Cada una con su DEFENSIVO (EMBESTIDA defensive:perro, COLETAZO defensive:flaca): se compra y
+    // se asigna SOLO aquí. `cur` = la mascota del hueco que se está viendo (los botones de COMPRAR / ASIGNAR son de la suya)
+    let cur: MascotaId = isMascotaId(getPlayer().equipped.mascota) ? getPlayer().equipped.mascota! : 'perro';
+    const defOf = (id: MascotaId) => PET_DEFENSIVE[id];
+    const itemOf = (id: MascotaId) => shopItem(itemId.defensive(defOf(id)));
+    const petItem = itemOf('perro'); // (mismo precio las dos)
+    let defChanged = false;
+    const previewOf = (id: MascotaId) => (x: number, y: number, size: number) => {
+      const key = PET_ART[id].perfil;
+      const img = this.textures.exists(key) ? this.add.image(x, y, key, trimFrame(this, key)) : this.add.image(x, y, PET_ART.perro.perfil, trimFrame(this, PET_ART.perro.perfil));
+      img.setScale((size * 0.9) / Math.max(img.width, img.height));
+      return img;
+    };
+    const oddieImg = (x: number, y: number, size: number) => {
+      const img = this.add.image(x, y, ODDIE_KEY).setFlipX(true); // (09-12-2026, usuario) mirando al otro lado (la imagen no se toca)
+      img.setScale((size * 0.9) / Math.max(img.width, img.height));
+      return img;
+    };
+    const DESC: Record<MascotaId, string> = {
+      perro: 'Tu primera mascota: te acompaña en el menú, en PERSONALIZAR, en la presentación y en el partido.',
+      flaca: 'Una gata que te acompaña en el menú, en PERSONALIZAR, en la presentación y en el partido.',
+      gorda: 'Una gata tricolor que te acompaña en el menú, en PERSONALIZAR, en la presentación y en el partido.',
     };
     openPowerDialog(this, {
       title: 'MASCOTAS',
       color: 0xffc42e,
       bigTv: true,
-      iconScale: 1.2,
+      iconScale: 1.56, // (09-12-2026, usuario) mascotas 30 % más grandes en INFORMACIÓN (antes 1,2)
       pulse: 0.12,
-      slots: [{
-        id: 'perro',
-        name: 'PERRO',
-        desc: 'Tu primera mascota: te acompaña en el menú, en PERSONALIZAR, en la presentación y en el partido.',
+      slots: MASCOTA_IDS.map((id): PowerSlot => ({
+        id,
+        name: MASCOTA_NAME[id], // (09-12-2026, usuario) el perro se llama James; la gata, Flaca
+        desc: `${DESC[id]} Su DEFENSIVO: ${defensivePowerDef(defOf(id)).name} (desliza para verlo).`,
         owned: true,
-        equipped: getPlayer().equipped.mascota === 'perro',
-        preview,
-        thumb: preview,
-        onEquip: () => commit((state) => {
-          const next = clonePlayer(state);
-          next.equipped.mascota = 'perro';
-          return { ok: true, state: next };
-        }),
-      }],
-      onClose: ({ changed }) => { if (changed) this.restartEquipped('mascota'); },
+        equipped: getPlayer().equipped.mascota === id,
+        preview: previewOf(id),
+        thumb: previewOf(id),
+        onEquip: () => {
+          // cambiar de mascota: el DEFENSIVO de la otra (si estaba asignado) vuelve al DASH
+          const prev = getPlayer().equipped.defensive;
+          commit((state) => equipMascota(state, id));
+          if (prev && petOfDefensive(prev) && petOfDefensive(prev) !== id) {
+            commit((state) => equipDefensive(state, 'dash'));
+            defChanged = true;
+          }
+        },
+        // (09-12-2026, usuario) QUITAR: sin mascota (menú, PERSONALIZAR, VS y partido); su DEFENSIVO, si estaba asignado, vuelve al DASH
+        onUnequip: () => {
+          defChanged = getPlayer().equipped.defensive === defOf(id);
+          commit((state) => unequipMascota(state));
+        },
+      })).concat(this.textures.exists(ODDIE_KEY) ? [{
+        // (09-12-2026, usuario) ODDIE: se ve (apagada, con candado) pero aún no se puede elegir; sin EN ACCIÓN hasta que tenga sus hojas.
+        // Su imagen tal cual (oddie-quieto.png, sin recortar)
+        id: 'oddie',
+        name: 'ODDIE',
+        desc: 'Un perro que pronto te acompañará en el menú, en PERSONALIZAR, en la presentación y en el partido.',
+        lockedNote: 'Próximamente.',
+        owned: false,
+        showLocked: true,
+        noDemo: true,
+        equipped: false,
+        preview: oddieImg,
+        thumb: oddieImg,
+      }] : []),
+      // (usuario) deslizando, EN ACCIÓN: tu personaje en la cancha con la mascota al lado, que hace su DEFENSIVO al llegar la pelota; abajo, COMPRAR
+      // (dinero virtual o real) o, si ya la tienes, ASIGNAR / QUITAR el DEFENSIVO
+      // la demostración sale cuando la mascota (carrera, reposo y DEFENSIVO) ya está cargada: sin aparecer de golpe
+      demoReady: () => MASCOTA_IDS.every((p) => this.textures.exists(PET_ART[p].corriendo) && this.textures.exists(PET_ART[p].quieto) && petDefReady(this, p)),
+      demo: {
+        create: (parent, outer, inner, id) => {
+          if (isMascotaId(id)) cur = id;
+          const d = createPetDemo(this, parent, outer, inner, getProfile().skin, defOf(cur), { title: defensivePowerDef(defOf(cur)).name, sub: 'DEFENSIVO ÉPICO', color: RARITY_STYLE.epica.main, light: RARITY_STYLE.epica.light });
+          return { ...d, setPower: (sid) => { if (isMascotaId(sid)) { cur = sid; d.setPower(defOf(sid)); } } };
+        },
+      },
+      demoBuy: petItem && {
+        price: priceFor(petItem, getPlayer().level, getPlayer().owned),
+        clp: petItem.clp,
+        onCash: () => {
+          const it = itemOf(cur);
+          if (!it) return false;
+          const res = commit((s) => purchase(s, it.id));
+          if (!res.ok) {
+            slideAlert(this, res.error === 'not_enough_cash' ? 'No tienes dinero suficiente' : 'No se pudo comprar');
+            return false;
+          }
+          sfx(this, 'equipar');
+          return true;
+        },
+        onReal: () => slideAlert(this, 'Pago con dinero real: próximamente'),
+        owned: () => defensiveOwned(getPlayer().owned, defOf(cur)),
+        assigned: () => getPlayer().equipped.mascota === cur && getPlayer().equipped.defensive === defOf(cur),
+        // asignar pone también la mascota (su DEFENSIVO solo funciona con ella)
+        onAssign: () => {
+          commit((s) => equipMascota(s, cur));
+          commit((s) => equipDefensive(s, defOf(cur)));
+          defChanged = true;
+        },
+        onUnassign: () => {
+          commit((s) => equipDefensive(s, 'dash'));
+          defChanged = true;
+        },
+        assignLabel: 'ASIGNAR DEFENSIVO',
+        unassignLabel: 'QUITAR DEFENSIVO',
+      },
+      // al cerrar con un cambio, la pantalla se rehace al instante: la card del DEFENSIVO muestra lo asignado (y brilla)
+      onClose: ({ changed }) => { if (changed) this.restartEquipped(defChanged ? 'defensive' : 'mascota'); },
     });
   }
 
@@ -741,6 +916,8 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     if (t.width > w - 10) t.setScale((w - 10) / t.width);
     const hit = this.add.zone(cx, cy, w, h).setInteractive({ useHandCursor: true }).setDepth(7);
     hit.on('pointerup', () => this.toast(msg));
+    // (09-12-2026) sus piezas, para abrirlo con animación (MASCOTAS recién desbloqueadas: playPetsUnlock)
+    return { objs: [g, lk, t, hit] as Phaser.GameObjects.GameObject[], lock: lk, hit };
   }
 
   /** EFECTO PELOTA: estela de tus golpes (estilos de la Tienda y del Pase). */
@@ -845,13 +1022,18 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     const h = 60;
     const x = left ? left.x : right - w;
     const ix = x + 28;
-    // a la izquierda (con mascota): REACCIONES sobre la placa del nombre y CAMBIAR PERSONAJE encima de ella
-    const emoteY = left ? left.top - 12 - h / 2 : cy0 - h - 12;
-    const cy = left ? emoteY - h - 12 : cy0;
+    // (09-12-2026, usuario) CAMBIAR PERSONAJE y REACCIONES INTERCAMBIADOS: CAMBIAR PERSONAJE va donde estaba REACCIONES (junto a la placa del nombre)
+    // y REACCIONES donde estaba CAMBIAR PERSONAJE. A la izquierda (con mascota): CAMBIAR PERSONAJE sobre la placa y REACCIONES encima
+    const cy = left ? left.top - 12 - h / 2 : cy0 - h - 12;
+    const emoteY = left ? cy - h - 12 : cy0;
     const addAction = (y: number, label: string, onTap: () => void, primary = false) => {
       const top = y - h / 2;
-      const g = this.card(x, top, w, h, { line: primary ? 0x8ce4ff : NEON, glow: primary ? 0.35 : 0.12, r: 18 }).setDepth(1);
-      if (primary) g.fillStyle(0x367be8, 0.47).fillRoundedRect(x + 3, top + 3, w - 6, h - 6, 15);
+      // (09-12-2026, usuario) con la FORMA de la placa del nombre (lados inclinados)
+      const shape = roundedPoly([[x + 10, top], [x + w, top], [x + w - 10, top + h], [x, top + h]], 12);
+      const g = this.add.graphics().setDepth(1);
+      g.fillStyle(NAVY, 0.92).fillPoints(shape, true);
+      if (primary) g.fillStyle(0x367be8, 0.47).fillPoints(shape, true);
+      g.lineStyle(3, primary ? 0x8ce4ff : NEON, 1).strokePoints(shape, true, true);
       const text = this.add.text(x + 56, y, label, {
         fontFamily: FONT, fontSize: '16px', color: '#ffffff',
       }).setOrigin(0, 0.5).setLetterSpacing(0.6).setDepth(2);
@@ -1459,9 +1641,23 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     // botón de la habilidad: imagen (assets/btn-<id>.webp) si existe; si no, el icono dibujado
     // el SMASH con el color de su poder; el DEFENSIVO con el icono de su poder (el DASH, la imagen de siempre)
     if (defPower && defPower.id !== 'dash') {
+      // (usuario) DEFENSIVO de MASCOTA: el dibujo de la card MASCOTAS (las huellas); los demás, su disco con su icono
+      const petArt = defPower.pet && this.textures.exists('personalizar-mascotas');
+      if (petArt) {
+        const img = this.add.image(x + 48, y + h / 2, 'personalizar-mascotas', trimFrame(this, 'personalizar-mascotas'));
+        img.setScale(70 / Math.max(img.width, img.height));
+      }
       const g = this.add.graphics({ x: x + 48, y: y + h / 2 });
-      drawDisc(g, 32, defPower.color, 0x1b3a6b);
-      drawDefensiveIcon(g, defPower.id, 32);
+      // (09-12-2026, usuario) el botón nuevo del poder (btn-def-<id>); sin imagen, el disco dibujado
+      if (!petArt && !addDefButton(this, x + 48, y + h / 2, defPower.id, 32)) {
+        drawDisc(g, 32, defPower.color, 0x1b3a6b);
+        drawDefensiveIcon(g, defPower.id, 32);
+      }
+      if (defPower.pet) {
+        // (usuario) DEFENSIVO de MASCOTA asignado: sello verde ✓ (seleccionado) en la esquina del icono
+        g.fillStyle(0x06112b, 1).fillCircle(24, -24, 13).fillStyle(0x24c25a, 1).fillCircle(24, -24, 10.5);
+        g.lineStyle(3.5, 0xffffff, 1).beginPath().moveTo(19, -24).lineTo(23, -20).lineTo(29.5, -28).strokePath();
+      }
     } else this.abilityIcon(a, x + 48, y + h / 2, 64, smashEl);
     // tocar la tarjeta abre el diálogo con los poderes de la habilidad (televisión + 10 huecos)
     const open = this.add.zone(x + w / 2, y + h / 2, w, h).setInteractive({ useHandCursor: true });
@@ -1478,7 +1674,9 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       });
     });
     // el poder en uso delante (como "FUEGO · EFECTOS ›" en CARGANDO GOLPE)
-    this.add.text(x + w - 14, y + h - 12, power ? `${power.name} · PODERES ›` : 'PODERES ›', { fontFamily: FONT, fontSize: '12px', color: '#8fb4ff' }).setOrigin(1, 1);
+    // (usuario) DEFENSIVO de MASCOTA: su nombre, la mascota y que está asignado (se cambia en MASCOTAS)
+    const petLabel = defPower?.pet ? `${defPower.name} ✓ · MASCOTA ${defPower.pet.toUpperCase()} ›` : null;
+    this.add.text(x + w - 14, y + h - 12, petLabel ?? (power ? `${power.name} · PODERES ›` : 'PODERES ›'), { fontFamily: FONT, fontSize: '12px', color: petLabel ? '#7dffa8' : '#8fb4ff' }).setOrigin(1, 1);
     const pill = this.add.text(x + w - 18, y + 16, cd, { fontFamily: FONT, fontSize: '14px', color: '#ffe9a8' }).setOrigin(1, 0);
     const pg = this.add.graphics();
     const px0 = pill.x - pill.width - 28;
@@ -1632,7 +1830,8 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       this.guideOverlay?.destroy();
       this.guideOverlay = undefined;
     }
-    const slots: PowerSlot[] = DEFENSIVE_POWERS.filter((d) => !guided || d.id === cur).map((d) => ({
+    // (usuario) los DEFENSIVOS de mascota (EMBESTIDA) no salen aquí: se compran y se asignan en MASCOTAS
+    const slots: PowerSlot[] = DEFENSIVE_POWERS.filter((d) => !d.pet && (!guided || d.id === cur)).map((d) => ({
       id: d.id,
       demoName: d.name,
       ...byDefault(d.id === 'dash', d.name, d.desc),
@@ -1643,6 +1842,8 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
         d.id === 'dash'
           ? (ix, iy, size) => this.abilityIcon(a, ix, iy, size)
           : (ix, iy, size) => {
+              const img = addDefButton(this, ix, iy, d.id, size / 2); // (09-12-2026) el botón nuevo del poder
+              if (img) return img;
               const g = this.add.graphics({ x: ix, y: iy });
               drawDisc(g, size / 2, d.color, 0x1b3a6b);
               drawDefensiveIcon(g, d.id, size / 2);

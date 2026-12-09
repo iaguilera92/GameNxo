@@ -110,7 +110,8 @@ export function showSettings(scene: Phaser.Scene, o: { depth?: number; onClose?:
   panel.add(cycler(scene, x + pw - 34, rowY(3), s.rival, (v) => setSettings({ rival: v })));
 
   // (09-12-2026, usuario) MASCOTA: ocultarla en el PARTIDO (a algunos jugadores competitivos les molesta); en la VS y en el menú se sigue viendo
-  label(4, 'OCULTAR MASCOTA', 'En el partido (en la VS se ve)', petIcon);
+  // (09-12-2026, usuario) también las del rival; con un DEFENSIVO de mascota, la tuya aparece solo al usarlo
+  label(4, 'OCULTAR MASCOTAS', 'En el partido: tuya y del rival', petIcon);
   panel.add(toggle(scene, x + pw - 92, rowY(4), s.hidePetInMatch, (on) => setSettings({ hidePetInMatch: on })));
 
   // MODO ONLINE: ON = servidor (buscar rival real); OFF = sin multijugador (JUGAR va directo al BOT). Se guarda en el dispositivo.

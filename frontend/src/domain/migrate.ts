@@ -10,7 +10,7 @@ import { SHOP_ITEMS } from './shopCatalog';
 import { sanitizeWheel } from './dailyWheel';
 import { bpGrantClaimedItemsInPlace, sanitizeBattlePass } from './battlePass';
 import { bpBackfillInPlace } from './battlePassConfig';
-import { EMOTES, isLegendaryEmote, LEGACY_LEGENDARY_EMOTE_ITEMS, LEGENDARY_EMOTE_VARIANTS, sanitizeEmoteLoadouts } from './emotes';
+import { EMOTE_VARIANTS, LEGACY_LEGENDARY_EMOTE_ITEMS, legacyCommonEmoteItem, sanitizeEmoteLoadouts } from './emotes';
 import { sanitizeRanked } from './ranked';
 import { sanitizeLogin } from './dailyLogin';
 import { sanitizeZoneProgress } from './zoneProgress';
@@ -27,6 +27,7 @@ import { sanitizeRisk } from './riskMode';
 import { sanitizeCoins2v2 } from './coins2v2';
 import { sanitizeLeague2v2 } from './league2v2State';
 import { isFrameId } from './profileFrames';
+import { petsLeagueReached } from './pets';
 
 /** Todos los ítems que existen (los demás ids guardados se descartan). */
 // Mai deja de ser inicial (fue el premio del nivel 30 hasta el 21-11-2026, cuando lo reemplazó Jun); se conserva en perfiles antiguos.
@@ -34,8 +35,8 @@ const KNOWN_ITEMS = new Set<string>([
   ...STARTER_ITEMS,
   ...CATALOG.map(({ id }) => itemId.skin(id)),
   ...SHOP_ITEMS.map((i) => i.id),
-  ...EMOTES.filter((kind) => !isLegendaryEmote(kind)).map((kind) => itemId.emote(kind)),
-  ...LEGENDARY_EMOTE_VARIANTS.map(({ item }) => item),
+  'charge:pulso', // (09-12-2026) regalo del tutorial, no está en la Tienda
+  ...EMOTE_VARIANTS.map(({ item }) => item), // (09-12-2026) todas por personaje: `emote:<id>:<skin>`
   // estilos de color del personaje (premios del Pase; domain/charColors.ts)
   ...CHAR_COLOR_LIST.filter((c) => c.id !== 'classic').map((c) => itemId.color(c.id)),
   // (19-11-2026) y los de cada personaje: `color:<id>:<skin>`
@@ -81,6 +82,8 @@ export function migratePlayer(raw: unknown, starter: StarterSkin = 'nxo'): Playe
   if (c2) s.coins2v2 = c2;
   const l2 = sanitizeLeague2v2(r.league2v2); // LIGA 2v2 (domain/league2v2.ts)
   if (l2) s.league2v2 = l2;
+  // (09-12-2026, usuario) MASCOTAS desbloqueadas: solo `true` (guardado) o recién alcanzada la LIGA PLATA (1v1 o 2v2, con las ligas ya saneadas)
+  if (r.petsUnlocked === true || petsLeagueReached(s)) s.petsUnlocked = true;
   const chest = sanitizeChest(r.chest); // cofre evolutivo de la ruleta (domain/chest.ts)
   if (chest) s.chest = chest;
   if (typeof r.giftDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.giftDay)) s.giftDay = r.giftDay; // regalo gratis de la Tienda
@@ -100,8 +103,12 @@ export function migratePlayer(raw: unknown, starter: StarterSkin = 'nxo'): Playe
     s.coins = Math.max(0, Math.floor(num(r.coins, s.coins)));
     s.gems = Math.max(0, Math.floor(num(r.gems, 0)));
     // (12-11-2026) el especial ESTRELLA pasó a llamarse LUZ: se conserva lo comprado y lo equipado
+    // (09-12-2026, usuario) los emotes comunes ya no son compartidos: el `emote:<id>` de antes pasa a ser el del personaje equipado
+    const legacySkin = ((r.equipped && typeof r.equipped === 'object') ? (r.equipped as Raw).skin : undefined);
     const renamed = Array.isArray(r.owned) ? r.owned.map((x: unknown) => {
       if (x === 'emote:shades' || x === 'emote:treasure') return LEGACY_LEGENDARY_EMOTE_ITEMS[x];
+      const common = legacyCommonEmoteItem(x, legacySkin);
+      if (common) return common;
       return x === 'smash:star' ? 'smash:light' : x;
     }) : [];
     const owned = renamed.filter((x): x is ItemId => typeof x === 'string' && KNOWN_ITEMS.has(x));
@@ -150,7 +157,8 @@ export function migratePlayer(raw: unknown, starter: StarterSkin = 'nxo'): Playe
     if (isDefensivePower(eq.defensive) && defensiveOwned(s.owned, eq.defensive)) s.equipped.defensive = eq.defensive;
     // estilo de ZONA: solo si lo tiene
     if (typeof eq.zone === 'string' && ['fire', 'shadow', 'ice', 'toxic', 'divine'].includes(eq.zone) && s.owned.includes(`zone:${eq.zone}` as ItemId)) s.equipped.zone = eq.zone as NonNullable<typeof s.equipped.zone>;
-    if (eq.mascota === 'perro') s.equipped.mascota = 'perro';
+    // (la mascota equipada se conserva: equipMascota ya exige las MASCOTAS desbloqueadas; así el modo desarrollo no pierde la suya al recargar)
+    if (eq.mascota === 'perro' || eq.mascota === 'flaca' || eq.mascota === 'gorda') s.equipped.mascota = eq.mascota;
     // marco del perfil: id de liga válido (si está desbloqueado lo decide profileFrames.equippedFrame al mostrarlo)
     if (isFrameId(eq.frame)) s.equipped.frame = eq.frame;
     if (isFrameId(eq.frame2v2)) s.equipped.frame2v2 = eq.frame2v2; // marco 2v2 (se muestra solo si la liga 2v2 ya se alcanzó)

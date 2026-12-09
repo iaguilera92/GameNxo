@@ -31,6 +31,7 @@ const BLURBS: Record<BlurbKind, Record<string, string>> = {
     paint: 'Brochazos de dos colores',
     dragon: 'Dragón de fuego',
     kraken: 'Tentáculos y espuma',
+    lava: 'Lava viva y roca ardiente',
   },
   defensive: {
     dash: 'Sprint explosivo',
@@ -40,7 +41,7 @@ const BLURBS: Record<BlurbKind, Record<string, string>> = {
     flip: 'Volteretas laterales',
     skate: 'Patinaje sobre hielo',
     lightning: 'Rayo con estela',
-    slowmo: 'Tiempo lento',
+    slowmo: 'Cae como un meteoro', // (09-12-2026) METEORO (antes TIEMPO LENTO, mismo id)
     flash: 'Círculo de luz y revés',
     wings: 'Vuela con alas de fuego',
   },
@@ -56,6 +57,10 @@ const BLURBS: Record<BlurbKind, Record<string, string>> = {
     luz: 'Aro de energía luminosa',
     glitch: 'Aro digital distorsionado',
     time: 'Reloj de energía temporal',
+    pulso: 'Aro celeste con chispitas',
+    volcan: 'Suelo agrietado con lava',
+    galaxia: 'Remolino cósmico',
+    arena: 'Torbellino de arena dorada',
   },
   zone: {
     electric: 'Rayo en los ojos',

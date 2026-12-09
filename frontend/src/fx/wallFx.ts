@@ -23,6 +23,7 @@ const POWER_WALL: Record<FxElement, { hot: number; ring: number }> = {
   paint: { hot: 0xffe05d, ring: 0xff3e9b },
   dragon: { hot: 0xffd23f, ring: 0xd6201e }, // (18-11-2026) DRAGÓN: rojo y dorado (con las brasas del fuego)
   kraken: { hot: 0xdbffff, ring: 0x16cbea },
+  lava: { hot: 0xfff06a, ring: 0xff5a1a }, // (09-12-2026) LAVA
 };
 
 /**

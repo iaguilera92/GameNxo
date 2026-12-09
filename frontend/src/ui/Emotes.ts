@@ -26,6 +26,10 @@ export const EMOTE_TEXTURE: Record<EmoteKind, string> = {
   cool: 'emote-nxo-pensando',
   wow: 'emote-nxo-enojado',
   cry: 'emote-nxo-llorando',
+  furious: 'emote-nxo-furioso', // (09-12-2026, usuario) nuevas (Codex), solo NXO por ahora
+  laugh2: 'emote-nxo-risa2',
+  nervous: 'emote-nxo-nervioso',
+  heartbreak: 'emote-nxo-corazon-roto',
   shades: 'emote-nxo-legendario-lentes', // LEGENDARIOS animados (EMOTE_ANIM)
   treasure: 'emote-nxo-legendario-tesoro',
 };
@@ -54,7 +58,7 @@ export function ensureEmoteAnims(scene: Phaser.Scene) {
 }
 
 /** Caritas de Mai. Las fuentes están en personajes/Mai/emotes/. */
-export const MAI_EMOTE_TEXTURE: Record<EmoteKind, string> = {
+export const MAI_EMOTE_TEXTURE: Partial<Record<EmoteKind, string>> = {
   happy: 'emote-mai-risa',
   cool: 'emote-mai-pensando',
   wow: 'emote-mai-enojada',
@@ -63,7 +67,7 @@ export const MAI_EMOTE_TEXTURE: Record<EmoteKind, string> = {
   treasure: 'emote-mai-legendario-tesoro',
 };
 
-const MAT_EMOTE_TEXTURE: Record<EmoteKind, string> = {
+const MAT_EMOTE_TEXTURE: Partial<Record<EmoteKind, string>> = {
   happy: 'emote-mat-risa',
   cool: 'emote-mat-pensando',
   wow: 'emote-mat-enojado',
@@ -72,7 +76,7 @@ const MAT_EMOTE_TEXTURE: Record<EmoteKind, string> = {
   treasure: 'emote-mat-legendario-tesoro',
 };
 
-const ISA_EMOTE_TEXTURE: Record<EmoteKind, string> = {
+const ISA_EMOTE_TEXTURE: Partial<Record<EmoteKind, string>> = {
   happy: 'emote-isa-risa',
   cool: 'emote-isa-pensando',
   wow: 'emote-isa-enojada',
@@ -81,7 +85,7 @@ const ISA_EMOTE_TEXTURE: Record<EmoteKind, string> = {
   treasure: 'emote-isa-legendario-tesoro',
 };
 
-const JUN_EMOTE_TEXTURE: Record<EmoteKind, string> = {
+const JUN_EMOTE_TEXTURE: Partial<Record<EmoteKind, string>> = {
   happy: 'emote-jun-risa',
   cool: 'emote-jun-pensando',
   wow: 'emote-jun-enojado',
@@ -90,7 +94,7 @@ const JUN_EMOTE_TEXTURE: Record<EmoteKind, string> = {
   treasure: 'emote-jun-legendario-tesoro',
 };
 
-const NET_EMOTE_TEXTURE: Record<EmoteKind, string> = {
+const NET_EMOTE_TEXTURE: Partial<Record<EmoteKind, string>> = {
   happy: 'emote-net-risa',
   cool: 'emote-net-pensando',
   wow: 'emote-net-enojada',
@@ -99,7 +103,7 @@ const NET_EMOTE_TEXTURE: Record<EmoteKind, string> = {
   treasure: 'emote-net-legendario-tesoro',
 };
 
-const ZAC_EMOTE_TEXTURE: Record<EmoteKind, string> = {
+const ZAC_EMOTE_TEXTURE: Partial<Record<EmoteKind, string>> = {
   happy: 'emote-zac-risa',
   cool: 'emote-zac-pensando',
   wow: 'emote-zac-enojado',
@@ -108,7 +112,7 @@ const ZAC_EMOTE_TEXTURE: Record<EmoteKind, string> = {
   treasure: 'emote-zac-legendario-tesoro',
 };
 
-const RIN_EMOTE_TEXTURE: Record<EmoteKind, string> = {
+const RIN_EMOTE_TEXTURE: Partial<Record<EmoteKind, string>> = {
   happy: 'emote-rin-risa',
   cool: 'emote-rin-pensando',
   wow: 'emote-rin-enojada',
@@ -117,7 +121,7 @@ const RIN_EMOTE_TEXTURE: Record<EmoteKind, string> = {
   treasure: 'emote-rin-legendario-tesoro',
 };
 
-const FLO_EMOTE_TEXTURE: Record<EmoteKind, string> = {
+const FLO_EMOTE_TEXTURE: Partial<Record<EmoteKind, string>> = {
   happy: 'emote-flo-risa',
   cool: 'emote-flo-pensando',
   wow: 'emote-flo-enojada',
@@ -153,7 +157,7 @@ export function legendaryEmoteArt(scene: Phaser.Scene): LegendaryEmoteArt[] {
 export function emoteTexture(scene: Phaser.Scene, kind: EmoteKind, skin = 'nxo'): string {
   const id = skin.startsWith('mai') ? 'mai' : skin.replace(/-front$/, '');
   const key = CHARACTER_EMOTES[id]?.[kind];
-  return key && scene.textures.exists(key) ? key : EMOTE_TEXTURE[kind];
+  return key && scene.textures.exists(key) ? key : EMOTE_TEXTURE[kind] ?? EMOTE_TEXTURE.happy;
 }
 
 /** Encola las miniaturas de los emotes que falten (partido, Pase de Batalla). */

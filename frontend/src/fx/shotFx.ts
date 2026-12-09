@@ -118,11 +118,12 @@ export function playPowerServeFx(scene: Phaser.Scene, x: number, y: number, pers
  * Impacto del SAQUE en (x, y) de pantalla. `up` = el saque va hacia arriba de la pantalla (el tuyo). false si falta la hoja (la escena
  * usa entonces el golpe normal).
  */
-export function playServeImpact(scene: Phaser.Scene, x: number, y: number, power: number, persp: number, up: boolean): boolean {
+export function playServeImpact(scene: Phaser.Scene, x: number, y: number, power: number, persp: number, up: boolean, size = 1): boolean {
   if (!scene.textures.exists(SERVE_FX.key) || active > MAX_ACTIVE) return false;
   const anim = `${SERVE_FX.key}-play`;
   if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(SERVE_FX.key, { start: 0, end: SERVE_FX.frames - 1 }), frameRate: SERVE_FX.fps, repeat: 0 });
-  const k = SERVE_FX.scale * (0.85 + 0.3 * Phaser.Math.Clamp(power, 0, 1)) * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
+  // `size` (09-12-2026, usuario): más grande para que se note (EMBESTIDA del perro); 1 = el de siempre
+  const k = SERVE_FX.scale * size * (0.85 + 0.3 * Phaser.Math.Clamp(power, 0, 1)) * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
   const sp = scene.add.sprite(x, y, SERVE_FX.key, 0).setDepth(3601).setScale(k).setFlipY(up).setBlendMode(Phaser.BlendModes.ADD);
   active++;
   sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {

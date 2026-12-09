@@ -1,3 +1,5 @@
+// Pruebas de las REACCIONES (domain/emotes.ts). (09-12-2026) Ninguna es compartida: cada una es `emote:<id>:<personaje>`.
+// Uso: node tools/test-emotes.mjs (Node 22+)
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { test } from 'node:test';
@@ -11,69 +13,54 @@ export async function resolve(spec, ctx, next) {
 }`;
 register('data:text/javascript,' + encodeURIComponent(hook), import.meta.url);
 
-const { EMOTES, equippedEmotes, MAX_EQUIPPED_EMOTES } = await import('../src/domain/emotes.ts');
+const { equippedEmotes, ownedEmoteVariants, MAX_EQUIPPED_EMOTES } = await import('../src/domain/emotes.ts');
 const { migratePlayer } = await import('../src/domain/migrate.ts');
 const { toggleEquippedEmote } = await import('../src/domain/operations.ts');
-const { clonePlayer, newPlayer } = await import('../src/domain/player.ts');
+const { newPlayer } = await import('../src/domain/player.ts');
 
-function profile() {
-  const player = newPlayer('nxo');
-  player.owned.push('skin:mai', 'emote:happy', 'emote:cool', 'emote:wow', 'emote:cry', 'emote:shades:nxo', 'emote:treasure:nxo');
-  return player;
-}
-
-test('el perfil anterior usa sus emotes desbloqueados, con un máximo de seis', () => {
-  const old = migratePlayer(JSON.parse(JSON.stringify(profile())));
-  assert.deepEqual(equippedEmotes(old, 'nxo'), EMOTES);
-  assert.equal(equippedEmotes(old, 'nxo').length, MAX_EQUIPPED_EMOTES);
-  assert.deepEqual(equippedEmotes(old, 'mai'), ['happy', 'cool', 'wow', 'cry']);
+test('tener la RISA de NXO no desbloquea la de MAI', () => {
+  const p = newPlayer('nxo');
+  p.owned.push('skin:mai', 'emote:happy:nxo');
+  assert.deepEqual(ownedEmoteVariants(p.owned), [{ kind: 'happy', skin: 'nxo' }]);
+  assert.ok(toggleEquippedEmote(p, 'happy', 'nxo').ok);
+  assert.equal(toggleEquippedEmote(p, 'happy', 'mai').error, 'not_owned');
 });
 
-test('la última selección se hereda usando las variantes legendarias de cada personaje', () => {
-  const player = profile();
-  player.owned.push('emote:shades:mai');
-  const result = toggleEquippedEmote(player, 'nxo', 'happy');
-  assert.ok(result.ok);
-  assert.deepEqual(equippedEmotes(player, 'nxo'), EMOTES);
-  assert.deepEqual(equippedEmotes(result.state, 'nxo'), EMOTES.slice(1));
-  assert.deepEqual(equippedEmotes(result.state, 'mai'), ['cool', 'wow', 'cry', 'shades']);
-  assert.equal(toggleEquippedEmote(result.state, 'mai', 'treasure').error, 'not_owned');
-  assert.equal(toggleEquippedEmote(result.state, 'gus', 'happy').error, 'not_owned');
-  const added = toggleEquippedEmote(result.state, 'nxo', 'happy');
-  assert.deepEqual(equippedEmotes(added.state, 'nxo'), [...EMOTES.slice(1), 'happy']);
+test('perfil anterior: los emotes comunes compartidos pasan a ser del personaje equipado', () => {
+  const p = newPlayer('nxo');
+  p.owned.push('skin:mai', 'emote:happy', 'emote:cry', 'emote:shades');
+  p.equipped.skin = 'mai';
+  const saved = migratePlayer(JSON.parse(JSON.stringify(p)));
+  assert.ok(saved.owned.includes('emote:happy:mai') && saved.owned.includes('emote:cry:mai'));
+  assert.ok(saved.owned.includes('emote:shades:nxo'));
+  assert.ok(!saved.owned.some((x) => x === 'emote:happy' || x === 'emote:happy:nxo'));
 });
 
-test('cada personaje guarda su selección y los demás heredan la última editada tras recargar', () => {
-  const player = profile();
-  player.owned.push('skin:mat');
-  const nxo = toggleEquippedEmote(player, 'nxo', 'happy');
-  const mai = toggleEquippedEmote(nxo.state, 'mai', 'cool');
-  const saved = migratePlayer(JSON.parse(JSON.stringify(mai.state)));
-  assert.deepEqual(equippedEmotes(saved, 'nxo'), EMOTES.slice(1));
-  assert.deepEqual(equippedEmotes(saved, 'mai'), ['wow', 'cry']);
-  assert.deepEqual(equippedEmotes(saved, 'mat'), ['wow', 'cry']);
+test('sin selección guardada: primero las del personaje, máximo seis', () => {
+  const p = newPlayer('nxo');
+  p.owned.push('emote:happy:mai', 'emote:cool:nxo', 'emote:wow:nxo', 'emote:cry:nxo', 'emote:happy:nxo', 'emote:shades:nxo', 'emote:treasure:nxo', 'emote:cry:mai');
+  const list = equippedEmotes(p, 'nxo');
+  assert.equal(list.length, MAX_EQUIPPED_EMOTES);
+  assert.ok(list.every((e) => e.skin === 'nxo'));
 });
 
-test('el guardado conserva la lista vacía y depura duplicados y emotes ajenos', () => {
-  const player = profile();
-  player.equipped.emotes = {
-    nxo: [],
-    mai: ['cool', 'shades', 'cool', 'inventado', 'happy'],
-    gus: ['happy'],
-  };
-  const saved = migratePlayer(JSON.parse(JSON.stringify(player)));
-  assert.deepEqual(equippedEmotes(saved, 'nxo'), []);
-  assert.deepEqual(equippedEmotes(saved, 'mai'), ['cool', 'happy']);
-  assert.deepEqual(saved.equipped.emotes, { nxo: [], mai: ['cool', 'happy'] });
-  assert.deepEqual(equippedEmotes(saved, 'mat'), []);
-  const clone = clonePlayer(saved);
-  clone.equipped.emotes.mai.pop();
-  assert.deepEqual(saved.equipped.emotes.mai, ['cool', 'happy']);
+test('quitar y volver a poner una reacción', () => {
+  const p = newPlayer('nxo');
+  p.owned.push('emote:happy:nxo', 'emote:cool:nxo');
+  const off = toggleEquippedEmote(p, 'happy', 'nxo');
+  assert.deepEqual(equippedEmotes(off.state, 'nxo'), [{ kind: 'cool', skin: 'nxo' }]);
+  const on = toggleEquippedEmote(off.state, 'happy', 'nxo');
+  assert.deepEqual(equippedEmotes(on.state, 'nxo'), [{ kind: 'cool', skin: 'nxo' }, { kind: 'happy', skin: 'nxo' }]);
 });
 
-test('un perfil anterior con una selección propia la usa como predeterminada', () => {
-  const player = profile();
-  player.equipped.emotes = { mai: ['cry', 'happy'] };
-  const saved = migratePlayer(JSON.parse(JSON.stringify(player)));
-  assert.deepEqual(equippedEmotes(saved, 'nxo'), ['cry', 'happy']);
+test('pase: la primera reacción sorpresa es la RISA de tu personaje (tutorial)', async () => {
+  const { bpClaim, BP_SEASON } = await import('../src/domain/battlePass.ts');
+  const tier = BP_SEASON.tiers.findIndex((t) => t.free.kind === 'mystery' && t.free.cat === 'emote' && !t.free.legend) + 1;
+  const p = migratePlayer({ ...newPlayer('mai'), level: 50 });
+  p.equipped.skin = 'mai';
+  p.bp.xp = 1e9;
+  const r = bpClaim(p, 'free', tier);
+  assert.ok(r.ok, r.error);
+  assert.equal(r.given.item, 'emote:happy:mai');
+  assert.ok(r.state.owned.includes('emote:happy:mai'));
 });

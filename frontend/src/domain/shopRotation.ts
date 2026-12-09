@@ -69,7 +69,7 @@ function seeded(seed: number): () => number {
 
 /** Ítems a la venta de una categoría (los "próximamente" no entran en la rotación), en el orden del catálogo. */
 function pool(kind: ItemKind): ShopItem[] {
-  return SHOP_ITEMS.filter((i) => i.kind === kind && i.available);
+  return SHOP_ITEMS.filter((i) => i.kind === kind && i.available && !i.petOnly); // (usuario) los poderes de mascota solo se venden en MASCOTAS
 }
 
 /** Orden fijo de la rotación de una categoría (mezcla con semilla del nombre de la categoría, sobre los ids ordenados). */

@@ -89,7 +89,7 @@ export function masteryStyleItem(skin: string) {
  * (antes era siempre RISA, que ya tenías desde el segundo personaje). Si ya las tienes todas, se compensa en dinero.
  */
 export const MASTERY_MYSTERY_LEVEL = 5;
-export const MASTERY_MYSTERY_EMOTES = ['happy', 'cool', 'wow', 'cry'] as const;
+export const MASTERY_MYSTERY_EMOTES = ['happy', 'cool', 'wow', 'cry', 'furious', 'laugh2', 'nervous', 'heartbreak'] as const; // (09-12-2026) + FURIOSO, RISA 2, NERVIOSO y CORAZÓN ROTO (solo los personajes con su arte)
 export const MASTERY_MYSTERY_DUP_CASH = 3;
 
 /** Premios por nivel. Las monedas se ajustan a las apuestas de Bronce de 1v1 (500) y 2v2 (30). */

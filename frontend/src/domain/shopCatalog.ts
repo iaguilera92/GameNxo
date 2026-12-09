@@ -37,10 +37,13 @@ export interface ShopItem {
   rarity?: ItemRarity;
   /** true = solo se compra con DINERO REAL (CLP): con dinero virtual purchase lo rechaza (`real_money_only`) */
   realMoneyOnly?: boolean;
+  /** (usuario) poder de MASCOTA: solo se vende en MASCOTAS (no entra en la rotación de la Tienda ni en el Pase) */
+  petOnly?: boolean;
 }
 
 /** (21-11-2026, usuario) PERSONAJES de la Tienda: $6.990 CLP cada uno y también con dinero virtual. El virtual es PROVISIONAL (~3 semanas jugando): se cambia solo aquí. */
 export const CHARACTER_PRICE = { clp: 6990, price: 1000 } as const;
+
 const BASE_ITEMS: ShopItem[] = [
   { id: 'skin:flo', kind: 'skin', name: 'Flo', ...CHARACTER_PRICE, minLevel: 1, available: true },
   { id: 'skin:zac', kind: 'skin', name: 'Zac', ...CHARACTER_PRICE, minLevel: 1, available: true },
@@ -102,6 +105,7 @@ const BASE_ITEMS: ShopItem[] = [
   // (18-11-2026) DRAGÓN: primer ESPECIAL LEGENDARIO (precio de toda legendaria: LEGENDARY_PRICE)
   { id: 'smash:dragon', kind: 'smash', name: 'Dragón', price: 130, clp: 2990, minLevel: 1, available: true },
   { id: 'smash:kraken', kind: 'smash', name: 'Kraken', price: 130, clp: 2990, minLevel: 1, available: true },
+  { id: 'smash:lava', kind: 'smash', name: 'Lava', price: 130, clp: 2990, minLevel: 1, available: true }, // (09-12-2026) LEGENDARIO
   // efectos de CARGA (el aro bajo el jugador al cargar un golpe). Nxo trae el de fuego y Mai el de tulipán; el clásico es de todos
   { id: 'charge:fire', kind: 'charge', name: 'Fuego', price: 35, clp: 1290, minLevel: 1, available: true },
   { id: 'charge:energy', kind: 'charge', name: 'Energía', price: 35, clp: 1290, minLevel: 1, available: true },
@@ -112,7 +116,10 @@ const BASE_ITEMS: ShopItem[] = [
   { id: 'charge:shadow', kind: 'charge', name: 'Sombra', price: 60, clp: 1990, minLevel: 1, available: true },
   { id: 'charge:luz', kind: 'charge', name: 'Luz', price: 60, clp: 1990, minLevel: 1, available: true },
   { id: 'charge:glitch', kind: 'charge', name: 'Glitch', price: 60, clp: 1990, minLevel: 1, available: true },
+  { id: 'charge:arena', kind: 'charge', name: 'Arena', price: 60, clp: 1990, minLevel: 1, available: true },
   { id: 'charge:time', kind: 'charge', name: 'Tiempo', price: 130, clp: 2990, minLevel: 1, available: true },
+  { id: 'charge:volcan', kind: 'charge', name: 'Volcán', price: 130, clp: 2990, minLevel: 1, available: true },
+  { id: 'charge:galaxia', kind: 'charge', name: 'Galaxia', price: 130, clp: 2990, minLevel: 1, available: true },
   // poderes del DEFENSIVO (el DASH es de todos)
   { id: 'defensive:blink', kind: 'defensive', name: 'Destello', price: 50, clp: 1490, minLevel: 1, available: true },
   { id: 'defensive:shadow', kind: 'defensive', name: 'Sombra', price: 50, clp: 1490, minLevel: 1, available: true },
@@ -122,9 +129,13 @@ const BASE_ITEMS: ShopItem[] = [
   // (18-11-2026) RELÁMPAGO: primer DEFENSIVO ÉPICO (solo dinero real; el price en dinero queda de referencia)
   { id: 'defensive:lightning', kind: 'defensive', name: 'Relámpago', price: 85, clp: 2490, minLevel: 1, available: true },
   // (18-11-2026) TIEMPO LENTO: primer DEFENSIVO LEGENDARIO (precio de toda legendaria: LEGENDARY_PRICE)
-  { id: 'defensive:slowmo', kind: 'defensive', name: 'Tiempo Lento', price: 130, clp: 2990, minLevel: 1, available: true },
+  { id: 'defensive:slowmo', kind: 'defensive', name: 'Meteoro', price: 130, clp: 2990, minLevel: 1, available: true }, // (09-12-2026) antes TIEMPO LENTO (mismo id)
   { id: 'defensive:flash', kind: 'defensive', name: 'Flash', price: 130, clp: 2990, minLevel: 1, available: true },
   { id: 'defensive:wings', kind: 'defensive', name: 'Alas de Fuego', price: 130, clp: 2990, minLevel: 1, available: true }, // (03-12-2026) LEGENDARIO
+  // (usuario) EMBESTIDA: DEFENSIVO ÉPICO del PERRO. Solo se vende en MASCOTAS (petOnly: fuera de la rotación de la Tienda y del Pase)
+  { id: 'defensive:perro', kind: 'defensive', name: 'Embestida', price: 85, clp: 2490, minLevel: 1, available: true, petOnly: true },
+  { id: 'defensive:flaca', kind: 'defensive', name: 'Coletazo', price: 85, clp: 2490, minLevel: 1, available: true, petOnly: true }, // (09-12-2026) el de FLACA
+  { id: 'defensive:gorda', kind: 'defensive', name: 'Coletazo', price: 85, clp: 2490, minLevel: 1, available: true, petOnly: true }, // (09-12-2026) el de GORDA
   // ESTILOS DE ZONA (16-11-2026, domain/zoneSkins.ts; la ELÉCTRICA es de todos): FUEGO épica y SOMBRA legendaria = solo dinero real
   { id: 'zone:fire', kind: 'zone', name: 'Fuego', price: 80, clp: 1990, minLevel: 1, available: true },
   { id: 'zone:shadow', kind: 'zone', name: 'Sombra', price: 100, clp: 2490, minLevel: 1, available: true },
@@ -139,7 +150,7 @@ export function itemRarity(id: string): ItemRarity | undefined {
 }
 /** (24-11-2026, usuario) lo inicial de todos, de rareza DEFAULT (no se vende): ESPECIAL y ULTI DEFAULT, DASH, carga y color clásicos, sin estela */
 /** (24-11-2026) rareza de los colores de ropa que no se venden (regalos) */
-const GIFT_RARITY: Record<string, ItemRarity> = { 'color:gris': 'especial' };
+const GIFT_RARITY: Record<string, ItemRarity> = { 'color:gris': 'especial', 'charge:pulso': 'especial' }; // (09-12-2026) PULSO: regalo del tutorial (nivel 10)
 const DEFAULT_ITEMS = new Set<string>(['smash:default', 'inferno:default', 'defensive:dash', 'charge:classic', 'style:classic', 'color:classic']);
 
 /**
@@ -192,12 +203,13 @@ function withRarity(it: (typeof BASE_ITEMS)[number]): ShopItem {
   // (17-11-2026) COMETA: ÉPICA (solo dinero real)
   if (it.id === 'defensive:slowmo' || it.id === 'defensive:flash' || it.id === 'defensive:wings') return { ...base, rarity: 'legendaria' as const, realMoneyOnly: true };
   if (it.id === 'defensive:lightning') return { ...base, rarity: 'epica' as const }; // (18-11-2026) RELÁMPAGO
+  if (it.id === 'defensive:perro' || it.id === 'defensive:flaca' || it.id === 'defensive:gorda') return { ...base, rarity: 'epica' as const }; // (usuario) EMBESTIDA del PERRO
   if (it.id === 'smash:comet' || it.id === 'smash:prism' || it.id === 'smash:paint') return { ...base, rarity: 'epica' as const };
-  if (it.id === 'smash:dragon' || it.id === 'smash:kraken') return { ...base, rarity: 'legendaria' as const, realMoneyOnly: true };
+  if (it.id === 'smash:dragon' || it.id === 'smash:kraken' || it.id === 'smash:lava') return { ...base, rarity: 'legendaria' as const, realMoneyOnly: true };
   if (it.kind === 'smash' || it.kind === 'defensive') return { ...base, rarity: 'especial' as const }; // (24-11-2026) DESTELLO: de normal a especial
   // CARGANDO GOLPE: Fuego normal; Energía, Hielo, Rayo y Viento especiales; Glitch, Tulipán, Sombra y Luz épicos; Tiempo legendario.
   if (it.kind === 'charge') {
-    if (it.id === 'charge:time') return { ...base, rarity: 'legendaria' as const };
+    if (it.id === 'charge:time' || it.id === 'charge:volcan' || it.id === 'charge:galaxia') return { ...base, rarity: 'legendaria' as const };
     if (it.id === 'charge:glitch') return { ...base, rarity: 'epica' as const };
     const rarity = it.id === 'charge:fire' || it.id === 'charge:energy' || it.id === 'charge:hielo' || it.id === 'charge:light' || it.id === 'charge:wild' ? ('especial' as const) : ('epica' as const);
     return { ...base, rarity };

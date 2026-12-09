@@ -643,17 +643,8 @@ export class MatchEndScene extends Phaser.Scene {
         // El premio base por victoria (50) permanece fuera de este contador.
         const missionGain = (d as MatchEndData & { _missionCoins?: number })._missionCoins ?? missionCoins(d.missions!, false);
         if (duel && !duel.two && !duel.demo && d.win && missionGain > 0) this.coinCard?.countTo(duel.pot + missionGain); // (09-12-2026) card MONEDAS de arriba: 1000 + misiones = 1060
-        if (!duel || duel.two || duel.demo || !duelValue || !d.win || missionGain <= 0) return;
-        const total = duel.pot + missionGain;
-        const count = { value: Number(duelValue.text.replace(/\D/g, '')) || duel.pot };
-        this.tweens.add({
-          targets: count,
-          value: total,
-          duration: 420,
-          ease: 'Cubic.easeOut',
-          onUpdate: () => duelValue.setText('+' + Math.round(count.value).toLocaleString('es-CL')),
-          onComplete: () => duelValue.setText('+' + total.toLocaleString('es-CL')),
-        });
+        // (08-12-2026, usuario) la card VERDE del ganador se queda con lo apostado + lo ganado al rival: las misiones solo suben la card MONEDAS de arriba
+        void duelValue;
       });
     }
 

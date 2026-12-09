@@ -14,6 +14,7 @@ import { openAddFriend } from './AddFriendDialog';
 import { challengeFriend } from './DuelDialogs';
 import { gameClock } from '../domain/timeSource';
 import { isDevMode } from '../domain/devMode';
+import { tapHint } from './guideFocus';
 
 const NAVY = 0x0b1733;
 const NEON = 0x3a7bff;
@@ -68,6 +69,11 @@ let openCount = 0;
 /** ¿está abierta la ventana de amigos? (la guía del nivel 5 espera a que se cierre) */
 export function isFriendsDialogOpen() {
   return openCount > 0;
+}
+/** (08-12-2026, usuario) guía del nivel 5: la PRÓXIMA vez que se abra la ventana explica para qué sirve y lleva la mano a la X */
+let teachNext = false;
+export function teachFriendsDialog(on = true) {
+  teachNext = on;
 }
 
 /**
@@ -521,6 +527,22 @@ export function openFriendsDialog(
   dim.on('pointerup', close);
   scene.tweens.add({ targets: xg, angle: 360, delay: 120, duration: 600, ease: 'Cubic.easeOut' });
   openCount++;
+  if (teachNext) {
+    teachNext = false;
+    // (08-12-2026, usuario) nivel 5: explicación (oscuro y texto, 3 s); luego la mano en la X para cerrar
+    const tDim = scene.add.rectangle(0, 0, W, H, 0x02060f, 0.72).setOrigin(0).setInteractive();
+    const tTxt = scene.add.text(W / 2, H * 0.42, 'AQUÍ PODRÁS INVITAR AMIGOS,\nENVIAR REGALOS Y RETARLOS A DUELOS', { fontFamily: FONT, fontSize: '32px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 7, align: 'center' }).setOrigin(0.5).setScale(0.4);
+    if (tTxt.width > W - 40) tTxt.setScale(0.4 * (W - 40) / tTxt.width);
+    const s1 = tTxt.width > W - 40 ? (W - 40) / tTxt.width : 1;
+    root.add([tDim, tTxt]);
+    scene.tweens.add({ targets: tTxt, scale: s1, duration: 300, ease: 'Back.easeOut' });
+    scene.time.delayedCall(3000, () => {
+      if (closed) return;
+      scene.tweens.add({ targets: [tDim, tTxt], alpha: 0, duration: 250, onComplete: () => { tDim.destroy(); tTxt.destroy(); } });
+      const hand = tapHint(scene, left + pw - 40, top + 40, 9200);
+      root.once(Phaser.GameObjects.Events.DESTROY, () => hand.destroy());
+    });
+  }
   giftTick = scene.time.addEvent({ delay: 1000, loop: true, callback: () => { if (!closed && tab === 'friends') render(); } });
   // la escena se cierra con la ventana abierta: deja de contar
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { giftTick?.remove(); if (!closed) { closed = true; openCount = Math.max(0, openCount - 1); } });

@@ -48,6 +48,8 @@ const ROSTER: { id: string; name: string }[][] = [
 ];
 const PASS_HERO = passHeroSkin();
 const PLAYABLE: readonly string[] = CATALOG.filter((c) => c.id !== PASS_HERO || c.id === 'jun').map((c) => c.id);
+/** (08-12-2026, usuario) card de la pasiva: estas caras se ven corridas a la izquierda; se mueven a la derecha (fracción del ancho de la zona) */
+const FACE_SHIFT: Record<string, number> = { rin: 0.12, flo: 0.12, gus: 0.12 };
 const PICK_BENEFITS: Record<PassiveId, [string, string]> = {
   agility: ['Más velocidad y alcance.', 'Estirada larga para devolver.'],
   precision: ['Golpes y saques con menos desvío.', 'Apunta a uno de 4 blancos.'],
@@ -442,7 +444,9 @@ export class OnboardingScene extends Phaser.Scene {
         const zw = faceB.x - faceA.x;
         const zh = faceB.y - popY;
         const sc = (zh * 0.98) / fd.fh;
-        face = this.add.image(faceA.x + zw / 2, popY + 4, fd.key).setOrigin(fd.cx / fd.w, fd.top / fd.h).setScale(sc);
+        // (08-12-2026, usuario) RIN, FLO y GUS: la cara más a la derecha (fracción del ancho de la zona)
+        const dx = (FACE_SHIFT[selected] ?? 0) * zw;
+        face = this.add.image(faceA.x + zw / 2 + dx, popY + 4, fd.key).setOrigin(fd.cx / fd.w, fd.top / fd.h).setScale(sc);
       } else face = undefined;
       if (face) {
         (face as Phaser.GameObjects.Image).setMask(LATE_FADE.has(selected) ? faceMaskLate : faceMask);

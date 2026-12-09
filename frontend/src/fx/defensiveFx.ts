@@ -71,7 +71,7 @@ export function queueSuperSmashDust(load: Phaser.Loader.LoaderPlugin) {
  * (antes el del Tornado: 4 cuadros en 0,16 s, pasaba muy rápido). El remate va en cámara lenta: el polvo no se frena con ella.
  */
 export function superSmashTakeoff(scene: Phaser.Scene, x: number, y: number, charDepth?: number) {
-  sfx(scene, 'jump-super-smash'); // (09-12-2026, usuario) sonido del salto, con el polvo (los 3 casos pasan por aquí)
+  sfx(scene, 'jump-super-smash', 0.55); // (08-12-2026, usuario) más bajo (antes 1) // (09-12-2026, usuario) sonido del salto, con el polvo (los 3 casos pasan por aquí)
   const a = SUPER_SMASH_DUST;
   if (!scene.textures.exists(a.key)) {
     playTakeoffDust(scene, x, y, 0, 1.3, 0.72)?.setTimeScale(1 / scene.tweens.timeScale);

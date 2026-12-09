@@ -1,0 +1,21 @@
+Tareas del usuario (08-12-2026, 20:55-21:37). Estado: [ ] pendiente · [x] hecha · [?] falta respuesta del usuario
+Cada hecha también va en NOTAS-CLAUDE.txt.
+
+[x] 01 Nivel 1, ELIGE TU PERSONAJE: card de la pasiva, la cara de RIN, FLO y GUS más a la derecha.
+[x] 02 Nivel 3 P1: la instrucción dice "Drop shot" en vez de "Cortita".
+[x] 03 Nivel 3 P2: tras el DEFENSIVO y quedar aturdido la instrucción sale dos veces; debe salir una, con el opaco como las demás.
+[x] 04 Ruleta: al reclamar, siempre el botón x2 del anuncio (salvo cofre o regalo). También en las recompensas de MAESTRÍA.
+[x] 05 Nivel 5: al abrir AMIGOS, instrucción (invitar amigos, enviar regalos, duelos); al cerrar, mano sobre la X; quitar el "listos para continuar" de después.
+[?] 06 (los emotes comunes son compartidos por diseño: cambiar a uno por personaje toca los datos guardados; preguntar) REACCIONES en el tutorial: desbloquear UNA de risa (p. ej. la de NXO, para ese perfil), no las de todos los personajes.
+[ ] 07 (revisado: el golpe ya llama a ultiImpactFx y al clip de la ULTI; no se pudo ver la demo en vivo, falta confirmar qué se ve mal) ULTI "En acción" (Tienda y PERSONALIZAR): usar todo el sprite de ulti-1 al golpear y el impacto nuevo de la ULTI.
+[x] 08 Nivel 5 P2 y P3, SUPER SMASH: bajar la instrucción "Apunta entre los 4 lados" (está encima del personaje).
+[x] 09 Nivel 5 P3: la instrucción del aturdido sale duplicada; una sola, con el opaco.
+[x] 10 Nivel 6 P3: al recibir la ULTI la instrucción ("la ULTI te aturde") sale duplicada.
+[x] 11 Nivel 6 P2: "usa la ULTI" un poco más arriba; "rival sin raqueta": repartir mejor las dos filas del texto.
+[x] 12 Caminata de GUS de rival al revés.
+[x] 13 Nivel 7 P3 (duelo en la red): el DEFENSIVO se bugea con el globo del rival (no se ve la animación completa).
+[x] 14 Bajar el volumen del sonido del salto del SUPER SMASH.
+[?] 15 (falta la rareza del rastro azul) Golpe normal a izquierda/derecha: quitar el rastro azul; el azul pasa a ser una sorpresa del PASE (rareza: preguntar).
+[x] 16 MAT de rival: no usa bien su sprite de salir volando (a las estrellas); revisar los demás personajes.
+[x] 17 Victoria/derrota: la card verde del ganador debe quedarse con lo apostado + lo ganado al rival (no sumar los adicionales).
+[x] 18 Ruleta: regalo "cargando hielo" sin su sprite.

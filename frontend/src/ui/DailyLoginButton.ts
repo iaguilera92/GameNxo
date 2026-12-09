@@ -7,7 +7,7 @@ import { coinIcon, drawGiftIcon } from './wheelArt';
 import { drawCashIcon } from '../scenes/BattlePassScene';
 import { LOGIN, TUTORIAL_LOGIN_REWARD, type LoginReward } from '../domain/dailyLogin';
 import { claimLogin, claimLoginRewardAdBonus, loginStatus } from '../logic/Ranked';
-import { canShowRewardedAds, showInterstitial, showRewarded } from '../ads/ads';
+import { rewardedAdsConfigured, showInterstitial, showRewarded } from '../ads/ads';
 import { tapHint } from './guideFocus';
 import { clockTimer } from './TutorialDialog';
 import { coin2v2Icon } from './PlayEntry2v2';
@@ -594,7 +594,8 @@ export function showRewardReveal(scene: Phaser.Scene, reward: LoginReward, onCon
     bonusBtn.on('pointerup', (_p: Phaser.Input.Pointer, _x: number, _y: number, event: Phaser.Types.Input.EventData) => event.stopPropagation());
     root.add(bonusBtn);
     // Sin anuncios (web / sin AdMob) no se ofrece el x2; la vista TEST lo muestra siempre.
-    if (!testMode && !canShowRewardedAds()) bonusBtn.setVisible(false).disableInteractive();
+    // (08-12-2026, usuario) como la ruleta: sale SIEMPRE que la app tenga anuncios, aunque el anuncio aún no esté cargado (premio diario y MAESTRÍA)
+    if (!testMode && !rewardedAdsConfigured()) bonusBtn.setVisible(false).disableInteractive();
   }
   /** tutorial: "puedes duplicar tu premio con x2" con la mano en el botón y un reloj de 1,5 s; luego se suelta (se puede seguir) */
   function explainDouble(bonusBtn: Phaser.GameObjects.Container) {

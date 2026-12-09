@@ -80,7 +80,13 @@ export class StunFog {
       this.base = null;
       return;
     }
-    for (const o of this.scene.children.list) if (!base.has(o) && o !== this.img) this.keepSharp(o);
+    // (08-12-2026, usuario: "la instrucción sale dos veces") sin la interfaz (scrollFactor 0, p. ej. los avisos del tutorial): ya la dibuja la cámara de
+    // interfaz; en la nítida (con el zoom de la cancha) salía una SEGUNDA copia
+    for (const o of this.scene.children.list) {
+      if (base.has(o) || o === this.img) continue;
+      if ((o as unknown as { scrollFactorX?: number }).scrollFactorX === 0) continue;
+      this.keepSharp(o);
+    }
   }
 
   constructor(private scene: Phaser.Scene, private target: () => Phaser.GameObjects.GameObject) {

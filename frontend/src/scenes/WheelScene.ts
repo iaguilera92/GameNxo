@@ -15,6 +15,8 @@ import { tapHint } from '../ui/guideFocus';
 import { clockTimer } from '../ui/TutorialDialog';
 import { GUIDE_FIRST_WHEEL } from '../domain/tutorial';
 import { isDevMode } from '../domain/devMode';
+import { chargePreview, queueChargeFxArt } from '../fx/chargeFx';
+import { isChargeFx } from '../domain/chargeFx';
 
 /**
  * Pantalla de RULETA DIARIA (overlay sobre el menú).
@@ -866,6 +868,12 @@ export class WheelScene extends Phaser.Scene {
     const chest = reward.kind === 'chest' ? getPlayer().chest : undefined;
     // (29-11-2026, usuario) CAJA DE REGALO: primero la caja cerrada ("TOCA PARA ABRIR"); al tocarla se abre y se ve qué tocó
     const gift = reward.kind === 'item' && !claimed ? { name: `¡${reward.name.toUpperCase()}!`, cat: giftCategory(reward.item) } : null;
+    // (08-12-2026, usuario: "salió CARGANDO HIELO y no se vio el sprite") regalo de CARGANDO GOLPE: su hoja se pide ya y se muestra al abrir la caja
+    const giftCharge = gift && reward.kind === 'item' && reward.item.startsWith('charge:') && isChargeFx(reward.item.slice(7)) ? reward.item.slice(7) as Parameters<typeof chargePreview>[1] : null;
+    if (giftCharge) {
+      queueChargeFxArt(this.load, [giftCharge]);
+      this.load.start();
+    }
     if (reward.kind === 'item') {
       big = gift ? '¡REGALO!' : `¡${reward.name.toUpperCase()}!`;
       small = gift ? 'TOCA PARA ABRIR' : giftCategory(reward.item);
@@ -908,7 +916,8 @@ export class WheelScene extends Phaser.Scene {
     let explainX2: ((done: () => void) => void) | null = null;
     // (07-12-2026, usuario) el x2 sale SIEMPRE al final del premio (ruleta normal, especial o épica), también si tocó un cosmético o el cofre:
     // ahí no se duplica el objeto, se suman las monedas de compensación (dailyWheel.claimAdBonus)
-    if (savedSpin?.claimed && !savedSpin.adBonusClaimed && rewardedAdsConfigured()) {
+    // (08-12-2026, usuario) SIEMPRE el x2, salvo con COFRE o REGALO (cosmético): ahí no hay botón
+    if (savedSpin?.claimed && !savedSpin.adBonusClaimed && !textOnly && rewardedAdsConfigured()) {
       const bx = cx;
       const by = label.y + (note ? 118 : textOnly ? 108 : 92);
       let busy = false;
@@ -1019,6 +1028,16 @@ export class WheelScene extends Phaser.Scene {
             this.burst(cx, cy, true);
             wheelWin(this, true);
             this.tweens.add({ targets: icon, scale: 1.6, alpha: 0, duration: 300, ease: 'Cubic.easeOut' });
+            if (giftCharge) {
+              const showFx = () => {
+                if (!this.scene.isActive()) return;
+                const fx = chargePreview(this, giftCharge, cx, cy + 40, 260) as Phaser.GameObjects.Image;
+                fx.setDepth(icon.depth + 1).setAlpha(0);
+                this.tweens.add({ targets: fx, alpha: 1, delay: 150, duration: 300 });
+              };
+              if (this.load.isLoading()) this.load.once(Phaser.Loader.Events.COMPLETE, showFx);
+              else showFx();
+            }
             amount.setText(gift.name).setColor('#ffd23f');
             if (amount.width > W - 60) amount.setScale((W - 60) / amount.width);
             const s0 = amount.scale;

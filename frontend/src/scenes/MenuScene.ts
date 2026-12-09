@@ -17,7 +17,7 @@ import { chestStatus } from '../domain/chest';
 import { gameClock } from '../domain/timeSource';
 import { isDevMode } from '../domain/devMode';
 import { EVENTOS } from '../domain/eventosConfig';
-import { clockTimer, maybeShowTutorial } from '../ui/TutorialDialog';
+import { maybeShowTutorial } from '../ui/TutorialDialog';
 import { BET_2V2_LEVEL, DOUBLES_LEVEL, GUIDE, guidedStep } from '../domain/tutorial';
 import { tutorialBetLevel } from '../domain/tutorialMatch';
 import { dropTutorialBet } from '../logic/tutorialBet';
@@ -31,7 +31,7 @@ import { friendsButton } from '../ui/FriendsButton';
 import { globalRankingButton } from '../ui/GlobalRanking';
 import { leagueView2v2 } from '../logic/League2v2';
 import { doublesPlayButton, league2v2Id, openDoublesDialog } from '../ui/PlayEntry2v2';
-import { FRIEND_GIFT_EVENT, FRIENDS_CLOSED_EVENT, friendsRepository, isFriendsDialogOpen, openFriendsDialog } from '../ui/FriendsDialog';
+import { FRIEND_GIFT_EVENT, FRIENDS_CLOSED_EVENT, friendsRepository, isFriendsDialogOpen, openFriendsDialog, teachFriendsDialog } from '../ui/FriendsDialog';
 import { myFriendTag } from '../net/friendsApi';
 import { friendGiftButton } from '../ui/FriendGiftButton';
 import { challengeFriend, duelWatch } from '../ui/DuelDialogs';
@@ -145,34 +145,8 @@ export class MenuScene extends Phaser.Scene {
     const p = getPlayer();
     return isDevMode() || p.level >= UNLOCK_LEVEL.pass || p.level > 1 || !!p.tutorial?.includes(GUIDE.firstMatch);
   }
-  /** (03-12-2026) nivel 11: el "¡VAMOS AL 2v2!" ya se mostró en este menú */
+  /** (08-12-2026) nivel 11: el efecto de desbloqueo del botón 2v2 ya salió en este menú */
   private l11IntroDone = false;
-  /** (03-12-2026, usuario) texto grande en el centro con el fondo oscuro (1,8 s) y luego `done` */
-  private bigGuideText(msg: string, done: () => void) {
-    const W = this.scale.width;
-    const H = this.scale.height;
-    const root = this.add.container(0, 0).setDepth(9300);
-    const dim = this.add.rectangle(0, 0, W, H, 0x02060f, 0.78).setOrigin(0).setInteractive().setAlpha(0);
-    const t = this.add.text(W / 2, H * 0.42, msg, { ...textStyle(72, '#ffd23f'), stroke: '#2a1600', strokeThickness: 10, align: 'center' }).setOrigin(0.5).setScale(0.3).setAlpha(0);
-    const s1 = t.width > W - 40 ? (W - 40) / t.width : 1;
-    root.add([dim, t]);
-    this.tweens.add({ targets: dim, alpha: 1, duration: 300 });
-    this.tweens.add({ targets: t, scale: s1, alpha: 1, duration: 420, ease: 'Back.easeOut' });
-    this.time.delayedCall(1800, () => this.tweens.add({ targets: root, alpha: 0, duration: 300, onComplete: () => { root.destroy(); done(); } }));
-  }
-  /** (26-11-2026, usuario) aviso al soltar al jugador de la guía: oscuro, ¡LISTOS PARA CONTINUAR! y el reloj de 2 s */
-  private readyToGo() {
-    const W = this.scale.width;
-    const H = this.scale.height;
-    const root = this.add.container(0, 0).setDepth(9300);
-    const dim = this.add.rectangle(0, 0, W, H, 0x02060f, 0.78).setOrigin(0).setInteractive().setAlpha(0);
-    const t = this.add.text(W / 2, H * 0.42, '¡LISTOS PARA\nCONTINUAR!', { ...textStyle(64, '#ffd23f'), stroke: '#2a1600', strokeThickness: 10, align: 'center' }).setOrigin(0.5).setScale(0.3).setAlpha(0);
-    const clock = clockTimer(this, W / 2, H * 0.42 + 140, 1400).setAlpha(0);
-    root.add([dim, t, clock]);
-    this.tweens.add({ targets: [dim, clock], alpha: 1, duration: 300 });
-    this.tweens.add({ targets: t, scale: 1, alpha: 1, duration: 420, ease: 'Back.easeOut' });
-    this.time.delayedCall(1400, () => this.tweens.add({ targets: root, alpha: 0, duration: 350, onComplete: () => root.destroy() }));
-  }
   private shopOpen() {
     if (isDevMode() || getPlayer().level >= SHOP_LEVEL) return true;
     this.toast(`La TIENDA se abre en el nivel ${SHOP_LEVEL}`);
@@ -209,32 +183,24 @@ export class MenuScene extends Phaser.Scene {
     const toCustomize = step === 'defensive' || step === 'special' || step === 'ulti' || step === 'zone' || step === 'charge';
     const target = toCustomize ? this.guideRects.defensive : step === 'profile' ? this.guideRects.profile : step === 'daily' ? this.guideRects.daily : step === 'pass' ? this.guideRects.pass : step === 'shop' ? this.guideRects.shop : step === 'friends' ? this.guideRects.friends : step === 'doubles' || step === 'l11' ? this.modeRects[1] : this.modeRects[0];
     if (!target) return;
-    // (03-12-2026, usuario) nivel 11: primero "¡VAMOS AL 2v2!" grande en el centro (una vez) y luego la guía sobre el botón 2v2
-    if (step === 'l11' && !this.l11IntroDone) {
-      this.l11IntroDone = true;
-      this.bigGuideText('¡VAMOS AL 2v2!', () => this.sys.isActive() && this.refreshGuide());
+    // (08-12-2026, usuario) nivel 11: UNA sola instrucción (antes ¡2v2 DESBLOQUEADO!, ¡VAMOS AL 2v2! y TOCA PARA BUSCAR PARTIDO): el paso 'doubles' se
+    // da por visto al momento y sale directo la del partido guiado, con el título ¡2v2 DESBLOQUEADO!, TOCA PARA JUGAR y la mano
+    if (step === 'doubles') {
+      commit((s) => markTutorialSeen(s, GUIDE.doubles));
+      this.refreshGuide();
       return;
     }
-    const labels = { l11: 'TOCA PARA BUSCAR PARTIDO', play: 'TOCA PARA JUGAR', defensive: 'ABRIR PERSONALIZAR PERSONAJE', profile: 'TOCA TU PERFIL', spin: 'TOCA PARA CONTINUAR', daily: 'ABRE TU PREMIO DIARIO', l3: 'TOCA PARA CONTINUAR', special: '¡ESPECIAL DESBLOQUEADO!', ulti: '¡ULTI DESBLOQUEADA!', zone: '¡ZONA DESBLOQUEADA!', l6: 'TOCA PARA CONTINUAR', l7: 'TOCA PARA CONTINUAR', l4: 'TOCA PARA CONTINUAR', pass: 'COBRA TUS PREMIOS DEL PASE', shop: 'ABRE LA TIENDA', friends: 'YA PUEDES JUGAR CON TUS AMIGOS', doubles: '¡2v2 DESBLOQUEADO!', charge: '¡DISEÑOS DE CARGA DISPONIBLES!', bet: '¡APOSTAR!' };
+    const l11First = step === 'l11' && !this.l11IntroDone;
+    if (step === 'l11') this.l11IntroDone = true;
+    const labels = { l11: '¡2v2 DESBLOQUEADO!', play: 'TOCA PARA JUGAR', defensive: 'ABRIR PERSONALIZAR PERSONAJE', profile: 'TOCA TU PERFIL', spin: 'TOCA PARA CONTINUAR', daily: 'ABRE TU PREMIO DIARIO', l3: 'TOCA PARA CONTINUAR', special: '¡ESPECIAL DESBLOQUEADO!', ulti: '¡ULTI DESBLOQUEADA!', zone: '¡ZONA DESBLOQUEADA!', l6: 'TOCA PARA CONTINUAR', l7: 'TOCA PARA CONTINUAR', l4: 'TOCA PARA CONTINUAR', pass: 'COBRA TUS PREMIOS DEL PASE', shop: 'ABRE LA TIENDA', friends: 'YA PUEDES JUGAR CON TUS AMIGOS', doubles: '¡2v2 DESBLOQUEADO!', charge: '¡DISEÑOS DE CARGA DISPONIBLES!', bet: '¡APOSTAR!' };
     const focus = step === 'play' || step === 'bet' ? { ...target, h: target.h + 24 } : target;
     // (03-12-2026, usuario) nivel 10: JUGAR con APOSTAR grande en amarillo y la explicación en blanco debajo
     this.guideOverlay = guideFocus(this, focus, labels[step], {
-      centerText: toCustomize || step === 'daily' || step === 'shop' || step === 'friends' || step === 'doubles' || step === 'bet' || step === 'l11', // (25-11-2026, usuario) centrado: no choca con el personaje ni la mano
+      centerText: toCustomize || step === 'daily' || step === 'shop' || step === 'friends' || step === 'bet' || step === 'l11', // (25-11-2026, usuario) centrado: no choca con el personaje ni la mano
       ...(step === 'bet' ? { big: true, sub: 'Si ganas recibes monedas', subSize: 32, textUp: 18 } : {}), // (04-12-2026, usuario) un poco más arriba y la explicación más grande (menos que APOSTAR)
-      ...(step === 'doubles' ? { hand: false, sub: 'Juega en equipo' } : {}),
+      ...(step === 'l11' ? { big: true, sub: 'Toca para jugar', subSize: 32, textUp: 18 } : {}),
     });
-    // (03-12-2026, usuario) el 2v2 se muestra DISPONIBLE (efecto de desbloqueo sobre el botón); 3 s y la guía sigue
-    // (04-12-2026, usuario) ahora en el nivel 11 (DOUBLES_LEVEL): sigue a ¡VAMOS AL 2v2! y su partido guiado
-    if (step === 'doubles') {
-      // el botón no se puede tocar mientras se presenta (la guía sigue a CARGANDO GOLPE)
-      this.guideOverlay.add(this.add.rectangle(target.x, target.y, target.w + 12, target.h + 12, 0x000000, 0.001).setInteractive());
-      this.time.delayedCall(350, () => this.sys.isActive() && this.profileEquipFx(target, this.doublesSmallBtn ?? undefined));
-      this.time.delayedCall(3000, () => {
-        if (!this.sys.isActive() || guidedStep(getPlayer().level, getPlayer().tutorial) !== 'doubles') return;
-        commit((s) => markTutorialSeen(s, GUIDE.doubles));
-        this.refreshGuide();
-      });
-    }
+    if (l11First) this.time.delayedCall(350, () => this.sys.isActive() && this.profileEquipFx(target, this.doublesSmallBtn ?? undefined)); // el efecto de desbloqueo sobre el botón
     // (26-11-2026, usuario) AMIGOS aún no está listo: solo se avisa (3 s) y la guía sigue
     if (step === 'friends') {
       const finish = () => {
@@ -246,9 +212,11 @@ export class MenuScene extends Phaser.Scene {
         }
         commit((s) => markTutorialSeen(s, GUIDE.friends));
         this.refreshGuide();
-        this.readyToGo(); // (26-11-2026, usuario) fin del tutorial más guiado: ¡LISTOS PARA CONTINUAR! (2 s con el reloj) y se suelta
+        // (08-12-2026, usuario) sin ¡LISTOS PARA CONTINUAR! después de la ventana de AMIGOS
       };
-      this.time.delayedCall(3000, finish);
+      // (08-12-2026, usuario) la ventana de AMIGOS se explica al abrirla (y la mano va a la X); la guía sigue al CERRARLA
+      teachFriendsDialog(true);
+      this.events.once(FRIENDS_CLOSED_EVENT, () => this.time.delayedCall(250, finish));
     }
     // (25-11-2026, usuario) AJUSTES sigue disponible durante la guía (ahí irá INICIAR SESIÓN): por encima del oscurecido, sin mano ni animación
     this.gearBtn?.setDepth(8101);

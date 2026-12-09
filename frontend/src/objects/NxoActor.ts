@@ -197,7 +197,8 @@ const JUMP_H = CHAR_UNITS_H * 0.22;
 const WALK_MS = 500;
 /** caminata lenta de la ENTRADA al partido (sprites HD, `<pack>-extras-1`); no todos los packs la traen */
 const WALK_INTRO = 'walk-intro' as ExtraAnim;
-const LEFT_FACING_WALK_INTROS = new Set<SpriteCharId>(['isa', 'jun', 'mai', 'mat', 'nxo', 'zac', 'gus', 'gus-front']);
+// (08-12-2026, usuario: "la caminata de GUS de rival al revés") gus-front camina hacia la DERECHA como zac-front y mai-front: fuera de la lista
+const LEFT_FACING_WALK_INTROS = new Set<SpriteCharId>(['isa', 'jun', 'mai', 'mat', 'nxo', 'zac', 'gus']);
 const RIGHT_HANDED_WALKS = new Set<SpriteCharId>(['net', 'net-front', 'zac', 'zac-front']);
 /** (18-11-2026, usuario) reacción TRISTE al perder un punto (`<pack>-extras-5`); se alterna con point-lost (enojado) si el pack la trae */
 const POINT_SAD = 'point-sad' as ExtraAnim;

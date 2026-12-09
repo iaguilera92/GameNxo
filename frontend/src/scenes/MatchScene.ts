@@ -497,7 +497,7 @@ const SP_TEXT = {
   // (25-11-2026, usuario) GLOBO: la pelota bota en la T y se para (pulsando): vas a ella; al llegar, joystick arriba
   lobGo: 'MUEVE EL JOYSTICK HACIA LA PELOTA',
   lob: 'JOYSTICK ARRIBA PARA EL GLOBO',
-  drop: 'JOYSTICK ABAJO PARA LA CORTITA', // (25-11-2026, usuario) nivel 3, P1: mismo flujo que el globo
+  drop: 'JOYSTICK ABAJO PARA EL DROP SHOT', // (08-12-2026, usuario) antes CORTITA // (25-11-2026, usuario) nivel 3, P1: mismo flujo que el globo
   // (25-11-2026, usuario) nivel 3, P3: saca el rival y lo respondes (luego su ESPECIAL)
   returnServe: 'RESPONDE EL SAQUE',
   special: '¡ESPECIAL! NO SE PUEDE DEVOLVER',
@@ -607,6 +607,8 @@ const G6_TEXT = {
 /** (27-11-2026, usuario) nivel 6, P2: pausa con el rival aturdido y sin raqueta */
 /** altura (fracción de la pantalla) del texto de la pausa del aturdido; el reloj, debajo */
 const G6_STUN_Y = 0.28;
+/** (08-12-2026, usuario) nivel 5, SUPER SMASH: APUNTA ENTRE LOS 4 LADOS más abajo (a 0,45 quedaba sobre el personaje, que salta) */
+const G5_RING_TEXT_Y = 0.7;
 const G6_STUN_MS = 4000;
 /** (27-11-2026, usuario) antes del texto: el impacto de la ULTI en el rival se ve 2 s sin oscuro */
 const G6_IMPACT_MS = 2000;
@@ -615,7 +617,7 @@ const G6_RACKET_MS = 3000;
 /** P2: altura de GANA 3 PUNTOS… / USA LA ULTI (su reloj debajo) */
 const G6_INFO_Y = 0.325; // (27-11-2026, usuario) un poquito más abajo
 /** USA LA ULTI: al medio de la pantalla */
-const G6_USE_Y = 0.45;
+const G6_USE_Y = 0.4; // (08-12-2026, usuario) un poco más arriba (antes 0,45)
 /** CORRE AL CÍRCULO (niveles 5 y 6): más arriba, con el reloj debajo */
 const G5_CIRCLE_Y = 0.335; // (27-11-2026, usuario) un poco más abajo (el reloj sigue en 0.32 + 110)
 /** P2 terminado: tiempo extra antes del punto siguiente para que el rival recoja su raqueta */
@@ -685,7 +687,7 @@ const GUIDE_TITLES = new Map<string, [string, string]>([
   [SP_TEXT.serve, ['TU TURNO', '']],
   [SP_TEXT.lobGo, ['VE A LA PELOTA', 'Mueve el joystick hacia ella']],
   [SP_TEXT.lob, ['GLOBO', 'Joystick arriba']],
-  [SP_TEXT.drop, ['CORTITA', 'Joystick abajo']],
+  [SP_TEXT.drop, ['DROP SHOT', 'Joystick abajo']],
   [SP_TEXT.returnServe, ['RESPONDE', 'El saque del rival']],
   [SP_TEXT.special, ['¡ESPECIAL!', 'No se puede devolver']],
   [SP_TEXT.defensive, ['USA EL DEFENSIVO', '']],
@@ -707,8 +709,8 @@ const GUIDE_TITLES = new Map<string, [string, string]>([
   [G6_TEXT.use, ['USA LA ULTI', '']],
   [G6_TEXT.taken, ['¡ULTI RECIBIDA!', 'Te aturde y te quita la raqueta']],
   [G6_TEXT.racket, ['¡RECOGE TU RAQUETA!', '']],
-  [G6_TEXT.stun, ['ULTI', 'Si el rival la recibe, queda aturdido y sin raqueta']],
-  [G6_TEXT.ring, ['SIN RAQUETA', 'Si no la recoge, no podrá responder']],
+  [G6_TEXT.stun, ['ULTI', 'Si el rival la recibe, queda\naturdido y sin raqueta']], // (08-12-2026, usuario) dos filas parejas
+  [G6_TEXT.ring, ['SIN RAQUETA', 'Si no la recoge,\nno podrá responder']], // (08-12-2026, usuario) dos filas parejas
   // nivel 7
   [G7_TEXT.dive, ['ESTIRADA', 'Cargado, llegas más lejos']],
   [G7_TEXT.net, ['SUBE A LA RED', 'Hasta la pelota']],
@@ -13371,6 +13373,7 @@ export class MatchScene extends Phaser.Scene {
         const msg = this.add.text(W / 2, this.scale.height * 0.42, 'AL RECIBIR UN ESPECIAL\nTE ATURDES', { ...textStyle(40, '#ffd23f'), stroke: '#2a1600', strokeThickness: 8, align: 'center' }).setOrigin(0.5).setScrollFactor(0).setDepth(6080).setScale(0.4);
         this.tweens.add({ targets: msg, scale: 1, duration: 300, ease: 'Back.easeOut' });
         this.tweens.add({ targets: msg, alpha: 0, delay: 2500, duration: 300, onComplete: () => msg.destroy() });
+        this.guideMsgDim(msg); // (08-12-2026, usuario) con el opaco de las demás instrucciones
       },
     });
     return true;
@@ -13597,6 +13600,7 @@ export class MatchScene extends Phaser.Scene {
         const msg = (this.g5StunMsg = this.add.text(W / 2, this.scale.height * 0.45, G5_TEXT.stunned, { ...textStyle(40, '#ffd23f'), stroke: '#2a1600', strokeThickness: 8, align: 'center' }).setOrigin(0.5).setScrollFactor(0).setDepth(6080).setScale(0.4));
         this.tweens.add({ targets: msg, scale: 1, duration: 300, ease: 'Back.easeOut' });
         this.tweens.add({ targets: msg, alpha: 0, delay: 1500, duration: 300, onComplete: () => msg.destroy() });
+        this.guideMsgDim(msg); // (08-12-2026, usuario) con el opaco
       }
       if (this.g5St === 'botlob') {
         if (this.lob.state.active && this.lob.state.receiver === 'bot') this.botRemateRoll = true; // siempre remata
@@ -13910,12 +13914,35 @@ export class MatchScene extends Phaser.Scene {
   }
   /** aviso LA ULTI TE ATURDE… (se quita al pedir ¡RECOGE TU RAQUETA!) */
   private g6TakenMsg?: Phaser.GameObjects.Text;
-  private g6Msg(text: string, y = 0.3, color = '#ffd23f') {
+  private g6Msg(text: string, y = 0.3, color = '#ffd23f', dim = false) {
     const W = this.scale.width;
     const msg = this.add.text(W / 2, this.scale.height * y, text, { ...textStyle(40, color), stroke: '#2a1600', strokeThickness: 8, align: 'center' }).setOrigin(0.5).setScrollFactor(0).setDepth(6080).setScale(0.4);
     this.tweens.add({ targets: msg, scale: 1, duration: 300, ease: 'Back.easeOut' });
     this.tweens.add({ targets: msg, alpha: 0, delay: 2200, duration: 300, onComplete: () => msg.destroy() });
+    if (dim) this.guideMsgDim(msg);
     return msg;
+  }
+
+  /**
+   * (08-12-2026, usuario) los avisos sueltos del tutorial (TE ATURDES, LA ULTI TE ATURDE…) con el OPACO de las demás instrucciones: la cancha
+   * oscura y tu personaje encima, mientras exista `msg` (sigue su transparencia al desvanecerse).
+   */
+  private guideMsgDim(msg: Phaser.GameObjects.Text) {
+    if (this.guideDim?.visible) return; // ya hay una instrucción con su oscuro
+    const dim = this.add.graphics().setDepth(5600);
+    const paint = () => {
+      if (!msg.active || !dim.active) return;
+      const v = this.cameras.main.worldView;
+      dim.clear().fillStyle(0x02060f, 0.6 * msg.alpha).fillRect(v.x - 40, v.y - 40, v.width + 80, v.height + 80);
+      this.player.depthBoost = 6000;
+    };
+    paint();
+    this.events.on(Phaser.Scenes.Events.PRE_RENDER, paint);
+    msg.once(Phaser.GameObjects.Events.DESTROY, () => {
+      this.events.off(Phaser.Scenes.Events.PRE_RENDER, paint);
+      dim.destroy();
+      if (!this.guideDim?.visible) this.player.depthBoost = 0;
+    });
   }
 
   private tickG6(): string {
@@ -14170,7 +14197,7 @@ export class MatchScene extends Phaser.Scene {
       if (this.g6Aimed && this.lastHitter === 'player') {
         this.g6Pin = null;
         this.g6St = 'taken';
-        this.g6TakenMsg = this.g6Msg(G6_TEXT.taken, G6_RACKET_Y); // (27-11-2026, usuario) cerca del centro (0.45 era muy abajo)
+        this.g6TakenMsg = this.g6Msg(G6_TEXT.taken, G6_RACKET_Y, undefined, true); // (27-11-2026, usuario) cerca del centro (0.45 era muy abajo)
       }
     }
     // (27-11-2026, usuario) sin raqueta: los botones DEFENSIVO y ESPECIAL no se ven
@@ -14420,6 +14447,11 @@ export class MatchScene extends Phaser.Scene {
         this.g7Hold = null;
         this.g7Vel = null;
         this.g4Unfreeze();
+        // (08-12-2026, usuario: "con su globo el DEFENSIVO se bugeó, no se vio la animación completa") en el P3 la pelota es SU GLOBO: sin esto
+        // playerHit lo tomaba como REMATE del círculo (golpe con salto, sin el salto) y el golpe se cortaba. Aquí es la devolución del DEFENSIVO
+        this.lob.cancel();
+        this.ball.setKind('normal');
+        for (const sp of spritesIn(pl.ch)) if (sp.anims?.isPaused) sp.anims.resume();
         this.playerHit();
         const contact = this.g7Pin = { x: tx, y: ty };
         this.time.delayedCall(pl.ch.msToImpact(), () => {
@@ -16472,7 +16504,7 @@ export class MatchScene extends Phaser.Scene {
     // (25-11-2026, usuario) nivel 1, saque del bot: "HACIA LA PELOTA" más arriba (no tapa la pelota)
     const upper = (this.guide === 'first' && this.score.played === 0 && this.guideRally.k === 0 && text === 'MUEVE EL JOYSTICK HACIA LA PELOTA') || text === G5_TEXT.drop; // (26-11-2026) también el DROP SHOT 0 del nivel 5
     const g5y = (this.guide === 'l5' && this.g5Point() !== null) || (this.guide === 'l6' && this.g6Point() !== null) || (this.guide === 'l7' && this.g7Point() !== null) || (this.guide === 'l8' && this.g8Point() !== null); // (27-11-2026) niveles 6, 7 y 8 igual // (26-11-2026, usuario) nivel 5: todos sus textos a la misma altura
-    if (this.guide) this.guideText.setPosition(this.scale.width / 2, this.scale.height * (g5y ? (text === G5_TEXT.ring || text === G6_TEXT.ring ? 0.45 : text === G6_TEXT.racket ? G6_RACKET_Y : text === G6_TEXT.use ? G6_USE_Y : text === G6_TEXT.info ? G6_INFO_Y : text === G6_TEXT.stun ? G6_STUN_Y : text === G5_TEXT.circle ? G5_CIRCLE_Y : text === G8_TEXT.zone || text === G8_TEXT.push ? G8_P1_TEXT_Y : 0.4) : upper ? 0.34 : 0.46)).setFontSize(text === G6_TEXT.p1 || text === G6_TEXT.use || text === G6_TEXT.racket || text === G8_TEXT.push ? 46 : text === SP_TEXT.serve || text === G5_TEXT.circle || text === SP_TEXT.returnServe || text === G7_TEXT.net ? 44 : 36); // (27-11-2026, usuario) TU TURNO y CORRE AL CÍRCULO más grandes
+    if (this.guide) this.guideText.setPosition(this.scale.width / 2, this.scale.height * (g5y ? (text === G5_TEXT.ring ? G5_RING_TEXT_Y : text === G6_TEXT.ring ? 0.45 : text === G6_TEXT.racket ? G6_RACKET_Y : text === G6_TEXT.use ? G6_USE_Y : text === G6_TEXT.info ? G6_INFO_Y : text === G6_TEXT.stun ? G6_STUN_Y : text === G5_TEXT.circle ? G5_CIRCLE_Y : text === G8_TEXT.zone || text === G8_TEXT.push ? G8_P1_TEXT_Y : 0.4) : upper ? 0.34 : 0.46)).setFontSize(text === G6_TEXT.p1 || text === G6_TEXT.use || text === G6_TEXT.racket || text === G8_TEXT.push ? 46 : text === SP_TEXT.serve || text === G5_TEXT.circle || text === SP_TEXT.returnServe || text === G7_TEXT.net ? 44 : 36); // (27-11-2026, usuario) TU TURNO y CORRE AL CÍRCULO más grandes
     else this.guideText.setPosition(this.scale.width / 2, 320).setFontSize(27);
     // (02-12-2026, usuario) nivel 8: DESCONCENTRACIÓN y ¡ZONA ACTIVA! con el mismo estilo: título grande en amarillo y el texto en blanco debajo
     const g8Title = split?.[0] ?? null;

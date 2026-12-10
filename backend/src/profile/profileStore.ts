@@ -6,11 +6,16 @@
  * la app vuelve a mandar el perfil entero y queda igual (cada paso reemplaza, no suma).
  */
 import { eq, inList, type SupabaseDb } from '../db/supabase.js';
-import type { Catalog, CatalogRef, EquipamientoPerfil, Perfil, PerfilRespuesta, PersonajePerfil, ProfileStore, ReaccionPerfil } from './profile.js';
+import type { Catalog, CatalogRef, EquipamientoPerfil, LigaPerfil, PendientePerfil, Perfil, PerfilRespuesta, PersonajePerfil, ProfileStore, RankedPerfil, ReaccionPerfil, SemanaPerfil } from './profile.js';
 
 const USUARIO = 'nombre,nivel,xp,monedas,monedas_2v2,dinero,regalo_tienda_dia,onboarding_listo,mascotas_desbloqueadas';
 const EQUIPO = 'personaje_id,estilo_pelota_id,habilidad_1,habilidad_2,ulti_id,efecto_carga_id,especial_id,defensivo_id,color_id,estilo_zona_id,marco_id,marco_2v2_id,mascota_id,reacciones_base_de';
 const PERSONAJE = 'personaje_id,puntos_maestria,zona_fuerza,zona_velocidad,zona_precision,zona_agilidad,zona_resistencia';
+// (10-12-2026, usuario, cambio 814) la LIGA 1v1 y 2v2
+const LIGA = 'liga_id,mejor_liga_id,liga_vista_id,semana,semana_partidas,semana_neto,semana_victorias,semana_derrotas,semana_neto_en,total_victorias,total_derrotas,racha,mejor_racha,semana_racha,semana_mejor_racha';
+const RANKED = `${LIGA},desbloqueado,mes,temporada_cerrada`;
+const SEMANA = 'modo,semana,liga_id,partidas,victorias,neto,posicion,sube_a,elegible,premio_monedas,premio_dinero,premio_rayos,premio_etiqueta,cobrado_en';
+const PENDIENTE = 'partida_id,modo,liga_id,apuesta,entrada,premio,riesgo,empezada_en';
 /** origen de los ítems que llegan al sincronizar el inventario entero desde la app (cuando el servidor haga cada compra, el suyo) */
 const ORIGEN_SYNC = 'inicio';
 
@@ -43,6 +48,7 @@ export class SupabaseProfileStore implements ProfileStore {
       estilosPelota: await refs('estilos_pelota'),
       colores: await refs('colores_personaje'),
       estilosZona: await refs('estilos_zona'),
+      ligas: await ids('ligas'),
     };
   }
 
@@ -50,13 +56,17 @@ export class SupabaseProfileStore implements ProfileStore {
     const id = eq('usuario_id', usuarioId);
     const [u] = await this.db.select<Row>('usuarios', `select=${USUARIO}&${eq('id', usuarioId)}`);
     if (!u) return null;
-    const [items, [equipo], reacciones, personajes, [zona], tutorial] = await Promise.all([
+    const [items, [equipo], reacciones, personajes, [zona], tutorial, [ranked], [liga2], semanas, pendientes] = await Promise.all([
       this.db.select<{ item_id: string }>('usuarios_items', `select=item_id&${id}&order=obtenido_en`),
       this.db.select<EquipamientoPerfil>('usuarios_equipamiento', `select=${EQUIPO}&${id}`),
       this.db.select<ReaccionPerfil>('usuarios_reacciones', `select=personaje_id,posicion,reaccion_id&${id}&order=personaje_id,posicion`),
       this.db.select<PersonajePerfil>('usuarios_personajes', `select=${PERSONAJE}&${id}`),
       this.db.select<{ rayos: number }>('usuarios_zona', `select=rayos&${id}`),
       this.db.select<{ aviso_id: string }>('usuarios_tutorial', `select=aviso_id&${id}`),
+      this.db.select<RankedPerfil>('usuarios_ranked', `select=${RANKED}&${id}`),
+      this.db.select<LigaPerfil>('usuarios_liga_2v2', `select=${LIGA}&${id}`),
+      this.db.select<SemanaPerfil & { cobrado_en?: string | null }>('ranking_semanal', `select=${SEMANA}&${id}&order=semana`),
+      this.db.select<PendientePerfil>('partidas_pendientes', `select=${PENDIENTE}&${id}`),
     ]);
     return {
       perfil: {
@@ -75,6 +85,10 @@ export class SupabaseProfileStore implements ProfileStore {
         personajes,
         rayos: Number(zona?.rayos) || 0,
         tutorial: tutorial.map((r) => r.aviso_id),
+        ranked: ranked ?? null,
+        liga_2v2: liga2 ?? null,
+        ranking_semanal: semanas.map(({ cobrado_en, ...w }) => ({ ...w, cobrado: !!cobrado_en })),
+        partidas_pendientes: pendientes,
       },
       nuevo: !equipo,
     };
@@ -97,6 +111,30 @@ export class SupabaseProfileStore implements ProfileStore {
     if (old.length) await this.db.remove('usuarios_personajes', `${id}&${inList('personaje_id', old)}`);
     await this.db.upsert('usuarios_zona', { usuario_id: usuarioId, rayos: p.rayos }, 'usuario_id', 'usuario_id');
     await this.syncSet('usuarios_tutorial', 'aviso_id', usuarioId, p.tutorial, (aviso_id) => ({ usuario_id: usuarioId, aviso_id }));
+    await this.writeLigas(usuarioId, p);
+  }
+
+  /** (cambio 814) la LIGA 1v1 y 2v2: cada parte solo si vino en el perfil (una app sin ellas no la borra) */
+  private async writeLigas(usuarioId: string, p: Perfil) {
+    const id = eq('usuario_id', usuarioId);
+    if (p.ranked) await this.db.upsert('usuarios_ranked', { usuario_id: usuarioId, ...p.ranked }, 'usuario_id', 'usuario_id');
+    if (p.liga_2v2) await this.db.upsert('usuarios_liga_2v2', { usuario_id: usuarioId, ...p.liga_2v2 }, 'usuario_id', 'usuario_id');
+    if (p.ranking_semanal) {
+      // pocas filas: se reemplazan enteras; una semana ya cobrada conserva cuándo se cobró
+      const before = new Map((await this.db.select<{ modo: string; semana: string; cobrado_en: string | null }>('ranking_semanal', `select=modo,semana,cobrado_en&${id}`))
+        .map((r) => [`${r.modo}/${r.semana}`, r.cobrado_en]));
+      const now = new Date().toISOString();
+      await this.db.remove('ranking_semanal', id);
+      if (p.ranking_semanal.length) {
+        await this.db.insert('ranking_semanal', p.ranking_semanal.map(({ cobrado, ...w }) => ({
+          usuario_id: usuarioId, ...w, cobrado_en: cobrado ? before.get(`${w.modo}/${w.semana}`) ?? now : null,
+        })), 'usuario_id');
+      }
+    }
+    if (p.partidas_pendientes) {
+      await this.db.remove('partidas_pendientes', id);
+      if (p.partidas_pendientes.length) await this.db.insert('partidas_pendientes', p.partidas_pendientes.map((x) => ({ usuario_id: usuarioId, ...x })), 'usuario_id');
+    }
   }
 
   /** deja en `table` exactamente los valores `want` de la columna `col` para la cuenta (agrega y quita lo justo) */

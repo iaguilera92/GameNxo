@@ -13,7 +13,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { DuplicateIdentity, type AccountStore, type AccountSummary, type Provider } from './accountStore.js';
-import { accountOrigin } from './origin.js';
+import { accountOrigin, type OriginHints } from './origin.js';
 
 export const SESSION_DAYS = 90;
 const DAY = 86_400_000;
@@ -56,7 +56,7 @@ export class AuthService {
   }
 
   /** INVITADO: sin secreto crea una cuenta nueva (y devuelve su secreto, una sola vez); con secreto vuelve a entrar a la suya */
-  async guest(guestSecret: unknown, device?: unknown, region?: unknown): Promise<LoginResult> {
+  async guest(guestSecret: unknown, device?: unknown, where?: OriginHints): Promise<LoginResult> {
     if (guestSecret !== undefined && guestSecret !== null) {
       if (typeof guestSecret !== 'string' || !TOKEN.test(guestSecret)) throw new AuthError('datos_invalidos');
       const id = await this.store.findIdentity('guest', sha256(guestSecret));
@@ -64,7 +64,7 @@ export class AuthService {
       if (!account) throw new AuthError('invitado_desconocido');
       return { ...(await this.openSession(account, device)), account, created: false };
     }
-    const account = await this.store.createAccount(accountOrigin(device, region));
+    const account = await this.store.createAccount(accountOrigin(device, where));
     const secret = newSecret();
     try {
       await this.store.addIdentity(account.id, 'guest', sha256(secret), null);
@@ -123,11 +123,11 @@ export class AuthService {
   }
 
   /** ENTRAR con una llave ya comprobada (Play Games, Facebook…): su cuenta, o una nueva con esa llave si nadie la tiene */
-  async login(proveedor: Exclude<Provider, 'guest'>, uid: string, email: string | null, device?: unknown, region?: unknown): Promise<LoginResult> {
+  async login(proveedor: Exclude<Provider, 'guest'>, uid: string, email: string | null, device?: unknown, where?: OriginHints): Promise<LoginResult> {
     const owner = await this.store.findIdentity(proveedor, uid);
     const existing = owner && (await this.store.getAccount(owner.usuario_id));
     if (existing) return { ...(await this.openSession(existing, device)), account: existing, created: false };
-    const account = await this.store.createAccount(accountOrigin(device, region));
+    const account = await this.store.createAccount(accountOrigin(device, where));
     try {
       await this.store.addIdentity(account.id, proveedor, uid, email);
     } catch (e) {

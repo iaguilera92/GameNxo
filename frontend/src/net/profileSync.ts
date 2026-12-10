@@ -18,6 +18,7 @@ import { isDevMode } from '../domain/devMode';
 import { migratePlayer } from '../domain/migrate';
 import { freshPlayer, getPlayer, isFreshProfile, localSnapshot, onPlayerChange, replacePlayer } from '../domain/playerStore';
 import { applyPerfil, toPerfil, type Perfil } from '../domain/profileWire';
+import { needsOnboarding } from '../domain/operations';
 
 interface SyncMeta {
   /** cuenta (usuarios.id) dueña de la copia del teléfono; sin ella = perfil de antes de las cuentas */
@@ -174,6 +175,10 @@ function schedulePush(delay = PUSH_DELAY_MS) {
 async function push() {
   const s = currentSession();
   if (!s.token || !s.account || reconciledFor !== s.account.id || pushing) return;
+  // (10-12-2026, usuario, cambio 810) sin terminar la pantalla de inicio (nombre + CONFIRMAR personaje) NO se sube nada: al entrar con
+  // Facebook se guardaban en la cuenta el nombre y el personaje provisorios (Mai) y su equipamiento. Queda "sin subir" (dirty) y sube
+  // solo al confirmar (completeOnboarding hace commit → onPlayerChange → push)
+  if (needsOnboarding(getPlayer(), false)) return;
   pushing = true;
   const seq = changeSeq;
   try {

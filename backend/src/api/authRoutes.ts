@@ -1,7 +1,8 @@
 /**
  * (09-12-2026, usuario) RUTAS DE INICIO DE SESIÓN: /api/auth/... (lógica en src/auth/authService.ts).
  *   POST /guest   { guestSecret?, device?, region? }  → { token, expiresAt, account, guestSecret? (solo al crear) }
- *   (10-12-2026) device (web | android | ios) y region (código de país del teléfono, "CL") se guardan al CREAR la cuenta: src/auth/origin.ts
+ *   (10-12-2026) device (web | android | ios), timezone ("America/Santiago") y region (país del idioma, "CL") dan la plataforma y el país al
+ *   CREAR la cuenta: src/auth/origin.ts
  *   GET  /me      Authorization: Bearer <token> → { account, keys }
  *   POST /logout  Authorization: Bearer <token>
  *   POST /login   { provider, proof, device? }            (Play Games, Facebook, Google, Apple: cuando tengan su verificador)
@@ -9,6 +10,7 @@
  * Errores: { error: <código> }. Sin BD responde 503. Con límite de intentos por IP.
  * (10-12-2026) Facebook: verificador en src/auth/facebook.ts (con FACEBOOK_APP_ID y FACEBOOK_APP_SECRET). 401 prueba_invalida = Meta no
  * aceptó el token; 503 proveedor_sin_respuesta = Meta no respondió.
+ * (cambio 815) Google: verificador en src/auth/google.ts (con GOOGLE_CLIENT_ID); el comprobante es el ID token (JWT).
  */
 import express, { Router, type Request, type Response } from 'express';
 import { AuthError, type AuthService } from '../auth/authService.js';
@@ -29,11 +31,13 @@ const STATUS: Record<string, number> = {
 };
 const PROVIDERS = ['playgames', 'facebook', 'google', 'apple'] as const;
 
+/** pistas del país que manda la app (zona horaria e idioma) */
+const hints = (req: Request) => ({ region: req.body?.region, timezone: req.body?.timezone });
 const bearer = (req: Request) => /^Bearer (\S+)$/.exec(req.get('authorization') ?? '')?.[1];
 
 export function authRouter(getService: () => AuthService | null, verifiers: Verifiers = {}, limits = { perMinute: 30, newGuestsPerHour: 10 }) {
   const r = Router();
-  r.use(express.json({ limit: '2kb' }));
+  r.use(express.json({ limit: '8kb' })); // (cambio 815) el ID token de Google pesa ~1,5 KB
   const perIp = new RateLimiter(limits.perMinute, 60_000);
   const newGuests = new RateLimiter(limits.newGuestsPerHour, 3_600_000);
 
@@ -72,13 +76,13 @@ export function authRouter(getService: () => AuthService | null, verifiers: Veri
   r.post('/guest', handle(async (svc, req) => {
     const secret = req.body?.guestSecret;
     if ((secret === undefined || secret === null) && !newGuests.take(req.ip ?? '?')) throw new HttpError(429, 'demasiados_intentos');
-    return svc.guest(secret, req.body?.device, req.body?.region);
+    return svc.guest(secret, req.body?.device, hints(req));
   }));
   r.get('/me', handle((svc, req) => svc.me(bearer(req))));
   r.post('/logout', handle((svc, req) => svc.logout(bearer(req))));
   r.post('/login', handle(async (svc, req) => {
     const v = await verified(req.body);
-    return svc.login(v.provider, v.uid, v.email, req.body?.device, req.body?.region);
+    return svc.login(v.provider, v.uid, v.email, req.body?.device, hints(req));
   }));
   r.post('/link', handle(async (svc, req) => {
     await svc.authenticate(bearer(req)); // sin sesión válida no se consulta al servicio

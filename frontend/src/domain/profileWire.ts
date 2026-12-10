@@ -3,11 +3,17 @@
  * de RacketsFuryBD.sql) y su paso desde / hacia `PlayerState`. TypeScript puro, sin Phaser ni DOM.
  *
  * Viaja: nombre, nivel, EXP, monedas, monedas 2v2, dinero, regalo de la Tienda, onboarding, mascotas desbloqueadas, ítems, equipamiento,
- * reacciones equipadas, maestría y atributos de ZONA por personaje, rayos y avisos del tutorial. Lo demás (pase, ruleta, cofre, liga,
- * premio diario, premios de maestría, modo riesgo, CAMBIO de la Tienda) se queda solo en el teléfono hasta su propio paso.
+ * reacciones equipadas, maestría y atributos de ZONA por personaje, rayos y avisos del tutorial. (10-12-2026, usuario, cambio 814) Y la
+ * LIGA entera, 1v1 (`ranked`) y 2v2 (`league2v2`): liga actual, mejor, vista, la semana en curso (partidas, neto, victorias, derrotas,
+ * rachas), los totales, los cierres de semana con su recompensa (cobrada o no) y la partida Ranked con la entrada ya pagada.
+ * Lo demás (pase, ruleta, cofre, premio diario, premios de maestría, modo riesgo, CAMBIO de la Tienda, el historial de las últimas 20
+ * partidas Ranked) se queda solo en el teléfono hasta su propio paso.
  */
 import type { EquippedEmote } from './emotes';
 import type { ItemId, Loadout, PlayerState } from './player';
+import type { RankId } from './ranks';
+import { type RankedPending, type RankedStats, type WeeklyReward, cloneRanked } from './rankedState';
+import { type League2v2State, cloneLeague2v2, newLeague2v2State } from './league2v2State';
 
 export interface EquipamientoPerfil {
   personaje_id: string;
@@ -24,6 +30,55 @@ export interface EquipamientoPerfil {
   marco_2v2_id: string | null;
   mascota_id: string | null;
   reacciones_base_de: string | null;
+}
+/** (cambio 814) LIGA en el servidor (usuarios_ranked / usuarios_liga_2v2) */
+export interface LigaPerfil {
+  liga_id: string;
+  mejor_liga_id: string;
+  liga_vista_id: string;
+  semana: string | null;
+  semana_partidas: number;
+  semana_neto: number;
+  semana_victorias: number;
+  semana_derrotas: number;
+  semana_neto_en: string | null;
+  total_victorias: number;
+  total_derrotas: number;
+  racha: number;
+  mejor_racha: number;
+  semana_racha: number;
+  semana_mejor_racha: number;
+}
+export interface RankedPerfil extends LigaPerfil {
+  desbloqueado: boolean;
+  mes: string | null;
+  temporada_cerrada: string | null;
+}
+export interface SemanaPerfil {
+  modo: '1v1' | '2v2';
+  semana: string;
+  liga_id: string;
+  partidas: number;
+  victorias: number;
+  neto: number;
+  posicion: number | null;
+  sube_a: string | null;
+  elegible: boolean;
+  premio_monedas: number;
+  premio_dinero: number;
+  premio_rayos: number;
+  premio_etiqueta: string | null;
+  cobrado: boolean;
+}
+export interface PendientePerfil {
+  partida_id: string;
+  modo: '1v1' | '2v2';
+  liga_id: string | null;
+  apuesta: number;
+  entrada: number;
+  premio: number;
+  riesgo: number;
+  empezada_en: string;
 }
 export interface Perfil {
   nombre: string;
@@ -49,11 +104,71 @@ export interface Perfil {
   }[];
   rayos: number;
   tutorial: string[];
+  ranked?: RankedPerfil | null;
+  liga_2v2?: LigaPerfil | null;
+  ranking_semanal?: SemanaPerfil[];
+  partidas_pendientes?: PendientePerfil[];
 }
 
 const DIA = /^\d{4}-\d{2}-\d{2}$/;
 const n0 = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
 const orNull = <T>(v: T | undefined): T | null => (v === undefined ? null : v);
+const int = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : 0);
+const isoOf = (ms: number) => (ms > 0 && Number.isFinite(ms) ? new Date(ms).toISOString() : null);
+const msOf = (iso: string | null | undefined) => {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isFinite(t) ? t : 0;
+};
+const dayOr = (v: string | undefined) => (v && DIA.test(v) ? v : null);
+const monthDay = (v: string | undefined) => (v && /^\d{4}-\d{2}$/.test(v) ? `${v}-01` : null);
+
+/** (cambio 814) la parte común de la liga 1v1 y 2v2 */
+type LigaLocal = { league: RankId; bestLeague?: RankId; seenLeague: RankId; week: string; weekMatches: number; weekNet: number; weekWins: number; weekLosses: number; weekReachedAt: number; season: RankedStats; total: RankedStats };
+function ligaOut(l: LigaLocal): LigaPerfil {
+  return {
+    liga_id: l.league,
+    mejor_liga_id: l.bestLeague ?? l.league,
+    liga_vista_id: l.seenLeague,
+    semana: dayOr(l.week),
+    semana_partidas: n0(l.weekMatches),
+    semana_neto: int(l.weekNet),
+    semana_victorias: n0(l.weekWins),
+    semana_derrotas: n0(l.weekLosses),
+    semana_neto_en: isoOf(l.weekReachedAt),
+    total_victorias: n0(l.total.wins),
+    total_derrotas: n0(l.total.losses),
+    racha: n0(l.total.streak),
+    mejor_racha: n0(l.total.bestStreak),
+    semana_racha: n0(l.season.streak),
+    semana_mejor_racha: n0(l.season.bestStreak),
+  };
+}
+function ligaIn(q: LigaPerfil) {
+  return {
+    league: q.liga_id as RankId,
+    bestLeague: q.mejor_liga_id as RankId,
+    seenLeague: q.liga_vista_id as RankId,
+    week: q.semana ?? '',
+    weekMatches: q.semana_partidas,
+    weekNet: Math.max(0, q.semana_neto),
+    weekWins: q.semana_victorias,
+    weekLosses: q.semana_derrotas,
+    weekReachedAt: msOf(q.semana_neto_en),
+    // la "temporada" de la app es la semana en curso: sus victorias y derrotas son las de la semana
+    season: { wins: q.semana_victorias, losses: q.semana_derrotas, streak: q.semana_racha, bestStreak: q.semana_mejor_racha },
+    total: { wins: q.total_victorias, losses: q.total_derrotas, streak: q.racha, bestStreak: q.mejor_racha },
+  };
+}
+const semanaOut = (modo: '1v1' | '2v2', w: WeeklyReward): SemanaPerfil => ({
+  modo, semana: w.week, liga_id: w.league, partidas: n0(w.matches), victorias: n0(w.wins), neto: int(w.net),
+  posicion: w.position && w.position > 0 ? Math.floor(w.position) : null, sube_a: w.promotedTo, elegible: !!w.eligible,
+  premio_monedas: n0(w.coins), premio_dinero: n0(w.cash), premio_rayos: n0(w.rays), premio_etiqueta: w.positionLabel, cobrado: !!w.claimed,
+});
+const semanaIn = (w: SemanaPerfil): WeeklyReward => ({
+  week: w.semana, league: w.liga_id as RankId, matches: w.partidas, wins: w.victorias, net: w.neto, eligible: w.elegible,
+  promotedTo: (w.sube_a as RankId | null) ?? null, position: w.posicion, coins: w.premio_monedas, cash: w.premio_dinero, rays: w.premio_rayos,
+  positionLabel: w.premio_etiqueta, claimed: w.cobrado,
+});
 
 /** PlayerState → perfil para el servidor (solo lo que tiene tabla; las reacciones, solo las que tiene) */
 export function toPerfil(s: Readonly<PlayerState>): Perfil {
@@ -81,7 +196,9 @@ export function toPerfil(s: Readonly<PlayerState>): Perfil {
     };
   });
   return {
-    nombre: s.name.slice(0, 32),
+    // (10-12-2026, usuario, cambio 809) sin terminar la pantalla de inicio el nombre va VACÍO: el 'Mai' / 'Nxo' del perfil nuevo es solo
+    // provisorio (newPlayer) y no debe quedar en la cuenta (usuarios.nombre) hasta que el jugador lo escriba
+    nombre: s.onboarded || s.level > 1 || s.tutorial?.length ? s.name.slice(0, 32) : '', // = !needsOnboarding (operations.ts)
     nivel: Math.max(1, n0(s.level)),
     xp: n0(s.xp),
     monedas: n0(s.coins),
@@ -111,8 +228,31 @@ export function toPerfil(s: Readonly<PlayerState>): Perfil {
     personajes,
     rayos: n0(s.zone.rays),
     tutorial: [...new Set(s.tutorial ?? [])],
+    // (10-12-2026, usuario, cambio 814) la LIGA 1v1 y 2v2 entera
+    ranked: {
+      ...ligaOut(s.ranked),
+      desbloqueado: !!s.ranked.unlocked,
+      mes: monthDay(s.ranked.month),
+      temporada_cerrada: monthDay(s.ranked.closedSeason),
+    },
+    ...(s.league2v2 ? { liga_2v2: ligaOut(s.league2v2) } : {}),
+    ranking_semanal: [
+      ...weekly('1v1', s.ranked.rewards),
+      ...weekly('2v2', s.league2v2?.rewards ?? []),
+    ],
+    partidas_pendientes: s.ranked.pending ? [pendingOut(s.ranked.pending)] : [],
   };
 }
+
+/** cierres de semana con fecha válida y sin repetir la semana (el servidor no acepta repetidas) */
+function weekly(modo: '1v1' | '2v2', list: readonly WeeklyReward[]): SemanaPerfil[] {
+  const seen = new Set<string>();
+  return list.filter((w) => DIA.test(w.week) && !seen.has(w.week) && seen.add(w.week)).map((w) => semanaOut(modo, w));
+}
+const pendingOut = (p: RankedPending): PendientePerfil => ({
+  partida_id: p.matchId, modo: '1v1', liga_id: p.league, apuesta: Math.max(1, n0(p.bet)), entrada: n0(p.entry), premio: n0(p.prize),
+  riesgo: Math.max(1, n0(p.risk ?? 1)), empezada_en: isoOf(p.startedAt) ?? new Date(0).toISOString(),
+});
 
 /**
  * Perfil del servidor → PlayerState: pone lo del perfil sobre `base` (lo que no viaja se conserva de `base`). Sin validar: quien lo usa
@@ -168,5 +308,29 @@ export function applyPerfil(base: PlayerState, p: Perfil): PlayerState {
   n.zone.rays = p.rayos;
   if (p.tutorial.length) n.tutorial = [...p.tutorial];
   else delete n.tutorial;
+  // (cambio 814) la LIGA: lo que el servidor tiene reemplaza a la del teléfono (historial e ids liquidados se conservan de `base`)
+  const semanas = p.ranking_semanal ?? [];
+  if (p.ranked) {
+    const q = p.ranked;
+    const r = cloneRanked(base.ranked);
+    Object.assign(r, ligaIn(q));
+    r.unlocked = q.desbloqueado;
+    r.month = q.mes ? q.mes.slice(0, 7) : '';
+    if (q.temporada_cerrada) r.closedSeason = q.temporada_cerrada.slice(0, 7);
+    else delete r.closedSeason;
+    r.rewards = semanas.filter((w) => w.modo === '1v1').map(semanaIn);
+    const pend = (p.partidas_pendientes ?? []).find((x) => x.modo === '1v1');
+    r.pending = pend
+      ? { matchId: pend.partida_id, league: (pend.liga_id ?? r.league) as RankId, bet: pend.apuesta, entry: pend.entrada, prize: pend.premio, startedAt: msOf(pend.empezada_en), risk: pend.riesgo }
+      : null;
+    n.ranked = r;
+  }
+  if (p.liga_2v2) {
+    const l: League2v2State = base.league2v2 ? cloneLeague2v2(base.league2v2) : newLeague2v2State();
+    Object.assign(l, ligaIn(p.liga_2v2));
+    l.bestLeague = l.bestLeague ?? l.league;
+    l.rewards = semanas.filter((w) => w.modo === '2v2').map(semanaIn);
+    n.league2v2 = l;
+  }
   return n;
 }

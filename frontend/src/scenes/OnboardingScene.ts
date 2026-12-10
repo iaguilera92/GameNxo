@@ -3,7 +3,9 @@ import { FONT } from '../ui/theme';
 import { arcadeButton } from '../ui/modeButtons';
 import { showConfirm } from '../ui/ConfirmDialog';
 import { commit } from '../domain/playerStore';
-import { startSession } from '../net/session';
+import { currentSession, startSession } from '../net/session';
+import { providerIcon } from '../ui/authButtons';
+import { AUTH_PROVIDERS, PROVIDER_NAME, type AuthProvider } from '../domain/account';
 import { USERNAME, completeOnboarding, validUsername } from '../domain/operations';
 import { CATALOG, GUS } from '../characters/catalog';
 import { addPortrait } from '../characters/portrait';
@@ -155,7 +157,9 @@ export class OnboardingScene extends Phaser.Scene {
     this.tweens.add({ targets: pen, alpha: 1, scale: 1, delay: 1300, duration: 260, ease: 'Back.easeOut' });
     // aviso de las reglas: píldora con (i)
     const iy = by + bh / 2 + 52;
-    const rule = this.add.text(W / 2 + 22, iy, `${USERNAME.min} a ${USERNAME.max} caracteres · Hasta 1 bandera de país`, { fontFamily: FONT, fontSize: '22px', color: '#ffffff' }).setOrigin(0.5);
+    // (10-12-2026, usuario, cambio 807) sin "· Hasta 1 bandera de país" (sigue permitida)
+    // (10-12-2026, usuario, cambio 808) texto más claro: "Entre 3 y 12 caracteres"
+    const rule = this.add.text(W / 2 + 22, iy, `Entre ${USERNAME.min} y ${USERNAME.max} caracteres`, { fontFamily: FONT, fontSize: '24px', color: '#ffffff' }).setOrigin(0.5);
     const pw = rule.width + 100;
     const pill = this.add.graphics();
     pill.fillStyle(0x060f2a, 0.85).fillRoundedRect(W / 2 - pw / 2, iy - 24, pw, 48, 24);
@@ -165,6 +169,7 @@ export class OnboardingScene extends Phaser.Scene {
     c.add([pill, rule]);
     const err = this.add.text(W / 2, iy + 48, '', { fontFamily: FONT, fontSize: '20px', color: '#ff8a8a', stroke: '#0a1638', strokeThickness: 4 }).setOrigin(0.5);
     c.add(err);
+    this.providerCard(c, W / 2, iy + 118, bw); // (cambio 808) del ancho de la caja del nombre y más arriba (antes iy + 150)
     // el texto de Lilita One queda bajo en un <input>: se sube un poco para que quede al medio de la caja
     this.makeInput(textL, by - bh * 0.05, W / 2 + bw / 2 - 110 - textL, bh * 0.56);
     const next = () => {
@@ -204,6 +209,42 @@ export class OnboardingScene extends Phaser.Scene {
       btn.once(Phaser.GameObjects.Events.DESTROY, off);
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
     }
+  }
+
+  /**
+   * (10-12-2026, usuario, cambio 807) bajo el nombre: card con la PLATAFORMA con la que se registró la cuenta (p. ej. Facebook), según la
+   * sesión del servidor (net/session.ts: `via`, o la llave vinculada). Invitado o sin sesión: no se muestra.
+   */
+  private providerCard(c: Phaser.GameObjects.Container, cx: number, cy: number, w: number) {
+    const s = currentSession();
+    const isProvider = (k: unknown): k is AuthProvider => AUTH_PROVIDERS.includes(k as AuthProvider);
+    const p = isProvider(s.via) ? s.via : (s.keys ?? []).find(isProvider);
+    if (!p) return;
+    const color = p === 'facebook' ? 0x1877f2 : p === 'google' ? 0x4285f4 : p === 'apple' ? 0x2b2b2b : 0x01875f;
+    const h = 96;
+    const x = cx - w / 2;
+    const y = cy - h / 2;
+    const g = this.add.graphics();
+    g.fillStyle(0x000000, 0.35).fillRoundedRect(x + 3, y + 6, w, h, 22);
+    g.fillStyle(0x060f2a, 0.92).fillRoundedRect(x, y, w, h, 22);
+    g.fillStyle(color, 1).fillRoundedRect(x, y, 96, h, { tl: 22, bl: 22, tr: 0, br: 0 });
+    g.lineStyle(3, color, 1).strokeRoundedRect(x, y, w, h, 22);
+    providerIcon(g, p, x + 48, cy);
+    // check verde a la derecha
+    const kx = x + w - 46;
+    // El check vive separado de la tarjeta para que solo él tenga la entrada animada.
+    const checkIcon = this.add.container(kx, cy);
+    const check = this.add.graphics();
+    check.fillStyle(0x3ddc84, 1).fillCircle(0, 0, 20);
+    check.lineStyle(5, 0x06240f, 1).beginPath().moveTo(-9, 1).lineTo(-2, 8).lineTo(10, -7).strokePath();
+    checkIcon.add(check).setScale(0.2).setAlpha(0);
+    const tx = x + 120;
+    const t1 = this.add.text(tx, cy - 18, 'CUENTA REGISTRADA CON', { fontFamily: FONT, fontSize: '18px', color: '#8ea8da' }).setOrigin(0, 0.5).setLetterSpacing(1);
+    const t2 = this.add.text(tx, cy + 16, PROVIDER_NAME[p].toUpperCase(), { fontFamily: FONT, fontSize: '32px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0, 0.5);
+    const card = this.add.container(0, 0, [g, checkIcon, t1, t2]).setAlpha(0);
+    c.add(card);
+    this.tweens.add({ targets: card, alpha: 1, delay: 300, duration: 300 });
+    this.tweens.add({ targets: checkIcon, alpha: 1, scale: 1, delay: 600, duration: 450, ease: 'Back.easeOut' });
   }
 
   /** <input> de HTML sobre el lienzo (Phaser no trae cajas de texto), en coordenadas del juego. */

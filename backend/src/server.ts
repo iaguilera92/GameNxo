@@ -22,6 +22,7 @@ import { authRouter } from './api/authRoutes.js';
 import { AuthService } from './auth/authService.js';
 import { SupabaseAccountStore } from './auth/accountStore.js';
 import { facebookConfigProblem, facebookVerifier } from './auth/facebook.js';
+import { googleConfigProblem, googleVerifier } from './auth/google.js';
 import type { Verifiers } from './api/authRoutes.js';
 import { profileRouter } from './api/profileRoutes.js';
 import { ProfileService } from './profile/profile.js';
@@ -79,6 +80,11 @@ if (CONFIG.facebookAppId || CONFIG.facebookAppSecret) {
   if (problem) log(`Facebook: configuración inválida: ${problem}`);
   else verifiers.facebook = facebookVerifier({ appId: CONFIG.facebookAppId, appSecret: CONFIG.facebookAppSecret });
 }
+if (CONFIG.googleClientId) {
+  const problem = googleConfigProblem(CONFIG.googleClientId);
+  if (problem) log(`Google: configuración inválida: ${problem}`);
+  else verifiers.google = googleVerifier({ clientId: CONFIG.googleClientId });
+}
 app.use('/api/auth', authRouter(() => auth, verifiers));
 app.use('/api/perfil', profileRouter(() => profiles));
 app.use('/api', apiRouter(() => rooms, () => dbStatus));
@@ -109,9 +115,11 @@ http.listen(CONFIG.port, CONFIG.host, () => {
   console.log('También puedes verla con "ipconfig" (Dirección IPv4 del adaptador WiFi).\n');
   if (!db) log(dbStatus.configured ? `Supabase: configuración inválida: ${!dbStatus.ok ? dbStatus.error : ''}` : 'Supabase: sin configurar (SUPABASE_URL / SUPABASE_SECRET_KEY): el servidor funciona sin BD');
   log(`Facebook Login: ${verifiers.facebook ? 'activo' : 'sin configurar (FACEBOOK_APP_ID / FACEBOOK_APP_SECRET)'}`);
+  log(`Google Login: ${verifiers.google ? 'activo' : 'sin configurar (GOOGLE_CLIENT_ID)'}`);
   void checkDb();
-  // se revisa cada 5 minutos (y el log avisa solo cuando cambia de conectado a desconectado o al revés)
-  setInterval(() => void checkDb(), 5 * 60_000).unref();
+  // se revisa cada 10 minutos (y el log avisa solo cuando cambia de conectado a desconectado o al revés). (10-12-2026, usuario, cambio 816)
+  // antes cada 5. También mantiene activo Supabase gratis (se pausa tras 7 días sin consultas)
+  setInterval(() => void checkDb(), 10 * 60_000).unref();
 });
 
 // ------------------------------------------------------------------ apagado ordenado y errores

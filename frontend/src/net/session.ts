@@ -19,6 +19,7 @@ import { serverUrl } from './config';
 import { isDevMode } from '../domain/devMode';
 import type { AuthProvider } from '../domain/account';
 import { facebookAvailable, facebookProof } from './facebookProof';
+import { googleAvailable, googleProof } from './googleProof';
 import { getPlayer } from '../domain/playerStore';
 import { needsOnboarding } from '../domain/operations';
 
@@ -155,6 +156,15 @@ function region(): string | undefined {
   return undefined;
 }
 
+/** (10-12-2026, usuario) zona horaria del dispositivo ("America/Santiago"): el servidor saca de ella el país (manda sobre el idioma) */
+function timezone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** entra como invitado (con el secreto guardado, o creando la cuenta); devuelve la sesión o null si no se pudo */
 async function enterGuest(s: StoredSession): Promise<StoredSession | null> {
   if (s.guestSecret) {
@@ -167,7 +177,7 @@ async function enterGuest(s: StoredSession): Promise<StoredSession | null> {
   // (10-12-2026, usuario) la cuenta NUEVA se crea solo cuando el jugador ya eligió nombre y personaje (CONFIRMAR en la pantalla de inicio,
   // OnboardingScene.finish): abrir la app sin terminarla no deja registros vacíos en `usuarios`
   if (!canCreateGuest()) return null;
-  const r = await api('/guest', 'POST', { device: device(), region: region() });
+  const r = await api('/guest', 'POST', { device: device(), region: region(), timezone: timezone() });
   return r?.status === 200 ? fromLogin({}, r.body, 'guest') : null;
 }
 
@@ -258,15 +268,16 @@ export type LinkResult =
 
 /** ¿esta plataforma ya tiene su SDK en este teléfono? (sin él, "próximamente") */
 export function providerReady(provider: AuthProvider): boolean {
-  return !isDevMode() && provider === 'facebook' && facebookAvailable();
+  return !isDevMode() && ((provider === 'facebook' && facebookAvailable()) || (provider === 'google' && googleAvailable()));
 }
 
 /**
- * Comprobante de la plataforma, que el SERVIDOR verifica (token de Facebook; Play Games, Google y Apple: pendientes). null = sin SDK o el
+ * Comprobante de la plataforma, que el SERVIDOR verifica (token de Facebook, ID token de Google; Play Games y Apple: pendientes). null = sin SDK o el
  * jugador canceló. `silent`: sin abrir ventanas.
  */
 async function providerProof(provider: AuthProvider, silent = false): Promise<string | null> {
   if (provider === 'facebook') return facebookProof(silent);
+  if (provider === 'google') return googleProof(silent);
   return null;
 }
 
@@ -312,7 +323,7 @@ export async function loginWith(provider: AuthProvider): Promise<LinkResult & { 
   if (!serverUrl()) return { kind: 'sin_conexion' };
   const proof = await providerProof(provider);
   if (!proof) return { kind: 'cancelado' };
-  const r = await api('/login', 'POST', { provider, proof, device: device(), region: region() });
+  const r = await api('/login', 'POST', { provider, proof, device: device(), region: region(), timezone: timezone() });
   if (!r) return { kind: 'sin_conexion' };
   if (r.status !== 200) return failure(r);
   const next = fromLogin(load(), r.body, provider);

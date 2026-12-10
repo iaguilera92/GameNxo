@@ -50,15 +50,14 @@ const A = (f: string) => `assets/mascotas/${f}.webp`;
 export const PET_ART: Record<MascotaId, PetArt> = {
   perro: {
     perfil: MASCOTA_PERRO_PERFIL, corriendo: MASCOTA_PERRO_CORRIENDO, quieto: MASCOTA_PERRO_QUIETO, patitas: MASCOTA_PERRO_PATITAS,
-    sorprendido: MASCOTA_PERRO_SORPRENDIDO, celebrando: MASCOTA_PERRO_CELEBRANDO, dash: 'mascota-perro-dash', golpe: 'mascota-perro-coletazo',
-    files: { perfil: A('perro-perfil'), corriendo: A('perro-corriendo'), quieto: A('perro-quieto'), patitas: A('perro-patitas'), sorprendido: A('perro-sorprendido'), celebrando: A('perro-celebrando'), dash: A('perro-dash'), golpe: A('perro-coletazo') },
+    sorprendido: MASCOTA_PERRO_SORPRENDIDO, celebrando: MASCOTA_PERRO_CELEBRANDO, dash: MASCOTA_PERRO_CORRIENDO, golpe: 'mascota-perro-coletazo',
+    files: { perfil: A('perro-perfil'), corriendo: A('perro-corriendo'), quieto: A('perro-quieto'), patitas: A('perro-patitas'), sorprendido: A('perro-sorprendido'), celebrando: A('perro-celebrando'), dash: A('perro-corriendo'), golpe: A('perro-coletazo') },
     anim: { run: MASCOTA_PERRO_ANIM, idle: MASCOTA_PERRO_IDLE_ANIM, patitas: MASCOTA_PERRO_PATITAS_ANIM, sorprendido: MASCOTA_PERRO_SORPRENDIDO_ANIM, celebrando: MASCOTA_PERRO_CELEBRANDO_ANIM },
     patitasFrames: 4,
     dashPace: { speed: 680, fps: 16 },
-    // (09-12-2026) perro-dash v5 (art/mascotas/perro-dash-v5.png): James llena casi todo el cuadro (~160 px de alto, pies a ~184 de 192), no
-    // ~105 px con los pies a 155 como la hoja anterior: con la escala común (1,3) salía ~1,5 veces más grande y con los pies bajo el suelo.
-    // 0,85 = el mismo alto en pantalla que el dash anterior; pies a 180 de 192
-    dashSheet: { scale: 0.85, originY: 0.94 },
+    // (10-12-2026) el DEFENSIVO usa la hoja nueva de CORRIENDO; su pie ya está
+    // alineado en la celda de 192 px, sin la hoja antigua de dash.
+    dashSheet: { scale: 1, originY: 0.94 },
     trail: 0xf0a94a, // dorado
     hit: { x: 0.39, y: 0.45 }, // punta de la cola con la estrella (perro-coletazo.webp, cuadro 5: x 0,89 · y 0,55 desde arriba)
   },
@@ -191,10 +190,9 @@ export function queueMascotaQuieto(load: Phaser.Loader.LoaderPlugin, id?: Mascot
  * (usuario) DEFENSIVO del PERRO: carrera (perro-dash, 8 cuadros en bucle) y golpe (8 cuadros una vez). 4 × 2 de 192 px, mirando a la derecha.
  * (09-12-2026, usuario) el golpe ya NO es el cabezazo (perro-embestida.webp queda sin uso): es el COLETAZO (art/mascotas/perro-coletazo.png ->
  * assets/mascotas/perro-coletazo.webp con tools/build-pet-sheet.py): frena, gira, golpea la pelota con la COLA en el cuadro 5 y sigue corriendo.
- * MASCOTA_PERRO_EMBESTIDA (nombre de siempre en el código) es ahora la hoja del coletazo.
+ * La animación de impacto usa COLETAZO; la hoja antigua de EMBESTIDA ya no se carga.
  */
-export const MASCOTA_PERRO_DASH = 'mascota-perro-dash';
-export const MASCOTA_PERRO_EMBESTIDA = 'mascota-perro-coletazo';
+export const MASCOTA_PERRO_DASH = MASCOTA_PERRO_CORRIENDO;
 /** (09-12-2026) hojas del DEFENSIVO de la mascota `id` (sin id: las de todas, p. ej. para ver el del rival online) */
 export function queueMascotaDefensivo(load: Phaser.Loader.LoaderPlugin, id?: MascotaId) {
   for (const p of id ? [id] : MASCOTA_IDS) {

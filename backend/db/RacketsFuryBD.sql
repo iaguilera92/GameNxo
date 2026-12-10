@@ -625,7 +625,9 @@ create table if not exists public.usuarios_ranked (
   total_victorias integer not null default 0 check (total_victorias >= 0),
   total_derrotas integer not null default 0 check (total_derrotas >= 0),
   racha integer not null default 0 check (racha >= 0),
-  mejor_racha integer not null default 0 check (mejor_racha >= 0)
+  mejor_racha integer not null default 0 check (mejor_racha >= 0),
+  semana_racha integer not null default 0 check (semana_racha >= 0),
+  semana_mejor_racha integer not null default 0 check (semana_mejor_racha >= 0)
 );
 
 create table if not exists public.usuarios_liga_2v2 (
@@ -640,7 +642,11 @@ create table if not exists public.usuarios_liga_2v2 (
   semana_derrotas integer not null default 0 check (semana_derrotas >= 0),
   semana_neto_en timestamptz,
   total_victorias integer not null default 0 check (total_victorias >= 0),
-  total_derrotas integer not null default 0 check (total_derrotas >= 0)
+  total_derrotas integer not null default 0 check (total_derrotas >= 0),
+  racha integer not null default 0 check (racha >= 0),
+  mejor_racha integer not null default 0 check (mejor_racha >= 0),
+  semana_racha integer not null default 0 check (semana_racha >= 0),
+  semana_mejor_racha integer not null default 0 check (semana_mejor_racha >= 0)
 );
 
 create table if not exists public.ranking_semanal (
@@ -1499,7 +1505,7 @@ insert into public.misiones (id, titulo, monedas, tipo, activa) values
   ('t02Def', 'Defensivo', 10, 'tutorial', true),
   ('t02Lob', 'Haz un globo', 10, 'tutorial', true),
   ('t03Drop', 'Drop shot', 10, 'tutorial', true),
-  ('tRemate', 'Remata un globo', 15, 'tutorial', true),
+  ('tRemate', 'SMASH normal', 15, 'tutorial', true),
   ('tSpecial', 'Usar especial', 10, 'tutorial', true),
   ('tCharge', 'Golpe cargado', 10, 'tutorial', true),
   ('tChargedLob', 'Globo disparado', 15, 'tutorial', true),

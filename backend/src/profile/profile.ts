@@ -5,7 +5,10 @@
  *   usuarios (nombre, nivel, xp, monedas, monedas_2v2, dinero, regalo_tienda_dia, onboarding_listo, mascotas_desbloqueadas),
  *   usuarios_items (lo que tiene), usuarios_equipamiento (Loadout), usuarios_reacciones (reacciones equipadas por personaje),
  *   usuarios_personajes (maestría y atributos de ZONA por personaje), usuarios_zona (rayos) y usuarios_tutorial (avisos vistos).
- * El resto (pase, ruleta, cofre, liga, premio diario, premios de maestría, modo riesgo, CAMBIO de la Tienda) sigue solo en el teléfono
+ * (10-12-2026, usuario, cambio 814) y la LIGA entera, 1v1 y 2v2: usuarios_ranked, usuarios_liga_2v2, ranking_semanal (cierres de
+ * semana con su recompensa, cobrada o no) y partidas_pendientes (la partida Ranked con la entrada ya pagada). Son opcionales en el PUT:
+ * una app sin ellos no toca esas tablas.
+ * El resto (pase, ruleta, cofre, premio diario, premios de maestría, modo riesgo, CAMBIO de la Tienda) sigue solo en el teléfono
  * hasta su propio paso.
  *
  * Validación (validatePerfil): todo entero y sin negativos, nivel dentro de la tabla niveles, solo ítems que existen en `items`, sin
@@ -46,6 +49,58 @@ export interface PersonajePerfil {
   zona_agilidad: number;
   zona_resistencia: number;
 }
+/** LIGA (usuarios_ranked / usuarios_liga_2v2). Fechas: semana y mes como AAAA-MM-DD; `semana_neto_en` como fecha ISO */
+export interface LigaPerfil {
+  liga_id: string;
+  mejor_liga_id: string;
+  liga_vista_id: string;
+  semana: string | null;
+  semana_partidas: number;
+  /** neto de la semana (no baja de 0 en la app; la columna admite negativos) */
+  semana_neto: number;
+  semana_victorias: number;
+  semana_derrotas: number;
+  semana_neto_en: string | null;
+  total_victorias: number;
+  total_derrotas: number;
+  racha: number;
+  mejor_racha: number;
+  semana_racha: number;
+  semana_mejor_racha: number;
+}
+export interface RankedPerfil extends LigaPerfil {
+  desbloqueado: boolean;
+  mes: string | null;
+  temporada_cerrada: string | null;
+}
+/** cierre de una semana (ranking_semanal) */
+export interface SemanaPerfil {
+  modo: '1v1' | '2v2';
+  semana: string;
+  liga_id: string;
+  partidas: number;
+  victorias: number;
+  neto: number;
+  posicion: number | null;
+  sube_a: string | null;
+  elegible: boolean;
+  premio_monedas: number;
+  premio_dinero: number;
+  premio_rayos: number;
+  premio_etiqueta: string | null;
+  cobrado: boolean;
+}
+/** partida con la entrada ya pagada y sin liquidar (partidas_pendientes) */
+export interface PendientePerfil {
+  partida_id: string;
+  modo: '1v1' | '2v2';
+  liga_id: string | null;
+  apuesta: number;
+  entrada: number;
+  premio: number;
+  riesgo: number;
+  empezada_en: string;
+}
 /** el perfil tal como viaja entre la app y el servidor (nombres de las columnas) */
 export interface Perfil {
   nombre: string;
@@ -64,6 +119,14 @@ export interface Perfil {
   personajes: PersonajePerfil[];
   rayos: number;
   tutorial: string[];
+  /** (cambio 814) LIGA 1v1 (null = sin fila aún). Opcional: sin el campo no se toca */
+  ranked?: RankedPerfil | null;
+  /** (cambio 814) LIGA 2v2 (null = sin fila aún) */
+  liga_2v2?: LigaPerfil | null;
+  /** (cambio 814) cierres de semana 1v1 y 2v2 */
+  ranking_semanal?: SemanaPerfil[];
+  /** (cambio 814) partidas con entrada pagada sin liquidar */
+  partidas_pendientes?: PendientePerfil[];
 }
 export interface PerfilRespuesta {
   perfil: Perfil;
@@ -92,6 +155,8 @@ export interface Catalog {
   estilosPelota: Map<string, CatalogRef>;
   colores: Map<string, CatalogRef>;
   estilosZona: Map<string, CatalogRef>;
+  /** (cambio 814) ids de `ligas` */
+  ligas: Set<string>;
 }
 
 /** lo que el servicio necesita de la BD (Supabase de verdad o, en las pruebas, una en memoria) */
@@ -115,6 +180,9 @@ const MAX_TUTORIAL = 300;
 const ZONE_STAT_MAX = 20; // frontend/src/domain/zoneProgress.ts
 const AVISO = /^[A-Za-z0-9:_.-]{1,64}$/;
 const DIA = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_SEMANAS = 40;
+const MAX_PENDIENTES = 10;
+const PARTIDA = /^[A-Za-z0-9:_.-]{1,80}$/;
 
 const fail = (campo: string, detalle: string): never => {
   throw new ProfileError(campo, detalle);
@@ -133,6 +201,108 @@ const int = (v: unknown, campo: string, min = 0, max = MAX_INT) => {
 const bool = (v: unknown, campo: string) => (typeof v === 'boolean' ? v : fail(campo, 'no es sí/no'));
 const text = (v: unknown, campo: string) => (typeof v === 'string' && v.length <= 64 ? v : fail(campo, 'no es un texto válido'));
 const optText = (v: unknown, campo: string) => (v === null || v === undefined ? null : text(v, campo));
+const day = (v: unknown, campo: string) => (typeof v === 'string' && DIA.test(v) && !Number.isNaN(Date.parse(v)) ? v : fail(campo, 'no es una fecha AAAA-MM-DD'));
+const optDay = (v: unknown, campo: string) => (v === null || v === undefined || v === '' ? null : day(v, campo));
+const instant = (v: unknown, campo: string) => (typeof v === 'string' && v.length <= 40 && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : fail(campo, 'no es una fecha'));
+const optInstant = (v: unknown, campo: string) => (v === null || v === undefined ? null : instant(v, campo));
+const modo = (v: unknown, campo: string) => (v === '1v1' || v === '2v2' ? v : fail(campo, 'no es 1v1 ni 2v2'));
+
+/** (cambio 814) una LIGA (1v1 o 2v2): ligas que existen, enteros sin negativos (el neto puede ser negativo) */
+function validateLiga(v: unknown, campo: string, cat: Catalog): LigaPerfil {
+  const x = obj(v, campo);
+  const liga = (k: string) => {
+    const id = text(x[k], `${campo}.${k}`);
+    return cat.ligas.has(id) ? id : fail(`${campo}.${k}`, `no existe: ${id}`);
+  };
+  const n = (k: string) => int(x[k], `${campo}.${k}`);
+  return {
+    liga_id: liga('liga_id'),
+    mejor_liga_id: liga('mejor_liga_id'),
+    liga_vista_id: liga('liga_vista_id'),
+    semana: optDay(x.semana, `${campo}.semana`),
+    semana_partidas: n('semana_partidas'),
+    semana_neto: int(x.semana_neto, `${campo}.semana_neto`, -MAX_INT),
+    semana_victorias: n('semana_victorias'),
+    semana_derrotas: n('semana_derrotas'),
+    semana_neto_en: optInstant(x.semana_neto_en, `${campo}.semana_neto_en`),
+    total_victorias: n('total_victorias'),
+    total_derrotas: n('total_derrotas'),
+    racha: n('racha'),
+    mejor_racha: n('mejor_racha'),
+    semana_racha: n('semana_racha'),
+    semana_mejor_racha: n('semana_mejor_racha'),
+  };
+}
+
+/** (cambio 814) la liga entera del perfil; cada parte solo si vino (sin ella, el servidor no toca su tabla) */
+function validateLigas(r: Record<string, unknown>, cat: Catalog): Pick<Perfil, 'ranked' | 'liga_2v2' | 'ranking_semanal' | 'partidas_pendientes'> {
+  const out: Pick<Perfil, 'ranked' | 'liga_2v2' | 'ranking_semanal' | 'partidas_pendientes'> = {};
+  const ligaOrNull = (v: unknown, campo: string) => {
+    if (v === null || v === undefined) return null;
+    const id = text(v, campo);
+    return cat.ligas.has(id) ? id : fail(campo, `no existe: ${id}`);
+  };
+  if (r.ranked !== undefined) {
+    if (r.ranked === null) out.ranked = null;
+    else {
+      const x = obj(r.ranked, 'ranked');
+      out.ranked = {
+        ...validateLiga(x, 'ranked', cat),
+        desbloqueado: bool(x.desbloqueado, 'ranked.desbloqueado'),
+        mes: optDay(x.mes, 'ranked.mes'),
+        temporada_cerrada: optDay(x.temporada_cerrada, 'ranked.temporada_cerrada'),
+      };
+    }
+  }
+  if (r.liga_2v2 !== undefined) out.liga_2v2 = r.liga_2v2 === null ? null : validateLiga(r.liga_2v2, 'liga_2v2', cat);
+  if (r.ranking_semanal !== undefined) {
+    const seen = new Set<string>();
+    out.ranking_semanal = arr(r.ranking_semanal, 'ranking_semanal', MAX_SEMANAS).map((v): SemanaPerfil => {
+      const x = obj(v, 'ranking_semanal');
+      const m = modo(x.modo, 'ranking_semanal.modo');
+      const semana = day(x.semana, 'ranking_semanal.semana');
+      if (seen.has(`${m}/${semana}`)) fail('ranking_semanal.semana', `repetida: ${m} ${semana}`);
+      seen.add(`${m}/${semana}`);
+      const liga_id = ligaOrNull(x.liga_id, 'ranking_semanal.liga_id');
+      if (liga_id === null) fail('ranking_semanal.liga_id', 'falta');
+      const n = (k: string) => int(x[k], `ranking_semanal.${k}`);
+      return {
+        modo: m, semana, liga_id: liga_id as string,
+        partidas: n('partidas'),
+        victorias: n('victorias'),
+        neto: int(x.neto, 'ranking_semanal.neto', -MAX_INT),
+        posicion: x.posicion === null || x.posicion === undefined ? null : int(x.posicion, 'ranking_semanal.posicion', 1),
+        sube_a: ligaOrNull(x.sube_a, 'ranking_semanal.sube_a'),
+        elegible: bool(x.elegible, 'ranking_semanal.elegible'),
+        premio_monedas: n('premio_monedas'),
+        premio_dinero: n('premio_dinero'),
+        premio_rayos: n('premio_rayos'),
+        premio_etiqueta: optText(x.premio_etiqueta, 'ranking_semanal.premio_etiqueta'),
+        cobrado: bool(x.cobrado, 'ranking_semanal.cobrado'),
+      };
+    });
+  }
+  if (r.partidas_pendientes !== undefined) {
+    const seen = new Set<string>();
+    out.partidas_pendientes = arr(r.partidas_pendientes, 'partidas_pendientes', MAX_PENDIENTES).map((v): PendientePerfil => {
+      const x = obj(v, 'partidas_pendientes');
+      const partida_id = typeof x.partida_id === 'string' && PARTIDA.test(x.partida_id) ? x.partida_id : fail('partidas_pendientes.partida_id', 'no es un id válido');
+      if (seen.has(partida_id)) fail('partidas_pendientes.partida_id', `repetida: ${partida_id}`);
+      seen.add(partida_id);
+      return {
+        partida_id,
+        modo: modo(x.modo, 'partidas_pendientes.modo'),
+        liga_id: ligaOrNull(x.liga_id, 'partidas_pendientes.liga_id'),
+        apuesta: int(x.apuesta, 'partidas_pendientes.apuesta', 1),
+        entrada: int(x.entrada, 'partidas_pendientes.entrada'),
+        premio: int(x.premio, 'partidas_pendientes.premio'),
+        riesgo: int(x.riesgo, 'partidas_pendientes.riesgo', 1),
+        empezada_en: instant(x.empezada_en, 'partidas_pendientes.empezada_en'),
+      };
+    });
+  }
+  return out;
+}
 
 /**
  * Comprueba un perfil que manda la app y lo devuelve limpio (solo los campos conocidos y los ítems del catálogo; `ignorados` = los
@@ -247,6 +417,7 @@ export function validatePerfil(raw: unknown, cat: Catalog): { perfil: Perfil; ig
     perfil: {
       nombre, nivel, xp, monedas, monedas_2v2, dinero, regalo_tienda_dia: regalo as string | null, onboarding_listo, mascotas_desbloqueadas,
       items, equipamiento, reacciones, personajes, rayos, tutorial: [...new Set(tutorial)],
+      ...validateLigas(r, cat),
     },
     ignorados,
   };

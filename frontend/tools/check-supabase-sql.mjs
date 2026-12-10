@@ -127,6 +127,13 @@ for (const m of sql.matchAll(/create table if not exists public\.(\w+) \(\n([\s\
   order.push(name);
 }
 ok(tables.size === 68, `se esperaban 68 tablas y hay ${tables.size}`);
+// (10-12-2026, cambio 814) la liga 1v1 y 2v2 se guardan enteras desde /api/perfil (backend/src/profile/profileStore.ts): sus columnas
+for (const [t, cols] of [
+  ['usuarios_ranked', ['desbloqueado', 'liga_id', 'mejor_liga_id', 'liga_vista_id', 'semana', 'mes', 'temporada_cerrada', 'semana_partidas', 'semana_neto', 'semana_victorias', 'semana_derrotas', 'semana_neto_en', 'total_victorias', 'total_derrotas', 'racha', 'mejor_racha', 'semana_racha', 'semana_mejor_racha']],
+  ['usuarios_liga_2v2', ['liga_id', 'mejor_liga_id', 'liga_vista_id', 'semana', 'semana_partidas', 'semana_neto', 'semana_victorias', 'semana_derrotas', 'semana_neto_en', 'total_victorias', 'total_derrotas', 'racha', 'mejor_racha', 'semana_racha', 'semana_mejor_racha']],
+  ['ranking_semanal', ['modo', 'semana', 'liga_id', 'partidas', 'victorias', 'neto', 'posicion', 'sube_a', 'elegible', 'premio_monedas', 'premio_dinero', 'premio_rayos', 'premio_etiqueta', 'cobrado_en']],
+  ['partidas_pendientes', ['partida_id', 'modo', 'liga_id', 'apuesta', 'entrada', 'premio', 'riesgo', 'empezada_en']],
+]) for (const c of cols) ok(!!tables.get(t)?.cols.has(c), `${t}: falta la columna ${c} (la usa /api/perfil)`);
 // cada referencia apunta a una tabla ya creada (o a sí misma) y a su clave primaria o a una columna única
 for (const [name, t] of tables) {
   for (const fk of t.fks) {

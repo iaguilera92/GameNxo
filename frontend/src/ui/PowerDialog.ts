@@ -384,6 +384,8 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     let curOff = 0; // desplazamiento de la página 0: 0 = poder, -sw = demostración
     let demoCtl: PowerDemo | null = null;
     let demoLoading = false;
+    let demoRequest = 0;
+    let activateDemoOnCreate = false;
     let offTween: Phaser.Tweens.Tween | null = null;
     let barsTween: Phaser.Tweens.Tween | null = null;
     const barState = { h: 0 };
@@ -458,7 +460,8 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       hintL.setAlpha(u);
     };
 
-    const createDemoWhenReady = (id: string | undefined) => {
+    const createDemoWhenReady = (id: string | undefined, request = demoRequest) => {
+      if (request !== demoRequest) return;
       if (demoCtl || demoLoading || closed) return;
       const skin = getProfile().skin;
       const spriteId = sheetFor(skin, 'front');
@@ -471,6 +474,10 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
         if (spriteId) registerNxoAnims(scene);
         demoCtl = safeDemo(() => demo.create(demoRoot, { x: sx, y: sy, w: sw, h: sh }, { x: sx, y: sy + 30, w: sw, h: sh - 30 - 40 }, id));
         loading.setVisible(false);
+        if (activateDemoOnCreate && page === 1) {
+          activateDemoOnCreate = false;
+          demoCtl?.setActive(true);
+        }
         return;
       }
       if (!demoLoading) {
@@ -478,10 +485,11 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
         loading.setVisible(true);
         queueNxoSpriteLoads(scene.load, sheetsOf([[skin, 'front'], ...(demoUsesBackSprites ? [[skin, 'back'] as [string, 'back']] : [])]));
         const onLoaded = () => {
+          if (request !== demoRequest) return;
           if (!closed && ready()) registerNxoAnims(scene);
           demoLoading = false;
           loading.setVisible(false);
-          if (!closed && page === 1 && ready()) createDemoWhenReady(id);
+          if (!closed && page === 1 && ready()) createDemoWhenReady(id, request);
         };
         if (scene.load.isLoading()) scene.load.once(Phaser.Loader.Events.COMPLETE, onLoaded);
         else {
@@ -590,7 +598,14 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
         return;
       }
       cap.setText(`EN ACCIÓN · ${(sl.demoName ?? sl.name).toUpperCase()}`);
-      demoCtl?.setPower(sl.id);
+      // Cada cambio de habilidad arranca una pantalla nueva: no se reutilizan
+      // sprites, mascotas, partículas ni estados de la demostración anterior.
+      demoRequest++;
+      demoCtl?.destroy();
+      demoCtl = null;
+      demoLoading = false;
+      activateDemoOnCreate = page === 1;
+      createDemoWhenReady(sl.id, demoRequest);
     };
     const renderBuy = () => {
       const b = opts.demoBuy;
@@ -619,8 +634,8 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       offTween?.remove();
       barsTween?.remove();
       demoCtl?.setActive(false);
-      const ctl = demoCtl;
-      scene.time.delayedCall(160, () => ctl?.destroy());
+      demoCtl?.destroy();
+      demoCtl = null;
     };
     setOffset(0);
   }

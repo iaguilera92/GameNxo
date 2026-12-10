@@ -1198,7 +1198,9 @@ create table if not exists public.usuarios_ranked (
   total_victorias integer not null default 0 check (total_victorias >= 0),
   total_derrotas integer not null default 0 check (total_derrotas >= 0),
   racha integer not null default 0 check (racha >= 0),
-  mejor_racha integer not null default 0 check (mejor_racha >= 0)
+  mejor_racha integer not null default 0 check (mejor_racha >= 0),
+  semana_racha integer not null default 0 check (semana_racha >= 0),
+  semana_mejor_racha integer not null default 0 check (semana_mejor_racha >= 0)
 );
 
 create table if not exists public.usuarios_liga_2v2 (
@@ -1213,7 +1215,11 @@ create table if not exists public.usuarios_liga_2v2 (
   semana_derrotas integer not null default 0 check (semana_derrotas >= 0),
   semana_neto_en timestamptz,
   total_victorias integer not null default 0 check (total_victorias >= 0),
-  total_derrotas integer not null default 0 check (total_derrotas >= 0)
+  total_derrotas integer not null default 0 check (total_derrotas >= 0),
+  racha integer not null default 0 check (racha >= 0),
+  mejor_racha integer not null default 0 check (mejor_racha >= 0),
+  semana_racha integer not null default 0 check (semana_racha >= 0),
+  semana_mejor_racha integer not null default 0 check (semana_mejor_racha >= 0)
 );
 
 create table if not exists public.ranking_semanal (

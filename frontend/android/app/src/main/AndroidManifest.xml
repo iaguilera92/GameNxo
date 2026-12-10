@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="true"
@@ -46,6 +47,15 @@
             </intent-filter>
 
         </activity>
+
+        <!-- (cambio 817) Facebook SDK: @capgo/capacitor-social-login (Google) trae en su manifiesto este provider con tools:node="remove", pero
+             @capacitor-community/facebook-login NO llama a FacebookSdk.sdkInitialize: depende de este provider para arrancar el SDK. El manifiesto
+             de la app gana en la fusión: "replace" lo deja puesto. No quitar. -->
+        <provider
+            android:name="com.facebook.internal.FacebookInitProvider"
+            android:authorities="${applicationId}.FacebookInitProvider"
+            android:exported="false"
+            tools:node="replace" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

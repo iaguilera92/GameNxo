@@ -66,6 +66,8 @@ export interface BotTickInput {
   ball: BallState;
   /** (Claude) saque o su resto en juego: sin habilidades (no decide DASH) */
   noAbilities?: boolean;
+  /** Durante el saque las recargas de ambos equipos quedan congeladas. */
+  freezeCooldowns?: boolean;
   /** Punto de espera o de intercepción durante el resto de dobles. */
   returnTarget?: { x: number; y: number };
   /** Pelota abierta que el rival persigue desde la red. */
@@ -377,7 +379,7 @@ export class BotBrain {
     if (body.stun > 0) body.stun -= dt;
     const frozen = body.stun > 0 || phase === 'over' || phase === 'intro' || ((phase === 'serve' || phase === 'toss') && inp.botServes);
     if (phase === 'rally' && !inp.returnTarget) this.ai.update(dt, inp.ball);
-    if (phase !== 'intro' && phase !== 'over') this.tickCooldowns(dt);
+    if (phase !== 'intro' && phase !== 'over' && !inp.freezeCooldowns) this.tickCooldowns(dt);
     // DASH: al empezar a leer cada golpe tuyo decide UNA vez si sprinta (no llegaría a tiempo)
     let sprint: SprintEvt = null;
     const reading = phase === 'rally' && !inp.returnTarget && this.ai.reading;

@@ -79,12 +79,15 @@ export class ServeController {
   /** 2ª pulsación del mismo botón: inicia el golpe; el contacto llega tras `delay` segundos. */
   pressHit(delay: number): boolean {
     if (this.state !== 'AIMING') return false;
-    this.pressedInWindow = this.windowOpen();
+    // El toque inicia el swing; la raqueta llega a la pelota después de `delay`.
+    // La precisión se mide en ese contacto, no en el toque inicial.
+    const impactT = this.t + Math.max(0, delay);
+    const w = this.kind ? perfectWindow(this.kind) : null;
+    this.pressedInWindow = !!w && impactT >= w.from && impactT <= w.to;
     this.pressAcc = 0;
-    if (this.pressedInWindow && this.kind) {
-      const w = perfectWindow(this.kind);
-      const half = this.t <= APEX_T ? APEX_T - w.from : w.to - APEX_T;
-      this.pressAcc = half > 0 ? Math.max(0, Math.min(1, 1 - Math.abs(this.t - APEX_T) / half)) : 1;
+    if (this.pressedInWindow && w) {
+      const half = impactT <= APEX_T ? APEX_T - w.from : w.to - APEX_T;
+      this.pressAcc = half > 0 ? Math.max(0, Math.min(1, 1 - Math.abs(impactT - APEX_T) / half)) : 1;
     }
     this.swingLeft = Math.max(0, delay);
     this.state = 'SWING';

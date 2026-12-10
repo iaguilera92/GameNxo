@@ -85,19 +85,25 @@ test('invitado nuevo: cuenta real, secreto y sesión; en la BD solo los hashes',
   assert.equal(Date.parse(r.expiresAt), T0 + SESSION_DAYS * 24 * H);
 });
 
-test('país y plataforma: se guardan al CREAR la cuenta (nombre en español); lo inválido queda en null', async () => {
-  assert.deepEqual(accountOrigin('android', 'cl'), { plataforma: 'android', pais_codigo: 'CL', pais: 'Chile' });
-  assert.deepEqual(accountOrigin('ios', 'AR'), { plataforma: 'ios', pais_codigo: 'AR', pais: 'Argentina' });
-  assert.deepEqual(accountOrigin('Android 14', 'XYZ'), { plataforma: null, pais_codigo: null, pais: null });
-  assert.deepEqual(accountOrigin('web', 'ZZ'), { plataforma: 'web', pais_codigo: null, pais: null });
-  assert.deepEqual(accountOrigin(undefined, 42), { plataforma: null, pais_codigo: null, pais: null });
+test('país y plataforma: se guardan al CREAR la cuenta; la zona horaria manda sobre el idioma; lo inválido queda en null', async () => {
+  // navegador en español de España jugando en Chile: manda la zona horaria
+  assert.deepEqual(accountOrigin('web', { region: 'ES', timezone: 'America/Santiago' }), { plataforma: 'web', pais_codigo: 'CL', pais: 'Chile' });
+  assert.equal(accountOrigin('android', { timezone: 'America/Buenos_Aires' }).pais, 'Argentina'); // alias viejo de algunos navegadores
+  assert.equal(accountOrigin('android', { timezone: 'Chile/Continental' }).pais_codigo, 'CL');
+  // sin zona horaria útil (UTC, inventada, muy larga): el país del idioma
+  assert.deepEqual(accountOrigin('ios', { region: 'ar', timezone: 'UTC' }), { plataforma: 'ios', pais_codigo: 'AR', pais: 'Argentina' });
+  assert.equal(accountOrigin('web', { region: 'PE', timezone: 'Marte/Base' }).pais, 'Perú');
+  assert.equal(accountOrigin('web', { region: 'PE', timezone: 'x'.repeat(65) }).pais, 'Perú');
+  assert.deepEqual(accountOrigin('Android 14', { region: 'XYZ' }), { plataforma: null, pais_codigo: null, pais: null });
+  assert.deepEqual(accountOrigin('web', { region: 'ZZ' }), { plataforma: 'web', pais_codigo: null, pais: null });
+  assert.deepEqual(accountOrigin(undefined, { region: 42, timezone: 7 }), { plataforma: null, pais_codigo: null, pais: null });
   const { store, svc } = setup();
-  const g = await svc.guest(undefined, 'web', 'MX');
+  const g = await svc.guest(undefined, 'web', { region: 'MX' });
   assert.deepEqual(store.origins.get(g.account.id), { plataforma: 'web', pais_codigo: 'MX', pais: 'México' });
-  const again = await svc.guest(g.guestSecret, 'android', 'CL'); // volver a entrar no cambia de dónde se creó
+  const again = await svc.guest(g.guestSecret, 'android', { timezone: 'America/Santiago' }); // volver a entrar no cambia de dónde se creó
   assert.equal(again.account.id, g.account.id);
   assert.equal(store.origins.size, 1);
-  const fb = await svc.login('facebook', 'fb-9', null, 'ios', 'PE');
+  const fb = await svc.login('facebook', 'fb-9', null, 'ios', { timezone: 'America/Lima' });
   assert.equal(store.origins.get(fb.account.id)?.pais, 'Perú');
 });
 

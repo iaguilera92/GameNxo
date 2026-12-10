@@ -61,7 +61,7 @@ export const TUTORIAL_MISSION_DEFS: Record<TutorialMissionId, { title: string; c
   tUlti: { title: 'Usar Ulti', coins: 10 }, // (27-11-2026, usuario)
   tRacket: { title: 'Rival sin raqueta', coins: 15 },
   tSky: { title: 'Manda al rival a las estrellas', coins: 15 },
-  tRemate: { title: 'Remata un globo', coins: 15 },
+  tRemate: { title: 'SMASH normal', coins: 15 }, // (10-12-2026) nivel 3, P2: ya no describe el globo; la misión cuenta el smash normal
   tSpecial: { title: 'Usar especial', coins: 10 }, // (26-11-2026, usuario)
   tDef: { title: 'Usa el DEFENSIVO', coins: 10 },
   tDive: { title: 'Haz una estirada', coins: 15 },
@@ -83,7 +83,7 @@ export const TUTORIAL_MISSION_DEFS: Record<TutorialMissionId, { title: string; c
 const BY_LEVEL: Record<number, string[]> = {
   1: ['guideJoystick', 'guideJoystickUpDown', 'guideDirectServe', 'tWin'], // primer partido guiado
   2: ['t02Def', 't02Lob', 'tWin'], // DEFENSIVO y globo (25-11-2026, usuario: sin Devuélvela, repetía el DEFENSIVO)
-  3: ['t03Drop', 'tRemate', 'tWin'], // (25-11-2026, usuario) cortita, remate en la red (el ESPECIAL del rival no es misión)
+  3: ['t03Drop', 'tRemate', 'tWin'], // (10-12-2026) P1 DROP SHOT y P2 SMASH normal (el ESPECIAL del rival no es misión)
   4: ['tSpecial', 'tCharge', 'tChargedLob', 'tWin'], // (26-11-2026, usuario) ESPECIAL, CARGANDO y GLOBO cargado (partido guiado)
   5: ['tDrop0', 't05Smash', 'tWin'], // (26-11-2026, usuario) DROP SHOT 0 y SMASH con el círculo (partido guiado)
   6: ['tUlti', 'tPickRacket', 'tWin'], // ULTI (27-11-2026, usuario: sin Rival sin raqueta; solo Usar Ulti)

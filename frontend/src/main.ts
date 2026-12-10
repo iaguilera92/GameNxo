@@ -19,6 +19,7 @@ import { MasteryScene } from './scenes/MasteryScene';
 import { EmoteLoadoutScene } from './scenes/EmoteLoadoutScene';
 import { EventosScene } from './scenes/EventosScene';
 import { VIEW } from './view/projection';
+import { installWebPortrait } from './view/webPortrait';
 import { installSettings } from './logic/Settings';
 import { installBlackTransitions } from './fx/transitions';
 import { installAdMob } from './ads/admobProvider';
@@ -91,6 +92,8 @@ void startSession();
 // Intento de bloquear orientación vertical en navegador (en Android lo fuerza el Manifest)
 const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
 orientation?.lock?.('portrait').catch(() => undefined);
+// (10-12-2026, cambio 803) web sin pantalla completa con el teléfono en horizontal: el juego se gira y se ve vertical igual
+installWebPortrait(game);
 
 // solo en desarrollo (npm run dev): el juego queda en window.__game para probar mecánicas desde la consola del navegador
 if (import.meta.env.DEV) (window as unknown as { __game: Phaser.Game }).__game = game;

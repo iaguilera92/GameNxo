@@ -12,6 +12,7 @@ import {
   DEFENSIVE_CONTACT_Z,
   DEFENSIVE_AIR_MAX_Z,
   GAMES_TO_WIN,
+  GOLDEN_POINT,
   HIT_MAX_Z,
   HIT_RANGE,
   KNOCKBACK_DIST,
@@ -1076,6 +1077,11 @@ export class MatchScene extends Phaser.Scene {
   private get serveLock() {
     return this.phase === 'serve' || this.phase === 'toss' || this.serving || (this.phase === 'rally' && this.shotsThisPoint < 2);
   }
+
+  /** Mientras se ejecuta el saque, ninguna recarga de habilidad avanza. */
+  private get serveCooldownFrozen() {
+    return this.phase === 'serve' || this.phase === 'toss' || this.serving;
+  }
   /** último en golpear. En partido en red, al pasar a 'player' (golpe / saque propio) se envía la pelota al rival. */
   private get lastHitter(): Who | null {
     return this._lastHitter;
@@ -1397,7 +1403,7 @@ export class MatchScene extends Phaser.Scene {
       // (23-11-2026, usuario) ESTADOS del aliado bot: el aturdido corre aquí (antes no bajaba nunca), sus recargas también, y sin raqueta
       // (ULTI recibida) va a buscarla en vez de cubrir
       if (ally.stun > 0) ally.stun -= dt;
-      if (this.phase !== 'intro' && this.phase !== 'over') this.allyBrain?.tickCooldowns(dt);
+      if (this.phase !== 'intro' && this.phase !== 'over') this.allyBrain?.tickCooldowns(this.serveCooldownFrozen ? 0 : dt);
       if (ally.racket && calm) {
         ax = ally.racket.x;
         ay = ally.racket.y;
@@ -1432,7 +1438,7 @@ export class MatchScene extends Phaser.Scene {
       // (23-11-2026, usuario) ESTADOS del rival que no recibe: su aturdido y sus recargas siguen corriendo (antes solo corrían con la pelota
       // para él: BotBrain.tick) y, sin raqueta, va a buscarla
       if (other.stun > 0) other.stun -= dt;
-      if (this.phase !== 'intro' && this.phase !== 'over') ob.tickCooldowns(dt);
+      if (this.phase !== 'intro' && this.phase !== 'over') ob.tickCooldowns(this.serveCooldownFrozen ? 0 : dt);
       const busy = other.stun > 0 || other.vanished || !!other.launched;
       if (this.entering) {
         /* ENTRADA: camina con entranceWalk (no se le para) */
@@ -2454,6 +2460,9 @@ export class MatchScene extends Phaser.Scene {
     this.evServeKind = null;
     this.guide = !isDevMode() && !data?.net && !data?.mode && !this.evMap ? data?.guide : undefined;
     this.tutorial = !this.evMap && isTutorialMatch(getPlayer().level, isDevMode(), !!data?.net);
+    // (10-12-2026) UX tutorial: el refuerzo visual de poderes solo se activa hasta el nivel 12.
+    // ImpactFx lee esta marca para no cambiar las partidas normales, eventos ni partidas online.
+    this.registry.set('tutorial-power-impact', this.tutorial && getPlayer().level <= 12);
     // (05-12-2026, usuario) BOT PRODUCCIÓN: partida normal contra bots (1v1 y 2v2) con el MODO DESARROLLO encendido
     this.botProd = isDevMode() && !data?.net && !this.tutorial && !this.guide && !this.intro2v2;
     this.botNetPoint = false;
@@ -7560,6 +7569,7 @@ export class MatchScene extends Phaser.Scene {
     // todo lo que se cree en los próximos 0,9 s (explosión, chispas, destellos con retraso) va a la cámara nítida
     this.stunFog.keepNew(new Set(this.children.list), 900);
     if (!blocked) powerImpactFx(this, kind, at.sx, at.sy, feet.s, kind === 'inferno' ? this.infernoEl : this.smashFlightEl, kind === 'inferno' ? feet.sy : undefined); // ULTI: el suelo real bajo sus pies (la huella del impacto)
+    if (kind === 'smash' && !blocked) this.tutorialBotSurprisedBySmash();
     // (19-11-2026, usuario) la bola de la ULTI se acaba en el impacto (como en fireImpact): si no, la devolución floja salía hacia el otro
     // teléfono marcada como ULTI (`inferno` en el golpe) y quien devolvía ese globo quedaba TAMBIÉN aturdido y sin raqueta
     this.infernoFlight = false;
@@ -8048,7 +8058,10 @@ export class MatchScene extends Phaser.Scene {
     this.tweens.killTweensOf(pl);
     // (09-12-2026, usuario) DEFENSIVO contra el ESPECIAL: primero se ve que DEVUELVE (cuadro 6 de la derecha / revés, golpes-1 / golpes-2,
     // en contacto con la pelota) y recién después retrocede aturdido
-    const contactMs = defensive && !blocked && !g9cRes && stunMs > 0 && pl.ch.impactContact(DEF_CONTACT_MS) ? DEF_CONTACT_MS : 0;
+    // (10-12-2026) nivel 3, P4: el golpe defensivo debe leerse antes del aturdido.
+    // Conserva solo los primeros cuadros de `impactContact`; no deja terminar el swing completo.
+    const contactDuration = this.guide === 'l3' && this.spKind() === 'defspecial' ? 260 : DEF_CONTACT_MS;
+    const contactMs = defensive && !blocked && !g9cRes && stunMs > 0 && pl.ch.impactContact(contactDuration) ? contactDuration : 0;
     const stunNow = () => {
       if (!this.sys.isActive()) return;
       if (!g9cRes && !blocked) this.tweens.add({ targets: pl, x: clamp(pl.x - KNOCKBACK_DIST, P_X[0], P_X[1]), duration: kb.ms, ease: 'Cubic.easeOut' });
@@ -9557,6 +9570,7 @@ export class MatchScene extends Phaser.Scene {
     // el rival sortea su modo (NORMAL / CONCENTRADO / COMPETITIVO) al empezar cada punto
     if (!secondServe) this.brain.onPointStart(this.score.points, this.score.games);
     this.tutorialGuardPoint(secondServe);
+    this.tutorialBotNervousAtMatchPoint(secondServe);
     // 2v2: el que saca y el que recibe primero es siempre el rival 1 (el activo vuelve a ser él); el 2.º rival también sortea su ánimo
     if (this.doubles && this.rivalActors.length === 2) {
       // saque alternado entre los dos rivales (cada juego que sacan, uno distinto). (19-11-2026, dobles reales) recibiendo, el del lado del
@@ -10390,6 +10404,35 @@ export class MatchScene extends Phaser.Scene {
     // un instante después del punto, como una reacción
     this.time.delayedCall(Phaser.Math.Between(500, 1100), () => {
       if (this.sys.isActive()) this.emotes.showRemote(k, () => this.headPos(this.bot), art);
+    });
+  }
+
+  /** (10-12-2026) En el tutorial, el rival se pone nervioso antes de un punto que el jugador puede cerrar. */
+  private tutorialPlayerMatchPoint() {
+    if (!this.tutorial || getPlayer().level > 12) return false;
+    const [p, r] = this.score.points;
+    if (this.score.shortMatch) return p === 3 && p >= r;
+    if (this.score.games[0] < GAMES_TO_WIN - 1) return false;
+    const winsGame = p >= 3 && r >= 3 ? (p > r || (GOLDEN_POINT && p === r)) : p === 3;
+    return winsGame;
+  }
+
+  /** (10-12-2026) Reacción contextual del rival: nervios antes del punto de partido. */
+  private tutorialBotNervousAtMatchPoint(secondServe: boolean) {
+    if (secondServe || !this.tutorialPlayerMatchPoint()) return;
+    const own = this.skinOf(this.bot);
+    if (!hasEmoteVariant('nervous', own)) return;
+    this.time.delayedCall(320, () => {
+      if (this.sys.isActive() && this.phase !== 'over') this.emotes.showRemote('nervous', () => this.headPos(this.bot), own);
+    });
+  }
+
+  /** (10-12-2026) Reacción inmediata del rival al recibir un smash en el tutorial. */
+  private tutorialBotSurprisedBySmash() {
+    if (!this.tutorial || getPlayer().level > 12 || !hasEmoteVariant('wow', this.skinOf(this.bot))) return;
+    const own = this.skinOf(this.bot);
+    this.time.delayedCall(120, () => {
+      if (this.sys.isActive() && this.phase === 'rally') this.emotes.showRemote('wow', () => this.headPos(this.bot), own);
     });
   }
 
@@ -16482,7 +16525,8 @@ export class MatchScene extends Phaser.Scene {
         this.player.ch.setCharging(true); // pose de CARGA (antes del impacto); se congela sin temblar (abajo)
         // (25-11-2026, usuario) reloj de 1,5 s mostrando el joystick ARRIBA (cortita: ABAJO); recién después se puede golpear
         this.spClock?.destroy();
-        this.spClock = this.guideClock(SP_LOB_CLOCK_MS);
+        // (10-12-2026) nivel 3, P1: texto y reloj suben juntos para no tapar al jugador.
+        this.spClock = this.guideClock(SP_LOB_CLOCK_MS, k === 'drop' ? this.scale.height * 0.34 + 105 : undefined);
         this.spPulseAt = 0;
       } else return SP_TEXT.lobGo;
     }
@@ -17046,7 +17090,10 @@ export class MatchScene extends Phaser.Scene {
       || text === G5_TEXT.ring || text === G6_TEXT.ring || text === G8_TEXT.desc;
     this.botPoseLocked = rivalPause || text === G8_TEXT.zone || text === G9_TEXT.special || text === G9_TEXT.ulti || this.g9cRivalStill();
     this.g8FreezeActor(this.bot, this.g8PausedRivalSprites, this.botPoseLocked); // (02-12-2026, usuario) nivel 9, P1: el rival quieto en la pausa del COMBO // (02-12-2026, usuario) nivel 9, P2: el rival sin raqueta también quieto (y en la pausa de la ULTI, igual)
-    this.tickBallPulse(text === 'MUEVE EL JOYSTICK HACIA LA PELOTA' || text === G7_TEXT.net, text === G7_TEXT.net ? 1800 : 0); // (27-11-2026, usuario) SUBE A LA RED: la pelota late 2 veces
+    // (10-12-2026) La pulsación acompaña todas las pausas guiadas donde la pelota
+    // queda quieta y hay que localizarla antes de ejecutar la instrucción.
+    const ballPauseInstruction = text === SP_TEXT.lobGo || text === SP_TEXT.lob || text === SP_TEXT.drop || text === SP_TEXT.defensive;
+    this.tickBallPulse(ballPauseInstruction || text === G7_TEXT.net, text === G7_TEXT.net ? 1800 : 0); // (27-11-2026) SUBE A LA RED: la pelota late 2 veces
     this.dashBtn.setHint(!!this.l2Freeze || this.spDefWait() || this.g7DashReady());
     this.dashBtn.setDepth(this.l2Freeze || this.spDefWait() || (this.g7Point() !== null && this.g7St === 'dwait') ? 5610 : 5000);
     const g9PowerHint = text === G9_TEXT.ulti || text === G9_TEXT.special;
@@ -17083,7 +17130,7 @@ export class MatchScene extends Phaser.Scene {
     }
     // nivel 1: el aviso, grande y a media pantalla (sobre el oscurecido); los demás, arriba como siempre
     // (25-11-2026, usuario) nivel 1, saque del bot: "HACIA LA PELOTA" más arriba (no tapa la pelota)
-    const upper = (this.guide === 'first' && this.score.played === 0 && this.guideRally.k === 0 && text === 'MUEVE EL JOYSTICK HACIA LA PELOTA') || text === G5_TEXT.drop; // (26-11-2026) también el DROP SHOT 0 del nivel 5
+    const upper = (this.guide === 'first' && this.score.played === 0 && this.guideRally.k === 0 && text === 'MUEVE EL JOYSTICK HACIA LA PELOTA') || (this.guide === 'l3' && text === SP_TEXT.drop) || text === G5_TEXT.drop; // (10-12-2026) también el DROP SHOT del nivel 3; (26-11-2026) DROP SHOT 0 del nivel 5
     const g5y = (this.guide === 'l5' && this.g5Point() !== null) || (this.guide === 'l6' && this.g6Point() !== null) || (this.guide === 'l7' && this.g7Point() !== null) || (this.guide === 'l8' && this.g8Point() !== null); // (27-11-2026) niveles 6, 7 y 8 igual // (26-11-2026, usuario) nivel 5: todos sus textos a la misma altura
     if (this.guide) this.guideText.setPosition(this.scale.width / 2, this.scale.height * (g5y ? (text === G5_TEXT.ring ? G5_RING_TEXT_Y : text === G6_TEXT.ring ? 0.45 : text === G6_TEXT.racket ? G6_RACKET_Y : text === G6_TEXT.use ? G6_USE_Y : text === G6_TEXT.info ? G6_INFO_Y : text === G6_TEXT.stun ? G6_STUN_Y : text === G5_TEXT.circle ? G5_CIRCLE_Y : text === G8_TEXT.zone || text === G8_TEXT.push ? G8_P1_TEXT_Y : 0.4) : upper ? 0.34 : 0.46)).setFontSize(text === G6_TEXT.p1 || text === G6_TEXT.use || text === G6_TEXT.racket || text === G8_TEXT.push ? 46 : text === SP_TEXT.serve || text === G5_TEXT.circle || text === SP_TEXT.returnServe || text === G7_TEXT.net ? 44 : 36); // (27-11-2026, usuario) TU TURNO y CORRE AL CÍRCULO más grandes
     else this.guideText.setPosition(this.scale.width / 2, 320).setFontSize(27);
@@ -17417,9 +17464,10 @@ export class MatchScene extends Phaser.Scene {
     if (this.duel) {
       // (28-11-2026, usuario) durante el DUELO EN LA RED las recargas del DEFENSIVO y del ESPECIAL siguen corriendo (las tuyas y las del bot)
       const ddt = Math.min(deltaMs / 1000, 0.05);
-      this.dashBtn.update(ddt);
-      this.smashBtn.update(ddt);
-      for (const b of this.doubles ? [...this.rivalBrains, this.allyBrain] : [this.brain]) b?.tickCooldowns(ddt);
+      const cooldownDt = this.serveCooldownFrozen ? 0 : ddt;
+      this.dashBtn.update(cooldownDt);
+      this.smashBtn.update(cooldownDt);
+      for (const b of this.doubles ? [...this.rivalBrains, this.allyBrain] : [this.brain]) b?.tickCooldowns(cooldownDt);
       this.flu.lastFrame = 0; // (02-12-2026, log) el DUELO RED deja el partido parado a propósito: no es tirón
       this.tickDuel(deltaMs);
       return;
@@ -17440,8 +17488,9 @@ export class MatchScene extends Phaser.Scene {
     }
     this.netView.update(); // la red solo se redibuja mientras ondula / vibra
     this.syncAbilityLock(); // sin habilidades durante el saque y su resto
-    this.dashBtn.update(dt);
-    this.smashBtn.update(dt);
+    const cooldownDt = this.serveCooldownFrozen ? 0 : dt;
+    this.dashBtn.update(cooldownDt);
+    this.smashBtn.update(cooldownDt);
 
     // --- jugador
     const pl = this.player;
@@ -17602,6 +17651,7 @@ export class MatchScene extends Phaser.Scene {
         serveY: this.botServeY,
         ball: this.ball.s,
         noAbilities: this.serveLock || !!bt.racket || !!bt.remateLanding || !this.botAbilityUnlocked('defensive') || this.practicingReturns() || this.lessonPractice(),
+        freezeCooldowns: this.serveCooldownFrozen,
         returnTarget: this.serveReceiver === bt ? this.serveReturnTarget(bt, this.ai.speed) ?? this.serveFormation.get(bt) : undefined,
         chaseTarget,
         defensiveEta: (from, to) => this.botDefensiveEta(from, to), // (09-12-2026, usuario) no gasta el DEFENSIVO si no llega

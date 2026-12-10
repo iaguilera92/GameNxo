@@ -72,4 +72,6 @@ export const CONFIG = {
   facebookAppId: (process.env.FACEBOOK_APP_ID ?? '').trim(),
   /** clave SECRETA de la app de Meta. Solo en el servidor: nunca en la app, en git ni en un log */
   facebookAppSecret: (process.env.FACEBOOK_APP_SECRET ?? '').trim(),
+  /** (cambio 815) GOOGLE LOGIN: ID de cliente WEB de Google (Cloud Console > Credenciales). NO es secreto. Vacío = Google no disponible (501) */
+  googleClientId: (process.env.GOOGLE_CLIENT_ID ?? '').trim(),
 };

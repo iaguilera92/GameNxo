@@ -28,6 +28,7 @@ const CAT: Catalog = {
   estilosPelota: new Map([['red', ref('style:red')], ['blue', ref('style:blue')]]),
   colores: new Map([['classic', ref('color:classic', true)], ['azul', ref(null)]]),
   estilosZona: new Map([['electric', ref(null, true)], ['fire', ref('zone:fire')], ['shadow', ref('zone:shadow')]]),
+  ligas: new Set(['bronze', 'silver', 'gold']),
 };
 
 const perfil = (over: Partial<Perfil> = {}): Perfil => ({
@@ -110,6 +111,39 @@ test('reacciones: las que tiene, en casillas 0..5 sin repetir; ZONA hasta 20 por
   rejects(perfil({ reacciones: [0, 0].map(() => ({ personaje_id: 'nxo', posicion: 1, reaccion_id: 'emote:happy:nxo' })) }), 'reacciones.posicion');
   rejects(perfil({ personajes: [{ ...perfil().personajes[0], zona_fuerza: 21 }] }), 'personajes.zona_fuerza');
   rejects(perfil({ personajes: [perfil().personajes[0], perfil().personajes[0]] }), 'personajes.personaje_id');
+});
+
+// ------------------------------------------------------------------ (cambio 814) LIGA 1v1 y 2v2
+const liga = (over: Record<string, unknown> = {}) => ({
+  liga_id: 'silver', mejor_liga_id: 'silver', liga_vista_id: 'silver', semana: '2026-12-07', semana_partidas: 5, semana_neto: 120,
+  semana_victorias: 3, semana_derrotas: 2, semana_neto_en: '2026-12-10T15:00:00.000Z', total_victorias: 40, total_derrotas: 30,
+  racha: 2, mejor_racha: 7, semana_racha: 2, semana_mejor_racha: 3, ...over,
+});
+const ligas = {
+  ranked: { ...liga(), desbloqueado: true, mes: '2026-12-01', temporada_cerrada: null },
+  liga_2v2: liga({ liga_id: 'gold', mejor_liga_id: 'gold', liga_vista_id: 'silver' }),
+  ranking_semanal: [{ modo: '1v1', semana: '2026-11-30', liga_id: 'bronze', partidas: 9, victorias: 6, neto: 300, posicion: 4, sube_a: 'silver', elegible: true,
+    premio_monedas: 500, premio_dinero: 5, premio_rayos: 1, premio_etiqueta: 'TOP 10', cobrado: false }],
+  partidas_pendientes: [{ partida_id: 'm-123', modo: '1v1', liga_id: 'silver', apuesta: 1, entrada: 100, premio: 190, riesgo: 1, empezada_en: '2026-12-10T15:01:00Z' }],
+};
+
+test('liga: 1v1, 2v2, semanas y partida pendiente pasan; sin ellas no viajan (no se tocan)', () => {
+  const out = validatePerfil({ ...perfil(), ...ligas }, CAT).perfil;
+  assert.equal(out.ranked?.liga_id, 'silver');
+  assert.equal(out.liga_2v2?.liga_id, 'gold');
+  assert.equal(out.ranking_semanal?.[0].sube_a, 'silver');
+  assert.equal(out.partidas_pendientes?.[0].empezada_en, '2026-12-10T15:01:00.000Z');
+  const none = validatePerfil(perfil(), CAT).perfil;
+  assert.ok(!('ranked' in none) && !('liga_2v2' in none) && !('ranking_semanal' in none) && !('partidas_pendientes' in none));
+});
+
+test('liga: ligas que existen, sin negativos (salvo el neto), fechas válidas y sin semanas repetidas', () => {
+  rejects({ ...perfil(), ...ligas, ranked: { ...ligas.ranked, liga_id: 'diamante-falso' } }, 'ranked.liga_id');
+  rejects({ ...perfil(), ...ligas, liga_2v2: liga({ total_victorias: -1 }) }, 'liga_2v2.total_victorias');
+  rejects({ ...perfil(), ...ligas, ranked: { ...ligas.ranked, semana: 'lunes' } }, 'ranked.semana');
+  rejects({ ...perfil(), ...ligas, ranking_semanal: [ligas.ranking_semanal[0], ligas.ranking_semanal[0]] }, 'ranking_semanal.semana');
+  rejects({ ...perfil(), ...ligas, partidas_pendientes: [{ ...ligas.partidas_pendientes[0], apuesta: 0 }] }, 'partidas_pendientes.apuesta');
+  assert.equal(validatePerfil({ ...perfil(), ...ligas, liga_2v2: liga({ semana_neto: -50 }) }, CAT).perfil.liga_2v2?.semana_neto, -50);
 });
 
 // ------------------------------------------------------------------ servicio y rutas con una BD en memoria
@@ -198,6 +232,10 @@ test('rutas: sin sesión 401, perfil inválido 400 con el campo, guardar y volve
     assert.equal(got.status, 200);
     assert.equal((got.body.perfil as Perfil).nivel, 20);
     assert.equal(got.body.nuevo, false);
+    // (cambio 814) la liga vuelve igual al leer
+    assert.equal((await s.call('PUT', TA, { perfil: { ...perfil(), ...ligas } })).status, 200);
+    const lg = (await s.call('GET', TA)).body.perfil as Perfil;
+    assert.deepEqual([lg.ranked?.liga_id, lg.liga_2v2?.liga_id, lg.ranking_semanal?.length, lg.partidas_pendientes?.[0].partida_id], ['silver', 'gold', 1, 'm-123']);
   } finally {
     s.close();
   }
@@ -235,6 +273,17 @@ test('Supabase: leer y guardar siempre filtran por la cuenta de la sesión', asy
   assert.deepEqual(JSON.parse(ins!.body!).map((r: { item_id: string }) => r.item_id), ['ability:dash']);
   const del = calls.find((c) => c.method === 'DELETE' && c.url.includes('/usuarios_items'));
   assert.match(decodeURIComponent(del!.url), /item_id=in\.\("style:red"\)/);
+  // (cambio 814) la liga también se guarda solo para la cuenta (y sin ella en el perfil no se toca ninguna de sus tablas)
+  assert.ok(!calls.some((c) => /usuarios_ranked|usuarios_liga_2v2|ranking_semanal|partidas_pendientes/.test(c.url)));
+  calls.length = 0;
+  await store.write('U1', { ...perfil(), ...(validatePerfil({ ...perfil(), ...ligas }, CAT).perfil) });
+  const ligaCalls = calls.filter((c) => /usuarios_ranked|usuarios_liga_2v2|ranking_semanal|partidas_pendientes/.test(c.url));
+  assert.ok(ligaCalls.length >= 4);
+  for (const c of ligaCalls) {
+    const q = decodeURIComponent(new URL(c.url).search);
+    const mine = /usuario_id=eq\.U1/.test(q) || (c.method === 'POST' && [JSON.parse(c.body!)].flat().every((r: { usuario_id?: string }) => r.usuario_id === 'U1'));
+    assert.ok(mine, `${c.method} ${c.url} no filtra por la cuenta`);
+  }
 });
 
 test('inList: valores entre comillas y escapados; sin comillas, barras ni lista vacía', () => {

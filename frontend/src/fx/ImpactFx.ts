@@ -237,6 +237,19 @@ function stunImpactFx(scene: Phaser.Scene, look: StunLook, x: number, y: number,
   sp.play(anim);
 }
 
+/** Refuerzo corto del tutorial: una segunda onda y un flash de color hacen que el poder se entienda mejor. */
+function tutorialPowerImpactBoost(scene: Phaser.Scene, kind: PowerKind, x: number, y: number, s: number, el: FxElement) {
+  if (scene.registry.get('tutorial-power-impact') !== true) return;
+  const smash = kind === 'smash';
+  const color = smash ? SMASH_LOOK[smashPowerOf(el)].ring : BLAST[el as keyof typeof BLAST]?.wave ?? 0x9fefff;
+  const depth = 3810;
+  const ring = scene.add.circle(x, y, 26 * s, 0xffffff, 0).setStrokeStyle(smash ? 8 : 10, color, 0.95).setDepth(depth).setBlendMode(Phaser.BlendModes.ADD);
+  scene.tweens.add({ targets: ring, scale: smash ? 4.8 : 5.8, alpha: 0, duration: smash ? 430 : 560, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+  const flash = scene.add.circle(x, y, 34 * s, color, 0.22).setDepth(depth - 1).setBlendMode(Phaser.BlendModes.ADD);
+  scene.tweens.add({ targets: flash, scale: smash ? 2.8 : 3.4, alpha: 0, duration: 180, ease: 'Quad.easeOut', onComplete: () => flash.destroy() });
+  scene.cameras.main.shake(smash ? 70 : 110, smash ? 0.006 : 0.009);
+}
+
 /**
  * Explosión al impactar SMASH / INFERNO DRIVE contra el rival (solo visual, procedural y breve).
  *   SMASH    energía blanca y dorada + líneas de impacto radiales
@@ -252,6 +265,7 @@ export function powerImpactFx(scene: Phaser.Scene, kind: PowerKind, x: number, y
   scene.time.delayedCall(180, () => sfx(scene, 'stun'));
   const D = 3800; // por encima de personajes y pelota
   const s = Math.max(0.7, k);
+  tutorialPowerImpactBoost(scene, kind, x, y, s, el);
   const sp = kind === 'smash' ? smashPowerOf(el) : null;
   // (aturdir-impact) estallido con estrellas al quedar aturdido, en todos los poderes; teñido por elemento y más grande en la ULTI
   stunImpactFx(scene, STUN_LOOK[sp ?? el] ?? 'orange', x, y, kind === 'inferno' ? s * STUN_FX.ultiScale : s, D + 3);

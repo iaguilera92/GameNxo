@@ -7,3 +7,7 @@
 
 [build.environment]
   NODE_VERSION = "22"
+  # (10-12-2026) Facebook Login en la web (SDK de JavaScript; net/facebookProof.ts). El App ID no es secreto: el App Secret va solo en el servidor
+  VITE_FACEBOOK_APP_ID = "2733824850400311"
+  # (10-12-2026) Google Login (Google Identity Services): ID de cliente WEB de Google Cloud. No es secreto
+  VITE_GOOGLE_CLIENT_ID = "680932481592-7bhpudn665unjblpc3oa0ah23h15qsnl.apps.googleusercontent.com"

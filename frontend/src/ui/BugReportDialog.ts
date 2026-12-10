@@ -70,8 +70,8 @@ export function openBugReport(scene: Phaser.Scene, depth = 9800) {
   g.lineStyle(3, 0x3a7bff, 1).strokeRoundedRect(W / 2 - pw / 2, cy - ph / 2, pw, ph, 26);
   root.add(g);
   root.add(scene.add.rectangle(W / 2, cy, pw, ph, 0x000000, 0.001).setInteractive()); // tocar dentro no cierra
-  root.add(scene.add.text(W / 2, cy - ph / 2 + 50, 'REPORTAR BUG', { fontFamily: FONT, fontSize: '40px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5).setLetterSpacing(2));
-  root.add(scene.add.text(W / 2, cy - ph / 2 + 100, 'Ayúdanos a mejorar tu juego:', { fontFamily: FONT, fontSize: '22px', color: '#ffd23f' }).setOrigin(0.5));
+  root.add(scene.add.text(W / 2, cy - ph / 2 + 50, 'AYÚDANOS A MEJORAR', { fontFamily: FONT, fontSize: '40px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5).setLetterSpacing(2));
+  root.add(scene.add.text(W / 2, cy - ph / 2 + 100, 'Comparte tus sugerencias, ideas o problemas:', { fontFamily: FONT, fontSize: '22px', color: '#ffd23f' }).setOrigin(0.5));
   const counter = scene.add.text(W / 2 + pw / 2 - 40, cy + 90, `0 / ${BUG_MAX}`, { fontFamily: FONT, fontSize: '16px', color: '#7f93bf' }).setOrigin(1, 0.5);
   const status = scene.add.text(W / 2, cy + 122, '', { fontFamily: FONT, fontSize: '18px', color: '#8dffad', align: 'center', wordWrap: { width: pw - 60 } }).setOrigin(0.5);
   root.add([counter, status]);

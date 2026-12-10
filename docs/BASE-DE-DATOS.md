@@ -165,7 +165,7 @@ cambie de celular. La cuenta vive en la base de datos, no en el teléfono.
 
 1. Tablas en Supabase y conexión del servidor. **HECHO (09-12-2026)**: BD creada con `RacketsFuryBD.sql` y `npm run db:check` con las 35 tablas iguales al script.
 2. Inicio de sesión del servidor: invitado y Google Play Games; sesiones. **Invitado, sesiones y vincular: HECHO en el servidor (09-12-2026)**, ver "Inicio de sesión en el servidor". Falta el verificador de cada servicio (Play Games primero).
-3. `PlayerRepository` de API en la app (guardar y cargar por el servidor) y el socket identificado con la sesión. **HECHO (10-12-2026)**: sesión de invitado en la app, `/api/perfil` y el socket con la cuenta; ver "El progreso en el servidor". Falta subir pase, ruleta, liga y los demás.
+3. `PlayerRepository` de API en la app (guardar y cargar por el servidor) y el socket identificado con la sesión. **HECHO (10-12-2026)**: sesión de invitado en la app, `/api/perfil` y el socket con la cuenta; ver "El progreso en el servidor". Liga 1v1 y 2v2 también (10-12-2026). Falta subir pase, ruleta y los demás.
 4. VINCULAR CUENTA en AJUSTES (agregar llaves) y la pantalla de "dos cuentas que chocan".
 5. Facebook, Google y Apple.
 6. Validación en el servidor de compras, monedas y premios.
@@ -248,8 +248,10 @@ app**, sin publicar una versión nueva ni tocar código.
 - `onboarding_listo` boolean (ya eligió nombre y personaje)
 - `mascotas_desbloqueadas` boolean
 - (10-12-2026, usuario) `pais` text ("Chile") · `pais_codigo` text (`CL`) · `plataforma` text (`web` · `android` · `ios`): dónde y desde qué
-  se CREÓ la cuenta (no cambian al volver a entrar). País = región del idioma del teléfono (`es-CL`), validada en el servidor
-  (`backend/src/auth/origin.ts`, nombre con `Intl.DisplayNames` en español); sin región o inválido = null. Nunca se guarda la IP.
+  se CREÓ la cuenta (no cambian al volver a entrar). País = el de la ZONA HORARIA del dispositivo (`America/Santiago` → Chile; tabla
+  `backend/src/auth/timezoneCountries.ts`, GENERADA con `node scripts/gen-timezones.mjs` desde la tzdb oficial) y, si no sirve, el del
+  idioma (`es-CL`). El idioma solo engaña: un navegador en `es-ES` en Chile salía "España" (10-12-2026). Validado en el servidor
+  (`backend/src/auth/origin.ts`, nombre con `Intl.DisplayNames` en español); sin datos útiles = null. Nunca se guarda la IP.
 - `creado_en` timestamptz · `ultimo_acceso` timestamptz
 
 **usuarios_identidades**: las llaves de inicio de sesión
@@ -454,14 +456,17 @@ Reglas de los productos:
 ### Competitivo (1v1 y 2v2)
 
 **usuarios_ranked** (`ranked`, 1 a 1): la semana en curso
-- `usuario_id` uuid · `desbloqueado` boolean · `liga_id` text · `semana` date · `mes` date · `temporada_cerrada` date
+- `usuario_id` uuid · `desbloqueado` boolean · `liga_id` text · `mejor_liga_id` text · `liga_vista_id` text · `semana` date · `mes` date
+  · `temporada_cerrada` date
 - `semana_partidas` integer · `semana_neto` integer · `semana_victorias` integer · `semana_derrotas` integer · `semana_neto_en` timestamptz
-- `total_victorias` integer · `total_derrotas` integer
+- `total_victorias` integer · `total_derrotas` integer · `racha` / `mejor_racha` integer (totales) · `semana_racha` /
+  `semana_mejor_racha` integer (de la semana; 10-12-2026)
 
 **usuarios_liga_2v2** (`league2v2`, 1 a 1)
 - `usuario_id` uuid · `liga_id` text · `mejor_liga_id` text · `liga_vista_id` text · `semana` date
 - `semana_partidas` integer · `semana_neto` integer · `semana_victorias` integer · `semana_derrotas` integer · `semana_neto_en` timestamptz
-- `total_victorias` integer · `total_derrotas` integer
+- `total_victorias` integer · `total_derrotas` integer · `racha` / `mejor_racha` / `semana_racha` / `semana_mejor_racha` integer
+  (10-12-2026)
 
 **ranking_semanal**: el CIERRE de cada semana (lo único que se guarda del ranking; las recompensas por cobrar salen de aquí)
 - `id` uuid · `usuario_id` uuid · `modo` text (`1v1` / `2v2`) · `semana` date · único (`usuario_id`, `modo`, `semana`)
@@ -613,8 +618,13 @@ Propio del servidor y SIN contraseñas (no se usa Supabase Auth: no trae Google 
 - **Qué guarda** (`backend/src/profile/`; mismo formato en la app, `frontend/src/domain/profileWire.ts`): `usuarios` (nombre, nivel,
   xp, monedas, monedas_2v2, dinero, regalo_tienda_dia, onboarding_listo, mascotas_desbloqueadas), `usuarios_items`,
   `usuarios_equipamiento`, `usuarios_reacciones`, `usuarios_personajes` (maestría y atributos de ZONA), `usuarios_zona` (rayos) y
-  `usuarios_tutorial`. `nuevo` = la cuenta aún no tiene fila en `usuarios_equipamiento`. **Siguen solo en el teléfono** (cada uno en su
-  paso): pase, ruleta, cofre, liga 1v1 y 2v2, premio diario, premios de maestría, modo riesgo y CAMBIO de la Tienda.
+  `usuarios_tutorial`. `nuevo` = la cuenta aún no tiene fila en `usuarios_equipamiento`. **(10-12-2026) La LIGA 1v1 y 2v2**:
+  `usuarios_ranked` (`ranked`), `usuarios_liga_2v2` (`liga_2v2`), `ranking_semanal` (cierres de semana 1v1 y 2v2 con su recompensa;
+  `cobrado` sí/no, el servidor pone `cobrado_en`) y `partidas_pendientes` (la partida Ranked con la entrada pagada). Son opcionales en el
+  PUT: sin el campo no se toca su tabla; las semanas y las pendientes se reemplazan enteras. Validación: ligas que existen en `ligas`,
+  enteros sin negativos (el neto sí puede), fechas válidas, semanas sin repetir (modo + semana), apuesta y riesgo ≥ 1.
+  **Siguen solo en el teléfono** (cada uno en su paso): pase, ruleta, cofre, premio diario, premios de maestría, modo riesgo, CAMBIO de
+  la Tienda y el historial de las últimas 20 partidas Ranked.
 - **Validación en el servidor** (`validatePerfil`): enteros sin negativos (tope 2.000 millones), nivel dentro de la tabla `niveles`,
   fecha AAAA-MM-DD, nombre de hasta 32. Ítems: solo se guardan los que existen en `items` (los demás se ignoran y vuelven en `ignorados`,
   p. ej. los `color:<id>` sin personaje de antes); sin repetidos. Equipado: existe en su tabla del catálogo; de `operations.ts`: el
@@ -664,6 +674,10 @@ Propio del servidor y SIN contraseñas (no se usa Supabase Auth: no trae Google 
   `AndroidManifest.xml` tiene los `meta-data` del SDK (sin estadísticas automáticas ni id de publicidad), `CustomTabActivity` (entrar por
   el navegador sin la app de Facebook) y el `queries` de `com.facebook.katana`. Sin App ID se usa "0" (el SDK arranca igual) y
   `facebookAvailable()` lo oculta ("próximamente").
+  **WEB (10-12-2026, usuario):** también con el SDK de JavaScript de Facebook (`connect.facebook.net`, `facebookProof.ts`): se carga solo
+  al abrir INICIAR SESIÓN o VINCULAR CUENTA (`preloadFacebook`), y `FB.login` se llama sin esperas para que el navegador no bloquee la
+  ventana. Netlify recibe `VITE_FACEBOOK_APP_ID` desde `netlify.toml`. En Meta: plataforma "Sitio web" con la URL de Netlify, el dominio
+  en "Dominios de la app" e "Inicio de sesión con el SDK de JavaScript" activado con ese dominio. El servidor no cambia (CORS `*`).
   **PENDIENTE (usuario):** crear la app en Meta y poner el App ID y el Client Token en `frontend/.env`; `FACEBOOK_APP_ID` y
   `FACEBOOK_APP_SECRET` en el servidor; `npx cap sync` y armar el APK.
 - **En Meta (developers.facebook.com):** app de tipo Consumidor con el caso de uso Facebook Login; plataforma Android con el paquete
@@ -674,6 +688,34 @@ Propio del servidor y SIN contraseñas (no se usa Supabase Auth: no trae Google 
 - **Pruebas:** `backend/test/facebook.test.ts` (Meta falso y BD en memoria): verificador, vincular conservando la cuenta, entrar desde otro
   teléfono a la misma cuenta, el choque 409 con las dos conservadas, y 401 / 503 / 501.
 
+### Google Login (cambio 815, usuario)
+- **Servidor** (`backend/src/auth/google.ts`): con `GOOGLE_CLIENT_ID` (`backend/.env` / `/etc/nxogames.env`; el ID de cliente WEB, NO es secreto)
+  activa el verificador de `/api/auth/link` y `/api/auth/login` para `provider: 'google'`. El comprobante es el **ID token (JWT)**. Comprueba
+  la firma RS256 con las llaves de `https://www.googleapis.com/oauth2/v3/certs` (en memoria según su `Cache-Control`; si llega un `kid`
+  nuevo, relee, como máximo cada 30 s), `iss` = `accounts.google.com` o `https://accounts.google.com`, `aud` = `GOOGLE_CLIENT_ID`, `exp`
+  vigente y `email_verified` si trae email. Usa `sub` como `proveedor_uid` (fijo en cualquier teléfono). Sin librerías (`node:crypto`).
+  Errores: 401 `prueba_invalida`, 503 `proveedor_sin_respuesta` (Google no respondió), 501 sin configurar. El token nunca va a un log ni a un
+  error. El JSON de `/api/auth` admite hasta 8 KB (antes 2 KB: el ID token pesa ~1,5 KB). Al arrancar, el log dice `Google Login: activo`.
+- **Flujo en la app:** igual que Facebook (`linkAccount`, `loginWith`, `reenterProvider` en `net/session.ts`; INICIAR SESIÓN en
+  `LoginScene`, VINCULAR CUENTA en `SettingsDialog`). Cuenta de Google con avance → MENÚ donde quedó; cuenta nueva → ¿CÓMO TE LLAMAS?.
+  Bloqueado en MODO DESARROLLO (`providerReady`). La tabla `usuarios_identidades` ya acepta `google`: la BD no cambia.
+- **App** (`frontend/src/net/googleProof.ts`):
+  **APK:** plugin `@capgo/capacitor-social-login` 6.0.1 (la única 6.x; Capacitor 6), llamado por su nombre `SocialLogin`; se inicializa con el
+  ID de cliente WEB (`webClientId`) para que entregue un ID token. No pide scopes ni cambia `MainActivity`. Necesita una cuenta de Google en
+  el teléfono.
+  **WEB:** Google Identity Services (`accounts.google.com/gsi/client`), cargado solo al abrir INICIAR SESIÓN o VINCULAR CUENTA
+  (`preloadGoogle`). Primero el aviso de Google (`prompt`); si el navegador no lo muestra, un recuadro con el botón oficial de Google.
+  Modo silencioso (renovar la sesión): solo `prompt` con `auto_select`, 4 s; si no, `null`.
+- **Variables:** servidor `GOOGLE_CLIENT_ID` (`/etc/nxogames.env`). App `VITE_GOOGLE_CLIENT_ID` en `frontend/.env` y `netlify.toml` (no es
+  secreto; el MISMO ID de cliente WEB). Sin él los botones dicen "próximamente".
+- **En Google Cloud (APIs y servicios › Credenciales):** pantalla de consentimiento; un cliente **Web** (su ID es el de las dos variables,
+  con el dominio de Netlify y `http://localhost:<puerto>` en "Orígenes de JavaScript autorizados") y un cliente **Android** con el paquete
+  `com.nxogames.racketsfury` y la huella SHA-1 (debug, release y la de Firma de apps de Google Play). El cliente Android no va en el código,
+  pero sin él el teléfono no puede entrar.
+- **PENDIENTE (usuario):** `npm install` en `frontend/`, `npx cap sync`, armar el APK y probar también Facebook (el plugin nuevo trae su SDK
+  de Facebook); `GOOGLE_CLIENT_ID` en el servidor y reiniciarlo.
+- **Pruebas:** `backend/test/google.test.ts` (llaves RSA generadas en la prueba, sin red): firma válida e inválida, `iss` / `aud` ajenos,
+  vencido, email sin verificar, caché de llaves y Google caído.
 ### Seguridad y mantenimiento
 
 - RLS activado en todas las tablas, sin políticas. Se quitan los permisos de `anon` y `authenticated` (tablas, secuencia y funciones) y

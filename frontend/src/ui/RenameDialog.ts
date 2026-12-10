@@ -23,7 +23,7 @@ export function openRenameDialog(scene: Phaser.Scene, onChanged: () => void) {
   const label = (y: number, text: string, color = '#bed3f6') =>
     scene.add.text(0, y, text, { fontFamily: FONT, fontSize: '17px', color, align: 'center', wordWrap: { width: bw } }).setOrigin(0.5);
   const error = label(-18, '', '#ffa0a7');
-  panel.add([field, label(-48, `${USERNAME.min} a ${USERNAME.max} caracteres · Hasta 1 bandera de país`), error]);
+  panel.add([field, label(-48, `Entre ${USERNAME.min} y ${USERNAME.max} caracteres`) /* (cambio 807) sin '· Hasta 1 bandera de país' */, error]);
 
   const input = document.createElement('input');
   input.type = 'text';

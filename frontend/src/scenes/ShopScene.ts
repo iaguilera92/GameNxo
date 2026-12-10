@@ -26,7 +26,7 @@ import { bpSeasonInfo } from '../domain/battlePassConfig';
 import { GUS } from '../characters/catalog';
 import { passHeroSkin, passPortrait, queuePassPortraits, rosterPortrait } from '../characters/passPortrait';
 import type { PlayerState } from '../domain/player';
-import { openCashConfirmation, shopCashButton, shopCashIcon, shopPurchasePanel } from '../ui/ShopPurchaseDialog';
+import { openCashConfirmation, playBoughtFx, shopCashButton, shopCashIcon, shopPurchasePanel } from '../ui/ShopPurchaseDialog';
 import { type ItemId, type ItemKind, type StyleId, owns } from '../domain/player';
 import { drawRarityFrame } from '../ui/rarity';
 import { bakeGraphics, dropBaked } from '../ui/bakeGraphics';
@@ -527,6 +527,53 @@ export class ShopScene extends Phaser.Scene {
       if (this.dragMoved || this.modal.length) return;
       if (this.input.activePointer.y < HEADER_H) return;
       fn(...a);
+    };
+  }
+
+  /**
+   * (08-12-2026, usuario: "sigo sin ver la imagen") el DIBUJO de un artículo, centrado en (x, y) y de `size` px como mucho, el mismo de su card:
+   * DEFENSIVO / ESPECIAL su botón, CARGANDO su aro animado, ULTI su bola, ESTILO la pelota con su estela, ZONA su rostro. Para ¡DESBLOQUÉALO! y ¡COMPRADO!
+   */
+  private itemArt(it: ShopItem) {
+    const [kind, id] = it.id.split(':');
+    return (x: number, y: number, size: number): Phaser.GameObjects.GameObject | undefined => {
+      if (kind === 'defensive') {
+        const img = addDefButton(this, x, y, id as DefensivePower, size * 0.42);
+        if (img) return img;
+        const def = defensivePowerDef(id as DefensivePower);
+        const g = this.add.graphics({ x, y });
+        drawDisc(g, size * 0.42, def.color, 0x1b3a6b);
+        drawDefensiveIcon(g, id as DefensivePower, size * 0.42);
+        return g;
+      }
+      if (kind === 'smash') {
+        const key = BUTTON_ART.smash.key;
+        if (!this.textures.exists(key)) return undefined;
+        return this.add.image(x, y, elementTexture(this, key, id as SmashPower) ?? key).setDisplaySize(size * 0.85, size * 0.85);
+      }
+      if (kind === 'charge') return chargePreview(this, id as ChargeFxId, x, y + size * 0.15, size);
+      if (kind === 'inferno') return addBallPreview(this, x, y, id as InfernoPower, size, size * 0.8, true, infernoPowerDef(id as InfernoPower).color);
+      if (kind === 'style') {
+        const c = this.add.container(0, 0);
+        this.trailPreview(c, x, y, size, id as StyleId);
+        return c;
+      }
+      if (kind === 'zone') {
+        const key = this.zoneIconTex(id as ZoneSkinId);
+        if (!key) return undefined;
+        const img = this.add.image(x, y, key);
+        return img.setScale(size * 0.8 / Math.max(img.width, img.height));
+      }
+      if (kind === 'skin') {
+        // (10-12-2026, usuario) PERSONAJE: su RETRATO (el de su card), de cuerpo entero y centrado por su caja visible; algo más alto que los demás dibujos
+        const p = rosterPortrait(id);
+        if (!p || !this.textures.exists(p.key)) return undefined;
+        const sc = (size * 1.4) / (p.box.y1 - p.box.y0);
+        const bx = (p.box.x0 + p.box.x1) / 2;
+        const by = (p.box.y0 + p.box.y1) / 2;
+        return this.add.image(x + (p.w / 2 - bx) * sc, y + (p.h / 2 - by) * sc, p.key).setScale(sc);
+      }
+      return undefined;
     };
   }
 
@@ -1965,7 +2012,7 @@ export class ShopScene extends Phaser.Scene {
       : it.kind === 'defensive' ? 'Poder defensivo' : it.kind === 'smash' ? 'SMASH' : it.kind === 'skin' ? 'Personaje' : 'Habilidad';
     const root = openCashConfirmation(this, {
       item: `${kind} ${it.name}`, price: it.price, balance: s.gems, depth: this.shopGuide ? 8200 : 8000,
-      big: it.rarity === 'legendaria', discount: it.discount, onBuy: () => this.buy(it),
+      big: it.rarity === 'legendaria', discount: it.discount, onBuy: () => this.buy(it), art: this.itemArt(it),
     });
     this.modal = [root];
     root.once('destroy', () => { this.modal = []; });
@@ -1998,7 +2045,8 @@ export class ShopScene extends Phaser.Scene {
     }
   }
 
-  private buy({ id, price }: ShopItem) {
+  private buy(it: ShopItem) {
+    const { id, price } = it;
     const now = Date.now();
     const { keep } = this.offerView();
     const res = commit((s) => purchaseOffered(s, id, now, { price, keep }));
@@ -2007,7 +2055,7 @@ export class ShopScene extends Phaser.Scene {
       return this.toast(ERRORS[res.error] ?? 'No se pudo comprar');
     }
     this.rememberBuy(id);
-    this.celebrate();
+    playBoughtFx(this, this.itemArt(it)); // (08-12-2026, usuario) ¡COMPRADO! grande, lo comprado debajo con brillo y la pantalla vibra
     this.build();
     if (this.shopGuide && id.startsWith('defensive:')) {
       // (26-11-2026, usuario) compraste tu defensivo: lo EQUIPAS (obligado) y vuelves al menú (allí, AMIGOS)
@@ -2165,7 +2213,7 @@ export class ShopScene extends Phaser.Scene {
       this.scrollLock = true;
       const top = r.y - this.scrollY;
       this.guideUnblock();
-      this.shopGuideObjs.push(guideFocus(this, { x: W / 2, y: top + r.h / 2, w: W - 30, h: r.h + 10 }, 'COMPRA UN DEFENSIVO', { hand: false, dim: 0.88, fadeMs: 600 }));
+      this.shopGuideObjs.push(guideFocus(this, { x: W / 2, y: top + r.h / 2, w: W - 30, h: r.h + 10 }, 'COMPRA UN DEFENSIVO', { hand: false, dim: 0.88, fadeMs: 600, textSize: 40, textColor: '#ffd23f' /* (09-12-2026, usuario) más grande y en amarillo */ }));
       // (26-11-2026, usuario) bajo las cards: ACTUALMENTE TIENES: y el dinero con el fardo
       const ty0 = top + r.h + 80; // (26-11-2026, usuario) más abajo y más grande
       const lbl = this.add.text(W / 2, ty0, 'ACTUALMENTE TIENES:', { fontFamily: FONT, fontSize: '34px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 7 }).setOrigin(0.5).setDepth(8150);

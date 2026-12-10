@@ -21,7 +21,31 @@ import { SHOP_ITEMS, type ShopItem, TUTORIAL_DEFENSIVES, TUTORIAL_SHOP_UNTIL, pr
 
 /** cuántos se ven a la vez en una categoría con rotación */
 export const ROTATION_SHOW = 3;
-const OFFER_DISCOUNT = 30;
+/** REBAJA de la Tienda (%): ULTI y ZONA, una por ventana; EFECTO PELOTA, los épicos (STYLE_OFFERS). Nunca un legendario (`discountable`). */
+export const OFFER_DISCOUNT = 30;
+/** cuántos EFECTO PELOTA épicos salen rebajados a la vez (no rotan) */
+export const STYLE_OFFERS = 2;
+
+/**
+ * (09-12-2026, usuario) ¿Puede salir con la REBAJA? Los legendarios NUNCA. ULTI: cualquiera que no sea legendaria; ZONA y EFECTO PELOTA:
+ * las épicas; las demás categorías no tienen rebaja. En la BD es `items.admite_descuento` (tools/gen-supabase-sql.mjs).
+ */
+export function discountable(item: ShopItem): boolean {
+  if (item.rarity === 'legendaria') return false;
+  if (item.kind === 'inferno') return true;
+  return (item.kind === 'zone' || item.kind === 'style') && item.rarity === 'epica';
+}
+
+/**
+ * (09-12-2026, usuario) Precio en PESOS de una oferta: el −30 % bajado al precio terminado en 90 (como todos los de la Tienda), porque con
+ * dinero real cada precio es un producto aparte en Google Play y App Store (`<id>_oferta` en la BD): $1.490 → $990, $1.990 → $1.390,
+ * $2.490 → $1.690, $2.790 → $1.890. Hacia abajo: nunca cobra más que la rebaja que se anuncia.
+ */
+export function offerClp(clp: number): number {
+  const exact = Math.round(clp * ((100 - OFFER_DISCOUNT) / 100));
+  return Math.max(90, Math.floor((exact + 10) / 100) * 100 - 10);
+}
+
 export type ShopOffer = ShopItem & { discount?: { percent: number; originalPrice: number; originalClp: number } };
 /** Categorías con rotación: frecuencia, espacios visibles, contador y oferta fija opcional. */
 export const ROTATION: Partial<Record<ItemKind, { hours: 12 | 24; show?: number; alwaysTimer?: boolean; fixed?: ItemId }>> = {
@@ -93,13 +117,12 @@ export function shopOffers(kind: ItemKind, now: number, s?: RerollView): ShopOff
   }
   const offers = priced(shopOffersRaw(kind, now, s));
   if (kind === 'style') {
-    const epics = new Set(offers.filter((item) => item.rarity === 'epica').slice(0, 2));
+    const epics = new Set(offers.filter(discountable).slice(0, STYLE_OFFERS));
     return offers.map((item) => epics.has(item) ? discounted(item) : item);
   }
   if (kind !== 'inferno' && kind !== 'zone') return offers;
 
-  const eligible = (item: ShopItem) => (kind === 'zone' ? item.rarity === 'epica' : item.rarity !== 'legendaria')
-    && (!s?.owned?.includes(item.id) || s.keep?.includes(item.id));
+  const eligible = (item: ShopItem) => discountable(item) && (!s?.owned?.includes(item.id) || s.keep?.includes(item.id));
   let index = offers.findIndex(eligible);
   let offer = offers[index];
   if (!offer) {
@@ -117,7 +140,7 @@ function discounted(offer: ShopItem): ShopOffer {
   return {
     ...offer,
     price: Math.round(offer.price * multiplier),
-    clp: Math.round(offer.clp * multiplier),
+    clp: offerClp(offer.clp),
     discount: { percent: OFFER_DISCOUNT, originalPrice: offer.price, originalClp: offer.clp },
   };
 }

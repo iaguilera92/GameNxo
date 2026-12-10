@@ -6,15 +6,15 @@
  *  dropZero   punto con DROP SHOT 0 (el motivo del punto es '¡DROP SHOT 0!')                         20
  *  skyLaunch  ¡A LAS ESTRELLAS!: el rival sin raqueta (tu ULTI) recibe tu ESPECIAL y sale volando     40
  *  netDuel    ganas el punto en el que hubo DUELO EN LA RED                                           20
- *  specialLob tiras el ESPECIAL, el rival lo devuelve y tú ganas el punto con un GLOBO al máximo      20
- *             (GLOBO DISPARADO) sin que el rival vuelva a tocarla
+ *  comboTwice usas el COMBO de tu pasiva 2 veces en el partido                                      20
+ *             (09-12-2026, usuario: reemplaza a 'Combo Globo' = ESPECIAL → devolución → GLOBO al máximo)
  * (23-11-2026) también en el 2v2, las mismas, pagadas en MONEDAS 2v2 (missionReward: 12 · 24 · 12 · 12).
  */
 import { COINS_WIN } from '../config';
 import { COINS_2V2 } from './coins2v2';
 
 import { TUTORIAL_MISSION_DEFS, type TutorialMissionId, isTutorialMissionId } from './tutorialMissions';
-export type MissionId = 'dropZero' | 'skyLaunch' | 'netDuel' | 'specialLob' | 'guideJoystick' | 'guideJoystickUpDown' | 'guideDirectServe' | TutorialMissionId; // (24-11-2026) + las del tutorial (domain/tutorialMissions.ts)
+export type MissionId = 'dropZero' | 'skyLaunch' | 'netDuel' | 'comboTwice' | 'guideJoystick' | 'guideJoystickUpDown' | 'guideDirectServe' | TutorialMissionId; // (24-11-2026) + las del tutorial (domain/tutorialMissions.ts)
 
 export interface MissionDef {
   id: MissionId;
@@ -28,7 +28,7 @@ export const MISSIONS: readonly MissionDef[] = [
   { id: 'dropZero', title: 'Drop Shot 0', coins: 20 },
   { id: 'skyLaunch', title: '¡Hasta la vista!', coins: 40 },
   { id: 'netDuel', title: 'Duelo RED', coins: 20 },
-  { id: 'specialLob', title: 'Combo Globo', coins: 20 },
+  { id: 'comboTwice', title: 'Combo x2', coins: 20 }, // (09-12-2026, usuario) antes 'Combo Globo'
 ];
 
 /** monedas si se cumplen las 4 */
@@ -43,10 +43,23 @@ type Chain = 'none' | 'special' | 'returned' | 'lob';
 export interface MissionTracker {
   done: MissionId[];
   chain: Chain;
+  /** veces que el jugador usó el COMBO de su pasiva en el partido */
+  combos: number;
 }
 
+/** veces que hay que usar el COMBO de la pasiva en un partido (misión 'Combo x2') */
+export const COMBO_TWICE = 2;
+
 export function createMissionTracker(): MissionTracker {
-  return { done: [], chain: 'none' };
+  return { done: [], chain: 'none', combos: 0 };
+}
+
+/** El jugador usó (activó) el COMBO de su pasiva: devuelve las misiones que se cumplen AHORA ('Combo x2' a la 2.ª vez; una sola vez). */
+export function missionCombo(t: MissionTracker): MissionId[] {
+  t.combos++;
+  if (t.combos < COMBO_TWICE || t.done.includes('comboTwice')) return [];
+  t.done.push('comboTwice');
+  return ['comboTwice'];
 }
 
 /** Empieza un punto: la cadena del ESPECIAL no pasa de un punto a otro. */
@@ -82,7 +95,6 @@ export function missionPoint(t: MissionTracker, p: MissionPoint): MissionId[] {
     if (p.reason === '¡DROP SHOT 0!') hit.push('dropZero');
     if (p.rivalLaunched) hit.push('skyLaunch');
     if (p.duel) hit.push('netDuel');
-    if (t.chain === 'lob') hit.push('specialLob');
   }
   t.chain = 'none';
   const fresh = hit.filter((id) => !t.done.includes(id));
@@ -108,5 +120,5 @@ export function missionReward(m: MissionDef, doubles = false): number {
 
 /** Monedas de las misiones cumplidas (cada una una vez; ids desconocidos o repetidos no suman). `doubles`: en monedas 2v2 (missionReward). */
 export function missionCoins(done: readonly MissionId[], doubles = false): number {
-  return [...new Set(done)].reduce((a, id) => a + missionReward(missionDef(id), doubles), 0);
+  return [...new Set(done)].reduce((a, id) => { const m = missionDef(id); return m ? a + missionReward(m, doubles) : a; }, 0); // (desconocidos: 0)
 }

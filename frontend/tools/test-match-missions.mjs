@@ -25,7 +25,7 @@ const lose = (reason = 'Punto rival', extra = {}) => ({ winner: 'rival', reason,
 console.log('Misiones por partida');
 
 test('premios: 20 + 40 + 20 + 20 = 100', () => {
-  assert.deepEqual(M.MISSIONS.map((m) => [m.id, m.coins]), [['dropZero', 20], ['skyLaunch', 40], ['netDuel', 20], ['specialLob', 20]]);
+  assert.deepEqual(M.MISSIONS.map((m) => [m.id, m.coins]), [['dropZero', 20], ['skyLaunch', 40], ['netDuel', 20], ['comboTwice', 20]]);
   assert.equal(M.MISSIONS_MAX, 100);
 });
 
@@ -49,37 +49,17 @@ test('DUELO EN LA RED: punto ganado en el que hubo duelo', () => {
   assert.deepEqual(M.missionPoint(t, win('¡FUERA!', { duel: true })), ['netDuel']);
 });
 
-test('ESPECIAL + GLOBO MÁXIMO: ESPECIAL → rival devuelve → GLOBO al máximo → punto', () => {
+test('COMBO x2: a la 2.ª vez que usa el COMBO de su pasiva, una sola vez', () => {
   const t = M.createMissionTracker();
+  assert.deepEqual(M.missionCombo(t), [], '1.ª vez: aún no');
+  assert.deepEqual(M.missionCombo(t), ['comboTwice']);
+  assert.deepEqual(M.missionCombo(t), [], 'no se repite');
+  // el ESPECIAL + GLOBO ya no es misión
   M.missionPointStart(t);
-  M.missionHit(t, 'rival'); // saque rival
-  M.missionHit(t, 'player', 'special');
-  M.missionHit(t, 'rival'); // la devuelve (débil)
-  M.missionHit(t, 'player', 'maxLob');
-  assert.deepEqual(M.missionPoint(t, win('¡PUNTO!')), ['specialLob']);
-});
-
-test('ESPECIAL + GLOBO MÁXIMO: lo que NO cuenta', () => {
-  const run = (seq, p = win()) => {
-    const t = M.createMissionTracker();
-    M.missionPointStart(t);
-    for (const [who, shot] of seq) M.missionHit(t, who, shot);
-    return M.missionPoint(t, p);
-  };
-  assert.deepEqual(run([['player', 'maxLob']]), [], 'globo máximo sin ESPECIAL antes');
-  assert.deepEqual(run([['player', 'special'], ['player', 'maxLob']]), [], 'sin devolución del rival');
-  assert.deepEqual(run([['player', 'special'], ['rival'], ['player', null]]), [], 'devolución con golpe normal');
-  assert.deepEqual(run([['player', 'special'], ['rival'], ['player', 'maxLob'], ['rival']]), [], 'el rival devolvió el globo');
-  assert.deepEqual(run([['player', 'special'], ['rival'], ['player', null], ['rival'], ['player', 'maxLob']]), [], 'golpes entre medio');
-  assert.deepEqual(run([['player', 'special'], ['rival'], ['player', 'maxLob']], lose()), [], 'punto perdido');
-  // la cadena no pasa al punto siguiente
-  const t = M.createMissionTracker();
   M.missionHit(t, 'player', 'special');
   M.missionHit(t, 'rival');
-  M.missionPoint(t, lose());
-  M.missionPointStart(t);
   M.missionHit(t, 'player', 'maxLob');
-  assert.deepEqual(M.missionPoint(t, win()), []);
+  assert.deepEqual(M.missionPoint(t, win('¡PUNTO!')), []);
 });
 
 test('cada misión cuenta una sola vez por partida', () => {
@@ -94,10 +74,9 @@ test('cada misión cuenta una sola vez por partida', () => {
 
 test('varias a la vez en un punto y total 100 con las 4', () => {
   const t = M.createMissionTracker();
-  M.missionHit(t, 'player', 'special');
-  M.missionHit(t, 'rival');
-  M.missionHit(t, 'player', 'maxLob');
-  assert.deepEqual(M.missionPoint(t, win('¡PUNTO!', { duel: true })), ['netDuel', 'specialLob']);
+  M.missionCombo(t);
+  assert.deepEqual(M.missionCombo(t), ['comboTwice']);
+  assert.deepEqual(M.missionPoint(t, win('¡PUNTO!', { duel: true })), ['netDuel']);
   M.missionPoint(t, win('¡BUEN PUNTO!', { rivalLaunched: true }));
   M.missionPoint(t, win('¡DROP SHOT 0!'));
   assert.equal(t.done.length, 4);

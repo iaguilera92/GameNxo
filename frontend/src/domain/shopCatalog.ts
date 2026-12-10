@@ -6,7 +6,7 @@
  * real (CLP). Lo único que NO se vende son los atributos de ZONA: se mejoran solo con Rayos (Ranked).
  * El cobro en CLP necesita la integración de pagos (Google Play / App Store): hasta entonces solo se muestra el precio.
  */
-import type { ItemId, ItemKind } from './player';
+import type { ItemId, ItemKind, MascotaId } from './player';
 import { isInfernoPower, isLegendaryInferno } from './infernoPowers';
 import { passiveOf } from './characterPassives';
 
@@ -136,6 +136,7 @@ const BASE_ITEMS: ShopItem[] = [
   { id: 'defensive:perro', kind: 'defensive', name: 'Embestida', price: 85, clp: 2490, minLevel: 1, available: true, petOnly: true },
   { id: 'defensive:flaca', kind: 'defensive', name: 'Coletazo', price: 85, clp: 2490, minLevel: 1, available: true, petOnly: true }, // (09-12-2026) el de FLACA
   { id: 'defensive:gorda', kind: 'defensive', name: 'Coletazo', price: 85, clp: 2490, minLevel: 1, available: true, petOnly: true }, // (09-12-2026) el de GORDA
+  { id: 'defensive:oddie', kind: 'defensive', name: 'Coletazo', price: 85, clp: 2490, minLevel: 1, available: true, petOnly: true },
   // ESTILOS DE ZONA (16-11-2026, domain/zoneSkins.ts; la ELÉCTRICA es de todos): FUEGO épica y SOMBRA legendaria = solo dinero real
   { id: 'zone:fire', kind: 'zone', name: 'Fuego', price: 80, clp: 1990, minLevel: 1, available: true },
   { id: 'zone:shadow', kind: 'zone', name: 'Sombra', price: 100, clp: 2490, minLevel: 1, available: true },
@@ -145,8 +146,10 @@ const BASE_ITEMS: ShopItem[] = [
   { id: 'zone:divine', kind: 'zone', name: 'Luz', price: 100, clp: 2490, minLevel: 1, available: true },
 ];
 /** Rareza de un ítem de la Tienda por su id (undefined = sin clasificar o no está en la Tienda: FUEGO, DASH). */
+/** (08-12-2026, usuario) rareza de cada MASCOTA (id fijo de domain/player.ts MascotaId): todas ÉPICAS */
+export const MASCOTA_RARITY: Record<MascotaId, ItemRarity> = { perro: 'epica', flaca: 'epica', gorda: 'epica', oddie: 'epica' };
 export function itemRarity(id: string): ItemRarity | undefined {
-  return SHOP_ITEMS.find((i) => i.id === id)?.rarity ?? GIFT_RARITY[id] ?? (DEFAULT_ITEMS.has(id) ? 'default' : undefined);
+  return SHOP_ITEMS.find((i) => i.id === id)?.rarity ?? GIFT_RARITY[id] ?? (DEFAULT_ITEMS.has(id) ? 'default' : id.startsWith('color:') ? 'especial' : undefined); // (10-12-2026, usuario) ESTILOS de ropa (color:<id>:<skin>): especiales
 }
 /** (24-11-2026, usuario) lo inicial de todos, de rareza DEFAULT (no se vende): ESPECIAL y ULTI DEFAULT, DASH, carga y color clásicos, sin estela */
 /** (24-11-2026) rareza de los colores de ropa que no se venden (regalos) */
@@ -203,7 +206,7 @@ function withRarity(it: (typeof BASE_ITEMS)[number]): ShopItem {
   // (17-11-2026) COMETA: ÉPICA (solo dinero real)
   if (it.id === 'defensive:slowmo' || it.id === 'defensive:flash' || it.id === 'defensive:wings') return { ...base, rarity: 'legendaria' as const, realMoneyOnly: true };
   if (it.id === 'defensive:lightning') return { ...base, rarity: 'epica' as const }; // (18-11-2026) RELÁMPAGO
-  if (it.id === 'defensive:perro' || it.id === 'defensive:flaca' || it.id === 'defensive:gorda') return { ...base, rarity: 'epica' as const }; // (usuario) EMBESTIDA del PERRO
+  if (it.id === 'defensive:perro' || it.id === 'defensive:flaca' || it.id === 'defensive:gorda' || it.id === 'defensive:oddie') return { ...base, rarity: 'epica' as const };
   if (it.id === 'smash:comet' || it.id === 'smash:prism' || it.id === 'smash:paint') return { ...base, rarity: 'epica' as const };
   if (it.id === 'smash:dragon' || it.id === 'smash:kraken' || it.id === 'smash:lava') return { ...base, rarity: 'legendaria' as const, realMoneyOnly: true };
   if (it.kind === 'smash' || it.kind === 'defensive') return { ...base, rarity: 'especial' as const }; // (24-11-2026) DESTELLO: de normal a especial

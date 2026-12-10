@@ -426,6 +426,17 @@ export class Ball {
     this.maxBolts = scn.add.graphics().setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.sprite.add([this.maxGlow, this.maxHalo, outline, this.felt, this.core, shade, this.comboSpinRings, this.maxShine, this.maxBolts]);
   }
+  /**
+   * (09-12-2026, usuario) SEÑAL DEL SAQUE MÁXIMO: la pelota se pone BLANCA mientras está en lo más alto del lanzamiento (0,5 s); si golpea
+   * entonces, sale el saque más fuerte. Solo pinta el fieltro (tinte de relleno; sin preFX).
+   */
+  private serveCue = false;
+  setServeCue(on: boolean) {
+    if (on === this.serveCue) return;
+    this.serveCue = on;
+    if (on) this.felt.setTintFill(0xffffff);
+    else this.felt.clearTint();
+  }
   /** golpe cargado al máximo en vuelo: pelota brillante con rayos y SIN estela (hasta el siguiente golpe) */
   private max = false;
   /** (26-11-2026) lleva el brillo del cargado al máximo */

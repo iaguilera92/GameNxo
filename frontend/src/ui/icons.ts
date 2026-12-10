@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { C } from './theme';
 import type { AbilityIcon } from '../logic/Abilities';
+import { isDefensivePower, petOfDefensive } from '../domain/defensivePowers';
 
 const pts = (a: number[]) => {
   const out: Phaser.Math.Vector2[] = [];
@@ -193,7 +194,7 @@ export function drawDefensiveIcon(g: Phaser.GameObjects.Graphics, id: string, R:
       { x: -R * 0.57, y: 0 }, { x: -R * 0.16, y: -R * 0.16 },
     ], true);
   }
-  else if (id === 'perro' || id === 'flaca' || id === 'gorda') {
+  else if (isDefensivePower(id) && petOfDefensive(id)) {
     // (usuario) EMBESTIDA del PERRO: huella (almohadilla y 4 dedos), con borde oscuro
     const pad = (x: number, y: number, rx: number, ry: number) => {
       g.fillStyle(0x3a1d06, 1).fillEllipse(x * R, y * R, (rx + 0.07) * 2 * R, (ry + 0.07) * 2 * R);

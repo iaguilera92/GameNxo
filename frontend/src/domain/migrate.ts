@@ -158,7 +158,7 @@ export function migratePlayer(raw: unknown, starter: StarterSkin = 'nxo'): Playe
     // estilo de ZONA: solo si lo tiene
     if (typeof eq.zone === 'string' && ['fire', 'shadow', 'ice', 'toxic', 'divine'].includes(eq.zone) && s.owned.includes(`zone:${eq.zone}` as ItemId)) s.equipped.zone = eq.zone as NonNullable<typeof s.equipped.zone>;
     // (la mascota equipada se conserva: equipMascota ya exige las MASCOTAS desbloqueadas; así el modo desarrollo no pierde la suya al recargar)
-    if (eq.mascota === 'perro' || eq.mascota === 'flaca' || eq.mascota === 'gorda') s.equipped.mascota = eq.mascota;
+    if (eq.mascota === 'perro' || eq.mascota === 'flaca' || eq.mascota === 'gorda' || eq.mascota === 'oddie') s.equipped.mascota = eq.mascota;
     // marco del perfil: id de liga válido (si está desbloqueado lo decide profileFrames.equippedFrame al mostrarlo)
     if (isFrameId(eq.frame)) s.equipped.frame = eq.frame;
     if (isFrameId(eq.frame2v2)) s.equipped.frame2v2 = eq.frame2v2; // marco 2v2 (se muestra solo si la liga 2v2 ya se alcanzó)

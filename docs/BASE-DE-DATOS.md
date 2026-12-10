@@ -74,8 +74,10 @@ del rival al empezar el partido, en vez de que el rival lo descubra al usarlo.
 
 ## 5. Lo que NO está decidido
 
-Motor de base de datos, forma de iniciar sesión, si el servidor es la única fuente de la verdad o solo valida, y qué se hace con
-los perfiles que hoy están en `localStorage`. Preguntar antes de decidirlo.
+(09-12-2026) Ya decidido: base de datos **Supabase** y el inicio de sesión pasa por el servidor del juego (ver la sección de la definición, al final).
+(09-12-2026, usuario) También decidido: el SERVIDOR es la única fuente de la verdad (el teléfono muestra y pide; el servidor decide y guarda);
+los perfiles que hoy están en `localStorage` NO se suben (se empieza de cero con la BD); el progreso se guarda en TABLAS (no un JSON por usuario).
+Ver "Privacidad: cada jugador ve solo lo suyo" más abajo.
 
 ## Maestrías y ZONA por personaje (pendiente de construir)
 
@@ -91,6 +93,655 @@ Liga 2v2 (neto semanal de monedas 2v2, recompensas, `league2v2`, marcos 2v2): ve
 - Pantalla INICIAR SESIÓN (`scenes/LoginScene.ts`) en una cuenta nueva: FACEBOOK, GOOGLE, APPLE | GOOGLE PLAY e INVITADO. Hoy solo funciona INVITADO.
 - `PlayerState.account` (`domain/account.ts`: `provider` facebook | google | apple | playgames, `uid`, `email` opcional). Sin ella = invitado. Ids de proveedor fijos. `migrate.ts` la valida (`parseAccount`).
 - AJUSTES: invitado = VINCULAR CUENTA (los mismos botones, `ui/authButtons.ts`); con cuenta = CERRAR SESIÓN (confirma, `playerStore.signOutLocal` borra el perfil del teléfono y la app se reinicia en INICIAR SESIÓN). Con el servidor, al vincular el progreso del invitado pasa a la cuenta.
-- Sigue SIN decidir el servicio (Firebase, PlayFab o Supabase) y dónde se guardan las cuentas.
+- (09-12-2026) DECIDIDO: Supabase. Ver la sección **Cuentas, inicio de sesión y base de datos (definición 09-12-2026)** más abajo.
 
 - (03-12-2026) `masteryAdBonus` (por personaje, niveles de maestría ya duplicados con anuncio): se guarda por cuenta; el servidor deberá validar que el anuncio se completó antes de entregar el x2 (hoy lo decide el cliente, igual que el x2 del premio diario).
+
+## Cuentas, inicio de sesión y base de datos (definición 09-12-2026, aprobada por el usuario)
+
+Objetivo del usuario: **ningún jugador pierde su cuenta**, entre por donde entre (Google Play Games, Facebook, Google, Apple) y aunque
+cambie de celular. La cuenta vive en la base de datos, no en el teléfono.
+
+### Piezas
+
+- **Base de datos: Supabase** (PostgreSQL). El equipo ya tiene experiencia con ella.
+- **Inicio de sesión: a través del servidor del juego** (`backend/`, Node, hoy en Google Cloud). Supabase Auth no trae Google Play Games,
+  así que el servidor verifica cada forma de entrar y Supabase solo guarda los datos. Un solo camino para todos los proveedores.
+- El teléfono **nunca** habla directo con las tablas: lee y guarda por el servidor (que usa la clave de servicio de Supabase).
+
+### Modelo: una cuenta, varias llaves
+
+1. **Una sola cuenta por jugador**, con todo su progreso (lo de `PlayerState`: nivel, monedas, dinero, personajes, compras, equipamiento,
+   pase, liga, maestrías, tutorial…).
+2. **Cada cuenta tiene una o varias LLAVES** (formas de entrar): `playgames`, `facebook`, `google`, `apple` y, mientras no vincule nada,
+   `guest`. Cada llave guarda el id FIJO que da ese servicio (no cambia aunque cambie el celular). Ids de proveedor: los de `domain/account.ts`.
+3. **Una llave pertenece a una sola cuenta** (único por proveedor + id). Una cuenta puede tener varias llaves a la vez.
+4. **Cambiar de celular**: instala el juego, entra con CUALQUIERA de sus llaves, el servidor encuentra la cuenta y carga su progreso.
+5. Si pierde el acceso a una llave, entra con otra y sigue siendo la misma cuenta.
+
+### Tablas de la cuenta (las columnas definitivas están en "Tablas y columnas de la base de datos")
+
+| Tabla | Qué guarda |
+|---|---|
+| `usuarios` | id de la cuenta, el progreso (`PlayerState`, como JSON validado con `migrate.ts` o en columnas), fechas de creación y último acceso |
+| `usuarios_identidades` | las llaves: cuenta, proveedor (`playgames` · `facebook` · `google` · `apple` · `guest`), id del proveedor, email opcional, fecha de vinculación. Único (proveedor, id) |
+| `sesiones` | sesiones activas: cuenta, dispositivo, token (guardado con hash), creada, vence, revocada |
+
+### Cómo se entra (todas por el servidor)
+
+- **Google Play Games (principal en Android)**: al abrir el juego, Play Games reconoce al jugador (casi siempre sin tocar nada) y entrega
+  un código de un solo uso. El teléfono lo manda al servidor, que lo verifica con Google y obtiene el id fijo del jugador; busca la llave
+  en Supabase (o crea la cuenta) y devuelve una sesión.
+- **Facebook / Google / Apple**: el teléfono inicia sesión con el SDK nativo y manda su comprobante (token) al servidor, que lo verifica
+  con ese servicio y sigue igual que arriba. Apple es obligatorio en iOS si se ofrecen inicios sociales.
+- **INVITADO**: el servidor crea una cuenta real desde el primer momento con una llave `guest` (id generado y guardado en el teléfono).
+  Su progreso ya queda en Supabase.
+- La **sesión** (token) se guarda en el teléfono y sirve para todo lo demás: guardar progreso, comprar, jugar online (el socket la envía
+  al conectarse y el servidor sabe quién es).
+
+### Reglas
+
+1. **El invitado puede ENLAZAR su cuenta desde AJUSTES** (VINCULAR CUENTA, con los mismos medios: Google Play Games, Facebook, Google,
+   Apple; `ui/authButtons.ts`). Al enlazar se AGREGA la llave a SU MISMA cuenta: conserva todo su progreso. Imprescindible.
+2. **El invitado sin llave sí se pierde al cambiar de celular** (no hay cómo reconocerlo). Para que casi nadie quede así:
+   - en Android, entrar con Play Games de forma automática desde el inicio;
+   - al que siga como invitado, recordarle enlazar su cuenta en momentos clave (subir de nivel, tras su primera compra, al ganar algo grande).
+3. **Una cuenta con llave también puede agregar más llaves** en AJUSTES (por ejemplo Play Games + Facebook) para tener respaldo.
+4. **Dos cuentas que chocan**: si la llave que intenta enlazar YA pertenece a otra cuenta (jugó como invitado en un celular y con Play Games
+   en otro), **no se mezclan solas**: el juego le muestra las dos (nivel, monedas, personaje) y le pregunta con cuál quedarse. La otra
+   queda guardada sin borrarse (se puede recuperar a mano).
+5. **CERRAR SESIÓN** (cuenta con llave) borra solo la sesión del teléfono; la cuenta sigue en Supabase. A un invitado sin llave hay que
+   advertirle que, si cierra o desinstala, pierde la cuenta (mejor: ofrecerle enlazar antes).
+6. Lo que decide compras, monedas, nivel, poderes y premios lo valida el servidor con `domain/operations.ts` (ver el punto 3.4).
+
+### Qué hay que preparar fuera del código
+
+- **Supabase**: crear el proyecto y las tablas; la clave de servicio va solo en el servidor (`/etc/nxogames.env`), nunca en la app.
+- **Google Play Console**: activar Play Games Services para el juego y su credencial.
+- **Google Cloud**: credenciales OAuth (Android y la del servidor, para canjear el código de Play Games).
+- **Facebook Developers** y **Apple** (cuando se agregue iOS): la app y sus claves.
+
+### Orden de trabajo propuesto
+
+1. Tablas en Supabase y conexión del servidor. **HECHO (09-12-2026)**: BD creada con `RacketsFuryBD.sql` y `npm run db:check` con las 35 tablas iguales al script.
+2. Inicio de sesión del servidor: invitado y Google Play Games; sesiones. **Invitado, sesiones y vincular: HECHO en el servidor (09-12-2026)**, ver "Inicio de sesión en el servidor". Falta el verificador de cada servicio (Play Games primero).
+3. `PlayerRepository` de API en la app (guardar y cargar por el servidor) y el socket identificado con la sesión. **HECHO (10-12-2026)**: sesión de invitado en la app, `/api/perfil` y el socket con la cuenta; ver "El progreso en el servidor". Falta subir pase, ruleta, liga y los demás.
+4. VINCULAR CUENTA en AJUSTES (agregar llaves) y la pantalla de "dos cuentas que chocan".
+5. Facebook, Google y Apple.
+6. Validación en el servidor de compras, monedas y premios.
+
+## Tablas y columnas de la base de datos (09-12-2026, usuario; versión 2)
+
+Revisado en toda la app (`PlayerState` y `Loadout` de `domain/player.ts`, catálogos de `domain/`, lo que el servidor guarda hoy en archivos).
+Esta versión reemplaza al primer listado. Cambios: SIN tablas de partidas ni de registros (no saturar la BD), los rankings y bots se
+calculan y solo se guarda el cierre de cada semana, y se agregan los últimos 15 rivales.
+**Las columnas finales están en el script `backend/db/RacketsFuryBD.sql` (versión 3): ver "Script de la base de datos" más abajo,
+con lo que cambió respecto de esta lista.**
+
+### Decisiones (usuario, 09-12-2026)
+
+1. **Catálogo en tablas**, con el MISMO id fijo que el código; el aspecto y el comportamiento (sprites, efectos, sonidos, física) siguen
+   en el código. Las filas se cargan desde los datos de hoy (`domain/shopCatalog.ts`, `battlePassConfig.ts`, `wheelConfig.ts`…).
+2. **El servidor es la única fuente de la verdad.**
+3. **Se empieza de cero** (la app aún no está publicada: no hay perfiles que migrar).
+4. **Progreso en tablas** (no un JSON por usuario).
+
+### Precios editables en la BD (usuario, 09-12-2026)
+
+Por esto el catálogo va en tablas: **si se cambia el precio de un ítem (por ejemplo un DEFENSIVO) se cambia en la BD y se refleja en la
+app**, sin publicar una versión nueva ni tocar código.
+
+- **Inventario ≠ catálogo**: lo que tiene cada jugador está en `usuarios_items`; la lista maestra de lo que existe (precio, rareza, nivel
+  mínimo, si está a la venta) está en `items` y las tablas del catálogo. Lo que el jugador ve disponible = catálogo − su inventario
+  (lo calcula el servidor).
+- **El servidor lee el catálogo de la BD** y lo guarda en memoria; lo vuelve a leer cada pocos minutos (o al avisarle que cambió), así un
+  cambio de precio llega sin reiniciar nada.
+- **La app pide el catálogo y su Tienda al servidor** al abrirse y al entrar a la Tienda; si no hay conexión usa la última copia (solo
+  para mostrar: comprar siempre pasa por el servidor, con el precio de la BD).
+- Una oferta que el jugador YA está viendo conserva su precio hasta que termina su ventana (`usuarios_tienda_ofertas`); el precio nuevo
+  sale en la ventana siguiente. (Si se quiere que cambie al instante, se borran sus ofertas y el servidor las vuelve a calcular.)
+- **Dinero real**: el precio en pesos (`precio_clp`) que se muestra se puede cambiar en la BD, pero lo que COBRA la tienda es el precio
+  del producto en Google Play Console / App Store Connect: hay que cambiarlo también ahí (si no, se mostraría un precio y se cobraría
+  otro). Lo ideal: la app muestra el precio que le da la propia tienda (Play Billing / StoreKit) para los productos de dinero real.
+- El código sigue teniendo el ASPECTO de cada ítem (sprites, efectos, sonidos) con el mismo id; un ítem NUEVO necesita código y luego su
+  fila en la BD. Los datos de hoy en `domain/` se cargan como filas iniciales al crear las tablas.
+
+### Convenciones
+
+- Todo en **español, minúscula y con guiones bajos** (tablas y columnas).
+- Clave de cada tabla: `id uuid` (generado por la BD) salvo en el catálogo, cuya clave es el **id fijo de texto** del código
+  (`smash:ice`, `nxo`, `gold`, `S1`…), y en las tablas 1 a 1 con el usuario, cuya clave es `usuario_id`.
+- Fechas: `timestamptz` (con zona horaria). Días y semanas del juego (hora de Chile): `date` (la semana = su lunes; el mes = su día 1).
+- Montos y contadores: **enteros** (`integer`; `bigint` si pudiera pasar de 2.000 millones). Precios en pesos chilenos: enteros.
+- Todas las tablas de usuario llevan `usuario_id uuid` (referencia a `usuarios`, borrado en cascada).
+- `creado_en` / `actualizado_en` solo donde sirve.
+
+### Seguridad
+
+- RLS (reglas de acceso) **activado en TODAS las tablas y sin permisos para la app**: la app nunca habla con Supabase.
+- Solo el servidor (clave de servicio, en `/etc/nxogames.env`) lee y escribe, y siempre filtra por el usuario de la sesión.
+- Cada jugador ve solo lo suyo; lo que ven los demás es el PERFIL PÚBLICO (ver "Privacidad").
+
+### No saturar la BD (usuario)
+
+- **No se guardan partidas ni lo que pasa en ellas** (golpes, derechas, reveses, puntos…). Solo **contadores**: partidas jugadas, ganadas
+  y perdidas (`usuarios_estadisticas`).
+- **Sin historial de partidas** por ahora. Sí los **últimos 15 rivales / compañeros** (`usuarios_rivales_recientes`, para agregarlos a
+  amigos): al entrar el 16.º se borra el más antiguo.
+- **Registros (logs) fuera de la BD**: los registros de partidas siguen en archivos del servidor.
+- **Rankings y bots del ranking se calculan** (`domain/rankedBots.ts`); solo se guarda el resultado de cada semana al cerrarla.
+- **Borrado automático** (tarea diaria del servidor): reportes de errores y recompensas de anuncios, a los **30 días**; sesiones vencidas
+  o revocadas, a los 30 días; ofertas de la Tienda de ventanas pasadas, al terminar la ventana; partidas Ranked pendientes ya liquidadas,
+  al liquidarse; solicitudes y regalos de amigos, a los 30 días.
+
+---
+
+### Cuenta e inicio de sesión
+
+**usuarios**: la cuenta (lo de `PlayerState` que es un solo valor)
+- `id` uuid
+- `nombre` text (nombre de usuario)
+- `numero` integer único (número del jugador: 111, 112… nunca cambia; hoy en `friendsStore`)
+- `nivel` integer · `xp` integer (EXP dentro del nivel)
+- `monedas` integer (competitivas 1v1) · `monedas_2v2` integer · `dinero` integer (billetes: moneda de la Tienda)
+- `regalo_tienda_dia` date (último día que recogió el regalo gratis de la Tienda)
+- `onboarding_listo` boolean (ya eligió nombre y personaje)
+- `mascotas_desbloqueadas` boolean
+- `creado_en` timestamptz · `ultimo_acceso` timestamptz
+
+**usuarios_identidades**: las llaves de inicio de sesión
+- `id` uuid · `usuario_id` uuid
+- `proveedor` text (`playgames` · `facebook` · `google` · `apple` · `guest`)
+- `proveedor_uid` text (id fijo que da el servicio; en `guest`, el id generado del teléfono)
+- `email` text (opcional)
+- `vinculado_en` timestamptz
+- único (`proveedor`, `proveedor_uid`)
+
+**sesiones**
+- `id` uuid · `usuario_id` uuid
+- `token_hash` text único (nunca el token en claro)
+- `dispositivo` text (modelo / plataforma, para mostrar "sesión abierta en…")
+- `creada_en` timestamptz · `vence_en` timestamptz · `revocada_en` timestamptz (null = activa) · `ultimo_uso` timestamptz
+
+### Catálogo del juego (clave = id fijo del código)
+
+**personajes** (`domain/characterPassives.ts`, skins)
+- `id` text (`nxo`, `mai`, `flo`…) · `nombre` text · `pasiva_id` text (→ `personajes_pasivas`) · `item_id` text (→ `items`: `skin:<id>`)
+- `jugable` boolean (false = solo retrato, "pronto") · `activo` boolean
+
+**personajes_pasivas**
+- `id` text (`agility`, `precision`, `strength`, `spin`, `resistance`) · `nombre` text · `descripcion` text · `combo` text
+- `valor_min` numeric · `valor_max` numeric (0,01 a 0,10 según maestría)
+
+**personajes_reacciones** (qué reacciones / emotes tiene cada personaje)
+- `personaje_id` text · `reaccion_id` text (`emote:<tipo>:<personaje>` → `items`) · clave (`personaje_id`, `reaccion_id`)
+
+**rarezas**
+- `id` text (`default`, `especial`, `epica`, `legendaria`) · `nombre` text · `orden` integer
+
+**items**: TODO lo que se tiene o se compra (`ShopItem`, `domain/shopCatalog.ts`)
+- `id` text (`<tipo>:<id>`: `skin:flo`, `smash:ice`, `defensive:perro`, `emote:risa:nxo`…)
+- `tipo` text (`ability`, `skin`, `style`, `inferno`, `charge`, `defensive`, `smash`, `emote`, `color`, `zone`, `frame`, `mascota`)
+- `nombre` text · `rareza_id` text
+- `precio_dinero` integer (billetes; null = no se vende con dinero virtual) · `precio_clp` integer (dinero real, IVA incluido)
+- `producto_id` text (→ `productos_tienda`; null = no se vende con dinero real)
+- `nivel_minimo` integer · `solo_dinero_real` boolean · `solo_mascotas` boolean · `en_rotacion` boolean
+- `disponible` boolean (visible pero aún no se compra) · `activo` boolean
+
+**especiales** · **defensivos** · **ultis** · **efectos_carga** · **estilos_pelota** · **colores_personaje** · **estilos_zona**
+(una tabla por tipo; datos propios del tipo; nombre, precio y rareza están en `items`)
+- `id` text (el id del poder, sin el tipo: `ice`, `blink`, `hurricane`…) · `item_id` text (→ `items`)
+- `elemento` text (fuego, hielo, rayo…; si aplica) · `solo_2v2_bloqueado` boolean (p. ej. TIEMPO LENTO) · `mascota_id` text (defensivo de mascota)
+- `por_defecto` boolean (el que viene de inicio: DASH, `smash:default`, `inferno:default`, `style:classic`)
+
+**marcos_perfil**
+- `id` text (`gold`, `2v2:gold`…) · `liga_id` text · `modo` text (`1v1` / `2v2`)
+
+**mascotas** (`domain/pets.ts`)
+- `id` text (`perro`, `flaca`, `gorda`) · `nombre` text · `item_id` text · `defensivo_id` text (EMBESTIDA del perro) · `activo` boolean
+
+**ligas** (`domain/ranks.ts`, `rankedConfig.ts`)
+- `id` text (`bronze` … `challenger`) · `nombre` text · `orden` integer
+- `apuestas` integer[] · `entrada` integer · `premio_semanal_monedas` integer · `premio_semanal_dinero` integer · `premio_semanal_rayos` integer
+- `requisito_partidas` integer · `requisito_victorias` integer
+
+**niveles** (`config.ts` `xpToNext`, premios por nivel)
+- `nivel` integer · `xp_necesaria` integer · `premio_monedas` integer · `premio_dinero` integer · `premio_item_id` text
+
+**desbloqueos** (`domain/unlocks.ts`)
+- `id` text (`zone`, `ulti`, `ranked`, `doubles`…) · `nivel` integer
+
+**misiones** (`domain/matchMissions.ts`, `tutorialMissions.ts`)
+- `id` text (`dropZero`, `comboTwice`, `tPerfect`…) · `titulo` text · `monedas` integer · `tipo` text (`partido` / `tutorial`) · `nivel_tutorial` integer · `activa` boolean
+
+**eventos** · **eventos_retos** (`domain/eventosConfig.ts`)
+- eventos: `id` text · `nombre` text · `inicio` timestamptz · `fin` timestamptz · `activo` boolean
+- eventos_retos: `id` text · `evento_id` text · `titulo` text · `meta` integer · `premio_tipo` text · `premio_cantidad` integer · `premio_item_id` text · `orden` integer
+
+**pase_temporadas** (`BP_SEASON`)
+- `id` text (`S1`) · `nombre` text · `mes` date · `inicio` timestamptz · `fin` timestamptz
+- `xp_por_nivel` integer · `niveles` integer · `producto_id` text (→ `productos_tienda`: el Pase Premium, uno por temporada) · `activa` boolean
+
+**pase_recompensas** (igual para todos)
+- `temporada_id` text · `nivel` integer · `linea` text (`gratis` / `premium`) · clave (`temporada_id`, `nivel`, `linea`)
+- `tipo` text (`cash`, `coins`, `coins2v2`, `item`, `character`, `mystery`)
+- `cantidad` integer · `item_id` text · `sorpresa_categoria` text (`charge`, `color`, `emote`, `style`) · `sorpresa_legendaria` boolean
+- `sorpresa_primero_item_id` text (lo que da si aún no lo tiene)
+
+**ruleta_premios** (`domain/wheelConfig.ts`)
+- `id` text · `nivel_ruleta` text (`tier`) · `tipo` text · `cantidad` integer · `item_id` text · `peso` integer · `orden` integer
+
+**cofres** · **cofres_premios** (`domain/chest.ts`)
+- cofres: `nivel` integer (0 normal · 1 especial · 2 épico) · `nombre` text · `horas_apertura` integer
+- cofres_premios: `cofre_nivel` integer · `monedas` integer · `xp` integer · `dinero` integer · `item_id` text · `peso` integer
+
+**login_diario_premios** (`domain/dailyLogin.ts`)
+- `dia` integer · `tipo` text · `cantidad` integer · `item_id` text
+
+**maestria_premios** (`domain/characterPassives.ts`)
+- `nivel` integer · `puntos_necesarios` integer · `tipo` text · `cantidad` integer · `item_id` text
+
+**tienda_rotacion** (`ROTATION`, `domain/shopRotation.ts`)
+- `tipo` text (categoría) · `horas` integer (12 / 24) · `cantidad` integer (ofertas que muestra) · `item_fijo_id` text · `precio_cambio` integer (CAMBIO de ofertas: 100)
+
+**regalos_amigos_opciones** (`FRIEND_GIFT_OPTIONS`)
+- `tipo` text (`coins`, `coins2v2`, `xp`, `cash`) · `cantidad` integer · `peso` integer
+
+**productos_tienda**: cada producto de dinero real tal como está creado en Google Play Console y App Store Connect (09-12-2026, usuario)
+- `id` text (ID del producto, EL MISMO en Google y Apple; fijo para siempre, nunca se reutiliza: `defensive_slowmo`, `cash_m`, `pase_s1`)
+- `tipo_tienda` text (`consumible` = se gasta: paquetes de dinero · `no_consumible` = se compra una vez: personajes, poderes, el Pase)
+- `entrega` text (qué da al validarse: `item` · `dinero` · `pase_premium`)
+- `item_id` text (→ `items`, si `entrega` = `item`) · `dinero` integer (si `entrega` = `dinero`) · `temporada_id` text (si `entrega` = `pase_premium`)
+- `nombre` text (el que se ve en la ventana de pago) · `descripcion` text
+- `precio_clp` integer (precio de REFERENCIA en Chile; lo que cobra de verdad es el precio configurado en cada consola)
+- `en_google` boolean · `en_apple` boolean (ya creado y activo en esa consola) · `activo` boolean
+- `actualizado_en` timestamptz
+
+**paquetes_dinero**: los paquetes de DINERO virtual que se compran con dinero real (`CASH_PACKS`, `domain/shopCatalog.ts`)
+- `id` text (`cash-s` … `cash-max`) · `nombre` text (Puñado, Fajo, Maletín…) · `dinero` integer · `producto_id` text (→ `productos_tienda`)
+- `cinta` text (`popular` / `best`) · `orden` integer · `activo` boolean
+
+Reglas de los productos:
+- Un ítem, un paquete o un Pase que se vende con dinero real tiene SU fila en `productos_tienda`; el servidor, al validar un pago, busca el
+  producto por su id y entrega lo que dice `entrega`.
+- El ID del producto se crea igual en las dos consolas y se copia aquí; si una consola obliga a otro formato, se agrega la columna
+  `id_google` / `id_apple` (hoy no hace falta: usar minúscula, números y guion bajo).
+- Cambiar un precio de dinero real = cambiarlo en las dos consolas y actualizar `precio_clp` (referencia). La app muestra el precio que da
+  la propia tienda.
+
+### Progreso de cada usuario
+
+**usuarios_items**: lo que tiene (`owned`)
+- `usuario_id` uuid · `item_id` text · `origen` text (`inicio`, `tienda`, `dinero_real`, `pase`, `ruleta`, `cofre`, `regalo`, `maestria`, `evento`) · `obtenido_en` timestamptz
+- clave (`usuario_id`, `item_id`)
+
+**usuarios_equipamiento** (`Loadout`, 1 a 1)
+- `usuario_id` uuid · `personaje_id` text · `estilo_pelota_id` text · `habilidad_1` text · `habilidad_2` text
+- `ulti_id` text · `efecto_carga_id` text · `especial_id` text · `defensivo_id` text · `color_id` text · `estilo_zona_id` text
+- `marco_id` text · `marco_2v2_id` text · `mascota_id` text · `reacciones_base_de` text (`emoteDefaultsFrom`)
+- (null = el de por defecto)
+
+**usuarios_reacciones**: reacciones equipadas por personaje (`equipped.emotes`)
+- `usuario_id` uuid · `personaje_id` text · `posicion` integer · `reaccion_id` text · clave (`usuario_id`, `personaje_id`, `posicion`)
+
+**usuarios_personajes**: progreso por personaje (`mastery`, `zone.stats`)
+- `usuario_id` uuid · `personaje_id` text · clave (`usuario_id`, `personaje_id`)
+- `puntos_maestria` integer
+- `zona_fuerza` integer · `zona_velocidad` integer · `zona_precision` integer · `zona_agilidad` integer · `zona_resistencia` integer
+
+**usuarios_maestria_premios** (`masteryPending`, cobrados, `masteryAdBonus`)
+- `usuario_id` uuid · `personaje_id` text · `nivel` integer · clave (`usuario_id`, `personaje_id`, `nivel`)
+- `cobrado_en` timestamptz (null = por cobrar) · `duplicado_anuncio` boolean
+
+**usuarios_zona** (1 a 1)
+- `usuario_id` uuid · `rayos` integer
+
+**usuarios_tutorial**: avisos ya vistos (`tutorial`)
+- `usuario_id` uuid · `aviso_id` text · clave (`usuario_id`, `aviso_id`)
+
+**usuarios_misiones**: misiones del tutorial ya cumplidas (las del partido NO se guardan: se cobran al terminar el partido)
+- `usuario_id` uuid · `mision_id` text · `cumplida_en` timestamptz · clave (`usuario_id`, `mision_id`)
+
+**usuarios_eventos**: avance en los retos de un evento
+- `usuario_id` uuid · `reto_id` text · `avance` integer · `cobrado_en` timestamptz · clave (`usuario_id`, `reto_id`)
+
+**usuarios_pase** (`bp`, 1 a 1 por temporada)
+- `usuario_id` uuid · `temporada_id` text · clave (`usuario_id`, `temporada_id`)
+- `xp` integer · `premium` boolean · `bonus_cobrado` boolean · `bienvenida_gratis_cobrada` boolean · `bienvenida_premium_cobrada` boolean
+
+**usuarios_pase_recompensas**: niveles ya cobrados
+- `usuario_id` uuid · `temporada_id` text · `nivel` integer · `linea` text · `cobrado_en` timestamptz · clave (los cuatro primeros)
+
+**usuarios_pase_sorpresas**: lo que le salió en cada PREMIO SORPRESA (para que no cambie)
+- `usuario_id` uuid · `temporada_id` text · `nivel` integer · `linea` text · `item_id` text · clave (los cuatro primeros)
+
+**usuarios_ruleta** (`wheel`, 1 a 1)
+- `usuario_id` uuid · `ciclo` date · `victorias` integer
+
+**usuarios_ruleta_giros** (`spins` y `bonusSpins` del ciclo; se borran al empezar otro ciclo)
+- `id` uuid · `usuario_id` uuid · `ciclo` date · `indice` integer · `extra` boolean (giro de bonificación)
+- `nivel_ruleta` text · `premio_tipo` text · `premio_cantidad` integer · `premio_item_id` text
+- `cobrado` boolean · `duplicado_anuncio` boolean
+
+**usuarios_cofre** (`chest`, 1 a 1)
+- `usuario_id` uuid · `cofre_nivel` integer · `listo_en` timestamptz
+
+**usuarios_login_diario** (`login`, 1 a 1)
+- `usuario_id` uuid · `dia_racha` integer · `ultimo_cobro` date
+
+**usuarios_tienda_ofertas**: ofertas que el servidor le mostró en la ventana actual (se borran al terminar la ventana)
+- `usuario_id` uuid · `tipo` text (categoría) · `ventana` integer · `posicion` integer · clave (los cuatro)
+- `item_id` text · `precio_dinero` integer · `precio_clp` integer · `descuento` integer (porcentaje)
+
+**usuarios_tienda_cambios**: CAMBIO de ofertas pagado (`shopReroll`)
+- `usuario_id` uuid · `semana` date · `tipo` text · clave (los tres)
+
+**usuarios_mascotas**: (las mascotas compradas están en `usuarios_items`; esta tabla no hace falta mientras `mascotas_desbloqueadas` esté en `usuarios`; queda reservada)
+
+**usuarios_modo_riesgo** (`riskMode`, 1 a 1)
+- `usuario_id` uuid · `semana` date · `activado_en` timestamptz
+
+**usuarios_estadisticas**: SOLO contadores (no partidas)
+- `usuario_id` uuid · `modo` text (`1v1_bot`, `1v1_online`, `ranked`, `2v2`, `2v2_online`) · clave (`usuario_id`, `modo`)
+- `jugadas` integer · `ganadas` integer · `perdidas` integer · `abandonos` integer
+
+**usuarios_rivales_recientes**: los últimos 15 rivales o compañeros online (para agregarlos a amigos). Al entrar el 16.º se borra el más antiguo.
+- `usuario_id` uuid · `rival_id` uuid · `relacion` text (`rival` / `companero`) · `jugado_en` timestamptz · clave (`usuario_id`, `rival_id`)
+
+### Competitivo (1v1 y 2v2)
+
+**usuarios_ranked** (`ranked`, 1 a 1): la semana en curso
+- `usuario_id` uuid · `desbloqueado` boolean · `liga_id` text · `semana` date · `mes` date · `temporada_cerrada` date
+- `semana_partidas` integer · `semana_neto` integer · `semana_victorias` integer · `semana_derrotas` integer · `semana_neto_en` timestamptz
+- `total_victorias` integer · `total_derrotas` integer
+
+**usuarios_liga_2v2** (`league2v2`, 1 a 1)
+- `usuario_id` uuid · `liga_id` text · `mejor_liga_id` text · `liga_vista_id` text · `semana` date
+- `semana_partidas` integer · `semana_neto` integer · `semana_victorias` integer · `semana_derrotas` integer · `semana_neto_en` timestamptz
+- `total_victorias` integer · `total_derrotas` integer
+
+**ranking_semanal**: el CIERRE de cada semana (lo único que se guarda del ranking; las recompensas por cobrar salen de aquí)
+- `id` uuid · `usuario_id` uuid · `modo` text (`1v1` / `2v2`) · `semana` date · único (`usuario_id`, `modo`, `semana`)
+- `liga_id` text · `partidas` integer · `victorias` integer · `neto` integer · `posicion` integer · `sube_a` text
+- `premio_monedas` integer · `premio_dinero` integer · `premio_rayos` integer · `cobrado_en` timestamptz
+- (se borran las semanas ya cobradas de más de 8 semanas)
+
+**partidas_pendientes**: partida Ranked con su apuesta en curso (`ranked.pending`, para liquidarla una sola vez). Se borra al liquidarla.
+- `id` text (id de la partida) · `usuario_id` uuid · `modo` text · `liga_id` text · `apuesta` integer · `entrada` integer · `premio` integer
+- `riesgo` integer (multiplicador del modo riesgo) · `empezada_en` timestamptz
+
+### Economía
+
+**transacciones**: pagos con dinero real (ver "Pagos con dinero real"). No se borran (son pagos).
+- `id` uuid · `usuario_id` uuid · `tienda` text (`google` / `apple`) · `tienda_transaccion_id` text · único (`tienda`, `tienda_transaccion_id`)
+- `producto_id` text (→ `productos_tienda`) · `precio_pagado` integer · `moneda` text (CLP, USD…, lo que cobró la tienda) · `estado` text (`validada`, `entregada`, `reembolsada`, `cancelada`)
+- `comprobante` text (token / recibo) · `creada_en` timestamptz · `entregada_en` timestamptz · `reembolsada_en` timestamptz
+
+**anuncios_recompensas**: cada x2 / premio por anuncio, validado (una vez por anuncio). Se borran a los 30 días.
+- `id` uuid · `usuario_id` uuid · `anuncio_id` text único (id de la verificación del anuncio) · `motivo` text (`ruleta`, `maestria`, `premio_diario`…)
+- `referencia` text · `entregado_en` timestamptz
+
+### Amigos
+
+**amigos**: una fila por cada lado de la amistad
+- `usuario_id` uuid · `amigo_id` uuid · `desde` timestamptz · clave (`usuario_id`, `amigo_id`)
+
+**amigos_solicitudes** (se borran al aceptar / rechazar, o a los 30 días)
+- `de_id` uuid · `para_id` uuid · `enviada_en` timestamptz · clave (`de_id`, `para_id`)
+
+**amigos_regalos** (se borran al cobrarlos, o a los 30 días; `giftSent` = el último envío por amigo)
+- `id` uuid · `de_id` uuid · `para_id` uuid · `tipo` text · `cantidad` integer · `enviado_en` timestamptz · `cobrado_en` timestamptz
+
+(Los retos de duelo duran 30 s: siguen en la memoria del servidor, no en la BD.)
+
+### Soporte y configuración
+
+**reportes_errores** (se borran a los 30 días)
+- `id` uuid · `usuario_id` uuid · `texto` text · `datos` jsonb (versión, dispositivo, escena) · `creado_en` timestamptz
+
+**configuracion**: valores generales que el servidor cambia sin publicar la app (modo riesgo activo, temporada vigente, evento activo…)
+- `clave` text · `valor` jsonb · `actualizado_en` timestamptz
+
+### Quitadas respecto del primer listado (no saturar)
+
+`partidas`, `partidas_jugadores`, `partidas_misiones`, `partidas_registros` (no se guardan partidas; solo contadores),
+`movimientos_monedas` (sin historial de monedas), `dispositivos` (va en `sesiones`), `bots_ranking` y `ranked_semanas` (se calculan;
+el cierre va en `ranking_semanal`), `ranked_temporadas` (el mes va en `usuarios_ranked`), `usuarios_ranked_semanas` y
+`usuarios_liga_2v2_semanas` (van en `ranking_semanal`), `amigos_retos` (memoria del servidor), `amigos_encuentros` (ahora
+`usuarios_rivales_recientes`), `modo_riesgo` (va en `configuracion`), `usuarios_zona_atributos` (va en `usuarios_personajes`),
+`tutorial_avisos` y `reacciones` (los avisos son ids del código; las reacciones son `items`), `tienda_precios` (los precios están en `items`).
+
+## Script de la base de datos (versión 3, 09-12-2026, usuario)
+
+- **Archivo:** `backend/db/RacketsFuryBD.sql`. Crea las 68 tablas, los índices, las funciones, la seguridad y los datos iniciales:
+  catálogo (personajes, pasivas, 206 ítems con sus precios, mascotas, poderes por tipo, colores, estilos de zona), 124 productos de
+  dinero real, ligas y su economía, niveles, desbloqueos, misiones, eventos, el Pase S1, la ruleta, los cofres, el premio diario, la
+  maestría, la rotación de la Tienda, los regalos y la configuración (750 filas).
+- **Se GENERA, no se edita a mano:** desde `frontend/` ejecutar `npx tsx tools/gen-supabase-sql.mjs`. Lee los catálogos de
+  `frontend/src/domain/` (no hay valores copiados a mano) y, si el código cambió de forma, se detiene y dice qué revisar. Al agregar algo
+  al catálogo en el código, volver a generarlo.
+- **Cómo se ejecuta:** Supabase › SQL Editor › pegar el archivo entero › Run. Va en UNA transacción: si algo falla, no queda nada a medias.
+  Se puede ejecutar otra vez: crea solo lo que falta y NO pisa filas que ya existen (un precio cambiado en la BD se conserva). Al final
+  muestra cuántas filas quedó en cada tabla del catálogo. El editor puede advertir "operaciones destructivas" por los `delete` de la
+  función de limpieza: es esperable (no borra nada al crearla).
+- **REGLA (09-12-2026, usuario): el script SIEMPRE al día.** Todo registro nuevo o cambiado que la BD necesite (ítem, habilidad, personaje,
+  precio, premio, misión, configuración…) regenera `RacketsFuryBD.sql` en el mismo cambio. Por ahora la BD se BORRA completa y se crea
+  desde cero con el script: no se conservan cuentas ni datos de jugadores hasta que el usuario lo diga, así que no hacen falta migraciones.
+- **BD creada con una versión anterior del script** (si alguna vez no se borra): correr el script nuevo entero. Su sección 8
+  (ACTUALIZACIÓN) agrega primero lo que les falta a las tablas que ya existen (hoy `items.admite_descuento` y
+  `productos_tienda.variante` con sus restricciones, marca los 14 ítems con rebaja y los productos de rebaja, y suma las claves nuevas de
+  `configuracion.tienda`); después los datos agregan solo las filas nuevas (los 14 productos `_oferta`). En una BD nueva esa sección no
+  hace nada. Una columna nueva en una tabla que ya existía se agrega también ahí, en el generador: el verificador compara lo que agrega
+  con el `create table`.
+- **Cambiar un precio:** en la BD (`items.precio_dinero` / `items.precio_clp`; con dinero real, además `productos_tienda.precio_clp` y el
+  precio en Google Play Console y App Store Connect). El código deja de mandar cuando el servidor lea el catálogo de la BD.
+- **Revisado dos veces:** (1) el esquema contra este documento; (2) los datos contra el código con un verificador aparte que relee el
+  `.sql` como texto (`npx tsx tools/check-supabase-sql.mjs`, después de generarlo): más de 20.000 comprobaciones (columnas, NOT NULL,
+  CHECK, claves únicas y foráneas, orden de creación, precios con `priceFor` / `clpFor`, Pase, ruleta, cofres, ligas, misiones, y que cada
+  oferta rebajada que muestra la Tienda tenga su producto al mismo precio, y que la sección 8 deje una BD anterior igual a una nueva).
+  NO se ha ejecutado aún en un PostgreSQL real.
+
+### Conexión del servidor (09-12-2026, usuario)
+
+- La BD ya está creada en Supabase con `RacketsFuryBD.sql`: los 35 conteos de los datos iniciales coinciden con el script.
+- Solo el SERVIDOR se conecta, con `SUPABASE_URL` y `SUPABASE_SECRET_KEY` (la clave SECRETA `sb_secret_…`, o la `service_role`
+  antigua). En el PC van en `backend/.env` (copia de `backend/.env.example`; no va a git) y en la EC2 en `/etc/nxogames.env`. La clave
+  pública (publishable / anon) no se usa: el servidor la rechaza.
+- Código: `backend/src/db/supabase.ts` usa la API REST de Supabase con el fetch de Node, sin dependencias (`select`, `count`, `ping`) y
+  nunca deja la clave en un log ni en un error. Al arrancar el servidor prueba la conexión (y otra vez cada 5 minutos) y lo dice en el log;
+  `/api/health` muestra `db: { configured, ok }`. Sin variables, o con una clave equivocada, el servidor sigue funcionando sin BD.
+- Probar la conexión: desde `backend/`, `npm run db:check`. Cuenta las filas de cada tabla del catálogo y las compara con el script.
+- Falta (siguiente paso): que el servidor LEA el catálogo y los precios de la BD, y las cuentas con su inicio de sesión.
+
+### Inicio de sesión en el servidor (09-12-2026, usuario)
+
+Propio del servidor y SIN contraseñas (no se usa Supabase Auth: no trae Google Play Games y la app no habla con Supabase).
+
+- **Código:** `backend/src/auth/authService.ts` (reglas), `accountStore.ts` (tablas `usuarios`, `usuarios_identidades`, `sesiones`),
+  `rateLimit.ts` y las rutas `backend/src/api/authRoutes.ts`.
+- **Invitado:** `POST /api/auth/guest` sin nada crea la cuenta real y devuelve `token`, `account` y `guestSecret`. El `guestSecret`
+  sale UNA sola vez y el teléfono lo guarda para volver a entrar si la sesión vence: `POST /api/auth/guest { guestSecret }`. En la BD queda
+  solo su hash (`proveedor_uid` de la llave `guest` = sha256).
+- **Sesión:** token al azar de 256 bits; en `sesiones` solo su hash. Va en `Authorization: Bearer <token>`. Vence a los 90 días sin uso;
+  cada uso la extiende (se escribe a lo más una vez por hora). `GET /api/auth/me` muestra la cuenta y sus llaves; `POST /api/auth/logout`
+  la revoca.
+- **Vincular (usuario, imprescindible):** `POST /api/auth/link { provider, proof }` con la sesión agrega Play Games, Facebook, Google o
+  Apple a la MISMA cuenta (el invitado conserva todo). Si esa llave ya es de otra cuenta responde 409 `llave_de_otra_cuenta` con las dos
+  cuentas (`actual`, `otra`) para que el jugador elija: no se mezclan. `POST /api/auth/login { provider, proof }` entra con esa llave
+  (o crea la cuenta).
+- **Falta:** el verificador de cada servicio (comprueba `proof` con Google / Facebook / Apple). Mientras no esté, esas rutas responden 501
+  `proveedor_no_disponible`. Primero Play Games: necesita Play Games Services activado en Google Play Console y la credencial OAuth del
+  servidor.
+- **Límites:** 30 pedidos por minuto por IP y 10 cuentas de invitado nuevas por hora por IP.
+- **Pruebas:** `backend/test/auth.test.ts` (BD en memoria) y, contra la BD real, `npm run auth:check`. Crea una cuenta de invitado de
+  prueba, la recorre completa y la borra.
+- **En la app (10-12-2026):** `frontend/src/net/session.ts`. `main.ts` llama a `startSession()` al abrir, en segundo plano (no bloquea):
+  sin sesión entra como invitado y guarda `token`, `expiresAt`, `guestSecret` y la cuenta; con token lo comprueba con `/me` (guarda las
+  llaves); con 401 `sesion_invalida` vuelve a entrar con el `guestSecret`; si ese secreto ya no existe (404 `invitado_desconocido`, BD
+  recreada) crea un invitado nuevo. Sin servidor (MODO ONLINE apagado, sin red, 5xx, 429) no toca lo guardado y el juego sigue igual. Al
+  encender MODO ONLINE en AJUSTES se vuelve a llamar.
+  - Se guarda APARTE del perfil, en `localStorage` (`gamenxo.session`; el perfil de pruebas usa `gamenxo.session.dev`). **Pendiente:**
+    pasarlo al almacenamiento seguro del sistema (Keystore / Keychain), que necesita un plugin de Capacitor.
+  - AJUSTES muestra `CUENTA: INVITADO #<numero>` (se actualiza si la sesión entra con AJUSTES abierto). VINCULAR CUENTA llama a
+    `linkAccount(proveedor)` → `POST /api/auth/link`; el comprobante de cada plataforma (`providerProof`) aún no existe, así que responde
+    `próximamente` (también con 501). 409 `llave_de_otra_cuenta` ya vuelve como `otra_cuenta` con las dos cuentas: falta su pantalla.
+  - (10-12-2026) El progreso y el socket ya van con la sesión: ver "El progreso en el servidor".
+
+### El progreso en el servidor (10-12-2026, usuario; paso 3, segunda parte)
+
+- **Rutas** (`backend/src/api/profileRoutes.ts`, con sesión `Authorization: Bearer`): `GET /api/perfil` → `{ perfil, nuevo }` y
+  `PUT /api/perfil { perfil }` → `{ perfil, nuevo: false, ignorados }`. Solo el perfil del dueño del token: ninguna ruta recibe el id de
+  otra cuenta. Errores: 401 `sesion_invalida`, 400 `perfil_invalido` (con `campo` y `detalle`), 503 sin BD, 429 (60 por minuto por IP).
+  CORS permite `PUT`.
+- **Qué guarda** (`backend/src/profile/`; mismo formato en la app, `frontend/src/domain/profileWire.ts`): `usuarios` (nombre, nivel,
+  xp, monedas, monedas_2v2, dinero, regalo_tienda_dia, onboarding_listo, mascotas_desbloqueadas), `usuarios_items`,
+  `usuarios_equipamiento`, `usuarios_reacciones`, `usuarios_personajes` (maestría y atributos de ZONA), `usuarios_zona` (rayos) y
+  `usuarios_tutorial`. `nuevo` = la cuenta aún no tiene fila en `usuarios_equipamiento`. **Siguen solo en el teléfono** (cada uno en su
+  paso): pase, ruleta, cofre, liga 1v1 y 2v2, premio diario, premios de maestría, modo riesgo y CAMBIO de la Tienda.
+- **Validación en el servidor** (`validatePerfil`): enteros sin negativos (tope 2.000 millones), nivel dentro de la tabla `niveles`,
+  fecha AAAA-MM-DD, nombre de hasta 32. Ítems: solo se guardan los que existen en `items` (los demás se ignoran y vuelven en `ignorados`,
+  p. ej. los `color:<id>` sin personaje de antes); sin repetidos. Equipado: existe en su tabla del catálogo; de `operations.ts`: el
+  personaje, las habilidades, el estilo de pelota y el de ZONA equipados son ítems que tiene; la mascota pide `mascotas_desbloqueadas`; el
+  DEFENSIVO de una mascota pide esa mascota puesta; cada reacción equipada es una que tiene (6 casillas por personaje); ZONA hasta 20 por
+  atributo. El catálogo se lee de la BD y se guarda 5 minutos en memoria.
+  **Pendiente (paso 6):** hoy el servidor acepta cualquier monto coherente que mande la app; que cada compra, premio y cobro lo haga el
+  servidor. Los ítems que llegan así se guardan con `origen = 'inicio'` hasta entonces.
+- **Cómo escribe** (`SupabaseProfileStore`): tabla por tabla, solo lo que cambió (ítems y avisos: agrega y quita lo justo; personajes:
+  upsert y quita los que ya no están; reacciones: se reemplazan; equipamiento y rayos: upsert). Sin transacción (la API REST no las tiene):
+  si falla a medias, la app vuelve a mandar el perfil entero y queda igual. `supabase.ts` suma `upsert` e `inList`.
+- **En la app** (`frontend/src/net/profileSync.ts`, arranca en `main.ts`): localStorage es la COPIA para jugar sin conexión. Al tener la
+  sesión: si la copia es de esta cuenta y tiene cambios sin subir, los sube; si no, baja la del servidor (lo que no viaja se conserva). Si la
+  copia NO es de esta cuenta (perfil de antes de las cuentas u otra cuenta) **se parte de cero** (decisión del usuario: no se suben perfiles
+  viejos): se respalda en `gamenxo.player.respaldo` y se usa la del servidor o un jugador nuevo. Excepción: cuenta nueva y un perfil nacido
+  en este teléfono con esta versión (jugó antes de tener sesión): se sube ese. Cada cambio se sube 2 s después; sin servidor queda marcado y
+  se reintenta cada minuto y al volver la red; con 400 no se reintenta hasta el próximo cambio. Datos en `gamenxo.sync` (pruebas:
+  `.dev`). Si al bajar cambia algo con el MENÚ abierto, se vuelve a abrir (o va a INICIAR SESIÓN si la cuenta parte de cero).
+- **Socket del partido:** la app manda el token en el handshake (`auth.token`, `net/NetClient.ts`); el servidor (`identify` en
+  `registerSocketHandlers`) guarda la cuenta en el lugar del jugador en la sala (`RoomPlayer.accountId`). Nunca se manda al rival. Un
+  token malo no impide jugar. **Siguiente paso:** guardar con eso `usuarios_estadisticas` y `usuarios_rivales_recientes`.
+- **Pruebas:** `backend/test/profile.test.ts` (BD en memoria y un fetch falso para comprobar que toda consulta de Supabase filtra por la
+  cuenta, la validación, las rutas y la cuenta en el socket).
+
+### Seguridad y mantenimiento
+
+- RLS activado en todas las tablas, sin políticas. Se quitan los permisos de `anon` y `authenticated` (tablas, secuencia y funciones) y
+  se dan explícitos a `service_role` (la clave de servicio del servidor). La app no puede leer nada aunque tenga la URL del proyecto.
+- `limpiar_datos_viejos()`: el servidor la llama una vez al día y recibe cuántas filas borró de cada tabla. Borra: reportes de errores,
+  premios por anuncio y solicitudes de amistad de más de 30 días; sesiones vencidas o cerradas hace más de 30 días; ofertas de Tienda
+  vencidas; CAMBIOS de más de 2 semanas; giros de la ruleta de días anteriores (los EXTRA, solo ya cobrados y de más de 7 días); regalos
+  entre amigos cobrados (al día) o de más de 30 días; cierres semanales cobrados de más de 8 semanas. `partidas_pendientes` no: las
+  devoluciones las decide el servidor.
+- Disparadores: `actualizado_en` se pone solo al cambiar `items`, `productos_tienda` o `configuracion` (el servidor relee el catálogo);
+  `usuarios_rivales_recientes` se recorta solo a los 15 más recientes al entrar uno nuevo.
+
+### Cambios respecto de la versión 2 (manda el script)
+
+- `ligas` queda con id, nombre y orden. Nueva **`ligas_economia`** (liga + modo): entrada y premio por partido (solo 1v1: el 2v2 no paga
+  entrada, suma o resta MONEDAS 2V2 iguales en todas las ligas → `configuracion.monedas_2v2_partido`), meta semanal, recompensa semanal
+  (monedas, dinero, rayos), victorias mínimas y a qué liga desciende (el descenso mensual está en pausa). Las apuestas x1 / x2 van en
+  `configuracion`. No hay `requisito_partidas`: el código solo pide victorias.
+- Nueva **`ligas_premios_posicion`**: TOP 1, 2-3, 4-10 y 11-50 del 1v1.
+- `misiones.nivel_tutorial` → nueva **`misiones_tutorial_niveles`** (nivel, orden, misión, obligatoria): una misión se repite en varios
+  niveles. Las misiones definidas que hoy no usa ningún nivel quedan con `activa = false`.
+- Nueva **`tienda_regalo_opciones`**: lo que trae el REGALO GRATIS diario de la Tienda.
+- `personajes_reacciones` no hace falta: cada reacción es un ítem con su personaje en `items.personaje_id` (igual que los colores
+  `color:<id>:<personaje>` y los personajes `skin:<id>`).
+- `items.producto_id` → al revés, `productos_tienda.item_id`: un personaje tiene DOS productos, el normal ($6.990) y `<id>_rebaja`
+  ($5.990, si ya tienes otro con su pasiva), y un ítem con rebaja tiene además `<id>_oferta` (ver "Ofertas −30 % con dinero real");
+  `productos_tienda.variante` dice cuál es (`normal`, `rebaja`, `oferta`; una sola por ítem y variante). Igual
+  `pase_temporadas.producto_id` → `productos_tienda.temporada_id`, y los paquetes de DINERO → `productos_tienda.paquete_id`
+  (`paquetes_dinero` ya no lleva precio ni ids de tienda).
+- Nueva marca **`items.admite_descuento`**: puede salir con la rebaja −30 % de la Tienda. Un legendario NUNCA (la BD lo impide con un CHECK).
+- `items.tipo` sin `frame` ni `mascota`: en el código no son ítems. Los marcos se ganan al llegar a la liga (`marcos_perfil`) y las
+  mascotas se abren por liga (`usuarios.mascotas_desbloqueadas`); lo que se compra es su DEFENSIVO (`defensive:perro`…).
+- `mascotas.item_id` / `defensivo_id` → `defensivos.mascota_id`; `mascotas` lleva `rareza_id`.
+- Tablas por tipo sin `elemento` (no existe en el código) ni `solo_2v2_bloqueado`: hoy solo la EMBESTIDA no va en el 2v2 online y es una
+  limitación del código del partido, no un dato que se pueda cambiar en la BD.
+- `usuarios_pase_sorpresas` y `usuarios_pase.bienvenida_*` → `usuarios_pase_recompensas` guarda lo que se entregó (`item_id`, y
+  `dinero_compensacion` si ya lo tenía); el regalo de bienvenida es el nivel 0 de `pase_recompensas`.
+- `pase_recompensas.tipo` también `rays`, `chest` y `character` (con `personaje_id`: ANT, que aún es solo retrato, `jugable = false`).
+- `login_diario_premios` y `maestria_premios` con una columna por premio (`monedas`, `monedas_2v2`, `dinero`; la maestría además
+  `sorpresa` y `color_id`): un día o un nivel da varias cosas a la vez. `usuarios_login_diario` es un calendario semanal (`semana`,
+  `dias_cobrados`), no una racha.
+- `ruleta_premios` con `etiqueta`, `rareza` y `opciones` (el ÉPICO a elegir); los niveles de la ruleta (normal / gold / epic) y la caja de
+  regalo van en `configuracion.ruleta`. `usuarios_ruleta_giros` guarda sector, nivel, toques y premio entregado.
+- `usuarios_ranked`: + `mejor_liga_id`, `liga_vista_id`, `racha`, `mejor_racha`. `ranking_semanal`: + `elegible`, `premio_etiqueta`,
+  `cofre_dinero`.
+- `partidas_pendientes` con clave (usuario, partida): una partida 2v2 tiene una fila por jugador.
+- `transacciones.precio_pagado` → `precio_pagado_micros` (como lo informan Google y Apple) + `prueba` (compras de prueba).
+- Los ítems por defecto (rareza `default`: `smash:default`, `inferno:default`, `defensive:dash`, `charge:classic`, `color:classic`) y la
+  zona Eléctrica los tiene todo el mundo: NO se guardan en `usuarios_items`. Sí se guardan los de `configuracion.cuenta_nueva`
+  (`ability:dash`, `ability:smash`, `style:classic`) y el personaje elegido al empezar.
+- Los bots de los rankings siguen en el código (`domain/rankedBots.ts`); con servidor no ganan premios por posición (D7).
+
+### Ofertas −30 % con dinero real (decidido 09-12-2026, usuario)
+
+- **Qué se rebaja** (`domain/shopRotation.ts`, `discountable`): una ULTI por ventana (cualquiera que no sea legendaria), un estilo de ZONA
+  épico por día y los 2 EFECTO PELOTA épicos. Los **legendarios nunca** tienen rebaja; ESPECIAL, DEFENSIVO, CARGANDO GOLPE y PERSONAJES
+  tampoco. En la BD es la marca `items.admite_descuento` (hoy 14 ítems), que se puede cambiar por ítem; un CHECK impide marcar un
+  legendario.
+- **Con dinero real cada precio es un producto aparte** en Google Play y App Store: cada ítem con rebaja tiene su producto `<id>_oferta`
+  (14), y la compra de una oferta cobra ese producto (`usuarios_tienda_ofertas.producto_id`).
+- **Precio de la oferta en pesos:** el −30 % BAJADO al precio terminado en 90, como todos los de la Tienda (`offerClp`): $1.490 → $990,
+  $1.990 → $1.390, $2.490 → $1.690, $2.790 → $1.890. Hacia abajo para no cobrar nunca más que la rebaja que se anuncia. La app ya
+  muestra ese precio en la oferta.
+- **Con dinero del juego** la rebaja es el 30 % exacto (sin productos de por medio): 80 → 56, 600 → 420.
+- Si se cambia en la BD el precio en pesos de un ítem con rebaja, cambiar también el de su producto `_oferta` (y en las dos consolas). Al
+  crear los productos, confirmar que cada consola acepta el precio; si una no lo acepta, usar el más cercano hacia abajo y anotarlo en
+  `productos_tienda.precio_clp`.
+
+## Catálogo, Tienda y Pase en la base de datos (09-12-2026, usuario)
+
+- **El catálogo va en tablas** (ítems, precios, rarezas, ofertas, pase, premios), con el MISMO id fijo que el código (`smash:ice`).
+  Cómo se ve y se comporta cada cosa (sprites, efectos, sonidos, física) sigue en el código. La app descarga el catálogo al abrir
+  (si no hay conexión, usa la última copia). El servidor valida precios y premios siempre contra las tablas.
+- **La Tienda es DISTINTA para cada jugador** según lo que ya compró: la rotación (ventanas de 12 / 24 h, `domain/shopRotation.ts`) es
+  común, pero lo que el jugador ya tiene se cambia por el siguiente que no tenga (así ya funciona hoy en la app). Con la BD lo calcula el
+  SERVIDOR con los datos del usuario conectado y guarda lo que le mostró en `usuarios_tienda_ofertas` (jugador, categoría, ventana,
+  ítems y precio), para que la oferta no cambie mientras dura la ventana y la compra se valide contra ese precio. El CAMBIO de ofertas
+  pagado (`usuarios_tienda_cambios`) también es por jugador.
+- **El Pase de temporada es el MISMO para todos**: `pase_temporadas` (fechas, precio premium) y `pase_recompensas` (qué da cada nivel,
+  línea gratis y premium) son iguales para cada jugador; lo de cada uno es su avance y lo cobrado (`usuarios_pase`,
+  `usuarios_pase_recompensas`).
+- **PREMIO SORPRESA del Pase** (`kind: 'mystery'`, `domain/battlePass.ts`): la celda es la misma para todos (la categoría), pero al
+  cobrarla el SERVIDOR mira lo que el jugador conectado ya tiene y le da uno de esa categoría que NO tenga (si los tiene todos, uno de
+  otra categoría; `first` si aún no lo tiene). Lo que salió se guarda en `usuarios_pase_recompensas.item_id` para que no cambie si lo vuelve a ver.
+
+## Privacidad: cada jugador ve solo lo suyo (09-12-2026, usuario)
+
+- Un jugador **solo ve los datos de SU cuenta**: sus premios, su Tienda (sus ofertas), sus ítems y poderes, su pase, su progreso. Nunca
+  los de otra persona. El servidor solo devuelve datos del usuario de la sesión; ninguna consulta recibe el id de otra cuenta para leer
+  su progreso privado.
+- En la BD: todas las tablas con RLS activado y SIN permisos para la app (la app no habla con Supabase); solo el servidor, con la clave
+  de servicio, lee y escribe, y siempre filtra por el usuario de la sesión.
+- **Excepción: el PERFIL PÚBLICO**, lo único que ven los demás, y solo en partidas online, amigos y rankings: nombre, número de
+  jugador, nivel, liga (1v1 y 2v2), marco, personaje, y en la partida lo que lleva EQUIPADO (personaje, color, ESPECIAL, DEFENSIVO,
+  ULTI, efecto de carga, estilo de pelota, estilo de zona, mascota, reacciones equipadas) y su progreso de juego visible (maestría
+  del personaje, atributos de ZONA). El servidor lo manda al rival al empezar el partido (ver punto 2 del documento).
+- NO es público: monedas, dinero, lo que tiene comprado y no lleva puesto, ofertas de su Tienda, premios por cobrar, compras con dinero
+  real, sesiones, llaves de inicio de sesión ni email.
+
+## Pagos con dinero real (decidido 09-12-2026)
+
+**Google Play Billing (Android) y App Store / StoreKit (iOS), directo, sin intermediarios.** Como en los juegos de tienda conocidos: el
+jugador toca COMPRAR y paga en la ventana de la propia Play Store o App Store, con la cuenta y el medio de pago que ya tiene ahí. El juego
+nunca ve ni guarda datos de tarjetas.
+
+Flujo:
+1. El jugador toca COMPRAR; la app abre la compra de la tienda con el id del producto (cada ítem de dinero real tiene su producto creado en
+   Google Play Console / App Store Connect con el mismo id fijo).
+2. La tienda cobra y le entrega a la app un comprobante (token de compra en Android, recibo / transacción en iOS).
+3. La app manda el comprobante a NUESTRO servidor con la sesión del jugador.
+4. El servidor lo VALIDA con Google (Google Play Developer API) o con Apple (App Store Server API). Si es válido y no se usó antes,
+   entrega el ítem o el dinero del juego en la cuenta y lo guarda en `transacciones`.
+5. El servidor confirma la compra a la tienda (en Android hay que reconocerla o consumirla; si no, Google la reembolsa sola a los 3 días).
+6. Reembolsos y cancelaciones: el servidor recibe los avisos de cada tienda (Google: notificaciones en tiempo real; Apple: App Store
+   Server Notifications) y los registra.
+
+Reglas:
+- **Nunca se entrega nada sin validar en el servidor** (el teléfono no decide una compra).
+- **Un comprobante se usa una sola vez** (único por tienda + id de la transacción): así no se puede cobrar dos veces el mismo pago.
+- Si la app se cierra a mitad de compra, al volver a abrir revisa las compras pendientes y las valida.
+- Preparar: productos en Google Play Console y App Store Connect, cuenta de servicio de Google para la API, claves de la App Store
+  Server API; todo en el servidor (`/etc/nxogames.env`), nunca en la app.
+

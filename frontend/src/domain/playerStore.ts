@@ -1,8 +1,8 @@
 /**
  * Punto único de acceso al estado del jugador desde el juego.
  *
- * Hoy guarda en localStorage. Para el online basta con otro `PlayerRepository`
- * (API REST / Supabase) sin tocar escenas ni operaciones.
+ * Guarda en localStorage, que (10-12-2026) es la COPIA para jugar sin conexión: el progreso vive en el servidor (net/profileSync.ts
+ * lo baja al abrir y sube cada cambio; usa replacePlayer, isFreshProfile y localSnapshot). Las escenas y operaciones no cambian.
  */
 import { migratePlayer } from './migrate';
 import { DEV_PROFILE_KEY, devProfile, isDevMode } from './devMode';
@@ -51,6 +51,8 @@ export class LocalPlayerRepository implements PlayerRepository {
 const makeRepo = (dev: boolean): PlayerRepository => new LocalPlayerRepository(dev ? DEV_PROFILE_KEY : KEY_V2);
 let repo: PlayerRepository = makeRepo(isDevMode());
 let state: PlayerState | null = null;
+/** (10-12-2026) el perfil se creó nuevo en este arranque (no había nada guardado en el teléfono) */
+let freshProfile = false;
 /** personaje de un jugador nuevo (sin partida guardada): main.ts pone Mai en la web y Nxo en la app */
 let starter: StarterSkin = 'nxo';
 export function setStarterSkin(skin: StarterSkin) {
@@ -76,7 +78,9 @@ export function setPlayerRepository(r: PlayerRepository) {
 /** Estado actual (solo lectura: para cambiarlo usar `commit`). */
 export function getPlayer(): Readonly<PlayerState> {
   if (!state) {
-    state = migratePlayer(repo.load(), starter);
+    const raw = repo.load();
+    freshProfile = raw === null;
+    state = migratePlayer(raw, starter);
     if (isDevMode()) state = devProfile(state); // nivel 20 y todo desbloqueado
     repo.save(state);
   }
@@ -94,6 +98,25 @@ export function commit<R extends OpResult<object> | { ok: true; state: PlayerSta
   return res;
 }
 
+/**
+ * (10-12-2026) Reemplaza el perfil entero (el que bajó del servidor, ya validado con migratePlayer): lo guarda en el teléfono y avisa a los
+ * que escuchan. Con el MODO DESARROLLO se le vuelve a poner lo de pruebas (devProfile), como al arrancar.
+ */
+export function replacePlayer(s: PlayerState) {
+  state = isDevMode() ? devProfile(s) : s;
+  repo.save(state);
+  const now = state;
+  listeners.forEach((l) => l(now));
+}
+/** (10-12-2026) ¿el perfil de este teléfono nació en este arranque (no había nada guardado)? */
+export function isFreshProfile(): boolean {
+  getPlayer();
+  return freshProfile;
+}
+/** (10-12-2026) un jugador nuevo con el personaje inicial de esta plataforma (para partir de cero con una cuenta nueva) */
+export const freshPlayer = (): PlayerState => migratePlayer(null, starter);
+/** (10-12-2026) lo guardado en el teléfono tal cual (para respaldarlo antes de reemplazarlo) */
+export const localSnapshot = (): unknown => repo.load();
 /** Suscripción a cambios (p. ej. contador de monedas). Devuelve la función para desuscribirse. */
 export function onPlayerChange(l: Listener) {
   listeners.add(l);

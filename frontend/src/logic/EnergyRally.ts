@@ -197,6 +197,8 @@ export const HURRICANE = {
   liftZ: 240,
   /** el que la lanza baja tras el smash a partir de aquí (ms después de su contacto) */
   downAfterMs: 260,
+  /** (09-12-2026, usuario: "bajó muy rápido al suelo") lo que tarda en caer tras el smash, quieto en el frame 7 (antes ~640 ms, hasta el fin del guion) */
+  fallMs: 1100,
   /**
    * (18-11-2026, usuario) como en la demostración: `toTMs` después de su golpe se va corriendo (`runMs`) a un poco detrás de la T (`tDepth` del
    * campo desde la red) y desde ahí salta; el salto sube en `riseMs`; el TORNADO (hoja de 8 cuadros) dura `tornadoMs` (desde la mitad ya es la
@@ -276,7 +278,7 @@ export function planHurricane(a: P2, v: P2, seed: number, helicopter = false): E
     // (18-11-2026) salta antes: tornado + pose del smash terminan justo en el golpe final (fin0)
     lift: helicopter
       ? { t0: jump0, t1: arrival, down0: fin0 + HC.swing1Ms, down1: fin0 + HC.swing1Ms + HC.landingHoldMs, z: H.liftZ }
-      : { t0: fin0 - H.tornadoMs - H.hoverMs, t1: fin0 - H.tornadoMs - H.hoverMs + H.riseMs, down0: fin0 + H.downAfterMs, z: H.liftZ },
+      : { t0: fin0 - H.tornadoMs - H.hoverMs, t1: fin0 - H.tornadoMs - H.hoverMs + H.riseMs, down0: fin0 + H.downAfterMs, down1: fin0 + H.downAfterMs + H.fallMs, z: H.liftZ },
     move,
     ...(helicopter ? { hop: { t0: jump0, t1: arrival, spinAt, from: { ...spot }, to: { x: apex.x - 26, y: apex.y } } } : {}),
   };

@@ -7,7 +7,7 @@
  * - Se elige en PERSONALIZACIÓN (tarjeta DEFENSIVO › PODERES) y se guarda en `PlayerState.equipped.defensive`.
  *   Todos usan el mismo botón y la misma recarga (DASH_COOLDOWN); solo cambia lo que hace al activarse.
  */
-export type DefensivePower = 'dash' | 'blink' | 'shadow' | 'jump' | 'flip' | 'skate' | 'lightning' | 'slowmo' | 'flash' | 'wings' | 'perro' | 'flaca' | 'gorda';
+export type DefensivePower = 'dash' | 'blink' | 'shadow' | 'jump' | 'flip' | 'skate' | 'lightning' | 'slowmo' | 'flash' | 'wings' | MascotaId;
 import type { MascotaId } from './player';
 
 export interface DefensivePowerDef {
@@ -47,6 +47,7 @@ export const DEFENSIVE_POWERS: DefensivePowerDef[] = [
   { id: 'flaca', name: 'COLETAZO', desc: 'Se congela la jugada: Flaca corre hasta la pelota y la devuelve de un coletazo.', color: 0xffb347, css: '#ffd9a0', pet: 'flaca' },
   // (09-12-2026, usuario) COLETAZO de GORDA (id fijo 'gorda'; hojas gorda-dash y gorda-coletazo). Solo en MASCOTAS
   { id: 'gorda', name: 'COLETAZO', desc: 'Se congela la jugada: Gorda corre hasta la pelota y la devuelve de un coletazo.', color: 0xffb347, css: '#ffd9a0', pet: 'gorda' },
+  { id: 'oddie', name: 'COLETAZO', desc: 'Se congela la jugada: Oddie corre hasta la pelota y la devuelve de un coletazo.', color: 0xffb347, css: '#ffd9a0', pet: 'oddie' },
 ];
 
 /** El DEFENSIVO de una mascota (undefined = no es de mascota). */
@@ -55,7 +56,7 @@ export function petOfDefensive(id: DefensivePower): MascotaId | undefined {
 }
 
 /** DEFENSIVO propio de cada mascota (lo que se compra y asigna en MASCOTAS). */
-export const PET_DEFENSIVE: Record<MascotaId, DefensivePower> = { perro: 'perro', flaca: 'flaca', gorda: 'gorda' };
+export const PET_DEFENSIVE: Record<MascotaId, DefensivePower> = { perro: 'perro', flaca: 'flaca', gorda: 'gorda', oddie: 'oddie' };
 
 const IDS = new Set<string>(DEFENSIVE_POWERS.map((p) => p.id));
 

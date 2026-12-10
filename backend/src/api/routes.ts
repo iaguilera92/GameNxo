@@ -13,11 +13,14 @@ import { riskRouter } from './riskRoutes.js';
 import { RiskStore } from '../risk/riskMode.js';
 import { friendsRouter } from './friendsRoutes.js';
 import { sharedFriendsStore } from '../friends/friendsStore.js';
+import type { DbStatus } from '../db/supabase.js';
 
-export function apiRouter(getRooms: () => RoomManager | null) {
+export function apiRouter(getRooms: () => RoomManager | null, getDb: () => DbStatus = () => ({ configured: false })) {
   const r = Router();
   r.get('/health', (_req, res) => {
-    res.json({ ok: true, service: 'nxogames-backend', rooms: getRooms()?.stats ?? null, time: new Date().toISOString() });
+    // (09-12-2026) estado de la BD: solo configurada / conectada (el detalle del error va al log del servidor, no a un endpoint público)
+    const db = getDb();
+    res.json({ ok: true, service: 'nxogames-backend', rooms: getRooms()?.stats ?? null, db: { configured: db.configured, ok: db.configured && db.ok }, time: new Date().toISOString() });
   });
   // LOG DE PARTIDAS (diagnóstico): solo con LOG_KEY definida, y pidiéndola en la cabecera x-log-key o ?key=
   const allowed = (req: { get(h: string): string | undefined; query: Record<string, unknown> }) =>

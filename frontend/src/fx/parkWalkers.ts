@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import PARK from '../view/paseantes-parque.json';
+import FARM from '../view/animales-granja.json';
 import SNOW from '../view/paseantes-nieve.json';
 import CARS from '../view/autos-ciudad.json';
 import type { AmbientClock } from './ambientClock';
@@ -56,6 +57,20 @@ interface WalkSet {
   front?: { key: string; file: string; x: number; y: number; w: number; h: number };
 }
 
+const FARM_WALKERS: WalkSet = {
+  key: 'farm-animals',
+  meta: FARM,
+  // El pasto detrás de la valla queda por encima de los postes (y ~294).
+  path: { feetY: 281, x0: -100, x1: 1636, adultH: 94 },
+  shadow: true,
+  walkers: [
+    { speed: 68, fps: 5 }, // vaca
+    { speed: 72, fps: 6 }, // oveja
+    { speed: 144, fps: 11 }, // perro
+    { speed: 102, fps: 9 }, // cerdo
+  ],
+};
+
 const SETS: Record<string, WalkSet> = {
   'ambiente-1-2v2': {
     key: 'park-walkers',
@@ -93,6 +108,8 @@ const SETS: Record<string, WalkSet> = {
       { speed: 45, fps: 10, maxPlays: 2, slope: { x0: 1270, y0: 201, x1: 1020, y1: 264, adultH: 40 } },
     ],
   },
+  'ambiente-granja-1v1': FARM_WALKERS,
+  'ambiente-granja-2v2': FARM_WALKERS,
   /**
    * (23-11-2026, usuario) CIUDAD (`ambiente-3`, hoja autos-ciudad: auto gris, SUV, camioneta roja, camión; 8 cuadros de ruedas, de 3/4 mirando a la
    * IZQUIERDA y hacia la cámara). Bajan por el carril de abajo de la CALLE de la izquierda (entre la amarilla doble y la reja verde).
@@ -128,7 +145,6 @@ export function queueWalkers(load: Phaser.Loader.LoaderPlugin, ambiente: string)
   if (set && !load.textureManager.exists(set.key)) load.spritesheet(set.key, set.meta.file, { frameWidth: set.meta.cell.w, frameHeight: set.meta.cell.h });
   if (set?.front && !load.textureManager.exists(set.front.key)) load.image(set.front.key, set.front.file);
 }
-export const queueParkWalkers = (load: Phaser.Loader.LoaderPlugin) => queueWalkers(load, 'ambiente-1-2v2');
 
 /** Empieza los paseos (llamar una vez al dibujar el ambiente). `img` = esquina de arriba a la izquierda y escala de la imagen. */
 export function startWalkers(scene: Phaser.Scene, ambiente: string, img: { left: number; top: number; s: number }, clock: AmbientClock) {
@@ -216,7 +232,6 @@ export function startWalkers(scene: Phaser.Scene, ambiente: string, img: { left:
     });
   next(1500);
 }
-export const startParkWalkers = (scene: Phaser.Scene, img: { left: number; top: number; s: number }, clock: AmbientClock) => startWalkers(scene, 'ambiente-1-2v2', img, clock);
 
 /**
  * (21-11-2026, usuario) NIEVE cayendo suave sobre el ambiente de nieve: copos chicos por detrás de la cancha (depth bajo el partido) y

@@ -9,14 +9,14 @@ import { freshPick } from '../fx/tutorialVariety';
  * - Ambiente: imagen (estadio, focos, vallas). Su suelo hace de "pista exterior". Se escala y desplaza
  *   para que el muro del fondo de la imagen quede justo detrás de la cancha.
  * - Cancha: dibujada por código con `project()` para que líneas y física calcen siempre.
- *   Su estilo depende del ambiente: 'hard' (pista dura azul) o 'clay' (arcilla sobre la textura de la imagen).
+ *   Su estilo depende del ambiente: pista dura, arcilla o césped sobre la textura del fondo.
  * - Al empezar cada partido se elige un ambiente al azar entre los que estén cargados.
  *
  * La red NO se dibuja aquí (va en MatchScene, en su propia capa de profundidad).
  * Devuelve false si no hay ningún ambiente cargado (MatchScene usa entonces su cancha de siempre).
  */
 
-export type Surface = 'hard' | 'clay';
+export type Surface = 'hard' | 'clay' | 'grass';
 
 export interface Ambiente {
   key: string;
@@ -63,6 +63,14 @@ export interface Ambiente {
   court?: keyof typeof HARD_COLORS;
 }
 
+// Los dos modos comparten el fondo y la geometría de la valla de madera.
+const FARM_AMBIENTE: Omit<Ambiente, 'key' | 'only'> = {
+  file: 'ambiente-granja-2v2.webp', w: 1536, h: 1536, scaleH: 1024,
+  courtDY: 12, zoom: 0.7, fixedScale: true, anchorY: 475,
+  wallBottomY: 386, wallTopY: 310, fenceTopY: 310,
+  surface: 'grass', sky: 0x27bcfe, footer: 0x43aa02, edges: { top: 0x27bcfe, bottom: 0x43aa02 },
+};
+
 /** Ambientes panorámicos optimizados en WebP, cargados aleatoriamente al iniciar cada partido. */
 export const AMBIENTES: Ambiente[] = [
   // (22-11-2026, usuario) rehecho: SIN vallas laterales, gradas pegadas a la cancha (espectadores), farol del centro APAGADO (su luz la pone el código). Muro medido sobre la imagen nueva. zoom 0.7: las esquinas de las gradas entran en pantalla
@@ -94,6 +102,8 @@ export const AMBIENTES: Ambiente[] = [
   // pie y 268 (x 1,2249). Cancha de basalto (court 'volcano') con las líneas de halo naranja. Solo sale en EVENTOS (domain/eventosConfig.ts)
   { key: 'ambiente-evento-1', file: 'ambiente-evento-1.webp', w: 1536, h: 1536, scaleH: 1024, courtDY: 52, zoom: 0.7, fixedScale: true, wallBottomY: 328, wallTopY: 284, fenceTopY: 233, surface: 'hard', court: 'volcano', sky: 0x2b1352, footer: 0x1d1b2b, edges: { top: 0x3a1a62, bottom: 0x1d1b2b }, only: 'evento' },
   { key: 'ambiente-1-2v2', file: 'ambiente-1-2v2.webp', w: 1536, h: 1536, scaleH: 1024, courtDY: 52, zoom: 0.7, fixedScale: true, anchorY: 431, wallBottomY: 387, wallTopY: 285, fenceTopY: 184, surface: 'hard', court: 'green', sky: 0x2a7ba4, footer: 0x0caf36, edges: { top: 0x2e69c7, bottom: 0x02af3a }, only: '2v2' }, // footer = verde del pasto de abajo de la imagen
+  { ...FARM_AMBIENTE, key: 'ambiente-granja-2v2', only: '2v2' },
+  { ...FARM_AMBIENTE, key: 'ambiente-granja-1v1' },
 ];
 
 /** (19-11-2026) Ambientes cargados para este modo: el 2v2 usa los suyos (`only: '2v2'`) si hay alguno cargado; el 1v1 nunca los usa. */
@@ -107,7 +117,32 @@ function ambientesFor(_scene: Phaser.Scene, doubles: boolean): Ambiente[] {
   return only.length ? only : all1v1;
 }
 /** (22-11-2026, usuario) ambientes que entran al sorteo del 1v1; null = aleatorio entre todos */
-const SORTEO_1V1: string[] | null = ['ambiente-1', 'ambiente-2', 'ambiente-3', 'ambiente-4'];
+const SORTEO_1V1: string[] | null = ['ambiente-1', 'ambiente-2', 'ambiente-3', 'ambiente-4', 'ambiente-granja-1v1'];
+const LAST_SINGLES_AMBIENTE = 'gamenxo.lastSinglesAmbiente';
+
+export function lastSinglesAmbiente(): string | null {
+  try {
+    return localStorage.getItem(LAST_SINGLES_AMBIENTE);
+  } catch {
+    return null;
+  }
+}
+
+export function rememberSinglesAmbiente(scene: Phaser.Scene, key: string) {
+  if (!ambientesFor(scene, false).some((a) => a.key === key)) return;
+  try {
+    localStorage.setItem(LAST_SINGLES_AMBIENTE, key);
+  } catch {
+    /* sin almacenamiento */
+  }
+}
+
+function randomSinglesAmbiente(pool: Ambiente[]): string {
+  const last = lastSinglesAmbiente();
+  // El último tiene un cuarto del peso de cada uno de los demás.
+  const weighted = pool.flatMap(({ key }) => key === last ? [key] : [key, key, key, key]);
+  return Phaser.Utils.Array.GetRandom(weighted);
+}
 
 /** y en pantalla donde debe quedar el muro del fondo (un poco por detrás de la cancha) */
 const WALL_AT_Y = 302;
@@ -151,11 +186,11 @@ export interface DrawnWall {
 }
 
 /**
- * Ambiente (cancha + música) de un partido ONLINE: sale del id de la sala, así que los dos teléfonos eligen el mismo sin enviarse nada
- * (en 1v1 y en 2v2). null = no hay imagen de ambiente cargada. Contra el bot sigue el sorteo de siempre (pickAmbiente).
+ * Ambiente de un partido online. Si la sala no indica uno, se usa su id para que ambos clientes elijan el mismo.
  */
-export function ambienteForRoom(scene: Phaser.Scene, roomId: string, doubles = false): string | null {
+export function ambienteForRoom(scene: Phaser.Scene, roomId: string, doubles = false, serverAmbiente?: string): string | null {
   const available = ambientesFor(scene, doubles);
+  if (serverAmbiente && available.some((a) => a.key === serverAmbiente)) return serverAmbiente;
   if (!available.length) return null;
   let h = 2166136261;
   for (const c of roomId) {
@@ -178,9 +213,10 @@ export function pickAmbiente(scene: Phaser.Scene, doubles = false): string | nul
   } catch {
     /* sin almacenamiento */
   }
-  const rnd = () => (Phaser.Utils.Array.GetRandom(available) as Ambiente).key;
   // (26-11-2026, usuario) tutorial: sin repetir mapa hasta conocerlos todos (fx/tutorialVariety.ts)
-  return available.find((a) => a.key === forced)?.key ?? (doubles ? rnd() : freshPick('map', available.map((a) => a.key), rnd));
+  return available.find((a) => a.key === forced)?.key ?? (doubles
+    ? Phaser.Utils.Array.GetRandom(available).key
+    : freshPick('map', available.map((a) => a.key), () => randomSinglesAmbiente(available)));
 }
 
 /** (21-11-2026) Ambiente que se usará en el partido (mismo criterio que drawCourtView): 'dev.ambiente' puede forzar cualquiera, luego el elegido (preferred) y si no, sorteo. null = no hay imágenes cargadas. */
@@ -197,8 +233,8 @@ export function resolveAmbiente(scene: Phaser.Scene, preferred?: string | null, 
   const hit = loaded.find((a) => a.key === forced) ?? available.find((a) => a.key === preferred) ?? loaded.find((a) => a.only === 'evento' && a.key === preferred);
   if (hit) return hit;
   const pool = available.length ? available : loaded;
-  const rnd = () => (Phaser.Utils.Array.GetRandom(pool) as Ambiente).key;
-  const k = doubles ? rnd() : freshPick('map', pool.map((a) => a.key), rnd); // (26-11-2026) tutorial: sin repetir mapa
+  if (doubles) return Phaser.Utils.Array.GetRandom(pool);
+  const k = freshPick('map', pool.map((a) => a.key), () => randomSinglesAmbiente(pool));
   return pool.find((a) => a.key === k) ?? null;
 }
 
@@ -231,6 +267,7 @@ export function drawCourtView(scene: Phaser.Scene, preferred?: string | null, do
   // ---------------------------------------------------------------- cancha (código)
   const g = scene.make.graphics({}, false);
   if (amb.surface === 'clay') drawClay(g);
+  else if (amb.surface === 'grass') drawGrass(g);
   else drawHard(g, HARD_COLORS[amb.court ?? 'blue']);
 
   // hornear en una textura (1 sola vez; rápido en el móvil)
@@ -301,6 +338,13 @@ function strokeLines(g: Phaser.GameObjects.Graphics, w: number, col: number, a: 
     const a1 = P(x1, y1);
     g.lineBetween(a0.x, a0.y, a1.x, a1.y);
   }
+}
+
+function drawGrass(g: Phaser.GameObjects.Graphics) {
+  // Tinte de pasto cortado sobre la textura del prado.
+  g.fillStyle(0x166522, 0.24);
+  quad(g, COURT.left, dT, COURT.right, dB);
+  strokeLines(g, 5, 0xfffdf2, 0.96);
 }
 
 /** Mancha de luz suave (varias elipses superpuestas). */

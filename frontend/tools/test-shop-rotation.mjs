@@ -23,7 +23,8 @@ const test = (name, fn) => {
 const HOUR = 3600_000;
 const t0 = Date.UTC(2026, 10, 15, 15, 0); // 12:00 en Chile (verano)
 const ids = (kind, now) => R.shopOffers(kind, now).map((i) => i.id);
-const count = (kind) => SHOP_ITEMS.filter((i) => i.kind === kind && i.available).length;
+// los DEFENSIVOS de mascota (petOnly) no rotan: solo se venden en MASCOTAS
+const count = (kind) => SHOP_ITEMS.filter((i) => i.kind === kind && i.available && !i.petOnly).length;
 
 test('cada categoría con rotación muestra 3 (o los que haya)', () => {
   for (const kind of ['charge', 'smash', 'defensive', 'inferno']) assert.equal(R.shopOffers(kind, t0).length, Math.min(3, count(kind)), kind);
@@ -38,7 +39,21 @@ test('cada rotación de ULTI rebaja una sola carta y nunca una legendaria', () =
     assert.notEqual(deal.rarity, 'legendaria');
     assert.deepEqual(deal.discount, { percent: 30, originalPrice: base.price, originalClp: base.clp });
     assert.equal(deal.price, Math.round(base.price * 0.7));
-    assert.equal(deal.clp, Math.round(base.clp * 0.7));
+    assert.equal(deal.clp, R.offerClp(base.clp));
+  }
+});
+test('la oferta en pesos baja al precio terminado en 90: nunca cobra más que el −30 %', () => {
+  assert.deepEqual([1490, 1990, 2490, 2790].map(R.offerClp), [990, 1390, 1690, 1890]);
+  for (const it of SHOP_ITEMS.filter(R.discountable)) {
+    const p = R.offerClp(it.clp);
+    assert.equal(p % 100, 90, it.id);
+    assert.ok(p <= Math.round(it.clp * 0.7) && p > it.clp * 0.6, `${it.id}: ${p}`);
+  }
+});
+test('los legendarios nunca tienen rebaja; solo ULTI, ZONA y EFECTO PELOTA', () => {
+  for (const it of SHOP_ITEMS) {
+    if (it.rarity === 'legendaria') assert.equal(R.discountable(it), false, it.id);
+    if (R.discountable(it)) assert.ok(['inferno', 'zone', 'style'].includes(it.kind), it.id);
   }
 });
 test('la ULTI cobra el precio de la oferta y rechaza una cotización distinta', () => {
@@ -61,6 +76,7 @@ test('solo Tulipanes y Corazones tienen descuento en Efecto Pelota', () => {
     assert.equal(deal.rarity, 'epica');
     assert.equal(deal.discount.percent, 30);
     assert.equal(deal.price, Math.round(deal.discount.originalPrice * 0.7));
+    assert.equal(deal.clp, R.offerClp(deal.discount.originalClp));
     const player = { ...newPlayer(), level: 20, gems: deal.price };
     const bought = R.purchaseOffered(player, deal.id, t0, { price: deal.price });
     assert.ok(bought.ok);

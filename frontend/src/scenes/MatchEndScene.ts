@@ -541,7 +541,7 @@ export class MatchEndScene extends Phaser.Scene {
     c.add(g);
 
     // --- marcador: [JUGADOR]  2 - 1  [RIVAL]
-    const nameStyle = { fontFamily: FONT, fontSize: '22px', stroke: '#0a1638', strokeThickness: 4 };
+    const nameStyle = { fontFamily: FONT, fontSize: '27px', stroke: '#0a1638', strokeThickness: 5 }; // (09-12-2026, usuario) nombres un poco más grandes (antes 22 px; fitText los achica si no caben)
     const scoreY = 52;
     const sc = this.add
       .text(0, scoreY, `${d.playerGames} - ${d.rivalGames}`, { fontFamily: FONT, fontSize: '54px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 7 })
@@ -1418,6 +1418,14 @@ export class MatchEndScene extends Phaser.Scene {
       const a0 = won ? entry : rivalStake;
       const cnt = { v: 0 };
       let coinTransformed = false;
+      /** (09-12-2026, usuario) la moneda-4 del ganador PALPITA (un poco: no sale de la card) mientras le llegan las monedas; para al terminar */
+      let winPulse: Phaser.Tweens.Tween | null = null;
+      let winArt: { img: Phaser.GameObjects.Image; s: number } | null = null;
+      const stopWinPulse = () => {
+        winPulse?.stop();
+        winPulse = null;
+        if (winArt?.img.active) this.tweens.add({ targets: winArt.img, scale: winArt.s, duration: 160, ease: 'Sine.easeOut' });
+      };
       this.tweens.add({
         targets: cnt,
         v: moved,
@@ -1474,6 +1482,9 @@ export class MatchEndScene extends Phaser.Scene {
               to.coin.add(ghost4);
               to.coin.bringToTop(flash);
               this.tweens.add({ targets: ghost4, alpha: 0, duration: 380, delay: 60, ease: 'Quad.easeOut', onComplete: () => ghost4.destroy() });
+              // palpita mientras siguen llegando monedas: +7 % y vuelve (WIN_COIN_PX ya deja margen en la card)
+              winArt = { img: art, s: art.scaleX };
+              if (cnt.v < moved) winPulse = this.tweens.add({ targets: art, scale: art.scaleX * 1.07, duration: 150, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
               this.tweens.add({ targets: flash, alpha: 0, duration: 420, delay: 60, ease: 'Quad.easeOut', onComplete: () => flash.destroy() });
               // resplandor detrás de la moneda, el mismo del personaje ganador (end-soft-glow), late igual
               if (this.textures.exists('end-soft-glow')) {
@@ -1502,6 +1513,7 @@ export class MatchEndScene extends Phaser.Scene {
           from.center();
         },
         onComplete: () => {
+          stopWinPulse(); // (09-12-2026) ya llegaron todas: deja de palpitar
           // ganador en VERDE (ganó las monedas) y perdedor en ROJO suave
           if (!two && !r.demo && won) this.coinCard?.countTo(r.pot); // (09-12-2026) la card MONEDAS de arriba muestra el total ganado
           to.g.setTexture(boxTex('win')); // verde: ganó las monedas

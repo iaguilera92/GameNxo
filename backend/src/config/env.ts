@@ -1,7 +1,14 @@
 /**
  * Configuración del servidor por variables de entorno (con valores por defecto para pruebas LAN).
  * En producción (AWS EC2, systemd/pm2) se definen en /etc/nxogames.env (ver .env.example): el código no cambia.
+ * (09-12-2026) En el PC, si existe backend/.env se carga aquí (no pisa variables ya definidas). backend/.env NO va a git.
  */
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const LOCAL_ENV = fileURLToPath(new URL('../../.env', import.meta.url)); // backend/.env (igual desde src/ o dist/)
+if (existsSync(LOCAL_ENV)) process.loadEnvFile(LOCAL_ENV);
+
 const num = (v: string | undefined, def: number) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : def;
@@ -57,4 +64,8 @@ export const CONFIG = {
   /** reglas del partido: las mismas que el modo BOT (frontend/src/config.ts: GAMES_TO_WIN, GOLDEN_POINT) */
   gamesToWin: num(process.env.GAMES_TO_WIN, 2),
   goldenPoint: process.env.GOLDEN_POINT === '1',
+  /** (09-12-2026) BASE DE DATOS Supabase: URL del proyecto (https://<proyecto>.supabase.co). Vacía = el servidor funciona sin BD */
+  supabaseUrl: (process.env.SUPABASE_URL ?? '').trim().replace(/\/+$/, ''),
+  /** clave SECRETA de Supabase (sb_secret_… o service_role). Solo en el servidor: nunca en la app, en git ni en un log */
+  supabaseSecretKey: (process.env.SUPABASE_SECRET_KEY ?? '').trim(),
 };

@@ -195,8 +195,6 @@ function inShopNow(id: string): boolean {
   return shopOffers(kind, Date.now(), getPlayer()).some((it) => it.id === id);
 }
 
-/** (09-12-2026) ODDIE (perro): mascota aún bloqueada en MASCOTAS (solo su imagen de reposo) */
-const ODDIE_KEY = 'mascota-oddie-quieto';
 
 export class CustomizeScene extends Phaser.Scene {
   private guideOverlay?: Phaser.GameObjects.Container;
@@ -247,7 +245,6 @@ export class CustomizeScene extends Phaser.Scene {
     // (09-12-2026) JAMES y FLACA
     if (isDevMode() || isMascotaId(getPlayer().equipped.mascota) || petsUnlocked(getPlayer())) {
       for (const id of MASCOTA_IDS) { queueMascotaPerfil(this.load, id); queueMascotaQuieto(this.load, id); }
-      if (!this.textures.exists(ODDIE_KEY)) this.load.image(ODDIE_KEY, 'assets/mascotas/oddie-quieto.webp'); // (09-12-2026) ODDIE: aún bloqueada
     } // (09-12-2026) las mismas texturas que el menú (la vitrina usa la de REPOSO)
     const emotes = BUTTON_ART.emotes;
     if (!this.textures.exists(emotes.key)) this.load.image(emotes.key, emotes.file);
@@ -720,18 +717,13 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     const previewOf = (id: MascotaId) => (x: number, y: number, size: number) => {
       const key = PET_ART[id].perfil;
       const img = this.textures.exists(key) ? this.add.image(x, y, key, trimFrame(this, key)) : this.add.image(x, y, PET_ART.perro.perfil, trimFrame(this, PET_ART.perro.perfil));
-      img.setScale((size * 0.9) / Math.max(img.width, img.height));
-      return img;
-    };
-    const oddieImg = (x: number, y: number, size: number) => {
-      const img = this.add.image(x, y, ODDIE_KEY).setFlipX(true); // (09-12-2026, usuario) mirando al otro lado (la imagen no se toca)
-      img.setScale((size * 0.9) / Math.max(img.width, img.height));
-      return img;
+      return img.setFlipX(id === 'oddie').setScale((size * 0.9) / Math.max(img.width, img.height));
     };
     const DESC: Record<MascotaId, string> = {
       perro: 'Tu primera mascota: te acompaña en el menú, en PERSONALIZAR, en la presentación y en el partido.',
       flaca: 'Una gata que te acompaña en el menú, en PERSONALIZAR, en la presentación y en el partido.',
       gorda: 'Una gata tricolor que te acompaña en el menú, en PERSONALIZAR, en la presentación y en el partido.',
+      oddie: 'Una perrita de pelo rizado que te acompaña en el menú, en PERSONALIZAR, en la presentación y en el partido.',
     };
     openPowerDialog(this, {
       title: 'MASCOTAS',
@@ -761,20 +753,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
           defChanged = getPlayer().equipped.defensive === defOf(id);
           commit((state) => unequipMascota(state));
         },
-      })).concat(this.textures.exists(ODDIE_KEY) ? [{
-        // (09-12-2026, usuario) ODDIE: se ve (apagada, con candado) pero aún no se puede elegir; sin EN ACCIÓN hasta que tenga sus hojas.
-        // Su imagen tal cual (oddie-quieto.png, sin recortar)
-        id: 'oddie',
-        name: 'ODDIE',
-        desc: 'Un perro que pronto te acompañará en el menú, en PERSONALIZAR, en la presentación y en el partido.',
-        lockedNote: 'Próximamente.',
-        owned: false,
-        showLocked: true,
-        noDemo: true,
-        equipped: false,
-        preview: oddieImg,
-        thumb: oddieImg,
-      }] : []),
+      })),
       // (usuario) deslizando, EN ACCIÓN: tu personaje en la cancha con la mascota al lado, que hace su DEFENSIVO al llegar la pelota; abajo, COMPRAR
       // (dinero virtual o real) o, si ya la tienes, ASIGNAR / QUITAR el DEFENSIVO
       // la demostración sale cuando la mascota (carrera, reposo y DEFENSIVO) ya está cargada: sin aparecer de golpe

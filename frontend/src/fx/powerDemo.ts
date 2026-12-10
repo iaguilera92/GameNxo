@@ -39,7 +39,7 @@ import { type TrailFx, type TrailLook, TrailParticles, drawRibbon } from './ball
 import { EnergyDemo } from './energyDemo';
 import { HELICOPTER } from '../logic/EnergyRally';
 import { dogDefHitMs, dogDefLayout, dogDefPose, dogDefRunMs, ensurePetAnims, petArt, petDashFx, petDefReady } from '../mascotas/mascotaArt';
-import { petOfDefensive } from '../domain/defensivePowers';
+import { isDefensivePower, petOfDefensive } from '../domain/defensivePowers';
 import type { MascotaId } from '../domain/player';
 import { FONT } from '../ui/theme';
 /** mascota de la demo: a la derecha del personaje (unidades de cancha en +y), como PET_SIDE_Y del partido */
@@ -881,6 +881,7 @@ class DefensiveDemo implements PowerDemo {
       case 'perro':
       case 'flaca':
       case 'gorda':
+      case 'oddie':
         return this.execDog() ?? this.execDash();
       default:
         return this.execDash();
@@ -1130,7 +1131,7 @@ class DefensiveDemo implements PowerDemo {
           // la pelota llegó: se congela la jugada y sale el perro
           const ball = { x: this.ball.x, y: this.ball.y, z: this.ball.z };
           const from = { ...p.pos };
-          const runMs = dogDefRunMs(Math.hypot(ball.x - from.x, ball.y - from.y));
+          const runMs = dogDefRunMs(Math.hypot(ball.x - from.x, ball.y - from.y), this.petId);
           hitMs = dogDefHitMs(runMs, this.petId);
           this.slowK = 0;
           // penumbra: solo se ven el personaje, la mascota y la pelota (la misma del TIEMPO LENTO)
@@ -2399,9 +2400,8 @@ export function createPetDemo(scene: Phaser.Scene, parent: Phaser.GameObjects.Co
   parent.add(tag);
   scene.tweens.add({ targets: g, alpha: { from: 0.75, to: 1 }, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   return {
-    // (09-12-2026) el id del hueco es la mascota (perro / flaca): su DEFENSIVO
     setPower: (id) => {
-      if (id !== 'perro' && id !== 'flaca' && id !== 'gorda') return;
+      if (!isDefensivePower(id) || !petOfDefensive(id)) return;
       d.setPetPower(id);
     },
     setActive: (on: boolean) => d.setActive(on),

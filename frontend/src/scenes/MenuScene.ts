@@ -199,6 +199,7 @@ export class MenuScene extends Phaser.Scene {
       centerText: toCustomize || step === 'daily' || step === 'shop' || step === 'friends' || step === 'bet' || step === 'l11', // (25-11-2026, usuario) centrado: no choca con el personaje ni la mano
       ...(step === 'bet' ? { big: true, sub: 'Si ganas recibes monedas', subSize: 32, textUp: 18 } : {}), // (04-12-2026, usuario) un poco más arriba y la explicación más grande (menos que APOSTAR)
       ...(step === 'l11' ? { big: true, sub: 'Toca para jugar', subSize: 32, textUp: 18 } : {}),
+      ...(step === 'daily' ? { textSize: 40 } : step === 'shop' ? { textSize: 48, textUp: 14, textDy: -14 } : {}), // (09-12-2026, usuario) nivel 5: ABRE LA TIENDA aún más grande (48) y un poco más arriba (14 px) // (09-12-2026, usuario) nivel 3: ABRE TU PREMIO DIARIO un poco más grande (antes 32)
     });
     if (l11First) this.time.delayedCall(350, () => this.sys.isActive() && this.profileEquipFx(target, this.doublesSmallBtn ?? undefined)); // el efecto de desbloqueo sobre el botón
     // (26-11-2026, usuario) AMIGOS aún no está listo: solo se avisa (3 s) y la guía sigue
@@ -355,6 +356,27 @@ export class MenuScene extends Phaser.Scene {
   private hero: { obj: Phaser.GameObjects.Image | Phaser.GameObjects.Container; rect: { x: number; y: number; w: number; h: number } } | null = null;
   /** Entregando premios de la partida o de la ruleta. */
   private rewardsBusy = false;
+  /** (09-12-2026, usuario: "apreté JUGAR varias veces rápido y no entraba") ya se está saliendo a jugar: los demás toques no hacen nada */
+  private leavingToPlay = false;
+
+  /**
+   * Sale del menú a jugar UNA vez: fundido a negro FORZADO (si el fadeIn de entrada aún corría, el fadeOut normal se ignoraba y
+   * 'camerafadeoutcomplete' no llegaba nunca: el menú quedaba trabado) y, por si el evento no llega, arranca igual a los 450 ms.
+   */
+  private leaveToPlay(go: () => void) {
+    if (this.leavingToPlay) return;
+    this.leavingToPlay = true;
+    let done = false;
+    const fire = () => {
+      if (done || !this.sys.isActive()) return;
+      done = true;
+      go();
+    };
+    const cam = this.cameras.main;
+    cam.once('camerafadeoutcomplete', fire);
+    cam.fade(200, 0, 0, 0, true);
+    setTimeout(fire, 450);
+  }
   private rewardInputLocked = false;
 
   private setRewardsBusy(busy: boolean) {
@@ -401,6 +423,8 @@ export class MenuScene extends Phaser.Scene {
   private matchCoins = 0;
   /** pone el monedero de arriba en un valor al instante (cada moneda que llega suma su parte) */
   private coinSet: ((v: number) => void) | null = null;
+  /** (08-12-2026, usuario) lo cobrado en el PASE antes de volver al menú: los contadores lo suman al entrar */
+  private passGain: { coins: number; cash: number } | null = null;
   /** monedas de la LIGA (apuesta Ranked ganada) que la card de la liga aún no muestra: bajan al llegar cada moneda */
   private leagueHold = 0;
   /** Liga elegida en las pestañas de la tarjeta junto al Pase. */
@@ -421,6 +445,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create() {
+    this.leavingToPlay = false;
     // Precarga no bloqueante: mientras el jugador está en el menú dejamos listo su personaje para la próxima partida.
     // El rival/compañero se carga después del emparejamiento, cuando ya conocemos exactamente qué skin se usará.
     this.time.delayedCall(0, () => {
@@ -466,6 +491,8 @@ export class MenuScene extends Phaser.Scene {
     // (18-11-2026, usuario) monedas que entraron con la(s) partida(s) (MatchEndScene): vuelan al monedero ANTES de la EXP
     this.matchCoins = Math.max(0, (this.registry.get('menu.coinGain') as number | undefined) ?? 0);
     this.registry.remove('menu.coinGain');
+    this.passGain = (this.registry.get('menu.passGain') as { coins: number; cash: number } | undefined) ?? null;
+    this.registry.remove('menu.passGain');
     this.coinSet = null;
     // lo que de eso sumó a la LIGA: la card de la liga lo espera (solo si hay monedas que animar)
     this.leagueHold = this.matchCoins > 0 ? Math.max(0, (this.registry.get('menu.leagueGain') as number | undefined) ?? 0) : 0;
@@ -584,38 +611,36 @@ export class MenuScene extends Phaser.Scene {
       const p = getPlayer();
       const step = isDevMode() ? null : guidedStep(p.level, p.tutorial);
       if (step === 'l11') return;
+      if (this.leavingToPlay) return; // otro toque mientras ya sale
       uiSound(this, 'play'); // arranque del partido: golpe + whoosh + acorde
       const guide = step === 'play' ? 'first' : step === 'spin' ? 'spin' : step === 'l3' ? 'l3' : step === 'l4' ? 'l4' : step === 'l6' ? 'l6' : p.level === 7 && !p.tutorial?.includes(GUIDE.l7) ? 'l7' : p.level === 8 && !p.tutorial?.includes(GUIDE.l8) ? 'l8' : p.level === 9 && !p.tutorial?.includes(GUIDE.l9) ? 'l9' : p.level === 5 && !p.tutorial?.includes(GUIDE.l5) ? 'l5' : undefined; // (26-11-2026) nivel 5 guiado
       if (!guide && tutorialBetLevel(p.level, isDevMode())) {
-        this.cameras.main.fadeOut(200, 0, 0, 0);
-        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Matchmaking', { tutorialBet: true, from: 'Menu' }));
+        this.leaveToPlay(() => this.scene.start('Matchmaking', { tutorialBet: true, from: 'Menu' }));
         return;
       }
       if (!isDevMode() && p.level <= 15) {
+        this.leavingToPlay = true;
         this.scene.start('Matchmaking', { skipSearch: true, from: 'Menu', guide });
         return;
       }
       // (24-11-2026, usuario) niveles 16 a 19: partido COMPLETO amistoso contra el bot (sin apuesta: las ligas se abren en el nivel 20)
       if (!isDevMode() && p.level < MAX_LEVEL) {
-        this.cameras.main.fadeOut(200, 0, 0, 0);
-        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Matchmaking', { unranked: true, from: 'Menu' }));
+        this.leaveToPlay(() => this.scene.start('Matchmaking', { unranked: true, from: 'Menu' }));
         return;
       }
       // datos del flujo BOT de siempre: Ranked con la apuesta elegida, o AMISTOSO sin monedas
       const botFlow = bet ? { ranked: { bet }, from: 'Menu' } : { unranked: true, from: 'Menu' };
       // con servidor multijugador configurado: primero se busca un rival real 5 s (LanSearch); sin rival, el BOT
       const lan = serverUrl() !== null;
-      this.cameras.main.fadeOut(200, 0, 0, 0);
-      this.cameras.main.once('camerafadeoutcomplete', () => (lan ? this.scene.start('LanSearch', { fallback: botFlow }) : this.scene.start('Matchmaking', botFlow)));
+      this.leaveToPlay(() => (lan ? this.scene.start('LanSearch', { fallback: botFlow }) : this.scene.start('Matchmaking', botFlow)));
     }, () => {
-      if (this.rewardsBusy) return;
+      if (this.rewardsBusy || this.leavingToPlay) return;
       uiSound(this, 'play');
-      this.cameras.main.fadeOut(200, 0, 0, 0);
       // (03-12-2026, usuario: "si no invitamos a nadie se asigna un bot como compañero") JUGAR 2V2 sin invitar = compañero BOT (contra 2 bots),
       // sin buscar un compañero al azar en línea. Con un amigo, se juega desde INVITAR AMIGO (sala privada, ui/DuelDialogs.ts)
       const fb = { unranked: false, from: 'Menu', mode: '2v2' };
       this.previewPartnerSkin = null;
-      this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Matchmaking', fb));
+      this.leaveToPlay(() => this.scene.start('Matchmaking', fb));
     });
 
     // --- ruletas diarias (encima de JUGAR). Una ruleta recién ganada se abre sola UNA vez.
@@ -904,11 +929,20 @@ export class MenuScene extends Phaser.Scene {
   private heroGlow(color: number) {
     const hero = this.hero;
     if (!hero) return;
-    const o = hero.obj as unknown as { preFX?: Phaser.GameObjects.Components.FX | null; postFX?: Phaser.GameObjects.Components.FX | null };
-    const fx = o.preFX ?? o.postFX ?? null;
-    const glow = fx?.addGlow(color, 0, 0, false, 0.1, 12);
-    if (glow && fx) {
-      this.tweens.add({ targets: glow, outerStrength: 7, duration: 260, yoyo: true, hold: 700, ease: 'Sine.easeInOut', onComplete: () => fx.remove(glow) });
+    // (09-12-2026, usuario: "desapareció el personaje y salió un cuadrado del color de la pasiva") SIN preFX (Glow): en el teléfono dibujaba un
+    // cuadro en vez del personaje. Ahora: copias del retrato (mismo cuadro, ancla, escala y volteo) rellenas del color, en ADD: un halo detrás
+    // (algo más grande) y un velo encima que sube y se apaga
+    const src = hero.obj;
+    if (src instanceof Phaser.GameObjects.Image) {
+      const copy = (grow: number, depth: number) =>
+        this.add.image(src.x, src.y, src.texture.key, src.frame.name).setOrigin(src.originX, src.originY).setScale(src.scaleX * grow, src.scaleY * grow)
+          .setFlipX(src.flipX).setTintFill(color).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth).setAlpha(0);
+      const halo = copy(1.05, src.depth - 0.01);
+      const veil = copy(1, src.depth + 0.01);
+      // siguen el "salto" de escala del personaje (masteryLevelUpFx)
+      const follow = () => { if (src.active) { halo.setScale(src.scaleX * 1.05, src.scaleY * 1.05); veil.setScale(src.scaleX, src.scaleY); } };
+      this.tweens.add({ targets: halo, alpha: 0.75, duration: 260, yoyo: true, hold: 700, ease: 'Sine.easeInOut', onUpdate: follow, onComplete: () => halo.destroy() });
+      this.tweens.add({ targets: veil, alpha: 0.35, duration: 260, yoyo: true, hold: 500, ease: 'Sine.easeInOut', onComplete: () => veil.destroy() });
       return;
     }
     const b = hero.obj.getBounds();
@@ -2158,7 +2192,7 @@ export class MenuScene extends Phaser.Scene {
     const dev = isDevMode();
     if (two) {
       // 1v1 chico: solo el texto; elige la LIGA de siempre
-      arcadeButton(this, lx, y, lw, h, '1v1', () => this.setLeagueMode('1v1'), { palette: 'yellow' });
+      arcadeButton(this, lx, y, lw, h, '1v1', () => this.setLeagueMode('1v1'), { palette: 'yellow', noShadow: true }); // (08-12-2026, usuario) sin la sombra 3D
       // 2v2 grande: con la apuesta en MONEDAS 2V2 (x1 / x2); tocarlo abre el diálogo ELEGIR AMIGO / JUGAR
       this.doublesBtn = doublesPlayButton(this, rx, y, rw, h, () => this.openDoublesMenu(), !dev);
     } else {
@@ -2306,9 +2340,11 @@ export class MenuScene extends Phaser.Scene {
       g.lineStyle(5, 0xffffff, 0.9).strokeCircle(0, 0, r);
       g.fillStyle(0xffffff, 1).fillRoundedRect(-r * 0.45, -6, r * 0.9, 12, 6).fillRoundedRect(-6, -r * 0.45, 12, r * 0.9, 6);
       invite.add(g);
-      invite.setSize(laneWidth, r * 2 + 120).setInteractive({ useHandCursor: true });
-      invite.input!.hitArea.setTo(-laneWidth / 2, -r - 10, laneWidth, r * 2 + 120);
-      invite.on('pointerup', () => this.invitePartner());
+      // (08-12-2026, usuario: "el círculo también debe permitir invitar") zona propia que cubre el círculo y lo de abajo (el hitArea del contenedor quedaba
+      // corrido: se mide desde su esquina, no desde el centro, y el círculo no respondía)
+      const hit = this.add.zone(0, 50, laneWidth, r * 2 + 120).setInteractive({ useHandCursor: true });
+      hit.on('pointerup', () => this.invitePartner());
+      invite.add(hit);
       this.tweens.add({ targets: g, scale: { from: 0.94, to: 1.06 }, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
 
@@ -2390,8 +2426,20 @@ export class MenuScene extends Phaser.Scene {
     // columna de 2 filas en el alto de la card del perfil: monedas de la cuenta · dinero virtual. A su derecha, ajustes.
     this.coinCounter(gx - gs / 2 - 10, y + COUNTER_TOP);
     // dinero (billetes): saldo real, en vivo; al tocarlo lleva a la Tienda
-    const cash = this.counter(gx - gs / 2 - 10, y + COUNTER_TOP + COUNTER_STEP, 'cash', getPlayer().gems.toLocaleString('es-CL'));
+    // (08-12-2026, usuario) el DINERO cobrado en el PASE se ve sumarse al volver (1 s, desde lo que había)
+    const passCash = this.passGain?.cash ?? 0;
+    const cash = this.counter(gx - gs / 2 - 10, y + COUNTER_TOP + COUNTER_STEP, 'cash', Math.max(0, getPlayer().gems - passCash).toLocaleString('es-CL'));
     const cashTxt = cash.getData('text') as Phaser.GameObjects.Text;
+    if (passCash > 0) {
+      const cv = { v: getPlayer().gems - passCash };
+      cashTxt.setColor('#ffe27a');
+      this.tweens.add({ targets: cv, v: getPlayer().gems, delay: 250, duration: 1000, ease: 'Cubic.easeOut',
+        onUpdate: () => { cashTxt.setText(Math.round(cv.v).toLocaleString('es-CL')); fitText(cashTxt, COUNTER_TEXT_W); },
+        onComplete: () => {
+          this.tweens.add({ targets: cashTxt, scale: { from: cashTxt.scale * 1.25, to: cashTxt.scale }, duration: 320, ease: 'Back.easeOut' });
+          this.time.delayedCall(500, () => cashTxt.active && cashTxt.setColor('#ffffff'));
+        } });
+    }
     const offCash = onPlayerChange((s) => {
       cashTxt.setText(s.gems.toLocaleString('es-CL'));
       fitText(cashTxt, COUNTER_TEXT_W);
@@ -2880,7 +2928,9 @@ export class MenuScene extends Phaser.Scene {
     // (21-11-2026) premio de la ruleta cobrado antes de abrir el menú: el contador espera a que lleguen las monedas (playCoinGain)
     const holdC = (this.wheelGain?.coins ?? 0) + this.matchCoins;
     // con monedas de la partida, el monedero arranca SIN ellas: suben al llegar cada moneda (playMatchCoins)
-    const prev = this.matchCoins > 0 ? now - holdC : (this.registry.get(KEY) as number | undefined) ?? (holdC > 0 ? now - holdC : undefined);
+    // (08-12-2026, usuario) al volver del PASE: las monedas cobradas allí se ven sumarse (desde el saldo de antes) en 1 s
+    const passCoins = this.passGain?.coins ?? 0;
+    const prev = this.matchCoins > 0 ? now - holdC : passCoins > 0 ? now - passCoins : (this.registry.get(KEY) as number | undefined) ?? (holdC > 0 ? now - holdC : undefined);
     const c = this.counter(right, y, 'coin', fmt(prev ?? now));
     this.coinObj = c;
     const txt = c.getData('text') as Phaser.GameObjects.Text;
@@ -2917,8 +2967,8 @@ export class MenuScene extends Phaser.Scene {
       this.tweens.add({
         targets: shown,
         v: to,
-        delay: 350,
-        duration: 900,
+        delay: passCoins > 0 ? 250 : 350,
+        duration: passCoins > 0 ? 1000 : 900,
         ease: 'Cubic.easeOut',
         onUpdate: () => {
           txt.setText(fmt(shown.v));

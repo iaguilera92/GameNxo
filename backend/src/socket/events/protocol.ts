@@ -78,6 +78,8 @@ export interface PlayerProfile {
   frame?: string;
   /** ESTILO DE ZONA (fire | shadow; sin él = Eléctrica): cómo se ve su ZONA en el partido */
   zone?: string;
+  /** (10-12-2026) MASCOTA equipada (perro | flaca | gorda; sin ella = ninguna): el rival online la ve seguirte en el partido, salvo que él tenga AJUSTES > OCULTAR MASCOTAS */
+  mascota?: string;
 }
 
 /** modo de la partida: 1v1 (de siempre) o 2v2 (2 humanos del MISMO equipo contra 2 bots que simula el host; 21-11-2026) */
@@ -85,6 +87,8 @@ export type GameMode = '1v1' | '2v2';
 
 export interface FindRequest {
   profile: PlayerProfile;
+  /** Último escenario de 1v1. null indica que el cliente admite el sorteo del servidor y aún no jugó. */
+  lastAmbiente?: string | null;
   /** sin él, '1v1' */
   mode?: GameMode;
   /** (27-11-2026) clave de sala privada (duelo entre amigos): solo empareja con quien mande la misma */
@@ -102,6 +106,8 @@ export interface SearchingMsg {
 
 export interface MatchedMsg {
   roomId: string;
+  /** Escenario de 1v1 elegido por el servidor para ambos jugadores. */
+  ambiente?: string;
   role: Role;
   opponent: PlayerProfile;
   /** modo de la sala (sin él, '1v1'). En '2v2' opponent es el COMPAÑERO (no hay rival humano: los rivales son bots que simula el host) */

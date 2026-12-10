@@ -194,7 +194,7 @@ export const SERVE = {
  * La velocidad es la horizontal de la pelota al salir (px/s de la cancha) × `perUnit` (solo para mostrarla en km/h; no cambia la física). Escala
  * calibrada con el tenis profesional: el saque más rápido del juego (DIRECTO perfecto) = 263 km/h, el récord.
  * (08-12-2026, usuario) el ROJO (FUERTE) solo sale con el saque EXACTO (SERVE.exactAcc: justo en lo más alto); cualquier otro saque llega como mucho
- * a VERDE aunque pase de 200 km/h. Vale para tu saque, el del bot (exacto con BOT_SERVE.exactChance) y el rival online (lo avisa su golpe: serveExact).
+ * a VERDE aunque pase de 200 km/h. (09-12-2026, usuario) y además desde 200 km/h: un exacto más lento (el normal, ~180) queda VERDE. Vale para tu saque, el del bot (exacto con BOT_SERVE.exactChance) y el rival online (lo avisa su golpe: serveExact).
  * Color del número y del borde (sin la regla de arriba): LEVE (amarillo, < 135) · BUENO (verde, 135-199) · FUERTE (rojo, desde 200). Con los valores de SERVE.speed: un saque
  * flojo (~130) y los segundos saques normales salen amarillos; un saque normal, uno perfecto (~188) o uno con efecto, verdes; solo el DIRECTO (~263)
  * y los saques más rápidos del bot salen rojos.

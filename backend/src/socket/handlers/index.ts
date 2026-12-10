@@ -46,8 +46,17 @@ const logForRoom = (room: Room, src: string, entry: Record<string, unknown>) => 
 
 /** (27-11-2026) socket -> id del teléfono (solo para anotar rivales/compañeros en AMIGOS) */
 const devices = new Map<string, string>();
+/** (10-12-2026) la CUENTA de quien juega (id y número), según el token de sesión que manda al conectarse */
+export type SocketAccount = { id: string; numero: number };
+export interface SocketHandlerOptions {
+  /** dueño de un token de sesión (null = token inválido). Sin esto (servidor sin BD) los sockets juegan sin cuenta, como antes */
+  identify?: (token: string) => Promise<SocketAccount | null>;
+}
+/** socket -> su cuenta (promesa: se resuelve en segundo plano al conectar). Nunca se reenvía al rival */
+const accounts = new Map<string, Promise<SocketAccount | null>>();
+const SESSION_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
-export function registerSocketHandlers(io: Server) {
+export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = {}) {
   const rooms = new RoomManager(
     { searchTimeoutMs: CONFIG.searchTimeoutMs, searchTimeout2v2Ms: CONFIG.searchTimeout2v2Ms, searchTimeoutPrivateMs: CONFIG.searchTimeoutPrivateMs, gamesToWin: CONFIG.gamesToWin, goldenPoint: CONFIG.goldenPoint },
     {
@@ -138,6 +147,11 @@ export function registerSocketHandlers(io: Server) {
 
   io.on('connection', (socket: Socket) => {
     log(`conectado ${short(socket.id)} desde ${clientIp(socket)}`);
+    // (10-12-2026) cuenta del jugador: token en handshake.auth.token (net/NetClient.ts). Un token malo no impide jugar: queda sin cuenta
+    const tok = (socket.handshake.auth as { token?: unknown } | undefined)?.token;
+    if (opts.identify && typeof tok === 'string' && SESSION_TOKEN.test(tok)) {
+      accounts.set(socket.id, opts.identify(tok).catch(() => null));
+    }
     const limiter = new SocketLimiter();
 
     /** Envuelve un manejador: límite de mensajes + un fallo aquí no tumba el servidor. */
@@ -187,6 +201,8 @@ export function registerSocketHandlers(io: Server) {
         const frame = typeof profile.frame === 'string' && ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'challenger'].includes(profile.frame) ? profile.frame : undefined;
         // estilo de ZONA (solo cosmético): ids conocidos; sin cuentas no se comprueba que lo haya comprado (igual que el marco)
         const zone = typeof profile.zone === 'string' && ['fire', 'shadow', 'ice', 'toxic', 'divine'].includes(profile.zone) ? profile.zone : undefined;
+        // (10-12-2026) MASCOTA (solo cosmético): las que tienen arte completo en el partido; sin cuentas no se comprueba que la tenga
+        const mascota = typeof profile.mascota === 'string' && ['perro', 'flaca', 'gorda'].includes(profile.mascota) ? profile.mascota : undefined;
         const clean = {
           name: profile.name.slice(0, 16),
           level: Math.max(1, Math.floor(Number(profile.level) || 1)),
@@ -197,6 +213,7 @@ export function registerSocketHandlers(io: Server) {
           ...(masteredCharacters === undefined ? {} : { masteredCharacters }),
           ...(frame ? { frame } : {}),
           ...(zone ? { zone } : {}),
+          ...(mascota ? { mascota } : {}),
           zoneStats: {
             strength: clampZone(rawZone.strength),
             speed: clampZone(rawZone.speed),
@@ -210,12 +227,19 @@ export function registerSocketHandlers(io: Server) {
         const key = typeof req?.key === 'string' && /^[a-f0-9]{8,32}$/.test(req.key) ? req.key : undefined;
         if (isDeviceId(req?.device)) devices.set(socket.id, req.device);
         // (03-12-2026) con clave también 2v2: INVITAR AMIGO de compañero (los dos juntos contra 2 bots en su sala privada)
-        const res = rooms.find(socket.id, clean, mode, key);
+        const lastAmbiente = req?.lastAmbiente === null || (typeof req?.lastAmbiente === 'string' && /^ambiente-[a-z0-9-]{1,24}$/.test(req.lastAmbiente))
+          ? req.lastAmbiente : undefined;
+        const res = rooms.find(socket.id, clean, mode, key, lastAmbiente);
         if (res.type === 'error') {
           socket.emit(EV.ERROR, { code: res.code, message: res.code === 'already_searching' ? 'Ya estás buscando partida' : 'Ya estás en una partida' });
           return;
         }
         const room = res.room;
+        // (10-12-2026) la cuenta de este jugador queda en su lugar de la sala (para contadores y rivales recientes; guardarlos: siguiente paso)
+        const seat = room.players.find((p) => p.id === socket.id);
+        void accounts.get(socket.id)?.then((a) => {
+          if (seat && a) seat.accountId = a.id;
+        });
         if (res.type === 'waiting') {
           const msg: SearchingMsg = { roomId: room.id, timeoutMs: key ? CONFIG.searchTimeoutPrivateMs : rooms.searchMs(mode), players: 1 };
           socket.emit(EV.SEARCHING, msg);
@@ -234,8 +258,9 @@ export function registerSocketHandlers(io: Server) {
             log('no se pudo anotar rival/compañero:', e);
           }
         }
-        const toHost: MatchedMsg = { roomId: room.id, role: 'host', opponent: guest.profile, gamesToWin: CONFIG.gamesToWin, token: host.token, ...(room.mode === '2v2' ? { mode: room.mode } : {}) };
-        const toGuest: MatchedMsg = { roomId: room.id, role: 'guest', opponent: host.profile, gamesToWin: CONFIG.gamesToWin, token: guest.token, ...(room.mode === '2v2' ? { mode: room.mode } : {}) };
+        const match = { roomId: room.id, gamesToWin: CONFIG.gamesToWin, ...(room.mode === '2v2' ? { mode: room.mode } : {}), ...(room.ambiente ? { ambiente: room.ambiente } : {}) };
+        const toHost: MatchedMsg = { ...match, role: 'host', opponent: guest.profile, token: host.token };
+        const toGuest: MatchedMsg = { ...match, role: 'guest', opponent: host.profile, token: guest.token };
         io.to(host.id).emit(EV.MATCHED, toHost);
         io.to(guest.id).emit(EV.MATCHED, toGuest);
         log(`emparejados ${room.mode === '2v2' ? '2v2 (compañeros) ' : ''}${host.profile.name} ${room.mode === '2v2' ? '+' : 'vs'} ${guest.profile.name} sala ${short(room.id)} 2/2 → PLAYING`);
@@ -390,6 +415,7 @@ export function registerSocketHandlers(io: Server) {
     socket.on('disconnect', (why: string) => {
       log(`desconectado ${short(socket.id)} (${why})`);
       devices.delete(socket.id);
+      accounts.delete(socket.id);
       afterPeers.delete(socket.id); // (09-12-2026) ME GUSTA tras el partido
       const lr = logRoom.get(socket.id);
       if (lr && Date.now() > lr.until) logRoom.delete(socket.id);

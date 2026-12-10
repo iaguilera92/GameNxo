@@ -15,7 +15,7 @@ import { queueVersusDuoArt, showVersus as showVersusScreen } from '../ui/VersusS
 import { afterSceneLoad } from '../ui/sceneLoad';
 import { lookForSkin, playerLook } from '../objects/Character';
 import { queueNxoSpriteLoads, sheetsOf } from '../objects/NxoActor';
-import { queueAmbiente } from '../view/CourtView';
+import { lastSinglesAmbiente, queueAmbiente } from '../view/CourtView';
 import type { SkinId } from '../characters/skins';
 import { getProfile } from '../logic/Profile';
 import { charColorOf } from '../domain/charColors';
@@ -168,7 +168,7 @@ export class LanSearchScene extends Phaser.Scene {
           this.versus(new MatchNet(tr, m.roomId, m.role, m.opponent, m.gamesToWin, m.token, m.mode ?? '1v1'), () => {
             if (panel.length) this.tweens.add({ targets: panel, alpha: 0, duration: 220, onComplete: () => panel.forEach((o) => o.destroy()) });
             this.tweens.add({ targets: c, alpha: 0, scale: 0.85, duration: 220 });
-          });
+          }, m.ambiente);
         };
         const onTimeout = () => searchFailed('No se encontró rival');
         const onError = (e: ErrorMsg) => searchFailed(e.message);
@@ -186,7 +186,7 @@ export class LanSearchScene extends Phaser.Scene {
           tr.off('disconnect', onDisc as (d: never) => void);
         });
         const p = getProfile();
-        tr.emit(EV.FIND, { mode: this.mode, device: riskPlayerId(), ...(this.duelKey ? { key: this.duelKey } : {}), profile: { name: p.name, level: p.level, skin: p.skin, zoneStats: p.zoneStats, charge: p.charge, color: p.color, wins: totalWins(), masteredCharacters: completedMasteries(getPlayer().mastery), frame: equippedFrame(getPlayer() as PlayerState) ?? undefined, zone: getPlayer().equipped.zone } });
+        tr.emit(EV.FIND, { mode: this.mode, device: riskPlayerId(), ...(this.duelKey ? { key: this.duelKey } : {}), ...(this.mode === '1v1' ? { lastAmbiente: lastSinglesAmbiente() } : {}), profile: { name: p.name, level: p.level, skin: p.skin, zoneStats: p.zoneStats, charge: p.charge, color: p.color, wins: totalWins(), masteredCharacters: completedMasteries(getPlayer().mastery), frame: equippedFrame(getPlayer() as PlayerState) ?? undefined, zone: getPlayer().equipped.zone, mascota: getPlayer().equipped.mascota } });
         this.cleanup.push(() => {
           // salir de la escena sin emparejar = cancelar la búsqueda (no queda sala fantasma)
           if (!this.matched) tr.emit(EV.CANCEL);
@@ -234,7 +234,7 @@ export class LanSearchScene extends Phaser.Scene {
   }
 
   /** Emparejados: pantalla VS y partido en red. */
-  private versus(net: MatchNet, dismissSearch: () => void) {
+  private versus(net: MatchNet, dismissSearch: () => void, serverAmbiente?: string) {
     this.matched = true;
     let cancelled = false;
     let goingToMatch = false;
@@ -267,7 +267,7 @@ export class LanSearchScene extends Phaser.Scene {
     const present = () => {
       if (cancelled) return;
       dismissSearch();
-      this.showMatchedVersus(net);
+      this.showMatchedVersus(net, serverAmbiente);
       musicIn = this.time.delayedCall(1000, () => playMatchMusic(this, this.ambiente));
       toMatch = this.time.delayedCall(2700 + (net.mode === '2v2' ? 200 : 0), () => {
         afterSceneLoad(this, () => {
@@ -290,7 +290,7 @@ export class LanSearchScene extends Phaser.Scene {
     }
   }
 
-  private showMatchedVersus(net: MatchNet) {
+  private showMatchedVersus(net: MatchNet, serverAmbiente?: string) {
     stopIntroMusic(this, 400);
     const p = getProfile();
     const opp = net.opponent;
@@ -326,7 +326,7 @@ export class LanSearchScene extends Phaser.Scene {
     // Misma cancha y misma música en los dos teléfonos.
     const rival = duo ? bots.rival1 : lookForSkin(opp.skin, 'front', p.skin).id;
     queueNxoSpriteLoads(this.load, sheetsOf([[rival, 'front'], [opp.skin, duo ? 'back' : 'front'], ...(duo ? [[bots.rival2, 'front']] as [string, 'front'][] : [])]));
-    this.ambiente = setRoomMatchMusic(this, net.roomId, net.mode === '2v2');
+    this.ambiente = setRoomMatchMusic(this, net.roomId, net.mode === '2v2', serverAmbiente);
     queueAmbiente(this.load, this.ambiente);
     if (!this.load.isLoading() && this.load.list.size) this.load.start();
   }

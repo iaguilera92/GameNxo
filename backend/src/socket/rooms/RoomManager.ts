@@ -12,15 +12,19 @@
  *  - La sala se libera solo al terminar el partido (marcador oficial), por abandono o por desconexión.
  *    No hay límite de tiempo de partido.
  */
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import type { GameMode, PlayerProfile, Role } from '../events/protocol.js';
 import { type ScoreState, newScore, scorePoint } from './score.js';
 
 export type RoomStatus = 'WAITING' | 'FULL' | 'PLAYING' | 'FINISHED';
 
+// Misma rotación de 1v1 que en frontend/src/view/CourtView.ts.
+const SINGLES_AMBIENTES = ['ambiente-1', 'ambiente-2', 'ambiente-3', 'ambiente-4', 'ambiente-granja-1v1'];
+
 export interface RoomPlayer {
   id: string;
   profile: PlayerProfile;
+  lastAmbiente?: string | null;
   ready: boolean;
   /** clave secreta para RECONECTAR a esta sala tras un corte (se le da al emparejar) */
   token: string;
@@ -28,6 +32,8 @@ export interface RoomPlayer {
   away?: boolean;
   /** 2v2: se fue para siempre (se rindió): su personaje lo juega un bot y no puede volver */
   gone?: boolean;
+  /** (10-12-2026) id de la CUENTA (usuarios.id) según su token de sesión; sin sesión = undefined. Nunca se manda al rival */
+  accountId?: string;
 }
 
 export interface RoomResult {
@@ -38,6 +44,7 @@ export interface RoomResult {
 
 export interface Room {
   id: string;
+  ambiente?: string;
   /** '2v2' = 2 humanos del MISMO equipo (host + guest) contra 2 bots que simula el host (21-11-2026) */
   mode: GameMode;
   status: RoomStatus;
@@ -115,7 +122,7 @@ export class RoomManager {
   }
 
   /** JUGAR: unirse a una sala en espera o crear una. */
-  find(playerId: string, profile: PlayerProfile, mode: GameMode = '1v1', key?: string): FindResult {
+  find(playerId: string, profile: PlayerProfile, mode: GameMode = '1v1', key?: string, lastAmbiente?: string | null): FindResult {
     const cur = this.roomOf(playerId);
     if (cur) return { type: 'error', code: cur.status === 'WAITING' ? 'already_searching' : 'already_in_room' };
     // la sala en espera más antigua de OTRO jugador
@@ -124,7 +131,14 @@ export class RoomManager {
       if (r.status === 'WAITING' && r.mode === mode && r.key === key && r.players.length === 1 && r.players[0].id !== playerId && (!target || r.createdAt < target.createdAt)) target = r;
     if (target) {
       this.clearSearch(target.id);
-      target.players.push({ id: playerId, profile, ready: false, token: randomUUID() });
+      const previousHostAmbiente = target.players[0].lastAmbiente;
+      if (mode === '1v1' && previousHostAmbiente !== undefined && lastAmbiente !== undefined) {
+        const weighted = SINGLES_AMBIENTES.flatMap((ambiente) => ambiente === previousHostAmbiente || ambiente === lastAmbiente
+          ? [ambiente]
+          : [ambiente, ambiente, ambiente, ambiente]);
+        target.ambiente = weighted[randomInt(weighted.length)];
+      }
+      target.players.push({ id: playerId, profile, ready: false, token: randomUUID(), lastAmbiente });
       target.status = 'FULL';
       this.playerRoom.set(playerId, target.id);
       // completa: empieza sin confirmaciones (FULL -> PLAYING)
@@ -135,7 +149,7 @@ export class RoomManager {
       id: randomUUID(),
       mode,
       status: 'WAITING',
-      players: [{ id: playerId, profile, ready: false, token: randomUUID() }],
+      players: [{ id: playerId, profile, ready: false, token: randomUUID(), lastAmbiente }],
       createdAt: this.now(),
       score: newScore(),
       result: null,

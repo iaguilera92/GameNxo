@@ -125,11 +125,21 @@ export function arcadeButton(
   if (pulse) scene.tweens.add({ targets: holder, scale: 1.04, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
   let pressed = false;
+  // (09-12-2026, usuario: "apreté JUGAR varias veces rápido y no entraba") el clic iba en el onComplete del rebote, y el siguiente toque
+  // (killTweensOf en pointerdown) mataba ese tween: el clic se perdía en cada toque. Ahora el clic tiene su propio temporizador, que un
+  // toque nuevo no cancela, y mientras espera los toques extra no suman otro clic
+  let firing = false;
   const release = (fire: boolean) => {
     if (!pressed) return;
     pressed = false;
     scene.tweens.killTweensOf(inner);
-    scene.tweens.add({ targets: inner, scale: 1, duration: 260, ease: 'Back.easeOut', easeParams: [3], onComplete: () => { if (fire) onClick(); } });
+    scene.tweens.add({ targets: inner, scale: 1, duration: 260, ease: 'Back.easeOut', easeParams: [3] });
+    if (!fire || firing) return;
+    firing = true;
+    scene.time.delayedCall(260, () => {
+      firing = false;
+      if (holder.active) onClick();
+    });
   };
   holder.on('pointerdown', () => {
     pressed = true;

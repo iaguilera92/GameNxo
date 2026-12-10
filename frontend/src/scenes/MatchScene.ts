@@ -51,7 +51,7 @@ import { tapHint } from '../ui/guideFocus';
 import { coverY, homeY as doublesHomeY, smoothToward } from '../ai/doublesPositioning';
 import { profileForMatch, rivalLevelFor } from '../ai/BotProfile';
 import { BOT_PRODUCTION, botRankDef } from '../ai/botProduction';
-import { type ServeKind, ServeController } from '../logic/ServeController';
+import { APEX_T, type ServeKind, ServeController } from '../logic/ServeController';
 import { type BotServePlan, ServeAI } from '../logic/ServeAI';
 import { NEON, ServeButton } from '../ui/ServeButton';
 import { ChargeMeter } from '../ui/ChargeMeter';
@@ -71,7 +71,7 @@ import { COMBO, applyComboSpin, chargeCombo, comboMasteryMultiplier, consumeComb
 import { showConfirm } from '../ui/ConfirmDialog';
 import { AbilityButton } from '../ui/AbilityButton';
 import { Emotes, queueEmoteArt } from '../ui/Emotes';
-import { equippedEmotes } from '../domain/emotes';
+import { COMMON_EMOTE_VARIANTS, type EmoteKind, equippedEmotes, hasEmoteVariant } from '../domain/emotes';
 import { commit, getPlayer } from '../domain/playerStore';
 import { ensurePetAnims, isMascotaId, petArt, petDefReady, queueMascotaCorriendo, queueMascotaPatitas, queueMascotaQuieto, queueMascotaReacciones } from '../mascotas/mascotaArt';
 import { dogDefHitMs, dogDefLayout, dogDefPose, dogDefRunMs, petDashFx, queueMascotaDefensivo } from '../mascotas/mascotaArt';
@@ -83,7 +83,7 @@ import type { PlayerState } from '../domain/player';
 import { PASSIVES, masteryLevel, passiveOf } from '../domain/characterPassives';
 import { C, FONT, textStyle } from '../ui/theme';
 import { COURT_SHIFT, VIEW, project } from '../view/projection';
-import { drawCourtView, queueAmbiente, resolveAmbiente, footerColor, footerDark, SHARED_FOOTER } from '../view/CourtView';
+import { drawCourtView, queueAmbiente, rememberSinglesAmbiente, resolveAmbiente, footerColor, footerDark, SHARED_FOOTER } from '../view/CourtView';
 import { stopIntroMusic } from '../fx/introMusic';
 import { playMatchMusic, playResultMusic, stopMatchMusic, takePickedAmbiente } from '../fx/matchMusic';
 import { LOB_SMASH, LobTracker, REMATE, predictAtHeight } from '../logic/LobSmash';
@@ -179,11 +179,11 @@ import { playMatchEnd } from '../fx/matchEnd';
 import { INTRO, playMatchIntro } from '../fx/matchIntro';
 import { ServeTurnTag, queueServeTagArt } from '../ui/ServeTurnTag';
 import { setupUiCamera } from '../view/uiCamera';
-import { queueParkWalkers, queueWalkers, startParkWalkers, startWalkers, startSnowFall } from '../fx/parkWalkers';
+import { queueWalkers, startWalkers, startSnowFall } from '../fx/parkWalkers';
 import { AmbientClock } from '../fx/ambientClock';
 import { startAmbientLights } from '../fx/ambientLights';
 import { queueSpectators, startSpectators } from '../fx/spectators';
-import { createMissionTracker, missionDef, missionHit, missionPoint, missionPointStart, missionReward, type MissionId, type MissionShot } from '../domain/matchMissions';
+import { createMissionTracker, missionCombo, missionDef, missionHit, missionPoint, missionPointStart, missionReward, type MissionId, type MissionShot } from '../domain/matchMissions';
 import { isDevMode } from '../domain/devMode';
 import { TUTORIAL_BET, botForcedOutChance, isTutorialMatch } from '../domain/tutorialMatch';
 import { hasPaidTutorialBet } from '../logic/tutorialBet';
@@ -253,6 +253,8 @@ interface LegendRun {
   camFrom?: { zoom: number; x: number; y: number };
   /** HURACÁN: el tornado ya empezó */
   hTornado?: boolean;
+  /** (08-12-2026) HURACÁN: la pose de salto ya se puso al llegar a la T */
+  hJumpPose?: boolean;
   /** (18-11-2026) HURACÁN: carrera a la T (0 no, 1 corriendo, 2 llegó), la esfera ya se desarmó, la hoja del tornado ya se precargó */
   hMove?: number;
   /** (21-11-2026) HURACÁN: instante (t del guion) de la última sombra de la carrera a la T y cuántas van */
@@ -297,6 +299,10 @@ function legendPlan(power: LegendRun['power'], a: P2, v: P2, seed: number): Ener
 /** (21-11-2026) carrera a la T del HURACÁN: color dorado de las sombras / estela y cada cuántos ms sale una sombra */
 const HURRICANE_RUN_TINT = 0xffd84a;
 const HURRICANE_RUN_GHOST_MS = 70;
+/** (09-12-2026, usuario) lo que dura la pelota BLANCA del saque máximo, centrada en lo más alto del lanzamiento */
+const SERVE_CUE_S = 0.5;
+/** (08-12-2026, usuario) HURACÁN: ms del salto antes de que aparezca el tornado */
+const HURRICANE_TORNADO_DELAY_MS = 220;
 const HURRICANE_COL_CHARGE = { core: HURRICANE_COL.core, light: HURRICANE_COL.light, cyan: HURRICANE_COL.gold, deep: HURRICANE_COL.deep };
 
 /** Bandera de desarrollo apagada a propósito (localStorage = '0'); sin definir cuenta como encendida. */
@@ -553,10 +559,35 @@ const SPIN_COMBO = { side: 0.85, margin: 16, speed: 0.9, holdFrame: 6, holdMs: 1
 const STRENGTH_COMBO = { step: 80, stepMs: 250, holdFrame: 6, holdMs: 1000, pushExtraMs: 1000, zoomK: 0.5, speedMult: 1.35, margin: 4 };
 /** (09-12-2026, usuario) MASCOTA en el partido: a la derecha del jugador (unidades de cancha en +y) y escala sobre su tamaño de antes */
 const PET_SIDE_Y = 58;
+const PET_VICTORY_SIDE_Y = 24;
+/** (09-12-2026, usuario) DEFENSIVO contra el ESPECIAL: cuánto se ve la pose de devolver (contacto con la pelota) antes del aturdido (ms) */
+/** (09-12-2026, usuario) DESCONCENTRACIÓN: con la cuenta en 0 tantos s sin definirse, el punto termina para el último que devolvió bien */
+const RALLY_ZERO_END_S = 3;
+const DEF_CONTACT_MS = 140; // (09-12-2026, usuario: "tardó un poco") antes 240 con el cuadro 6 quieto; ahora los cuadros 1-4 y el aturdido enseguida
 const PET_MATCH_K = 1.2;
 /** alto del perro SENTADO / alto del jugador (sobre PET_MATCH_K) y su alto visible dentro del cuadro de 192 px de las hojas */
 const PET_MATCH_H = 0.42;
 const PET_FRAME_VIS_H = 185;
+/** (08-12-2026, usuario) escala extra al CORRER (las gatas corriendo, a la misma escala, se veían más chicas) y altura de los pies en el cuadro de correr */
+const PET_RUN_K = { perro: 1, flaca: 1.27, gorda: 1.19 } as const;
+const PET_RUN_FEET = 166 / 192;
+/**
+ * (10-12-2026) una MASCOTA que sigue a su dueño en el partido: la tuya ('player') y, online 1v1, la del rival ('bot', llega en opponent.mascota).
+ * La del rival va a SU derecha, que en esta pantalla es la izquierda (-y), igual que en su teléfono visto en espejo.
+ */
+type PetFollow = {
+  who: 'player' | 'bot';
+  id: MascotaId;
+  art: ReturnType<typeof petArt>;
+  spr: Phaser.GameObjects.Sprite;
+  shadow: Phaser.GameObjects.Ellipse | null;
+  pos: { x: number; y: number };
+  patitasNextAt: number;
+  /** CELEBRA hasta este instante (al ganar un juego; al ganar el partido, Infinity) */
+  celebrateUntil: number;
+  /** juegos ganados por su dueño la última vez que se miró (para celebrar al ganar uno, también en red) */
+  gamesSeen: number;
+};
 /** (usuario) EMBESTIDA: penumbra, zoom de ida y vuelta hacia la pelota (extra y cuánto se centra) y estela de la devolución (normal ≈ 0,45-0,8) */
 const DOG_DEF_FX = { dark: 0.55, zoom: 0.35, center: 0.6, trail: 1, impact: 1.6 };
 /** (09-12-2026, usuario) COMBO de EFECTO del jugador: acercamiento pequeño durante su pausa (fracción del de RESISTENCIA = 1; FUERZA 0,5) */
@@ -950,16 +981,8 @@ export class MatchScene extends Phaser.Scene {
   /** nivel del rival → su perfil de dificultad (src/ai/BotProfile.ts) */
   private rivalLevel = 1;
   private player!: Actor;
-  private petFollower: Phaser.GameObjects.Sprite | null = null;
-  /** (09-12-2026) arte de la mascota que te sigue (JAMES o FLACA) */
-  private petA = petArt();
-  private petFollowPos: { x: number; y: number } | null = null;
-  private petShadow: Phaser.GameObjects.Ellipse | null = null;
-  private petPatitasNextAt = 0;
-  /** (09-12-2026, usuario) la mascota CELEBRA hasta este instante (al ganar un juego; al ganar el partido, Infinity) */
-  private petCelebrateUntil = 0;
-  /** juegos ganados por ti la última vez que se miró (para celebrar al ganar uno, también en red) */
-  private petGamesSeen = 0;
+  /** (09-12-2026) mascotas en la cancha (la tuya y, online 1v1, la del rival): PetFollow */
+  private pets: PetFollow[] = [];
   private bot!: Actor;
   private ball!: Ball;
   /** cerebro del rival (src/ai/BotBrain.ts): movimiento + plan de golpe */
@@ -2228,19 +2251,24 @@ export class MatchScene extends Phaser.Scene {
     if (this.net && !this.net2) queueMascotaDefensivo(this.load);
     else if (myPetDef) queueMascotaDefensivo(this.load, myPetDef);
     queueMascotaReacciones(this.load, petId);
+    // (10-12-2026) la mascota del RIVAL online 1v1 (llega en opponent.mascota), si no se ocultan
+    const oppPet = this.vsOpp?.mascota;
+    const rivalPet = getSettings().hidePetInMatch || !isMascotaId(oppPet) ? undefined : oppPet;
+    queueMascotaCorriendo(this.load, rivalPet);
+    queueMascotaQuieto(this.load, rivalPet);
+    queueMascotaPatitas(this.load, rivalPet);
+    queueMascotaReacciones(this.load, rivalPet);
     const ally = this.net2 ? this.net?.opponent.skin : this.duo?.ally ?? this.rivalSkin();
     queueNxoSpriteLoads(this.load, sheetsOf([[me, 'back'], [me, 'front'], [this.rivalSkin(), 'front'], [this.vsOpp?.skin, 'front'], ...(this.doubles ? [[ally, 'back'], [this.rival2Skin(), 'front']] as [string | undefined, 'back' | 'front'][] : [])]));
     queueEmoteArt(this.load); // miniaturas de 160 px (antes las fuentes de ~1,1 MB cada una)
     // (25-11-2026, usuario) nivel 1: "¡GENIAL!" al tocar cada cuadro (original en _temp/respaldo_oficial/ui/genial.png)
-    if (this.doubles) queueParkWalkers(this.load); // (19-11-2026) paseantes del mapa del 2v2 (PARQUE)
     // (25-11-2026, usuario) SOLO el ambiente de este partido (antes los 5 desde el arranque) y sus figuras
     const amb = resolveAmbiente(this, this.ambienteHint, this.doubles)?.key ?? null;
     if (amb) this.ambienteHint = amb;
     queueAmbiente(this.load, amb);
+    if (amb) queueWalkers(this.load, amb);
     if (!this.doubles && amb === 'ambiente-1') queueSpectators(this.load, 'ambiente-1'); // (21-11-2026, usuario) espectadores en las gradas del barrio
     if (!this.doubles && amb === 'ambiente-2') queueSpectators(this.load, 'ambiente-2'); // (22-11-2026, usuario) espectadores y perrito en las gradas de la arcilla
-    if (!this.doubles && amb === 'ambiente-3') queueWalkers(this.load, 'ambiente-3'); // (23-11-2026, usuario) autos de la CIUDAD (el 1v1)
-    if (!this.doubles && amb === 'ambiente-4') queueWalkers(this.load, 'ambiente-4'); // (21-11-2026, usuario) figuras de la NIEVE (el 1v1)
     this.load.audio('marcador', 'mp3/marcador.mp3'); // suena completo cada vez que sale el marcador
     // los soundtracks NO se cargan aquí: se pide solo el del ambiente elegido (create) y se libera al salir
     this.load.audio('cargando', 'mp3/cargando.mp3'); // sonido de carga (tiro cargado e INFERNO)
@@ -2587,22 +2615,15 @@ export class MatchScene extends Phaser.Scene {
     });
     this.player = mk(playerLook(getProfile().skin), 'back', COURT.left - 40, 1);
     // (09-12-2026) la escena se reutiliza (revancha, otro partido): la mascota y su sombra de la anterior ya se destruyeron
-    this.petFollower = null;
-    this.petFollowPos = null;
-    this.petShadow = null;
+    this.pets = [];
     this.dogDef = null;
-    const petEq = getPlayer().equipped.mascota;
-    this.petA = petArt(petEq);
-    if (isMascotaId(petEq) && !getSettings().hidePetInMatch && this.textures.exists(this.petA.corriendo)) {
-      ensurePetAnims(this, petEq); // (09-12-2026) carrera, reposo, patitas y reacciones de JAMES o FLACA
-      this.petCelebrateUntil = 0;
-      this.petGamesSeen = this.score?.games?.[0] ?? 0; // (el marcador aún no existe aquí en la primera partida de la escena)
-      this.petFollowPos = { x: this.player.x, y: this.player.y + PET_SIDE_Y };
-      this.petPatitasNextAt = this.time.now + Phaser.Math.Between(6500, 11000);
-      this.petFollower = this.add.sprite(0, 0, this.petA.corriendo, 0).setOrigin(0.5, 1).setVisible(false);
-    }
     // en red el rival se ve con SU personaje (el que llega en opponent.skin; respaldo: rivalLook); contra el BOT, como siempre
     this.bot = mk(this.rivalLk(), 'front', COURT.right + 40, -1);
+    // (09-12-2026) tu mascota; (10-12-2026) online 1v1, también la del RIVAL (opponent.mascota). AJUSTES > OCULTAR MASCOTAS quita las dos. El bot no trae
+    if (!getSettings().hidePetInMatch) {
+      this.addPetFollow('player', getPlayer().equipped.mascota);
+      this.addPetFollow('bot', this.vsOpp?.mascota);
+    }
     // ESTILO DE COLOR del personaje (fx/CharColorFx.ts): el elegido en PERSONALIZACIÓN ('dev.charColor' lo fuerza)
     const charColor = devCharColor() ?? getProfile().color;
     if (charColor !== 'classic') applyCharColor(this.player.ch, charColor, getProfile().skin);
@@ -3977,15 +3998,12 @@ export class MatchScene extends Phaser.Scene {
     const drawn = drawCourtView(this, this.ambienteHint, this.doubles); // (19-11-2026) el 2v2 usa su mapa propio (PARQUE)
     // pared del fondo donde se ve: la del estadio (muro + valla) o, en el dibujo de siempre, la valla de x = ax1 (z 70)
     this.ambienteKey = drawn?.key ?? '';
+    if (drawn && !this.doubles && !this.evMap) rememberSinglesAmbiente(this, drawn.key);
     this.ambienteFrame = drawn ? { cx: drawn.img.left + drawn.img.w / 2, cy: drawn.img.top + drawn.img.h / 2, w: drawn.img.w, h: drawn.img.h, key: drawn.key } : null;
-    if (drawn?.key === 'ambiente-1-2v2') startParkWalkers(this, drawn.img, this.ambientClock); // (19-11-2026, usuario) gente paseando por el camino del fondo
+    if (drawn) startWalkers(this, drawn.key, drawn.img, this.ambientClock);
     this.spectatorsCheer = drawn ? startSpectators(this, drawn.key, drawn.img, this.ambientClock) : null; // (21-11-2026, usuario) espectadores sentados (ambiente-1 y 2)
     if (drawn) startAmbientLights(this, drawn.key, drawn.img, this.ambientClock); // (21-11-2026, usuario) farol que parpadea (ambiente-1)
-    if (drawn?.key === 'ambiente-3') startWalkers(this, 'ambiente-3', drawn.img, this.ambientClock); // (23-11-2026, usuario) autos por la calle de la izquierda
-    if (drawn?.key === 'ambiente-4') {
-      startWalkers(this, 'ambiente-4', drawn.img, this.ambientClock); // (21-11-2026, usuario) gente por la nieve de atrás y esquiador por la ladera
-      startSnowFall(this, drawn.img, this.ambientClock); // nieve cayendo suave, por detrás de la cancha
-    }
+    if (drawn?.key === 'ambiente-4') startSnowFall(this, drawn.img, this.ambientClock);
     this.backWall = drawn ? wallFromArt(project, LAT_C, drawn.wallAtY, drawn.padPx, drawn.fencePx, VIEW.Z_K) : { x: ax1, padZ: WALL_Z, fenceZ: WALL_Z };
     if (!drawn) {
       const BX = -1000;
@@ -4194,6 +4212,10 @@ export class MatchScene extends Phaser.Scene {
     this.playerCombo = consumeCombo(this.playerCombo);
     this.comboHud.setEnergy(this.playerCombo.energy);
     this.comboArmed = kind;
+    // (09-12-2026, usuario) MISIÓN 'Combo x2': usar el COMBO de la pasiva 2 veces en el partido (mismas condiciones que las demás misiones)
+    if (this.guide !== 'first' && !this.tutMissions && !this.ev) {
+      for (const id of missionCombo(this.missions)) this.time.delayedCall(350, () => this.sys.isActive() && this.phase !== 'over' && showMissionAlert(this, missionDef(id).title, missionReward(missionDef(id), this.doubles)));
+    }
     this.comboAgilityDive = kind === 'agility';
     this.ev?.mark('combo'); // (08-12-2026) EVENTOS
     this.comboResponseSoundPending = true;
@@ -5648,11 +5670,12 @@ export class MatchScene extends Phaser.Scene {
     const b = this.ball.s;
     if (!this.dogCanReach(b)) return false;
     const pl = this.player;
-    const from = this.petFollowPos ? { ...this.petFollowPos } : { x: clamp(pl.x, P_X[0], P_X[1]), y: clamp(pl.y + PET_SIDE_Y, Y_MIN - 20, Y_MAX + 60) };
+    const mine = this.petOf('player')?.pos;
+    const from = mine ? { ...mine } : { x: clamp(pl.x, P_X[0], P_X[1]), y: clamp(pl.y + PET_SIDE_Y, Y_MIN - 20, Y_MAX + 60) };
     const ball = { x: b.x, y: b.y, z: b.z };
-    const runMs = dogDefRunMs(Math.hypot(ball.x - from.x, ball.y - from.y));
-    this.stopCharge();
     const pet = petOfDefensive(getProfile().defensive) ?? 'perro';
+    const runMs = dogDefRunMs(Math.hypot(ball.x - from.x, ball.y - from.y), pet);
+    this.stopCharge();
     // (09-12-2026) kind 'perro' para todas las mascotas (así lo entienden las versiones anteriores); `pet` dice cuál
     this.net?.sendAction('defensive', { kind: 'perro', pet, x: from.x, y: from.y, bx: ball.x, by: ball.y, bz: ball.z, run: runMs });
     this.playDogDef('player', pet, from, ball, runMs, { hit: () => this.dogShot() });
@@ -5707,10 +5730,9 @@ export class MatchScene extends Phaser.Scene {
     const shadow = this.add.ellipse(0, 0, 10, 4, 0x000000, 0.3);
     this.dogDef = { who, pet, spr, shadow, from, ball, runMs, t0: performance.now() };
     // el que te sigue sale corriendo: no se ve mientras dura (con el partido congelado renderPetFollower no lo oculta)
-    if (who === 'player') {
-      this.petFollower?.setVisible(false);
-      this.petShadow?.setVisible(false);
-    }
+    const follow = this.petOf(who); // (10-12-2026) también la del rival online
+    follow?.spr.setVisible(false);
+    follow?.shadow?.setVisible(false);
     this.tickDogDef();
     const hitMs = dogDefHitMs(runMs, pet);
     const bs = project(ball.x, ball.y, ball.z);
@@ -5723,16 +5745,39 @@ export class MatchScene extends Phaser.Scene {
       cam.scrollX = cam0.x;
       cam.scrollY = cam0.y;
     };
+    // (08-12-2026, usuario: "el personaje también debe correr a la pelota") como los demás DEFENSIVOS, tu personaje corre con la mascota y queda JUNTO
+    // a la pelota (a su izquierda: la mascota, en la pelota, sigue a su derecha) y ahí sigue tras la devolución. Sin ventaja de posición
+    // (09-12-2026, online) el rival online ve lo MISMO: su personaje (aquí `bot`) corre junto a la pelota, en espejo (antes se quedaba quieto y al
+    // terminar la cinemática aparecía de golpe allí con su posición de red)
+    const pl = who === 'player' ? this.player : this.bot;
+    const plFrom = { x: pl.x, y: pl.y };
+    const plTo = who === 'player'
+      ? { x: clamp(ball.x - 12, P_X[0], P_X[1]), y: clamp(ball.y - PET_SIDE_Y * 0.6, Y_MIN, Y_MAX) }
+      : { x: clamp(ball.x + 12, B_X[0], B_X[1]), y: clamp(ball.y + PET_SIDE_Y * 0.6, Y_MIN, Y_MAX) };
+    const plRun = Math.hypot(plTo.x - plFrom.x, plTo.y - plFrom.y) > 6;
+    const plSprites = spritesIn(pl.ch);
+    if (plRun) pl.ch.setSprint(true, Math.sign(plTo.y - plFrom.y) || 1);
+    const placePl = (u: number) => {
+      if (!plRun) return;
+      const k = 1 - (1 - u) * (1 - u);
+      const ox = pl.x;
+      const oy = pl.y;
+      pl.x = plFrom.x + (plTo.x - plFrom.x) * k;
+      pl.y = plFrom.y + (plTo.y - plFrom.y) * k;
+      this.snapVisFrom(pl, ox, oy);
+      this.renderActorPose(pl);
+    };
     this.legendFade = false;
     this.cine.start({
       profile: { ...SMASH_CINE, durationMs: hitMs, hitAtMs: hitMs },
       drawFx: false,
-      freeze: this.freezeSprites(),
+      freeze: plRun ? this.freezeSprites().filter((sp) => !plSprites.includes(sp)) : this.freezeSprites(),
       executor: [],
       leadMs: 0,
       focus: () => ({ x: bs.sx, y: bs.sy, s: bs.s, depth: spr.depth, racketX: bs.sx, racketY: bs.sy }),
       onFrame: (e) => {
         this.tickDogDef();
+        placePl(clamp(e / Math.max(1, Math.min(runMs, hitMs)), 0, 1));
         this.energyCine.drawDark(DOG_DEF_FX.dark, 0.016);
         const k = Math.sin(Math.PI * clamp(e / hitMs, 0, 1));
         cam.setZoom(cam0.zoom * (1 + DOG_DEF_FX.zoom * k));
@@ -5741,6 +5786,8 @@ export class MatchScene extends Phaser.Scene {
       },
       onHit: () => {
         restoreCam();
+        placePl(1);
+        if (plRun) pl.ch.setSprint(false, Math.sign(plTo.y - plFrom.y) || 1, true);
         this.legendFade = true; // la penumbra se va sola (update)
         // el cabezazo: el impacto del SMASH normal (sprite del saque) y la pelota sale con la estela algo más ancha que un golpe normal
         // (usuario: "no veo bien el impacto") el del saque, más grande y por encima de todo; sin su hoja, el impacto de siempre
@@ -5751,6 +5798,7 @@ export class MatchScene extends Phaser.Scene {
       },
       onCancel: () => {
         restoreCam();
+        if (plRun) pl.ch.setSprint(false, 0);
         this.legendFade = true;
         this.endDogDef();
         cb.cancel?.();
@@ -5785,9 +5833,11 @@ export class MatchScene extends Phaser.Scene {
     d.spr.destroy();
     d.shadow.destroy();
     // tu perro sigue desde donde dio el cabezazo (vuelve corriendo a tu lado)
-    if (d.who === 'player' && this.petFollowPos) {
-      this.petFollowPos.x = clamp(d.ball.x, P_X[0], P_X[1]);
-      this.petFollowPos.y = d.ball.y - 20;
+    // (10-12-2026) la del rival online igual, en su lado y en espejo
+    const follow = this.petOf(d.who);
+    if (follow) {
+      follow.pos.x = d.who === 'player' ? clamp(d.ball.x, P_X[0], P_X[1]) : clamp(d.ball.x, B_X[0], B_X[1]);
+      follow.pos.y = d.ball.y + (d.who === 'player' ? -20 : 20);
     }
   }
 
@@ -6938,6 +6988,12 @@ export class MatchScene extends Phaser.Scene {
     if (M && run.hMove === 1 && t >= M.t1) {
       run.hMove = 2;
       A.ch.setMoving(false, 0);
+      // (08-12-2026, usuario) HURACÁN: al llegar a la T ya se pone en la pose de SALTO (el clip del SMASH, golpes-8); el tornado sale después, ya saltando
+      if (!helicopter) {
+        A.ch.setCharging(false);
+        if (!A.ch.remateJump()) A.ch.setCharging(true);
+        run.hJumpPose = true;
+      }
     }
     const customSmash = helicopter && this.tickHelicopterJump(run, A, t);
     if (helicopter) this.legendHeliCam(run, A, t);
@@ -7065,20 +7121,27 @@ export class MatchScene extends Phaser.Scene {
     const af = this.cineFocus(A);
     const feet = project(A.x, A.y);
     const j = t - run.plan.lift!.t0;
-    const coverAt = HU.tornadoMs * (4 / TORNADO_ART.frames);
+    const coverAt = HURRICANE_TORNADO_DELAY_MS + (HU.tornadoMs - HURRICANE_TORNADO_DELAY_MS) * (4 / TORNADO_ART.frames); // (08-12-2026) con el retraso del tornado
     if (j >= 0 && j < HU.tornadoMs) {
       if (!run.hTornado) {
         run.hTornado = true;
         // (18-11-2026, usuario) salta con el clip del SMASH (se congela con los pies atrás hasta el golpe) y SIN el sonido de cargando
+        // (08-12-2026) la pose ya se puso al llegar a la T (hJumpPose): no se repite
         A.ch.setMoving(false, 0);
-        A.ch.setCharging(false);
-        if (!A.ch.remateJump()) A.ch.setCharging(true);
+        if (!run.hJumpPose) {
+          A.ch.setCharging(false);
+          if (!A.ch.remateJump()) A.ch.setCharging(true);
+        }
         this.energyCine.hideCharge();
         this.tornadoSndStart(); // empieza el tornado (el que la lanza: tú, o el rival online en tu pantalla); termina con el golpe final
       }
       const top = project(A.x, A.y, HU.liftZ + 170).sy;
-      if (this.tornadoImg.ok) this.tornadoImg.draw((j / HU.tornadoMs) * TORNADO_ART.frames, feet.sx, feet.sy, top, A.ch.depth + 0.6);
-      else this.tornado.draw(dt, j / HU.tornadoMs, feet.sx, feet.sy, top, feet.s * VIEW.CHAR_K, A.ch.depth);
+      // (08-12-2026, usuario) el tornado aparece un poco DESPUÉS de empezar el salto (se le ve despegar con la pose); sus cuadros se reparten en lo que queda
+      const tj = Math.max(0, (j - HURRICANE_TORNADO_DELAY_MS) / (HU.tornadoMs - HURRICANE_TORNADO_DELAY_MS));
+      if (j >= HURRICANE_TORNADO_DELAY_MS) {
+        if (this.tornadoImg.ok) this.tornadoImg.draw(tj * TORNADO_ART.frames, feet.sx, feet.sy, top, A.ch.depth + 0.6);
+        else this.tornado.draw(dt, tj, feet.sx, feet.sy, top, feet.s * VIEW.CHAR_K, A.ch.depth);
+      }
       // dentro del tornado ya no se le ve; desde el cuadro 5 es la esfera
       A.ch.setAlpha(j >= coverAt - 120 ? 0 : 1);
     } else if (run.hTornado) {
@@ -7322,7 +7385,9 @@ export class MatchScene extends Phaser.Scene {
     this.energyCine.setPalette();
     {
       const A = run.att === 'player' ? this.player : this.bot;
-      const landingMs = run.power === 'helicopter' && !cancel ? Math.max(0, run.plan.lift!.down1! - run.t) : 0;
+      // (09-12-2026, usuario) HURACÁN: la caída sigue tras el guion (lift.down1 pasa de endMs), despacio y en el frame 7 del smash hasta tocar el suelo
+      const hurFall = run.power === 'hurricane' && !cancel;
+      const landingMs = (run.power === 'helicopter' || hurFall) && !cancel ? Math.max(0, (run.plan.lift?.down1 ?? run.t) - run.t) : 0;
       if (run.power === 'helicopter') {
         A.spin = 0;
         run.helicopterLightning?.destroy();
@@ -7337,9 +7402,24 @@ export class MatchScene extends Phaser.Scene {
       A.ch.setAlpha(1); // (18-11-2026) por si se cortó dentro del tornado / convertido en la esfera
       // (21-11-2026) HURACÁN: cayó al suelo (o se cortó): suelta la pose del golpe y sigue con sus sprites. BOLA DE ENERGÍA: su pose dura 1 s
       // (la suelta sola) y solo se corta aquí si la cinemática se cancela
-      if (run.power !== 'energy' || cancel) A.ch.releaseFollowThrough();
+      // HURACÁN sin cortar: se suelta al tocar el suelo (abajo)
+      if ((run.power !== 'energy' && !(hurFall && A.lift)) || cancel) A.ch.releaseFollowThrough();
       if (run.hMove === 1) A.ch.setMoving(false, 0);
-      if (A.lift) {
+      if (A.lift && hurFall) {
+        // la misma curva del guion (attackerLiftAt) desde donde quedó hasta el suelo
+        this.tweens.killTweensOf(A);
+        const plan = run.plan;
+        const t0 = run.t;
+        // (tween SOBRE el actor: si algo lo corta con killTweensOf(A) —fin de punto, reinicio— la caída se detiene con él)
+        this.tweens.add({
+          targets: A, lift: 0, duration: Math.max(1, landingMs),
+          onUpdate: (tw) => { A.lift = attackerLiftAt(plan, t0 + tw.progress * landingMs); },
+          onComplete: () => {
+            A.lift = 0;
+            A.ch.releaseFollowThrough();
+          },
+        });
+      } else if (A.lift) {
         this.tweens.killTweensOf(A);
         const descentMs = landingMs || 200;
         const guardProgress = 1 - HELICOPTER_GUARD_LEAD_MS / descentMs;
@@ -7966,15 +8046,23 @@ export class MatchScene extends Phaser.Scene {
     stopMotion(this.motion);
     const kb = POWER_IMPACT.knockback;
     this.tweens.killTweensOf(pl);
-    if (!g9cRes && !blocked) this.tweens.add({ targets: pl, x: clamp(pl.x - KNOCKBACK_DIST, P_X[0], P_X[1]), duration: kb.ms, ease: 'Cubic.easeOut' });
-    if (!blocked && stunMs > 0 && !pl.ch.impactStun(kind, stunMs, kind !== 'inferno')) {
-      // sin hoja: giro de siempre y las estrellas del juego (con hoja, el aturdido ya trae sus estrellas y humo dibujados)
-      this.playerDizzy = true;
-      pl.ch.swing();
-      this.tweens.add({ targets: pl.ch.rig, angle: { from: -POWER_IMPACT.recoilDeg * pl.ch.facing, to: 0 }, duration: stunMs, ease: 'Elastic.easeOut' });
-    }
+    // (09-12-2026, usuario) DEFENSIVO contra el ESPECIAL: primero se ve que DEVUELVE (cuadro 6 de la derecha / revés, golpes-1 / golpes-2,
+    // en contacto con la pelota) y recién después retrocede aturdido
+    const contactMs = defensive && !blocked && !g9cRes && stunMs > 0 && pl.ch.impactContact(DEF_CONTACT_MS) ? DEF_CONTACT_MS : 0;
+    const stunNow = () => {
+      if (!this.sys.isActive()) return;
+      if (!g9cRes && !blocked) this.tweens.add({ targets: pl, x: clamp(pl.x - KNOCKBACK_DIST, P_X[0], P_X[1]), duration: kb.ms, ease: 'Cubic.easeOut' });
+      if (!blocked && stunMs > 0 && !pl.ch.impactStun(kind, Math.max(1, stunMs - contactMs), kind !== 'inferno')) {
+        // sin hoja: giro de siempre y las estrellas del juego (con hoja, el aturdido ya trae sus estrellas y humo dibujados)
+        this.playerDizzy = true;
+        pl.ch.swing();
+        this.tweens.add({ targets: pl.ch.rig, angle: { from: -POWER_IMPACT.recoilDeg * pl.ch.facing, to: 0 }, duration: stunMs, ease: 'Elastic.easeOut' });
+      }
+      if (!blocked && stunMs > 0) this.stunFog.start(Math.max(1, stunMs - contactMs)); // pierde visión mientras dura el aturdido (todo difuso menos su personaje)
+    };
+    if (contactMs) this.time.delayedCall(contactMs, stunNow);
+    else stunNow();
     navigator.vibrate?.(kind === 'inferno' ? [60, 40, 140] : [40, 30, 80]);
-    if (!blocked && stunMs > 0) this.stunFog.start(stunMs); // pierde visión mientras dura el aturdido (todo difuso menos su personaje)
     if (kind === 'inferno') {
       this.ultiStunOn(pl, stunMs);
       this.loseRacket(pl); // la ULTI te hace volar la raqueta: hay que ir a buscarla
@@ -7985,7 +8073,7 @@ export class MatchScene extends Phaser.Scene {
     void head;
     const g6Dim = this.g6Point() === 2;
     const quick = this.g5Point() === 4;
-    this.time.delayedCall(blocked ? 0 : kb.ms * 0.85, () => {
+    this.time.delayedCall(blocked ? 0 : contactMs + kb.ms * 0.85, () => {
       if (!this.sys.isActive()) return;
       const h2 = this.headPos(pl);
       // (02-12-2026, usuario) con el COMBO de RESISTENCIA: "¡RESISTENCIA!" en el color de la pasiva (la ZONA sigue diciendo ¡RESISTE!)
@@ -9740,6 +9828,7 @@ export class MatchScene extends Phaser.Scene {
 
   /** Contacto de la raqueta con la pelota: calidad según el momento y salida de la pelota con la física normal. */
   private executeServe() {
+    this.ball.setServeCue(false); // (09-12-2026) por si golpeó con la pelota en blanco
     const who = this.server;
     const srv = this.srvActor();
     const s = this.ball.s;
@@ -9903,11 +9992,14 @@ export class MatchScene extends Phaser.Scene {
     const mult = qMult * (kind === 'spin' ? SERVE.spinSpeedMult : 1);
     this.hitFx(s.x, s.y, s.z, false, clamp((mult - 0.8) / 0.6, 0, 1), false, undefined, 'ball-saque-1');
     if (exact) this.powerServeFx(s.x, s.y, s.z, who === 'player'); // (08-12-2026, usuario) saque EXACTO: sprite + partículas
-    if (quality === 'perfect') this.perfectFx(s.x, s.y, s.z, direct, bigSpin);
+    // (09-12-2026, usuario: "dice saque perfecto y no salió la alerta roja, salió a 163 km/h") ¡SAQUE PERFECTO! = el del aviso ROJO (exacto y
+    // rápido: serveIsRed). Los demás saques de la ventana azul solo dejan el anillo, sin texto, sonido ni la misión
+    const red = this.serveIsRed(exact);
+    if (quality === 'perfect') this.perfectFx(s.x, s.y, s.z, direct, bigSpin, red);
     // Perfect Timing en el saque: el saque YA tiene su ventana perfecta y su bonus (SERVE.speed); aquí solo
     // se suma el feedback común (sonido + vibración), sin más potencia (evita acumular bonificaciones)
     // (04-12-2026, usuario) sigue aunque el PERFECTO del peloteo esté apagado: el perfecto queda en el saque y el SMASH
-    if (quality === 'perfect' && who === 'player') {
+    if (quality === 'perfect' && who === 'player' && red) {
       vibrate(TIMING.fx.vibrateMs);
       if (TIMING.fx.sound) perfectSound(this);
       this.tutMission('tPerfect'); // misión "Saque PERFECTO"
@@ -9921,13 +10013,26 @@ export class MatchScene extends Phaser.Scene {
    * fuerte; config.ts SERVE_KMH). Sale al golpear el saque, en los tres casos: el tuyo y el del bot (executeServe) y el del rival online (se mide la
    * pelota que llega en su golpe, igual en los dos teléfonos). No sale en los saques que no pasan (al aire, a la red).
    */
+  /** km/h del saque que acaba de salir (la pelota) */
+  private serveKmh() {
+    const s = this.ball.s;
+    return Math.round(Math.hypot(s.vx, s.vy) * SERVE_KMH.perUnit);
+  }
+
+  /** (09-12-2026, usuario) saque del aviso ROJO = saque PERFECTO: exacto (justo en lo más alto) y desde SERVE_KMH.strong (200 km/h) */
+  private serveIsRed(exact?: boolean) {
+    return exact === true && this.serveKmh() >= SERVE_KMH.strong;
+  }
+
   private announceServeSpeed(exact?: boolean) {
     if (this.g9cPoint()) return; // (02-12-2026, usuario) nivel 9, P1: sin el aviso de la potencia del saque (foco en la instrucción)
-    const s = this.ball.s;
-    const kmh = Math.round(Math.hypot(s.vx, s.vy) * SERVE_KMH.perUnit);
+    const kmh = this.serveKmh();
     const C = SERVE_KMH.colors;
     // (08-12-2026, usuario) ROJO solo con el saque EXACTO; los demás, como mucho verde. Sin dato (rival online con versión vieja), por km/h
-    const color = exact === true ? C.strong : exact === false ? (kmh >= SERVE_KMH.good ? C.good : C.light) : kmh >= SERVE_KMH.strong ? C.strong : kmh >= SERVE_KMH.good ? C.good : C.light;
+    // (09-12-2026, usuario: "hice unos 180 y salió la alerta roja") el ROJO pide las DOS cosas: saque EXACTO y al menos SERVE_KMH.strong (200 km/h).
+    // Un saque normal exacto ronda 180 km/h (SERVE.speed.normal + extra × 0,9^perfectCurve): queda VERDE; el rojo es para el directo / con efecto exactos
+    const strongOk = kmh >= SERVE_KMH.strong;
+    const color = exact === true ? (strongOk ? C.strong : C.good) : exact === false ? (kmh >= SERVE_KMH.good ? C.good : C.light) : strongOk ? C.strong : kmh >= SERVE_KMH.good ? C.good : C.light;
     // un momento después del golpe: la cuenta atrás del saque se está yendo del mismo sitio
     this.time.delayedCall(SERVE_KMH.delayMs, () => this.sys.isActive() && this.phase !== 'over' && !this.noSideNotices() && showServeSpeedNotice(this, kmh, color, SERVE_KMH.holdMs));
   }
@@ -9950,7 +10055,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /** Efecto del saque perfecto: anillo azul neón y texto (dorado y más fuerte si es DIRECTO). */
-  private perfectFx(bx: number, by: number, bz: number, direct = false, bigSpin = false) {
+  private perfectFx(bx: number, by: number, bz: number, direct = false, bigSpin = false, red = true) {
     if (direct) {
       const p = project(bx, by, bz);
       for (const [col, size, delay] of [[0xffd23f, 4.6, 0], [NEON, 5.6, 60]] as const) {
@@ -9972,7 +10077,7 @@ export class MatchScene extends Phaser.Scene {
     const p = project(bx, by, bz);
     const ring = this.add.circle(p.sx, p.sy, 16, NEON, 0).setStrokeStyle(7, NEON).setDepth(3500).setBlendMode(Phaser.BlendModes.ADD);
     this.tweens.add({ targets: ring, scale: 4.2, alpha: 0, duration: 420, onComplete: () => ring.destroy() });
-    if (this.server !== 'player' || this.g9cPoint()) return; // el rival solo muestra el anillo // (02-12-2026) nivel 9, P1: sin texto
+    if (this.server !== 'player' || this.g9cPoint() || !red) return; // el rival solo muestra el anillo // (02-12-2026) nivel 9, P1: sin texto // (09-12-2026) sin aviso rojo: solo el anillo
     this.cameras.main.flash(100, 120, 230, 255);
     this.popText(p.sx, p.sy - 50, bigSpin ? '¡SUPER EFECTO!' : '¡SAQUE PERFECTO!', '#7ff0ff', 38);
   }
@@ -10268,10 +10373,23 @@ export class MatchScene extends Phaser.Scene {
       kind = Math.random() < 0.5 ? 'wow' : 'cry';
     }
     if (!kind) return;
-    const k = kind;
+    // (08-12-2026, usuario) TUTORIAL: el bot usa solo SUS reacciones (las de su personaje). Partido normal: cualquiera de cualquier personaje, del mismo
+    // ánimo (alegre o triste), menos las legendarias
+    const own = this.skinOf(this.bot);
+    let k: EmoteKind = kind;
+    let art = own;
+    if (!this.tutorial) {
+      const mood: readonly EmoteKind[] = kind === 'happy' ? ['happy', 'laugh2', 'cool'] : ['wow', 'cry', 'furious', 'nervous', 'heartbreak'];
+      const pool = COMMON_EMOTE_VARIANTS.filter((v) => mood.includes(v.kind));
+      if (pool.length) {
+        const v = Phaser.Utils.Array.GetRandom(pool);
+        k = v.kind;
+        art = v.skin;
+      }
+    } else if (!hasEmoteVariant(kind, own)) return; // su personaje no tiene esa reacción
     // un instante después del punto, como una reacción
     this.time.delayedCall(Phaser.Math.Between(500, 1100), () => {
-      if (this.sys.isActive()) this.emotes.showRemote(k, () => this.headPos(this.bot), this.skinOf(this.bot));
+      if (this.sys.isActive()) this.emotes.showRemote(k, () => this.headPos(this.bot), art);
     });
   }
 
@@ -10448,7 +10566,7 @@ export class MatchScene extends Phaser.Scene {
 
     if (res.matchWinner !== null) {
       const win = res.matchWinner === 0;
-      if (win) this.petCelebrateUntil = Infinity; // (09-12-2026, usuario) la mascota celebra el partido ganado hasta el final
+      this.petCelebrateMatch(win); // (09-12-2026, usuario) la mascota celebra el partido ganado hasta el final (la del rival online, si gana él)
       if (win) this.tutMission('tWin'); // (24-11-2026) misión del tutorial "Gana el partido"
       // (19-11-2026, usuario) en el 2v2, los CUATRO: celebra la pareja ganadora y la otra hace su derrota
       const tm = this.teams();
@@ -10573,7 +10691,7 @@ export class MatchScene extends Phaser.Scene {
     if (this.botAura?.active) this.botAura.stop();
   }
   private endMatch(win: boolean, surrendered = false, rivalLeft = false) {
-    if (win) this.petCelebrateUntil = Infinity; // (09-12-2026) también al ganar por rendición / fin del servidor (red)
+    this.petCelebrateMatch(win); // (09-12-2026) también al ganar por rendición / fin del servidor (red)
     this.duelAbort('end');
     this.zoneOffAll();
     this.phase = 'over';
@@ -13229,17 +13347,60 @@ export class MatchScene extends Phaser.Scene {
     return { x: v.dx * k, y: v.dy * k };
   }
 
-  /** Mascota equipada: sigue al jugador con retraso y corre detrás de él, respetando la perspectiva de la cancha. */
+  /** (10-12-2026) la mascota que sigue a `who` (null si no tiene o no se ve) */
+  private petOf(who: 'player' | 'bot') {
+    return this.pets.find((p) => p.who === who) ?? null;
+  }
+
+  /** (09-12-2026) pone en la cancha la mascota `id` de `who` si su arte está cargado (tu mascota o la del rival online 1v1) */
+  private addPetFollow(who: 'player' | 'bot', id: string | undefined) {
+    if (!isMascotaId(id)) return;
+    const art = petArt(id);
+    if (!this.textures.exists(art.corriendo)) return;
+    ensurePetAnims(this, id); // carrera, reposo, patitas y reacciones
+    const owner = who === 'player' ? this.player : this.bot;
+    this.pets.push({
+      who,
+      id,
+      art,
+      spr: this.add.sprite(0, 0, art.corriendo, 0).setOrigin(0.5, 1).setVisible(false),
+      shadow: null,
+      pos: { x: owner.x, y: owner.y + (who === 'player' ? PET_SIDE_Y : -PET_SIDE_Y) },
+      patitasNextAt: this.time.now + Phaser.Math.Between(6500, 11000),
+      celebrateUntil: 0,
+      gamesSeen: this.score?.games?.[who === 'player' ? 0 : 1] ?? 0, // (el marcador aún no existe aquí en la primera partida de la escena)
+    });
+  }
+
+  /** (09-12-2026, usuario) fin del partido: la mascota del que gana celebra hasta el final (la tuya si ganas; la del rival online si gana él) */
+  private petCelebrateMatch(win: boolean) {
+    const pet = this.petOf(win ? 'player' : 'bot');
+    if (pet) pet.celebrateUntil = Infinity;
+  }
+
+  /** Mascotas: siguen a su dueño con retraso y corren detrás de él, respetando la perspectiva de la cancha. */
   private renderPetFollower() {
     this.tickDogDef(); // (usuario) EMBESTIDA: los cuadros que quedan tras el cabezazo, con el partido ya en marcha
-    const pet = this.petFollower;
-    const pos = this.petFollowPos;
-    if (!pet || !pos) return;
-    const pl = this.player;
+    for (const p of this.pets) this.renderPet(p);
+  }
+
+  private renderPet(p: PetFollow) {
+    const pet = p.spr;
+    const pos = p.pos;
+    const mine = p.who === 'player';
+    const pl = mine ? this.player : this.bot;
+    // (10-12-2026) la tuya a tu derecha (+y); la del rival a SU derecha, que aquí es la izquierda (-y). Cada una en el campo de su dueño
+    const side = mine ? 1 : -1;
+    const xr = mine ? P_X : B_X;
+    const victoria = p.art.victoria?.anim;
+    const animActual = pet.anims.currentAnim?.key;
+    // cariño de VICTORIA (gatas): con el partido ganado y el personaje ya en el suelo, la gata va a su pierna; el roce empieza al LLEGAR (abajo)
+    const carinoActivo = p.celebrateUntil === Infinity && !!victoria && this.anims.exists(victoria)
+      && (animActual === victoria || (pl.lift ?? 0) <= 0);
     // (09-12-2026, usuario) SIEMPRE a la DERECHA del jugador (en pantalla: +y de cancha) y en su MISMA línea (misma profundidad x), no detrás ni más abajo
     const goal = {
-      x: clamp(pl.x, P_X[0], P_X[1]),
-      y: clamp(pl.y + PET_SIDE_Y, Y_MIN - 20, Y_MAX + 60),
+      x: clamp(pl.x, xr[0], xr[1]),
+      y: clamp(pl.y + side * (carinoActivo ? PET_VICTORY_SIDE_Y : PET_SIDE_Y), Y_MIN - (mine ? 20 : 60), Y_MAX + (mine ? 60 : 20)),
     };
     const dt = Math.min(50, this.game.loop.delta) / 1000;
     const ease = 1 - Math.exp(-5.5 * dt);
@@ -13248,53 +13409,83 @@ export class MatchScene extends Phaser.Scene {
     pos.y += (goal.y - pos.y) * ease;
     const to = project(pos.x, pos.y);
     const moving = Math.hypot(goal.x - pos.x, goal.y - pos.y) > 5;
-    // (09-12-2026, usuario) REACCIONES: CELEBRA al ganar un juego (2,5 s) y el partido (hasta el final); SORPRENDIDO mientras tu personaje está aturdido.
-    // (v2) sus hojas miran a la DERECHA, como las demás: espejo para mirar al jugador, que está a su izquierda
-    if (this.score.games[0] > this.petGamesSeen) this.petCelebrateUntil = Math.max(this.petCelebrateUntil, this.time.now + 2500);
-    this.petGamesSeen = this.score.games[0];
-    const an = this.petA.anim;
-    const react = this.time.now < this.petCelebrateUntil && this.anims.exists(an.celebrando) ? an.celebrando
-      : pl.stun > 0 && this.anims.exists(an.sorprendido) ? an.sorprendido : null;
+    // (09-12-2026) una vez empezado, el roce sigue (y conserva su último cuadro) aunque el jugador se mueva un poco; antes de empezar, primero llega
+    const carino = carinoActivo && (animActual === victoria || !moving) ? victoria! : null;
+    // (09-12-2026, usuario) REACCIONES: CELEBRA al ganar un juego (2,5 s) y el partido (hasta el final); SORPRENDIDO mientras su dueño está aturdido.
+    // (v2) sus hojas miran a la DERECHA, como las demás: espejo para mirar al dueño
+    const games = this.score.games[mine ? 0 : 1];
+    if (games > p.gamesSeen) p.celebrateUntil = Math.max(p.celebrateUntil, this.time.now + 2500);
+    p.gamesSeen = games;
+    const an = p.art.anim;
+    const saltos = p.art.variante?.celebrando;
+    const celebrando = saltos && (p.celebrateUntil === Infinity || p.gamesSeen % 2 === 1) && this.anims.exists(saltos)
+      ? saltos : an.celebrando;
+    // yendo a la pierna para el cariño: corre (rama `moving`), sin el salto de celebración
+    const react = carino ?? (carinoActivo ? null : this.time.now < p.celebrateUntil && this.anims.exists(celebrando) ? celebrando
+      : pl.stun > 0 && this.anims.exists(an.sorprendido) ? an.sorprendido : null);
     if (react) {
-      if (pet.anims.currentAnim?.key !== react || !pet.anims.isPlaying) pet.play(react);
+      // Phaser conserva el último cuadro cuando termina el cariño. La victoria sigue activa durante el cierre.
+      if (animActual !== react || (!carino && !pet.anims.isPlaying)) pet.play(react);
       pet.setFlipX(project(pl.x, pl.y).sx < to.sx);
     } else if (moving) {
       if (pet.anims.currentAnim?.key !== an.run || !pet.anims.isPlaying) pet.play(an.run);
       pet.setFlipX(to.sx < from.sx);
     } else {
-      // (09-12-2026, usuario: "mira para el otro lado") quieto mira HACIA el jugador, que está a su izquierda (las hojas miran a la derecha: espejo)
+      // (09-12-2026, usuario: "mira para el otro lado") quieta mira HACIA su dueño (las hojas miran a la derecha: espejo si está a su izquierda)
       const faceJ = project(pl.x, pl.y).sx < to.sx;
-      if (pet.anims.currentAnim?.key === an.patitas && pet.anims.isPlaying) {
-        pet.setFlipX(faceJ);
-      } else if (this.anims.exists(an.patitas) && this.time.now >= this.petPatitasNextAt) {
-        pet.play(an.patitas);
-        pet.setFlipX(faceJ);
-        this.petPatitasNextAt = this.time.now + Phaser.Math.Between(9000, 16000);
-      } else if (this.anims.exists(an.idle)) {
-        if (pet.anims.currentAnim?.key !== an.idle || !pet.anims.isPlaying) pet.play(an.idle);
-        pet.setFlipX(faceJ);
+      const current = pet.anims.currentAnim?.key;
+      const gestoEnCurso = pet.anims.isPlaying && current === an.patitas;
+      if (!gestoEnCurso) {
+        if (this.time.now >= p.patitasNextAt && this.anims.exists(an.patitas)) {
+          pet.play(an.patitas);
+          p.patitasNextAt = this.time.now + Phaser.Math.Between(9000, 16000);
+        } else if (this.anims.exists(an.idle) && (current !== an.idle || !pet.anims.isPlaying)) {
+          pet.play(an.idle);
+        }
       }
+      pet.setFlipX(faceJ);
     }
     const bodyH = 150 * to.s * VIEW.CHAR_K * PET_MATCH_K; // (09-12-2026, usuario) un poco más grande
     // (09-12-2026, usuario: "se ve mal") escala UNIFORME: antes setDisplaySize forzaba otra proporción (0,62 x 0,42 en un cuadro cuadrado) y el perro
     // se veía aplastado. Ahora el perro sentado (185 px visibles de los 192 del cuadro) mide PET_MATCH_H del alto del jugador; corriendo, lo que dé su dibujo
     const petScale = (bodyH * PET_MATCH_H) / PET_FRAME_VIS_H;
+    let salto = 0;
+    let roceX = 0;
+    const { currentFrame, accumulator, nextTick } = pet.anims;
+    if (currentFrame && nextTick > 0) {
+      const cuadro = currentFrame.index - 1 + accumulator / nextTick;
+      if (carino) {
+        // Se arrima a la pierna al bajar la cabeza y se aparta al enderezarse.
+        const roce = clamp((cuadro - 1) / 6, 0, 1);
+        roceX = (pet.flipX ? -1 : 1) * 4 * to.s * Math.sin(Math.PI * roce);
+      } else if (saltos && react === saltos) {
+        // Despega con el impulso (segundo cuadro) y vuelve al suelo al cambiar a la pose de aterrizaje (sexto).
+        const vuelo = clamp((cuadro - 1) / 4, 0, 1);
+        salto = 4 * vuelo * (1 - vuelo);
+      }
+    }
     // (09-12-2026, usuario) SOMBRA de la mascota, como la del personaje (elipse negra al 30 % en el suelo, bajo ella)
-    this.petShadow ??= this.add.ellipse(0, 0, 10, 4, 0x000000, 0.3);
-    const shW = bodyH * 0.4; // (09-12-2026, usuario) un poco menos grande (antes 0,5)
-    // (usuario) mientras hace la EMBESTIDA, el perro es el del DEFENSIVO (dogDef): el que te sigue no se ve
-    const petOn = !pl.vanished && !pl.launched && this.dogDef?.who !== 'player';
-    const petBoost = this.slowDimA > 0 ? 6000 : 0; // (09-12-2026, usuario) TIEMPO LENTO: tu mascota por encima del oscurecido
-    this.petShadow.setPosition(to.sx, to.sy).setSize(shW, shW / 3).setDisplaySize(shW, shW / 3).setDepth(to.sy - 1.01 + petBoost).setVisible(petOn);
-    pet.setPosition(to.sx, to.sy + 2)
-      .setScale(petScale)
-      .setDepth(to.sy - 1 + petBoost)
+    p.shadow ??= this.add.ellipse(0, 0, 10, 4, 0x000000, 0.3);
+    const shW = bodyH * 0.4 * (1 - 0.25 * salto);
+    // (usuario) mientras hace su DEFENSIVO, la mascota es la del DEFENSIVO (dogDef): la que sigue no se ve
+    const petOn = !pl.vanished && !pl.launched && this.dogDef?.who !== p.who;
+    const petBoost = mine && this.slowDimA > 0 ? 6000 : 0; // (09-12-2026, usuario) TIEMPO LENTO (el tuyo): tu mascota por encima del oscurecido
+    p.shadow.setPosition(to.sx + roceX, to.sy).setSize(shW, shW / 3).setDisplaySize(shW, shW / 3).setDepth(to.sy - 1.01 + petBoost).setVisible(petOn);
+    // (08-12-2026, usuario: "FLACA y GORDA se ven más pequeñas al correr") sus gatas corriendo van estiradas y el dibujo llena el ancho del cuadro, así que
+    // quedaba más chico que sentadas: corriendo se agrandan (PET_RUN_K) y los pies (a 166 de 192 en las hojas de correr) van al suelo
+    const running = pet.anims.currentAnim?.key === an.run;
+    const runK = p.id === 'flaca' || p.id === 'gorda' ? PET_RUN_K[p.id] : PET_RUN_K.perro;
+    pet.setPosition(to.sx + roceX, to.sy + 2 - bodyH * 0.11 * salto)
+      .setOrigin(0.5, running ? PET_RUN_FEET : 1)
+      .setScale(petScale * (running ? runK : 1))
+      .setDepth(carino ? Math.max(to.sy + petBoost, pl.ch.depth) + 0.1 : to.sy - 1 + petBoost)
       .setVisible(petOn);
-    // (09-12-2026, usuario) ATURDIDO: la mascota (y su sombra) se ven NÍTIDAS como tu personaje, no bajo la niebla (stunFog.keepSharp; se registra una vez)
-    this.stunFog?.keepSharp(pet);
-    this.stunFog?.keepSharp(this.petShadow);
+    // (09-12-2026, usuario) ATURDIDO: tu mascota (y su sombra) se ven NÍTIDAS como tu personaje, no bajo la niebla (stunFog.keepSharp; se registra una vez)
+    if (mine) {
+      this.stunFog?.keepSharp(pet);
+      this.stunFog?.keepSharp(p.shadow);
+    }
   }
-
   private renderActors() {
     for (const a of this.everyone()) {
       if (a.launched || this.duel?.spectators.some(({ actor }) => actor === a)) continue;
@@ -13333,6 +13524,7 @@ export class MatchScene extends Phaser.Scene {
     this.rallyElapsed = 0;
     this.rallyRemaining = null;
     this.rallyStillT = 0;
+    this.rallyZeroT = 0;
     this.rallyForcedShot = undefined;
     this.rallyZeroLogged = false;
     this.rallyCountdown?.hide();
@@ -17053,6 +17245,8 @@ export class MatchScene extends Phaser.Scene {
 
   /** (29-11-2026) cuánto lleva la pelota quieta con la cuenta del peloteo en 0 */
   private rallyStillT = 0;
+  /** (09-12-2026, usuario: "se queda ahí siempre") cuánto lleva la cuenta en 0 (s de juego) */
+  private rallyZeroT = 0;
   private tickRallyClock(dt: number) {
     if (this.g8ControlsBlocked()) return;
     if (this.phase !== 'rally' || this.serving || this.doingGuidePoint()) {
@@ -17091,6 +17285,20 @@ export class MatchScene extends Phaser.Scene {
         return;
       }
     } else this.rallyStillT = 0;
+    // (09-12-2026, usuario: "se queda ahí siempre") RESPALDO: 3 s en 0 sin que se defina el punto (nadie golpea y la pelota sigue en
+    // movimiento, rebotando, etc.): termina el punto y lo gana el ÚLTIMO que devolvió bien (lastHitter)
+    if (this.rallyRemaining === 0 && this.net?.role !== 'guest') {
+      this.rallyZeroT += dt;
+      if (this.rallyZeroT >= RALLY_ZERO_END_S) {
+        this.rallyZeroT = 0;
+        // si el último golpe ya fue en 0 (golpe fallado: rallyForcedShot), el que respondió bien es el otro
+        const last: Who = this.lastHitter ?? 'player';
+        const w: Who = this.rallyForcedShot ? (last === 'player' ? 'bot' : 'player') : last;
+        this.diag?.log('rally-zero-timeout', { winner: w, forced: this.rallyForcedShot ?? '-' }); // (09-12-2026) LOG
+        this.pointTo(w, '¡DESCONCENTRADO!', w === 'player' ? '#8fd0ff' : '#ff9aa3');
+        return;
+      }
+    }
     if (this.rallyRemaining > RALLY_LIMIT.dangerAt) return;
     this.drawRallyDanger(1 - this.rallyRemaining / RALLY_LIMIT.dangerAt);
   }
@@ -17507,6 +17715,8 @@ export class MatchScene extends Phaser.Scene {
         if (((this.simBots && this.server === 'bot') || this.allyServes) && ctl.state === 'AIMING' && ctl.t >= this.botPlan.pressAt) this.beginSwing();
         // el botón elegido se ilumina en azul neón mientras dura la ventana de saque perfecto
         if (this.meServes && ctl.kind) (ctl.kind === 'normal' ? this.serveNormalBtn : this.serveSpinBtn).setCue(ctl.windowOpen());
+        // (09-12-2026, usuario) la pelota BLANCA 0,5 s en lo más alto (APEX_T ± SERVE_CUE_S / 2): golpear entonces = el saque más fuerte (normal, efecto o directo)
+        this.ball.setServeCue(this.meServes && (ctl.state === 'TOSS' || ctl.state === 'AIMING') && Math.abs(ctl.t - APEX_T) <= SERVE_CUE_S / 2);
         if (tev === 'contact') this.executeServe();
       }
     } else if (this.phase === 'over' && this.finaleBall) {

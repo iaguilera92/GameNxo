@@ -4,7 +4,7 @@ Añadido: 18-11-2026 (Claude). 4 misiones que se reinician en **cada partida** 1
 **2v2 (23-11-2026, usuario):** las MISMAS 4 misiones, por ahora, con la sección ADICIONALES al final del resultado. Cuentan los puntos de tu
 equipo (también los que hace tu compañero); ¡Hasta la vista! vale con cualquiera de los dos rivales; Duelo RED no se puede cumplir (en el 2v2
 no hay duelo en la red). **Pagan MONEDAS 2v2** (usuario, 23-11-2026), equivalentes a las del 1v1 en la misma proporción que el premio por
-ganar el partido (COINS_2V2.win / COINS_WIN = 30 / 50): Drop Shot 0 **12**, ¡Hasta la vista! **24**, Duelo RED 12, Combo Globo **12**
+ganar el partido (COINS_2V2.win / COINS_WIN = 30 / 50): Drop Shot 0 **12**, ¡Hasta la vista! **24**, Duelo RED 12, Combo x2 **12**
 (`missionReward` en `domain/matchMissions.ts`; se suman con `grantCoins2v2`, sin contar en el neto de la LIGA 2v2, como los premios del Pase).
 Cada una cuenta **una sola vez** por partida. Lógica: `frontend/src/domain/matchMissions.ts`. Prueba:
 `node tools/test-match-missions.mjs` (en `frontend/`).
@@ -14,7 +14,7 @@ Cada una cuenta **una sola vez** por partida. Lógica: `frontend/src/domain/matc
 | Drop Shot 0 | Ganas un punto cuyo motivo es `'¡DROP SHOT 0!'` (`MatchScene.pointTo`) | 20 |
 | ¡Hasta la vista! (sacar volando) | ¡A LAS ESTRELLAS!: el rival sin raqueta (tu ULTI) recibe tu ESPECIAL y sale volando (`skyLaunch`); cuenta al darte el punto (`bot.launched`) | 40 |
 | Duelo RED (duelo en la red) | Ganas el punto en el que hubo DUELO EN LA RED (`duelUsed`) | 20 |
-| Combo Globo (ESPECIAL + GLOBO máximo) | Tiras tu ESPECIAL (no la ULTI), el rival lo devuelve y tú respondes con el GLOBO cargado al máximo (GLOBO DISPARADO) y ganas el punto sin que el rival la vuelva a tocar | 20 |
+| Combo x2 (antes Combo Globo, 09-12-2026) | Usas el COMBO de tu pasiva 2 veces en el partido (cuenta al activarlo; matchMissions.missionCombo) | 20 |
 | **Las 4** | | **100** |
 
 ## Cómo funciona

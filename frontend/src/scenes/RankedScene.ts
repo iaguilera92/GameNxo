@@ -256,6 +256,17 @@ export class RankedScene extends Phaser.Scene {
     // con imagen: el escenario recortado empieza justo en `stageVisTop` y termina en `stageVisBot`
     const stageVisBot = hasStage ? stageVisTop + (stageW * SP[3]) / SP[2] : stageTop + stageH;
     let barTop: number; // (lo usa FIN DE TEMPORADA más abajo)
+    // (09-12-2026, usuario) la barra Y el saldo parten en 0 y suben juntos; en la intro (primera entrada) más lento, y el resto de la pantalla
+    // aparece recién cuando la barra terminó de llenarse
+    const introNow = this.rankedIntroPending;
+    const FILL_DELAY = introNow ? 400 : 0;
+    const FILL_DUR = introNow ? 1800 : 1000;
+    const FILL_EASE = introNow ? 'Sine.easeInOut' : 'Cubic.easeOut';
+    /** cuenta el texto de 0 a `to` al ritmo de la barra */
+    const countUp = (t: Phaser.GameObjects.Text, to: number, fmt: (n: number) => string) => {
+      t.setText(fmt(0));
+      this.tweens.addCounter({ from: 0, to, delay: FILL_DELAY, duration: FILL_DUR, ease: FILL_EASE, onUpdate: (tw) => t.active && t.setText(fmt(Math.round(tw.getValue() ?? 0))), onComplete: () => t.active && t.setText(fmt(to)) });
+    };
     if (hasStage) {
       // (21-11-2026, revisión) posiciones en px de escenario-liga.png: el emblema GRANDE apoyado en el pedestal (como el mockup, montado
       // un poco sobre los laureles), "LIGA ACTUAL" en la placa, y la barra en el riel oscuro con moneda+saldo y meta en los huecos a sus lados
@@ -264,51 +275,65 @@ export class RankedScene extends Phaser.Scene {
       new RankBadge(this, P.X(887), P.Y(522) - embH / 2, { rank: v.league, level: 99, size: embH, doubles: is2, position: v.league === 'challenger' ? (v.position ?? undefined) : undefined, onOpen: () => this.leagueList() });
       const plate = this.add.text(P.X(885), P.Y(606), 'LIGA ACTUAL', { fontFamily: FONT, fontSize: '24px', color: '#4a2600', stroke: '#fff1b8', strokeThickness: 3 }).setOrigin(0.5).setLetterSpacing(1);
       fitText(plate, (1290 - 480) * P.s);
-      // riel interior (px de la imagen): x 404..1369, y 692..757
-      const railX = P.X(404);
-      const railW = P.X(1369) - railX;
-      const railY = P.Y(724.5);
-      const bh = (757 - 692) * P.s;
-      barTop = railY - bh / 2;
+      // (09-12-2026, usuario: "la barra no se ve bien, hay espacios vacíos") la barra ya no va en el riel corto del arte (x 402..1370) con dos huecos
+      // oscuros a los lados: se dibuja una barra PROPIA que ocupa toda la franja oscura (x 132..1640; mismo alto que el riel del arte, y 684..766,
+      // que queda tapado), con la moneda + saldo DENTRO a la izquierda y la meta DENTRO a la derecha
+      const trackX = P.X(132);
+      const trackW = P.X(1640) - trackX;
+      const railY = P.Y(725);
+      const trackH = (766 - 684) * P.s;
+      const border = Math.max(2, 5 * P.s);
+      const railX = trackX + border;
+      const railW = trackW - border * 2;
+      const bh = trackH - border * 2;
+      barTop = railY - trackH / 2;
+      const track = this.add.graphics();
+      track.fillStyle(0x000000, 0.35).fillRoundedRect(trackX, barTop + 3, trackW, trackH, trackH / 2);
+      track.fillStyle(0xffffff, 1).fillRoundedRect(trackX, barTop, trackW, trackH, trackH / 2);
+      track.fillStyle(0x0c1a4a, 1).fillRoundedRect(railX, railY - bh / 2, railW, bh, bh / 2);
+      track.fillStyle(0x000000, 0.28).fillRoundedRect(railX, railY - bh / 2, railW, bh * 0.42, { tl: bh / 2, tr: bh / 2, bl: 0, br: 0 }); // sombra interior arriba
       const prog = v.target == null || v.promoting ? 1 : Phaser.Math.Clamp(v.progress, 0, 1);
       const fillCol = v.promoting ? 0x3ad65a : is2 ? 0x8a4bff : 0xffcc1f;
       const fillHi = v.promoting ? 0x8cf59a : is2 ? 0xc9a3ff : 0xffe55a;
+      const fillLo = v.promoting ? 0x1f9c3c : is2 ? 0x5a2bc0 : 0xd98a00;
       const fw = prog > 0 ? Math.max(bh, railW * prog) : 0;
       if (fw > 0) {
         const g = this.add.graphics();
-        // (22-11-2026, usuario) al entrar (y al cambiar de pestaña) la barra parte de 0 y se llena en 1 s hasta lo que llevamos
+        // (22-11-2026, usuario) al entrar (y al cambiar de pestaña) la barra parte de 0 y se llena hasta lo que llevamos
         const paint = (w: number) => {
           g.clear();
           if (w <= 0) return;
           const ww = Math.max(bh, w); // ancho mínimo: la cápsula redonda no se deforma
           g.setAlpha(Math.min(1, w / bh));
           g.fillStyle(fillCol, 1).fillRoundedRect(railX, railY - bh / 2, ww, bh, bh / 2);
-          g.fillStyle(fillHi, 0.6).fillRoundedRect(railX + 3, railY - bh / 2 + 3, Math.max(0, ww - 6), bh * 0.34, bh / 4);
+          g.fillStyle(fillLo, 0.8).fillRoundedRect(railX, railY + bh * 0.14, ww, bh * 0.36, { tl: 0, tr: 0, bl: bh / 2, br: bh / 2 });
+          g.fillStyle(fillHi, 0.7).fillRoundedRect(railX + bh * 0.25, railY - bh / 2 + bh * 0.14, Math.max(0, ww - bh * 0.5), bh * 0.26, bh * 0.13);
         };
         paint(0);
-        this.tweens.addCounter({ from: 0, to: fw, duration: 1000, ease: 'Cubic.easeOut', onUpdate: (tw) => g.active && paint(tw.getValue() ?? 0) });
+        this.tweens.addCounter({ from: 0, to: fw, delay: FILL_DELAY, duration: FILL_DUR, ease: FILL_EASE, onUpdate: (tw) => g.active && paint(tw.getValue() ?? 0) });
       }
-      // moneda + saldo centrados en el hueco izquierdo (x 90..385) y la meta en el derecho (x 1390..1685)
-      // (21-11-2026, usuario) cifras GRANDES (100.000 o más) también caben: cada hueco usa todo su ancho (300 px de la imagen), el número
-      // se achica hasta la mitad si hace falta (no se corta con "..."), los dos lados quedan del MISMO tamaño, y desde 1.000.000 se abrevia (1,2M)
+      // moneda + saldo DENTRO de la barra a la izquierda; la meta DENTRO a la derecha. Cifras grandes: se achican (fitText) y desde 1.000.000 se
+      // abrevian (1,2M); los dos lados quedan del MISMO tamaño
       const net = v.weekNet;
       const fmtBar = (n: number) => (Math.abs(n) >= 1_000_000 ? `${(n / 1_000_000).toLocaleString('es-CL', { maximumFractionDigits: 1 })}M` : fmtCoins(n));
-      const sideW = 300 * P.s;
-      const COIN_R = 12;
-      const numStyle = { fontFamily: FONT, fontSize: '24px', color: '#ffffff', stroke: '#2a1500', strokeThickness: 4 };
+      const COIN_R = Math.round(Math.min(19, trackH * 0.6));
+      const pad = bh * 0.45;
+      const sideW = railW * 0.38;
+      const numStyle = { fontFamily: FONT, fontSize: `${Math.round(Math.min(24, bh * 0.9))}px`, color: '#ffffff', stroke: '#2a1500', strokeThickness: 4 };
       const netT = this.add.text(0, railY, fmtBar(net), { ...numStyle, color: net < 0 ? '#ff8174' : '#ffffff' }).setOrigin(0, 0.5);
       fitText(netT, sideW - COIN_R * 2 - 6, 0.5);
-      const tg = v.target != null ? this.add.text(P.X(1535), railY, fmtBar(v.target), numStyle).setOrigin(0.5) : null;
+      const tg = v.target != null ? this.add.text(railX + railW - pad, railY, fmtBar(v.target), numStyle).setOrigin(1, 0.5) : null;
       if (tg) {
-        fitText(tg, sideW - 8, 0.5);
+        fitText(tg, sideW, 0.5);
         const k = Math.min(netT.scaleX, tg.scaleX);
         netT.setScale(k);
         tg.setScale(k);
       }
-      const grpW = COIN_R * 2 + 5 + netT.displayWidth;
-      const gx0 = P.X(237) - grpW / 2;
-      coinOf(this, gx0 + COIN_R, railY, COIN_R); // (17-11-2026) moneda
-      netT.setX(gx0 + COIN_R * 2 + 5);
+      // la moneda se monta sobre el borde izquierdo de la barra (más grande que su alto), el saldo a su lado
+      const coinX = trackX + COIN_R * 0.55;
+      coinOf(this, coinX, railY, COIN_R); // (17-11-2026) moneda
+      netT.setX(coinX + COIN_R + 6);
+      countUp(netT, net, fmtBar); // (medido con la cifra final: el número crece hacia la derecha)
     } else {
       // --- sin la imagen: el panel dibujado de antes (borde dorado/morado, rayos, laureles, barra alta)
       const pW = stageW;
@@ -360,12 +385,13 @@ export class RankedScene extends Phaser.Scene {
           fg.fillStyle(fillHi, 0.6).fillRoundedRect(bx + 7, barTop + 5, Math.max(0, ww - 8), r * 0.34, 4);
         };
         paint(0);
-        this.tweens.addCounter({ from: 0, to: fw, duration: 1000, ease: 'Cubic.easeOut', onUpdate: (tw) => fg.active && paint(tw.getValue() ?? 0) });
+        this.tweens.addCounter({ from: 0, to: fw, delay: FILL_DELAY, duration: FILL_DUR, ease: FILL_EASE, onUpdate: (tw) => fg.active && paint(tw.getValue() ?? 0) });
       }
       const lblY = barTop - 20;
       const net = v.weekNet;
       const cur = this.add.text(bx + 2, lblY, fmtCoins(net), { fontFamily: FONT, fontSize: '28px', color: net < 0 ? '#ff8174' : '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0, 0.5);
       coinOf(this, bx + 2 + cur.width + 18, lblY, 12);
+      countUp(cur, net, fmtCoins);
       if (v.target != null) this.add.text(bx + bw - 2, lblY, fmtCoins(v.target), { fontFamily: FONT, fontSize: '28px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(1, 0.5);
     }
 
@@ -852,7 +878,8 @@ export class RankedScene extends Phaser.Scene {
       const offsetY = H / 2 - centerY;
       tabGroup.y = offsetY;
       stageGroup.y = offsetY;
-      this.time.delayedCall(3000, () => {
+      // (09-12-2026, usuario) el resto se despliega cuando la barra ya se llenó (+ un respiro), no a los 3 s fijos
+      this.time.delayedCall(FILL_DELAY + FILL_DUR + 600, () => {
         if (!this.scene.isActive()) return;
         this.tweens.add({ targets: [tabGroup, stageGroup], y: 0, duration: 700, ease: 'Cubic.easeInOut' });
         this.time.delayedCall(500, () => {

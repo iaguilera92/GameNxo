@@ -135,6 +135,8 @@ export class BattlePassScene extends Phaser.Scene {
     }
     restartOnResize(this);
     installTapSound(this); // clic de interfaz en cada botón / diálogo
+    // (08-12-2026, usuario) lo cobrado aquí se ve SUMARSE en los contadores del menú al volver (MenuScene, 'menu.passGain')
+    if (!this.registry.has('pass.start')) this.registry.set('pass.start', { coins: getPlayer().coins, gems: getPlayer().gems });
     this.cameras.main.fadeIn(200, 0, 0, 0);
     // (03-12-2026, usuario) fondo propio del pase (fondo-pase.webp) cubriendo la pantalla
     if (this.textures.exists('pase-fondo')) {
@@ -160,6 +162,9 @@ export class BattlePassScene extends Phaser.Scene {
     // cabecera (encima de la lista: el escudo del Premium se monta sobre las primeras filas)
     this.top = this.add.container(0, 0).setDepth(100);
     this.backBtn = this.backButton(54, 64, () => {
+      const st = this.registry.get('pass.start') as { coins: number; gems: number } | undefined;
+      this.registry.remove('pass.start');
+      if (st) this.registry.set('menu.passGain', { coins: Math.max(0, getPlayer().coins - st.coins), cash: Math.max(0, getPlayer().gems - st.gems) });
       this.cameras.main.fadeOut(180, 0, 0, 0);
       this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Menu'));
     });

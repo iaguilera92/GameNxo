@@ -1,0 +1,89 @@
+/**
+ * (09-12-2026, usuario) RUTAS DE INICIO DE SESIÓN: /api/auth/... (lógica en src/auth/authService.ts).
+ *   POST /guest   { guestSecret?, device? }  → { token, expiresAt, account, guestSecret? (solo al crear) }
+ *   GET  /me      Authorization: Bearer <token> → { account, keys }
+ *   POST /logout  Authorization: Bearer <token>
+ *   POST /login   { provider, proof, device? }            (Play Games, Facebook, Google, Apple: cuando tengan su verificador)
+ *   POST /link    Authorization + { provider, proof }     (vincular esa llave a MI cuenta; 409 si es de otra)
+ * Errores: { error: <código> }. Sin BD responde 503. Con límite de intentos por IP.
+ */
+import express, { Router, type Request, type Response } from 'express';
+import { AuthError, type AuthService } from '../auth/authService.js';
+import type { Provider } from '../auth/accountStore.js';
+import { RateLimiter } from '../auth/rateLimit.js';
+
+/** comprueba con el servicio la prueba que manda el teléfono (código de Play Games, token de Google…) y devuelve su id fijo */
+export type ProviderVerifier = (proof: string) => Promise<{ uid: string; email: string | null }>;
+export type Verifiers = Partial<Record<Exclude<Provider, 'guest'>, ProviderVerifier>>;
+
+const STATUS: Record<string, number> = {
+  datos_invalidos: 400,
+  sesion_invalida: 401,
+  invitado_desconocido: 404,
+  llave_de_otra_cuenta: 409,
+  llave_ya_vinculada: 409,
+};
+const PROVIDERS = ['playgames', 'facebook', 'google', 'apple'] as const;
+
+const bearer = (req: Request) => /^Bearer (\S+)$/.exec(req.get('authorization') ?? '')?.[1];
+
+export function authRouter(getService: () => AuthService | null, verifiers: Verifiers = {}, limits = { perMinute: 30, newGuestsPerHour: 10 }) {
+  const r = Router();
+  r.use(express.json({ limit: '2kb' }));
+  const perIp = new RateLimiter(limits.perMinute, 60_000);
+  const newGuests = new RateLimiter(limits.newGuestsPerHour, 3_600_000);
+
+  /** ejecuta la acción con BD, límite de intentos y errores con código (el detalle de un error interno va solo al log) */
+  const handle = (fn: (svc: AuthService, req: Request) => Promise<unknown>) => async (req: Request, res: Response) => {
+    const svc = getService();
+    if (!svc) return void res.status(503).json({ error: 'sin_bd' });
+    if (!perIp.take(req.ip ?? '?')) return void res.status(429).json({ error: 'demasiados_intentos' });
+    try {
+      const out = await fn(svc, req);
+      res.json(out ?? { ok: true });
+    } catch (e) {
+      if (e instanceof AuthError) return void res.status(STATUS[e.code] ?? 400).json({ error: e.code, ...e.extra });
+      if (e instanceof HttpError) return void res.status(e.status).json({ error: e.code });
+      console.error(new Date().toISOString(), 'auth:', e instanceof Error ? e.message : e);
+      res.status(500).json({ error: 'error_interno' });
+    }
+  };
+
+  const verified = async (body: { provider?: unknown; proof?: unknown }) => {
+    const provider = PROVIDERS.find((p) => p === body?.provider);
+    if (!provider || typeof body.proof !== 'string' || !body.proof || body.proof.length > 4096) throw new HttpError(400, 'datos_invalidos');
+    const verify = verifiers[provider];
+    if (!verify) throw new HttpError(501, 'proveedor_no_disponible');
+    let who: { uid: string; email: string | null };
+    try {
+      who = await verify(body.proof);
+    } catch {
+      throw new HttpError(401, 'prueba_invalida');
+    }
+    return { provider, ...who };
+  };
+
+  r.post('/guest', handle(async (svc, req) => {
+    const secret = req.body?.guestSecret;
+    if ((secret === undefined || secret === null) && !newGuests.take(req.ip ?? '?')) throw new HttpError(429, 'demasiados_intentos');
+    return svc.guest(secret, req.body?.device);
+  }));
+  r.get('/me', handle((svc, req) => svc.me(bearer(req))));
+  r.post('/logout', handle((svc, req) => svc.logout(bearer(req))));
+  r.post('/login', handle(async (svc, req) => {
+    const v = await verified(req.body);
+    return svc.login(v.provider, v.uid, v.email, req.body?.device);
+  }));
+  r.post('/link', handle(async (svc, req) => {
+    await svc.authenticate(bearer(req)); // sin sesión válida no se consulta al servicio
+    const v = await verified(req.body);
+    return svc.link(bearer(req), v.provider, v.uid, v.email);
+  }));
+  return r;
+}
+
+class HttpError extends Error {
+  constructor(readonly status: number, readonly code: string) {
+    super(code);
+  }
+}

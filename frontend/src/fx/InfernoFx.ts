@@ -686,7 +686,10 @@ export class GhostTrail {
    * (07-12-2026, usuario: "en el 2v2 las sombras se desarman y salen cuadros") `noFx`: sin el ColorMatrix (preFX) de WebGL, que en el teléfono con
    * los 4 personajes dibujaba cuadros en vez de las siluetas. Se hornea el degradado de cada frame en una textura transparente.
    */
-  setLook(tint: number, ramp?: [number, number], noFx = false) {
+  // (09-12-2026, usuario: "en la ULTI HURACÁN las sombras eran cuadrados") también en 1v1 el ColorMatrix dibujaba cuadros en el teléfono: SIEMPRE
+  // se hornea (el parámetro `noFx` queda por compatibilidad con quien lo pasa; ya no cambia nada)
+  setLook(tint: number, ramp?: [number, number], _noFx = true) {
+    const noFx = true;
     this.noFxRamp = noFx ? ramp : undefined;
     this.noFxTint = tint;
     for (const o of this.imgs) {
@@ -729,7 +732,7 @@ export class GhostTrail {
     const sourceKey = sprite.texture.key;
     const sourceFrame = sprite.frame.name;
     const bakedKey = this.noFxRamp ? this.bakedTexture(sourceKey, sourceFrame, this.noFxRamp) : null;
-    this.hist.push({ t: now, x: m.tx, y: m.ty, sx: m.scaleX, sy: m.scaleY, rot: m.rotation, key: bakedKey ?? sourceKey, frame: bakedKey ? 0 : sourceFrame, flip: sprite.flipX, ox: sprite.originX, oy: sprite.originY, ...(this.noFxRamp && !bakedKey ? { fallbackTint: this.noFxTint } : {}) });
+    this.hist.push({ t: now, x: m.tx, y: m.ty, sx: m.scaleX, sy: m.scaleY, rot: m.rotation, key: bakedKey ?? sourceKey, frame: sourceFrame, flip: sprite.flipX, ox: sprite.originX, oy: sprite.originY, ...(this.noFxRamp && !bakedKey ? { fallbackTint: this.noFxTint } : {}) });
     if (this.hist.length > 120) this.hist.shift();
     const n = this.imgs.length;
     for (let k = 0; k < n; k++) {
@@ -797,27 +800,31 @@ export class GhostTrail {
   }
 
   /** Convierte una frame en una silueta con degradado conservando su canal alfa. */
-  private bakedTexture(key: string, frameName: string | number, ramp: [number, number]): string | null {
-    const cacheKey = `${key}|${frameName}|${ramp[0]}|${ramp[1]}`;
+  /**
+   * (08-12-2026, usuario: "con NXO no se veían bien los clones al avanzar en la ULTI HURACÁN") se hornea la HOJA ENTERA una vez (con sus mismos cuadros)
+   * en vez de cada cuadro al grabarlo: antes cada cuadro nuevo de la carrera hacía su getImageData en ese fotograma y las sombras salían a tirones
+   * o tarde. Devuelve la textura horneada (los cuadros conservan su nombre).
+   */
+  private bakedTexture(key: string, _frameName: string | number, ramp: [number, number]): string | null {
+    const cacheKey = `${key}|${ramp[0]}|${ramp[1]}`;
     const cached = this.baked.get(cacheKey);
     if (cached) return cached;
     if (!this.scene.textures.exists(key)) return null;
     const texture = this.scene.textures.get(key);
-    const frame = texture.get(frameName);
-    const source = texture.getSourceImage() as CanvasImageSource;
-    const fw = frame.cutWidth;
-    const fh = frame.cutHeight;
+    const source = texture.getSourceImage() as HTMLImageElement | HTMLCanvasElement;
+    const W = source.width;
+    const H = source.height;
     const outKey = `inferno-ghost-${encodeURIComponent(cacheKey)}`;
     if (this.scene.textures.exists(outKey)) {
       this.baked.set(cacheKey, outKey);
       return outKey;
     }
-    const out = this.scene.textures.createCanvas(outKey, fw, fh);
+    const out = this.scene.textures.createCanvas(outKey, W, H);
     const ctx = out?.getContext();
     if (!out || !ctx) return null;
     try {
-      ctx.drawImage(source, frame.cutX, frame.cutY, fw, fh, 0, 0, fw, fh);
-      const pixels = ctx.getImageData(0, 0, fw, fh);
+      ctx.drawImage(source, 0, 0);
+      const pixels = ctx.getImageData(0, 0, W, H);
       const data = pixels.data;
       const channels = (color: number) => [(color >> 16) & 255, (color >> 8) & 255, color & 255];
       const dark = channels(ramp[0]);
@@ -830,6 +837,12 @@ export class GhostTrail {
         data[i + 2] = dark[2] + (light[2] - dark[2]) * q;
       }
       ctx.putImageData(pixels, 0, 0);
+      // los mismos cuadros (nombre, recorte y tamaño real) que la hoja original
+      for (const name of texture.getFrameNames()) {
+        const f = texture.get(name);
+        const nf = out.add(name, 0, f.cutX, f.cutY, f.cutWidth, f.cutHeight);
+        if (nf && f.trimmed) nf.setTrim(f.realWidth, f.realHeight, f.x, f.y, f.cutWidth, f.cutHeight);
+      }
       out.refresh();
       this.baked.set(cacheKey, outKey);
       return outKey;

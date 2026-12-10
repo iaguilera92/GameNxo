@@ -225,7 +225,8 @@ export function openFriendsDialog(
     const b1 = b2 - BW - BG;
     const online = f.status === 'online';
     if (onChoosePartner) {
-      c.add(arcadeButton(scene, b1, by, BW, 44, 'INVITAR', () => { // (03-12-2026) 2v2: invitar de compañero
+      // (08-12-2026, usuario) abierta para INVITAR de compañero 2v2: sin DUELO e INVITAR más grande (ocupa los dos huecos)
+      c.add(arcadeButton(scene, (b1 + b2) / 2, by, BW * 2 + BG, 48, 'INVITAR', () => { // (03-12-2026) 2v2: invitar de compañero
         if (closed || scene.time.now - openedAt < 700) return;
         close();
         onChoosePartner(f);
@@ -237,8 +238,8 @@ export function openFriendsDialog(
         challengeFriend(scene, repo, f, onToast, () => close(), '2v2');
       }, { palette: online ? 'blue' : 'grey', disabled: f.status === 'offline', noShadow: true }));
     }
-    // (27-11-2026, usuario) DUELO: le llega el reto en el medio de la pantalla (ui/DuelDialogs.ts)
-    c.add(arcadeButton(scene, b2, by, BW, 44, 'DUELO', () => {
+    // (27-11-2026, usuario) DUELO: le llega el reto en el medio de la pantalla (ui/DuelDialogs.ts); no al invitar de compañero 2v2
+    if (!onChoosePartner) c.add(arcadeButton(scene, b2, by, BW, 44, 'DUELO', () => {
       if (!snap.available) return noServer();
       challengeFriend(scene, repo, f, onToast, () => close());
     }, { palette: online ? 'yellow' : 'grey', disabled: f.status === 'offline', noShadow: true }));

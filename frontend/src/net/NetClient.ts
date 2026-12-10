@@ -5,6 +5,7 @@
  */
 import { io, type Socket } from 'socket.io-client';
 import { serverUrl } from './config';
+import { currentSession } from './session';
 
 /** Lo mínimo que necesita el juego de un transporte en tiempo real. */
 export interface NetTransport {
@@ -46,7 +47,9 @@ export function connect(timeoutMs = 3500): Promise<NetTransport> {
   if (!url) return Promise.reject(new Error('sin_servidor'));
   if (current && current.url === url && current.socket.connected) return Promise.resolve(current.transport);
   disconnect();
-  const socket = io(url, { transports: ['websocket'], reconnection: false, timeout: timeoutMs });
+  // (10-12-2026) con sesión, el token va en el handshake: el servidor sabe qué cuenta juega (net/session.ts)
+  const token = currentSession().token;
+  const socket = io(url, { transports: ['websocket'], reconnection: false, timeout: timeoutMs, ...(token ? { auth: { token } } : {}) });
   const transport = new SocketTransport(socket);
   current = { url, socket, transport };
   return new Promise((resolve, reject) => {

@@ -1,0 +1,16 @@
+{
+  "file": "assets/ambientes/animales-granja.webp",
+  "cell": {
+    "w": 168,
+    "h": 132
+  },
+  "rows": 4,
+  "frames": 8,
+  "feetPad": 2,
+  "heights": [
+    128,
+    94,
+    79,
+    83
+  ]
+}

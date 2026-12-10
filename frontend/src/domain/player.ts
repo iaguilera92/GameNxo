@@ -42,7 +42,7 @@ export const newLoginState = (): LoginState => ({ last: '', streak: 0, adBonusDa
 
 /** Efectos de pelota (estelas). `classic` = POR DEFECTO (sin estela). Los ids no se cambian nunca. */
 export type StyleId = 'classic' | 'blue' | 'red' | 'green' | 'gold' | 'pink' | 'rainbow' | 'ember' | 'frost' | 'tulip' | 'hearts' | 'stars' | 'neon' | 'smoke';
-export type MascotaId = 'perro' | 'flaca' | 'gorda'; // (09-12-2026) perro = JAMES, flaca = FLACA (gata), gorda = GORDA (gata tricolor)
+export type MascotaId = 'perro' | 'flaca' | 'gorda' | 'oddie';
 export type ItemKind = 'ability' | 'skin' | 'style' | 'inferno' | 'charge' | 'defensive' | 'smash' | 'emote' | 'color' | 'zone';
 /** Id único de ítem. Los emotes legendarios también llevan el id del personaje. */
 export type ItemId = `ability:${AbilityId}` | `skin:${SkinId}` | 'skin:rin' | 'skin:zac' | 'skin:flo' | `style:${StyleId}` | `inferno:${InfernoPower}` | `charge:${ChargeFxId}` | `defensive:${DefensivePower}` | `smash:${SmashPower}` | EmoteItem | `color:${CharColorId}` | `color:${CharColorId}:${ColorSkin}` | `zone:${'fire' | 'shadow' | 'ice' | 'toxic' | 'divine'}`;

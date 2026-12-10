@@ -1685,6 +1685,40 @@ export class NxoActor {
     return true;
   }
 
+  /**
+   * (09-12-2026, usuario) DEFENSIVO contra el ESPECIAL rival: antes del aturdido se ve que DEVUELVE. Pose de contacto con la pelota:
+   * cuadros 1 a 4 de la derecha (golpes-1, forehand) o del revés (golpes-2, backhand), rápido y sin quedarse quieta. MatchScene encadena impactStun
+   * tras `ms`; si nadie lo hace, vuelve sola a reposo.
+   */
+  impactContact(ms: number): boolean {
+    if (!this.v2 || this.state === 'victory' || this.noRacket) return false;
+    const front = this.cfg.view === 'front';
+    const side: HitAnim = front ? 'forehand' : this.facing > 0 ? 'forehand' : 'backhand';
+    const { key, info } = this.clip(side);
+    if (!this.scene.anims.exists(key) || !info) return false;
+    this.stopShake();
+    this.stopLean();
+    this.sprite.setFlipX(front && this.facing > 0); // de frente, la derecha en espejo para la pelota a la derecha (como swing)
+    this.state = 'stun';
+    this.looseAt = -1;
+    // (09-12-2026, usuario: "tardó un poco; que haga los sprite hasta el frame 4 e inmediatamente el aturdido") recorre los cuadros 1 a 4
+    // (índices 0-3) en `ms` y no pasa del 4: MatchScene arranca el aturdido justo al llegar
+    const last = Math.min(3, info.frames - 1);
+    this.sprite.anims.timeScale = Math.max(1, last / ((info.fps || 15) * Math.max(0.05, ms / 1000)));
+    this.playClip(key, 0);
+    const stopAt = (_a: Phaser.Animations.Animation, f: Phaser.Animations.AnimationFrame) => {
+      if (f.index - 1 < last) return;
+      this.sprite.off(Phaser.Animations.Events.ANIMATION_UPDATE, stopAt);
+      if (this.sprite.anims.currentAnim?.key === key) this.sprite.anims.stop();
+    };
+    this.sprite.on(Phaser.Animations.Events.ANIMATION_UPDATE, stopAt);
+    this.scene.time.delayedCall(ms + 50, () => this.sprite.off(Phaser.Animations.Events.ANIMATION_UPDATE, stopAt));
+    this.scene.time.delayedCall(ms + 400, () => {
+      if (this.state === 'stun' && this.sprite.anims.currentAnim?.key === key && !this.sprite.anims.isPlaying) this.endBusy('stun');
+    });
+    return true;
+  }
+
   impactStun(kind: 'smash' | 'inferno', ms: number, throwRacket = true): boolean {
     if (!this.v2 || this.state === 'victory') return false;
     this.stopShake();

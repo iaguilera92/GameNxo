@@ -49,13 +49,16 @@ const ROSTER: { id: string; name: string }[][] = [
 const PASS_HERO = passHeroSkin();
 const PLAYABLE: readonly string[] = CATALOG.filter((c) => c.id !== PASS_HERO || c.id === 'jun').map((c) => c.id);
 /** (08-12-2026, usuario) card de la pasiva: estas caras se ven corridas a la izquierda; se mueven a la derecha (fracción del ancho de la zona) */
-const FACE_SHIFT: Record<string, number> = { rin: 0.12, flo: 0.12, gus: 0.12 };
+const FACE_SHIFT: Record<string, number> = { rin: 0.2, flo: 0.2, gus: 0.12 }; // (09-12-2026, usuario) RIN y FLO más a la derecha (antes 0,12)
 const PICK_BENEFITS: Record<PassiveId, [string, string]> = {
-  agility: ['Más velocidad y alcance.', 'Estirada larga para devolver.'],
-  precision: ['Golpes y saques con menos desvío.', 'Apunta a uno de 4 blancos.'],
-  strength: ['Golpes más rápidos.', 'Devolución mucho más rápida.'],
+  agility: ['Más velocidad y alcance.', 'Aumenta su alcance para devolver.'], // (09-12-2026, usuario) antes 'Estirada larga para devolver.'
+  // (09-12-2026, usuario) antes 'Golpes y saques con menos desvío.' / 'Apunta a uno de 4 blancos.' y 'Golpes más rápidos.' / 'Devolución mucho más rápida.'
+  precision: ['Golpes precisos y menos fallos.', 'Apunta a las esquinas.'],
+  strength: ['Golpes más fuertes.', 'Devolución mucho más potente.'],
   spin: ['Más curva en golpes y saques con efecto.', 'Devolución con más curva.'],
-  resistance: ['El Defensivo recarga antes y te aturden menos.', 'Acorta aún más el aturdimiento.'],
+  // (09-12-2026, usuario: "muy pequeño y no es lo que hace") el COMBO bloquea el ESPECIAL del rival con un escudo y se lo devuelve (playComboBlock);
+  // textos más cortos: el bloque entero se achicaba para que cupiera la línea más larga
+  resistance: ['Te aturden menos y recarga antes.', 'Bloquea el Especial rival.'],
 };
 /** (24-11-2026, usuario) los dos pasos con el título y el botón a la misma altura: centro del título y distancia del botón al borde de abajo */
 const TITLE_Y = 140;

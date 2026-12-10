@@ -1,0 +1,17 @@
+﻿import { readFileSync } from 'node:fs';
+import { newPlayer } from '../frontend/src/domain/player';
+import { migratePlayer } from '../frontend/src/domain/migrate';
+import { devProfile } from '../frontend/src/domain/devMode';
+import { toPerfil, applyPerfil } from '../frontend/src/domain/profileWire';
+const sql = readFileSync('../backend/db/RacketsFuryBD.sql', 'utf8');
+const blk = sql.slice(sql.indexOf('insert into public.items ('), sql.indexOf(';', sql.indexOf('insert into public.items (')));
+const ids = new Set([...blk.matchAll(/\n\s*\('([^']+)'/g)].map((m) => m[1]));
+const a = migratePlayer(newPlayer('nxo'));
+const back = migratePlayer(applyPerfil(newPlayer('mai'), toPerfil(a)));
+console.log('ida y vuelta igual:', JSON.stringify(toPerfil(a)) === JSON.stringify(toPerfil(back)));
+const d = devProfile(a);
+const p = toPerfil(d);
+console.log('dev items', p.items.length, 'no estan en items:', p.items.filter((i) => !ids.has(i)).join(' ') || 'ninguno');
+const d2 = migratePlayer(applyPerfil(newPlayer(), p));
+console.log('dev ida y vuelta igual:', JSON.stringify(toPerfil(d2)) === JSON.stringify(p));
+console.log(JSON.stringify(p.equipamiento), p.reacciones.length, p.personajes.length, p.tutorial.length);

@@ -678,6 +678,11 @@ export class Character extends Phaser.GameObjects.Container {
     return this.nxo?.zoneShove(ms) ?? false;
   }
 
+  /** (09-12-2026) DEFENSIVO contra el ESPECIAL: pose de devolver (cuadro 6 de la derecha / revés) antes del aturdido */
+  impactContact(ms: number): boolean {
+    return this.nxo?.impactContact(ms) ?? false;
+  }
+
   impactStun(kind: 'smash' | 'inferno', ms: number, throwRacket = true): boolean {
     return this.nxo?.impactStun(kind, ms, throwRacket) ?? false;
   }

@@ -75,7 +75,7 @@ function tapHand(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: num
 }
 
 /** Mantiene visible y accesible solo el siguiente control del tutorial. */
-export function guideFocus(scene: Phaser.Scene, target: { x: number; y: number; w: number; h: number }, message: string, opts: { textDy?: number; hand?: boolean; centerText?: boolean; textUp?: number; dim?: number; fadeMs?: number; sub?: string; big?: boolean; subSize?: number } = {}) {
+export function guideFocus(scene: Phaser.Scene, target: { x: number; y: number; w: number; h: number }, message: string, opts: { textDy?: number; hand?: boolean; centerText?: boolean; textUp?: number; dim?: number; fadeMs?: number; sub?: string; big?: boolean; subSize?: number; textSize?: number; textColor?: string } = {}) {
   const { width, height } = scene.scale;
   const left = Math.max(0, target.x - target.w / 2 - 6);
   const right = Math.min(width, target.x + target.w / 2 + 6);
@@ -95,7 +95,7 @@ export function guideFocus(scene: Phaser.Scene, target: { x: number; y: number; 
   // el texto, centrado sobre el control que hay que tocar (sin salirse de la pantalla)
   // (03-12-2026, usuario) `big`: la palabra clave grande en AMARILLO (como los títulos de las guías del partido) y `sub` en blanco debajo
   const label = scene.add.text(target.x, textY, message, {
-    fontFamily: FONT, fontSize: opts.big ? '62px' : '32px', color: opts.big ? '#ffd23f' : '#fff3bb', stroke: opts.big ? '#2a1600' : '#071332', strokeThickness: opts.big ? 10 : 7,
+    fontFamily: FONT, fontSize: opts.big ? '62px' : `${opts.textSize ?? 32}px`, color: opts.big ? '#ffd23f' : opts.textColor ?? '#fff3bb', stroke: opts.big ? '#2a1600' : '#071332', strokeThickness: opts.big ? 10 : (opts.textSize ?? 32) > 32 ? 8 : 7, // (09-12-2026) textSize: el texto normal más grande
     align: 'center', wordWrap: { width: width - 40 },
   }).setOrigin(0.5);
   label.x = opts.centerText ? width / 2 : Math.max(20 + label.width / 2, Math.min(width - 20 - label.width / 2, target.x));

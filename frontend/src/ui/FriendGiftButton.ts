@@ -141,92 +141,212 @@ function giftArt(scene: Phaser.Scene, kind: FriendGiftKind, x: number, y: number
   return g;
 }
 
+/** (09-12-2026) color de cada tipo de premio en su tarjeta: [principal, claro, oscuro] */
+const KIND_COL: Record<FriendGiftKind, [number, number, number]> = {
+  coins: [0xffc83a, 0xffe9a0, 0x7a4a00],
+  coins2v2: [0xb06bff, 0xe0c4ff, 0x3f1680],
+  xp: [0x4ad9ff, 0xc2f3ff, 0x0b4a78],
+  cash: [0x46e07a, 0xc0ffd2, 0x0d5a28],
+};
+const css = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
+
 /**
- * Pantalla de los regalos abiertos: muy oscura, "¡REGALOS!" y una tarjeta por regalo (como el PREMIO DIARIO): imagen, placa dorada con "+N",
- * qué es y "DE <NOMBRE>" (sin el #número; si no cabe, se achica y si aún no cabe se corta con "…"). Hasta 12 a la vista; el resto, "Y N MÁS".
+ * Pantalla de los regalos abiertos.
+ * (09-12-2026, usuario: "no me gusta la actual") REDISEÑO en dos tiempos:
+ *  1) una CAJA DE REGALO grande entra rebotando, vibra cada vez más y se ABRE con un destello (aros y chispas);
+ *  2) de la caja SALEN VOLANDO las tarjetas a su sitio, una tras otra. Cada tarjeta lleva el COLOR de su premio (monedas oro, 2V2 morado,
+ *     EXP cian, dinero verde): arriba una cinta con "DE <AMIGO>", el premio con un halo que late y la cifra que CUENTA desde 0.
+ * Hasta 12 a la vista; el resto, "Y N MÁS". Solo dibujo (Graphics, imágenes y tweens; sin preFX).
  */
 function giftListReveal(scene: Phaser.Scene, gifts: FriendGift[], onDone: () => void) {
   const W = scene.scale.width;
   const H = scene.scale.height;
+  const many = gifts.length > 1;
   const root = scene.add.container(0, 0).setDepth(9400);
-  const dark = scene.add.rectangle(0, 0, W, H, 0x01030a, 0.94).setOrigin(0).setInteractive(); // (27-11-2026, usuario) más oscuro
+  const dark = scene.add.rectangle(0, 0, W, H, 0x01030a, 0.94).setOrigin(0).setInteractive();
   root.add(dark);
-  const rays = scene.add.graphics({ x: W / 2, y: H * 0.42 }).setAlpha(0);
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2;
-    rays.fillStyle(i % 2 ? 0x3a7bff : 0x35c85a, 0.08).slice(0, 0, Math.max(W, H), a, a + Math.PI / 18, false).fillPath();
+  // fondo: rayos lentos verdes/azules y un resplandor suave en el centro
+  const cy0 = H * 0.46;
+  const rays = scene.add.graphics({ x: W / 2, y: cy0 }).setAlpha(0);
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2;
+    rays.fillStyle(i % 2 ? 0x3a7bff : 0x35c85a, 0.09).slice(0, 0, Math.max(W, H), a, a + Math.PI / 20, false).fillPath();
   }
-  root.add(rays);
+  const glow = scene.add.graphics({ x: W / 2, y: cy0 }).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+  for (let k = 6; k >= 1; k--) glow.fillStyle(0x8dffad, 0.05).fillCircle(0, 0, 40 * k);
+  root.add([rays, glow]);
   scene.tweens.add({ targets: rays, alpha: 1, duration: 500 });
   scene.tweens.add({ targets: rays, angle: 360, duration: 40_000, repeat: -1 });
-  const title = scene.add.text(W / 2, H * 0.16, gifts.length > 1 ? '¡REGALOS!' : '¡REGALO!', { fontFamily: FONT, fontSize: '52px', color: '#ffffff', stroke: '#061431', strokeThickness: 9 }).setOrigin(0.5).setLetterSpacing(2);
-  const sub = scene.add.text(W / 2, H * 0.16 + 50, gifts.length > 1 ? 'TUS AMIGOS TE ENVIARON' : 'UN AMIGO TE ENVIÓ', { fontFamily: FONT, fontSize: '20px', color: '#8dffad', stroke: '#061431', strokeThickness: 5 }).setOrigin(0.5).setLetterSpacing(1);
+
+  // título (sale con la apertura)
+  const titleY = H * 0.13;
+  const title = scene.add
+    .text(W / 2, titleY, many ? '¡REGALOS!' : '¡REGALO!', { fontFamily: FONT, fontSize: '56px', color: '#ffe35a', stroke: '#061431', strokeThickness: 10 })
+    .setOrigin(0.5)
+    .setLetterSpacing(2)
+    .setShadow(0, 6, '#000000', 8, true, true)
+    .setAlpha(0);
+  const titleK = title.width > W - 30 ? (W - 30) / title.width : 1;
+  title.setScale(titleK * 0.5);
+  const sub = scene.add
+    .text(W / 2, titleY + 52, many ? `TUS AMIGOS TE ENVIARON ${gifts.length}` : 'UN AMIGO TE ENVIÓ', { fontFamily: FONT, fontSize: '20px', color: '#8dffad', stroke: '#061431', strokeThickness: 5 })
+    .setOrigin(0.5)
+    .setLetterSpacing(1)
+    .setAlpha(0);
+  fitText(sub, W - 40, 0.6);
   root.add([title, sub]);
+
+  const prompt = scene.add.text(W / 2, H * 0.92, 'TOCA PARA CONTINUAR', { fontFamily: FONT, fontSize: '28px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 7 }).setOrigin(0.5).setLetterSpacing(2).setAlpha(0);
+  if (prompt.width > W - 40) prompt.setScale((W - 40) / prompt.width);
+  root.add(prompt);
 
   const MAX = 12;
   const list = gifts.slice(0, MAX);
-  const cols = list.length <= 1 ? 1 : list.length <= 4 ? 2 : 3;
-  const rows = Math.ceil(list.length / cols);
-  const gap = 12;
-  const cw = Math.min(cols === 1 ? 280 : 220, (W - 40 - gap * (cols - 1)) / cols);
-  const areaTop = H * 0.16 + 90;
-  const areaH = H * 0.86 - 60 - areaTop;
-  const ch = Math.min(cols === 1 ? 320 : 230, (areaH - gap * (rows - 1)) / rows);
-  const top0 = areaTop + (areaH - (rows * ch + (rows - 1) * gap)) / 2;
-  const left0 = W / 2 - (cols * cw + (cols - 1) * gap) / 2;
-  list.forEach((gft, i) => {
-    const cx = left0 + (i % cols) * (cw + gap) + cw / 2;
-    const ty = top0 + Math.floor(i / cols) * (ch + gap);
-    const delay = 120 + i * 90;
-    const card = scene.add.container(cx, ty + ch / 2).setAlpha(0).setScale(0.7);
-    const g = scene.add.graphics();
-    g.fillStyle(0x061b4c, 0.98).fillRoundedRect(-cw / 2, -ch / 2, cw, ch, 20);
-    g.fillStyle(0x0b3b91, 0.55).fillRoundedRect(-cw / 2 + 5, -ch / 2 + 5, cw - 10, ch - 10, 16);
-    g.lineStyle(4, 0x4ad9ff, 1).strokeRoundedRect(-cw / 2 + 2, -ch / 2 + 2, cw - 4, ch - 4, 18);
-    g.lineStyle(2, 0xffdb55, 0.9).strokeRoundedRect(-cw / 2 + 8, -ch / 2 + 8, cw - 16, ch - 16, 14);
-    card.add(g);
-    const art = giftArt(scene, gft.kind, 0, -ch * 0.17, Math.min(cw, ch) * 0.2);
-    card.add(art);
-    const pw = cw * 0.84;
-    const py = ch * 0.13;
-    const plate = scene.add.graphics();
-    plate.fillStyle(0x472600, 1).fillRoundedRect(-pw / 2, py - 18, pw, 40, 14);
-    plate.fillStyle(0xffb900, 1).fillRoundedRect(-pw / 2 + 3, py - 20, pw - 6, 36, 12);
-    card.add(plate);
-    const amt = scene.add.text(0, py - 2, `+${gft.amount.toLocaleString('es-CL')}`, { fontFamily: FONT, fontSize: `${Math.round(Math.min(32, ch * 0.13))}px`, color: '#ffffff', stroke: '#09275b', strokeThickness: 6 }).setOrigin(0.5);
-    fitText(amt, pw - 16);
-    const what = scene.add.text(0, ch * 0.29, KIND_NAME[gft.kind], { fontFamily: FONT, fontSize: `${Math.round(Math.min(18, ch * 0.08))}px`, color: '#ffffff', stroke: '#061431', strokeThickness: 4 }).setOrigin(0.5).setLetterSpacing(1);
-    fitText(what, cw - 20, 0.6);
-    // el nombre del amigo (sin #número): se achica y, si aún no cabe, se corta
-    const from = scene.add.text(0, ch * 0.4, `DE ${gft.fromName.toUpperCase()}`, { fontFamily: FONT, fontSize: `${Math.round(Math.min(15, ch * 0.065))}px`, color: '#8dffad' }).setOrigin(0.5);
-    const maxW = cw - 20;
-    if (from.width > maxW) {
-      from.setScale(Math.max(0.75, maxW / from.width));
-      let nm = gft.fromName.toUpperCase();
-      while (from.displayWidth > maxW && nm.length > 2) {
-        nm = nm.slice(0, -1);
-        from.setText(`DE ${nm}…`);
+  let ready = false;
+
+  // ---- 2) las tarjetas salen de la caja a su sitio
+  const layCards = () => {
+    const cols = list.length <= 1 ? 1 : list.length <= 4 ? 2 : 3;
+    const rows = Math.ceil(list.length / cols);
+    const gap = 14;
+    const cw = Math.min(cols === 1 ? 290 : 230, (W - 40 - gap * (cols - 1)) / cols);
+    const areaTop = titleY + 92;
+    const areaH = H * 0.86 - 50 - areaTop;
+    const ch = Math.min(cols === 1 ? 340 : 240, (areaH - gap * (rows - 1)) / rows);
+    const top0 = areaTop + (areaH - (rows * ch + (rows - 1) * gap)) / 2;
+    const left0 = W / 2 - (cols * cw + (cols - 1) * gap) / 2;
+    list.forEach((gft, i) => {
+      const [col, light, deep] = KIND_COL[gft.kind];
+      const cx = left0 + (i % cols) * (cw + gap) + cw / 2;
+      const cyc = top0 + Math.floor(i / cols) * (ch + gap) + ch / 2;
+      const delay = 80 + i * 110;
+      const card = scene.add.container(W / 2, cy0).setAlpha(0).setScale(0.2).setAngle(Phaser.Math.Between(-25, 25));
+      const R = 20;
+      const g = scene.add.graphics();
+      // sombra, cuerpo azul noche con un velo del color del premio, borde del color y halo exterior suave
+      g.fillStyle(0x000000, 0.4).fillRoundedRect(-cw / 2 + 4, -ch / 2 + 7, cw, ch, R);
+      g.fillStyle(0x07173f, 1).fillRoundedRect(-cw / 2, -ch / 2, cw, ch, R);
+      g.fillStyle(col, 0.14).fillRoundedRect(-cw / 2 + 4, -ch / 2 + 4, cw - 8, ch - 8, R - 4);
+      g.lineStyle(8, col, 0.25).strokeRoundedRect(-cw / 2 - 2, -ch / 2 - 2, cw + 4, ch + 4, R + 2);
+      g.lineStyle(3.5, col, 1).strokeRoundedRect(-cw / 2, -ch / 2, cw, ch, R);
+      // cinta de arriba con el nombre del amigo
+      const bandH = Math.max(28, Math.min(40, ch * 0.16));
+      g.fillStyle(deep, 1).fillRoundedRect(-cw / 2 + 2, -ch / 2 + 2, cw - 4, bandH, { tl: R - 2, tr: R - 2, bl: 0, br: 0 });
+      g.fillStyle(col, 0.55).fillRect(-cw / 2 + 2, -ch / 2 + 2 + bandH - 3, cw - 4, 3);
+      card.add(g);
+      const fromT = scene.add
+        .text(0, -ch / 2 + 2 + bandH / 2, `DE ${gft.fromName.toUpperCase()}`, { fontFamily: FONT, fontSize: `${Math.round(Math.min(17, bandH * 0.52))}px`, color: '#ffffff', stroke: '#061431', strokeThickness: 3 })
+        .setOrigin(0.5);
+      // el nombre del amigo (sin #número): se achica y, si aún no cabe, se corta
+      const maxW = cw - 24;
+      if (fromT.width > maxW) {
+        fromT.setScale(Math.max(0.75, maxW / fromT.width));
+        let nm = gft.fromName.toUpperCase();
+        while (fromT.displayWidth > maxW && nm.length > 2) {
+          nm = nm.slice(0, -1);
+          fromT.setText(`DE ${nm}…`);
+        }
       }
+      card.add(fromT);
+      // premio con halo que late y que flota un poco
+      const body = ch - bandH;
+      const artY = -ch / 2 + bandH + body * 0.36;
+      const artR = Math.min(cw, body) * 0.22;
+      const halo = scene.add.graphics({ x: 0, y: artY }).setBlendMode(Phaser.BlendModes.ADD);
+      for (let k = 4; k >= 1; k--) halo.fillStyle(col, 0.09).fillCircle(0, 0, artR * (0.7 + k * 0.28));
+      card.add(halo);
+      scene.tweens.add({ targets: halo, scale: { from: 0.92, to: 1.1 }, alpha: { from: 0.7, to: 1 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      const art = giftArt(scene, gft.kind, 0, artY, artR);
+      card.add(art);
+      scene.tweens.add({ targets: art, y: artY - 4, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: i * 120 });
+      // cifra (cuenta desde 0) y qué es
+      const amtY = -ch / 2 + bandH + body * 0.72;
+      const final = `+${gft.amount.toLocaleString('es-CL')}`;
+      const amt = scene.add.text(0, amtY, final, { fontFamily: FONT, fontSize: `${Math.round(Math.min(40, body * 0.2))}px`, color: css(light), stroke: '#061431', strokeThickness: 7 }).setOrigin(0.5);
+      fitText(amt, cw - 24, 0.5); // medido con la cifra final
+      const amtK = amt.scaleX;
+      amt.setText('+0');
+      const what = scene.add
+        .text(0, -ch / 2 + bandH + body * 0.9, KIND_NAME[gft.kind], { fontFamily: FONT, fontSize: `${Math.round(Math.min(17, body * 0.085))}px`, color: css(col), stroke: '#061431', strokeThickness: 4 })
+        .setOrigin(0.5)
+        .setLetterSpacing(1.5);
+      fitText(what, cw - 24, 0.6);
+      card.add([amt, what]);
+      root.add(card);
+      scene.tweens.add({ targets: card, x: cx, y: cyc, angle: 0, alpha: 1, scale: 1, delay, duration: 520, ease: 'Back.easeOut' });
+      scene.tweens.addCounter({
+        from: 0,
+        to: gft.amount,
+        delay: delay + 300,
+        duration: Math.min(900, 300 + gft.amount * 4),
+        ease: 'Cubic.easeOut',
+        onUpdate: (tw) => amt.active && amt.setText(`+${Math.round(tw.getValue() ?? 0).toLocaleString('es-CL')}`),
+        onComplete: () => {
+          if (!amt.active) return;
+          amt.setText(final);
+          scene.tweens.add({ targets: amt, scale: { from: amtK * 1.25, to: amtK }, duration: 260, ease: 'Back.easeOut' });
+        },
+      });
+    });
+    if (gifts.length > MAX) {
+      root.add(scene.add.text(W / 2, H * 0.86 - 30, `Y ${gifts.length - MAX} MÁS`, { fontFamily: FONT, fontSize: '22px', color: '#ffd23f', stroke: '#061431', strokeThickness: 5 }).setOrigin(0.5));
     }
-    card.add([amt, what, from]);
-    root.add(card);
-    scene.tweens.add({ targets: card, alpha: 1, scale: 1, delay, duration: 380, ease: 'Back.easeOut' });
-  });
-  if (gifts.length > MAX) {
-    root.add(scene.add.text(W / 2, H * 0.86 - 40, `Y ${gifts.length - MAX} MÁS`, { fontFamily: FONT, fontSize: '22px', color: '#ffd23f', stroke: '#061431', strokeThickness: 5 }).setOrigin(0.5));
-  }
-  scene.cameras.main.flash(200, 200, 255, 210);
+    sfx(scene, 'recolectar-monedas');
+    scene.time.delayedCall(800 + list.length * 110, () => {
+      if (!root.active) return;
+      ready = true;
+      scene.tweens.add({ targets: prompt, alpha: 1, duration: 280, onComplete: () => scene.tweens.add({ targets: prompt, alpha: 0.45, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }) });
+    });
+  };
+
+  // ---- 1) la caja: entra rebotando, vibra cada vez más y se abre
+  const BOX_R = Math.min(70, W * 0.16);
+  const boxC = scene.add.container(W / 2, cy0).setScale(0);
+  const boxG = scene.add.graphics();
+  drawGiftIcon(boxG, BOX_R);
+  boxC.add(boxG);
+  root.add(boxC);
+  const open = () => {
+    if (!root.active) return;
+    // destello: la caja crece y se desvanece, aros de luz y chispas
+    scene.cameras.main.flash(180, 220, 255, 225);
+    scene.tweens.add({ targets: boxC, scale: 1.5, alpha: 0, duration: 260, ease: 'Quad.easeOut', onComplete: () => boxC.destroy() });
+    for (let k = 0; k < 2; k++) {
+      const ring = scene.add.circle(W / 2, cy0, BOX_R, 0xffffff, 0).setStrokeStyle(6 - k * 2, k ? 0x8dffad : 0xffe35a, 1).setBlendMode(Phaser.BlendModes.ADD);
+      root.add(ring);
+      scene.tweens.add({ targets: ring, scale: 3.2 + k, alpha: 0, delay: k * 90, duration: 520, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+    }
+    for (let i = 0; i < 22; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = Phaser.Math.Between(90, 220);
+      const sp = scene.add.circle(W / 2, cy0, Phaser.Math.Between(3, 6), i % 3 ? 0xffe35a : 0xffffff, 1).setBlendMode(Phaser.BlendModes.ADD);
+      root.add(sp);
+      scene.tweens.add({ targets: sp, x: W / 2 + Math.cos(a) * d, y: cy0 + Math.sin(a) * d, alpha: 0, scale: 0.3, duration: Phaser.Math.Between(450, 750), ease: 'Quad.easeOut', onComplete: () => sp.destroy() });
+    }
+    scene.tweens.add({ targets: title, alpha: 1, scale: titleK, duration: 360, ease: 'Back.easeOut' });
+    scene.tweens.add({ targets: sub, alpha: 1, delay: 140, duration: 260 });
+    scene.tweens.add({ targets: glow, alpha: 0.45, duration: 500 });
+    layCards();
+  };
   sfx(scene, 'equipar');
-  const prompt = scene.add.text(W / 2, H * 0.9, 'TOCA PARA CONTINUAR', { fontFamily: FONT, fontSize: '28px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 7 }).setOrigin(0.5).setLetterSpacing(2).setAlpha(0);
-  if (prompt.width > W - 40) prompt.setScale((W - 40) / prompt.width);
-  root.add(prompt);
+  scene.tweens.add({ targets: glow, alpha: 1, duration: 400 });
+  scene.tweens.add({ targets: boxC, scale: 1, duration: 420, ease: 'Back.easeOut' });
+  const shakes: Phaser.Types.Tweens.TweenBuilderConfig[] = [];
+  [5, 8, 12].forEach((amp, k) => {
+    shakes.push({ targets: boxC, angle: -amp, duration: 55, delay: k === 0 ? 0 : 120 });
+    shakes.push({ targets: boxC, angle: amp, duration: 70 });
+    shakes.push({ targets: boxC, angle: 0, duration: 55 });
+  });
+  scene.time.delayedCall(460, () => {
+    if (!root.active) return;
+    scene.tweens.chain({ tweens: shakes, onComplete: open });
+  });
+
   root.setAlpha(0);
   scene.tweens.add({ targets: root, alpha: 1, duration: 220 });
-  scene.time.delayedCall(700 + list.length * 90, () => {
-    if (!root.active) return;
-    scene.tweens.add({ targets: prompt, alpha: 1, duration: 280, onComplete: () => scene.tweens.add({ targets: prompt, alpha: 0.45, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }) });
-    dark.once('pointerup', () => {
-      scene.tweens.add({ targets: root, alpha: 0, duration: 200, onComplete: () => { root.destroy(); onDone(); } });
-    });
+  dark.on('pointerup', () => {
+    if (!ready) return;
+    ready = false;
+    scene.tweens.add({ targets: root, alpha: 0, duration: 200, onComplete: () => { root.destroy(); onDone(); } });
   });
 }

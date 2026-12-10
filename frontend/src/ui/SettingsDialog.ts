@@ -12,8 +12,9 @@ import { adsPrivacyAvailable, openAdsPrivacy } from '../ads/ads';
 import { openBugReport } from './BugReportDialog';
 import { showConfirm } from './ConfirmDialog';
 import { authButtons } from './authButtons';
-import { PROVIDER_NAME } from '../domain/account';
+import { PROVIDER_NAME, type AuthProvider } from '../domain/account';
 import { getPlayer, signOutLocal } from '../domain/playerStore';
+import { currentSession, linkAccount, onSessionChange, startSession, type LinkResult, type StoredSession } from '../net/session';
 
 /**
  * Diálogo AJUSTES (mismo estilo que RANGOS): sonido, vibración y temblor de pantalla.
@@ -128,6 +129,7 @@ export function showSettings(scene: Phaser.Scene, o: { depth?: number; onClose?:
         setOnlineMode(on);
         disconnect(); // cierra la conexión anterior: la próxima búsqueda usa el servidor del nuevo modo
         subOnline.setText(onlineSub(on));
+        if (on) void startSession(); // (10-12-2026) al volver a ONLINE, entra (o comprueba) la cuenta de invitado
       },
       'ON',
       'OFF',
@@ -197,8 +199,19 @@ export function showSettings(scene: Phaser.Scene, o: { depth?: number; onClose?:
   // (27-11-2026, usuario) INVITADO: "VINCULAR CUENTA" (abre los proveedores); con cuenta: "CERRAR SESIÓN" (pide confirmación)
   const account = getPlayer().account;
   const signInLabel = scene.add.text(x + 108, signInY, account ? 'CERRAR SESIÓN' : 'VINCULAR CUENTA', { fontFamily: FONT, fontSize: '26px', color: '#ffffff' }).setOrigin(0, 0.5);
-  const signInStatus = scene.add.text(x + pw - 60, signInY, account ? (account.email ?? PROVIDER_NAME[account.provider]).toUpperCase() : 'INVITADO', { fontFamily: FONT, fontSize: '16px', color: account ? '#7dffb0' : '#ffd23f' }).setOrigin(1, 0.5);
-  if (signInStatus.width > pw * 0.32) signInStatus.setScale((pw * 0.32) / signInStatus.width);
+  // (10-12-2026, usuario) invitado con sesión en el servidor (net/session.ts): 'CUENTA: INVITADO #<número>'; sin servidor aún, 'INVITADO'
+  const guestText = (s: Readonly<StoredSession>) => (s.account ? `CUENTA: INVITADO #${s.account.numero}` : 'INVITADO');
+  const signInStatus = scene.add.text(x + pw - 60, signInY, account ? (account.email ?? PROVIDER_NAME[account.provider]).toUpperCase() : guestText(currentSession()), { fontFamily: FONT, fontSize: '16px', color: account ? '#7dffb0' : '#ffd23f' }).setOrigin(1, 0.5);
+  const fitStatus = () => signInStatus.setScale(signInStatus.width > pw * 0.32 ? (pw * 0.32) / signInStatus.width : 1);
+  fitStatus();
+  if (!account) {
+    // si la sesión termina de entrar con AJUSTES abierto, se actualiza
+    const off = onSessionChange((s) => {
+      if (signInStatus.active) signInStatus.setText(guestText(s));
+      if (signInStatus.active) fitStatus();
+    });
+    signInStatus.once(Phaser.GameObjects.Events.DESTROY, off);
+  }
   panel.add([signInBorder, signInLabel, signInStatus]);
   const signInHit = scene.add.zone(signInLeft + signInWidth / 2, signInY, signInWidth, signInHeight).setInteractive({ useHandCursor: true });
   signInHit.on('pointerup', () => {
@@ -500,8 +513,8 @@ function blip(scene: Phaser.Scene) {
 }
 
 /**
- * (27-11-2026, usuario) VINCULAR CUENTA (jugador INVITADO): los botones de los proveedores (los mismos de INICIAR SESIÓN). Hoy avisan
- * "muy pronto": falta el servidor de cuentas (docs/BASE-DE-DATOS.md). Al vincular, el progreso del invitado pasa a la cuenta.
+ * (27-11-2026, usuario) VINCULAR CUENTA (jugador INVITADO): los botones de los proveedores (los mismos de INICIAR SESIÓN). (10-12-2026) Cada
+ * uno llama a POST /api/auth/link (net/session.ts): mientras no haya SDK ni verificador de la plataforma dice "próximamente".
  */
 function openLinkDialog(scene: Phaser.Scene, depth: number) {
   const W = scene.scale.width;
@@ -532,7 +545,23 @@ function openLinkDialog(scene: Phaser.Scene, depth: number) {
     panel.add(t);
     scene.tweens.add({ targets: t, alpha: 0, delay: 1300, duration: 400, onComplete: () => t.destroy() });
   };
-  authButtons(scene, panel, 0, -ph / 2 + 130, bw, (p) => toast(`${PROVIDER_NAME[p]}: muy pronto`), bh, gap);
+  // (10-12-2026) por el servidor (net/session.ts linkAccount). Las plataformas aún no tienen verificador (501): 'próximamente'
+  let busy = false;
+  const linkText = (p: AuthProvider, r: LinkResult) =>
+    r.kind === 'ok' ? '¡Cuenta vinculada!'
+      : r.kind === 'proximamente' ? `${PROVIDER_NAME[p]}: próximamente`
+        : r.kind === 'sin_conexion' ? 'Sin conexión con el servidor'
+          : r.kind === 'ya_vinculada' ? 'Ya está vinculada'
+            : r.kind === 'otra_cuenta' ? 'Esa cuenta ya tiene otro progreso'
+              : 'No se pudo vincular. Inténtalo más tarde';
+  authButtons(scene, panel, 0, -ph / 2 + 130, bw, (p) => {
+    if (busy) return;
+    busy = true;
+    void linkAccount(p).then((r) => {
+      busy = false;
+      if (panel.active) toast(linkText(p, r));
+    });
+  }, bh, gap);
   panel.add(arcadeButton(scene, 0, ph / 2 - 62, Math.min(300, pw - 120), 76, 'CERRAR', close, { palette: 'blue', noShadow: true }));
   panel.setScale(0.85).setAlpha(0);
   scene.tweens.add({ targets: panel, scale: 1, alpha: 1, duration: 200, ease: 'Back.easeOut' });

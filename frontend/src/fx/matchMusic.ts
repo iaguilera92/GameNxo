@@ -75,11 +75,11 @@ export function prepareMatchMusic(scene: Phaser.Scene, doubles = false): string 
 }
 
 /**
- * Partido ONLINE emparejado: el ambiente y su música salen del id de la sala (`ambienteForRoom`), iguales en los dos teléfonos. Sustituye al
- * sorteado al empezar la búsqueda (que cada teléfono hacía por su cuenta): se suelta su soundtrack si era otro y se carga el nuevo.
+ * Partido ONLINE emparejado: usa la cancha de la sala y la misma música en los dos teléfonos.
+ * Si la sala no indica su cancha, se obtiene del id como la canción.
  */
-export function setRoomMatchMusic(scene: Phaser.Scene, roomId: string, doubles = false): string {
-  const next = ambienteForRoom(scene, roomId, doubles) ?? '';
+export function setRoomMatchMusic(scene: Phaser.Scene, roomId: string, doubles = false, serverAmbiente?: string): string {
+  const next = ambienteForRoom(scene, roomId, doubles, serverAmbiente) ?? '';
   const old = pickedTrack ?? '';
   const track = trackForRoom(roomId);
   picked = next;

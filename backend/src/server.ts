@@ -17,8 +17,37 @@ import { apiRouter } from './api/routes.js';
 import { deployRouter } from './api/deploy.js';
 import { registerSocketHandlers, setDraining } from './socket/handlers/index.js';
 import type { RoomManager } from './socket/rooms/RoomManager.js';
+import { createDb, type DbStatus, type SupabaseDb } from './db/supabase.js';
+import { authRouter } from './api/authRoutes.js';
+import { AuthService } from './auth/authService.js';
+import { SupabaseAccountStore } from './auth/accountStore.js';
+import { profileRouter } from './api/profileRoutes.js';
+import { ProfileService } from './profile/profile.js';
+import { SupabaseProfileStore } from './profile/profileStore.js';
 
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
+
+// (09-12-2026) BASE DE DATOS (Supabase): con SUPABASE_URL y SUPABASE_SECRET_KEY. Sin ellas, o mal puestas, el servidor sigue funcionando
+// (multijugador igual) y lo dice en el log; /api/health muestra si está conectada.
+let db: SupabaseDb | null = null;
+let dbStatus: DbStatus = { configured: false };
+try {
+  db = createDb(CONFIG);
+} catch (e) {
+  dbStatus = { configured: true, ok: false, error: e instanceof Error ? e.message : String(e), at: new Date().toISOString() };
+}
+/** (09-12-2026) INICIO DE SESIÓN (invitado, sesiones, vincular llaves): solo con BD */
+const auth = db ? new AuthService(new SupabaseAccountStore(db)) : null;
+/** (10-12-2026) PERFIL de la cuenta (el progreso vive en el servidor): solo con BD */
+const profiles = db && auth ? new ProfileService(new SupabaseProfileStore(db), auth) : null;
+async function checkDb() {
+  if (!db) return;
+  const prev = dbStatus;
+  dbStatus = await db.ping();
+  if (dbStatus.configured && dbStatus.ok) {
+    if (!(prev.configured && prev.ok)) log(`Supabase: conectado (${dbStatus.ms} ms)`);
+  } else if (dbStatus.configured && !(prev.configured && !prev.ok && prev.error === dbStatus.error)) log(`Supabase: SIN conexión: ${dbStatus.error}`);
+}
 
 const app = express();
 app.disable('x-powered-by');
@@ -35,12 +64,15 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
   }
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization'); // Authorization: token de sesión (/api/auth)
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS'); // (10-12-2026) PUT: /api/perfil
   if (req.method === 'OPTIONS') return void res.sendStatus(204);
   next();
 });
 let rooms: RoomManager | null = null;
-app.use('/api', apiRouter(() => rooms));
+app.use('/api/auth', authRouter(() => auth));
+app.use('/api/perfil', profileRouter(() => profiles));
+app.use('/api', apiRouter(() => rooms, () => dbStatus));
 // despliegue continuo desde GitHub (solo si hay WEBHOOK_SECRET; sin él la ruta no existe). Ver deploy/deploy.sh
 if (CONFIG.webhookSecret) app.use('/webhook-deploy', deployRouter({ secret: CONFIG.webhookSecret, branch: CONFIG.deployBranch }));
 app.get('/', (_req, res) => res.send('NxoGames backend OK'));
@@ -54,7 +86,10 @@ const io = new Server(http, {
   // ningún mensaje legítimo pasa de ~1 KB: un mensaje enorme corta esa conexión
   maxHttpBufferSize: CONFIG.maxPayloadBytes,
 });
-rooms = registerSocketHandlers(io);
+// (10-12-2026) el socket manda su token de sesión al conectarse (handshake.auth.token): el servidor sabe qué cuenta juega
+rooms = registerSocketHandlers(io, {
+  identify: auth ? async (token) => (await auth.authenticate(token).catch(() => null))?.account ?? null : undefined,
+});
 
 http.listen(CONFIG.port, CONFIG.host, () => {
   console.log(`\nNxoGames backend escuchando en ${CONFIG.host}:${CONFIG.port}`);
@@ -63,6 +98,10 @@ http.listen(CONFIG.port, CONFIG.host, () => {
   for (const [name, list] of Object.entries(networkInterfaces()))
     for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) console.log(`  ${name}: http://${a.address}:${CONFIG.port}`);
   console.log('También puedes verla con "ipconfig" (Dirección IPv4 del adaptador WiFi).\n');
+  if (!db) log(dbStatus.configured ? `Supabase: configuración inválida: ${!dbStatus.ok ? dbStatus.error : ''}` : 'Supabase: sin configurar (SUPABASE_URL / SUPABASE_SECRET_KEY): el servidor funciona sin BD');
+  void checkDb();
+  // se revisa cada 5 minutos (y el log avisa solo cuando cambia de conectado a desconectado o al revés)
+  setInterval(() => void checkDb(), 5 * 60_000).unref();
 });
 
 // ------------------------------------------------------------------ apagado ordenado y errores

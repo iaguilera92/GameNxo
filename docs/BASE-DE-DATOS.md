@@ -590,8 +590,9 @@ Propio del servidor y SIN contraseñas (no se usa Supabase Auth: no trae Google 
   prueba, la recorre completa y la borra.
 - **En la app (10-12-2026):** `frontend/src/net/session.ts`. `main.ts` llama a `startSession()` al abrir, en segundo plano (no bloquea).
   **(10-12-2026, usuario) La cuenta NUEVA nace al CONFIRMAR el personaje** en la pantalla de inicio (`OnboardingScene.finish` llama a
-  `startSession()`), ya con nombre y personaje: abrir la app sin terminarla NO crea filas en `usuarios` (`canCreateGuest`). El perfil de
-  pruebas (modo desarrollo) no tiene pantalla de inicio: crea la suya al abrir. Entrar con FACEBOOK sin invitado crea la cuenta con esa llave.
+  `startSession()`), ya con nombre y personaje: abrir la app sin terminarla NO crea filas en `usuarios` (`canCreateGuest`).
+  **El MODO DESARROLLO no tiene cuenta** (10-12-2026, usuario): sin sesión, sin registro en la BD, sin subir progreso, sin token en el
+  socket ni Facebook; AJUSTES dice `DESARROLLO: SIN CUENTA`. Entrar con FACEBOOK sin invitado crea la cuenta con esa llave.
   Ya terminada la pantalla de inicio: sin sesión entra como invitado y guarda `token`, `expiresAt`, `guestSecret` y la cuenta; con token lo comprueba con `/me` (guarda las
   llaves); con 401 `sesion_invalida` vuelve a entrar con el `guestSecret`; si ese secreto ya no existe (404 `invitado_desconocido`, BD
   recreada) crea un invitado nuevo. Sin servidor (MODO ONLINE apagado, sin red, 5xx, 429) no toca lo guardado y el juego sigue igual. Al

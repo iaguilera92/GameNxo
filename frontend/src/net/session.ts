@@ -9,7 +9,8 @@
  *  - si el guestSecret ya no existe en el servidor (404 invitado_desconocido: la BD se recreó desde cero), crea un invitado nuevo;
  *  - sin servidor (MODO ONLINE apagado, sin red, 5xx, límite de intentos): no toca lo guardado y el juego sigue como siempre.
  *
- * Se guarda APARTE del perfil (PlayerRepository), en localStorage; el perfil de pruebas (modo desarrollo) tiene su propia sesión.
+ * Se guarda APARTE del perfil (PlayerRepository), en localStorage. (10-12-2026, usuario) El MODO DESARROLLO no tiene cuenta: ni sesión
+ * ni registro en la BD (load/save/startSession no hacen nada).
  * PENDIENTE: pasar el token y el guestSecret al almacenamiento seguro del sistema (Keystore / Keychain): necesita un plugin de Capacitor.
  * El progreso lo sube y baja net/profileSync.ts. (10-12-2026) FACEBOOK: linkAccount (VINCULAR: misma cuenta) y loginWith (ENTRAR: otro teléfono o la`r`n * otra cuenta de un choque); el servidor verifica el token. Una sesión abierta con Facebook se renueva con su token (reenterProvider) y`r`n * nunca cae al invitado de otra cuenta.
  */
@@ -55,6 +56,9 @@ const storageKey = () => (isDevMode() ? `${KEY}.dev` : KEY);
 const SECRET = /^[A-Za-z0-9_-]{20,128}$/;
 
 function load(): StoredSession {
+  // (10-12-2026, usuario) MODO DESARROLLO = perfil de pruebas con todo: NO tiene cuenta en el servidor (no se registra en la BD, no sube
+  // progreso, no manda token al socket ni vincula Facebook). Juega como siempre, solo en el teléfono / navegador.
+  if (isDevMode()) return {};
   try {
     const raw = JSON.parse(localStorage.getItem(storageKey()) ?? '{}') as StoredSession;
     if (!raw || typeof raw !== 'object') return {};
@@ -74,6 +78,7 @@ function load(): StoredSession {
 }
 
 function save(s: StoredSession) {
+  if (isDevMode()) return; // sin cuenta en modo desarrollo
   try {
     localStorage.setItem(storageKey(), JSON.stringify(s));
   } catch {
@@ -166,8 +171,8 @@ async function enterGuest(s: StoredSession): Promise<StoredSession | null> {
   return r?.status === 200 ? fromLogin({}, r.body, 'guest') : null;
 }
 
-/** ¿ya se puede crear la cuenta de invitado? (terminó la pantalla de inicio; el perfil de pruebas no la tiene) */
-const canCreateGuest = () => !needsOnboarding(getPlayer(), isDevMode());
+/** ¿ya se puede crear la cuenta de invitado? (terminó la pantalla de inicio; el modo desarrollo nunca tiene cuenta) */
+const canCreateGuest = () => !isDevMode() && !needsOnboarding(getPlayer(), false);
 
 /** sesión nueva desde la respuesta de /guest o /login. `via`: cómo se entró (la llave de invitado o una plataforma) */
 function fromLogin(prev: StoredSession, b: Record<string, unknown>, via: SessionVia): StoredSession | null {
@@ -211,6 +216,7 @@ let running: Promise<StoredSession> | null = null;
  * Se llama al abrir el juego (main.ts) y puede volver a llamarse (p. ej. al encender MODO ONLINE).
  */
 export function startSession(): Promise<StoredSession> {
+  if (isDevMode()) return Promise.resolve({}); // modo desarrollo: sin cuenta (no llama al servidor)
   running ??= (async () => {
     const s = load();
     if (s.token) {
@@ -252,7 +258,7 @@ export type LinkResult =
 
 /** ¿esta plataforma ya tiene su SDK en este teléfono? (sin él, "próximamente") */
 export function providerReady(provider: AuthProvider): boolean {
-  return provider === 'facebook' && facebookAvailable();
+  return !isDevMode() && provider === 'facebook' && facebookAvailable();
 }
 
 /**

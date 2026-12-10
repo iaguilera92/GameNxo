@@ -203,6 +203,7 @@ export function showSettings(scene: Phaser.Scene, o: { depth?: number; onClose?:
   // (10-12-2026, usuario) invitado con sesión en el servidor (net/session.ts): 'CUENTA: INVITADO #<número>'; sin servidor aún, 'INVITADO'
   // (10-12-2026) con Facebook vinculado: 'CUENTA #<número> · FACEBOOK'; sesión de Facebook vencida: 'VUELVE A ENTRAR'
   const guestText = (s: Readonly<StoredSession>) => {
+    if (dev) return 'DESARROLLO: SIN CUENTA'; // (10-12-2026, usuario) el perfil de pruebas no se registra en la BD
     if (!s.account) return 'INVITADO';
     if (s.relogin) return `CUENTA #${s.account.numero} · VUELVE A ENTRAR`;
     const linked = (s.keys ?? []).filter((k): k is AuthProvider => k in PROVIDER_NAME).map((k) => PROVIDER_NAME[k].toUpperCase());

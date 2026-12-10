@@ -81,7 +81,8 @@ async function api(method: 'GET' | 'PUT', token: string, body?: unknown): Promis
 
 /** cuenta con la que ya se decidió el perfil (null = todavía no: sin sesión o sin servidor) */
 let reconciledFor: string | null = null;
-let reconciling = false;
+/** la decisión en curso (una a la vez; quien llega mientras, espera esta) */
+let reconciling: Promise<void> | null = null;
 /** el servidor rechazó el último perfil (400): no se reintenta hasta el próximo cambio */
 let rejected = false;
 /** aplicando el perfil del servidor: ese cambio no se vuelve a subir */
@@ -118,11 +119,19 @@ function backupLocal() {
 }
 
 /** decide con qué perfil seguir (una vez por cuenta). Sin servidor no hace nada y se reintenta luego */
-async function reconcile(s: Readonly<StoredSession>) {
+function reconcile(s: Readonly<StoredSession>): Promise<void> {
   const account = s.account?.id;
-  if (!s.token || !account || reconciledFor === account || reconciling) return;
-  reconciling = true;
-  try {
+  if (reconciling) return reconciling;
+  if (!s.token || !account || reconciledFor === account) return Promise.resolve();
+  reconciling = doReconcile(s, account).finally(() => {
+    reconciling = null;
+  });
+  return reconciling;
+}
+
+async function doReconcile(s: Readonly<StoredSession>, account: string) {
+  {
+    if (!s.token) return;
     const r = await api('GET', s.token);
     if (!r || r.status !== 200) return; // sin servidor, sesión vencida (la renueva session.ts) o error: se reintenta
     const perfil = (r.body.perfil ?? null) as Perfil | null;
@@ -140,9 +149,18 @@ async function reconcile(s: Readonly<StoredSession>) {
       if (nuevo) schedulePush(0);
     }
     reconciledFor = account;
-  } finally {
-    reconciling = false;
   }
+}
+
+/**
+ * (10-12-2026) Decide YA el perfil de la sesión actual (p. ej. tras entrar con Facebook en INICIAR SESIÓN) y espera a que termine.
+ * true = el perfil del teléfono ya es el de la cuenta de la sesión.
+ */
+export async function syncNow(): Promise<boolean> {
+  if (reconciling) await reconciling;
+  await reconcile(currentSession());
+  const s = currentSession();
+  return !!s.account && reconciledFor === s.account.id;
 }
 
 function schedulePush(delay = PUSH_DELAY_MS) {
@@ -197,7 +215,11 @@ export function startProfileSync(replaced?: () => void) {
     patchMeta({ dirty: true });
     schedulePush();
   });
-  onSessionChange((s) => void reconcile(s));
+  onSessionChange((s) => void reconcile(s).then(() => {
+    // otra cuenta llegó mientras se decidía la anterior (entrar con Facebook justo al abrir): se decide también
+    const now = currentSession();
+    if (now.account && now.account.id !== reconciledFor) void reconcile(now);
+  }));
   void reconcile(currentSession());
   const retry = () => {
     const s = currentSession();

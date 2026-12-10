@@ -10,12 +10,13 @@
  *
  * Se guarda APARTE del perfil (PlayerRepository), en localStorage; el perfil de pruebas (modo desarrollo) tiene su propia sesión.
  * PENDIENTE: pasar el token y el guestSecret al almacenamiento seguro del sistema (Keystore / Keychain): necesita un plugin de Capacitor.
- * Aún NO se sube ni se baja el progreso: solo la sesión.
+ * El progreso lo sube y baja net/profileSync.ts. (10-12-2026) FACEBOOK: linkAccount (VINCULAR: misma cuenta) y loginWith (ENTRAR: otro teléfono o la`r`n * otra cuenta de un choque); el servidor verifica el token. Una sesión abierta con Facebook se renueva con su token (reenterProvider) y`r`n * nunca cae al invitado de otra cuenta.
  */
 import { Capacitor } from '@capacitor/core';
 import { serverUrl } from './config';
 import { isDevMode } from '../domain/devMode';
 import type { AuthProvider } from '../domain/account';
+import { facebookAvailable, facebookProof } from './facebookProof';
 
 const KEY = 'gamenxo.session';
 const TIMEOUT_MS = 8000;
@@ -38,7 +39,14 @@ export interface StoredSession {
   account?: SessionAccount;
   /** llaves vinculadas (proveedores), según el último GET /api/auth/me */
   keys?: string[];
+  /** (10-12-2026) cómo se abrió esta sesión: con la llave de invitado o con una plataforma (Facebook…) */
+  via?: SessionVia;
+  /** cuenta a la que pertenece guestSecret (con él solo se vuelve a esa) */
+  guestOf?: string;
+  /** la sesión de plataforma venció y no se pudo renovar sola: hay que volver a entrar con esa plataforma */
+  relogin?: boolean;
 }
+export type SessionVia = 'guest' | AuthProvider;
 
 const storageKey = () => (isDevMode() ? `${KEY}.dev` : KEY);
 const SECRET = /^[A-Za-z0-9_-]{20,128}$/;
@@ -53,6 +61,9 @@ function load(): StoredSession {
       ...(typeof raw.guestSecret === 'string' && SECRET.test(raw.guestSecret) ? { guestSecret: raw.guestSecret } : {}),
       ...(raw.account && typeof raw.account.id === 'string' && Number.isFinite(raw.account.numero) ? { account: raw.account } : {}),
       ...(Array.isArray(raw.keys) ? { keys: raw.keys.filter((k) => typeof k === 'string') } : {}),
+      ...(typeof raw.via === 'string' ? { via: raw.via } : {}),
+      ...(typeof raw.guestOf === 'string' ? { guestOf: raw.guestOf } : {}),
+      ...(raw.relogin === true ? { relogin: true } : {}),
     };
   } catch {
     return {};
@@ -124,25 +135,48 @@ async function enterGuest(s: StoredSession): Promise<StoredSession | null> {
   if (s.guestSecret) {
     const r = await api('/guest', 'POST', { guestSecret: s.guestSecret, device: device() });
     if (!r) return null;
-    if (r.status === 200) return fromLogin(s, r.body);
+    if (r.status === 200) return fromLogin(s, r.body, 'guest');
     // la cuenta de ese secreto ya no existe (BD recreada): se crea otra. Cualquier otro error: se reintenta al próximo arranque
     if (!(r.status === 404 && r.body.error === 'invitado_desconocido')) return null;
   }
   const r = await api('/guest', 'POST', { device: device() });
-  return r?.status === 200 ? fromLogin({}, r.body) : null;
+  return r?.status === 200 ? fromLogin({}, r.body, 'guest') : null;
 }
 
-function fromLogin(prev: StoredSession, b: Record<string, unknown>): StoredSession | null {
+/** sesión nueva desde la respuesta de /guest o /login. `via`: cómo se entró (la llave de invitado o una plataforma) */
+function fromLogin(prev: StoredSession, b: Record<string, unknown>, via: SessionVia): StoredSession | null {
   if (typeof b.token !== 'string' || !SECRET.test(b.token) || !isAccount(b.account)) return null;
-  const secret = typeof b.guestSecret === 'string' && SECRET.test(b.guestSecret) ? b.guestSecret : prev.guestSecret;
+  const fresh = typeof b.guestSecret === 'string' && SECRET.test(b.guestSecret) ? b.guestSecret : undefined;
+  const secret = fresh ?? prev.guestSecret;
+  // (10-12-2026) de qué cuenta es el secreto de invitado: con él solo se vuelve a ESA cuenta (no a la de Facebook de otro teléfono)
+  const guestOf = fresh || via === 'guest' ? b.account.id : prev.guestOf;
   return {
     token: b.token,
     ...(typeof b.expiresAt === 'string' ? { expiresAt: b.expiresAt } : {}),
     ...(secret ? { guestSecret: secret } : {}),
+    ...(guestOf ? { guestOf } : {}),
+    via,
     account: b.account,
-    keys: prev.account?.id === b.account.id ? prev.keys ?? ['guest'] : ['guest'],
+    keys: prev.account?.id === b.account.id ? prev.keys ?? [via] : [via],
   };
 }
+
+/**
+ * La sesión de una cuenta a la que se entró con una PLATAFORMA (Facebook…) venció: se renueva con su comprobante sin preguntar (el SDK
+ * ya tiene el token); si no se puede, queda `relogin` (AJUSTES pide volver a entrar) y NO se cae a otra cuenta de invitado.
+ */
+async function reenterProvider(s: StoredSession): Promise<StoredSession> {
+  const via = s.via as AuthProvider;
+  const proof = await providerProof(via, true);
+  const r = proof ? await api('/login', 'POST', { provider: via, proof, device: device() }) : null;
+  const next = r?.status === 200 ? fromLogin(s, r.body, via) : null;
+  if (next && next.account?.id === s.account?.id) return { ...next, relogin: undefined };
+  const { token: _t, ...rest } = s;
+  return { ...rest, relogin: true };
+}
+
+/** ¿esta sesión se renueva con su plataforma? (se entró con Facebook… a una cuenta que no es la del invitado de este teléfono) */
+const viaProvider = (s: StoredSession) => !!s.via && s.via !== 'guest' && !!s.account && s.guestOf !== s.account.id;
 
 let running: Promise<StoredSession> | null = null;
 
@@ -164,6 +198,12 @@ export function startSession(): Promise<StoredSession> {
       }
       if (!(r.status === 401 && r.body.error === 'sesion_invalida')) return s; // 5xx, 429…: se queda como está
     }
+    if (viaProvider(s)) {
+      if (!serverUrl()) return s;
+      const next = await reenterProvider(s);
+      save(next);
+      return next;
+    }
     const next = await enterGuest(s);
     if (!next) return s;
     save(next);
@@ -174,41 +214,77 @@ export function startSession(): Promise<StoredSession> {
   return running;
 }
 
-/** resultado de VINCULAR CUENTA, para mostrarlo en AJUSTES */
+/** resultado de VINCULAR CUENTA o ENTRAR con una plataforma, para mostrarlo en AJUSTES / INICIAR SESIÓN */
 export type LinkResult =
   | { kind: 'ok' }
   | { kind: 'proximamente' }
+  | { kind: 'cancelado' }
   | { kind: 'sin_conexion' }
-  | { kind: 'otra_cuenta'; actual: unknown; otra: unknown }
+  | { kind: 'otra_cuenta'; actual: SessionAccount | null; otra: SessionAccount | null }
   | { kind: 'ya_vinculada' }
   | { kind: 'error'; code: string };
 
-/**
- * Comprobante de la plataforma (código de Play Games, token de Facebook / Google / Apple). PENDIENTE: lo dará el SDK nativo de cada una;
- * hasta entonces no hay (null) y VINCULAR responde "próximamente".
- */
-async function providerProof(_provider: AuthProvider): Promise<string | null> {
-  return null;
+/** ¿esta plataforma ya tiene su SDK en este teléfono? (sin él, "próximamente") */
+export function providerReady(provider: AuthProvider): boolean {
+  return provider === 'facebook' && facebookAvailable();
 }
 
 /**
- * VINCULAR CUENTA: agrega la llave de `provider` a ESTA cuenta (POST /api/auth/link). Si la llave ya es de otra cuenta, el servidor responde
- * 409 llave_de_otra_cuenta con las dos (la pantalla de "dos cuentas que chocan" está pendiente).
+ * Comprobante de la plataforma, que el SERVIDOR verifica (token de Facebook; Play Games, Google y Apple: pendientes). null = sin SDK o el
+ * jugador canceló. `silent`: sin abrir ventanas.
+ */
+async function providerProof(provider: AuthProvider, silent = false): Promise<string | null> {
+  if (provider === 'facebook') return facebookProof(silent);
+  return null;
+}
+
+function failure(r: NonNullable<Reply>): LinkResult {
+  const code = String(r.body.error ?? r.status);
+  if (code === 'proveedor_no_disponible') return { kind: 'proximamente' };
+  if (code === 'llave_ya_vinculada') return { kind: 'ya_vinculada' };
+  if (code === 'llave_de_otra_cuenta') {
+    return { kind: 'otra_cuenta', actual: isAccount(r.body.actual) ? r.body.actual : null, otra: isAccount(r.body.otra) ? r.body.otra : null };
+  }
+  if (code === 'proveedor_sin_respuesta') return { kind: 'sin_conexion' };
+  return { kind: 'error', code };
+}
+
+/**
+ * VINCULAR CUENTA: agrega la llave de `provider` a ESTA cuenta (POST /api/auth/link): la cuenta, su número y su progreso no cambian.
+ * El servidor verifica el comprobante antes de vincular. Si la llave ya es de OTRA cuenta responde 409 con las dos (`otra_cuenta`): no se
+ * mezclan y se conservan las dos; el jugador puede seguir con esta o entrar a la otra (`loginWith`).
  */
 export async function linkAccount(provider: AuthProvider): Promise<LinkResult> {
-  const proof = await providerProof(provider);
-  if (!proof) return { kind: 'proximamente' };
+  if (!providerReady(provider)) return { kind: 'proximamente' };
   const s = load();
-  if (!s.token) return { kind: 'sin_conexion' };
+  if (!s.token || !serverUrl()) return { kind: 'sin_conexion' };
+  const proof = await providerProof(provider);
+  if (!proof) return { kind: 'cancelado' };
   const r = await api('/link', 'POST', { provider, proof }, s.token);
   if (!r) return { kind: 'sin_conexion' };
   if (r.status === 200) {
-    void startSession(); // refresca las llaves
+    const keys = Array.isArray(r.body.keys) ? (r.body.keys as { proveedor?: unknown }[]).map((k) => String(k?.proveedor ?? '')).filter(Boolean) : s.keys;
+    save({ ...load(), ...(isAccount(r.body.account) ? { account: r.body.account } : {}), ...(keys ? { keys } : {}) });
     return { kind: 'ok' };
   }
-  const code = String(r.body.error ?? r.status);
-  if (code === 'proveedor_no_disponible') return { kind: 'proximamente' };
-  if (code === 'llave_de_otra_cuenta') return { kind: 'otra_cuenta', actual: r.body.actual, otra: r.body.otra };
-  if (code === 'llave_ya_vinculada') return { kind: 'ya_vinculada' };
-  return { kind: 'error', code };
+  return failure(r);
+}
+
+/**
+ * ENTRAR con una plataforma (POST /api/auth/login): esta sesión pasa a ser la de la cuenta de esa llave (otro teléfono, o "usar la otra
+ * cuenta" en un choque). El secreto de invitado de este teléfono se conserva, pero solo vuelve a SU cuenta. Si nadie tiene esa llave, el
+ * servidor crea una cuenta nueva con ella.
+ */
+export async function loginWith(provider: AuthProvider): Promise<LinkResult & { created?: boolean }> {
+  if (!providerReady(provider)) return { kind: 'proximamente' };
+  if (!serverUrl()) return { kind: 'sin_conexion' };
+  const proof = await providerProof(provider);
+  if (!proof) return { kind: 'cancelado' };
+  const r = await api('/login', 'POST', { provider, proof, device: device() });
+  if (!r) return { kind: 'sin_conexion' };
+  if (r.status !== 200) return failure(r);
+  const next = fromLogin(load(), r.body, provider);
+  if (!next) return { kind: 'error', code: 'respuesta' };
+  save(next);
+  return { kind: 'ok', created: r.body.created === true };
 }

@@ -68,4 +68,8 @@ export const CONFIG = {
   supabaseUrl: (process.env.SUPABASE_URL ?? '').trim().replace(/\/+$/, ''),
   /** clave SECRETA de Supabase (sb_secret_… o service_role). Solo en el servidor: nunca en la app, en git ni en un log */
   supabaseSecretKey: (process.env.SUPABASE_SECRET_KEY ?? '').trim(),
+  /** (10-12-2026) FACEBOOK LOGIN: id de la app de Meta (Configuración > Básica). Vacío = Facebook no disponible (501) */
+  facebookAppId: (process.env.FACEBOOK_APP_ID ?? '').trim(),
+  /** clave SECRETA de la app de Meta. Solo en el servidor: nunca en la app, en git ni en un log */
+  facebookAppSecret: (process.env.FACEBOOK_APP_SECRET ?? '').trim(),
 };

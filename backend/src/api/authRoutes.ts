@@ -6,11 +6,14 @@
  *   POST /login   { provider, proof, device? }            (Play Games, Facebook, Google, Apple: cuando tengan su verificador)
  *   POST /link    Authorization + { provider, proof }     (vincular esa llave a MI cuenta; 409 si es de otra)
  * Errores: { error: <código> }. Sin BD responde 503. Con límite de intentos por IP.
+ * (10-12-2026) Facebook: verificador en src/auth/facebook.ts (con FACEBOOK_APP_ID y FACEBOOK_APP_SECRET). 401 prueba_invalida = Meta no
+ * aceptó el token; 503 proveedor_sin_respuesta = Meta no respondió.
  */
 import express, { Router, type Request, type Response } from 'express';
 import { AuthError, type AuthService } from '../auth/authService.js';
 import type { Provider } from '../auth/accountStore.js';
 import { RateLimiter } from '../auth/rateLimit.js';
+import { ProviderUnavailable } from '../auth/facebook.js';
 
 /** comprueba con el servicio la prueba que manda el teléfono (código de Play Games, token de Google…) y devuelve su id fijo */
 export type ProviderVerifier = (proof: string) => Promise<{ uid: string; email: string | null }>;
@@ -57,7 +60,9 @@ export function authRouter(getService: () => AuthService | null, verifiers: Veri
     let who: { uid: string; email: string | null };
     try {
       who = await verify(body.proof);
-    } catch {
+    } catch (e) {
+      // (10-12-2026) el servicio no respondió: no es un comprobante malo (el teléfono puede reintentar)
+      if (e instanceof ProviderUnavailable) throw new HttpError(503, 'proveedor_sin_respuesta');
       throw new HttpError(401, 'prueba_invalida');
     }
     return { provider, ...who };

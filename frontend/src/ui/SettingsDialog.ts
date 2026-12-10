@@ -14,7 +14,8 @@ import { showConfirm } from './ConfirmDialog';
 import { authButtons } from './authButtons';
 import { PROVIDER_NAME, type AuthProvider } from '../domain/account';
 import { getPlayer, signOutLocal } from '../domain/playerStore';
-import { currentSession, linkAccount, onSessionChange, startSession, type LinkResult, type StoredSession } from '../net/session';
+import { currentSession, linkAccount, loginWith, onSessionChange, startSession, type LinkResult, type SessionAccount, type StoredSession } from '../net/session';
+import { syncNow } from '../net/profileSync';
 
 /**
  * Diálogo AJUSTES (mismo estilo que RANGOS): sonido, vibración y temblor de pantalla.
@@ -200,7 +201,13 @@ export function showSettings(scene: Phaser.Scene, o: { depth?: number; onClose?:
   const account = getPlayer().account;
   const signInLabel = scene.add.text(x + 108, signInY, account ? 'CERRAR SESIÓN' : 'VINCULAR CUENTA', { fontFamily: FONT, fontSize: '26px', color: '#ffffff' }).setOrigin(0, 0.5);
   // (10-12-2026, usuario) invitado con sesión en el servidor (net/session.ts): 'CUENTA: INVITADO #<número>'; sin servidor aún, 'INVITADO'
-  const guestText = (s: Readonly<StoredSession>) => (s.account ? `CUENTA: INVITADO #${s.account.numero}` : 'INVITADO');
+  // (10-12-2026) con Facebook vinculado: 'CUENTA #<número> · FACEBOOK'; sesión de Facebook vencida: 'VUELVE A ENTRAR'
+  const guestText = (s: Readonly<StoredSession>) => {
+    if (!s.account) return 'INVITADO';
+    if (s.relogin) return `CUENTA #${s.account.numero} · VUELVE A ENTRAR`;
+    const linked = (s.keys ?? []).filter((k): k is AuthProvider => k in PROVIDER_NAME).map((k) => PROVIDER_NAME[k].toUpperCase());
+    return linked.length ? `CUENTA #${s.account.numero} · ${linked.join(' · ')}` : `CUENTA: INVITADO #${s.account.numero}`;
+  };
   const signInStatus = scene.add.text(x + pw - 60, signInY, account ? (account.email ?? PROVIDER_NAME[account.provider]).toUpperCase() : guestText(currentSession()), { fontFamily: FONT, fontSize: '16px', color: account ? '#7dffb0' : '#ffd23f' }).setOrigin(1, 0.5);
   const fitStatus = () => signInStatus.setScale(signInStatus.width > pw * 0.32 ? (pw * 0.32) / signInStatus.width : 1);
   fitStatus();
@@ -516,6 +523,32 @@ function blip(scene: Phaser.Scene) {
  * (27-11-2026, usuario) VINCULAR CUENTA (jugador INVITADO): los botones de los proveedores (los mismos de INICIAR SESIÓN). (10-12-2026) Cada
  * uno llama a POST /api/auth/link (net/session.ts): mientras no haya SDK ni verificador de la plataforma dice "próximamente".
  */
+/**
+ * (10-12-2026, usuario) DOS CUENTAS QUE CHOCAN (versión simple): ese Facebook ya es de OTRA cuenta. No se mezclan y se conservan las dos:
+ * QUEDARME sigue con esta; USAR ESA entra a la otra (net/session.ts loginWith), baja su progreso y reinicia el juego.
+ */
+function chooseAccount(scene: Phaser.Scene, depth: number, p: AuthProvider, actual: SessionAccount | null, otra: SessionAccount | null, closeLink: () => void) {
+  const desc = (a: SessionAccount | null) => (a ? `#${a.numero} · nivel ${a.nivel} · ${a.monedas.toLocaleString('es-CL')} monedas` : '—');
+  showConfirm(scene, {
+    title: 'YA TIENE OTRA CUENTA',
+    message: `Ese ${PROVIDER_NAME[p]} es de la cuenta ${desc(otra)}.`,
+    detail: `Esta: ${desc(actual)}. No se mezclan: las dos quedan guardadas.`,
+    confirmLabel: 'USAR ESA',
+    cancelLabel: 'QUEDARME',
+    depth,
+    badge: 'ball',
+    onConfirm: () => {
+      void loginWith(p).then(async (r) => {
+        if (r.kind !== 'ok') return;
+        closeLink();
+        await syncNow();
+        window.location.reload(); // el juego arranca entero con la otra cuenta
+      });
+    },
+    onCancel: () => undefined,
+  });
+}
+
 function openLinkDialog(scene: Phaser.Scene, depth: number) {
   const W = scene.scale.width;
   const H = scene.scale.height;
@@ -550,16 +583,19 @@ function openLinkDialog(scene: Phaser.Scene, depth: number) {
   const linkText = (p: AuthProvider, r: LinkResult) =>
     r.kind === 'ok' ? '¡Cuenta vinculada!'
       : r.kind === 'proximamente' ? `${PROVIDER_NAME[p]}: próximamente`
-        : r.kind === 'sin_conexion' ? 'Sin conexión con el servidor'
-          : r.kind === 'ya_vinculada' ? 'Ya está vinculada'
-            : r.kind === 'otra_cuenta' ? 'Esa cuenta ya tiene otro progreso'
-              : 'No se pudo vincular. Inténtalo más tarde';
+        : r.kind === 'cancelado' ? 'Cancelado'
+          : r.kind === 'sin_conexion' ? 'Sin conexión con el servidor'
+            : r.kind === 'ya_vinculada' ? 'Ya está vinculada'
+              : r.kind === 'otra_cuenta' ? 'Esa cuenta ya tiene otro progreso'
+                : 'No se pudo vincular. Inténtalo más tarde';
   authButtons(scene, panel, 0, -ph / 2 + 130, bw, (p) => {
     if (busy) return;
     busy = true;
     void linkAccount(p).then((r) => {
       busy = false;
-      if (panel.active) toast(linkText(p, r));
+      if (!panel.active) return;
+      if (r.kind === 'otra_cuenta') return chooseAccount(scene, depth + 10, p, r.actual, r.otra, close);
+      toast(linkText(p, r));
     });
   }, bh, gap);
   panel.add(arcadeButton(scene, 0, ph / 2 - 62, Math.min(300, pw - 120), 76, 'CERRAR', close, { palette: 'blue', noShadow: true }));

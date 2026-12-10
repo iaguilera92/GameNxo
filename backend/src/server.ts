@@ -21,6 +21,8 @@ import { createDb, type DbStatus, type SupabaseDb } from './db/supabase.js';
 import { authRouter } from './api/authRoutes.js';
 import { AuthService } from './auth/authService.js';
 import { SupabaseAccountStore } from './auth/accountStore.js';
+import { facebookConfigProblem, facebookVerifier } from './auth/facebook.js';
+import type { Verifiers } from './api/authRoutes.js';
 import { profileRouter } from './api/profileRoutes.js';
 import { ProfileService } from './profile/profile.js';
 import { SupabaseProfileStore } from './profile/profileStore.js';
@@ -70,7 +72,14 @@ app.use((req, res, next) => {
   next();
 });
 let rooms: RoomManager | null = null;
-app.use('/api/auth', authRouter(() => auth));
+// (10-12-2026) verificadores de cada servicio (con su configuración); el que falta responde 501 proveedor_no_disponible
+const verifiers: Verifiers = {};
+if (CONFIG.facebookAppId || CONFIG.facebookAppSecret) {
+  const problem = facebookConfigProblem(CONFIG.facebookAppId, CONFIG.facebookAppSecret);
+  if (problem) log(`Facebook: configuración inválida: ${problem}`);
+  else verifiers.facebook = facebookVerifier({ appId: CONFIG.facebookAppId, appSecret: CONFIG.facebookAppSecret });
+}
+app.use('/api/auth', authRouter(() => auth, verifiers));
 app.use('/api/perfil', profileRouter(() => profiles));
 app.use('/api', apiRouter(() => rooms, () => dbStatus));
 // despliegue continuo desde GitHub (solo si hay WEBHOOK_SECRET; sin él la ruta no existe). Ver deploy/deploy.sh
@@ -99,6 +108,7 @@ http.listen(CONFIG.port, CONFIG.host, () => {
     for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) console.log(`  ${name}: http://${a.address}:${CONFIG.port}`);
   console.log('También puedes verla con "ipconfig" (Dirección IPv4 del adaptador WiFi).\n');
   if (!db) log(dbStatus.configured ? `Supabase: configuración inválida: ${!dbStatus.ok ? dbStatus.error : ''}` : 'Supabase: sin configurar (SUPABASE_URL / SUPABASE_SECRET_KEY): el servidor funciona sin BD');
+  log(`Facebook Login: ${verifiers.facebook ? 'activo' : 'sin configurar (FACEBOOK_APP_ID / FACEBOOK_APP_SECRET)'}`);
   void checkDb();
   // se revisa cada 5 minutos (y el log avisa solo cuando cambia de conectado a desconectado o al revés)
   setInterval(() => void checkDb(), 5 * 60_000).unref();

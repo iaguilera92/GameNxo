@@ -622,6 +622,32 @@ Propio del servidor y SIN contraseñas (no se usa Supabase Auth: no trae Google 
 - **Pruebas:** `backend/test/profile.test.ts` (BD en memoria y un fetch falso para comprobar que toda consulta de Supabase filtra por la
   cuenta, la validación, las rutas y la cuenta en el socket).
 
+### Facebook Login (10-12-2026, usuario)
+
+- **Servidor** (`backend/src/auth/facebook.ts`): con `FACEBOOK_APP_ID` y `FACEBOOK_APP_SECRET` (`backend/.env` / `/etc/nxogames.env`;
+  el secreto nunca en git, la app ni un log) activa el verificador de `/api/auth/link` y `/api/auth/login`. Comprueba el token del SDK con
+  `graph.facebook.com/v21.0/debug_token` (válido, de NUESTRA app, de usuario, sin vencer) y usa su `user_id` (id fijo de esta app: el
+  mismo en cualquier teléfono) como `proveedor_uid`; el email, solo si el jugador lo dio (`/me` con `appsecret_proof`). Errores: 401
+  `prueba_invalida` (Meta no lo aceptó), 503 `proveedor_sin_respuesta` (Meta no respondió), 501 sin configurar. Al arrancar, el log dice
+  `Facebook Login: activo` o `sin configurar`.
+- **Vincular** = la MISMA cuenta (id, número y progreso no cambian; se agrega la llave `facebook`). Si ese Facebook ya es de otra cuenta:
+  409 `llave_de_otra_cuenta` con las dos; no se mezclan y se conservan las dos. AJUSTES muestra "YA TIENE OTRA CUENTA" (las dos con
+  número, nivel y monedas): QUEDARME o USAR ESA (entra a la otra, baja su progreso y reinicia el juego).
+- **Entrar en otro teléfono:** INICIAR SESIÓN › FACEBOOK primero lo vincula al invitado que ese teléfono creó al abrir; si ese Facebook ya
+  tiene cuenta, entra a ella (`loginWith`) y baja su progreso (la copia local se respalda y se reemplaza).
+- **Sesión abierta con Facebook** (`StoredSession.via`): si vence, se renueva sola con el token del SDK; si no se puede, AJUSTES dice
+  `VUELVE A ENTRAR` y nunca cae al invitado de otra cuenta (`guestOf` = la cuenta del secreto de invitado del teléfono).
+- **App** (`frontend/src/net/facebookProof.ts`): usa el plugin nativo `FacebookLogin` (`@capacitor-community/facebook-login`, versión
+  para Capacitor 6) por su nombre; sin el plugin en el APK los botones dicen "próximamente". **Pendiente con permiso:** instalar el plugin,
+  `npx cap sync` y en Android: `res/values/strings.xml` (`facebook_app_id`, `facebook_client_token`) y en `AndroidManifest.xml`
+  los `meta-data` `com.facebook.sdk.ApplicationId` / `ClientToken` y el `queries` de `com.facebook.katana`. La web no tiene Facebook.
+- **En Meta (developers.facebook.com):** app de tipo Consumidor con el caso de uso Facebook Login; plataforma Android con el paquete
+  `com.gamenxo.tenisclash`, la clase `com.gamenxo.tenisclash.MainActivity` y los hashes de clave (debug, release y el de Firma de apps de
+  Google Play); permisos `public_profile` y `email`; URL de la política de privacidad y de eliminación de datos; en modo Desarrollo solo
+  entran los roles de la app (agregar probadores); pasar a En vivo para todos.
+- **Pruebas:** `backend/test/facebook.test.ts` (Meta falso y BD en memoria): verificador, vincular conservando la cuenta, entrar desde otro
+  teléfono a la misma cuenta, el choque 409 con las dos conservadas, y 401 / 503 / 501.
+
 ### Seguridad y mantenimiento
 
 - RLS activado en todas las tablas, sin políticas. Se quitan los permisos de `anon` y `authenticated` (tablas, secuencia y funciones) y

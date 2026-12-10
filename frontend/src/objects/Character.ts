@@ -765,6 +765,11 @@ export class Character extends Phaser.GameObjects.Container {
     this.nxo?.serveRelease();
   }
 
+  /** (cambio 846) revés aunque se vea de frente (pose de carga y golpe); solo el tutorial nivel 1, P1 */
+  setForceBackhand(on: boolean) {
+    if (this.nxo) this.nxo.forceBackhand = on;
+  }
+
   /** (cambio 821) contacto del saque: el clip pasa al frame de impacto en el mismo instante del golpe físico */
   serveContact() {
     this.nxo?.serveContact();

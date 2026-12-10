@@ -774,6 +774,8 @@ export class NxoActor {
   private serveTok = 0;
   /** (cambio 821) el saque en curso ya llegó a su frame de impacto */
   private serveHit = false;
+  /** (cambio 846, usuario) pose de carga y golpe de REVÉS aunque se vea de frente (solo lo pide el tutorial nivel 1, P1) */
+  forceBackhand = false;
   /** (cambio 828) rival del tutorial: suelta la pelota en el frame 2 del saque y el resto de la subida dura `tossRiseS` */
   private tossRelease?: () => void;
   private tossRiseS = 0;
@@ -1240,8 +1242,9 @@ export class NxoActor {
     // igual que la derecha: con la pelota a la DERECHA (facing > 0) no podía verse el contacto. Ahí va la DERECHA EN ESPEJO (raqueta a la
     // derecha de la pantalla); con la pelota a la izquierda, la derecha normal. De espaldas, como siempre.
     const front = this.cfg.view === 'front';
-    const side = front ? 'forehand' : this.facing > 0 ? 'forehand' : 'backhand';
-    const mirror = front && this.facing > 0;
+    // (cambio 846) forceBackhand: el revés aunque sea de frente (tutorial nivel 1, P1: su pose de carga de revés y el golpe con el mismo)
+    const side = this.forceBackhand ? 'backhand' : front ? 'forehand' : this.facing > 0 ? 'forehand' : 'backhand';
+    const mirror = !this.forceBackhand && front && this.facing > 0;
     // normal: derecha = hoja 2 fila 1 (forehand), reves = fila 2 (backhand). Cargado: fila 3 (forehand-power) / fila 4 (backhand-power),
     // cada una con su propia pose de carga (holdPower)
     const anim: HitAnim = overhead ? 'smash' : power ? (side === 'forehand' ? 'forehand-power' : 'backhand-power') : side;
@@ -2199,9 +2202,12 @@ export class NxoActor {
 
   private enterHold() {
     this.state = 'hold';
-    this.sprite.setFlipX(false);
     this.sprite.anims.stop();
-    const side = this.facing > 0 ? 'forehand' : 'backhand';
+    // (cambio 845, usuario) DE FRENTE la pose de carga es la de la DERECHA (en espejo con la pelota a la derecha), igual que el golpe de
+    // swing(): antes cargaba de REVÉS (golpes-4) y golpeaba de derecha. De espaldas, como siempre (derecha o revés según el lado)
+    const front = this.cfg.view === 'front';
+    const side = this.forceBackhand ? 'backhand' : front || this.facing > 0 ? 'forehand' : 'backhand';
+    this.sprite.setFlipX(!this.forceBackhand && front && this.facing > 0);
     // cargando: pose de carga de la fila de golpe cargado; con la pelota cerca (sin cargar): pose de espera del golpe normal
     const holdKey = this.clip(this.charging ? (side === 'forehand' ? 'forehand-power' : 'backhand-power') : side).key;
     this.fitTo(holdKey);

@@ -1681,6 +1681,8 @@ ${COMMENTS}
 -- ================================================================ 12. DATOS INICIALES (catálogo, precios, pase, ruleta, ligas, configuración…)
 ${seedSql}
 commit;
+-- (cambio 842) que la API de Supabase vea ya las tablas nuevas (si no: "Could not find the table … in the schema cache")
+notify pgrst, 'reload schema';
 
 -- comprobación: filas de cada tabla del catálogo
 ${check};
@@ -1722,6 +1724,8 @@ ${PLAYER_TABLES.map((t) => `  public.${t}`).join(',\n')}
 restart identity;
 alter sequence public.usuarios_numero_seq restart with ${seqStart};
 commit;
+-- (cambio 842) que la API de Supabase vea ya las tablas nuevas (si no: "Could not find the table … in the schema cache")
+notify pgrst, 'reload schema';
 
 -- comprobación: todas en 0
 ${PLAYER_TABLES.map((t) => `select '${t}' as tabla, count(*) as filas from public.${t}`).join('\nunion all ')};
@@ -1751,6 +1755,8 @@ ${[...TABLES].reverse().map((t) => `drop table if exists public.${t} cascade;`).
 ${FUNCS.map((f) => `drop function if exists public.${f}() cascade;`).join('\n')}
 drop sequence if exists public.usuarios_numero_seq;
 commit;
+-- (cambio 842) que la API de Supabase vea ya las tablas nuevas (si no: "Could not find the table … in the schema cache")
+notify pgrst, 'reload schema';
 
 -- comprobación: 0 tablas del juego
 select count(*) as tablas_que_quedan from information_schema.tables

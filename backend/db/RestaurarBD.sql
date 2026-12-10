@@ -88,6 +88,8 @@ truncate table
 restart identity;
 alter sequence public.usuarios_numero_seq restart with 111;
 commit;
+-- (cambio 842) que la API de Supabase vea ya las tablas nuevas (si no: "Could not find the table … in the schema cache")
+notify pgrst, 'reload schema';
 
 -- comprobación: todas en 0
 select 'usuarios' as tabla, count(*) as filas from public.usuarios

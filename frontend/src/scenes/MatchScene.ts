@@ -171,7 +171,7 @@ const G9_ULTI_SPEED = 2.4;
 const G9_ULTI_CHEST_Z = 60;
 /** (23-11-2026) DASH del ALIADO bot del 2v2: los mismos números que el del rival (BotBrain DASH_AI): falta de tiempo, duración, velocidad y frenada */
 const ALLY_DASH = { needS: 0.62, time: 0.34, mult: 2.4, landDist: 30 };
-import { bounceImpactFx, comboImpactFx, defensiveImpactFx, infernoGroundFx, powerImpactFx, queueBounceFx, queueComboImpactFx, queueDefensiveImpactFx, queueRunDustFx, queueSpecialImpactFx, queueStunImpactFx, queueUltiImpactFx, runDustFx, specialImpactFx, ultiImpactFx } from '../fx/ImpactFx';
+import { bounceImpactFx, comboImpactFx, defensiveImpactFx, infernoGroundFx, powerImpactFx, queueBounceFx, queueComboImpactFx, queueDefensiveImpactFx, queueRunDustFx, queueSpecialImpactFx, queueStunImpactFx, queueUltiImpactFx, runDustFx, skidMarksFx, specialImpactFx, ultiImpactFx } from '../fx/ImpactFx';
 
 import { releasePortraits } from '../characters/portrait';
 import { electricWave, ensureElementFx, lightDashFlash, shadowDashFlash, lightningBodyFx, lightningDashFlash, lightningFloorTrail, ultiStunFx, windBlast } from '../fx/elementImpactFx';
@@ -2560,6 +2560,7 @@ export class MatchScene extends Phaser.Scene {
     this.l2Running = false;
     this.guideRally = { k: 0, st: 'serve' };
     this.l1AtTop = false; // (cambio 836) la escena se reutiliza: el nivel 1 empieza sin la pelota arriba
+    this.bot?.ch?.setForceBackhand(false);
     this.l1TossWait = false;
     this.guidePracticeStep = 0;
     this.winGoalShown = false;
@@ -2677,6 +2678,10 @@ export class MatchScene extends Phaser.Scene {
     this.timingRing = new TimingRing(this);
     this.ambientClock = new AmbientClock(this.time);
     this.drawCourt();
+    // El ambiente nevado no cubre toda la altura útil de la pantalla: cualquier
+    // hueco entre la imagen y los controles debe continuar el azul de la nieve,
+    // nunca mostrar el fondo negro por defecto de la cámara.
+    if (this.ambienteKey === 'ambiente-4') this.cameras.main.setBackgroundColor(0xa8cef7);
     // (08-12-2026) EVENTOS: la lava va sobre la cancha (bajo los personajes) y la ficha de RETOS
     if (this.evMap) {
       this.ev = new EventosRun(this.evMap);
@@ -3327,7 +3332,7 @@ export class MatchScene extends Phaser.Scene {
   /** color de la franja de detrás de los controles: azul de siempre, o el pie del ambiente oscurecido si tiene uno propio */
   private ctrlCol() {
     const f = footerColor(this.ambienteKey);
-    return f === SHARED_FOOTER ? 0x07152f : footerDark(f, 0.45);
+    return f === SHARED_FOOTER ? 0x07152f : footerDark(f, this.ambienteKey === 'ambiente-1' ? 0.72 : 0.45);
   }
   private layout() {
     const W = this.scale.width;
@@ -3335,10 +3340,17 @@ export class MatchScene extends Phaser.Scene {
     if (!this.controlsBackdrop) this.controlsBackdrop = this.add.graphics().setScrollFactor(0).setDepth(4900);
     const footerH = Math.min(360, H * 0.3);
     this.controlsBackdrop.clear();
-    this.controlsBackdrop
+    if (this.ambienteKey === 'ambiente-4') {
+      // La nieve necesita una franja opaca: el degradado transparente dejaba ver el fondo negro de la escena arriba de los controles.
+      this.controlsBackdrop
+        .fillGradientStyle(0xa8cef7, 0xa8cef7, 0x8fb5e8, 0x8fb5e8, 1, 1, 1, 1)
+        .fillRect(0, H - footerH, W, footerH);
+    } else {
       // (22-11-2026, usuario) del color del pie del ambiente, oscurecido (en el 2v2, verde como el pasto; en los demás, el azul de siempre)
-      .fillGradientStyle(this.ctrlCol(), this.ctrlCol(), this.ctrlCol(), this.ctrlCol(), 0, 0, 0.84, 0.84)
-      .fillRect(0, H - footerH, W, footerH);
+      this.controlsBackdrop
+        .fillGradientStyle(this.ctrlCol(), this.ctrlCol(), this.ctrlCol(), this.ctrlCol(), 0, 0, 0.84, 0.84)
+        .fillRect(0, H - footerH, W, footerH);
+    }
     // el mundo mide VIEW.W x VIEW.H: se centra en horizontal y el espacio extra queda abajo (controles)
     this.baseScrollX = (VIEW.W - W) / 2;
     this.cameras.main.setScroll(this.baseScrollX, 0).setZoom(VIEW.CAM_ZOOM);
@@ -16939,7 +16951,8 @@ export class MatchScene extends Phaser.Scene {
     showMissionAlert(this, alertTitle ?? mission.title, missionReward(mission));
   }
 
-  private guideFeed(r: ReturnType<MatchScene['guideZoneRect']>) {
+  /** ackhand (cambio 846): el golpe sale de su pose de carga de revés (golpe de revés cargado: el mismo sprite que la pausa) */
+  private guideFeed(r: ReturnType<MatchScene['guideZoneRect']>, backhand = false) {
     this.l1BotTrace('guide-feed', true);
     const s = this.ball.s;
     s.x = this.bot.x - 15;
@@ -16947,7 +16960,7 @@ export class MatchScene extends Phaser.Scene {
     s.z = 48;
     // (cambio 823, usuario) el golpe completo (rival-golpes-2, frames 1-8) y después al reposo (movimientos-1), como todos los golpes.
     // Antes se quedaba congelado en el frame del impacto (holdFollowThrough 4) hasta que le pegaras.
-    this.bot.ch.swing();
+    this.bot.ch.swing(backhand); // con ackhand, el clip del revés cargado (solo el dibujo: la pelota y su impacto son los de un golpe normal)
     this.hitFx(s.x, s.y, s.z, false); // (cambio 825) su golpe-impacto (antes este golpe guiado no tenía)
     // el bote, dentro del cuadro y justo delante de ti: la pelota sigue hacia ti
     const p = this.player;
@@ -17108,9 +17121,10 @@ export class MatchScene extends Phaser.Scene {
         }
       } else if (r.k >= 1 && r.st !== 'done') {
         const target = this.guideRallyZone(r.k);
-        if (r.st === 'fly' || r.st === 'wait') zone = target;
+        // (cambio 847, usuario) mientras tu pelota va al rival (fly): quieto y sin instrucción; el cuadro y IZQUIERDA / ARRIBA salen con la pausa (wait)
+        if (r.st === 'wait') zone = target;
         // (25-11-2026, usuario) primero solo izquierda/derecha (arriba/abajo, más adelante)
-        text = r.k <= 1 ? 'MUEVE EL JOYSTICK A LA IZQUIERDA' : 'MUEVE EL JOYSTICK HACIA ARRIBA';
+        text = r.st === 'fly' ? '' : r.k <= 1 ? 'MUEVE EL JOYSTICK A LA IZQUIERDA' : 'MUEVE EL JOYSTICK HACIA ARRIBA';
         const s = this.ball.s;
         // (25-11-2026, usuario) la que te tira el bot se QUEDA QUIETA en el cuadro (en lo alto de su bote) hasta que le pegues, como el saque
         if (r.st === 'feed' && this.bounces > 0 && s.x < NET_X && (s.x <= target.x0 + (target.x1 - target.x0) * 0.2 || s.vz <= 0)) {
@@ -17133,6 +17147,7 @@ export class MatchScene extends Phaser.Scene {
           // (cambio 822, usuario) en la pausa el rival queda en su POSE DE CARGA (raqueta atrás), no en el frame del golpe: el golpe se ve
           // de verdad al soltar la pausa (guideFeed). En nivel 1 y 2 solo la pose del sprite, sin el efecto de CARGANDO GOLPE (botChargeTick).
           this.bot.ch.facing = -1;
+          this.bot.ch.setForceBackhand(true); // (cambio 846, usuario) en esta pausa, su pose de carga de REVÉS (golpes-4), y golpea con ella
           this.bot.ch.setCharging(true);
           this.l1WaitAt = this.time.now;
         }
@@ -17149,8 +17164,9 @@ export class MatchScene extends Phaser.Scene {
             this.guideCheck(target);
             // (cambio 822) el golpe sale DESDE la pose de carga (swing con la guardia recién puesta); después se suelta la carga
             for (const sp of spritesIn(this.bot.ch)) if (sp.anims?.isPaused) sp.anims.resume();
-            this.guideFeed(target);
+            this.guideFeed(target, true);
             this.bot.ch.setCharging(false);
+            this.bot.ch.setForceBackhand(false);
             r.st = 'feed';
             zone = null;
           }
@@ -17677,6 +17693,9 @@ export class MatchScene extends Phaser.Scene {
       this.phase === 'pointover' || // (18-11-2026) quieto: su reacción al punto (ganado / perdido) no se corta
       this.phase === 'intro' ||
       this.l1HideControls() || // (cambio 842, usuario) nivel 1, P1: quieto desde que termina de caminar hasta la primera instrucción (ni teclado ni AUTO)
+      // (cambio 847, usuario) nivel 1, P1: tras tu golpe del peloteo guiado, quieto mientras la pelota va al rival; se libera con la pausa
+      // y su instrucción (IZQUIERDA / ARRIBA)
+      (this.guide === 'first' && this.score.played === 0 && this.guideMove === 3 && this.guideRally.st === 'fly') ||
       (this.meServes && this.phase === 'toss') ||
       (this.meServes && this.phase === 'serve' && this.serveCtl.state !== 'POSITIONING');
     // al sacar (antes de lanzar) solo hay desplazamiento lateral dentro de la mitad de la línea de fondo
@@ -17711,6 +17730,8 @@ export class MatchScene extends Phaser.Scene {
     const maxSp = PLAYER_SPEED * (1 + this.passiveAgility) * (positioning ? SERVE.positionSpeed : 1) * (this.zone.active('player') ? ZONE.speedMult * this.zoneStatMultiplier('player', 'speed') : 1) * this.evPlayerLava(dt); // (08-12-2026) EVENTOS: la lava frena
     const inertia = this.inertiaOn();
     let motionEvt: MotionEvent = null;
+    const prevMotionVx = this.motion.vx;
+    const prevMotionVy = this.motion.vy;
     if (!inertia || frozen) stopMotion(this.motion); // congelado (carga, DASH, saque…): se para en seco, como antes
     else motionEvt = stepMotion(this.motion, v.x * maxSp, v.y * maxSp, maxSp, dt);
     const mvx = inertia ? this.motion.vx : v.x * maxSp;
@@ -17740,6 +17761,10 @@ export class MatchScene extends Phaser.Scene {
       else if (motionEvt === 'turn') pl.ch.brakeTurn(Math.sign(v.x));
     } else pl.ch.setMoving(v.lengthSq() > 0.01, v.x); // v.x: lado al que corre en pantalla (voltea la carrera)
     this.updateFacing(pl);
+    if (motionEvt) {
+      const p = this.actorProjection(pl);
+      skidMarksFx(this, p.sx, p.sy + 2 * p.s, p.s, prevMotionVx, prevMotionVy, p.sy + 0.15 + (pl.depthBoost ?? 0), motionEvt === 'turn' ? 1.1 : 1);
+    }
     // guardia con la raqueta atrás cuando la pelota viene hacia el jugador y ya está cerca
     const sb = this.ball.s;
     // (02-12-2026, usuario) nivel 9, P2, antes de la ULTI (g9St 'serve' / 'feed'): al ir a la pelota y esperarla sigues en REPOSO (idle,

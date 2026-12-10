@@ -3750,3 +3750,31 @@ cambio 841 (nivel 1, P2): quitado 'GOLPEA / Toca a la derecha otra vez' (salía 
 cambio 842 (nivel 1, P1: el jugador quieto tras la caminata): l1HideControls() entra en la lista 'frozen' del movimiento del jugador (MatchScene): velocidad 0 y sin inercia desde que termina la entrada hasta la primera instrucción (DERECHA). Antes solo se ocultaba el joystick, pero el teclado, el AUTO o un dedo que ya estaba apretado lo seguían moviendo. SIN PROBAR.
 
 cambio 843 (nivel 1, P3): la pausa del saque directo ahora con título amarillo 'GOLPEA' y descriptor 'Con altura máxima' (GUIDE_TITLES, como APUNTA y ARRIBA); el descriptor vuelve al tamaño normal (antes 44 px). Sigue a la altura L1_CUE_Y 0,52. SIN PROBAR.
+
+(10-12-2026) cambio 841 (usuario): BORRAR CUENTA pide ESCRIBIR "BORRAR" para confirmar.
+- Nuevo ui/DeleteAccountDialog.ts (campo de texto HTML como CAMBIAR NOMBRE; acepta mayusculas o minusculas; Enter confirma; VOLVER / BORRAR rojo). SettingsDialog.deleteAccountLink lo usa en vez de showConfirm.
+- tsc OK (salvo MatchScene de otra sesion).
+
+cambio 844 (portada: alerta PROBLEMAS DE CONEXIÓN más cuidada): BootScene.connectionAlert. Panel 580 x 400 con franja de arriba más clara y línea coral, borde azul suave (antes borde rojo entero); ícono de wifi tachado dentro de una chapa redonda que late suave; título 30 px con espaciado; mensaje igual; REINTENTAR amarillo; debajo 'Se reintenta solo al volver la conexión'. El latido se borra con la alerta. Comportamiento igual (REINTENTAR y el evento online). SIN PROBAR.
+
+(10-12-2026) cambio 842: tras recrear la BD el servidor daba 500 (PGRST205 "Could not find the table 'public.sesiones' in the schema cache": la API de Supabase tenia la lista vieja). Se arreglo con notify pgrst, 'reload schema'. Ahora gen-supabase-sql.mjs lo pone tras el commit de los 3 SQL (RacketsFuryBD, RestaurarBD, EliminarBD). check 0 errores.
+
+(10-12-2026) cambio 843 (usuario: "sigo sin conectarme" tras recrear la BD): la sesion guardada era de una cuenta que ya no existe; reenterProvider entraba a una cuenta NUEVA (otro id) -> relogin sin token -> syncNow fallaba -> PROBLEMAS DE CONEXION para siempre. BootScene.serverReady: si tras startSession queda relogin o sin token (el servidor SI contesto), signOutAccount + signOutLocal + recarga -> INICIAR SESION. tsc OK.
+
+(10-12-2026) cambio 844 (usuario: "revisa si queda algun error similar por lo del inicio de sesion"):
+- Invitado cuya cuenta ya no existe (404 invitado_desconocido): antes creaba OTRA cuenta de invitado a escondidas (vacia, quedaba basura en usuarios) -> ahora session queda relogin y se va a INICIAR SESION.
+- session.ts: sessionLost(s) (relogin o cuenta sin token) y backToLogin() (signOutAccount + signOutLocal + recarga). BootScene usa ambos (antes de mirar s.account: con cuenta borrada quedaba PROBLEMAS DE CONEXION).
+- main.ts: si la sesion se pierde con el juego abierto (cuenta borrada en otro telefono, Google/Facebook no renovo), cada 3 s se revisa y vuelve a INICIAR SESION apenas no haya partido (Boot/Login/Onboarding/Match excluidos). Lo que faltaba mandar queda en la cola de esa cuenta.
+- tsc OK (salvo MatchScene de otra sesion).
+
+cambio 845 (rival de frente: pose de carga y golpe con el mismo lado): NxoActor.enterHold, DE FRENTE, usa siempre la pose de la DERECHA (forehand / forehand-power), en espejo si facing > 0, igual que swing() (que de frente nunca usa el revés desde el 03-12-2026). Antes, con facing -1, cargaba de REVÉS (golpes-4) y luego golpeaba de derecha (nivel 1, pausa de IZQUIERDA / ARRIBA). De espaldas (tu personaje), sin cambios. Vale para el rival bot y el rival online (los dos se ven de frente). SIN PROBAR.
+
+cambio 846 (nivel 1, P1: el rival de REVÉS en la pausa y en el golpe): NxoActor.forceBackhand (Character.setForceBackhand) hace que enterHold y swing usen el REVÉS aunque se vea de frente (sin espejo). MatchScene lo enciende en la pausa 'wait' del peloteo guiado (IZQUIERDA / ARRIBA: pose de carga de revés, golpes-4) y al soltar guideFeed(target, true) golpea con el clip del revés cargado (swing(power) solo en el dibujo; la pelota y el golpe-impacto son los de un golpe normal); después se apaga. Se apaga también al empezar cada partido. El resto del juego sigue con la regla del cambio 845 (de frente, derecha). SIN PROBAR.
+
+(10-12-2026) Revision DUELO entre amigos (nivel 5): ya funciona con cuentas y servidor (friendsStore duel/duelPoll/duelAnswer, sala privada con clave, pago por partido.online). Sin cambios de codigo; friends.test 14/14.
+- VM: el servidor corria con trust proxy NO detras de Caddy -> todos los jugadores con IP 127.0.0.1 y limites anti-abuso compartidos (p. ej. 10 invitados nuevos por hora EN TOTAL). El usuario agrego TRUST_PROXY=1 en ~/GameNxo/backend/.env de la VM (el que lee el servidor; /etc/nxogames.env no se usa con pm2) y reinicio: "trust proxy: si".
+- Pendiente: CORS sigue en * (solo pruebas); antes de publicar, CORS_ORIGINS con el dominio de Netlify y el de la app (capacitor://localhost, https://localhost).
+
+cambio 847 (nivel 1, P1: quieto tras tu golpe): en el peloteo guiado, mientras la pelota va al rival (guideRally 'fly'), tu personaje entra en 'frozen' (velocidad 0, sin inercia); se libera en la pausa 'wait', cuando sale IZQUIERDA / ARRIBA. SIN PROBAR.
+- (cambio 847, 2.ª parte) mientras tu pelota va al rival ('fly') ya no se muestran IZQUIERDA / ARRIBA ni su cuadro: salen juntos con la pausa 'wait', que es cuando te liberas para moverte.
+- (cambio 847, 2.ª parte) mientras tu pelota va al rival ('fly') ya no se muestran IZQUIERDA / ARRIBA ni su cuadro: salen juntos con la pausa 'wait', que es cuando te liberas para moverte.

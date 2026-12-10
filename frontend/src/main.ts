@@ -24,7 +24,7 @@ import { installSettings } from './logic/Settings';
 import { installBlackTransitions } from './fx/transitions';
 import { installAdMob } from './ads/admobProvider';
 import { installErrorGuard } from './debug/errorGuard';
-import { startSession } from './net/session';
+import { backToLogin, sessionLost, startSession } from './net/session';
 import { startProfileSync } from './net/profileSync';
 import { startGameOps } from './net/gameOps';
 import { getPlayer } from './domain/playerStore';
@@ -90,6 +90,12 @@ startProfileSync(() => {
   game.scene.getScene('Menu').scene.start(needsOnboarding(getPlayer(), isDevMode()) ? 'Login' : 'Menu');
 });
 void startSession();
+// (cambio 844) si la sesión se pierde con el juego abierto (cuenta borrada en otro teléfono, BD recreada, Google / Facebook no se renovó),
+// se vuelve a INICIAR SESIÓN apenas no haya un partido en curso (antes: "sin conexión" para siempre en la ruleta, la tienda…)
+setInterval(() => {
+  if (!sessionLost() || ['Boot', 'Login', 'Onboarding', 'Match'].some((k) => game.scene.isActive(k))) return;
+  void backToLogin();
+}, 3000);
 
 // Intento de bloquear orientación vertical en navegador (en Android lo fuerza el Manifest)
 const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };

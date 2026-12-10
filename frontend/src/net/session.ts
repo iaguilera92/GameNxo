@@ -6,7 +6,8 @@
  *  - sin sesión y sin terminar la pantalla de inicio: NO crea nada; la cuenta nace al CONFIRMAR el personaje (OnboardingScene.finish);
  *  - sin sesión: entra como INVITADO (POST /api/auth/guest) y guarda el token y el guestSecret (que el servidor entrega una sola vez);
  *  - con token: lo comprueba (GET /api/auth/me); si el servidor responde 401 sesion_invalida, vuelve a entrar con el guestSecret;
- *  - si el guestSecret ya no existe en el servidor (404 invitado_desconocido: la BD se recreó desde cero), crea un invitado nuevo;
+ *  - si el guestSecret ya no existe en el servidor (404 invitado_desconocido: BD recreada o cuenta borrada), vuelve a INICIAR SESIÓN
+ *    (cambio 844, sessionLost / backToLogin; igual si Google / Facebook no se renueva solo);
  *  - sin servidor (MODO ONLINE apagado, sin red, 5xx, límite de intentos): no toca lo guardado y el juego sigue como siempre.
  *
  * Se guarda APARTE del perfil (PlayerRepository), en localStorage. (10-12-2026, usuario) El MODO DESARROLLO no tiene cuenta: ni sesión
@@ -20,7 +21,7 @@ import { isDevMode } from '../domain/devMode';
 import type { AuthProvider } from '../domain/account';
 import { facebookAvailable, facebookProof, facebookSignOut } from './facebookProof';
 import { googleAvailable, googleProof, googleSignOut } from './googleProof';
-import { getPlayer } from '../domain/playerStore';
+import { getPlayer, signOutLocal } from '../domain/playerStore';
 import { needsOnboarding } from '../domain/operations';
 
 const KEY = 'gamenxo.session';
@@ -98,6 +99,12 @@ export function onSessionChange(fn: (s: StoredSession) => void) {
 /** la sesión guardada (puede no tener cuenta todavía: sin servidor aún no se entró) */
 export const currentSession = (): Readonly<StoredSession> => load();
 
+/**
+ * (cambio 844) la sesión guardada YA NO SIRVE y el servidor lo confirmó: la cuenta no existe (BD recreada, borrada en otro teléfono) o
+ * Google / Facebook no se renovó solo. Hay que volver a INICIAR SESIÓN (no es falta de conexión: reintentar no lo arregla)
+ */
+export const sessionLost = (s: Readonly<StoredSession> = load()) => !!s.relogin || (!!s.account && !s.token);
+
 /** (cambio 825) plataforma de la cuenta de esta sesión (con la que entró o la primera vinculada); invitado o sin sesión = null */
 export function sessionProvider(s: Readonly<StoredSession> = load()): AuthProvider | null {
   const ok = (k: unknown): k is AuthProvider => k === 'facebook' || k === 'google' || k === 'apple' || k === 'playgames';
@@ -142,6 +149,16 @@ export async function signOutAccount() {
     /* sin almacenamiento */
   }
   for (const fn of listeners) fn({});
+}
+
+/**
+ * (cambio 844) la sesión se perdió (sessionLost): este teléfono olvida la sesión y su copia del progreso (el progreso vive en el servidor;
+ * lo que quedaba por mandar sigue guardado por cuenta y se manda si vuelve a entrar a ESA cuenta) y reinicia en INICIAR SESIÓN
+ */
+export async function backToLogin() {
+  await signOutAccount();
+  signOutLocal();
+  window.location.reload();
 }
 
 /** cabecera para las llamadas al servidor que piden la cuenta (vacía sin sesión) */
@@ -211,14 +228,18 @@ function timezone(): string | undefined {
   }
 }
 
-/** entra como invitado (con el secreto guardado, o creando la cuenta); devuelve la sesión o null si no se pudo */
-async function enterGuest(s: StoredSession): Promise<StoredSession | null> {
+/**
+ * entra como invitado (con el secreto guardado, o creando la cuenta); devuelve la sesión, null si no se pudo (se reintenta) o 'gone' si la
+ * cuenta de ese secreto ya no existe (BD recreada o cuenta borrada)
+ */
+async function enterGuest(s: StoredSession): Promise<StoredSession | null | 'gone'> {
   if (s.guestSecret) {
     const r = await api('/guest', 'POST', { guestSecret: s.guestSecret, device: device() });
     if (!r) return null;
     if (r.status === 200) return fromLogin(s, r.body, 'guest');
-    // la cuenta de ese secreto ya no existe (BD recreada): se crea otra. Cualquier otro error: se reintenta al próximo arranque
-    if (!(r.status === 404 && r.body.error === 'invitado_desconocido')) return null;
+    // (cambio 844) la cuenta de ese secreto ya no existe: NO se crea otra a escondidas con el progreso viejo del teléfono (quedaba una
+    // cuenta vacía y el juego trabado): se vuelve a INICIAR SESIÓN (sessionLost). Cualquier otro error: se reintenta
+    return r.status === 404 && r.body.error === 'invitado_desconocido' ? 'gone' : null;
   }
   // (10-12-2026, usuario) la cuenta NUEVA se crea solo cuando el jugador ya eligió nombre y personaje (CONFIRMAR en la pantalla de inicio,
   // OnboardingScene.finish): abrir la app sin terminarla no deja registros vacíos en `usuarios`
@@ -293,6 +314,12 @@ export function startSession(): Promise<StoredSession> {
       return next;
     }
     const next = await enterGuest(s);
+    if (next === 'gone') {
+      const { token: _t, guestSecret: _g, ...rest } = s;
+      const lost = { ...rest, relogin: true };
+      save(lost);
+      return lost;
+    }
     if (!next) return s;
     save(next);
     return next;

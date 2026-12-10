@@ -1971,6 +1971,8 @@ insert into public.configuracion (clave, valor, descripcion) values
 on conflict do nothing;
 
 commit;
+-- (cambio 842) que la API de Supabase vea ya las tablas nuevas (si no: "Could not find the table … in the schema cache")
+notify pgrst, 'reload schema';
 
 -- comprobación: filas de cada tabla del catálogo
 select 'rarezas' as tabla, count(*) as filas from public.rarezas

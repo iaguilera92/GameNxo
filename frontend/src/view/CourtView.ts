@@ -84,7 +84,7 @@ export const AMBIENTES: Ambiente[] = [
   // (22-11-2026, usuario) v5: muro todavia mas arriba (borde y 228, pie y 278, malla 178) (ambiente-1-1254-v5.png, instalada TAL CUAL a pedido del usuario: sin enderezar las gradas)
   // (23-11-2026, usuario) v6 de ChatGPT: gradas abiertas como el 2v2 (pie de las gradas siguiendo la perspectiva de la cancha) y muro del fondo
   // más alto (borde y 172, pie y 229 de 1254). Misma posición de la imagen (anchorY 350); muro en su pie y borde reales.
-  { key: 'ambiente-1', file: 'ambiente-1.webp', w: 1536, h: 1536, scaleH: 1024, courtDY: 52, zoom: 0.7, fixedScale: true, anchorY: 350, wallBottomY: 280, wallTopY: 211, fenceTopY: 178, surface: 'hard', court: 'night', sky: 0x031d6b, footer: 0x303a62, edges: { top: 0x102e81, bottom: 0x2e3860 } }, // (23-11-2026) v7: mismo dibujo que la v6 con el piso azul pizarra; cancha con la paleta `night` y relleno de abajo del color del piso
+  { key: 'ambiente-1', file: 'ambiente-1.webp', w: 1254, h: 1254, scaleH: 1024, courtDY: 52, zoom: 0.7, fixedScale: true, anchorY: 350, wallBottomY: 280, wallTopY: 211, fenceTopY: 178, surface: 'hard', court: 'night', sky: 0x031d6b, footer: 0x153889, edges: { top: 0x102e81, bottom: 0x153889 } }, // (10-12-2026) la imagen nueva es 1254x1254; mantener la resolución real evita huecos al mover la cámara
   // (22-11-2026, usuario) ARCILLA nueva (1536 x 1536, estructura est�ndar): muro verde del fondo medido sobre la imagen (borde de arriba en y 318,
   // pie en y 396; postes de la malla hasta y ~251). Gradas a los dos costados: zoom 0.6 (con 0.7 casi no entraban en pantalla y los espectadores no se veian, 22-11-2026)
   // (23-11-2026, usuario) ambiente-2 v2 de ChatGPT: gradas abiertas siguiendo la cancha (pie de la grada izquierda (293,330)->(27,590) de 1254);
@@ -95,7 +95,7 @@ export const AMBIENTES: Ambiente[] = [
   // (23-11-2026, usuario) imagen v2 de ChatGPT: a la derecha, reja y camino del parque en vez de gradas; muro y bordes del piso donde estaban (mismos valores)
   { key: 'ambiente-3', file: 'ambiente-3.webp', w: 1536, h: 1536, scaleH: 1024, courtDY: 52, zoom: 0.7, wallBottomY: 392, wallTopY: 317, fenceTopY: 251, surface: 'hard', sky: 0x143d7e, edges: { top: 0x6854c1, bottom: 0x0a49ab } },
   // Nieve: el pie del muro ancla la imagen respecto a la cancha; la colisión de la valla queda 20 px sobre el travesaño.
-  { key: 'ambiente-4', file: 'ambiente-4.webp', w: 1536, h: 1536, scaleH: 1024, courtDY: 52, zoom: 0.7, fixedScale: true, wallBottomY: 403, wallTopY: 356, fenceTopY: 271, surface: 'hard', sky: 0x2a80e8, footer: 0xe2ebf4 }, // (26-11-2026, usuario) footer BLANCO nieve (antes el azul compartido: no combinaba)
+  { key: 'ambiente-4', file: 'ambiente-4.png', w: 1254, h: 1254, scaleH: 1024, courtDY: 52, zoom: 0.7, fixedScale: true, wallBottomY: 403, wallTopY: 356, fenceTopY: 271, surface: 'hard', sky: 0x2a80e8, footer: 0x9fc6f5 }, // (10-12-2026) la imagen nueva es 1254x1254; mantener la resolución real evita huecos al mover la cámara
   // (19-11-2026, usuario) PARQUE con varias canchas: SOLO para el 2v2. Imagen con un PASEO de lado a lado detrás del muro (los paseantes
   // cruzan toda la pantalla). Muro del fondo medido sobre la imagen (borde de arriba en y 313, pie en y 397); no tiene valla encima:
   // fenceTopY = el alto de las vallas verdes del fondo (~236). Piso verde de la imagen y cancha azul (hard)

@@ -16,7 +16,7 @@ import { getPlayer } from '../domain/playerStore';
 import { isDevMode } from '../domain/devMode';
 import { needsOnboarding } from '../domain/operations';
 import { serverUrl } from '../net/config';
-import { startSession } from '../net/session';
+import { backToLogin, sessionLost, startSession } from '../net/session';
 import { syncNow } from '../net/profileSync';
 import { arcadeButton } from '../ui/modeButtons';
 
@@ -228,6 +228,12 @@ export class BootScene extends Phaser.Scene {
     }
     if (needsOnboarding(getPlayer(), false)) return true; // cuenta nueva: la crea INICIAR SESIÓN
     const s = await startSession();
+    // (cambio 843) la cuenta guardada ya no sirve (BD nueva, cuenta borrada o Google / Facebook no renovó solo): el servidor contestó, así
+    // que NO es falta de conexión. Se olvida lo local y se abre INICIAR SESIÓN (antes quedaba "PROBLEMAS DE CONEXIÓN" para siempre)
+    if (sessionLost(s)) {
+      await backToLogin();
+      return new Promise<boolean>(() => undefined);
+    }
     if (!s.account) return false;
     return syncNow(); // el progreso de la cuenta, antes de entrar
   }
@@ -253,23 +259,40 @@ export class BootScene extends Phaser.Scene {
       objs.forEach((o) => o.destroy());
       void this.waitServer();
     };
-    const shade = this.add.rectangle(0, 0, W, H, 0x02060f, 0.6).setOrigin(0).setDepth(50).setInteractive();
-    const pw = Math.min(600, W - 60);
-    const ph = 330;
+    // (cambio 844, usuario) diseño simple pero más cuidado: panel con franja de color arriba, ícono de wifi tachado en una chapa que late,
+    // título, línea, mensaje, REINTENTAR y un aviso pequeño de que se reintenta solo. Todo dibujado una vez (sin Graphics por cuadro)
+    const shade = this.add.rectangle(0, 0, W, H, 0x02060f, 0.7).setOrigin(0).setDepth(50).setInteractive();
+    const pw = Math.min(580, W - 60);
+    const ph = 400;
+    const R = 28;
+    const ACCENT = 0xff6b6b;
     const box = this.add.container(W / 2, H / 2).setDepth(51);
     const g = this.add.graphics();
-    g.fillStyle(0x000000, 0.4).fillRoundedRect(-pw / 2 + 4, -ph / 2 + 8, pw, ph, 26);
-    g.fillStyle(0x0b1733, 1).fillRoundedRect(-pw / 2, -ph / 2, pw, ph, 26);
-    g.lineStyle(4, 0xff5a5a, 1).strokeRoundedRect(-pw / 2, -ph / 2, pw, ph, 26);
-    // icono: señal tachada
-    g.lineStyle(6, 0xff7a7a, 1);
-    for (const r of [14, 28, 42]) g.beginPath().arc(0, -ph / 2 + 92, r, Math.PI * 1.2, Math.PI * 1.8).strokePath();
-    g.fillStyle(0xff7a7a, 1).fillCircle(0, -ph / 2 + 92, 5);
-    g.lineStyle(6, 0xff5a5a, 1).beginPath().moveTo(-34, -ph / 2 + 50).lineTo(34, -ph / 2 + 104).strokePath();
+    g.fillStyle(0x000000, 0.45).fillRoundedRect(-pw / 2 + 5, -ph / 2 + 10, pw, ph, R); // sombra
+    g.fillStyle(0x0b1733, 1).fillRoundedRect(-pw / 2, -ph / 2, pw, ph, R);
+    g.fillStyle(0x15244d, 1).fillRoundedRect(-pw / 2, -ph / 2, pw, 128, { tl: R, tr: R, bl: 0, br: 0 }); // franja de arriba
+    g.fillStyle(ACCENT, 0.9).fillRect(-pw / 2, -ph / 2 + 126, pw, 3);
+    g.lineStyle(3, 0x2c4386, 1).strokeRoundedRect(-pw / 2, -ph / 2, pw, ph, R);
     box.add(g);
-    box.add(this.add.text(0, -ph / 2 + 140, 'PROBLEMAS DE CONEXIÓN', { fontFamily: FONT, fontSize: '32px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5));
-    box.add(this.add.text(0, -ph / 2 + 196, 'No pudimos conectar con el servidor.\nRevisa tu internet e inténtalo otra vez.', { fontFamily: FONT, fontSize: '20px', color: '#c5d8ff', align: 'center', lineSpacing: 6 }).setOrigin(0.5));
-    box.add(arcadeButton(this, 0, ph / 2 - 56, Math.min(300, pw - 120), 74, 'REINTENTAR', retry, { palette: 'yellow', noShadow: true, shape: 'rounded' }));
+    // ícono: chapa redonda con el wifi y la raya que lo tacha
+    const iconY = -ph / 2 + 66;
+    const badge = this.add.container(0, iconY);
+    const ig = this.add.graphics();
+    ig.fillStyle(ACCENT, 0.16).fillCircle(0, 0, 46);
+    ig.lineStyle(3, ACCENT, 0.9).strokeCircle(0, 0, 46);
+    ig.lineStyle(6, 0xffffff, 0.95);
+    for (const r of [10, 21, 32]) ig.beginPath().arc(0, 14, r, Math.PI * 1.22, Math.PI * 1.78).strokePath();
+    ig.fillStyle(0xffffff, 1).fillCircle(0, 14, 4.5);
+    ig.lineStyle(9, 0x15244d, 1).beginPath().moveTo(-24, -22).lineTo(24, 22).strokePath(); // corte bajo la raya
+    ig.lineStyle(5, ACCENT, 1).beginPath().moveTo(-24, -22).lineTo(24, 22).strokePath();
+    badge.add(ig);
+    box.add(badge);
+    const pulse = this.tweens.add({ targets: badge, scale: 1.06, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    badge.once(Phaser.GameObjects.Events.DESTROY, () => pulse.remove()); // el latido se va con la alerta
+    box.add(this.add.text(0, -ph / 2 + 168, 'PROBLEMAS DE CONEXIÓN', { fontFamily: FONT, fontSize: '30px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5).setLetterSpacing(1));
+    box.add(this.add.text(0, -ph / 2 + 226, 'No pudimos conectar con el servidor.\nRevisa tu internet e inténtalo otra vez.', { fontFamily: FONT, fontSize: '20px', color: '#c5d8ff', align: 'center', lineSpacing: 8, wordWrap: { width: pw - 60 } }).setOrigin(0.5));
+    box.add(arcadeButton(this, 0, ph / 2 - 84, Math.min(300, pw - 120), 74, 'REINTENTAR', retry, { palette: 'yellow', noShadow: true, shape: 'rounded' }));
+    box.add(this.add.text(0, ph / 2 - 28, 'Se reintenta solo al volver la conexión', { fontFamily: FONT, fontSize: '16px', color: '#7f95c9' }).setOrigin(0.5));
     box.setScale(0.85).setAlpha(0);
     this.tweens.add({ targets: box, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
     objs.push(shade, box);

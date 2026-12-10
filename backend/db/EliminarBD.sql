@@ -87,6 +87,8 @@ drop function if exists public.recortar_rivales_recientes() cascade;
 drop function if exists public.limpiar_datos_viejos() cascade;
 drop sequence if exists public.usuarios_numero_seq;
 commit;
+-- (cambio 842) que la API de Supabase vea ya las tablas nuevas (si no: "Could not find the table … in the schema cache")
+notify pgrst, 'reload schema';
 
 -- comprobación: 0 tablas del juego
 select count(*) as tablas_que_quedan from information_schema.tables

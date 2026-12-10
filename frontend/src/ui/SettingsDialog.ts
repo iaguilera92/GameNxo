@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { openDeleteAccountDialog } from './DeleteAccountDialog';
 import { FONT } from './theme';
 import { arcadeButton } from './modeButtons';
 import { ONLINE_URL, getOnlineMode, setOnlineMode } from '../net/config';
@@ -676,30 +677,18 @@ function deleteAccountLink(scene: Phaser.Scene, panel: Phaser.GameObjects.Contai
   };
   hit.on('pointerup', () => {
     if (busy) return;
-    showConfirm(scene, {
-      title: 'BORRAR CUENTA',
-      message: '¿Borrar tu cuenta para siempre?',
-      detail: 'Se borra todo: monedas, dinero, ítems,\npase, liga y amigos. No se puede deshacer.',
-      flat: true,
-      extraH: 50,
-      centered: true,
-      confirmLabel: 'BORRAR',
-      cancelLabel: 'VOLVER',
-      depth: depth + 10,
-      badge: 'ball',
-      onConfirm: () => {
-        busy = true;
-        void (async () => {
-          const r = await deleteAccount();
-          if (r !== 'ok') {
-            busy = false;
-            return note(r === 'sesion' ? 'Tu sesión venció. Vuelve a entrar e inténtalo otra vez' : 'Sin conexión. Inténtalo otra vez');
-          }
-          signOutLocal();
-          window.location.reload(); // como recién instalado: INICIAR SESIÓN
-        })();
-      },
-      onCancel: () => undefined,
+    // (cambio 841) hay que ESCRIBIR BORRAR para confirmar
+    openDeleteAccountDialog(scene, depth + 10, () => {
+      busy = true;
+      void (async () => {
+        const r = await deleteAccount();
+        if (r !== 'ok') {
+          busy = false;
+          return note(r === 'sesion' ? 'Tu sesión venció. Vuelve a entrar e inténtalo otra vez' : 'Sin conexión. Inténtalo otra vez');
+        }
+        signOutLocal();
+        window.location.reload(); // como recién instalado: INICIAR SESIÓN
+      })();
     });
   });
 }

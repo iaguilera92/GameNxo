@@ -146,6 +146,27 @@ export function runDustFx(scene: Phaser.Scene, x: number, y: number, persp: numb
   return true;
 }
 
+/** Marcas breves de frenada orientadas detrás de los pies. */
+export function skidMarksFx(scene: Phaser.Scene, x: number, y: number, persp: number, vx: number, vy: number, depth: number, intensity = 1): void {
+  const speed = Math.hypot(vx, vy);
+  if (speed < 1) return;
+  const k = Phaser.Math.Clamp(persp / 1.45, 0.55, 1.05);
+  const len = Phaser.Math.Clamp(22 + speed * 0.035, 24, 46) * k * Phaser.Math.Clamp(intensity, 0.7, 1.25);
+  const gap = 7 * k;
+  const width = Phaser.Math.Clamp(2.2 * k * intensity, 1.5, 3.5);
+  const sx = vx / speed;
+  const sy = -vy / speed;
+  const g = scene.add.graphics().setPosition(x, y).setRotation(Math.atan2(sy, sx)).setDepth(depth);
+  g.lineStyle(width, 0x463b35, 0.58);
+  for (const off of [-gap, gap]) {
+    g.beginPath();
+    g.moveTo(-len * 0.08, off);
+    g.lineTo(-len, off * 1.22);
+    g.strokePath();
+  }
+  scene.tweens.add({ targets: g, alpha: 0, scaleX: 1.12, scaleY: 0.86, duration: 360, ease: 'Quad.easeOut', onComplete: () => g.destroy() });
+}
+
 /**
  * (defensivo-impact) hoja del impacto del DEFENSIVO (assets/fx/defensivo-impact.webp): 8 cuadros de 384 (4 × 2) sobre negro, ADD. Escudo azul y verde menta.
  * Fuente: frontend/art/defensivo-impact.png. Sale en el golpe del DEFENSIVO (tú, aliado, bot y rival online), nunca en poderes.

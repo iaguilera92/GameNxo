@@ -39,10 +39,17 @@ export class Joystick {
 
   /** (27-11-2026) oculto (p. ej. el zoom del tutorial al rival aturdido) */
   setHidden(on: boolean) {
+    this.hidden = on;
     if (on) this.release();
     this.base.setVisible(!on);
     this.knob.setVisible(!on);
+    // (cambio 835, usuario) oculto = también el candado del bloqueado (antes quedaba a la vista al empezar el partido)
+    if (this.lockIcon) {
+      this.scene.tweens.killTweensOf(this.lockIcon);
+      this.lockIcon.setVisible(!on && this.locked).setScale(1).setAlpha(1);
+    }
   }
+  private hidden = false;
 
   constructor(private scene: Phaser.Scene) {
     this.base = scene.add.container(0, 0).setScrollFactor(0).setDepth(5000);
@@ -143,8 +150,8 @@ export class Joystick {
         c.add(g);
         this.lockIcon = c;
       }
-      this.lockIcon.setPosition(this.home.x, this.home.y).setVisible(true).setScale(0.5).setAlpha(0);
-      this.scene.tweens.add({ targets: this.lockIcon, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
+      this.lockIcon.setPosition(this.home.x, this.home.y).setVisible(!this.hidden).setScale(0.5).setAlpha(0);
+      if (!this.hidden) this.scene.tweens.add({ targets: this.lockIcon, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
     } else if (this.lockIcon) {
       const ic = this.lockIcon;
       this.scene.tweens.add({ targets: ic, scale: 0.5, alpha: 0, duration: 180, onComplete: () => ic.setVisible(false) });

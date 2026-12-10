@@ -10,6 +10,7 @@
 import { cycleIdAt } from './dailyWheel';
 import { type LoginState, type PlayerState, clonePlayer } from './player';
 
+import { tally } from './earnings';
 export type { LoginState } from './player';
 
 /** (26-11-2026, usuario) `coins2v2`: monedas de la liga 2V2 (algunos días) */
@@ -65,7 +66,7 @@ export function loginStatus(s: PlayerState, now: number) {
 /** (26-11-2026, usuario) el PRIMER premio diario (guía del nivel 3) es siempre este, sea el día que sea: 500 monedas + 5 de dinero */
 export const TUTORIAL_LOGIN_REWARD: LoginReward = { coins: 500, cash: 5 };
 
-export function claimLogin(s: PlayerState, now: number, override?: LoginReward): { ok: true; state: PlayerState; given: LoginReward | null; day: number } {
+function claimLoginRaw(s: PlayerState, now: number, override?: LoginReward): { ok: true; state: PlayerState; given: LoginReward | null; day: number } {
   const st0 = loginStatus(s, now);
   const st = override ? { ...st0, reward: override } : st0;
   if (st.claimed) return { ok: true, state: s, given: null, day: st.day };
@@ -79,7 +80,7 @@ export function claimLogin(s: PlayerState, now: number, override?: LoginReward):
 }
 
 /** Duplica el premio diario tras completar un anuncio; solo una vez por día y después del reclamo base. */
-export function claimLoginAdBonus(s: PlayerState, now: number, override?: LoginReward): { state: PlayerState; given: LoginReward | null } {
+function claimLoginAdBonusRaw(s: PlayerState, now: number, override?: LoginReward): { state: PlayerState; given: LoginReward | null } {
   const today = cycleIdAt(now);
   const st0 = loginStatus(s, now);
   const st = override ? { ...st0, reward: override } : st0;
@@ -103,4 +104,14 @@ export function sanitizeLogin(raw: unknown): LoginState {
     week: typeof o.week === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.week) ? o.week : '',
     days,
   };
+}
+
+/** (cambio 821) claimLogin + lo ganado en 'premio_diario' (domain/earnings.ts) */
+export function claimLogin(...a: Parameters<typeof claimLoginRaw>): ReturnType<typeof claimLoginRaw> {
+  return tally(a[0], claimLoginRaw(...a), 'premio_diario');
+}
+
+/** (cambio 821) claimLoginAdBonus + lo ganado en 'premio_diario' (domain/earnings.ts) */
+export function claimLoginAdBonus(...a: Parameters<typeof claimLoginAdBonusRaw>): ReturnType<typeof claimLoginAdBonusRaw> {
+  return tally(a[0], claimLoginAdBonusRaw(...a), 'premio_diario');
 }

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
-import { renamePlayer, USERNAME, validUsername } from '../domain/operations';
-import { commit, getPlayer } from '../domain/playerStore';
+import { playOp } from '../net/gameOps';
+import { USERNAME, validUsername } from '../domain/operations';
+import { getPlayer } from '../domain/playerStore';
 import { clpLabel, RENAME_PRICE } from '../domain/shopCatalog';
 import { arcadeButton } from './modeButtons';
 import { openCashConfirmation, shopCashButton, shopPurchasePanel } from './ShopPurchaseDialog';
@@ -71,7 +72,7 @@ export function openRenameDialog(scene: Phaser.Scene, onChanged: () => void) {
     confirmation = openCashConfirmation(scene, {
       item: `Nombre nuevo · ${name}`, price: RENAME_PRICE.cash, balance: player.gems, depth: DEPTH + 1,
       onBuy: () => {
-        const result = commit((state) => renamePlayer(state, name));
+        const result = playOp('nombre.cambiar', [name]); // (cambio 836) lo cobra el servidor
         if (!result.ok) {
           const message = result.error === 'not_enough_cash' ? 'No tienes dinero suficiente' : 'Escribe un nombre distinto al actual';
           return void slideAlert(scene, message, DEPTH + 2);

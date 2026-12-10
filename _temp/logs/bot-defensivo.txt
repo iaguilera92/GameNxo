@@ -278,3 +278,37 @@
 [10:16:51 p. m.] punto 1-1 · DECIDE sin-habilidades · a su velocidad le faltan 0.63s (umbral 0,62) · velocidad 294 · objetivo (1109, 189) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1155, 369) · pelota (456, 403, z 293) v (686, -227, -230) · dist 685 · botes 0
 [10:16:55 p. m.] punto 1-1 · DECIDE NO-LLEGA · a su velocidad le faltan 0.81s (umbral 0,62) · velocidad 294 · objetivo (946, 462) · corte (1154, 542) en 0.24s · su DEFENSIVO tarda 0.46s (+0,08 margen) · bot (1149, 342) · pelota (896, 468, z 65) v (1071, 326, -376) · dist 285 · botes 0
 [10:16:56 p. m.] punto 1-1 +0.55s · PUNTO para TI (¡PUNTO!) · lo más cerca: dist 199 (alcance 78, tras DEFENSIVO 105) cuando bot (1112, 366) · pelota (1085, 526, z 10) v (943, 287, 286) · dist 199 · botes 1 · 32 cuadros
+
+===== 10-12-2026, 2:56:20 p. m. · partido vs bot · DEFENSIVO del bot: dash · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
+[2:56:20 p. m.] punto 1-0 · DECIDE sin-habilidades · a su velocidad le faltan 0.81s (umbral 0,62) · velocidad 316 · objetivo (946, 598) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1154, 451) · pelota (423, 484, z 249) v (652, 129, -312) · dist 718 · botes 0
+[2:56:42 p. m.] punto 2-0 · DECIDE sin-habilidades · a su velocidad le faltan 0.63s (umbral 0,62) · velocidad 316 · objetivo (1026, 218) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1154, 369) · pelota (511, 393, z 195) v (893, -278, -423) · dist 629 · botes 0
+
+===== 10-12-2026, 4:26:10 p. m. · partido vs bot · DEFENSIVO del bot: dash · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
+[4:26:10 p. m.] punto 1-0 · DECIDE sin-habilidades · a su velocidad le faltan 0.63s (umbral 0,62) · velocidad 316 · objetivo (992, 564) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1154, 451) · pelota (424, 427, z 313) v (655, 136, -162) · dist 716 · botes 0
+[4:26:12 p. m.] punto 1-0 · DECIDE USA · a su velocidad le faltan 1.44s (umbral 0,62) · velocidad 316 · objetivo (717, 318) · corte (1169, 274) en 1.32s · su DEFENSIVO tarda 0.13s (+0,08 margen) · bot (1166, 398) · pelota (457, 356, z 272) v (540, -64, 720) · dist 696 · botes 0
+[4:26:12 p. m.] punto 1-0 +0.00s · ARRANCA dash hacia (1169, 274)
+[4:26:13 p. m.] punto 1-0 +1.10s · GOLPEA: contacto del DEFENSIVO · bot (1169, 272) · pelota (1053, 286, z 4) v (475, -56, 394) · dist 103 · botes 1
+[4:26:31 p. m.] punto 3-0 · DECIDE USA · a su velocidad le faltan 1.01s (umbral 0,62) · velocidad 417 · objetivo (724, 240) · corte (1140, 287) en 1.21s · su DEFENSIVO tarda 0.01s (+0,08 margen) · bot (1137, 325) · pelota (382, 234, z 103) v (638, 45, 287) · dist 749 · botes 0
+[4:26:31 p. m.] punto 3-0 +0.00s · ARRANCA dash hacia (1140, 287)
+[4:26:31 p. m.] punto 3-0 +0.98s · GOLPEA: contacto del DEFENSIVO · bot (1141, 284) · pelota (1000, 278, z 34) v (562, 40, 205) · dist 125 · botes 1
+
+===== 10-12-2026, 5:23:16 p. m. · partido vs bot · DEFENSIVO del bot: dash · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
+[5:23:16 p. m.] punto 1-0 · DECIDE sin-habilidades · a su velocidad le faltan 0.71s (umbral 0,62) · velocidad 316 · objetivo (1038, 640) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1155, 451) · pelota (426, 453, z 321) v (636, 189, -150) · dist 714 · botes 0
+
+===== 10-12-2026, 5:51:04 p. m. · partido vs bot · DEFENSIVO del bot: dash · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
+[5:51:04 p. m.] punto 1-0 · DECIDE sin-habilidades · a su velocidad le faltan 0.70s (umbral 0,62) · velocidad 325 · objetivo (984, 598) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1154, 451) · pelota (422, 434, z 279) v (677, 159, -248) · dist 718 · botes 0
+[5:51:16 p. m.] punto 2-0 · DECIDE sin-habilidades · a su velocidad le faltan 0.71s (umbral 0,62) · velocidad 325 · objetivo (1026, 180) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1154, 369) · pelota (588, 351, z 145) v (995, -350, -564) · dist 552 · botes 0
+
+===== 10-12-2026, 5:59:48 p. m. · partido vs bot · DEFENSIVO del bot: dash · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
+[5:59:48 p. m.] punto 3-1 · DECIDE sin-habilidades · a su velocidad le faltan 0.76s (umbral 0,62) · velocidad 325 · objetivo (961, 218) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1154, 369) · pelota (431, 415, z 265) v (728, -233, -278) · dist 710 · botes 0
+
+===== 10-12-2026, 6:52:08 p. m. · partido vs bot · DEFENSIVO del bot: dash · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
+[6:52:08 p. m.] punto 1-0 · DECIDE sin-habilidades · a su velocidad le faltan 0.66s (umbral 0,62) · velocidad 316 · objetivo (1014, 602) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1154, 451) · pelota (431, 434, z 283) v (672, 153, -252) · dist 708 · botes 0
+
+===== 10-12-2026, 7:06:55 p. m. · partido vs bot · DEFENSIVO del bot: dash · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
+[7:06:55 p. m.] punto 1-0 · DECIDE sin-habilidades · a su velocidad le faltan 0.63s (umbral 0,62) · velocidad 316 · objetivo (1028, 604) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1154, 451) · pelota (461, 467, z 272) v (664, 205, -296) · dist 679 · botes 0
+[7:07:18 p. m.] punto 2-0 · DECIDE sin-habilidades · a su velocidad le faltan 0.71s (umbral 0,62) · velocidad 316 · objetivo (1125, 149) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1155, 369) · pelota (591, 424, z 177) v (969, -417, -488) · dist 553 · botes 0
+
+===== 10-12-2026, 7:09:27 p. m. · partido vs bot · DEFENSIVO del bot: dash · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
+[7:09:27 p. m.] punto 1-0 · DECIDE sin-habilidades · a su velocidad le faltan 0.81s (umbral 0,62) · velocidad 316 · objetivo (958, 613) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1154, 451) · pelota (454, 450, z 265) v (672, 176, -300) · dist 686 · botes 0
+[7:10:06 p. m.] punto 3-1 · DECIDE sin-habilidades · a su velocidad le faltan 0.97s (umbral 0,62) · velocidad 325 · objetivo (987, 103) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1155, 369) · pelota (485, 420, z 212) v (863, -496, -409) · dist 657 · botes 0

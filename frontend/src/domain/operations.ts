@@ -30,6 +30,7 @@ export function devUnlockPets(s: PlayerState): OpResult {
 }
 import { type EmoteKind, emoteItem, equippedEmotes, hasEmoteVariant, isEmoteSkin, MAX_EQUIPPED_EMOTES, ownedEmoteVariants } from './emotes';
 
+import { tally } from './earnings';
 export type OpError =
   | 'invalid_amount'
   | 'not_enough_coins'
@@ -208,7 +209,8 @@ export function awardMastery(s: PlayerState, skin: string): OpResult<{ gained: n
   return { ok: true, state: n, gained: 1, before, after };
 }
 
-export function claimMasteryReward(s: PlayerState, skin: string, level: number): OpResult<{ given: boolean; styleGranted?: boolean; emote?: EmoteKind; dupCash?: number }> {
+/** (cambio 834) `rng`: el PREMIO OCULTO lo sortea el servidor */
+function claimMasteryRewardRaw(s: PlayerState, skin: string, level: number, rng: () => number = Math.random): OpResult<{ given: boolean; styleGranted?: boolean; emote?: EmoteKind; dupCash?: number }> {
   const pending = s.masteryPending?.[skin];
   if (!passiveOf(skin) || !pending?.includes(level) || level < 1 || level > masteryLevel(s.mastery?.[skin] ?? 0)) {
     return { ok: true, state: s, given: false };
@@ -230,7 +232,7 @@ export function claimMasteryReward(s: PlayerState, skin: string, level: number):
   if (mystery) {
     const pool = isEmoteSkin(skin) ? MASTERY_MYSTERY_EMOTES.filter((k) => hasEmoteVariant(k, skin) && !n.owned.includes(emoteItem(k, skin))) : [];
     if (pool.length && isEmoteSkin(skin)) {
-      emote = pool[Math.floor(Math.random() * pool.length)];
+      emote = pool[Math.floor(rng() * pool.length)];
       n.owned.push(emoteItem(emote, skin));
     } else {
       dupCash = MASTERY_MYSTERY_DUP_CASH;
@@ -247,7 +249,7 @@ export function claimMasteryReward(s: PlayerState, skin: string, level: number):
  * (03-12-2026, usuario) x2 del premio de MAESTRÍA (tras ver el anuncio): vuelve a dar las MONEDAS, MONEDAS 2V2 y DINERO del nivel (la reacción y el
  * estilo no se duplican). Solo un nivel ya cobrado (fuera de pendientes) y una sola vez por nivel y personaje.
  */
-export function claimMasteryAdBonus(s: PlayerState, skin: string, level: number): OpResult<{ given: boolean }> {
+function claimMasteryAdBonusRaw(s: PlayerState, skin: string, level: number): OpResult<{ given: boolean }> {
   const done = s.masteryAdBonus?.[skin] ?? [];
   if (!passiveOf(skin) || !Number.isInteger(level) || level < 1 || level > masteryLevel(s.mastery?.[skin] ?? 0) ||
     s.masteryPending?.[skin]?.includes(level) || done.includes(level)) {
@@ -379,4 +381,14 @@ export function equipAbility(s: PlayerState, slot: 0 | 1, ability: AbilityId): O
   n.equipped.abilities[slot] = ability;
   if (n.equipped.abilities[0] === n.equipped.abilities[1]) return fail('duplicate_ability');
   return { ok: true, state: n };
+}
+
+/** (cambio 821) claimMasteryReward + lo ganado en 'maestria' (domain/earnings.ts) */
+export function claimMasteryReward(...a: Parameters<typeof claimMasteryRewardRaw>): ReturnType<typeof claimMasteryRewardRaw> {
+  return tally(a[0], claimMasteryRewardRaw(...a), 'maestria');
+}
+
+/** (cambio 821) claimMasteryAdBonus + lo ganado en 'maestria' (domain/earnings.ts) */
+export function claimMasteryAdBonus(...a: Parameters<typeof claimMasteryAdBonusRaw>): ReturnType<typeof claimMasteryAdBonusRaw> {
+  return tally(a[0], claimMasteryAdBonusRaw(...a), 'maestria');
 }

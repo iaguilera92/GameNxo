@@ -8,6 +8,7 @@
  * El interruptor se guarda en este dispositivo (localStorage) y persiste al cerrar la app.
  */
 import { Capacitor } from '@capacitor/core';
+import { isDevMode } from '../domain/devMode';
 
 const KEY_ONLINE = 'gamenxo.onlineMode';
 export const SINGLES_SEARCH_MS = 5000;
@@ -20,6 +21,8 @@ export const ONLINE_URL = 'https://34-176-10-108.sslip.io';
 
 /** ¿Modo Online activo? Sin valor guardado = ON (servidor de producción). */
 export function getOnlineMode(): boolean {
+  // (cambio 833, usuario) fuera del MODO DESARROLLO siempre ON: el juego normal necesita el servidor (sin él no se entra)
+  if (!isDevMode()) return true;
   try {
     return localStorage.getItem(KEY_ONLINE) !== '0';
   } catch {

@@ -554,8 +554,14 @@ export class Character extends Phaser.GameObjects.Container {
   }
 
   /** Saque: la pelota acaba de salir hacia arriba. `kind`: con efecto usa su propio golpe (hojas nuevas). */
-  serve(kind: 'normal' | 'spin' = 'normal') {
-    this.nxo?.serve(kind);
+  /** (cambio 827) `riseS`: segundos que tarda la pelota en llegar arriba (rival del tutorial: frames 1-3 repartidos en la subida) */
+  /** (cambio 828) `onRelease`: se llama cuando el clip suelta la pelota (frame 2); sin sprite, en seguida */
+  serve(kind: 'normal' | 'spin' = 'normal', tutorialRival = false, riseS?: number, onRelease?: () => void) {
+    if (!this.nxo) {
+      onRelease?.();
+      return;
+    }
+    this.nxo.serve(kind, tutorialRival, riseS, onRelease);
   }
 
   /** Sacador quieto antes de lanzar: reposo = bote de la pelota (solo hojas nuevas de NXO). */
@@ -757,6 +763,16 @@ export class Character extends Phaser.GameObjects.Container {
   /** Saque: la pelota está a punto de llegar a la altura de golpeo. */
   serveRelease() {
     this.nxo?.serveRelease();
+  }
+
+  /** (cambio 821) contacto del saque: el clip pasa al frame de impacto en el mismo instante del golpe físico */
+  serveContact() {
+    this.nxo?.serveContact();
+  }
+
+  /** (cambio 820) el saque espera parado (frame 3 o, ya soltado, frame 4 hasta el contacto): nadie de fuera debe reanudarlo */
+  serveHeld(): boolean {
+    return this.nxo?.serveHeld() ?? false;
   }
 
   /** Tiempo entre soltar el clip de saque y el contacto de la raqueta (para sincronizar el golpe). */

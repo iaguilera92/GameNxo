@@ -20,3 +20,11 @@ Seguridad, sin excepciones:
 - La clave de servicio de Supabase va solo en el servidor (`/etc/nxogames.env`). La app nunca habla con Supabase.
 - RLS va activado en todas las tablas, sin políticas para la app.
 - Cada jugador ve solo lo suyo.
+
+## Reglas del juego en el servidor (regla del usuario, 10-12-2026, cambio 830)
+
+El servidor entrega los premios con las MISMAS reglas de `frontend/src/domain/`, empaquetadas en `backend/src/game/rules.gen.js`.
+1. Si cambias algo de `frontend/src/domain/`, vuelve a generarlo desde `frontend/`: `npx tsx tools/build-server-rules.mjs`.
+   `npm test` del backend falla si quedó desactualizado. **No edites `rules.gen.js` a mano.**
+2. Las operaciones que dan premios viven en `frontend/src/domain/serverOps.ts`: revisa los argumentos que manda la app y nunca dejes
+   que elija montos ni premios. Lo que se sortea va en `RANDOM_OPS` (lo decide el servidor).

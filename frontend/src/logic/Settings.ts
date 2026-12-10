@@ -45,7 +45,7 @@ function load(): GameSettings {
     if (!raw || typeof raw !== 'object') return { ...DEFAULTS };
     const shake = raw.shake === 0 || raw.shake === 0.5 || raw.shake === 1 ? raw.shake : DEFAULTS.shake;
     const rival = RIVAL_OPTIONS.some((o) => o.v === raw.rival) ? (raw.rival as RivalSetting) : DEFAULTS.rival;
-    return { sound: raw.sound !== false, vibration: raw.vibration !== false, shake, rival, timingGuide: raw.timingGuide === true, hidePetInMatch: raw.hidePetInMatch === true };
+    return { sound: raw.sound !== false, vibration: shake > 0, shake, rival, timingGuide: raw.timingGuide === true, hidePetInMatch: raw.hidePetInMatch === true };
   } catch {
     return { ...DEFAULTS };
   }
@@ -67,6 +67,9 @@ export function getSettings(): Readonly<GameSettings> {
 /** Cambia uno o varios ajustes, los guarda y los aplica al momento. */
 export function setSettings(patch: Partial<GameSettings>) {
   current = { ...current, ...patch };
+  // VIBRACIÓN es un único ajuste: el nivel del temblor controla también la vibración del dispositivo.
+  if ('shake' in patch) current.vibration = current.shake > 0;
+  else if ('vibration' in patch) current.shake = current.vibration ? (current.shake || 1) : 0;
   save();
   applySound();
   listeners.forEach((l) => l(current));

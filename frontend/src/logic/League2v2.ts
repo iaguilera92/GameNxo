@@ -1,4 +1,5 @@
 import { commit, getPlayer } from '../domain/playerStore';
+import { playOp } from '../net/gameOps';
 import { gameClock } from '../domain/timeSource';
 import * as league from '../domain/league2v2';
 import type { RankId } from '../domain/ranks';
@@ -23,12 +24,12 @@ export const myLeague2v2 = (): RankId => league.league2v2Of(getPlayer());
 export const pendingWeekly2v2 = () => getPlayer().league2v2?.rewards.filter((w) => !w.claimed) ?? [];
 export const league2v2State = () => getPlayer().league2v2;
 
-export function claimWeekly2v2(week: string) {
-  return commit((s) => league.claimWeekly2v2(s, week));
+export function claimWeekly2v2(week: string): { ok: true; given: boolean } | { ok: false; error: string } {
+  const r = playOp('liga2v2.semana', [week]); // (cambio 834) por el servidor
+  return r.ok ? { ok: true, given: (r.out as { given: boolean }).given } : r;
 }
 
 export function markLeague2v2Seen() {
   const before = getPlayer();
-  const after = league.markLeague2v2Seen(before as never);
-  if (after !== before) commit(() => ({ ok: true as const, state: after }));
+  if (league.markLeague2v2Seen(before as never) !== before) playOp('liga2v2.visto', []); // (cambio 836) por el servidor
 }

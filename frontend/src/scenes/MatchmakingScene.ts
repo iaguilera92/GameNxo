@@ -221,10 +221,11 @@ export class MatchmakingScene extends Phaser.Scene {
     stopIntroMusic(this, 400); // sale el VS: la música de la búsqueda se apaga de a poco
     const p = getProfile();
     // nivel REAL del rival: cerca del tuyo; define su dificultad (src/ai/BotProfile.ts). En Ranked sube con la liga.
-    const tier = this.rankedBet || this.unranked ? LEAGUE_ORDER.indexOf(rankedView().league) : 0;
-    const rivalLevel = Math.min(MAX_LEVEL, rivalLevelFor(p.level) + tier * 2);
     // (25-11-2026, usuario) en el tutorial (bajo el nivel 20) la VS no muestra las victorias de nadie
     const tutorial = !isDevMode() && p.level < MAX_LEVEL;
+    // Los amistosos del tutorial no deben heredar la liga local (por ejemplo Oro) para escalar al bot.
+    const tier = tutorial ? 0 : (this.rankedBet || this.unranked ? LEAGUE_ORDER.indexOf(rankedView().league) : 0);
+    const rivalLevel = Math.min(MAX_LEVEL, rivalLevelFor(p.level) + tier * 2);
     const masteredCharacters = tutorial ? undefined : completedMasteries(getPlayer().mastery);
     showVersusScreen(
       this,

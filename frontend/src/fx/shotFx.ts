@@ -87,7 +87,7 @@ export function queueHitFx(load: Phaser.Loader.LoaderPlugin) {
  * donde va el saque, chispas naranjas y blancas y un aro rápido. Todo con la textura fx-glow (imágenes: baratas en el teléfono).
  * `up` = el saque va hacia arriba de la pantalla (el tuyo); `persp` = project().s.
  */
-export function playPowerServeFx(scene: Phaser.Scene, x: number, y: number, persp: number, up: boolean) {
+export function playPowerServeFx(scene: Phaser.Scene, x: number, y: number, persp: number, up: boolean, depth = 3601) {
   ensureGlow(scene);
   if (active > MAX_ACTIVE) return;
   const k = Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
@@ -96,7 +96,7 @@ export function playPowerServeFx(scene: Phaser.Scene, x: number, y: number, pers
   for (let i = 0; i < 12; i++) {
     const a = dir + (Math.random() - 0.5) * 1.5;
     const d = (90 + Math.random() * 110) * k;
-    const im = scene.add.image(x, y, 'fx-glow').setTint(i % 3 ? 0xffb020 : 0xffffff).setBlendMode(Phaser.BlendModes.ADD).setDepth(3602)
+    const im = scene.add.image(x, y, 'fx-glow').setTint(i % 3 ? 0xffb020 : 0xffffff).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth + 1)
       .setScale(0.18 * k, (0.9 + Math.random() * 0.8) * k).setRotation(a + Math.PI / 2);
     fxTween(scene, im, { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, scaleY: 0.1, alpha: 0 }, 260 + Math.random() * 120);
   }
@@ -104,13 +104,13 @@ export function playPowerServeFx(scene: Phaser.Scene, x: number, y: number, pers
   for (let i = 0; i < 10; i++) {
     const a = Math.random() * Math.PI * 2;
     const d = (40 + Math.random() * 70) * k;
-    const im = scene.add.image(x, y, 'fx-glow').setTint(i % 2 ? 0xfff1b8 : 0xffb020).setBlendMode(Phaser.BlendModes.ADD).setDepth(3602).setScale(0.22 * k);
+    const im = scene.add.image(x, y, 'fx-glow').setTint(i % 2 ? 0xfff1b8 : 0xffb020).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth + 1).setScale(0.22 * k);
     fxTween(scene, im, { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.7, scale: 0.04, alpha: 0 }, 320 + Math.random() * 140);
   }
   // aro aplastado que se abre y destello central
-  const ring = scene.add.ellipse(x, y, 60 * k, 34 * k).setStrokeStyle(5 * k, 0xffd080, 0.95).setBlendMode(Phaser.BlendModes.ADD).setDepth(3601);
+  const ring = scene.add.ellipse(x, y, 60 * k, 34 * k).setStrokeStyle(5 * k, 0xffd080, 0.95).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth);
   fxTween(scene, ring, { scale: 4.2, alpha: 0 }, 330);
-  const core = scene.add.image(x, y, 'fx-glow').setTint(0xffffff).setBlendMode(Phaser.BlendModes.ADD).setDepth(3601).setScale(0.8 * k);
+  const core = scene.add.image(x, y, 'fx-glow').setTint(0xffffff).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth).setScale(0.8 * k);
   fxTween(scene, core, { scale: 2.8 * k, alpha: 0 }, 220);
 }
 
@@ -118,13 +118,13 @@ export function playPowerServeFx(scene: Phaser.Scene, x: number, y: number, pers
  * Impacto del SAQUE en (x, y) de pantalla. `up` = el saque va hacia arriba de la pantalla (el tuyo). false si falta la hoja (la escena
  * usa entonces el golpe normal).
  */
-export function playServeImpact(scene: Phaser.Scene, x: number, y: number, power: number, persp: number, up: boolean, size = 1): boolean {
+export function playServeImpact(scene: Phaser.Scene, x: number, y: number, power: number, persp: number, up: boolean, size = 1, depth = 3601): boolean {
   if (!scene.textures.exists(SERVE_FX.key) || active > MAX_ACTIVE) return false;
   const anim = `${SERVE_FX.key}-play`;
   if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(SERVE_FX.key, { start: 0, end: SERVE_FX.frames - 1 }), frameRate: SERVE_FX.fps, repeat: 0 });
   // `size` (09-12-2026, usuario): más grande para que se note (EMBESTIDA del perro); 1 = el de siempre
   const k = SERVE_FX.scale * size * (0.85 + 0.3 * Phaser.Math.Clamp(power, 0, 1)) * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
-  const sp = scene.add.sprite(x, y, SERVE_FX.key, 0).setDepth(3601).setScale(k).setFlipY(up).setBlendMode(Phaser.BlendModes.ADD);
+  const sp = scene.add.sprite(x, y, SERVE_FX.key, 0).setDepth(depth).setScale(k).setFlipY(up).setBlendMode(Phaser.BlendModes.ADD);
   active++;
   sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
     active--;
@@ -135,9 +135,10 @@ export function playServeImpact(scene: Phaser.Scene, x: number, y: number, power
 }
 
 /**
+ * `depth` (cambio 825): profundidad del sprite; el tutorial lo sube sobre su oscurecido si quien golpea está iluminado.
  * `persp` (08-12-2026) = escala de perspectiva del punto (project().s, ~1,45 en tu línea de fondo): el golpe lejano (el del rival) se ve más chico.
  */
-export function playImpact(scene: Phaser.Scene, x: number, y: number, power: number, persp = 1.45): ImpactTier {
+export function playImpact(scene: Phaser.Scene, x: number, y: number, power: number, persp = 1.45, depth = 3601): ImpactTier {
   ensureGlow(scene);
   const tier = tierOf(power);
   if (active > MAX_ACTIVE) return tier; // móvil: si ya hay muchos efectos, solo se mantiene la estela
@@ -146,7 +147,7 @@ export function playImpact(scene: Phaser.Scene, x: number, y: number, power: num
     const anim = `${HIT_FX.key}-play`;
     if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(HIT_FX.key, { start: 0, end: HIT_FX.frames - 1 }), frameRate: HIT_FX.fps, repeat: 0 });
     const k = HIT_FX_SCALE[tier] * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
-    const sp = scene.add.sprite(x, y, HIT_FX.key, 0).setDepth(3601).setScale(k).setBlendMode(Phaser.BlendModes.ADD).setRotation(Math.random() * Math.PI * 2);
+    const sp = scene.add.sprite(x, y, HIT_FX.key, 0).setDepth(depth).setScale(k).setBlendMode(Phaser.BlendModes.ADD).setRotation(Math.random() * Math.PI * 2);
     active++;
     sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
       active--;
@@ -154,7 +155,7 @@ export function playImpact(scene: Phaser.Scene, x: number, y: number, power: num
     });
     sp.play(anim);
     if (tier === 'max') {
-      const im = scene.add.image(x, y, 'fx-glow').setTint(GOLD).setBlendMode(Phaser.BlendModes.ADD).setDepth(3600).setScale(0.6);
+      const im = scene.add.image(x, y, 'fx-glow').setTint(GOLD).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth - 1).setScale(0.6);
       fxTween(scene, im, { scale: 3.4, alpha: 0 }, 340);
       scene.cameras.main.shake(110, 0.005);
     }
@@ -162,18 +163,18 @@ export function playImpact(scene: Phaser.Scene, x: number, y: number, power: num
   }
 
   const glow = (color: number, from: number, to: number, ms: number, delay = 0) => {
-    const im = scene.add.image(x, y, 'fx-glow').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setDepth(3600).setScale(from);
+    const im = scene.add.image(x, y, 'fx-glow').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth - 1).setScale(from);
     fxTween(scene, im, { scale: to, alpha: 0 }, ms, delay);
   };
   const ring = (color: number, w: number, to: number, ms: number, delay = 0) => {
-    const r = scene.add.circle(x, y, 14, color, 0).setStrokeStyle(w, color).setDepth(3601).setBlendMode(Phaser.BlendModes.ADD);
+    const r = scene.add.circle(x, y, 14, color, 0).setStrokeStyle(w, color).setDepth(depth).setBlendMode(Phaser.BlendModes.ADD);
     fxTween(scene, r, { scale: to, alpha: 0 }, ms, delay);
   };
   const sparks = (n: number, colors: number[], dist: number, size: number) => {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + Math.random() * 0.5;
       const d = dist * (0.6 + Math.random() * 0.6);
-      const p = scene.add.circle(x, y, size, colors[i % colors.length], 1).setDepth(3602).setBlendMode(Phaser.BlendModes.ADD);
+      const p = scene.add.circle(x, y, size, colors[i % colors.length], 1).setDepth(depth + 1).setBlendMode(Phaser.BlendModes.ADD);
       fxTween(scene, p, { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, scale: 0.2, alpha: 0 }, 260 + Math.random() * 120);
     }
   };

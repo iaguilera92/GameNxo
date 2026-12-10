@@ -3,9 +3,8 @@ import { FONT } from '../ui/theme';
 import { arcadeButton } from '../ui/modeButtons';
 import { showConfirm } from '../ui/ConfirmDialog';
 import { commit } from '../domain/playerStore';
-import { currentSession, startSession } from '../net/session';
-import { providerIcon } from '../ui/authButtons';
-import { AUTH_PROVIDERS, PROVIDER_NAME, type AuthProvider } from '../domain/account';
+import { currentSession, sessionProvider, startSession } from '../net/session';
+import { providerCard } from '../ui/authButtons';
 import { USERNAME, completeOnboarding, validUsername } from '../domain/operations';
 import { CATALOG, GUS } from '../characters/catalog';
 import { addPortrait } from '../characters/portrait';
@@ -216,35 +215,15 @@ export class OnboardingScene extends Phaser.Scene {
    * sesión del servidor (net/session.ts: `via`, o la llave vinculada). Invitado o sin sesión: no se muestra.
    */
   private providerCard(c: Phaser.GameObjects.Container, cx: number, cy: number, w: number) {
-    const s = currentSession();
-    const isProvider = (k: unknown): k is AuthProvider => AUTH_PROVIDERS.includes(k as AuthProvider);
-    const p = isProvider(s.via) ? s.via : (s.keys ?? []).find(isProvider);
+    const p = sessionProvider(currentSession());
     if (!p) return;
-    const color = p === 'facebook' ? 0x1877f2 : p === 'google' ? 0x4285f4 : p === 'apple' ? 0x2b2b2b : 0x01875f;
-    const h = 96;
-    const x = cx - w / 2;
-    const y = cy - h / 2;
-    const g = this.add.graphics();
-    g.fillStyle(0x000000, 0.35).fillRoundedRect(x + 3, y + 6, w, h, 22);
-    g.fillStyle(0x060f2a, 0.92).fillRoundedRect(x, y, w, h, 22);
-    g.fillStyle(color, 1).fillRoundedRect(x, y, 96, h, { tl: 22, bl: 22, tr: 0, br: 0 });
-    g.lineStyle(3, color, 1).strokeRoundedRect(x, y, w, h, 22);
-    providerIcon(g, p, x + 48, cy);
-    // check verde a la derecha
-    const kx = x + w - 46;
-    // El check vive separado de la tarjeta para que solo él tenga la entrada animada.
-    const checkIcon = this.add.container(kx, cy);
-    const check = this.add.graphics();
-    check.fillStyle(0x3ddc84, 1).fillCircle(0, 0, 20);
-    check.lineStyle(5, 0x06240f, 1).beginPath().moveTo(-9, 1).lineTo(-2, 8).lineTo(10, -7).strokePath();
-    checkIcon.add(check).setScale(0.2).setAlpha(0);
-    const tx = x + 120;
-    const t1 = this.add.text(tx, cy - 18, 'CUENTA REGISTRADA CON', { fontFamily: FONT, fontSize: '18px', color: '#8ea8da' }).setOrigin(0, 0.5).setLetterSpacing(1);
-    const t2 = this.add.text(tx, cy + 16, PROVIDER_NAME[p].toUpperCase(), { fontFamily: FONT, fontSize: '32px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0, 0.5);
-    const card = this.add.container(0, 0, [g, checkIcon, t1, t2]).setAlpha(0);
+    // (cambio 825) la card vive en ui/authButtons.ts (también la usa VINCULAR CUENTA)
+    const { card, check } = providerCard(this, cx, cy, w, p);
+    check.setScale(0.2).setAlpha(0);
+    card.setAlpha(0);
     c.add(card);
     this.tweens.add({ targets: card, alpha: 1, delay: 300, duration: 300 });
-    this.tweens.add({ targets: checkIcon, alpha: 1, scale: 1, delay: 600, duration: 450, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: check, alpha: 1, scale: 1, delay: 600, duration: 450, ease: 'Back.easeOut' });
   }
 
   /** <input> de HTML sobre el lienzo (Phaser no trae cajas de texto), en coordenadas del juego. */

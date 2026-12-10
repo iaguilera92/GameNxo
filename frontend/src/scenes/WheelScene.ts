@@ -7,7 +7,8 @@ import { scaleReward, slotById } from '../domain/dailyWheel';
 import { CHEST } from '../domain/chest';
 import { playChestEvolve } from '../ui/chestEvolve';
 import { getPlayer } from '../domain/playerStore';
-import { boostWheel, claimWheel, claimWheelAdBonus, spinWheel, wheelSpin } from '../logic/Wheels';
+import { boostWheel, claimWheel, claimWheelAdBonus, spinWheel, spinWheelServer, wheelSpin } from '../logic/Wheels';
+import { serverMode } from '../net/gameOps';
 import { wheelClaim, wheelStart, wheelTick, wheelWin } from '../fx/wheelSound';
 import { rewardedAdsConfigured, showRewarded } from '../ads/ads';
 import { arcadeButton } from '../ui/modeButtons';
@@ -71,6 +72,8 @@ export class WheelScene extends Phaser.Scene {
   private cy = 0;
   private R = 0;
   private busy = false;
+  /** (cambio 830) esperando el giro del servidor */
+  private spinPending = false;
   /** hasta cuándo (time.now) se ignoran los toques tras subir de nivel (TIER_LOCK_MS) */
   private tierLockUntil = 0;
   /** velo de color del fondo según el nivel de la ruleta (TIER_BG) */
@@ -536,9 +539,43 @@ export class WheelScene extends Phaser.Scene {
     // (17-11-2026, usuario) tras SUBIR DE NIVEL la ruleta no acepta toques durante 1 s: así se alcanza a ver la evolución
     if (this.time.now < this.tierLockUntil) return;
     if (this.phase === 'idle') {
+      // (cambio 830) con el servidor, ÉL sortea el premio: se espera su respuesta (sin conexión la ruleta queda sin girar)
+      if (!this.test && serverMode()) {
+        if (this.spinPending) return;
+        this.spinPending = true;
+        void spinWheelServer(this.index, this.bonus).then((res) => {
+          this.spinPending = false;
+          if (!this.sys.isActive() || this.phase !== 'idle') return;
+          if (!res) return this.offlineNote();
+          this.beginSpin(res, p);
+        });
+        return;
+      }
       // 1) el premio se decide y se guarda ANTES de animar (aleatorio seguro y ponderado)
       const res = spinWheel(this.index, this.bonus, this.test ? this.force : undefined);
       if (!res) return this.close();
+      this.beginSpin(res, p);
+      return;
+    }
+    // toques 2.º a 4.º: cada uno tira una vez para subir la ruleta de nivel (decide y guarda domain/dailyWheel)
+    const up = boostWheel(this.index, this.bonus);
+    if (up?.upgraded && this.res) {
+      this.res.reward = up.reward;
+      this.applyTier(up.tier, true);
+      this.tierLockUntil = this.time.now + TIER_LOCK_MS;
+    }
+    this.afterTap(p);
+  }
+
+  /** (cambio 830) sin conexión con el servidor: no se puede girar (el giro queda para después) */
+  private offlineNote() {
+    const t = this.add.text(this.scale.width / 2, this.scale.height * 0.86, 'Sin conexión. Toca otra vez', { fontFamily: FONT, fontSize: '26px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5).setDepth(100);
+    this.tweens.add({ targets: t, alpha: 0, delay: 2200, duration: 400, onComplete: () => t.destroy() });
+  }
+
+  /** el 1.er toque: el premio ya está decidido (aquí o en el servidor); arranca el giro */
+  private beginSpin(res: { slot: WheelSlot; reward: WheelReward; tier: WheelTier }, p: Phaser.Input.Pointer) {
+    {
       this.picker?.destroy();
       this.picker = undefined;
       this.res = { slot: res.slot, reward: res.reward };
@@ -556,15 +593,11 @@ export class WheelScene extends Phaser.Scene {
         this.applyTier(res.tier, true);
         this.tierLockUntil = this.time.now + TIER_LOCK_MS;
       }
-    } else {
-      // toques 2.º a 4.º: cada uno tira una vez para subir la ruleta de nivel (decide y guarda domain/dailyWheel)
-      const up = boostWheel(this.index, this.bonus);
-      if (up?.upgraded && this.res) {
-        this.res.reward = up.reward;
-        this.applyTier(up.tier, true);
-        this.tierLockUntil = this.time.now + TIER_LOCK_MS;
-      }
     }
+    this.afterTap(p);
+  }
+
+  private afterTap(p: Phaser.Input.Pointer) {
     this.taps++;
     if (this.taps >= MAX_TAPS) {
       this.firstHand?.destroy();

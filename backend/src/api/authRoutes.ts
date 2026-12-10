@@ -5,6 +5,7 @@
  *   CREAR la cuenta: src/auth/origin.ts
  *   GET  /me      Authorization: Bearer <token> → { account, keys }
  *   POST /logout  Authorization: Bearer <token>
+ *   DELETE /cuenta Authorization: Bearer <token> → BORRA la cuenta y todos sus datos (cambio 838; Google Play lo exige)
  *   POST /login   { provider, proof, device? }            (Play Games, Facebook, Google, Apple: cuando tengan su verificador)
  *   POST /link    Authorization + { provider, proof }     (vincular esa llave a MI cuenta; 409 si es de otra)
  * Errores: { error: <código> }. Sin BD responde 503. Con límite de intentos por IP.
@@ -35,7 +36,7 @@ const PROVIDERS = ['playgames', 'facebook', 'google', 'apple'] as const;
 const hints = (req: Request) => ({ region: req.body?.region, timezone: req.body?.timezone });
 const bearer = (req: Request) => /^Bearer (\S+)$/.exec(req.get('authorization') ?? '')?.[1];
 
-export function authRouter(getService: () => AuthService | null, verifiers: Verifiers = {}, limits = { perMinute: 30, newGuestsPerHour: 10 }) {
+export function authRouter(getService: () => AuthService | null, verifiers: Verifiers = {}, limits = { perMinute: 30, newGuestsPerHour: 10 }, onDeleted: (accountId: string) => void = () => undefined) {
   const r = Router();
   r.use(express.json({ limit: '8kb' })); // (cambio 815) el ID token de Google pesa ~1,5 KB
   const perIp = new RateLimiter(limits.perMinute, 60_000);
@@ -80,6 +81,12 @@ export function authRouter(getService: () => AuthService | null, verifiers: Veri
   }));
   r.get('/me', handle((svc, req) => svc.me(bearer(req))));
   r.post('/logout', handle((svc, req) => svc.logout(bearer(req))));
+  // (cambio 838) BORRAR CUENTA: lo que queda en la memoria del servidor (amigos) también se olvida
+  r.delete('/cuenta', handle(async (svc, req) => {
+    const id = await svc.deleteMe(bearer(req));
+    onDeleted(id);
+    return { ok: true };
+  }));
   r.post('/login', handle(async (svc, req) => {
     const v = await verified(req.body);
     return svc.login(v.provider, v.uid, v.email, req.body?.device, hints(req));

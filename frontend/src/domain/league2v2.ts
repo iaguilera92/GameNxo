@@ -22,6 +22,7 @@ import { type WeeklyReward, newStats } from './rankedState';
 import { type League2v2State, newLeague2v2State } from './league2v2State';
 import { addCoins2v2 } from './coins2v2';
 
+import { tally } from './earnings';
 /** Desde cuántas MONEDAS 2v2 se tenía cada rango antes de la liga semanal: solo decide la liga inicial de quien ya jugaba 2v2. */
 export const RANK_2V2: { id: RankId; from: number }[] = [
   { id: 'bronze', from: 0 },
@@ -191,7 +192,7 @@ export function recordMatch2v2(s: PlayerState, now: number, win: boolean, delta:
 export type Claim2v2Result = { ok: true; state: PlayerState; reward: WeeklyReward; given: boolean } | { ok: false; error: 'not_found' };
 
 /** Cobra (o descarta, si no era elegible) la recompensa de una semana de la liga 2v2. Idempotente. */
-export function claimWeekly2v2(s: PlayerState, week: string): Claim2v2Result {
+function claimWeekly2v2Raw(s: PlayerState, week: string): Claim2v2Result {
   const i = s.league2v2?.rewards.findIndex((w) => w.week === week) ?? -1;
   if (!s.league2v2 || i < 0) return { ok: false, error: 'not_found' };
   const w = s.league2v2.rewards[i];
@@ -252,4 +253,9 @@ export function view2v2(s0: PlayerState, now: number): LeagueHubView {
     season: l.season,
     total: l.total,
   };
+}
+
+/** (cambio 821) claimWeekly2v2 + lo ganado en 'liga_2v2' (domain/earnings.ts) */
+export function claimWeekly2v2(...a: Parameters<typeof claimWeekly2v2Raw>): ReturnType<typeof claimWeekly2v2Raw> {
+  return tally(a[0], claimWeekly2v2Raw(...a), 'liga_2v2');
 }

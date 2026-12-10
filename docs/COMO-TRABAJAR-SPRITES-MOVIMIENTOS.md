@@ -952,3 +952,15 @@ Los retratos de los personajes y el fondo del menú (~60 MB) los libera `MatchSc
 **Medir el rendimiento.** `_temp/perf/perf-match.mjs` (Chrome + CDP, sin dependencias) juega un 1v1 contra el bot con AUTO y mide cuadros,
 llamadas de dibujo, objetos por archivo de origen, memoria de texturas y perfil de CPU: `node --experimental-websocket perf-match.mjs
 http://localhost:5173/ 60 salida.json gpu 4`. Con `PERF_HIDE=<archivo|archivo>` oculta objetos para medir cuánto cuestan.
+
+## Peso de las tiras: `tools/recompress-webp.py` (cambio 818, usuario)
+La app pesaba ~120 MB y ~70 MB eran tiras de personajes. Pasada final de PESO, desde `frontend/`: `python tools/recompress-webp.py [carpeta…]` (sin
+carpetas = todas las de `public/assets/characters/`; `--dry` solo mide). Guarda cada tira con calidad 80 y alfa 70 (Pillow, method 6): ~40 % menos
+y a simple vista igual (comparado a 2x, espalda, frente e inferno). Marca cada tira en su EXIF (`Software = rf-q80`) y se salta las ya hechas, así
+que no se degrada al repetirlo. Mismo ancho y alto o no escribe. **Después de regenerar un personaje con `build-moves` / `build-ulti` / `build-hd`,
+volver a correrlo en sus carpetas.** Los PNG fuente de `public/personajes/` no se tocan. Resultado 12-2026: 62,2 MB → 40,4 MB en tiras.
+**Resto de `public/assets` (mascotas, fx, ui, emotes, ambientes, bolas, cargando…):** `python tools/recompress-webp.py --extra` (`--dry` mide). Como ahí hay
+transparencias delicadas y brillos ADD, solo cambia un archivo si ahorra ≥ 20 KB y ≥ 25 % y su calidad medida (PSNR sobre el color premultiplicado
+por el alfa) es ≥ 35 dB; los WebP sin pérdida (VP8L, a propósito: oddie-quieto, impactos de kraken y dragón, prisma, pintura…) no se tocan salvo con
+`--lossless` (~2,6 MB más). Resultado: 25,2 MB → 17,3 MB (154 archivos; 173 quedaron como estaban). Tras rehacer un efecto o una mascota, volver a correrlo.
+Los sin pérdida también se recomprimieron (`--extra --lossless`, 12-2026, usuario): 9 archivos, 17,3 → 15,0 MB, sin diferencia a simple vista. Si se vuelve a generar uno de ellos, correr de nuevo `--extra --lossless`.

@@ -1,4 +1,5 @@
 import { installTapSound } from '../fx/uiSound';
+import { playOp } from '../net/gameOps';
 import { markSceneRestart, releaseSceneTexturesOnExit } from '../ui/sceneTextures';
 import Phaser from 'phaser';
 import { FONT, restartOnResize, textStyle } from '../ui/theme';
@@ -31,7 +32,7 @@ import { isDevMode } from '../domain/devMode';
 import { GUIDE, guidedStep } from '../domain/tutorial';
 import { markTutorialSeen } from '../domain/operations';
 import { guideFocus } from '../ui/guideFocus';
-import { equipStyle, upgradeZoneStat } from '../domain/operations';
+import { equipStyle } from '../domain/operations';
 import type { StyleId } from '../domain/player';
 import { STYLE_LOOK, styleLook } from '../ui/styleLook';
 import { createTrailPreview, drawTrailStatic } from '../fx/ballTrailFx';
@@ -44,7 +45,7 @@ import { queueAuraSmoke } from '../fx/SmashCinematic';
 import { type PowerSlot, openPowerDialog } from '../ui/PowerDialog';
 import { SMASH_POWERS, type SmashPower, smashOwned, smashPowerDef, smashPowerOf } from '../domain/smashPowers';
 import { itemRarity, priceFor, shopItem } from '../domain/shopCatalog';
-import { devUnlockPets, equipDefensive, equipMascota, purchase, unequipMascota } from '../domain/operations';
+import { devUnlockPets, equipDefensive, equipMascota, unequipMascota } from '../domain/operations';
 import { petsUnlocked, syncPetsUnlock } from '../domain/pets';
 /** (09-12-2026, usuario) aviso de la card MASCOTAS bloqueada (corto y simple) */
 const PETS_LOCKED_MSG = 'SUBE A LIGA PLATA (1v1 o 2v2)';
@@ -771,7 +772,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
         onCash: () => {
           const it = itemOf(cur);
           if (!it) return false;
-          const res = commit((s) => purchase(s, it.id));
+          const res = playOp('mascota.comprar', [cur]); // (cambio 832) lo cobra el servidor
           if (!res.ok) {
             slideAlert(this, res.error === 'not_enough_cash' ? 'No tienes dinero suficiente' : 'No se pudo comprar');
             return false;
@@ -1230,7 +1231,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
           if (enabled) this.tweens.add({ targets: plus, scale: { from: 1, to: 1.18 }, duration: 600, delay: index * 90, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
           const hit = this.add.zone(plusX, cy, 44, Math.max(32, step)).setInteractive({ useHandCursor: true });
           hit.on('pointerup', () => {
-            const result = commit((state) => upgradeZoneStat(state, key, zoneSkin));
+            const result = playOp('zona.mejorar', [key, zoneSkin]); // (cambio 836) el Rayo lo cobra el servidor
             if (!result.ok) return this.toast(result.error === 'not_enough_rays' ? 'Gana Rayos en las recompensas semanales de la Liga' : 'Este atributo ya llegó al 20%');
             markSceneRestart(this);
     this.scene.restart();

@@ -6,7 +6,8 @@
  * límite de mensajes por segundo y por tipo, y un error en un manejador no tumba el proceso (ni los demás partidos).
  */
 import type { Server, Socket } from 'socket.io';
-import { isDeviceId, sharedFriendsStore } from '../../friends/friendsStore.js';
+import { statEntries, type StatEntry } from '../../stats/matchStats.js';
+import { sharedFriendsStore } from '../../friends/friendsStore.js';
 import { CONFIG } from '../../config/env.js';
 import { RoomManager, type Room } from '../rooms/RoomManager.js';
 import { SocketLimiter, sanitizeAction, sanitizeHit, sanitizeLog, sanitizePoint, sanitizeState, type LimitKey } from '../guard.js';
@@ -44,13 +45,13 @@ const clientIp = (socket: Socket) => {
 export const matchLog = new MatchLogger();
 const logForRoom = (room: Room, src: string, entry: Record<string, unknown>) => matchLog.write(room.id, src, entry, room.mode);
 
-/** (27-11-2026) socket -> id del teléfono (solo para anotar rivales/compañeros en AMIGOS) */
-const devices = new Map<string, string>();
 /** (10-12-2026) la CUENTA de quien juega (id y número), según el token de sesión que manda al conectarse */
 export type SocketAccount = { id: string; numero: number };
 export interface SocketHandlerOptions {
   /** dueño de un token de sesión (null = token inválido). Sin esto (servidor sin BD) los sockets juegan sin cuenta, como antes */
   identify?: (token: string) => Promise<SocketAccount | null>;
+  /** (cambio 824) al terminar un partido: lo que suma a las ESTADÍSTICAS de cada cuenta (el servidor lo guarda en la BD) */
+  onMatchOver?: (entries: StatEntry[]) => void;
 }
 /** socket -> su cuenta (promesa: se resuelve en segundo plano al conectar). Nunca se reenvía al rival */
 const accounts = new Map<string, Promise<SocketAccount | null>>();
@@ -109,6 +110,16 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
       afterPeers.set(b.id, { peer: a.id, until });
     }
     logForRoom(room, 'srv', { ev: 'over', winner: msg.winner, reason: msg.reason, games: `${msg.games.host}-${msg.games.guest}` });
+    // (cambio 824) ESTADÍSTICAS: cada cuenta del partido (la del token del handshake; también la del que se fue)
+    if (opts.onMatchOver) {
+      const seats = room.players.map((p) => ({ p, acc: p.accountId ? Promise.resolve({ id: p.accountId }) : accounts.get(p.id) ?? Promise.resolve(null) }));
+      const done = { ...room, players: room.players.map((p) => ({ ...p })), result: { ...room.result, games: { ...room.result.games } } };
+      void Promise.all(seats.map((x) => x.acc)).then((list) => {
+        const ids = new Map(seats.map((x, i) => [x.p.id, list[i]?.id]));
+        const entries = statEntries(done, (p) => ids.get(p.id));
+        if (entries.length) opts.onMatchOver!(entries);
+      }).catch((e) => log('no se pudieron anotar las estadísticas:', e));
+    }
     rooms.finish(room.id);
     started.delete(room.id);
   };
@@ -214,6 +225,8 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
           ...(frame ? { frame } : {}),
           ...(zone ? { zone } : {}),
           ...(mascota ? { mascota } : {}),
+          ...(profile.bet2v2 === 2 ? { bet2v2: 2 as const } : {}), // (cambio 839) apuesta 2v2 (el servidor la paga al terminar)
+          ...(typeof profile.league === 'string' ? { league: profile.league.slice(0, 16).toLowerCase() } : {}),
           zoneStats: {
             strength: clampZone(rawZone.strength),
             speed: clampZone(rawZone.speed),
@@ -225,11 +238,10 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
         const mode = req?.mode === '2v2' ? '2v2' : '1v1'; // (21-11-2026) 2v2: dos humanos del mismo equipo contra 2 bots del host
         // (27-11-2026) duelo entre amigos: sala privada con la clave que dio el servidor de amigos
         const key = typeof req?.key === 'string' && /^[a-f0-9]{8,32}$/.test(req.key) ? req.key : undefined;
-        if (isDeviceId(req?.device)) devices.set(socket.id, req.device);
         // (03-12-2026) con clave también 2v2: INVITAR AMIGO de compañero (los dos juntos contra 2 bots en su sala privada)
         const lastAmbiente = req?.lastAmbiente === null || (typeof req?.lastAmbiente === 'string' && /^ambiente-[a-z0-9-]{1,24}$/.test(req.lastAmbiente))
           ? req.lastAmbiente : undefined;
-        const res = rooms.find(socket.id, clean, mode, key, lastAmbiente);
+        const res = rooms.find(socket.id, clean, mode, key, lastAmbiente, req?.friendly === true);
         if (res.type === 'error') {
           socket.emit(EV.ERROR, { code: res.code, message: res.code === 'already_searching' ? 'Ya estás buscando partida' : 'Ya estás en una partida' });
           return;
@@ -248,16 +260,12 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
         }
         // emparejados: los dos pasan al partido sin confirmaciones
         const [host, guest] = room.players;
-        // (27-11-2026) AMIGOS > SUGERENCIAS: se anotan como rivales (1v1) o compañeros (2v2)
-        const dh = devices.get(host.id);
-        const dg = devices.get(guest.id);
-        if (dh && dg) {
-          try {
-            sharedFriendsStore().met(dh, dg, room.mode === '2v2' ? 'mate' : 'rival');
-          } catch (e) {
-            log('no se pudo anotar rival/compañero:', e);
-          }
-        }
+        // (27-11-2026) AMIGOS > SUGERENCIAS: se anotan como rivales (1v1) o compañeros (2v2). (cambio 823) por CUENTA (la del token del
+        // handshake) en usuarios_rivales_recientes; sin cuenta (sin BD o sin sesión) no se anota
+        const kind = room.mode === '2v2' ? 'mate' : 'rival';
+        void Promise.all([accounts.get(host.id), accounts.get(guest.id)])
+          .then(([ah, ag]) => (ah && ag && ah.id !== ag.id ? sharedFriendsStore().metAccounts(ah.id, ag.id, kind) : undefined))
+          .catch((e) => log('no se pudo anotar rival/compañero:', e));
         const match = { roomId: room.id, gamesToWin: CONFIG.gamesToWin, ...(room.mode === '2v2' ? { mode: room.mode } : {}), ...(room.ambiente ? { ambiente: room.ambiente } : {}) };
         const toHost: MatchedMsg = { ...match, role: 'host', opponent: guest.profile, token: host.token };
         const toGuest: MatchedMsg = { ...match, role: 'guest', opponent: host.profile, token: guest.token };
@@ -414,7 +422,6 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
     );
     socket.on('disconnect', (why: string) => {
       log(`desconectado ${short(socket.id)} (${why})`);
-      devices.delete(socket.id);
       accounts.delete(socket.id);
       afterPeers.delete(socket.id); // (09-12-2026) ME GUSTA tras el partido
       const lr = logRoom.get(socket.id);

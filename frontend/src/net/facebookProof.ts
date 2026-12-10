@@ -43,6 +43,7 @@ interface FbSdk {
   login(cb: (r: FbStatus) => void, o: { scope: string }): void;
   getLoginStatus(cb: (r: FbStatus) => void): void;
   getAuthResponse(): FbAuth;
+  logout?(cb: () => void): void;
 }
 type FbWindow = Window & { FB?: FbSdk; fbAsyncInit?: () => void };
 
@@ -112,6 +113,20 @@ const webSilent = (fb: FbSdk) =>
  * Token de acceso de Facebook, o null (sin Facebook, el jugador canceló o no hubo respuesta). `silent`: solo el que ya hay, sin abrir
  * la ventana de Facebook (para renovar la sesión al abrir el juego).
  */
+/** (cambio 825) CERRAR SESIÓN: borra el token de Facebook guardado, para poder entrar con otro (nunca lanza) */
+export async function facebookSignOut(): Promise<void> {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      if (Capacitor.isPluginAvailable(PLUGIN)) await FacebookLogin.logout();
+      return;
+    }
+    const fb = (window as FbWindow).FB;
+    if (fb?.getAuthResponse()?.accessToken && fb.logout) await new Promise<void>((r) => { fb.logout!(() => r()); setTimeout(r, 3000); });
+  } catch {
+    /* sin sesión de Facebook: nada que cerrar */
+  }
+}
+
 export async function facebookProof(silent = false): Promise<string | null> {
   if (!facebookAvailable()) return null;
   try {

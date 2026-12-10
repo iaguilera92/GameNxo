@@ -9,6 +9,7 @@ import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { RISK_MODE, RiskStore, isRiskDay, riskStatus, riskWeekAt } from '../src/risk/riskMode.js';
 import { riskRouter } from '../src/api/riskRoutes.js';
+import { AuthError } from '../src/auth/authService.js';
 // mismas reglas que el cliente (frontend/src/domain/riskMode.ts): se comparan aquí para que no se separen
 // @ts-expect-error módulo del frontend (sin tipos para el backend)
 import * as Front from '../../frontend/src/domain/riskMode.ts';
@@ -106,27 +107,49 @@ test('mismas reglas que el cliente (calendario y estado)', () => {
 test('API: el cliente no puede mandar multiplicador, hora ni duración', async () => {
   const t = { now: MON };
   const app = express();
-  app.use('/api/risk-mode', riskRouter(storeAt(t)));
+  // (cambio 823) por cuenta: la sesión dice quién es (P); sin sesión 401
+  const auth = { async authenticate(tok: unknown) { if (tok !== 'tok-valido-123') throw new AuthError('sesion_invalida'); return { account: { id: P, numero: 111, nombre: '', nivel: 1, monedas: 0, dinero: 0 } }; } };
+  app.use('/api/risk-mode', riskRouter(storeAt(t), () => auth));
   const srv = createServer(app).listen(0);
   const base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/api/risk-mode`;
   try {
-    const post = (path: string, body?: unknown) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
-    assert.equal((await fetch(`${base}/x`)).status, 400, 'id inválido');
-    const a = await post(`/${P}/activate`, { activatedAt: MON - 9 * MIN, durationMs: 99 * MIN, multiplier: 10 });
+    const H = { authorization: 'Bearer tok-valido-123' };
+    const post = (path: string, body?: unknown) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', ...H }, body: JSON.stringify(body ?? {}) });
+    assert.equal((await fetch(`${base}/activate`, { method: 'POST' })).status, 401, 'sin sesión');
+    const a = await post(`/activate`, { activatedAt: MON - 9 * MIN, durationMs: 99 * MIN, multiplier: 10 });
     assert.equal(a.status, 200);
     const body = (await a.json()) as { risk: { activatedAt: number }; msLeft: number; multiplier: number };
     assert.equal(body.risk.activatedAt, MON, 'hora del servidor');
     assert.equal(body.msLeft, RISK_MODE.durationMs);
     assert.equal(body.multiplier, 2);
-    assert.equal((await post(`/${P}/activate`)).status, 409, 'segunda activación');
-    const st = (await (await post(`/${P}/stake`, { matchId: 'partida-1', mult: 50 })).json()) as { mult: number };
+    assert.equal((await post(`/activate`)).status, 409, 'segunda activación');
+    const st = (await (await post(`/stake`, { matchId: 'partida-1', mult: 50 })).json()) as { mult: number };
     assert.equal(st.mult, 2);
-    assert.equal((await post(`/${P}/stake`, { matchId: '' })).status, 400);
+    assert.equal((await post(`/stake`, { matchId: '' })).status, 400);
     t.now = MON + 4 * MIN;
-    const g = (await (await fetch(`${base}/${P}`)).json()) as { msLeft: number; now: number };
+    const g = (await (await fetch(base, { headers: H })).json()) as { msLeft: number; now: number };
     assert.equal(g.msLeft, 6 * MIN, 'al reconectar: el tiempo real que queda');
     assert.equal(g.now, t.now);
   } finally {
     srv.close();
   }
+});
+
+test('(cambio 823) por cuenta en la BD: reinstalar o cambiar de teléfono no devuelve la activación de la semana', async () => {
+  const t = { now: MON };
+  const saved = new Map<string, { week: string; activatedAt: number }>();
+  const db = { async load(id: string) { return saved.get(id) ?? null; }, async save(id: string, r: { week: string; activatedAt: number }) { saved.set(id, { ...r }); } };
+  const a = new RiskStore(null, () => t.now, db);
+  await a.ensure('cuenta-1');
+  assert.equal(a.activate('cuenta-1').ok, true);
+  await a.persist('cuenta-1');
+  // otro proceso (servidor reiniciado) u otro teléfono con la misma cuenta
+  t.now = MON + 30 * MIN;
+  const b = new RiskStore(null, () => t.now, db);
+  await b.ensure('cuenta-1');
+  const again = b.activate('cuenta-1');
+  assert.equal(again.ok, false);
+  assert.equal(!again.ok && again.error, 'already_used');
+  await b.ensure('cuenta-2');
+  assert.equal(b.activate('cuenta-2').ok, true, 'otra cuenta sí puede');
 });

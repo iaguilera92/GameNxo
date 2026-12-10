@@ -770,6 +770,22 @@ export class NxoActor {
   /** saque en curso: tipo (con efecto usa su propio golpe) y si aÃºn va el lanzamiento (hoja 4, fila 2) */
   private serveKind: 'normal' | 'spin' = 'normal';
   private tossing = false;
+  /** (cambio 821) token del temporizador que pasa del frame 4 (subida) al de impacto si la escena no avisa el contacto */
+  private serveTok = 0;
+  /** (cambio 821) el saque en curso ya llegó a su frame de impacto */
+  private serveHit = false;
+  /** (cambio 828) rival del tutorial: suelta la pelota en el frame 2 del saque y el resto de la subida dura `tossRiseS` */
+  private tossRelease?: () => void;
+  private tossRiseS = 0;
+  private fireTossRelease() {
+    const cb = this.tossRelease;
+    this.tossRelease = undefined;
+    if (!cb) return;
+    cb();
+    const info = this.serveClip().info;
+    const left = Math.max(1, this.geo.serveWait - 1); // frames que faltan hasta el de espera (2 -> 3)
+    this.sprite.anims.timeScale = Phaser.Math.Clamp(left / info.fps / Math.max(0.05, this.tossRiseS), 0.1, SERVE_TOSS_SPEED);
+  }
   /** estirada: lado y si ya va la recuperaciÃ³n */
   private diveSide = 1;
   private recovering = false;
@@ -1215,6 +1231,7 @@ export class NxoActor {
       // LANZAMIENTO pasa al clip del golpe; antes se quedaba en el clip del lanzamiento, ocupado para siempre (rival en
       // red: su saque llega por game:hit sin pasar por serveRelease). (Claude, 12-11-2026)
       this.serveRelease();
+      this.serveContact(); // (cambio 821) el golpe ya ocurrió (rival en red): al frame de impacto
       return 0;
     }
     if (this.state === 'swing' && !this.swingInterruptible) return 0;
@@ -1468,7 +1485,11 @@ export class NxoActor {
   }
 
   /** Inicio del toque del saque (la pelota acaba de salir). El golpe llega con serveRelease(). */
-  serve(kind: 'normal' | 'spin' = 'normal') {
+  serve(kind: 'normal' | 'spin' = 'normal', tutorialRival = false, riseS?: number, onRelease?: () => void) {
+    // (cambio 828) un lanzamiento anterior que no llegó a soltar: la pelota sale igual (nunca queda en la mano)
+    const pending = this.tossRelease;
+    this.tossRelease = undefined;
+    pending?.();
     this.followHold = -1;
     this.followHeld = false;
     if (this.state === 'victory') return;
@@ -1477,17 +1498,32 @@ export class NxoActor {
     this.sprite.setFlipX(false);
     this.state = 'serve';
     this.serveReleased = false;
+    this.serveTok++; // un saque nuevo: el temporizador del anterior ya no vale
+    this.serveHit = false;
     this.serveKind = kind;
     this.serveIdle = false;
     // la pelota ya va hacia arriba: el brazo llega rÃ¡pido a la pose de lanzamiento (frame serveWait)
     this.sprite.anims.timeScale = SERVE_TOSS_SPEED;
-    if (this.v2 && this.xr('serve-toss') && !this.P.noToss && this.P.ownToss !== false) {
+    // P1 tutorial: el rival usa exclusivamente nxo-rival-golpes-5 (`serve.webp`): frame 3 quieto,
+    // después frame 4 hasta el contacto y frames 5-8 al golpear/caer. Nunca mezclarlo con `serve-toss`.
+    if (!tutorialRival && this.v2 && this.xr('serve-toss') && !this.P.noToss && this.P.ownToss !== false) {
       // hojas nuevas: lanzamiento propio (brazo sube, raqueta atrÃ¡s); queda en su Ãºltimo frame hasta soltar
       this.tossing = true;
       this.playClip(this.xk('serve-toss'));
       return;
     }
     this.tossing = false;
+    if (tutorialRival && riseS && riseS > 0) {
+      // (cambio 827-828, usuario) rival del tutorial: saque NORMAL desde el frame 1 a su ritmo; en el frame 2 suelta la pelota (onRelease) y el
+      // paso al 3 dura la subida, así llega al 3 (espera) justo con la pelota arriba. onFrame lo deja ahí hasta serveRelease
+      this.tossRiseS = riseS;
+      this.tossRelease = onRelease;
+      this.playClip(this.serveClip().key, 0);
+      this.sprite.anims.timeScale = 1;
+      if (this.geo.serveWait < 1) this.fireTossRelease(); // clip sin frame de soltar: sale en seguida
+      return;
+    }
+    onRelease?.();
     if (this.P.noToss) {
       // sin clip de lanzamiento propio (rival NXO): arranca YA en el frame de la pelota en el aire (hoja 2, frame 3 =
       // serveWait) y espera ahí; al soltar sigue del 4 al final, con el impacto en el 5
@@ -1508,16 +1544,39 @@ export class NxoActor {
 
   /** La pelota estÃ¡ a punto de bajar a la altura de golpeo: soltar el clip para que impacte justo. */
   serveRelease() {
-    if (this.state !== 'serve') return;
-    if (this.tossing) {
-      // del lanzamiento al golpe: el clip de saque arranca en su pose de espera (trofeo) y llega al contacto
-      this.tossing = false;
-      this.serveReleased = true;
-      this.sprite.anims.timeScale = 1;
-      this.playClip(this.serveClip().key, this.geo.serveWait);
-      return;
-    }
-    this.releaseServe();
+    if (this.state !== 'serve' || this.serveReleased) return;
+    // (cambio 821, usuario) del frame de espera (3) al de la SUBIDA (4): se queda en el 4 mientras salta hasta arriba y pasa al de impacto (5)
+    // justo en el contacto (serveContact, que llama la escena al golpear; si no llega, a los serveContactDelay s). Antes el clip seguía solo
+    // a 12 fps desde el 3 y el contacto no caía en el frame del golpe.
+    this.tossing = false;
+    this.serveReleased = true;
+    const { key, info } = this.serveClip();
+    const rise = Math.min(this.geo.serveWait + 1, Math.max(0, (info.impact ?? this.geo.serveWait + 1) - 1));
+    this.sprite.anims.timeScale = 1;
+    this.playClip(key, rise);
+    this.sprite.anims.pause();
+    const tok = ++this.serveTok;
+    this.scene.time.delayedCall(this.serveContactDelay() * 1000, () => {
+      if (tok === this.serveTok) this.serveContact();
+    });
+  }
+
+  /** (cambio 821) contacto del saque: el clip salta al frame de impacto (5) y sigue (6-7 cayendo, 8 al caer). Una vez por saque. */
+  serveContact() {
+    if (this.state !== 'serve' || !this.serveReleased || this.serveHit) return;
+    this.serveHit = true;
+    this.serveTok++;
+    const { key, info } = this.serveClip();
+    this.sprite.anims.timeScale = 1;
+    this.playClip(key, Math.min(info.frames - 1, info.impact ?? this.geo.serveWait + 2));
+  }
+
+  /**
+   * (cambio 820) true = el saque está PARADO a propósito (frame 3 esperando el golpe, o frame 4 subiendo hasta el contacto). Quien pause o
+   * reanude los sprites desde fuera (p. ej. el tutorial del nivel 1) no debe soltarlo: lo avanzan serveRelease y serveContact.
+   */
+  serveHeld(): boolean {
+    return this.state === 'serve' && !this.serveHit && !this.tossing;
   }
 
   /** Segundos que tarda la raqueta en llegar al contacto desde la pose de espera del saque. */
@@ -2233,12 +2292,6 @@ export class NxoActor {
     this.sprite.scaleY = this.sprite.scaleX;
   }
 
-  private releaseServe() {
-    this.serveReleased = true;
-    this.sprite.anims.timeScale = 1; // del brazo arriba al contacto a ritmo normal (serveContactDelay lo cuenta asÃ­)
-    if (this.sprite.anims.isPaused) this.sprite.anims.resume();
-  }
-
   private onFrame(f: Phaser.Animations.AnimationFrame) {
     const frame = Number(f.textureFrame);
     this.jumpAt(this.sprite.anims.currentAnim?.key, frame);
@@ -2307,9 +2360,15 @@ export class NxoActor {
     // saque: parar con el brazo arriba hasta que la pelota estÃ© a punto de caer al golpeo
     if (this.state === 'serve') {
       if (this.tossing) return; // el lanzamiento (hoja nueva) termina solo en su Ãºltima pose
-      if (!this.serveReleased && frame === this.geo.serveWait) {
+      if (this.tossRelease && frame >= 1) this.fireTossRelease(); // (cambio 828) frame 2: la pelota sale de la mano
+      if (!this.serveReleased && frame >= this.geo.serveWait) {
+        // (cambio 821) espera en el frame 3 hasta el golpe; si alguien de fuera reanudó el clip, vuelve a él (no corre entero antes del golpe)
+        if (frame > this.geo.serveWait) this.playClip(this.serveClip().key, this.geo.serveWait);
         this.sprite.anims.pause();
         this.sprite.anims.timeScale = 1;
+      } else if (this.serveReleased && !this.serveHit && frame > this.geo.serveWait + 1) {
+        this.playClip(this.serveClip().key, this.geo.serveWait + 1); // subida: en el frame 4 hasta el contacto (aunque lo reanuden)
+        this.sprite.anims.pause();
       }
       return;
     }
@@ -2377,6 +2436,7 @@ export class NxoActor {
   private onComplete(animKey: string) {
     if (this.state === 'victory') return; // se queda en la Ãºltima pose
     if (this.state === 'serve' && this.tossing) return; // lanzamiento: espera en la Ãºltima pose a serveRelease
+    if (this.state === 'serve' && !this.serveReleased) return; // (cambio 821) el saque no termina antes de su golpe
     if (this.state === 'stun') {
       // ULTI completa: tras recibir el pelotazo, aturdido sin raqueta en bucle hasta endBusy
       if (animKey === ultiKey('ulti-hit', this.P.key) && this.ur('ulti-stun')) this.playClip(ultiKey('ulti-stun', this.P.key));

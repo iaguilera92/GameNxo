@@ -26,6 +26,7 @@ import { installAdMob } from './ads/admobProvider';
 import { installErrorGuard } from './debug/errorGuard';
 import { startSession } from './net/session';
 import { startProfileSync } from './net/profileSync';
+import { startGameOps } from './net/gameOps';
 import { getPlayer } from './domain/playerStore';
 import { needsOnboarding } from './domain/operations';
 import { isDevMode } from './domain/devMode';
@@ -83,6 +84,7 @@ void installAdMob();
 // (10-12-2026, usuario) SESIÓN de la cuenta en el servidor (invitado; net/session.ts). En segundo plano: sin servidor el juego sigue igual
 // (10-12-2026) el PROGRESO en el servidor (net/profileSync.ts): baja el perfil de la cuenta y sube cada cambio. Si al bajarlo cambia lo
 // que se ve con el MENÚ abierto, se vuelve a abrir (o va a INICIAR SESIÓN si la cuenta parte de cero); en otras pantallas se ve al volver
+startGameOps(); // (cambio 830) cola de operaciones con el servidor (apagada mientras SERVER_AUTHORITY sea false)
 startProfileSync(() => {
   if (!game.scene.isActive('Menu')) return;
   game.scene.getScene('Menu').scene.start(needsOnboarding(getPlayer(), isDevMode()) ? 'Login' : 'Menu');

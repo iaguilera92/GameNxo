@@ -1,0 +1,16 @@
+﻿
+(10-12-2026) cambio 833 (usuario): SIN SERVIDOR NO SE ENTRA (salvo MODO DESARROLLO).
+- BootScene: al terminar el cargando, serverReady(): GET /api/health (7 s); con cuenta, startSession + syncNow (el progreso antes de entrar). Si falla, la portada queda y sale la alerta PROBLEMAS DE CONEXIÓN con REINTENTAR (también reintenta al volver la red). MODO DESARROLLO entra siempre sin servidor.
+- net/config.ts getOnlineMode(): fuera del modo desarrollo siempre true. AJUSTES: la fila MODO ONLINE solo en MODO DESARROLLO.
+- tsc OK.
+
+(10-12-2026) cambio 837 (usuario): EL PROGRESO SIGUE A LA CUENTA EN OTRO DISPOSITIVO.
+- net/gameOps.ts: la cola de operaciones es POR CUENTA (gamenxo.ops.<cuenta>): al cambiar de cuenta en el mismo telefono, lo pendiente de la anterior no se cobra en la nueva; flush usa la cuenta del envio.
+- Totales del perfil (partidas jugadas / ganadas, VS, bienvenida del pase): antes en localStorage (gamenxo.stats.v1, se perdian al cambiar de telefono); ahora matchTotals (domain/matchStats.ts) = estadisticas contra bots + statsOnline (nuevo en PlayerState: totales online que manda el servidor en estadisticas; no se suben). logic/Stats totalWins/totalPlayed lo usan.
+- net/profileSync.ts refreshFromServer: al volver a la app (visibilitychange) y cada 3 min, con la cola vacia y nada sin subir, baja el perfil del servidor (lo jugado en otro telefono se ve sin reiniciar).
+- Sin cambios de BD. rules.gen.js regenerado. tsc OK (salvo MatchScene queueRunDustFx sin usar: de otra sesion); npm test 132/132.
+
+(10-12-2026) cambio 840 (usuario): RULETA POR VICTORIA CERRADA.
+- serverOps.ts 'ruleta.victoria': en el servidor solo con el partido YA PAGADO (mismo id en partidas_pagadas); si no, 'partido_sin_pagar'. 'partido.online' (interna): al ganar (y si el rival no se fue) desbloquea la ruleta con el id de la sala.
+- MatchEndScene: la ruleta usa el mismo id del pago (_payId).
+- Tests: game.test.ts setup con reloj que avanza (tick) y paid(); +1 prueba. rules.gen.js regenerado. tsc OK; npm test 136/136.

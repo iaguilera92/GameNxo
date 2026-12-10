@@ -1,9 +1,11 @@
 /**
  * MODO RIESGO x2: llamadas al servidor (autoridad; backend/src/api/riskRoutes.ts). Sin servidor no se puede activar.
- * Id del jugador: hasta que existan cuentas, un id aleatorio de este dispositivo (uno aparte para el perfil de pruebas).
+ * (10-12-2026, usuario, cambio 823) por CUENTA: se manda la sesión (Authorization) y la activación queda en la cuenta, no en el teléfono.
+ * `riskPlayerId` (id aleatorio de este dispositivo) queda solo para lo local (p. ej. la clave del código de amigo guardado).
  */
 import { serverUrl } from './config';
 import { isDevMode } from '../domain/devMode';
+import { authHeader, startSession } from './session';
 
 const KEY = 'gamenxo.deviceId';
 
@@ -36,7 +38,8 @@ async function call(path: string, method: 'GET' | 'POST'): Promise<RiskServerRep
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), 6000);
   try {
-    const res = await fetch(`${base}/api/risk-mode/${encodeURIComponent(riskPlayerId())}${path}`, { method, signal: ctl.signal });
+    const res = await fetch(`${base}/api/risk-mode${path}`, { method, headers: authHeader(), signal: ctl.signal });
+    if (res.status === 401) void startSession(); // sesión vencida: se renueva y el próximo intento ya va con ella
     const body = (await res.json()) as RiskServerReply;
     return typeof body?.now === 'number' ? body : null;
   } catch {

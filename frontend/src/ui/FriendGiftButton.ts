@@ -87,7 +87,7 @@ export function friendGiftButton(scene: Phaser.Scene, x: number, y: number, onGa
     const totals: GiftTotals = { coins: 0, coins2v2: 0, xp: 0, cash: 0 };
     const shown: FriendGift[] = [];
     for (const gft of got) {
-      const res = commit((s) => applyFriendGift(s, gft));
+      const res = gft.applied ? { ok: true as const } : commit((s) => applyFriendGift(s, gft));
       if (!res.ok) continue;
       totals[gft.kind] += gft.amount;
       shown.push(gft);

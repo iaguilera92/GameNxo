@@ -427,6 +427,8 @@ Reglas de los productos:
 - `id` uuid · `usuario_id` uuid · `ciclo` date · `indice` integer · `extra` boolean (giro de bonificación)
 - `nivel_ruleta` text · `premio_tipo` text · `premio_cantidad` integer · `premio_item_id` text
 - `cobrado` boolean · `duplicado_anuncio` boolean
+- (cambio 822) `partida_id` · `sector_id` · `toques` · `premio_base_cantidad` (sin el bonus del nivel) · `premio_nombre` (del ítem) ·
+  `presentado` boolean · único (`usuario_id`, `extra`, `indice`): máx. 5 del día (`indice` 0..4) + los extra del pase
 
 **usuarios_cofre** (`chest`, 1 a 1)
 - `usuario_id` uuid · `cofre_nivel` integer · `listo_en` timestamptz
@@ -449,6 +451,10 @@ Reglas de los productos:
 **usuarios_estadisticas**: SOLO contadores (no partidas)
 - `usuario_id` uuid · `modo` text (`1v1_bot`, `1v1_online`, `ranked`, `2v2`, `2v2_online`) · clave (`usuario_id`, `modo`)
 - `jugadas` integer · `ganadas` integer · `perdidas` integer · `abandonos` integer
+
+**usuarios_partidas_pagadas** (cambio 835): los últimos 30 partidos cuyos premios ya entregó el servidor (`partidas_pagadas` del perfil;
+la app solo puede agregar, nunca borrar). Cada partido se paga una vez y no se pagan dos con menos de 15 s entre ellos.
+- `usuario_id` uuid · `partida_id` text (`^[A-Za-z0-9:._-]{1,60}$`) · `pagada_en` timestamptz · clave (`usuario_id`, `partida_id`)
 
 **usuarios_rivales_recientes**: los últimos 15 rivales o compañeros online (para agregarlos a amigos). Al entrar el 16.º se borra el más antiguo.
 - `usuario_id` uuid · `rival_id` uuid · `relacion` text (`rival` / `companero`) · `jugado_en` timestamptz · clave (`usuario_id`, `rival_id`)
@@ -484,6 +490,13 @@ Reglas de los productos:
 - `id` uuid · `usuario_id` uuid · `tienda` text (`google` / `apple`) · `tienda_transaccion_id` text · único (`tienda`, `tienda_transaccion_id`)
 - `producto_id` text (→ `productos_tienda`) · `precio_pagado` integer · `moneda` text (CLP, USD…, lo que cobró la tienda) · `estado` text (`validada`, `entregada`, `reembolsada`, `cancelada`)
 - `comprobante` text (token / recibo) · `creada_en` timestamptz · `entregada_en` timestamptz · `reembolsada_en` timestamptz
+
+**usuarios_ganancias** (10-12-2026, usuario, cambio 821): LO GANADO por origen, solo TOTALES (sin historial: no saturar)
+- `usuario_id` uuid · `origen` text (`pase`, `ruleta`, `cofre`, `premio_diario`, `tienda` = regalo gratis, `liga_1v1`, `liga_2v2`,
+  `maestria`, `amigos`) · clave (`usuario_id`, `origen`)
+- `monedas` · `monedas_2v2` · `dinero` · `rayos` · `items` (ítems nuevos recibidos) · `cobros` (veces que cobró) integer · `actualizado_en`
+- Nunca bajan: el servidor guarda el mayor de cada columna. La app los suma en `frontend/src/domain/earnings.ts` (`tally`, al final de
+  cada función que cobra un premio).
 
 **anuncios_recompensas**: cada x2 / premio por anuncio, validado (una vez por anuncio). Se borran a los 30 días.
 - `id` uuid · `usuario_id` uuid · `anuncio_id` text único (id de la verificación del anuncio) · `motivo` text (`ruleta`, `maestria`, `premio_diario`…)
@@ -623,8 +636,58 @@ Propio del servidor y SIN contraseñas (no se usa Supabase Auth: no trae Google 
   `cobrado` sí/no, el servidor pone `cobrado_en`) y `partidas_pendientes` (la partida Ranked con la entrada pagada). Son opcionales en el
   PUT: sin el campo no se toca su tabla; las semanas y las pendientes se reemplazan enteras. Validación: ligas que existen en `ligas`,
   enteros sin negativos (el neto sí puede), fechas válidas, semanas sin repetir (modo + semana), apuesta y riesgo ≥ 1.
-  **Siguen solo en el teléfono** (cada uno en su paso): pase, ruleta, cofre, premio diario, premios de maestría, modo riesgo, CAMBIO de
-  la Tienda y el historial de las últimas 20 partidas Ranked.
+  **(10-12-2026, cambio 821) El PASE y LO GANADO**: `pase` (`usuarios_pase`: temporada, xp, premium, bonus_cobrado; y
+  `usuarios_pase_recompensas`: niveles cobrados, nivel 0 = bienvenida; solo se AGREGAN, nunca se borran) y `ganancias`
+  (`usuarios_ganancias`, el mayor de cada columna). Opcionales en el PUT. Validación: temporada y premio que existen en `pase_temporadas` /
+  `pase_recompensas`, premio premium solo con el pase premium, orígenes conocidos sin repetir. El GET da el pase de la temporada activa.
+  **(10-12-2026, cambio 822) RULETA, COFRE, PREMIO DIARIO y PREMIOS DE MAESTRÍA**: `ruleta` (`usuarios_ruleta` + `usuarios_ruleta_giros`,
+  máx. 5 giros del día), `cofre` (`usuarios_cofre`; null = ya se abrió), `login_diario` (`usuarios_login_diario`) y `maestria_premios`
+  (`usuarios_maestria_premios`: cada nivel alcanzado por personaje, `cobrado_en` null = por cobrar). Los puntos de maestría por personaje
+  ya iban en `usuarios_personajes.puntos_maestria`. **Para que reinstalar o cambiar de teléfono no devuelva premios**: al guardar, un
+  ciclo / semana más viejo que el guardado se ignora; en el mismo ciclo / semana lo cobrado se une y nunca se descobra, un giro ya
+  girado conserva su premio y un premio de maestría cobrado sigue cobrado. Al entrar en otro teléfono la app baja este estado.
+  **(10-12-2026, cambio 823) CAMBIO de ofertas de la Tienda** en el perfil: `tienda_cambios` { semana, tipos } →
+  `usuarios_tienda_cambios` (semana más vieja se ignora; en la misma se suman las categorías; las semanas viejas se borran).
+  **(cambio 823) AMIGOS y MODO RIESGO POR CUENTA** (antes en `data/friends.json` y `data/risk-mode.json`, atados al teléfono): las rutas
+  `/api/friends/...` y `/api/risk-mode/...` piden la sesión (`Authorization: Bearer`) y ya no llevan el id del teléfono.
+  Amigos (`backend/src/friends/friendsDb.ts`): `amigos`, `amigos_solicitudes`, `amigos_regalos` (abrir = `cobrado_en`; el envío de las
+  últimas 24 h limita un regalo por amigo y día; los abiertos de más de 2 días se borran) y `usuarios_rivales_recientes` (15 por cuenta,
+  desde el emparejamiento del socket con la cuenta del token). El id público de un jugador es su `usuarios.numero` (el uuid nunca sale
+  del servidor) y su código es NOMBRE#numero. `FriendsStore` sigue en memoria (cada cuenta se lee la primera vez y cada cambio se guarda en
+  orden); los DUELOS siguen solo en memoria. "Visto por última vez" = `usuarios.ultimo_acceso` (a lo más cada 5 min).
+  Modo riesgo: `usuarios_modo_riesgo` (la activación de la semana); el multiplicador por partida sigue en memoria (la partida pendiente
+  ya guarda su `riesgo`).
+  **(cambio 824) ESTADÍSTICAS** `usuarios_estadisticas`: solo contadores por cuenta y modo (jugadas, ganadas, perdidas, abandonos,
+  games_ganados, games_perdidos, ultima_partida); una fila por modo, no se guardan partidas. Online (`1v1_online` = amistoso o duelo,
+  `ranked`, `2v2_online`): los anota el SERVIDOR al terminar el partido (`backend/src/stats/matchStats.ts`, cuenta del token del socket).
+  Contra bots (`1v1_bot`, `ranked_bot`, `2v2`, `evento`): `domain/matchStats.ts`, viajan en el perfil (`estadisticas`), la app no puede
+  mandar modos online y cada contador queda en el mayor (nunca baja).
+  **(cambio 830) EL SERVIDOR ENTREGA LOS PREMIOS** (en pasos). `POST /api/juego` { ops: [{ op, args }] } hace cada operación sobre el
+  perfil GUARDADO con las reglas del juego (`frontend/src/domain/serverOps.ts`, empaquetadas en `backend/src/game/rules.gen.js` con
+  `npx tsx tools/build-server-rules.mjs` desde frontend/; npm test falla si quedó viejo), con la hora y el aleatorio del servidor, de a una
+  por cuenta. Ya pasan por ahí: ruleta (victoria, girar, toques, cobrar, x2), cofre, premio diario, regalo de la tienda (cambio 830) y
+  (cambio 832) TIENDA (comprar: el precio lo calcula el servidor con la oferta de esa hora; cambio de ofertas; ULTI sorpresa; defensivo de
+  mascota) y PASE (cobrar nivel y bienvenida: el SORPRESA lo sortea el servidor; bonus; premium).
+  (cambio 834) MAESTRÍA (cobrar: el premio oculto lo sortea el servidor; x2), LIGAS 1v1 y 2v2 (entrar cobra la entrada, liquidar, abandono,
+  premio semanal) y REGALO DE AMIGO (al abrirlo, el servidor lo suma al perfil con una operación interna que la app no puede pedir).
+  (cambio 835) PARTIDO: 'partido.fin' [id, informe] entrega EXP, monedas, MONEDAS 2v2 (apuesta y MVP), misiones, maestría, rachas,
+  estadísticas, avisos de la guía y la apuesta del tutorial (domain/matchRewards.ts). La app dice cómo terminó; los montos los calcula el
+  servidor; cada partido una vez (`usuarios_partidas_pagadas`). 'tutorial.abandono': la apuesta del tutorial de un partido sin terminar.
+  **(cambio 836) ENCENDIDO** (`SERVER_AUTHORITY = true` en frontend/src/domain/serverOps.ts, compartido con el servidor). También pasan por
+  operaciones: renombrar, regalos del tutorial, rayos de zona y los avisos "visto" de las ligas. Antes de cada operación el servidor pone
+  al día lo que depende de la hora (semana de las ligas, temporada del pase, día de la ruleta, mascotas). **PUT /api/perfil** ya no cambia
+  monedas, dinero, ítems ni progreso: de la app solo toma equipamiento, reacciones y avisos del tutorial (sumados, nunca borrados); la
+  pantalla de inicio de una cuenta nueva la hace el servidor con el nombre y el personaje elegidos (GameService.mergeAppPerfil).
+  **(cambio 839) PARTIDOS ONLINE**: los paga el servidor al terminar, con SU resultado (operación interna 'partido.online' por cuenta, una
+  vez por sala: stats/matchStats.ts payOnlineMatch). El 'partido.fin' que manda la app de un partido online (`lan`) en el servidor solo
+  paga las MISIONES (id `<partido>:misiones`). La apuesta 2v2 (x1 / x2) viaja en el perfil del emparejamiento (`bet2v2`).
+  **(cambio 840) RULETA por victoria**: online la desbloquea el servidor al pagar el partido; contra bots, 'ruleta.victoria' solo vale para
+  un partido ya pagado (mismo id en `usuarios_partidas_pagadas`). GIRAR lo sortea
+  el servidor y guarda `usuarios_ruleta_giros.semilla`: los toques tiran con esa semilla (salen iguales en el teléfono). El teléfono
+  (`net/gameOps.ts`) calcula al instante y manda una cola guardada; con la cola vacía, el perfil del servidor manda. Apagado
+  (`SERVER_AUTHORITY = false`) hasta que TODO lo que cambia monedas, dinero e ítems pase por ahí; recién entonces `PUT /api/perfil` dejará
+  de aceptar esos campos (si no, un premio se contaría dos veces).
+  **Siguen solo en el teléfono** (cada uno en su paso): el historial de las últimas 20 partidas Ranked.
 - **Validación en el servidor** (`validatePerfil`): enteros sin negativos (tope 2.000 millones), nivel dentro de la tabla `niveles`,
   fecha AAAA-MM-DD, nombre de hasta 32. Ítems: solo se guardan los que existen en `items` (los demás se ignoran y vuelven en `ignorados`,
   p. ej. los `color:<id>` sin personaje de antes); sin repetidos. Equipado: existe en su tabla del catálogo; de `operations.ts`: el
@@ -704,8 +767,8 @@ Propio del servidor y SIN contraseñas (no se usa Supabase Auth: no trae Google 
   ID de cliente WEB (`webClientId`) para que entregue un ID token. No pide scopes ni cambia `MainActivity`. Necesita una cuenta de Google en
   el teléfono.
   **WEB:** Google Identity Services (`accounts.google.com/gsi/client`), cargado solo al abrir INICIAR SESIÓN o VINCULAR CUENTA
-  (`preloadGoogle`). Primero el aviso de Google (`prompt`); si el navegador no lo muestra, un recuadro con el botón oficial de Google.
-  Modo silencioso (renovar la sesión): solo `prompt` con `auto_select`, 4 s; si no, `null`.
+  (`preloadGoogle`). Un recuadro con el botón oficial de Google (cambio 819: sin One Tap ni `prompt`, que Google retira con FedCM y llenaban la consola de avisos).
+  Modo silencioso (renovar la sesión): en la web no hay (`null`: AJUSTES pide volver a entrar); en la APK sí (Credential Manager).
 - **Variables:** servidor `GOOGLE_CLIENT_ID` (`/etc/nxogames.env`). App `VITE_GOOGLE_CLIENT_ID` en `frontend/.env` y `netlify.toml` (no es
   secreto; el MISMO ID de cliente WEB). Sin él los botones dicen "próximamente".
 - **En Google Cloud (APIs y servicios › Credenciales):** pantalla de consentimiento; un cliente **Web** (su ID es el de las dos variables,
@@ -800,6 +863,15 @@ Propio del servidor y SIN contraseñas (no se usa Supabase Auth: no trae Google 
 - **PREMIO SORPRESA del Pase** (`kind: 'mystery'`, `domain/battlePass.ts`): la celda es la misma para todos (la categoría), pero al
   cobrarla el SERVIDOR mira lo que el jugador conectado ya tiene y le da uno de esa categoría que NO tenga (si los tiene todos, uno de
   otra categoría; `first` si aún no lo tiene). Lo que salió se guarda en `usuarios_pase_recompensas.item_id` para que no cambie si lo vuelve a ver.
+
+## Borrar la cuenta (10-12-2026, usuario, cambio 838; lo exige Google Play)
+
+- App: AJUSTES → MI CUENTA → **BORRAR MI CUENTA** (también la cuenta de invitado) → confirmar BORRAR. `net/session.ts deleteAccount`.
+- Servidor: `DELETE /api/auth/cuenta` (Bearer) → `AuthService.deleteMe` borra la fila de `usuarios`; **todas** las tablas del jugador
+  caen en cascada (`on delete cascade`: progreso, ítems, ligas, pase, amigos, sesiones, llaves, reportes). `transacciones` queda con
+  `usuario_id` null (contabilidad). La memoria de amigos lo olvida (`FriendsStore.forget`).
+- Web (sin la app): `frontend/public/borrar-cuenta.html` → `<sitio de Netlify>/borrar-cuenta.html`. Esa URL va en Google Play Console
+  (Seguridad de los datos → eliminación de cuenta) y en Meta (instrucciones de eliminación de datos).
 
 ## Privacidad: cada jugador ve solo lo suyo (09-12-2026, usuario)
 

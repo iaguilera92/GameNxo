@@ -12,6 +12,7 @@ import { addCoins, addXp } from './operations';
 import { addCoins2v2 } from './coins2v2';
 import type { PlayerState } from './player';
 
+import { tally } from './earnings';
 /** dónde está un amigo ahora mismo */
 export type FriendStatus = 'online' | 'match' | 'offline';
 
@@ -94,6 +95,8 @@ export interface FriendGift {
   /** (27-11-2026) también EXP y DINERO */
   kind: FriendGiftKind;
   amount: number;
+  /** (cambio 834) ya lo sumó el servidor al perfil (la app no lo vuelve a sumar) */
+  applied?: boolean;
 }
 export type FriendGiftKind = 'coins' | 'coins2v2' | 'xp' | 'cash';
 /** mismas opciones que el servidor (backend friendsStore GIFT_OPTIONS): para el botón TEST y los ejemplos */
@@ -124,7 +127,7 @@ export function giftSentToday(snap: FriendsSnapshot, friendId: string, now: numb
 }
 
 /** suma al jugador lo que traía un regalo abierto */
-export function applyFriendGift(s: PlayerState, g: FriendGift): { ok: true; state: PlayerState } | { ok: false; error: string } {
+function applyFriendGiftRaw(s: PlayerState, g: FriendGift): { ok: true; state: PlayerState } | { ok: false; error: string } {
   const amt = Math.max(0, Math.min(1000, Math.floor(g.amount) || 0));
   if (g.kind === 'coins2v2') return { ok: true, state: addCoins2v2(s, amt) };
   if (g.kind === 'cash') return { ok: true, state: { ...s, gems: s.gems + amt } };
@@ -268,4 +271,9 @@ export function sampleFriends(): FriendsRepository {
     ],
     addById: async () => ok(state),
   };
+}
+
+/** (cambio 821) applyFriendGift + lo ganado en 'amigos' (domain/earnings.ts) */
+export function applyFriendGift(...a: Parameters<typeof applyFriendGiftRaw>): ReturnType<typeof applyFriendGiftRaw> {
+  return tally(a[0], applyFriendGiftRaw(...a), 'amigos');
 }

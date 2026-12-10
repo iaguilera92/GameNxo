@@ -3,6 +3,7 @@
  * v1 = antiguo Profile de logic/Profile.ts ('gamenxo.profile.v1'): se conservan nivel, XP,
  * nombre, skin y habilidades.
  */
+import { sanitizePaidMatches } from './matchRewards';
 import { MAX_LEVEL } from '../config';
 import { CATALOG } from '../characters/catalog';
 import { type ItemId, type ItemKind, type PlayerState, type StarterSkin, type StyleId, STARTER_ITEMS, itemId, newPlayer } from './player';
@@ -24,6 +25,8 @@ import { isTutorialId } from './tutorial';
 import { parseAccount } from './account';
 import { sanitizeChest } from './chest';
 import { sanitizeRisk } from './riskMode';
+import { sanitizeEarned } from './earnings';
+import { sanitizeStats, sanitizeStatsOnline } from './matchStats';
 import { sanitizeCoins2v2 } from './coins2v2';
 import { sanitizeLeague2v2 } from './league2v2State';
 import { isFrameId } from './profileFrames';
@@ -86,6 +89,14 @@ export function migratePlayer(raw: unknown, starter: StarterSkin = 'nxo'): Playe
   if (r.petsUnlocked === true || petsLeagueReached(s)) s.petsUnlocked = true;
   const chest = sanitizeChest(r.chest); // cofre evolutivo de la ruleta (domain/chest.ts)
   if (chest) s.chest = chest;
+  const earned = sanitizeEarned(r.earned); // (cambio 821) lo ganado por origen (domain/earnings.ts)
+  if (earned) s.earned = earned;
+  const stats = sanitizeStats(r.stats); // (cambio 824) estadísticas contra bots (domain/matchStats.ts)
+  if (stats) s.stats = stats;
+  const paid = sanitizePaidMatches(r.paidMatches); // (cambio 835)
+  if (paid.length) s.paidMatches = paid;
+  const online = sanitizeStatsOnline(r.statsOnline); // (cambio 837)
+  if (online) s.statsOnline = online;
   if (typeof r.giftDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.giftDay)) s.giftDay = r.giftDay; // regalo gratis de la Tienda
   // cambio de ofertas de la Tienda (domain/shopRotation.ts)
   const sr = r.shopReroll as { week?: unknown; kinds?: unknown } | undefined;

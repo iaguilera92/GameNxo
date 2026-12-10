@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { FONT } from './theme';
 import { uiSound } from '../fx/uiSound';
-import type { AuthProvider } from '../domain/account';
+import { PROVIDER_NAME, type AuthProvider } from '../domain/account';
 
 /**
  * (27-11-2026, usuario) Botones de INICIAR SESIÓN / VINCULAR CUENTA: FACEBOOK, GOOGLE y uno partido en dos (APPLE | GOOGLE PLAY). Los usan
@@ -89,15 +89,22 @@ function facebookIcon(g: Phaser.GameObjects.Graphics, x: number, y: number) {
 }
 
 function googleIcon(g: Phaser.GameObjects.Graphics, x: number, y: number) {
-  const R = 19;
-  const arc = (col: number, a0: number, a1: number) => {
-    g.lineStyle(8, col, 1).beginPath().arc(x, y, R, Phaser.Math.DegToRad(a0), Phaser.Math.DegToRad(a1), false).strokePath();
+  // (cambio 820, usuario) "G" de Google como el logo oficial: anillo grueso en 4 colores, abertura arriba a la derecha y
+  // barra azul horizontal hasta el borde. Ángulos en grados, 0 = derecha, sentido del reloj (y hacia abajo).
+  const R = 21; // radio exterior
+  const r = 12.5; // radio interior
+  const seg = (col: number, a0: number, a1: number) => {
+    const d = Phaser.Math.DegToRad;
+    g.fillStyle(col, 1).beginPath();
+    g.arc(x, y, R, d(a0), d(a1), false);
+    g.arc(x, y, r, d(a1), d(a0), true);
+    g.closePath().fillPath();
   };
-  arc(0xea4335, 200, 320);
-  arc(0xfbbc05, 140, 200);
-  arc(0x34a853, 40, 140);
-  arc(0x4285f4, 320, 400);
-  g.fillStyle(0x4285f4, 1).fillRect(x, y - 4, R + 4, 8);
+  seg(0x4285f4, 0, 42); // azul: lado derecho, bajo la barra
+  seg(0x34a853, 42, 148); // verde: abajo
+  seg(0xfbbc05, 148, 212); // amarillo: izquierda
+  seg(0xea4335, 212, 318); // rojo: arriba (deja la abertura arriba a la derecha)
+  g.fillStyle(0x4285f4, 1).fillRect(x - 0.5, y - 4.2, R + 0.5, 8.4); // barra azul desde el centro hasta el borde
 }
 
 // Logo de Apple (sobre chapa blanca): ruta vectorial del logotipo (manzana con mordisco a la derecha + hoja), viewBox 24 × 24.
@@ -178,4 +185,40 @@ function playIcon(g: Phaser.GameObjects.Graphics, x: number, y: number) {
   tri(0xff3a44, Bt, V, O); // rojo
   tri(0xffd400, U, R, O); // amarillo
   tri(0xffd400, V, R, O);
+}
+
+/**
+ * (10-12-2026, usuario, cambio 807 / 825) card "CUENTA REGISTRADA CON <PLATAFORMA>" (¿CÓMO TE LLAMAS? y VINCULAR CUENTA): Google en blanco
+ * (como su botón oficial), las demás oscuras con el color de la marca; check verde a la derecha (`check`, para animarlo aparte).
+ */
+export function providerCard(scene: Phaser.Scene, cx: number, cy: number, w: number, p: AuthProvider, top = 'CUENTA REGISTRADA CON') {
+  const color = p === 'facebook' ? 0x1877f2 : p === 'google' ? 0x4285f4 : p === 'apple' ? 0x2b2b2b : 0x01875f;
+  const h = 96;
+  const x = cx - w / 2;
+  const y = cy - h / 2;
+  const g = scene.add.graphics();
+  g.fillStyle(0x000000, 0.35).fillRoundedRect(x + 3, y + 6, w, h, 22);
+  const light = p === 'google';
+  if (light) {
+    g.fillStyle(0xffffff, 1).fillRoundedRect(x, y, w, h, 22);
+    g.fillStyle(0xdadce0, 1).fillRect(x + 96, y + 14, 2, h - 28); // separador del logo
+    g.lineStyle(3, 0xdadce0, 1).strokeRoundedRect(x, y, w, h, 22);
+  } else {
+    g.fillStyle(0x060f2a, 0.92).fillRoundedRect(x, y, w, h, 22);
+    g.fillStyle(color, 1).fillRoundedRect(x, y, 96, h, { tl: 22, bl: 22, tr: 0, br: 0 });
+    g.lineStyle(3, color, 1).strokeRoundedRect(x, y, w, h, 22);
+  }
+  providerIcon(g, p, x + 48, cy);
+  const check = scene.add.container(x + w - 46, cy);
+  const cg = scene.add.graphics();
+  cg.fillStyle(0x3ddc84, 1).fillCircle(0, 0, 20);
+  cg.lineStyle(5, 0x06240f, 1).beginPath().moveTo(-9, 1).lineTo(-2, 8).lineTo(10, -7).strokePath();
+  check.add(cg);
+  const tx = x + 120;
+  const t1 = scene.add.text(tx, cy - 18, top, { fontFamily: FONT, fontSize: '18px', color: light ? '#5f6368' : '#8ea8da' }).setOrigin(0, 0.5).setLetterSpacing(1);
+  const t2 = scene.add.text(tx, cy + 16, PROVIDER_NAME[p].toUpperCase(), light
+    ? { fontFamily: FONT, fontSize: '32px', color: '#202124' }
+    : { fontFamily: FONT, fontSize: '32px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0, 0.5);
+  const card = scene.add.container(0, 0, [g, check, t1, t2]);
+  return { card, check };
 }

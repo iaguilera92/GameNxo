@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
+import { awaitOp, playOp } from '../net/gameOps';
 import { addPortrait } from '../characters/portrait';
 import { MASTERY_STYLE, MASTERY_THRESHOLDS, masteryLevel, masteryProgress, masteryReward, masteryStyleItem, passiveOf } from '../domain/characterPassives';
 import type { SkinId } from '../characters/skins';
 import type { EmoteKind } from '../domain/emotes';
 import { mysteryIcon } from '../ui/mysteryIcon';
-import { claimMasteryAdBonus, claimMasteryReward, markTutorialSeen } from '../domain/operations';
+import { markTutorialSeen } from '../domain/operations';
 import { showRewarded } from '../ads/ads';
 import { commit, getPlayer } from '../domain/playerStore';
 import { GUIDE } from '../domain/tutorial';
@@ -399,6 +400,7 @@ export class MasteryScene extends Phaser.Scene {
     const cancelDrag = (pointer: Phaser.Input.Pointer) => {
       if (drag?.pointer === pointer) drag = undefined;
     };
+    let masteryClaiming = false;
     const endDrag = (pointer: Phaser.Input.Pointer) => {
       if (viewing && drag?.pointer === pointer && drag.x <= this.scale.width / 4) {
         const dx = pointer.x - drag.x;
@@ -408,7 +410,21 @@ export class MasteryScene extends Phaser.Scene {
       const prize = drag?.prize;
       if (!closing && !reveal && drag?.pointer === pointer && !drag.moved && prize !== undefined &&
         Math.hypot(drag.x - pointer.x, drag.y - pointer.y) <= 10 * root.scaleY && rewardAt(pointer) === prize) {
-        const result = commit((state) => claimMasteryReward(state, gain.skin, prize));
+        // (cambio 834) el cobro va por el servidor (el PREMIO OCULTO lo sortea él): se espera su respuesta; sin conexión no se cobra
+        if (masteryClaiming) return cancelDrag(pointer);
+        masteryClaiming = true;
+        void (async () => {
+        const reply = await awaitOp('maestria.cobrar', [gain.skin, prize]);
+        masteryClaiming = false;
+        if (!this.sys.isActive()) return;
+        if (!reply.ok) {
+          if (reply.error === 'sin_conexion') {
+            const t = this.add.text(this.scale.width / 2, this.scale.height * 0.86, 'Sin conexión. Toca otra vez', { fontFamily: FONT, fontSize: '26px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5).setDepth(100);
+            this.tweens.add({ targets: t, alpha: 0, delay: 2200, duration: 400, onComplete: () => t.destroy() });
+          }
+          return;
+        }
+        const result = { ok: true as const, ...(reply.out as { given: boolean; styleGranted?: boolean; emote?: EmoteKind; dupCash?: number }) };
         if (result.ok) {
           pending.delete(prize);
           if (pending.size === 0) shineTween?.stop();
@@ -427,8 +443,8 @@ export class MasteryScene extends Phaser.Scene {
               ...(rewardData.coins + rewardData.coins2v2 + rewardData.cash > 0 ? {
                 onDouble: async (animateDouble: () => void) => {
                   if (!(await showRewarded('mastery_reward_bonus'))) return false;
-                  const bonus = commit((state) => claimMasteryAdBonus(state, gain.skin, prize));
-                  if (!bonus.ok || !bonus.given) return false;
+                  const bonus = playOp('maestria.anuncio', [gain.skin, prize]); // (cambio 834) por el servidor
+                  if (!bonus.ok || !(bonus.out as { given: boolean }).given) return false;
                   animateDouble();
                   return true;
                 },
@@ -451,6 +467,7 @@ export class MasteryScene extends Phaser.Scene {
             });
           }
         }
+        })();
       }
       cancelDrag(pointer);
     };

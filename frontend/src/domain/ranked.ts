@@ -25,6 +25,7 @@ import { type RankedMatchHistory, type RankedOutcome, type WeeklyReward, newStat
 import type { RankId } from './ranks';
 import { type RiskStatus, riskStatus } from './riskMode';
 
+import { tally } from './earnings';
 export const ME = 'me';
 
 // ---------------------------------------------------------------- calendario
@@ -237,7 +238,7 @@ export interface Settlement {
  *    victoria; si no había ganado ningún juego se le devuelve la entrada y la partida no cuenta (propuesta pendiente, D9).
  * Ya no asciende al terminar la partida: el ascenso es semanal (syncRanked).
  */
-export function settleRanked(s: PlayerState, matchId: string, outcome: RankedOutcome, now: number, opts: { gamesWon?: number } = {}): RankedResult<{ settlement: Settlement }> {
+function settleRankedRaw(s: PlayerState, matchId: string, outcome: RankedOutcome, now: number, opts: { gamesWon?: number } = {}): RankedResult<{ settlement: Settlement }> {
   const n0 = syncRanked(s, now);
   const r0 = n0.ranked;
   if (r0.settled.includes(matchId))
@@ -283,7 +284,7 @@ export function abandonPending(s: PlayerState, now: number): PlayerState {
 }
 
 /** Cobra (o descarta, si no era elegible) la recompensa de una semana. Idempotente. */
-export function claimWeekly(s: PlayerState, week: string): RankedResult<{ reward: WeeklyReward; given: boolean }> {
+function claimWeeklyRaw(s: PlayerState, week: string): RankedResult<{ reward: WeeklyReward; given: boolean }> {
   const i = s.ranked.rewards.findIndex((w) => w.week === week);
   if (i < 0) return fail('not_found');
   const w = s.ranked.rewards[i];
@@ -467,4 +468,14 @@ export function sanitizeRanked(raw: unknown): PlayerState['ranked'] {
     bestLeague: ((b: RankId) => (LEAGUE_ORDER.indexOf(b) >= LEAGUE_ORDER.indexOf(leagueId) ? b : leagueId))(leagueOr(o.bestLeague, leagueId)),
     demotion: d && typeof d === 'object' ? { from: leagueOr(d.from, leagueId), to: leagueOr(d.to, leagueId), coinsCut: int0(d.coinsCut) } : null,
   };
+}
+
+/** (cambio 821) settleRanked + lo ganado en 'liga_1v1' (domain/earnings.ts) */
+export function settleRanked(...a: Parameters<typeof settleRankedRaw>): ReturnType<typeof settleRankedRaw> {
+  return tally(a[0], settleRankedRaw(...a), 'liga_1v1');
+}
+
+/** (cambio 821) claimWeekly + lo ganado en 'liga_1v1' (domain/earnings.ts) */
+export function claimWeekly(...a: Parameters<typeof claimWeeklyRaw>): ReturnType<typeof claimWeeklyRaw> {
+  return tally(a[0], claimWeeklyRaw(...a), 'liga_1v1');
 }

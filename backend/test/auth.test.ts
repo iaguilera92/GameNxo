@@ -242,3 +242,17 @@ test('rutas: sin BD 503; límite de cuentas de invitado nuevas por IP', async ()
     await s.close();
   }
 });
+
+test('(cambio 838) borrar cuenta: sin sesión no; con sesión la borra y la sesión deja de valer', async () => {
+  const { svc } = setup();
+  const s = await server(svc);
+  try {
+    const g = await s.call('POST', '/guest', { device: 'Android' });
+    const token = g.body.token as string;
+    assert.equal((await s.call('DELETE', '/cuenta')).status, 401);
+    assert.equal((await s.call('DELETE', '/cuenta', undefined, token)).status, 200);
+    assert.equal((await s.call('GET', '/me', undefined, token)).status, 401);
+  } finally {
+    await s.close();
+  }
+});

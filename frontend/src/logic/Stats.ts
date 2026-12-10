@@ -1,12 +1,14 @@
 import { getPlayer } from '../domain/playerStore';
 
 /**
- * Estadísticas del jugador en este dispositivo: victorias totales (BOT, Ranked y online).
+ * Estadísticas del jugador. (cambio 837) Los TOTALES (totalWins / totalPlayed) ya salen de la cuenta (domain/matchStats.ts matchTotals, BD);
+ * lo de abajo (localStorage) solo evita contar dos veces en esta pantalla.
  *
  * Va en su propia clave de localStorage y NO dentro de PlayerState a propósito: así no hay que tocar el esquema
  * ni la migración del jugador (domain/player.ts, domain/migrate.ts). La primera vez arranca con las victorias
  * Ranked que ya tenía el jugador, para no empezar de cero.
  */
+import { matchTotals } from '../domain/matchStats';
 const KEY = 'gamenxo.stats.v1';
 /** ids de partidas ya contadas (evita contar dos veces la misma si la escena de resultados se repite) */
 const MAX_IDS = 50;
@@ -47,7 +49,7 @@ function save(s: Stats) {
 
 /** Victorias totales del jugador. */
 export function totalWins(): number {
-  return load().wins;
+  return matchTotals(getPlayer()).won; // (cambio 837) de la cuenta (BD), no del teléfono: se ve igual en otro dispositivo
 }
 
 /** Suma una victoria (una sola vez por `matchId`). Devuelve el total. */
@@ -63,7 +65,7 @@ export function recordWin(matchId: string): number {
 
 /** Partidas jugadas (terminadas: ganadas, perdidas o rendidas). */
 export function totalPlayed(): number {
-  return load().played;
+  return matchTotals(getPlayer()).played; // (cambio 837) de la cuenta (BD)
 }
 
 /** Suma una partida jugada (una sola vez por `matchId`). Devuelve el total. */

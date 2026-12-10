@@ -1,4 +1,5 @@
 import { commit, getPlayer } from '../domain/playerStore';
+import { awaitOp, playOp } from '../net/gameOps';
 import { gameClock, setServerTime } from '../domain/timeSource';
 import * as risk from '../domain/riskMode';
 import { fetchRisk, postRiskActivate } from '../net/riskApi';
@@ -20,8 +21,12 @@ const now = () => gameClock.now();
 /** Arranque: una partida Ranked que quedó a medias (app cerrada) cuenta como abandono; cierra semana / mes. */
 export function bootRanked() {
   const before = getPlayer();
-  const after = ranked.abandonPending(before as never, now());
-  if (after !== before) commit(() => ({ ok: true as const, state: after }));
+  // (cambio 834) por el servidor si había partida a medias (abandono); si no, solo se pone al día local
+  if (before.ranked.pending) playOp('liga.abandono', []);
+  else {
+    const after = ranked.abandonPending(before as never, now());
+    if (after !== before) commit(() => ({ ok: true as const, state: after }));
+  }
   syncLeague2v2(); // LIGA 2v2: cierra su semana igual
 }
 
@@ -54,20 +59,26 @@ export function newMatchId(): string {
   return `m-${Date.now().toString(36)}-${[...a].map((x) => x.toString(36)).join('')}`;
 }
 
+/** (cambio 834) la entrada la cobra el servidor */
 export function enterRanked(matchId: string, bet: number) {
-  return commit((s) => ranked.enterRanked(s, matchId, bet, now()));
+  return playOp('liga.entrar', [matchId, bet]);
 }
 
 /** Liquida la partida Ranked en curso (si la hay). null = no había partida Ranked pendiente. */
 export function settleCurrentRanked(outcome: RankedOutcome): ranked.Settlement | null {
   const p = getPlayer().ranked.pending;
   if (!p) return null;
-  const res = commit((s) => ranked.settleRanked(s, p.matchId, outcome, now()));
-  return res.ok ? res.settlement : null;
+  if (outcome !== 'win' && outcome !== 'loss' && outcome !== 'surrender') {
+    const res = commit((s) => ranked.settleRanked(s, p.matchId, outcome, now()));
+    return res.ok ? res.settlement : null;
+  }
+  const res = playOp('liga.liquidar', [p.matchId, outcome]); // (cambio 834) por el servidor
+  return res.ok ? (res.out as { settlement: ranked.Settlement }).settlement : null;
 }
 
-export function claimWeekly(week: string) {
-  return commit((s) => ranked.claimWeekly(s, week));
+export function claimWeekly(week: string): { ok: true; given: boolean } | { ok: false; error: string } {
+  const r = playOp('liga.semana', [week]); // (cambio 834) por el servidor
+  return r.ok ? { ok: true, given: (r.out as { given: boolean }).given } : r;
 }
 
 /** Resultados semanales pendientes de revisar o cobrar. */
@@ -76,17 +87,13 @@ export const pendingWeekly = () => getPlayer().ranked.rewards.filter((w) => !w.c
 /** Consume el aviso una sola vez entre ambas pestañas y futuras visitas a Liga. */
 export function consumeClosedLeagueSeason(): string | undefined {
   const { closedSeason } = getPlayer().ranked;
-  if (closedSeason) commit((s) => ({
-    ok: true as const,
-    state: { ...s, ranked: { ...s.ranked, closedSeason: undefined } },
-  }));
+  if (closedSeason) playOp('liga.temporada_vista', []); // (cambio 836) por el servidor
   return closedSeason;
 }
 
 export function markRankedSeen() {
   const before = getPlayer();
-  const after = ranked.markRankedSeen(before as never);
-  if (after !== before) commit(() => ({ ok: true as const, state: after }));
+  if (ranked.markRankedSeen(before as never) !== before) playOp('liga.visto', []); // (cambio 836) por el servidor
 }
 
 // ---------------------------------------------------------------- MODO RIESGO x2
@@ -143,16 +150,24 @@ export const loginStatus = () => login.loginStatus(getPlayer() as never, now());
 export function claimShopGift(cash = 0, force = false) {
   return commit((s) => shopGift.claimGift(s, now(), Math.random, cash, force));
 }
+/**
+ * (cambio 832) cobrar el REGALO de la Tienda: se sortea, así que con el servidor lo decide él (sin conexión: 'sin_conexion').
+ * `guide` = el de la guía del nivel 5 (el servidor revisa que no se haya usado).
+ */
+export async function claimShopGiftAsync(guide: boolean): Promise<{ ok: true; amount: number; kind: shopGift.GiftKind } | { ok: false; error: string }> {
+  const r = await awaitOp('tienda.regalo', [guide]);
+  return r.ok ? { ok: true, ...(r.out as { amount: number; kind: shopGift.GiftKind }) } : r;
+}
 export function shopGiftStatus() {
   return shopGift.giftStatus(getPlayer(), now());
 }
 
-export function claimLogin(override?: login.LoginReward) {
-  return commit((s) => login.claimLogin(s, now(), override));
+/** (cambio 830) por net/gameOps.ts (el servidor lo cobra). `override` = el premio de la guía del nivel 3 (el servidor revisa si vale) */
+export function claimLogin(override?: login.LoginReward): { given: login.LoginReward | null; day: number } {
+  const r = playOp('diario.cobrar', [!!override]);
+  return r.ok ? (r.out as { given: login.LoginReward | null; day: number }) : { given: null, day: 0 };
 }
-export function claimLoginRewardAdBonus(override?: login.LoginReward) {
-  return commit((s) => {
-    const res = login.claimLoginAdBonus(s, now(), override);
-    return { ok: true as const, state: res.state, given: res.given };
-  });
+export function claimLoginRewardAdBonus(override?: login.LoginReward): { given: login.LoginReward | null } {
+  const r = playOp('diario.anuncio', [!!override]);
+  return r.ok ? (r.out as { given: login.LoginReward | null }) : { given: null };
 }

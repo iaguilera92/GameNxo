@@ -57,6 +57,8 @@ export interface Room {
   pointSeq: Record<string, number>;
   /** (27-11-2026) sala PRIVADA (duelo entre amigos): solo se une quien busca con la misma clave */
   key?: string;
+  /** (cambio 824) amistoso (sin liga): la busca quien creó la sala con `friendly`; sin clave ni esto, un 1v1 online es de la LIGA */
+  friendly?: boolean;
 }
 
 export interface Timers {
@@ -122,13 +124,14 @@ export class RoomManager {
   }
 
   /** JUGAR: unirse a una sala en espera o crear una. */
-  find(playerId: string, profile: PlayerProfile, mode: GameMode = '1v1', key?: string, lastAmbiente?: string | null): FindResult {
+  find(playerId: string, profile: PlayerProfile, mode: GameMode = '1v1', key?: string, lastAmbiente?: string | null, friendly = false): FindResult {
     const cur = this.roomOf(playerId);
     if (cur) return { type: 'error', code: cur.status === 'WAITING' ? 'already_searching' : 'already_in_room' };
     // la sala en espera más antigua de OTRO jugador
     let target: Room | undefined;
+    const blockedFriendlyLeague = (league?: string) => league === 'gold' || league === 'platinum' || league === 'diamond' || league === 'challenger';
     for (const r of this.rooms.values())
-      if (r.status === 'WAITING' && r.mode === mode && r.key === key && r.players.length === 1 && r.players[0].id !== playerId && (!target || r.createdAt < target.createdAt)) target = r;
+      if (r.status === 'WAITING' && r.mode === mode && r.key === key && r.players.length === 1 && r.players[0].id !== playerId && (!friendly || (!blockedFriendlyLeague(profile.league) && !blockedFriendlyLeague(r.players[0].profile.league))) && (!target || r.createdAt < target.createdAt)) target = r;
     if (target) {
       this.clearSearch(target.id);
       const previousHostAmbiente = target.players[0].lastAmbiente;
@@ -155,6 +158,7 @@ export class RoomManager {
       result: null,
       pointSeq: {},
       ...(key ? { key } : {}),
+      ...(friendly ? { friendly: true } : {}),
     };
     this.rooms.set(room.id, room);
     this.playerRoom.set(playerId, room.id);

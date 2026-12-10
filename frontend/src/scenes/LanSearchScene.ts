@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { loadBet2v2 } from '../ui/PlayEntry2v2';
 import { queuePortraitLoads } from '../characters/portrait';
 import { queueMascotaPerfil } from '../mascotas/mascotaArt';
 import { getPlayer } from '../domain/playerStore';
@@ -186,7 +187,7 @@ export class LanSearchScene extends Phaser.Scene {
           tr.off('disconnect', onDisc as (d: never) => void);
         });
         const p = getProfile();
-        tr.emit(EV.FIND, { mode: this.mode, device: riskPlayerId(), ...(this.duelKey ? { key: this.duelKey } : {}), ...(this.mode === '1v1' ? { lastAmbiente: lastSinglesAmbiente() } : {}), profile: { name: p.name, level: p.level, skin: p.skin, zoneStats: p.zoneStats, charge: p.charge, color: p.color, wins: totalWins(), masteredCharacters: completedMasteries(getPlayer().mastery), frame: equippedFrame(getPlayer() as PlayerState) ?? undefined, zone: getPlayer().equipped.zone, mascota: getPlayer().equipped.mascota } });
+        tr.emit(EV.FIND, { mode: this.mode, device: riskPlayerId(), ...(this.duelKey ? { key: this.duelKey } : {}), ...(this.mode === '1v1' ? { lastAmbiente: lastSinglesAmbiente() } : {}), ...(this.fallback.unranked ? { friendly: true } : {}), profile: { name: p.name, level: p.level, skin: p.skin, zoneStats: p.zoneStats, charge: p.charge, color: p.color, wins: totalWins(), masteredCharacters: completedMasteries(getPlayer().mastery), frame: equippedFrame(getPlayer() as PlayerState) ?? undefined, league: rankedView().league, zone: getPlayer().equipped.zone, mascota: getPlayer().equipped.mascota, ...(this.mode === '2v2' && loadBet2v2() === 2 ? { bet2v2: 2 } : {}) } }); // (cambio 839) la apuesta 2v2 la paga el servidor
         this.cleanup.push(() => {
           // salir de la escena sin emparejar = cancelar la búsqueda (no queda sala fantasma)
           if (!this.matched) tr.emit(EV.CANCEL);

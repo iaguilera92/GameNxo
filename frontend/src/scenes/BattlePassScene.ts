@@ -1,4 +1,5 @@
 import { installTapSound, uiSound } from '../fx/uiSound';
+import { awaitOp, playOp } from '../net/gameOps';
 import { releaseSceneTexturesOnExit } from '../ui/sceneTextures';
 import Phaser from 'phaser';
 import { drawCardShine } from '../ui/shapes';
@@ -13,7 +14,7 @@ import { GUIDE, guidedStep } from '../domain/tutorial';
 import { isUnlocked } from '../domain/unlocks';
 import { markTutorialSeen } from '../domain/operations';
 import { guideFocus } from '../ui/guideFocus';
-import { BP_SEASON, BP_TIERS, type BpReward, type BpTrack, bpBonusSpinIndex, bpBuyPremium, bpCanClaim, bpClaim, bpClaimBonus, bpClaimWelcome, bpLevel, syncSeason } from '../domain/battlePass';
+import { BP_SEASON, BP_TIERS, type BpReward, type BpTrack, bpBonusSpinIndex, bpCanClaim, bpLevel, syncSeason } from '../domain/battlePass';
 import type { PlayerState } from '../domain/player';
 import { type ChargeFxId, chargeFxDef } from '../domain/chargeFx';
 import type { EmoteKind } from '../domain/emotes';
@@ -599,8 +600,8 @@ export class BattlePassScene extends Phaser.Scene {
     hit.on('pointerup', (p: Phaser.Input.Pointer) => {
       // la máscara no recorta los toques: solo dentro de la zona visible de la lista
       if (this.moved > 12 || p.y < this.listTop) return;
-      if (welcome) this.claimWelcome(track, cx, c.y + cy + this.list.y);
-      else this.claim(track, row, cx, c.y + cy + this.list.y);
+      if (welcome) void this.claimWelcome(track, cx, c.y + cy + this.list.y);
+      else void this.claim(track, row, cx, c.y + cy + this.list.y);
     });
     c.add(hit);
     if (passiveZone) c.bringToTop(passiveZone); // la celda entera reclama, salvo la franja de la pasiva
@@ -826,9 +827,9 @@ export class BattlePassScene extends Phaser.Scene {
     const s = getPlayer() as PlayerState;
     let index = bpBonusSpinIndex(s);
     if (!s.bp.bonusClaimed) {
-      const res = commit((state) => bpClaimBonus(state));
+      const res = playOp('pase.bonus', []); // (cambio 832) lo revisa el servidor
       if (!res.ok) return this.toast('Completa el pase para desbloquear el bonus');
-      index = res.bonusIndex;
+      index = (res.out as { bonusIndex: number }).bonusIndex;
       this.cameras.main.fadeOut(160, 0, 0, 0);
       this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Wheel', { index, bonus: true }));
       return;
@@ -908,9 +909,24 @@ export class BattlePassScene extends Phaser.Scene {
   }
 
   // ================================================================ acciones
-  private claim(track: BpTrack, tier: number, x: number, y: number) {
-    const res = commit((s) => bpClaim(s, track, tier));
-    if (!res.ok) return this.toast(res.error === 'not_premium' ? 'Necesitas el Pase Premium' : 'Aún no disponible');
+  /** (cambio 832) cobrar va por el servidor (el SORPRESA lo sortea él): se espera su respuesta; sin conexión no se cobra */
+  private claimBusy = false;
+  private async claimOp(op: 'pase.cobrar' | 'pase.bienvenida', args: unknown[]): Promise<{ given: BpReward; dupCash?: number } | { error: string } | null> {
+    if (this.claimBusy) return null;
+    this.claimBusy = true;
+    try {
+      const r = await awaitOp(op, args);
+      if (!this.scene.isActive()) return null;
+      return r.ok ? (r.out as { given: BpReward; dupCash?: number }) : { error: r.error };
+    } finally {
+      this.claimBusy = false;
+    }
+  }
+
+  private async claim(track: BpTrack, tier: number, x: number, y: number) {
+    const res = await this.claimOp('pase.cobrar', [track, tier]);
+    if (!res) return;
+    if ('error' in res) return this.toast(res.error === 'sin_conexion' ? 'Sin conexión. Toca otra vez' : res.error === 'not_premium' ? 'Necesitas el Pase Premium' : 'Aún no disponible');
     this.burst(x, y, track === 'prem' ? GOLD : 0x8fd0ff);
     this.rewardFx(res.given, x, y, res.dupCash);
   }
@@ -1328,15 +1344,16 @@ export class BattlePassScene extends Phaser.Scene {
     return KEY;
   }
 
-  private claimWelcome(track: BpTrack, x: number, y: number) {
-    const res = commit((s) => bpClaimWelcome(s, track));
-    if (!res.ok) return this.toast(res.error === 'not_premium' ? 'Necesitas el Pase Premium' : 'Regalo ya reclamado');
+  private async claimWelcome(track: BpTrack, x: number, y: number) {
+    const res = await this.claimOp('pase.bienvenida', [track]);
+    if (!res) return;
+    if ('error' in res) return this.toast(res.error === 'sin_conexion' ? 'Sin conexión. Toca otra vez' : res.error === 'not_premium' ? 'Necesitas el Pase Premium' : 'Regalo ya reclamado');
     this.burst(x, y, track === 'prem' ? GOLD : 0x8fd0ff);
     this.rewardFx(res.given, x, y, res.dupCash);
   }
 
   private buyPremium() {
-    const res = commit((s) => bpBuyPremium(s));
+    const res = playOp('pase.premium', []); // (cambio 832) lo cobra el servidor
     if (!res.ok) {
       const cash = getPlayer().gems;
       if (res.error === 'real_money') return this.toast(`Pase Premium ${BP_SEASON.premiumRealPrice} · pago con dinero real: próximamente`);

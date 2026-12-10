@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
+import { playOp } from '../net/gameOps';
 import { FONT } from './theme';
 import { modeBand, modeShape } from './modeButtons';
 import { CHEST_TEX, GOLD, NAVY, chestImage, coinIcon, drawChestIcon } from './wheelArt';
-import { CHEST, chestStatus, formatChestClock, formatChestTime, openChest, type ChestReward } from '../domain/chest';
-import { commit, getPlayer } from '../domain/playerStore';
+import { CHEST, chestStatus, formatChestClock, formatChestTime, type ChestReward } from '../domain/chest';
+import { getPlayer } from '../domain/playerStore';
 import { drawFadingRays } from './fadeRays';
 import { gameClock } from '../domain/timeSource';
 import { arcadeButton } from './modeButtons';
@@ -86,14 +87,9 @@ export function chestButton(scene: Phaser.Scene, x: number, y: number, onToast: 
 
   /** abre el cofre (skipWait: tras ver el anuncio) y muestra el premio; la card desaparece */
   const open = (skipWait: boolean) => {
-    const now = gameClock.now();
-    let got: { reward: ChestReward; level: number } | null = null;
-    commit((s) => {
-      const o = openChest(s as never, now, skipWait);
-      if (!o) return { ok: false as const, error: 'not_ready' };
-      got = { reward: o.reward, level: o.level };
-      return { ok: true as const, state: o.state };
-    });
+    // (cambio 830) por net/gameOps.ts: con el servidor, él lo abre (el premio del cofre no se sortea: se ve al instante)
+    const r = playOp('cofre.abrir', [skipWait]);
+    const got = r.ok ? (r.out as { reward: ChestReward; level: number }) : null;
     if (!got) return false;
     showChestReward(scene, got);
     if (c.active) scene.tweens.add({ targets: c, scale: 0, alpha: 0, duration: 260, ease: 'Back.easeIn', onComplete: () => c.destroy() });

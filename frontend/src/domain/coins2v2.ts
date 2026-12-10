@@ -5,6 +5,7 @@
  */
 import { type PlayerState, clonePlayer } from './player';
 
+import { tally } from './earnings';
 export const COINS_2V2 = {
   win: 30,
   loss: 15,
@@ -44,7 +45,7 @@ export const friendly2v2 = (coins: number) => Math.max(0, Math.floor(coins)) < C
 export const effectiveBet2v2 = (coins: number, wanted: number): number => stakes2v2(coins).find((s) => s.bet === wanted && s.affordable)?.bet ?? 1;
 
 /** Aplica un resultado: nuevo estado y cuánto cambió de verdad (perder con 5 monedas resta 5, no 15). */
-export function apply2v2Result(s: PlayerState, r: Result2v2, wantedBet = 1): { state: PlayerState; before: number; after: number; delta: number; bet: number } {
+function apply2v2ResultRaw(s: PlayerState, r: Result2v2, wantedBet = 1): { state: PlayerState; before: number; after: number; delta: number; bet: number } {
   const before = Math.max(0, Math.floor(s.coins2v2 ?? 0));
   const bet = effectiveBet2v2(before, wantedBet); // la apuesta elegida (x2 solo si se puede cubrir)
   const after = Math.max(0, before + delta2v2(r, bet));
@@ -64,4 +65,9 @@ export function addCoins2v2(s: PlayerState, amount: number): PlayerState {
 /** Valida lo guardado (entero > 0; si no, sin campo). */
 export function sanitizeCoins2v2(raw: unknown): number | undefined {
   return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : undefined;
+}
+
+/** (cambio 821) apply2v2Result + lo ganado en 'liga_2v2' (domain/earnings.ts) */
+export function apply2v2Result(...a: Parameters<typeof apply2v2ResultRaw>): ReturnType<typeof apply2v2ResultRaw> {
+  return tally(a[0], apply2v2ResultRaw(...a), 'liga_2v2');
 }

@@ -1,13 +1,13 @@
 import type Phaser from 'phaser';
-import { commit, getPlayer } from '../domain/playerStore';
-import { spendCoins } from '../domain/operations';
+import { getPlayer } from '../domain/playerStore';
 import { tutorialStakes } from '../domain/tutorialMatch';
-import { addCoins } from './Profile';
+import { playOp } from '../net/gameOps';
 
 /**
- * (03-12-2026, usuario) APUESTA DEL TUTORIAL (niveles 10 a 19, domain/tutorialMatch.ts): la entrada se paga al empezar el partido
- * (MatchmakingScene, como la Liga) y la liquida el resultado (MatchEndScene). Lo apostado vive en el registro del juego: si se sale del
- * partido sin terminarlo, el MENÚ lo descarta (se pierde, como rendirse).
+ * (03-12-2026, usuario) APUESTA DEL TUTORIAL (niveles 10 a 19, domain/tutorialMatch.ts). (cambio 835) La liquida ENTERA el servidor al
+ * terminar el partido ('partido.fin', domain/matchRewards.ts): ganar suma premio − entrada, perder queda igual y rendirse resta la entrada.
+ * Aquí solo se anota que el partido va con apuesta (registro del juego). Si se sale del partido sin terminarlo, el MENÚ la da por perdida
+ * ('tutorial.abandono': resta la entrada, como rendirse).
  */
 const KEY = 'tutorial.bet';
 
@@ -18,12 +18,10 @@ export interface TutorialBetResult {
   delta: number;
 }
 
-/** Registra la entrada una vez. Con saldo insuficiente, el rival pone todo el premio. */
+/** Anota la apuesta una vez (con saldo insuficiente, el rival pone todo el premio). Ya no se cobra aquí. */
 export function startTutorialBet(reg: Phaser.Data.DataManager) {
   if (reg.has(KEY)) return;
-  const stakes = tutorialStakes(getPlayer().coins);
-  if (stakes.entry > 0) commit((s) => spendCoins(s, stakes.entry));
-  reg.set(KEY, stakes);
+  reg.set(KEY, tutorialStakes(getPlayer().coins));
 }
 
 export function hasPaidTutorialBet(reg: Phaser.Data.DataManager): boolean {
@@ -31,17 +29,16 @@ export function hasPaidTutorialBet(reg: Phaser.Data.DataManager): boolean {
   return (bet?.entry ?? 0) > 0;
 }
 
-/** Liquida una vez: ganar paga el premio y perder devuelve la entrada. */
-export function settleTutorialBet(reg: Phaser.Data.DataManager, result: 'win' | 'loss' | 'surrender'): TutorialBetResult | null {
-  const b = reg.get(KEY) as { entry: number; prize: number } | undefined;
-  if (!b) return null;
+/** (cambio 835) ¿este partido iba con apuesta? (se consume una vez; la liquida 'partido.fin') */
+export function takeTutorialBet(reg: Phaser.Data.DataManager): boolean {
+  if (!reg.has(KEY)) return false;
   reg.remove(KEY);
-  const payout = result === 'win' ? b.prize : result === 'loss' ? b.entry : 0;
-  if (payout > 0) addCoins(payout);
-  return { entry: b.entry, pot: b.prize, delta: payout - b.entry };
+  return true;
 }
 
-/** Descarta una apuesta que quedó sin liquidar (se salió del partido sin terminarlo). */
+/** Partido sin terminar: la apuesta se pierde (como rendirse). */
 export function dropTutorialBet(reg: Phaser.Data.DataManager) {
+  if (!reg.has(KEY)) return;
   reg.remove(KEY);
+  playOp('tutorial.abandono', []);
 }

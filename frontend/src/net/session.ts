@@ -18,8 +18,8 @@ import { Capacitor } from '@capacitor/core';
 import { serverUrl } from './config';
 import { isDevMode } from '../domain/devMode';
 import type { AuthProvider } from '../domain/account';
-import { facebookAvailable, facebookProof } from './facebookProof';
-import { googleAvailable, googleProof } from './googleProof';
+import { facebookAvailable, facebookProof, facebookSignOut } from './facebookProof';
+import { googleAvailable, googleProof, googleSignOut } from './googleProof';
 import { getPlayer } from '../domain/playerStore';
 import { needsOnboarding } from '../domain/operations';
 
@@ -98,6 +98,52 @@ export function onSessionChange(fn: (s: StoredSession) => void) {
 /** la sesión guardada (puede no tener cuenta todavía: sin servidor aún no se entró) */
 export const currentSession = (): Readonly<StoredSession> => load();
 
+/** (cambio 825) plataforma de la cuenta de esta sesión (con la que entró o la primera vinculada); invitado o sin sesión = null */
+export function sessionProvider(s: Readonly<StoredSession> = load()): AuthProvider | null {
+  const ok = (k: unknown): k is AuthProvider => k === 'facebook' || k === 'google' || k === 'apple' || k === 'playgames';
+  if (!s.account) return null;
+  return ok(s.via) ? s.via : (s.keys ?? []).find(ok) ?? null;
+}
+
+/**
+ * (10-12-2026, usuario, cambio 825) CERRAR SESIÓN de una cuenta con plataforma: este teléfono olvida la sesión (el progreso queda en la cuenta)
+ * y las plataformas su login, para poder elegir otra. Al reiniciar se abre INICIAR SESIÓN: con un Facebook / Google sin cuenta nace una
+ * cuenta NUEVA; con uno que ya tiene, se entra a esa.
+ */
+/**
+ * (10-12-2026, usuario, cambio 838) BORRAR LA CUENTA (Google Play lo exige): el servidor borra la cuenta y TODO su progreso; este teléfono
+ * olvida la sesión, el login de Google / Facebook, lo que quedaba por mandar y la copia del progreso. Quien llama reinicia la app.
+ * 'sin_conexion' = no se borró nada (se puede reintentar).
+ */
+export async function deleteAccount(): Promise<'ok' | 'sin_conexion' | 'sesion'> {
+  const s = load();
+  if (!s.token || !serverUrl()) return 'sin_conexion';
+  const r = await api('/cuenta', 'DELETE', undefined, s.token);
+  if (!r) return 'sin_conexion';
+  if (r.status === 401) return 'sesion';
+  if (r.status !== 200) return 'sin_conexion';
+  const id = s.account?.id;
+  try {
+    if (id) localStorage.removeItem(`gamenxo.ops.${id}`);
+    localStorage.removeItem('gamenxo.sync');
+    localStorage.removeItem('gamenxo.player.respaldo');
+  } catch {
+    /* sin almacenamiento */
+  }
+  await signOutAccount();
+  return 'ok';
+}
+
+export async function signOutAccount() {
+  await Promise.all([googleSignOut(), facebookSignOut()]);
+  try {
+    localStorage.removeItem(storageKey());
+  } catch {
+    /* sin almacenamiento */
+  }
+  for (const fn of listeners) fn({});
+}
+
 /** cabecera para las llamadas al servidor que piden la cuenta (vacía sin sesión) */
 export function authHeader(): Record<string, string> {
   const t = load().token;
@@ -107,7 +153,7 @@ export function authHeader(): Record<string, string> {
 type Reply = { status: number; body: Record<string, unknown> } | null;
 
 /** llamada a /api/auth/... (null = sin servidor o sin respuesta) */
-async function api(path: string, method: 'GET' | 'POST', body?: unknown, token?: string): Promise<Reply> {
+async function api(path: string, method: 'GET' | 'POST' | 'DELETE', body?: unknown, token?: string): Promise<Reply> {
   const base = serverUrl();
   if (!base) return null;
   const ctl = new AbortController();

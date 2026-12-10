@@ -97,6 +97,17 @@ export class AuthService {
     return { account, keys };
   }
 
+  /**
+   * (10-12-2026, usuario, cambio 838) BORRAR LA CUENTA (lo exige Google Play): borra la fila de `usuarios` y, en cascada, TODO lo del
+   * jugador (progreso, ítems, ligas, pase, amigos, sesiones, llaves de Google / Facebook). Las compras con dinero real (`transacciones`)
+   * quedan sin dueño (usuario_id null) por contabilidad. Devuelve el id borrado.
+   */
+  async deleteMe(token: unknown): Promise<string> {
+    const { account } = await this.authenticate(token);
+    await this.store.deleteAccount(account.id);
+    return account.id;
+  }
+
   async logout(token: unknown): Promise<void> {
     const { sessionId } = await this.authenticate(token);
     await this.store.revokeSession(sessionId, this.iso());

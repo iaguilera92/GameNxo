@@ -10,12 +10,15 @@ import { matchLog } from '../socket/handlers/index.js';
 import { LOG_PARTIDO, LOG_PARTIDO_2V2 } from '../socket/matchLog.js';
 import { CONFIG } from '../config/env.js';
 import { riskRouter } from './riskRoutes.js';
-import { RiskStore } from '../risk/riskMode.js';
-import { friendsRouter } from './friendsRoutes.js';
+import { RiskStore, supabaseRiskDb } from '../risk/riskMode.js';
+import { friendsRouter, type GiftGranter } from './friendsRoutes.js';
 import { sharedFriendsStore } from '../friends/friendsStore.js';
-import type { DbStatus } from '../db/supabase.js';
+import type { DbStatus, SupabaseDb } from '../db/supabase.js';
+import type { Authenticator } from '../profile/profile.js';
+import { supabaseFriendsDb } from '../friends/friendsDb.js';
 
-export function apiRouter(getRooms: () => RoomManager | null, getDb: () => DbStatus = () => ({ configured: false })) {
+/** (cambio 823) `deps`: la BD y el inicio de sesión (amigos y modo riesgo van por CUENTA; sin BD responden 503) */
+export function apiRouter(getRooms: () => RoomManager | null, getDb: () => DbStatus = () => ({ configured: false }), deps: { db: SupabaseDb | null; auth: Authenticator | null; gift?: () => GiftGranter | null } = { db: null, auth: null }) {
   const r = Router();
   r.get('/health', (_req, res) => {
     // (09-12-2026) estado de la BD: solo configurada / conectada (el detalle del error va al log del servidor, no a un endpoint público)
@@ -80,8 +83,9 @@ export function apiRouter(getRooms: () => RoomManager | null, getDb: () => DbSta
     createReadStream(bugFile).on('error', () => res.status(404).end('sin reportes')).pipe(res);
   });
   // MODO RIESGO x2 (evento semanal de Ranked): el servidor registra la activación y fija el multiplicador
-  r.use('/risk-mode', riskRouter(new RiskStore(process.env.RISK_DATA_FILE ?? 'data/risk-mode.json')));
-  // (27-11-2026, usuario) AMIGOS entre invitados: código NOMBRE#1234, solicitudes y regalos
-  r.use('/friends', friendsRouter(sharedFriendsStore()));
+  // (cambio 823) por cuenta, guardado en usuarios_modo_riesgo
+  r.use('/risk-mode', riskRouter(new RiskStore(null, Date.now, deps.db ? supabaseRiskDb(deps.db) : null), () => deps.auth));
+  // (27-11-2026, usuario) AMIGOS: código NOMBRE#111, solicitudes y regalos. (cambio 823) por cuenta, en la BD
+  r.use('/friends', friendsRouter(sharedFriendsStore(deps.db ? supabaseFriendsDb(deps.db) : null), () => deps.auth, deps.gift));
   return r;
 }

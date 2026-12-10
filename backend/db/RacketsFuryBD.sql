@@ -7,7 +7,7 @@
 -- Se puede ejecutar más de una vez: crea solo lo que falta y NO pisa filas que ya existen (los precios cambiados en la BD se conservan).
 -- Si la BD se creó con una versión anterior de este script, la sección 8 le agrega primero las columnas nuevas.
 --
--- 68 tablas. Datos iniciales:
+-- 70 tablas. Datos iniciales:
 --   rarezas                       4
 --   personajes_pasivas            5
 --   personajes                   11
@@ -538,9 +538,14 @@ create table if not exists public.usuarios_ruleta_giros (
   premio_tipo text check (premio_tipo in ('coins', 'coins2v2', 'xp', 'cash', 'item', 'chest')),
   premio_cantidad integer not null default 0 check (premio_cantidad >= 0),
   premio_item_id text references public.items(id),
+  premio_base_cantidad integer check (premio_base_cantidad >= 0),
+  premio_nombre text,
   cobrado boolean not null default false,
   duplicado_anuncio boolean not null default false,
-  creado_en timestamptz not null default now()
+  presentado boolean not null default false,
+  semilla bigint check (semilla is null or semilla between 0 and 4294967295), -- (cambio 830) la sortea el servidor al girar
+  creado_en timestamptz not null default now(),
+  unique (usuario_id, extra, indice)
 );
 create index if not exists usuarios_ruleta_giros_usuario_idx on public.usuarios_ruleta_giros (usuario_id, ciclo);
 
@@ -586,14 +591,29 @@ create table if not exists public.usuarios_modo_riesgo (
   activado_en timestamptz not null
 );
 
+-- (10-12-2026, usuario, cambio 824) SOLO contadores por modo (una fila por cuenta y modo; no se guardan partidas). Los modos online
+-- (1v1_online = amistoso o duelo, ranked, 2v2_online) los anota el SERVIDOR al terminar el partido; los de este teléfono contra bots
+-- (1v1_bot, ranked_bot, 2v2, evento) llegan con el perfil y nunca bajan.
 create table if not exists public.usuarios_estadisticas (
   usuario_id uuid not null references public.usuarios(id) on delete cascade,
-  modo text not null check (modo in ('1v1_bot', '1v1_online', 'ranked', '2v2', '2v2_online', 'evento')),
+  modo text not null check (modo in ('1v1_bot', '1v1_online', 'ranked', 'ranked_bot', '2v2', '2v2_online', 'evento')),
   jugadas integer not null default 0 check (jugadas >= 0),
   ganadas integer not null default 0 check (ganadas >= 0),
   perdidas integer not null default 0 check (perdidas >= 0),
   abandonos integer not null default 0 check (abandonos >= 0),
+  games_ganados integer not null default 0 check (games_ganados >= 0),
+  games_perdidos integer not null default 0 check (games_perdidos >= 0),
+  ultima_partida timestamptz,
   primary key (usuario_id, modo)
+);
+
+-- (10-12-2026, usuario, cambio 835) PARTIDOS YA PAGADOS: el servidor entrega los premios de cada partido UNA vez (EXP, monedas, misiones,
+-- maestría, rachas). Solo los últimos 30 de cada cuenta; pagada_en = hora del servidor (no paga dos partidos con muy poco tiempo entre ellos).
+create table if not exists public.usuarios_partidas_pagadas (
+  usuario_id uuid not null references public.usuarios(id) on delete cascade,
+  partida_id text not null check (partida_id ~ '^[A-Za-z0-9:._-]{1,60}$'),
+  pagada_en timestamptz not null,
+  primary key (usuario_id, partida_id)
 );
 
 create table if not exists public.usuarios_rivales_recientes (
@@ -712,6 +732,20 @@ create table if not exists public.anuncios_recompensas (
 );
 create index if not exists anuncios_recompensas_usuario_idx on public.anuncios_recompensas (usuario_id);
 create index if not exists anuncios_recompensas_fecha_idx on public.anuncios_recompensas (entregado_en);
+
+-- (10-12-2026, usuario, cambio 821) LO GANADO por origen: solo totales (sin historial). Nunca bajan (el servidor guarda el mayor).
+create table if not exists public.usuarios_ganancias (
+  usuario_id uuid not null references public.usuarios(id) on delete cascade,
+  origen text not null check (origen in ('pase', 'ruleta', 'cofre', 'premio_diario', 'tienda', 'liga_1v1', 'liga_2v2', 'maestria', 'amigos')),
+  monedas integer not null default 0 check (monedas >= 0),
+  monedas_2v2 integer not null default 0 check (monedas_2v2 >= 0),
+  dinero integer not null default 0 check (dinero >= 0),
+  rayos integer not null default 0 check (rayos >= 0),
+  items integer not null default 0 check (items >= 0),
+  cobros integer not null default 0 check (cobros >= 0),
+  actualizado_en timestamptz not null default now(),
+  primary key (usuario_id, origen)
+);
 
 -- ================================================================ 6. AMIGOS
 create table if not exists public.amigos (
@@ -918,6 +952,7 @@ alter table public.usuarios_tienda_ofertas enable row level security;
 alter table public.usuarios_tienda_cambios enable row level security;
 alter table public.usuarios_modo_riesgo enable row level security;
 alter table public.usuarios_estadisticas enable row level security;
+alter table public.usuarios_partidas_pagadas enable row level security;
 alter table public.usuarios_rivales_recientes enable row level security;
 alter table public.usuarios_ranked enable row level security;
 alter table public.usuarios_liga_2v2 enable row level security;
@@ -925,6 +960,7 @@ alter table public.ranking_semanal enable row level security;
 alter table public.partidas_pendientes enable row level security;
 alter table public.transacciones enable row level security;
 alter table public.anuncios_recompensas enable row level security;
+alter table public.usuarios_ganancias enable row level security;
 alter table public.amigos enable row level security;
 alter table public.amigos_solicitudes enable row level security;
 alter table public.amigos_regalos enable row level security;
@@ -935,7 +971,7 @@ declare
   t text;
   f text;
 begin
-  foreach t in array array['usuarios', 'usuarios_identidades', 'sesiones', 'rarezas', 'personajes_pasivas', 'personajes', 'items', 'mascotas', 'especiales', 'defensivos', 'ultis', 'efectos_carga', 'estilos_pelota', 'colores_personaje', 'estilos_zona', 'ligas', 'ligas_economia', 'ligas_premios_posicion', 'marcos_perfil', 'niveles', 'desbloqueos', 'misiones', 'misiones_tutorial_niveles', 'eventos', 'eventos_retos', 'pase_temporadas', 'pase_recompensas', 'ruleta_premios', 'cofres', 'cofres_premios', 'login_diario_premios', 'maestria_premios', 'tienda_rotacion', 'regalos_amigos_opciones', 'tienda_regalo_opciones', 'paquetes_dinero', 'productos_tienda', 'configuracion', 'usuarios_items', 'usuarios_equipamiento', 'usuarios_reacciones', 'usuarios_personajes', 'usuarios_maestria_premios', 'usuarios_zona', 'usuarios_tutorial', 'usuarios_misiones', 'usuarios_eventos', 'usuarios_pase', 'usuarios_pase_recompensas', 'usuarios_ruleta', 'usuarios_ruleta_giros', 'usuarios_cofre', 'usuarios_login_diario', 'usuarios_tienda_ofertas', 'usuarios_tienda_cambios', 'usuarios_modo_riesgo', 'usuarios_estadisticas', 'usuarios_rivales_recientes', 'usuarios_ranked', 'usuarios_liga_2v2', 'ranking_semanal', 'partidas_pendientes', 'transacciones', 'anuncios_recompensas', 'amigos', 'amigos_solicitudes', 'amigos_regalos', 'reportes_errores'] loop
+  foreach t in array array['usuarios', 'usuarios_identidades', 'sesiones', 'rarezas', 'personajes_pasivas', 'personajes', 'items', 'mascotas', 'especiales', 'defensivos', 'ultis', 'efectos_carga', 'estilos_pelota', 'colores_personaje', 'estilos_zona', 'ligas', 'ligas_economia', 'ligas_premios_posicion', 'marcos_perfil', 'niveles', 'desbloqueos', 'misiones', 'misiones_tutorial_niveles', 'eventos', 'eventos_retos', 'pase_temporadas', 'pase_recompensas', 'ruleta_premios', 'cofres', 'cofres_premios', 'login_diario_premios', 'maestria_premios', 'tienda_rotacion', 'regalos_amigos_opciones', 'tienda_regalo_opciones', 'paquetes_dinero', 'productos_tienda', 'configuracion', 'usuarios_items', 'usuarios_equipamiento', 'usuarios_reacciones', 'usuarios_personajes', 'usuarios_maestria_premios', 'usuarios_zona', 'usuarios_tutorial', 'usuarios_misiones', 'usuarios_eventos', 'usuarios_pase', 'usuarios_pase_recompensas', 'usuarios_ruleta', 'usuarios_ruleta_giros', 'usuarios_cofre', 'usuarios_login_diario', 'usuarios_tienda_ofertas', 'usuarios_tienda_cambios', 'usuarios_modo_riesgo', 'usuarios_estadisticas', 'usuarios_partidas_pagadas', 'usuarios_rivales_recientes', 'usuarios_ranked', 'usuarios_liga_2v2', 'ranking_semanal', 'partidas_pendientes', 'transacciones', 'anuncios_recompensas', 'usuarios_ganancias', 'amigos', 'amigos_solicitudes', 'amigos_regalos', 'reportes_errores'] loop
     if exists (select 1 from pg_roles where rolname = 'anon') then
       execute format('revoke all on table public.%I from anon', t);
     end if;
@@ -1029,12 +1065,14 @@ comment on table public.usuarios_tienda_ofertas is 'Ofertas que el servidor le m
 comment on table public.usuarios_tienda_cambios is 'CAMBIO de ofertas pagado (una vez por categoría y semana).';
 comment on table public.usuarios_modo_riesgo is 'Última activación del MODO RIESGO x2.';
 comment on table public.usuarios_estadisticas is 'SOLO contadores de partidas por modo (no se guardan partidas).';
+comment on table public.usuarios_partidas_pagadas is 'Últimos 30 partidos ya pagados (el servidor entrega cada premio de partido una vez).';
 comment on table public.usuarios_rivales_recientes is 'Últimos 15 rivales o compañeros online (para agregarlos a amigos). Al entrar el 16.º se borra el más antiguo.';
 comment on table public.usuarios_ranked is 'Ranked 1v1: liga y semana en curso.';
 comment on table public.usuarios_liga_2v2 is 'Liga 2v2: liga y semana en curso.';
 comment on table public.ranking_semanal is 'Cierre de cada semana (1v1 y 2v2) con su recompensa. Las cobradas de más de 8 semanas se borran.';
 comment on table public.partidas_pendientes is 'Partida con apuesta en curso (para liquidarla una sola vez). Se borra al liquidarla.';
 comment on table public.transacciones is 'Pagos con dinero real validados con Google / Apple. Nunca se borran.';
+comment on table public.usuarios_ganancias is 'Lo que ha ganado cada jugador por origen (pase, ruleta, cofre, premio diario, regalo de la Tienda, ligas, maestría, amigos): solo totales, nunca bajan.';
 comment on table public.anuncios_recompensas is 'Premios por anuncio ya entregados (un anuncio, una vez). Se borran a los 30 días.';
 comment on table public.amigos is 'Amistades: una fila por cada lado.';
 comment on table public.amigos_solicitudes is 'Solicitudes de amistad pendientes (se borran al responder o a los 30 días).';

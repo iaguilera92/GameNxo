@@ -40,6 +40,9 @@ export interface WheelSpin {
   presented: boolean;
   /** ya cobró una vez el bonus de anuncio asociado a este giro */
   adBonusClaimed?: boolean;
+  /** (cambio 830) semilla del giro (la sortea el SERVIDOR al girar): los toques 2.º a 4.º tiran con ella (tapRng), así el teléfono y el
+   *  servidor sacan lo mismo */
+  seed?: number;
 }
 
 export interface WheelState {

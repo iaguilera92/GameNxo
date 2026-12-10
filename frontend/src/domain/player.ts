@@ -122,6 +122,14 @@ export interface PlayerState {
   account?: AccountLink;
   /** (09-12-2026, usuario) MASCOTAS desbloqueadas (al llegar a LIGA PLATA en 1v1 o 2v2: domain/pets.ts). Queda para siempre; sin desbloquear = undefined */
   petsUnlocked?: true;
+  /** (10-12-2026, usuario, cambio 821) LO GANADO por origen (domain/earnings.ts): totales que nunca bajan; nada = undefined */
+  earned?: EarnedByOrigin;
+  /** (10-12-2026, usuario, cambio 824) ESTADÍSTICAS de los partidos contra bots por modo (domain/matchStats.ts); los online los anota el servidor */
+  stats?: MatchStats;
+  /** (cambio 835) últimos partidos ya pagados (id y hora): cada premio de partido se entrega una vez (domain/matchRewards.ts) */
+  paidMatches?: { id: string; at: number }[];
+  /** (cambio 837) partidos ONLINE de la cuenta (los anota el servidor; llegan con el perfil, no se suben): para los totales del perfil */
+  statsOnline?: { played: number; won: number };
 }
 /** categorías de la Tienda ya cambiadas en una semana (week = lunes AAAA-MM-DD) */
 export interface ShopRerollState {
@@ -129,6 +137,8 @@ export interface ShopRerollState {
   kinds: ItemKind[];
 }
 import type { RiskModeState } from './riskMode';
+import type { EarnedByOrigin } from './earnings';
+import type { MatchStats } from './matchStats';
 
 export const itemId = {
   ability: (id: AbilityId): ItemId => `ability:${id}`,
@@ -182,5 +192,5 @@ export function clonePlayer(s: PlayerState): PlayerState {
   const masteryPending = s.masteryPending && Object.fromEntries(
     Object.entries(s.masteryPending).map(([skin, levels]) => [skin, [...levels]]),
   );
-  return { ...s, owned: [...s.owned], equipped, wheel: cloneWheel(s.wheel), bp: cloneBattlePass(s.bp), ranked: cloneRanked(s.ranked), ...(s.league2v2 ? { league2v2: cloneLeague2v2(s.league2v2) } : {}), login: { ...s.login, days: [...(s.login.days ?? [])] }, zone: cloneZoneProgress(s.zone), ...(s.tutorial ? { tutorial: [...s.tutorial] } : {}), ...(s.chest ? { chest: { ...s.chest } } : {}), ...(s.mastery ? { mastery: { ...s.mastery } } : {}), ...(masteryPending ? { masteryPending } : {}), ...(s.masteryAdBonus ? { masteryAdBonus: Object.fromEntries(Object.entries(s.masteryAdBonus).map(([k, v]) => [k, [...v]])) } : {}), ...(s.riskMode ? { riskMode: { ...s.riskMode } } : {}), ...(s.shopReroll ? { shopReroll: { week: s.shopReroll.week, kinds: [...s.shopReroll.kinds] } } : {}) };
+  return { ...s, owned: [...s.owned], equipped, wheel: cloneWheel(s.wheel), bp: cloneBattlePass(s.bp), ranked: cloneRanked(s.ranked), ...(s.league2v2 ? { league2v2: cloneLeague2v2(s.league2v2) } : {}), login: { ...s.login, days: [...(s.login.days ?? [])] }, zone: cloneZoneProgress(s.zone), ...(s.tutorial ? { tutorial: [...s.tutorial] } : {}), ...(s.chest ? { chest: { ...s.chest } } : {}), ...(s.mastery ? { mastery: { ...s.mastery } } : {}), ...(masteryPending ? { masteryPending } : {}), ...(s.masteryAdBonus ? { masteryAdBonus: Object.fromEntries(Object.entries(s.masteryAdBonus).map(([k, v]) => [k, [...v]])) } : {}), ...(s.riskMode ? { riskMode: { ...s.riskMode } } : {}), ...(s.shopReroll ? { shopReroll: { week: s.shopReroll.week, kinds: [...s.shopReroll.kinds] } } : {}), ...(s.earned ? { earned: Object.fromEntries(Object.entries(s.earned).map(([k, v]) => [k, { ...v }])) } : {}), ...(s.stats ? { stats: Object.fromEntries(Object.entries(s.stats).map(([k, v]) => [k, { ...v }])) } : {}), ...(s.paidMatches ? { paidMatches: s.paidMatches.map((m) => ({ ...m })) } : {}), ...(s.statsOnline ? { statsOnline: { ...s.statsOnline } } : {}) };
 }

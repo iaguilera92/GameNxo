@@ -11,6 +11,7 @@ import type { ItemId, PlayerState } from './player';
 import { owns } from './player';
 import { addCash, addCoins, addXp, grantItem } from './operations';
 
+import { tally } from './earnings';
 export type ChestLevel = 0 | 1 | 2;
 
 export interface ChestState {
@@ -91,7 +92,7 @@ export function chestReward(s: PlayerState, level: ChestLevel): ChestReward {
 /** Abre el cofre (si ya se puede): entrega su premio (operaciones de siempre: monedas, EXP con subida de nivel, dinero,
  * cosmético) y lo quita. null = no hay cofre o aún no se puede abrir.
  * `skipWait` (16-11-2026, decisión del usuario): se vio un ANUNCIO para abrirlo YA, sin esperar el tiempo. */
-export function openChest(s: PlayerState, now: number, skipWait = false): { state: PlayerState; reward: ChestReward; level: ChestLevel } | null {
+function openChestRaw(s: PlayerState, now: number, skipWait = false): { state: PlayerState; reward: ChestReward; level: ChestLevel } | null {
   const st = chestStatus(s, now);
   if (st.kind === 'none' || (st.kind === 'locked' && !skipWait)) return null;
   const reward = chestReward(s, st.level);
@@ -134,4 +135,9 @@ export function formatChestTime(ms: number): string {
   if (d > 0) return `${d} d ${h} h`;
   if (h > 0) return `${h} h ${mm} m`;
   return `${mm} m`;
+}
+
+/** (cambio 821) openChest + lo ganado en 'cofre' (domain/earnings.ts) */
+export function openChest(...a: Parameters<typeof openChestRaw>): ReturnType<typeof openChestRaw> {
+  return tally(a[0], openChestRaw(...a), 'cofre');
 }

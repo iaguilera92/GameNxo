@@ -3562,3 +3562,191 @@ cambio 817 (Google Login: Facebook no se rompe en la APK)
 - FALTA: npx cap sync, armar la APK y probar Facebook y Google en el teléfono; agregar el SHA-1 de release y el de Firma de apps de Play al cliente Android de Google Cloud antes de publicar.
 
 (10-12-2026) cambio 818: AndroidManifest.xml solo formato: el provider de FacebookInitProvider (cambio 817) y el FileProvider quedaban en la misma linea; separados. XML valido.
+
+(10-12-2026) dato del servidor (Google Cloud, nxogames-server): corre con PM2 (app 'nxogames'), NO con systemd; pm2 no lee /etc/nxogames.env: las variables van en ~/GameNxo/backend/.env (env.ts lo carga). GOOGLE_CLIENT_ID agregado ahi; log: 'Facebook Login: activo', 'Google Login: activo', 'Supabase: conectado'. Reiniciar: pm2 restart nxogames --update-env.
+
+(10-12-2026) cambio 819 (usuario): OnboardingScene.providerCard: con GOOGLE la tarjeta 'CUENTA REGISTRADA CON' es BLANCA (borde y separador gris #dadce0, textos #5f6368 / #202124, logo de Google a color). Facebook y el resto siguen con fondo azul oscuro y franja de color. tsc OK.
+
+(10-12-2026) cambio 820 (usuario): authButtons.googleIcon redibujado como el logo oficial: anillo relleno (R 21, r 12.5) en 4 tramos azul 0-42, verde 42-148, amarillo 148-212, rojo 212-318 (abertura arriba a la derecha) + barra azul del centro al borde. Se usa en el boton GOOGLE, la tarjeta de onboarding y vincular. tsc OK.
+
+(10-12-2026) cambio 821 (usuario): el PASE y LO GANADO por origen se guardan en el servidor.
+- App: domain/earnings.ts (EARN_ORIGINS pase, ruleta, cofre, premio_diario, tienda, liga_1v1, liga_2v2, maestria, amigos; tally suma lo que SUBIO: monedas, monedas 2v2, dinero, rayos, items nuevos, cobros). PlayerState.earned (clone + migrate). tally envuelve: bpClaim, bpClaimWelcome, ruleta claim/claimAdBonus, openChest, claimLogin/claimLoginAdBonus, claimGift, settleRanked, claimWeekly, claimWeekly2v2, apply2v2Result, claimMasteryReward/AdBonus, applyFriendGift (cada una renombrada xxxRaw + envoltura con el mismo nombre). profileWire: pase (temporada, xp, premium, bonus, recompensas nivel/linea; nivel 0 = bienvenida) y ganancias; applyPerfil toma el pase del servidor si es la misma temporada y lo ganado = el mayor.
+- Servidor: profile.ts valida pase (temporada y premio existen, premium solo con pase premium) y ganancias (origenes conocidos); Catalog.pase. profileStore: usuarios_pase upsert, usuarios_pase_recompensas solo agrega, usuarios_ganancias upsert con el mayor; GET da el pase de la temporada activa.
+- BD: tabla nueva usuarios_ganancias (generador + check: 69 tablas, 0 errores; RacketsFuryBD/RestaurarBD/EliminarBD regenerados). docs/BASE-DE-DATOS.md al dia.
+- tsc frontend y backend OK; npm test backend 110/110. Hay que volver a correr EliminarBD + RacketsFuryBD en Supabase (o solo crear usuarios_ganancias) y desplegar el servidor.
+
+cambio 818 (peso de la app: 120 MB)
+- Diagnóstico (APK debug 119 MB): assets/characters 70 MB (778 tiras WebP calidad ~92), resto de imágenes 28 MB, audio 8 MB, dex 8 MB, personajes/ 2 MB. Sin duplicados ni fuentes colándose.
+- frontend/tools/recompress-webp.py (nuevo): recomprime las tiras de public/assets/characters a calidad 80 / alfa 70, marcadas en EXIF para no repetir. 62,2 MB -> 40,4 MB (~ -22 MB), comparación visual sin diferencias. Documentado al final de docs/COMO-TRABAJAR-SPRITES-MOVIMIENTOS.md.
+- FALTA: npm run cap:sync + armar la APK para ver el peso final; si se quiere menos: misma pasada a mascotas/fx/UI (~28 MB), audio (8 MB), minify del release, o Play Asset Delivery.
+
+(10-12-2026) cambio 822 (usuario): RULETA, COFRE, PREMIO DIARIO y PREMIOS DE MAESTRIA en el servidor (reinstalar o cambiar de telefono ya no devuelve premios).
+- App profileWire: ruleta (ciclo, victorias, giros del dia + extra del pase con sector, nivel, toques, premio, base, nombre, cobrado, x2, presentado), cofre (nivel, listo_en), login_diario (semana, dias, ultimo cobro, dia del x2), maestria_premios (cada nivel alcanzado por personaje: cobrado o por cobrar, x2). applyPerfil: lo del servidor manda.
+- Servidor: profile.ts validateDiarios (max 5 giros del dia RULETAS_POR_DIA, sectores de ruleta_premios, items, dias 0..6, niveles de maestria_premios). profileStore.writeDiarios: ciclo/semana mas viejo se ignora; mismo ciclo/semana: une lo cobrado (nunca se descobra), giro ya girado conserva su premio, victorias = mayor; maestria cobrada sigue cobrada; cofre null = borrado.
+- BD: usuarios_ruleta_giros + premio_base_cantidad, premio_nombre, presentado y unique (usuario_id, extra, indice). Regenerado; check 0 errores.
+- tsc frontend y backend OK; npm test backend 113/113; ida y vuelta app-servidor comprobada. Hay que volver a crear la BD (EliminarBD + RacketsFuryBD) y desplegar.
+- (cambio 818, 2.ª parte) recompress-webp.py --extra: resto de public/assets con protecciones (>= 20 KB y >= 25 % de ahorro, PSNR >= 35 dB, VP8L sin tocar). 25,2 MB -> 17,3 MB (-7,9 MB; 154 archivos recomprimidos, 173 intactos). Total con personajes: ~ -30 MB (APK debug 119 -> ~90 MB estimado). Opcional: --lossless (~ -2,6 MB más).
+
+cambio 819 (Google Login web: avisos de la consola)
+- frontend/src/net/googleProof.ts: la web ya no usa One Tap (prompt, isNotDisplayed/isSkippedMoment/isDismissedMoment, cancel): era el aviso [GSI_LOGGER] de FedCM y el AbortError. Ahora SOLO el recuadro con el botón oficial de Google; el modo silencioso en la web devuelve null. APK sin cambios. Docs al día en BASE-DE-DATOS.md.
+- El 403 de accounts.google.com/gsi/status NO es del código: Google no acepta el ORIGEN de la página para ese ID de cliente (ver Google Cloud > cliente WEB > Orígenes de JavaScript autorizados: debe ser exactamente el que está en la barra del navegador, p. ej. http://localhost:5173, no 127.0.0.1 ni otro puerto; puede tardar minutos en aplicarse).
+
+(10-12-2026) cambio 823 (usuario): AMIGOS, MODO RIESGO y CAMBIO de ofertas de la Tienda POR CUENTA en la BD (antes en el telefono / JSON del servidor).
+- Tienda: profileWire tienda_cambios {semana, tipos} -> usuarios_tienda_cambios (semana vieja se ignora, misma semana se suman, viejas se borran).
+- Modo riesgo: RiskStore + RiskDb (supabaseRiskDb, usuarios_modo_riesgo): ensure al preguntar, persist al activar. Rutas /api/risk-mode, /activate, /stake con sesion (requireAccount en riskRoutes.ts; 401 sin sesion, 503 sin BD). App riskApi.ts manda authHeader.
+- Amigos: friendsDb.ts nuevo (Supabase: amigos, amigos_solicitudes, amigos_regalos, usuarios_rivales_recientes, ultimo_acceso). FriendsStore con db: ensure/ensurePid/resolveCode/loadRecent/metAccounts, cambios en cola (op/flush); id publico = usuarios.numero, codigo NOMBRE#numero; el uuid no sale. Duelos en memoria. Rutas /api/friends/... sin id del telefono, con sesion. Socket: rivales recientes por cuenta (accounts del token), se quito el mapa devices. App friendsApi.ts manda authHeader; codigo guardado por cuenta.
+- data/friends.json y data/risk-mode.json ya no se usan con BD. Las APK viejas (con id del telefono) ya no ven amigos ni modo riesgo.
+- check-supabase-sql: columnas de esas tablas; los 3 SQL regenerados (sin cambios de estructura en este paso). tsc frontend y backend OK; npm test 115/115.
+
+- (cambio 818, 3.ª parte) recompress-webp.py --extra --lossless aplicado: 9 WebP sin pérdida recomprimidos (oddie-quieto, impactos de kraken y dragón, ball-kraken, prisma, pintura...), comparados a ojo sin diferencias: -2,3 MB (17,3 -> 15,0 MB). Total imágenes fuera de personajes: 25,2 -> 15,0 MB.
+
+(10-12-2026) cambio 824 (usuario): ESTADISTICAS por cuenta y modo (usuarios_estadisticas, solo contadores).
+- BD: columnas nuevas games_ganados, games_perdidos, ultima_partida y modo ranked_bot; 3 SQL regenerados, check 0 errores.
+- Servidor: src/stats/matchStats.ts (statEntries + recordStats); finish() en socket/handlers suma 1v1_online (duelo/amistoso), ranked y 2v2_online a cada cuenta (abandono cuenta). Room.friendly nuevo. server.ts onMatchOver.
+- App: domain/matchStats.ts (recordMatch, sanitize, merge); MatchEndScene anota partidos contra bots (1v1_bot, ranked_bot, 2v2, evento) una vez; profileWire estadisticas; servidor valida (la app no manda modos online) y guarda el mayor.
+- tsc frontend y backend OK; npm test 119/119.
+
+cambio 820 (tutorial nivel 1, P1: saque del rival con 2 poses)
+- Causa (leída en el log del usuario: 'frame' cada 83 ms = 12 fps durante phase 'toss'): MatchScene.tickGuide, al pasar guideMove de 2 a 3, soltaba la pausa de reposo del rival (botPoseHeld -> anims.resume() de TODOS sus sprites) justo después de beginToss. El saque del rival NXO espera PAUSADO en el frame 3 (serveWait) hasta serveRelease; al reanudarlo, el clip corría entero antes del golpe (frames 3-8, onComplete -> reposo) y begin-swing ya no tenía saque que soltar: se veían el saque y luego el reposo.
+- Arreglo: NxoActor.serveHeld() / Character.serveHeld() (saque parado a propósito) y tickGuide no reanuda los sprites del rival si serveHeld(). Ahora: frame 3 quieto mientras sube la pelota, begin-swing lo suelta (frame 4 con el salto hasta el contacto), impacto en el frame 5, frames 6-7 cayendo y 8 al caer. El 'tutorialRival' que ya estaba (saltarse serve-toss) no hacía falta: el rival NXO tiene noToss.
+- Solo afecta al rival bot del tutorial nivel 1 P1 (usuario y rival online no pasan por tickGuide/botPoseHeld). SIN PROBAR en el juego.
+- Pendiente de revisar con el usuario: el salto del saque (SERVE_JUMP hang 70 + fall 300 ms = 370 ms tras el contacto) aterriza ~120 ms DESPUÉS de que el clip llega al frame 8 (el clip dura 333 ms desde el contacto).
+
+(10-12-2026) cambio 825 (usuario): MI CUENTA y CERRAR SESION.
+- Con Google / Facebook, AJUSTES dice MI CUENTA (antes VINCULAR CUENTA) y abre openAccountDialog: card CUENTA REGISTRADA CON <plataforma> (la de COMO TE LLAMAS, ahora providerCard en ui/authButtons.ts) y debajo card CERRAR SESION del mismo ancho. Invitado: sigue VINCULAR CUENTA con los botones.
+- CERRAR SESION: syncNow, signOutAccount (session.ts: logout de Google y Facebook + borra la sesion guardada), signOutLocal y reinicio: abre INICIAR SESION. Un Facebook/Google sin cuenta crea una NUEVA; uno con cuenta entra a esa (no se crea invitado antes: canCreateGuest).
+- session.ts sessionProvider(); googleSignOut / facebookSignOut. tsc OK.
+
+(10-12-2026) cambio 826 (usuario): boton CERRAR de AJUSTES y de MI CUENTA con shape rounded (sin bordes diagonales). MI CUENTA rediseñado: ficha (nombre, CUENTA #n, NIVEL, linea y 2 frases de que guarda la cuenta y que se puede entrar en cualquier telefono), luego card de la plataforma y CERRAR SESION. tsc OK.
+
+(10-12-2026) cambio 827 (usuario): CERRAR SESION, el detalle en 2 filas ('Tu progreso queda guardado.' / 'Para volver, entra con la misma cuenta.'). ConfirmDialog: el detalle va bajo el mensaje, centrado y con ajuste de ancho (no se sale). tsc OK.
+
+cambio 821 (saque: el golpe del sprite coordinado con el contacto; tú, bot y rival online)
+- Aviso: las ediciones del cambio 820 en Character.ts y MatchScene.ts NO se habían guardado (falló el reemplazo sin avisar). Quedan hechas ahora.
+- NxoActor: serveRelease ya no deja correr el clip a 12 fps desde el frame 3: pasa al frame 4 (subida) y se queda ahí mientras salta. serveContact() (nuevo) lo pone en el frame de impacto (5) en el mismo instante del golpe físico; después 6-7 cayendo y 8 al caer. MatchScene.executeServe llama srvActor().ch.serveContact(); si no llega (rival en red), un temporizador de serveContactDelay lo hace; swing() en saque (game:hit del rival online) suelta y golpea a la vez.
+- Protección: mientras espera (frame 3) o sube (frame 4), si alguien de fuera reanuda el clip, onFrame lo devuelve a su frame; onComplete no termina un saque no soltado. serveHeld() (NxoActor y Character) y tickGuide del nivel 1 no reanuda al rival si serveHeld().
+- Afecta a los tres casos (usuario, bot, rival online): el frame 4 ahora dura toda la subida (167 ms en NXO) en vez de 3 y 4 a 83 ms cada uno. SIN PROBAR en el juego.
+- Aparte, ya estaba en HEAD: 'Frame 7 not found in texture mai-smash': mai-v2/smash.webp mide 1488x260 (8 celdas de 186) y mai-sprites.json dice cell 194x259 (Phaser corta 7). Hay que regenerar MAI con su herramienta (build-moves / build-hd), no editar el JSON a mano.
+
+(10-12-2026) cambio 828 (usuario): CERRAR SESION (MI CUENTA): botones SALIR y VOLVER planos (ConfirmDialog flat: shape rounded + noShadow) y panel 50 px mas alto (ConfirmDialog extraH). tsc OK.
+
+(10-12-2026) cambio 829 (usuario): dialogo CERRAR SESION mas abajo, al centro (ConfirmDialog centered: H/2 + 30; por defecto sigue al 45 %). tsc OK.
+
+cambio 822 (tutorial nivel 1, P1 golpes 2 y 3: el rival golpeaba en la pausa)
+- Antes: en la pausa 'wait' (la pelota quieta en su raqueta hasta que llegas al cuadro) el rival hacía swing() y quedaba en el frame del IMPACTO; al soltar, guideFeed volvía a llamar swing() pero el clip aún estaba en 'swing' (no interrumpible) y no salía un golpe nuevo: mal coordinado.
+- Ahora: en la pausa queda en su POSE DE CARGA (setCharging true, raqueta atrás) y el golpe sale de verdad al soltar (guideFeed: swing desde la guardia; después setCharging false). botChargeTick en niveles 1-2 sigue sin el efecto de CARGANDO GOLPE (rivalChargeT 0) pero deja la pose del sprite durante esa pausa.
+- Solo el rival bot del tutorial nivel 1 (sin red). Tras su golpe sigue quedando en el frame de impacto mientras la pelota espera junto a ti (holdFollowThrough 4 de guideFeed), sin cambios. SIN PROBAR en el juego.
+- tsc: 1 error ajeno en ui/SettingsDialog.ts:507 ('vibrateIcon' sin usar), de otro cambio en curso.
+
+cambio 823 (tutorial nivel 1, P1): guideFeed ya no congela al rival en el frame del impacto (quitado holdFollowThrough(4)): su golpe (rival-golpes-2) llega al frame 8 y vuelve al reposo (movimientos-1), como todos los golpes. guideHits sigue llamando releaseFollowThrough (sin efecto si no hay congelado). Solo el rival bot del tutorial. SIN PROBAR.
+
+(10-12-2026) cambio 830 (usuario): EL SERVIDOR ENTREGA LOS PREMIOS, paso 1 (base + ruleta, cofre, premio diario, regalo tienda). APAGADO hasta pasar todo.
+- frontend/src/domain/serverOps.ts: operaciones con nombre (ruleta.victoria/girar/toque/cobrar/anuncio/extra/presentada, cofre.abrir, diario.cobrar/anuncio, tienda.regalo); revisan argumentos; no dan dos veces. serverBundle.ts + tools/build-server-rules.mjs -> backend/src/game/rules.gen.js (esbuild, huella; rulesCheck.ts avisa si quedo viejo; backend tsconfig allowJs).
+- Ruleta: semilla por giro (seed / usuarios_ruleta_giros.semilla, la sortea el servidor); los toques usan tapRng(seed, tap): telefono y servidor iguales. 3 SQL regenerados (0 errores).
+- Servidor: src/game/gameService.ts (cola por cuenta: read -> reglas -> validatePerfil -> write), POST /api/juego (gameRoutes.ts). test/game.test.ts.
+- App: net/gameOps.ts (playOp: local + cola guardada; awaitOp: espera al servidor; SERVER_AUTHORITY=false), profileSync.applyServerPerfil. Wheels.ts, ChestButton, Ranked.ts (premio diario) usan playOp; WheelScene: con servidor GIRAR espera la respuesta (sin conexion: 'Sin conexión. Toca otra vez').
+- tsc OK; npm test 126/126.
+- FALTA: tienda (compras, cambio, regalo en la UI), pase, maestria, ligas, amigos, partidos (topes); luego PUT /api/perfil sin monedas/dinero/items y SERVER_AUTHORITY=true. Proponer al usuario regla en AGENTS.md: regenerar rules.gen.js al cambiar domain/.
+
+cambio 824 (saque del rival: solo saque-impacto, mediano): perfectFx ya no dibuja el anillo cian por código cuando saca el rival (bot del tutorial y partidas contra bots; el rival online no pasa por perfectFx). executeServe: el saque NORMAL (no exacto) del rival usa nivel de impacto máx. 0,45 (tramo 'medium': saque-impacto a ~0,99x y estela media) en vez de salir al máximo porque el guiado cuenta como perfecto. El saque EXACTO del rival y todos los tuyos, sin cambios. SIN PROBAR.
+
+(10-12-2026) cambio 831 (usuario): AGENTS.md con la regla "Reglas del juego en el servidor": regenerar backend/src/game/rules.gen.js (npx tsx tools/build-server-rules.mjs) al cambiar frontend/src/domain/, no editarlo a mano, y serverOps.ts revisa argumentos (la app nunca elige montos ni premios).
+
+cambio 825 (tutorial: golpe-impacto visible y con el mismo oscurecido que quien golpea)
+- fx/shotFx.ts: playImpact, playServeImpact y playPowerServeFx reciben `depth` (por defecto 3601, como antes).
+- MatchScene.hitFx: fxBoostAt(bx) = depthBoost de quien golpea en ese lado de la red (6000 si está iluminado sobre el oscurecido del tutorial, 5600). El golpe-impacto, el del saque, el saque exacto, ESPECIAL, ULTI, DEFENSIVO y el aro/estrellas suben con él: golpeas tú iluminado -> impacto sin opacar; golpea el rival opacado -> impacto opacado. Fuera del tutorial depthBoost es 0: todo igual que antes (también el rival online).
+- Golpes guiados del rival que NO tenían impacto: guideFeed (nivel 1, peloteo), feedPracticeReturn (nivel 2) y feedLessonBall (niveles 3-4) ahora llaman hitFx. Nivel 4 (g4BotShot) ya lo tenía por applyBotShot. SIN PROBAR en el juego.
+
+(10-12-2026) cambio 832 (usuario): EL SERVIDOR ENTREGA LOS PREMIOS, paso 2: TIENDA y PASE (sigue APAGADO, SERVER_AUTHORITY=false).
+- serverOps.ts: tienda.comprar [id, precio visto, keep] (precio del servidor; keep solo lo que tiene), tienda.cambiar [kind], tienda.revelar [espacio 0..2] (1 EXP una vez), mascota.comprar [mascota] (con mascotas abiertas), pase.cobrar [free|prem, nivel], pase.bienvenida [linea], pase.bonus, pase.premium. RANDOM_OPS: + pase.cobrar y pase.bienvenida (SORPRESA).
+- battlePass.ts: grantBpReward/bpClaim/bpClaimWelcome reciben rng (el sorpresa lo sortea el servidor).
+- App: ShopScene (comprar, cambiar, revelar con playOp; regalo async con claimShopGiftAsync -> awaitOp), CustomizeScene (defensivo de mascota), BattlePassScene (cobrar y bienvenida async con awaitOp; bonus y premium con playOp). Sin conexión: 'Sin conexión. Toca otra vez'.
+- rules.gen.js regenerado; test/game.test.ts +2 (tienda, pase). tsc OK; npm test 128/128.
+- FALTA (antes de encender): maestria (MasteryScene), ligas (Ranked enter/settle/weekly, League2v2), amigos (regalo), partidos (MatchEndScene: EXP, monedas, misiones, maestria, rachas, apuesta tutorial), renombrar, rayos de zona, regalos del tutorial, pantalla de inicio. Luego PUT /api/perfil sin esos campos y SERVER_AUTHORITY=true.
+
+cambio 826 (tutorial nivel 1, P1: el rival lanza apenas termina de caminar)
+- Antes: al empezar, el rival quedaba congelado (holdBot) en el frame que tuviera al terminar de caminar (uno de correr) y recién lanzaba en el paso 3.
+- Ahora (MatchScene.tickGuide): en cuanto la fase es 'serve' y ya no está entrando, el rival lanza (beginToss) y la pelota se adelanta hasta lo más alto (stepBall + serveCtl.tick a 1/120 s hasta vz <= 0). Queda QUIETO en el frame 3 del saque con la pelota arriba mientras sale MUEVE EL JOYSTICK A LA DERECHA. l1EarlyServeHold() congela pelota y reloj del saque en el bucle del lanzamiento (como la pausa APUNTA del nivel 1). Al pasar al paso 3, ctl.t ya supera pressAt: golpea en seguida (frame 4 subiendo, 5 en el contacto).
+- guideBotServeFrozen ahora vale también con guideMove < 3 (el rival no se mueve y no usa serve-toss). Solo el rival bot del tutorial nivel 1. SIN PROBAR.
+
+cambio 827 (tutorial nivel 1, P1: corrige el 826, que saltaba directo al frame 3)
+- Orden nuevo: 1) terminan de caminar los dos (entering false); 2) el rival SACA normal: la pelota sube con la física de siempre y su clip va del frame 1 al 3 repartido en la subida (NxoActor.serve con riseS = tossVz/GRAVITY, 0,72 s); tú quieto (joystick bloqueado) y sin instrucción; 3) con la pelota arriba (vz <= 0: l1AtTop) y el rival en el frame 3, pelota y reloj del saque se congelan (l1EarlyServeHold) y sale MUEVE EL JOYSTICK A LA DERECHA; 4) al pasar al paso 3, golpea (el auto-golpe del bot queda bloqueado antes: l1PreServe).
+- Quitado el adelanto a lo más alto del 826. holdBot ya no congela al rival durante el lanzamiento (fase toss). Solo el rival bot del tutorial nivel 1. SIN PROBAR.
+
+(10-12-2026) cambio 834 (usuario): EL SERVIDOR ENTREGA LOS PREMIOS, paso 3: MAESTRIA, LIGAS y REGALO DE AMIGOS (sigue APAGADO, SERVER_AUTHORITY=false).
+- serverOps.ts: maestria.cobrar [skin, nivel] (RANDOM: premio oculto con rng del servidor), maestria.anuncio, liga.entrar [partida, apuesta], liga.liquidar [partida, win|loss|surrender] ('opponent_left' no se acepta de la app), liga.abandono, liga.semana [semana], liga2v2.semana [semana]. INTERNAL_OPS + runInternalOp: amigos.regalo [tipo, monto 1..1000] (la app no lo puede pedir).
+- operations.ts: claimMasteryReward recibe rng.
+- Backend: GameService.grant(cuenta, op, args) (misma cola); POST /api/friends/take suma el regalo al perfil y responde con perfil (routes.ts deps.gift, server.ts).
+- App: MasteryScene (cobrar async con awaitOp, x2 con playOp), Ranked.ts (bootRanked abandono, enterRanked, settleCurrentRanked, claimWeekly), League2v2.ts (claimWeekly2v2), friendsApi/FriendGiftButton (si el servidor ya lo sumó, applied: no se suma otra vez).
+- OJO: contra BOTS el resultado de la liga lo sigue diciendo la app (fase de partidos).
+- rules.gen.js regenerado; game.test.ts +2. tsc OK; npm test 130/130. Sin cambios de BD.
+
+cambio 828 (tutorial nivel 1, P1: la pelota subía antes del frame 2 del rival)
+- MatchScene.beginToss: con el rival del tutorial antes del paso 3, la pelota queda en la MANO (vz 0; l1TossWait congela pelota y reloj del saque) y sube recién cuando el clip llega al frame 2 (callback onRelease de Character/NxoActor.serve). El frame 1 va a su ritmo normal (12 fps); desde el 2, el paso al 3 dura la subida (0,72 s), así el frame 3 cae con la pelota arriba y ahí sale la pausa con DERECHA.
+- NxoActor: tossRelease / fireTossRelease; un lanzamiento que no llegó a soltar se suelta igual al empezar otro saque; sin sprite (Character sin nxo) sale en seguida. Solo el rival bot del tutorial nivel 1. SIN PROBAR.
+
+cambio 829 (tutorial nivel 1, P2 y P3: pausa del saque y el DESTELLO)
+- P2 (saque tocando): la pausa de APUNTA (6 zonas) llega mientras la pelota sube, 0,25 s ANTES de la ventana blanca (L1_P2_PAUSE_LEAD_S): la pelota no queda blanca en la pausa y el golpe tras ella (167 ms) tampoco la alcanza.
+- P3 (saque directo): la pausa llega ya con el destello, a APEX_T - serveContactDelay; texto nuevo L1_CUE_TEXT 'GOLPEA CUANDO LA PELOTA DESTELLA: TU SAQUE SALE MÁS RÁPIDO' (también deja quieto al rival: rivalPause). Al golpear tras la pausa, el contacto cae en lo más alto: pressAcc 1, el saque más rápido (exacto).
+- Solo tu saque en el tutorial nivel 1. SIN PROBAR. tsc: 1 error ajeno en MatchEndScene.ts:34 (settleTutorialBet no existe en logic/tutorialBet), de otro cambio en curso.
+
+cambio 830 (nivel 1, P2): la pausa del saque más alta: L1_P2_PAUSE_LEAD_S 0,25 -> 0,03 s antes de la ventana blanca (la pelota ~33 px más arriba). Tras la pausa el golpe pasa a SWING y el destello solo se enciende en TOSS/AIMING: no se pone blanca. SIN PROBAR.
+
+(10-12-2026) cambio 835 (usuario): EL SERVIDOR ENTREGA LOS PREMIOS, paso 4: PARTIDOS (sigue APAGADO, SERVER_AUTHORITY=false).
+- domain/matchRewards.ts (nuevo): finishMatch(s, id, informe, now) = EXP, monedas 1v1, MONEDAS 2v2 (apuesta + MVP), misiones, maestria, rachas (STREAK_LEVEL vive aqui), estadisticas, avisos de la guia (incl. l11) y APUESTA DEL TUTORIAL entera. Cada partido una vez (paidMatches, ultimos 30) y no dos con menos de 15 s ('muy_rapido').
+- serverOps.ts: 'partido.fin' [id, informe] (revisa cada campo; la app no manda montos) y 'tutorial.abandono' (partido sin terminar: pierde la entrada).
+- logic/tutorialBet.ts: la entrada ya NO se cobra al empezar; la liquida partido.fin (ganar +premio-entrada, perder 0, rendirse -entrada). MenuScene dropTutorialBet -> tutorial.abandono.
+- MatchEndScene: un solo playOp('partido.fin') en create (despues de liga.liquidar, antes de la ruleta); la pantalla lee el resultado (_rw).
+- BD: tabla nueva usuarios_partidas_pagadas (usuario_id, partida_id, pagada_en). Perfil: partidas_pagadas (solo se agregan). gen + check (70 tablas, 0 errores; el revisor ahora ignora comentarios -- dentro de las tablas). 3 SQL regenerados. docs/BASE-DE-DATOS.md.
+- rules.gen.js regenerado; game.test.ts +1. tsc OK; npm test 131/131.
+- FALTA para encender: renombrar, rayos de zona, regalos del tutorial, onboarding; luego PUT /api/perfil sin campos de economia y SERVER_AUTHORITY=true.
+
+cambio 831 (nivel 1, P2 y P3: textos de la pausa del saque): P2 'APUNTA A UNA DE LAS 6 ZONAS' (L1_AIM_TEXT; antes 'APUNTA CON EL JOYSTICK A CUALQUIERA DE LAS 6 ZONAS'); P3 'GOLPEA CON DESTELLO: ¡MÁS RÁPIDO!' (L1_CUE_TEXT) y más abajo: L1_CUE_Y 0,56 del alto (antes 0,46, chocaba con la pelota), su reloj también baja. SIN PROBAR.
+
+cambio 832 (nivel 1: el rival quieto en la pausa de VE A LA PELOTA): 'MUEVE EL JOYSTICK HACIA LA PELOTA' entra en rivalPause -> botPoseLocked: el rival queda con su frame detenido (g8FreezeActor: freezePose y no cambia de clip) hasta que le pegas; al seguir se reanuda. Antes solo pasaba en la del saque (guideBotPose); en las del peloteo (golpes 2 y 3) su reposo seguía animado. Solo el rival bot del tutorial nivel 1. SIN PROBAR.
+
+cambio 833 (tutorial niveles 1-3 sin la GRANJA): view/CourtView.ts offlinePool() quita ambiente-granja-1v1 (y -2v2) del sorteo de pickAmbiente (el que elige mapa y música antes del partido) y de resolveAmbiente cuando es partido del tutorial (isTutorialMatch: sin modo desarrollo ni red) y el nivel es <= 3 (NO_FARM_UNTIL_LEVEL). El ambiente que ya viene elegido (sala online, dev.ambiente) se respeta. Desde el nivel 4, la granja vuelve al sorteo. SIN PROBAR.
+
+(10-12-2026) cambio 836 (usuario): EL SERVIDOR ENTREGA LOS PREMIOS: ENCENDIDO.
+- SERVER_AUTHORITY = true ahora vive en domain/serverOps.ts (lo leen la app, gameOps.ts, y el servidor por rules.gen.js).
+- serverOps.ts: nombre.cambiar, tutorial.regalos, zona.mejorar, liga.visto, liga2v2.visto, liga.temporada_vista; interna inicio.completar (ONBOARDING_SKINS). syncTime(s, now) antes de cada operacion (syncRanked, syncLeague2v2, syncSeason, syncCycle, syncPetsUnlock).
+- Backend: GameService.mergeAppPerfil: PUT /api/perfil solo toma equipamiento, reacciones y avisos del tutorial (union); cuenta nueva con onboarding_listo -> inicio.completar con su nombre y personaje; lo demas, lo guardado. ProfileService recibe el hook (server.ts).
+- App: RenameDialog, MenuScene (regalos del tutorial solo si falta alguno), CustomizeScene (zona), Ranked.ts / League2v2.ts (vistos) con playOp. profileSync.push: con la cola vacia usa el perfil que devuelve el servidor (pendingOps en gameOps).
+- rules.gen.js regenerado; game.test.ts +1. tsc OK; npm test 132/132.
+- Para probar: recrear la BD (cambio 835) y desplegar el servidor. Sin servidor no se entra (cambio 833); MODO DESARROLLO sigue local.
+
+cambio 834 (nivel 1: textos de la pausa del saque y joystick al empezar)
+- P2: 'APUNTA A UNA DE LAS 6 ZONAS' más arriba (L1_AIM_Y 0,36 del alto; antes 0,46, chocaba con la pelota) y más grande (44 px; antes 36). Su reloj baja con él.
+- P3: texto 'GOLPEA CON ALTURA MÁXIMA!' (L1_CUE_TEXT) y un poco más arriba (L1_CUE_Y 0,52; antes 0,56).
+- Todos los partidos: el joystick se oculta al empezar la caminata de entrada (entranceWalk) y vuelve cuando los dos terminan de caminar (salvo que el nivel 8 tenga los controles ocultos). SIN PROBAR.
+
+cambio 835 (joystick oculto al empezar: también su candado): ui/Joystick.ts setHidden ahora oculta además el candado del bloqueado (lockIcon), y setLocked no lo muestra mientras está oculto. Antes, en el nivel 1 (joystick bloqueado al empezar) el candado gris quedaba a la vista durante la caminata de entrada aunque el joystick estaba oculto. Al terminar de caminar vuelve el joystick y, si sigue bloqueado, su candado. SIN PROBAR.
+
+cambio 836 (nivel 1, P1: sin controles hasta la primera instrucción): MatchScene.l1HideControls() (tutorial 'first', P1, guideMove < 3 y la pelota del rival aún no llegó arriba) se suma a g8HideControls: joystick (con su candado), saques, DEFENSIVO, ESPECIAL, emotes, rendirse y AUTO ocultos desde la caminata de entrada hasta que se pausa la pantalla y sale MUEVE EL JOYSTICK A LA DERECHA; tu personaje queda parado (sin joystick no se mueve). l1AtTop y l1TossWait se reinician al empezar el partido (la escena se reutiliza). SIN PROBAR.
+
+(10-12-2026) cambio 838 (usuario): BORRAR CUENTA (lo exige Google Play).
+- Servidor: DELETE /api/auth/cuenta (Bearer) -> AuthService.deleteMe (borra usuarios; el resto cae en cascada; transacciones queda sin dueño). authRouter recibe onDeleted -> FriendsStore.forget (fuera de memoria y de las listas de los demas). Tests: auth +1, friends +1.
+- App: net/session.ts deleteAccount() (borra cola de operaciones, meta de sync, respaldo y sesion). SettingsDialog: enlace rojo BORRAR MI CUENTA en MI CUENTA (y en VINCULAR CUENTA si hay cuenta de invitado), con confirmacion BORRAR / VOLVER; luego signOutLocal + recarga (INICIAR SESION).
+- Web: frontend/public/borrar-cuenta.html (pasos en la app y desde el navegador, que se borra y que se guarda). URL para Google Play y Meta: <sitio Netlify>/borrar-cuenta.html.
+- Sin cambios de BD. tsc OK (salvo MatchScene de otra sesion); npm test 134/134.
+
+cambio 837 (tutorial: polvo de correr sin opacar en las pausas): MatchScene.runDust dibuja el polvo (fx run-dust) a la profundidad de SU personaje + su depthBoost: en las pausas del tutorial el jugador va iluminado (6000, sobre el oscurecido 5600) y su polvo también; el rival opacado, su polvo opacado. Además, en el tutorial el polvo sale también en las fases 'serve' y 'toss' (nivel 1: DERECHA con el saque del rival en pausa); fuera del tutorial sigue solo en el peloteo. Todos los niveles del tutorial. SIN PROBAR.
+
+cambio 838 (nivel 1, P3): '¡GOLPEA CON ALTURA MÁXIMA!' más grande: 44 px (antes 36), igual que el de las 6 zonas del P2. SIN PROBAR.
+
+cambio 839 (menú, nivel 1): 'EMPECEMOS EL TUTORIAL' en BLANCO (#ffffff; antes amarillo claro #fff3bb): MenuScene pasa textColor a guideFocus en el paso 'play'. SIN PROBAR.
+
+(10-12-2026) cambio 839 (usuario): LOS PARTIDOS ONLINE LOS PAGA EL SERVIDOR (con su resultado; la app no puede decir que gano).
+- serverOps.ts: OpCtx.server; 'partido.fin' con lan en el servidor -> payMissionsOnly (solo misiones, id <partido>:misiones); interna 'partido.online' [sala, resultado] -> finishMatch con lan (stats online van aparte). matchRewards.ts: payMissionsOnly; la espera de 15 s ignora las entradas :misiones.
+- Backend: StatEntry + matchId, surrendered, rivalLeft, skin, bet2v2; payOnlineMatch (GameService.grant) en onMatchOver (server.ts). Protocolo: PlayerProfile.bet2v2 (handlers lo limpia). GameService pasa server:true.
+- App: LanSearchScene manda bet2v2 (2v2 x2). La pantalla del final sigue mostrando lo calculado en el telefono; el perfil del servidor corrige si no coincide.
+- Queda: la ruleta por victoria online (ruleta.victoria) sigue la dice la app.
+- rules.gen.js regenerado; tests: game +1, stats ajustado. tsc OK (salvo MatchScene de otra sesion); npm test 135/135.
+
+cambio 840 (nivel 1, P1: instrucciones alineadas y más arriba): DERECHA, VE A LA PELOTA, IZQUIERDA y ARRIBA a la misma altura L1_P1_TEXT_Y 0,39 del alto (antes 0,46, y el VE A LA PELOTA del saque 0,34). 'MUEVE EL JOYSTICK HACIA LA PELOTA' ahora con título y descriptor como las demás (GUIDE_TITLES: 'VE A LA PELOTA' / 'Mueve el joystick'; también en el nivel 2, donde sale el mismo texto). SIN PROBAR.
+
+cambio 841 (nivel 1, P2): quitado 'GOLPEA / Toca a la derecha otra vez' (salía un instante, entre el lanzamiento y la pausa). La pausa de las 6 zonas ahora con título amarillo 'APUNTA' y descriptor 'A una de las 6 zonas' (GUIDE_TITLES, como ARRIBA), tamaño normal de descriptor. La mano sigue saliendo en la pausa para tocar. SIN PROBAR.
+
+cambio 842 (nivel 1, P1: el jugador quieto tras la caminata): l1HideControls() entra en la lista 'frozen' del movimiento del jugador (MatchScene): velocidad 0 y sin inercia desde que termina la entrada hasta la primera instrucción (DERECHA). Antes solo se ocultaba el joystick, pero el teclado, el AUTO o un dedo que ya estaba apretado lo seguían moviendo. SIN PROBAR.
+
+cambio 843 (nivel 1, P3): la pausa del saque directo ahora con título amarillo 'GOLPEA' y descriptor 'Con altura máxima' (GUIDE_TITLES, como APUNTA y ARRIBA); el descriptor vuelve al tamaño normal (antes 44 px). Sigue a la altura L1_CUE_Y 0,52. SIN PROBAR.

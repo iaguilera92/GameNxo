@@ -53,6 +53,7 @@ const tutorialMatch = await dom('tutorialMatch');
 const shopGift = await dom('shopGift');
 const blurbs = await dom('shopBlurbs');
 const zoneProgress = await dom('zoneProgress');
+const earnings = await dom('earnings'); // (cambio 821) orígenes de lo ganado
 const { CATALOG } = await import('../src/characters/catalog.ts');
 const cfg = await import('../src/config.ts');
 const petArt = await import('../src/mascotas/mascotaArt.ts');
@@ -1111,9 +1112,14 @@ create table if not exists public.usuarios_ruleta_giros (
   premio_tipo text check (premio_tipo in ('coins', 'coins2v2', 'xp', 'cash', 'item', 'chest')),
   premio_cantidad integer not null default 0 check (premio_cantidad >= 0),
   premio_item_id text references public.items(id),
+  premio_base_cantidad integer check (premio_base_cantidad >= 0),
+  premio_nombre text,
   cobrado boolean not null default false,
   duplicado_anuncio boolean not null default false,
-  creado_en timestamptz not null default now()
+  presentado boolean not null default false,
+  semilla bigint check (semilla is null or semilla between 0 and 4294967295), -- (cambio 830) la sortea el servidor al girar
+  creado_en timestamptz not null default now(),
+  unique (usuario_id, extra, indice)
 );
 create index if not exists usuarios_ruleta_giros_usuario_idx on public.usuarios_ruleta_giros (usuario_id, ciclo);
 
@@ -1159,14 +1165,29 @@ create table if not exists public.usuarios_modo_riesgo (
   activado_en timestamptz not null
 );
 
+-- (10-12-2026, usuario, cambio 824) SOLO contadores por modo (una fila por cuenta y modo; no se guardan partidas). Los modos online
+-- (1v1_online = amistoso o duelo, ranked, 2v2_online) los anota el SERVIDOR al terminar el partido; los de este teléfono contra bots
+-- (1v1_bot, ranked_bot, 2v2, evento) llegan con el perfil y nunca bajan.
 create table if not exists public.usuarios_estadisticas (
   usuario_id ${U},
-  modo text not null check (modo in ('1v1_bot', '1v1_online', 'ranked', '2v2', '2v2_online', 'evento')),
+  modo text not null check (modo in ('1v1_bot', '1v1_online', 'ranked', 'ranked_bot', '2v2', '2v2_online', 'evento')),
   jugadas integer not null default 0 check (jugadas >= 0),
   ganadas integer not null default 0 check (ganadas >= 0),
   perdidas integer not null default 0 check (perdidas >= 0),
   abandonos integer not null default 0 check (abandonos >= 0),
+  games_ganados integer not null default 0 check (games_ganados >= 0),
+  games_perdidos integer not null default 0 check (games_perdidos >= 0),
+  ultima_partida timestamptz,
   primary key (usuario_id, modo)
+);
+
+-- (10-12-2026, usuario, cambio 835) PARTIDOS YA PAGADOS: el servidor entrega los premios de cada partido UNA vez (EXP, monedas, misiones,
+-- maestría, rachas). Solo los últimos 30 de cada cuenta; pagada_en = hora del servidor (no paga dos partidos con muy poco tiempo entre ellos).
+create table if not exists public.usuarios_partidas_pagadas (
+  usuario_id ${U},
+  partida_id text not null check (partida_id ~ '^[A-Za-z0-9:._-]{1,60}$'),
+  pagada_en timestamptz not null,
+  primary key (usuario_id, partida_id)
 );
 
 create table if not exists public.usuarios_rivales_recientes (
@@ -1286,6 +1307,20 @@ create table if not exists public.anuncios_recompensas (
 create index if not exists anuncios_recompensas_usuario_idx on public.anuncios_recompensas (usuario_id);
 create index if not exists anuncios_recompensas_fecha_idx on public.anuncios_recompensas (entregado_en);
 
+-- (10-12-2026, usuario, cambio 821) LO GANADO por origen: solo totales (sin historial). Nunca bajan (el servidor guarda el mayor).
+create table if not exists public.usuarios_ganancias (
+  usuario_id ${U},
+  origen text not null check (origen in (${inList(earnings.EARN_ORIGINS)})),
+  monedas integer not null default 0 check (monedas >= 0),
+  monedas_2v2 integer not null default 0 check (monedas_2v2 >= 0),
+  dinero integer not null default 0 check (dinero >= 0),
+  rayos integer not null default 0 check (rayos >= 0),
+  items integer not null default 0 check (items >= 0),
+  cobros integer not null default 0 check (cobros >= 0),
+  actualizado_en timestamptz not null default now(),
+  primary key (usuario_id, origen)
+);
+
 -- ================================================================ 6. AMIGOS
 create table if not exists public.amigos (
   usuario_id ${U},
@@ -1393,12 +1428,14 @@ const TABLE_COMMENTS = {
   usuarios_tienda_cambios: 'CAMBIO de ofertas pagado (una vez por categoría y semana).',
   usuarios_modo_riesgo: 'Última activación del MODO RIESGO x2.',
   usuarios_estadisticas: 'SOLO contadores de partidas por modo (no se guardan partidas).',
+  usuarios_partidas_pagadas: 'Últimos 30 partidos ya pagados (el servidor entrega cada premio de partido una vez).',
   usuarios_rivales_recientes: 'Últimos 15 rivales o compañeros online (para agregarlos a amigos). Al entrar el 16.º se borra el más antiguo.',
   usuarios_ranked: 'Ranked 1v1: liga y semana en curso.',
   usuarios_liga_2v2: 'Liga 2v2: liga y semana en curso.',
   ranking_semanal: 'Cierre de cada semana (1v1 y 2v2) con su recompensa. Las cobradas de más de 8 semanas se borran.',
   partidas_pendientes: 'Partida con apuesta en curso (para liquidarla una sola vez). Se borra al liquidarla.',
   transacciones: 'Pagos con dinero real validados con Google / Apple. Nunca se borran.',
+  usuarios_ganancias: 'Lo que ha ganado cada jugador por origen (pase, ruleta, cofre, premio diario, regalo de la Tienda, ligas, maestría, amigos): solo totales, nunca bajan.',
   anuncios_recompensas: 'Premios por anuncio ya entregados (un anuncio, una vez). Se borran a los 30 días.',
   amigos: 'Amistades: una fila por cada lado.',
   amigos_solicitudes: 'Solicitudes de amistad pendientes (se borran al responder o a los 30 días).',

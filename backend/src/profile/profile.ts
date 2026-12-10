@@ -8,8 +8,10 @@
  * (10-12-2026, usuario, cambio 814) y la LIGA entera, 1v1 y 2v2: usuarios_ranked, usuarios_liga_2v2, ranking_semanal (cierres de
  * semana con su recompensa, cobrada o no) y partidas_pendientes (la partida Ranked con la entrada ya pagada). Son opcionales en el PUT:
  * una app sin ellos no toca esas tablas.
- * El resto (pase, ruleta, cofre, premio diario, premios de maestría, modo riesgo, CAMBIO de la Tienda) sigue solo en el teléfono
- * hasta su propio paso.
+ * (cambio 821) Y el PASE (usuarios_pase y usuarios_pase_recompensas) y LO GANADO por origen (usuarios_ganancias, nunca baja).
+ * (cambio 822) Y la RULETA (usuarios_ruleta, usuarios_ruleta_giros: máx. 5 por día), el COFRE (usuarios_cofre), el PREMIO DIARIO
+ * (usuarios_login_diario) y los PREMIOS DE MAESTRÍA (usuarios_maestria_premios). Al guardar, lo cobrado no se descobra (profileStore).
+ * El resto (modo riesgo, CAMBIO de la Tienda) sigue solo en el teléfono hasta su propio paso.
  *
  * Validación (validatePerfil): todo entero y sin negativos, nivel dentro de la tabla niveles, solo ítems que existen en `items`, sin
  * repetidos (los ítems que no existen se ignoran y se avisan), y lo equipado existe en su tabla. De las reglas de frontend/src/domain/operations.ts se aplican las que se pueden comprobar
@@ -127,6 +129,104 @@ export interface Perfil {
   ranking_semanal?: SemanaPerfil[];
   /** (cambio 814) partidas con entrada pagada sin liquidar */
   partidas_pendientes?: PendientePerfil[];
+  /** (cambio 821) PASE de la temporada en curso (null = sin temporada). Opcional: sin el campo no se toca */
+  pase?: PasePerfil | null;
+  /** (cambio 821) LO GANADO por origen: totales; el servidor guarda el mayor de cada columna (nunca bajan) */
+  ganancias?: GananciaPerfil[];
+  /** (cambio 822) RULETA diaria (null = sin ciclo). Opcional: sin el campo no se toca */
+  ruleta?: RuletaPerfil | null;
+  /** (cambio 822) COFRE en espera (null = sin cofre) */
+  cofre?: CofrePerfil | null;
+  /** (cambio 822) PREMIO DIARIO */
+  login_diario?: LoginPerfil | null;
+  /** (cambio 822) PREMIOS DE MAESTRÍA alcanzados (cobrados o por cobrar) */
+  maestria_premios?: MaestriaPremioPerfil[];
+  /** (cambio 823) CAMBIO de ofertas de la Tienda de la semana (usuarios_tienda_cambios). Opcional */
+  tienda_cambios?: { semana: string; tipos: string[] } | null;
+  /** (cambio 824) ESTADÍSTICAS por modo. La app solo puede mandar los modos contra bots (MODOS_ESTADISTICA_APP); el GET trae todos */
+  estadisticas?: EstadisticaPerfil[];
+  /** (cambio 835) últimos partidos ya pagados (usuarios_partidas_pagadas): solo se agregan, nunca se borran desde la app */
+  partidas_pagadas?: { partida_id: string; pagada_en: string }[];
+}
+/** (cambio 835) partidos pagados que se recuerdan por cuenta */
+export const PARTIDAS_PAGADAS_MAX = 30;
+export interface EstadisticaPerfil {
+  modo: string;
+  jugadas: number;
+  ganadas: number;
+  perdidas: number;
+  abandonos: number;
+  games_ganados: number;
+  games_perdidos: number;
+  ultima_partida: string | null;
+}
+/** (cambio 824) modos que cuenta el teléfono (partidos contra bots). Los online (1v1_online, ranked, 2v2_online) solo los anota el servidor */
+export const MODOS_ESTADISTICA_APP = ['1v1_bot', 'ranked_bot', '2v2', 'evento'] as const;
+/** (cambio 822) un giro de la ruleta (usuarios_ruleta_giros); extra = giro del pase (no caduca) */
+export interface GiroPerfil {
+  indice: number;
+  extra: boolean;
+  partida_id: string | null;
+  sector_id: string | null;
+  nivel_ruleta: 'normal' | 'gold' | 'epic';
+  toques: number;
+  premio_tipo: 'coins' | 'coins2v2' | 'xp' | 'cash' | 'item' | 'chest' | null;
+  premio_cantidad: number;
+  premio_item_id: string | null;
+  premio_base_cantidad: number | null;
+  premio_nombre: string | null;
+  cobrado: boolean;
+  duplicado_anuncio: boolean;
+  presentado: boolean;
+  /** (cambio 830) semilla de los toques (la sortea el servidor) */
+  semilla?: number | null;
+}
+export interface RuletaPerfil {
+  ciclo: string | null;
+  victorias: number;
+  giros: GiroPerfil[];
+}
+export interface CofrePerfil {
+  cofre_nivel: number;
+  listo_en: string;
+}
+export interface LoginPerfil {
+  semana: string | null;
+  dias_cobrados: number[];
+  ultimo_cobro: string | null;
+  anuncio_dia: string | null;
+}
+export interface MaestriaPremioPerfil {
+  personaje_id: string;
+  nivel: number;
+  cobrado: boolean;
+  duplicado_anuncio: boolean;
+}
+/** (cambio 822) ruletas por día fuera del tutorial (frontend/src/domain/wheelConfig.ts WHEEL.perDay) */
+export const RULETAS_POR_DIA = 5;
+const MAX_GIROS_EXTRA = 100;
+const TIPOS_PREMIO = ['coins', 'coins2v2', 'xp', 'cash', 'item', 'chest'] as const;
+const NIVELES_RULETA = ['normal', 'gold', 'epic'] as const;
+/** (cambio 821) PASE (usuarios_pase + usuarios_pase_recompensas): nivel 0 = regalo de bienvenida */
+export interface PasePerfil {
+  temporada_id: string;
+  xp: number;
+  premium: boolean;
+  bonus_cobrado: boolean;
+  recompensas: { nivel: number; linea: 'gratis' | 'premium' }[];
+}
+/** orígenes de lo ganado (frontend/src/domain/earnings.ts EARN_ORIGINS; la BD los comprueba con un check) */
+export const ORIGENES_GANANCIA = ['pase', 'ruleta', 'cofre', 'premio_diario', 'tienda', 'liga_1v1', 'liga_2v2', 'maestria', 'amigos'] as const;
+export type OrigenGanancia = (typeof ORIGENES_GANANCIA)[number];
+/** (cambio 821) lo ganado en un origen (usuarios_ganancias) */
+export interface GananciaPerfil {
+  origen: OrigenGanancia;
+  monedas: number;
+  monedas_2v2: number;
+  dinero: number;
+  rayos: number;
+  items: number;
+  cobros: number;
 }
 export interface PerfilRespuesta {
   perfil: Perfil;
@@ -157,6 +257,13 @@ export interface Catalog {
   estilosZona: Map<string, CatalogRef>;
   /** (cambio 814) ids de `ligas` */
   ligas: Set<string>;
+  /** (cambio 821) premios del Pase por temporada: `nivel/linea` de pase_recompensas */
+  pase: Map<string, Set<string>>;
+  /** (cambio 822) sectores de la ruleta (ruleta_premios) y niveles de maestría (maestria_premios) */
+  ruletaSectores: Set<string>;
+  maestriaNiveles: Set<number>;
+  /** (cambio 823) categorías de la Tienda que rotan (tienda_rotacion) */
+  tiposTienda: Set<string>;
 }
 
 /** lo que el servicio necesita de la BD (Supabase de verdad o, en las pruebas, una en memoria) */
@@ -304,6 +411,160 @@ function validateLigas(r: Record<string, unknown>, cat: Catalog): Pick<Perfil, '
   return out;
 }
 
+/** (cambio 821) el PASE y LO GANADO; cada parte solo si vino */
+function validatePaseGanancias(r: Record<string, unknown>, cat: Catalog): Pick<Perfil, 'pase' | 'ganancias'> {
+  const out: Pick<Perfil, 'pase' | 'ganancias'> = {};
+  if (r.pase !== undefined) {
+    if (r.pase === null) out.pase = null;
+    else {
+      const x = obj(r.pase, 'pase');
+      const temporada_id = text(x.temporada_id, 'pase.temporada_id');
+      const premios = cat.pase.get(temporada_id) ?? fail('pase.temporada_id', `no existe: ${temporada_id}`);
+      const premium = bool(x.premium, 'pase.premium');
+      const seen = new Set<string>();
+      const recompensas = arr(x.recompensas, 'pase.recompensas', Math.max(1, premios.size)).map((v) => {
+        const q = obj(v, 'pase.recompensas');
+        const nivel = int(q.nivel, 'pase.recompensas.nivel', 0, 1000);
+        const linea: 'gratis' | 'premium' = q.linea === 'gratis' || q.linea === 'premium' ? q.linea : fail('pase.recompensas.linea', 'no es gratis ni premium');
+        const k = `${nivel}/${linea}`;
+        if (!premios.has(k)) fail('pase.recompensas', `no existe: ${k}`);
+        if (seen.has(k)) fail('pase.recompensas', `repetida: ${k}`);
+        if (linea === 'premium' && !premium) fail('pase.recompensas', `premio premium sin el pase premium: ${k}`);
+        seen.add(k);
+        return { nivel, linea };
+      });
+      out.pase = { temporada_id, xp: int(x.xp, 'pase.xp'), premium, bonus_cobrado: bool(x.bonus_cobrado, 'pase.bonus_cobrado'), recompensas };
+    }
+  }
+  if (r.ganancias !== undefined) {
+    const seen = new Set<string>();
+    out.ganancias = arr(r.ganancias, 'ganancias', ORIGENES_GANANCIA.length).map((v): GananciaPerfil => {
+      const x = obj(v, 'ganancias');
+      const origen = ORIGENES_GANANCIA.find((o) => o === x.origen) ?? fail('ganancias.origen', `no existe: ${String(x.origen)}`);
+      if (seen.has(origen)) fail('ganancias.origen', `repetido: ${origen}`);
+      seen.add(origen);
+      const n = (k: string) => int(x[k], `ganancias.${k}`);
+      return { origen, monedas: n('monedas'), monedas_2v2: n('monedas_2v2'), dinero: n('dinero'), rayos: n('rayos'), items: n('items'), cobros: n('cobros') };
+    });
+  }
+  return out;
+}
+
+/** (cambio 822) ruleta, cofre, premio diario y premios de maestría; cada parte solo si vino */
+function validateDiarios(r: Record<string, unknown>, cat: Catalog): Pick<Perfil, 'ruleta' | 'cofre' | 'login_diario' | 'maestria_premios' | 'tienda_cambios' | 'estadisticas' | 'partidas_pagadas'> {
+  const out: Pick<Perfil, 'ruleta' | 'cofre' | 'login_diario' | 'maestria_premios' | 'tienda_cambios' | 'estadisticas' | 'partidas_pagadas'> = {};
+  if (r.ruleta !== undefined) {
+    if (r.ruleta === null) out.ruleta = null;
+    else {
+      const x = obj(r.ruleta, 'ruleta');
+      const seen = new Set<string>();
+      const giros = arr(x.giros, 'ruleta.giros', RULETAS_POR_DIA + MAX_GIROS_EXTRA).map((v): GiroPerfil => {
+        const g = obj(v, 'ruleta.giros');
+        const extra = bool(g.extra, 'ruleta.giros.extra');
+        const indice = int(g.indice, 'ruleta.giros.indice', 0, extra ? MAX_GIROS_EXTRA - 1 : RULETAS_POR_DIA - 1);
+        const k = `${extra}/${indice}`;
+        if (seen.has(k)) fail('ruleta.giros.indice', `repetido: ${k}`);
+        seen.add(k);
+        const sector_id = optText(g.sector_id, 'ruleta.giros.sector_id');
+        if (sector_id !== null && !cat.ruletaSectores.has(sector_id)) fail('ruleta.giros.sector_id', `no existe: ${sector_id}`);
+        const premio_tipo = g.premio_tipo === null || g.premio_tipo === undefined ? null : TIPOS_PREMIO.find((t) => t === g.premio_tipo) ?? fail('ruleta.giros.premio_tipo', 'no existe');
+        const premio_item_id = optText(g.premio_item_id, 'ruleta.giros.premio_item_id');
+        if (premio_item_id !== null && !cat.items.has(premio_item_id)) fail('ruleta.giros.premio_item_id', `no existe: ${premio_item_id}`);
+        if (premio_tipo === 'item' && premio_item_id === null) fail('ruleta.giros.premio_item_id', 'falta el ítem');
+        const partida_id = g.partida_id === null || g.partida_id === undefined || g.partida_id === '' ? null : typeof g.partida_id === 'string' && PARTIDA.test(g.partida_id) ? g.partida_id : fail('ruleta.giros.partida_id', 'no es un id válido');
+        const cobrado = bool(g.cobrado, 'ruleta.giros.cobrado');
+        if (cobrado && premio_tipo === null) fail('ruleta.giros.cobrado', 'cobrado sin premio');
+        return {
+          indice, extra, partida_id, sector_id,
+          nivel_ruleta: NIVELES_RULETA.find((t) => t === g.nivel_ruleta) ?? fail('ruleta.giros.nivel_ruleta', 'no existe'),
+          toques: int(g.toques, 'ruleta.giros.toques', 0, 100),
+          premio_tipo,
+          premio_cantidad: int(g.premio_cantidad, 'ruleta.giros.premio_cantidad'),
+          premio_item_id,
+          premio_base_cantidad: g.premio_base_cantidad === null || g.premio_base_cantidad === undefined ? null : int(g.premio_base_cantidad, 'ruleta.giros.premio_base_cantidad'),
+          premio_nombre: optText(g.premio_nombre, 'ruleta.giros.premio_nombre'),
+          cobrado,
+          duplicado_anuncio: bool(g.duplicado_anuncio, 'ruleta.giros.duplicado_anuncio'),
+          presentado: bool(g.presentado, 'ruleta.giros.presentado'),
+          semilla: g.semilla === null || g.semilla === undefined || premio_tipo === null ? null : int(g.semilla, 'ruleta.giros.semilla', 0, 4294967295),
+        };
+      });
+      out.ruleta = { ciclo: optDay(x.ciclo, 'ruleta.ciclo'), victorias: int(x.victorias, 'ruleta.victorias'), giros };
+    }
+  }
+  if (r.cofre !== undefined) {
+    if (r.cofre === null) out.cofre = null;
+    else {
+      const x = obj(r.cofre, 'cofre');
+      out.cofre = { cofre_nivel: int(x.cofre_nivel, 'cofre.cofre_nivel', 0, 2), listo_en: instant(x.listo_en, 'cofre.listo_en') };
+    }
+  }
+  if (r.login_diario !== undefined) {
+    if (r.login_diario === null) out.login_diario = null;
+    else {
+      const x = obj(r.login_diario, 'login_diario');
+      const dias = arr(x.dias_cobrados, 'login_diario.dias_cobrados', 7).map((d) => int(d, 'login_diario.dias_cobrados', 0, 6));
+      if (new Set(dias).size !== dias.length) fail('login_diario.dias_cobrados', 'días repetidos');
+      out.login_diario = {
+        semana: optDay(x.semana, 'login_diario.semana'),
+        dias_cobrados: dias.sort((a, b) => a - b),
+        ultimo_cobro: optDay(x.ultimo_cobro, 'login_diario.ultimo_cobro'),
+        anuncio_dia: optDay(x.anuncio_dia, 'login_diario.anuncio_dia'),
+      };
+    }
+  }
+  if (r.tienda_cambios !== undefined) {
+    if (r.tienda_cambios === null) out.tienda_cambios = null;
+    else {
+      const x = obj(r.tienda_cambios, 'tienda_cambios');
+      const tipos = arr(x.tipos, 'tienda_cambios.tipos', Math.max(1, cat.tiposTienda.size)).map((t) => {
+        const k = text(t, 'tienda_cambios.tipos');
+        return cat.tiposTienda.has(k) ? k : fail('tienda_cambios.tipos', `no existe: ${k}`);
+      });
+      if (new Set(tipos).size !== tipos.length) fail('tienda_cambios.tipos', 'repetidas');
+      out.tienda_cambios = { semana: day(x.semana, 'tienda_cambios.semana'), tipos };
+    }
+  }
+  if (r.estadisticas !== undefined) {
+    const seen = new Set<string>();
+    out.estadisticas = arr(r.estadisticas, 'estadisticas', MODOS_ESTADISTICA_APP.length).map((v): EstadisticaPerfil => {
+      const x = obj(v, 'estadisticas');
+      const modo = MODOS_ESTADISTICA_APP.find((m) => m === x.modo) ?? fail('estadisticas.modo', `no lo puede mandar la app: ${String(x.modo)}`);
+      if (seen.has(modo)) fail('estadisticas.modo', `repetido: ${modo}`);
+      seen.add(modo);
+      const n = (k: string) => int(x[k], `estadisticas.${k}`);
+      const e = { modo, jugadas: n('jugadas'), ganadas: n('ganadas'), perdidas: n('perdidas'), abandonos: n('abandonos'), games_ganados: n('games_ganados'), games_perdidos: n('games_perdidos'), ultima_partida: optInstant(x.ultima_partida, 'estadisticas.ultima_partida') };
+      if (e.ganadas + e.perdidas > e.jugadas || e.abandonos > e.jugadas) fail('estadisticas.jugadas', 'ganadas + perdidas o abandonos pasan de las jugadas');
+      return e;
+    });
+  }
+  if (r.partidas_pagadas !== undefined) {
+    const seen = new Set<string>();
+    out.partidas_pagadas = arr(r.partidas_pagadas, 'partidas_pagadas', PARTIDAS_PAGADAS_MAX).map((v) => {
+      const x = obj(v, 'partidas_pagadas');
+      const partida_id = typeof x.partida_id === 'string' && /^[A-Za-z0-9:._-]{1,60}$/.test(x.partida_id) ? x.partida_id : fail('partidas_pagadas.partida_id', 'no es un id de partido');
+      if (seen.has(partida_id)) fail('partidas_pagadas.partida_id', `repetido: ${partida_id}`);
+      seen.add(partida_id);
+      return { partida_id, pagada_en: instant(x.pagada_en, 'partidas_pagadas.pagada_en') };
+    });
+  }
+  if (r.maestria_premios !== undefined) {
+    const seen = new Set<string>();
+    out.maestria_premios = arr(r.maestria_premios, 'maestria_premios', Math.max(1, cat.personajes.size * cat.maestriaNiveles.size)).map((v): MaestriaPremioPerfil => {
+      const x = obj(v, 'maestria_premios');
+      const personaje_id = text(x.personaje_id, 'maestria_premios.personaje_id');
+      if (!cat.personajes.has(personaje_id)) fail('maestria_premios.personaje_id', `no existe: ${personaje_id}`);
+      const nivel = int(x.nivel, 'maestria_premios.nivel', 1, 1000);
+      if (!cat.maestriaNiveles.has(nivel)) fail('maestria_premios.nivel', `no existe: ${nivel}`);
+      const k = `${personaje_id}/${nivel}`;
+      if (seen.has(k)) fail('maestria_premios.nivel', `repetido: ${k}`);
+      seen.add(k);
+      return { personaje_id, nivel, cobrado: bool(x.cobrado, 'maestria_premios.cobrado'), duplicado_anuncio: bool(x.duplicado_anuncio, 'maestria_premios.duplicado_anuncio') };
+    });
+  }
+  return out;
+}
+
 /**
  * Comprueba un perfil que manda la app y lo devuelve limpio (solo los campos conocidos y los ítems del catálogo; `ignorados` = los
  * ítems que no existen). Lanza ProfileError con el campo que falla.
@@ -418,6 +679,8 @@ export function validatePerfil(raw: unknown, cat: Catalog): { perfil: Perfil; ig
       nombre, nivel, xp, monedas, monedas_2v2, dinero, regalo_tienda_dia: regalo as string | null, onboarding_listo, mascotas_desbloqueadas,
       items, equipamiento, reacciones, personajes, rayos, tutorial: [...new Set(tutorial)],
       ...validateLigas(r, cat),
+      ...validatePaseGanancias(r, cat),
+      ...validateDiarios(r, cat),
     },
     ignorados,
   };
@@ -435,6 +698,8 @@ export class ProfileService {
     private readonly auth: Authenticator,
     private readonly now: () => number = Date.now,
     private readonly catalogTtlMs = 5 * 60_000,
+    /** (cambio 836) con el servidor a cargo de los premios: el perfil de la app solo cambia equipamiento, reacciones y avisos */
+    private readonly authority: () => ((usuarioId: string, perfil: Perfil) => Promise<Perfil>) | null = () => null,
   ) {}
 
   /** el catálogo, leído de la BD a lo más cada `catalogTtlMs` (un cambio en la BD llega sin reiniciar) */
@@ -457,6 +722,8 @@ export class ProfileService {
   async put(token: unknown, body: unknown): Promise<PerfilRespuesta & { ignorados: string[] }> {
     const { account } = await this.auth.authenticate(token);
     const { perfil, ignorados } = validatePerfil(obj(body, 'cuerpo').perfil, await this.catalog());
+    const merge = this.authority();
+    if (merge) return { perfil: await merge(account.id, perfil), nuevo: false, ignorados };
     await this.store.write(account.id, perfil);
     return { perfil, nuevo: false, ignorados };
   }

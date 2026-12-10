@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { playOp } from '../net/gameOps';
 import { C, FONT, restartOnResize, textStyle } from '../ui/theme';
 import { Character, playerLook } from '../objects/Character';
 import { getProfile, levelProgress } from '../logic/Profile';
@@ -42,7 +43,7 @@ import { addProfileFrameArt, queueProfileFrameArt } from '../ui/profileFrameArt'
 import { chestButton } from '../ui/ChestButton';
 import { loadBet, rankedPlayButton } from '../ui/PlayEntry';
 import { RANKED, matchStakes } from '../domain/rankedConfig';
-import { serverUrl } from '../net/config';
+import { serverUrl, setOnlineMode } from '../net/config';
 import { MAX_LEVEL } from '../config';
 import { commit, getPlayer, onPlayerChange } from '../domain/playerStore';
 import { restoreTutorialSkin } from '../domain/tutorialSkinSwap';
@@ -192,14 +193,14 @@ export class MenuScene extends Phaser.Scene {
     }
     const l11First = step === 'l11' && !this.l11IntroDone;
     if (step === 'l11') this.l11IntroDone = true;
-    const labels = { l11: '¡2v2 DESBLOQUEADO!', play: 'TOCA PARA JUGAR', defensive: 'ABRIR PERSONALIZAR PERSONAJE', profile: 'TOCA TU PERFIL', spin: 'TOCA PARA CONTINUAR', daily: 'ABRE TU PREMIO DIARIO', l3: 'TOCA PARA CONTINUAR', special: '¡ESPECIAL DESBLOQUEADO!', ulti: '¡ULTI DESBLOQUEADA!', zone: '¡ZONA DESBLOQUEADA!', l6: 'TOCA PARA CONTINUAR', l7: 'TOCA PARA CONTINUAR', l4: 'TOCA PARA CONTINUAR', pass: 'COBRA TUS PREMIOS DEL PASE', shop: 'ABRE LA TIENDA', friends: 'YA PUEDES JUGAR CON TUS AMIGOS', doubles: '¡2v2 DESBLOQUEADO!', charge: '¡DISEÑOS DE CARGA DISPONIBLES!', bet: '¡APOSTAR!' };
+    const labels = { l11: '¡2v2 DESBLOQUEADO!', play: 'EMPECEMOS EL TUTORIAL', defensive: 'ABRIR PERSONALIZAR PERSONAJE', profile: 'TOCA TU PERFIL', spin: 'TOCA PARA CONTINUAR', daily: 'ABRE TU PREMIO DIARIO', l3: 'TOCA PARA CONTINUAR', special: '¡ESPECIAL DESBLOQUEADO!', ulti: '¡ULTI DESBLOQUEADA!', zone: '¡ZONA DESBLOQUEADA!', l6: 'TOCA PARA CONTINUAR', l7: 'TOCA PARA CONTINUAR', l4: 'TOCA PARA CONTINUAR', pass: 'COBRA TUS PREMIOS DEL PASE', shop: 'ABRE LA TIENDA', friends: 'YA PUEDES JUGAR CON TUS AMIGOS', doubles: '¡2v2 DESBLOQUEADO!', charge: '¡DISEÑOS DE CARGA DISPONIBLES!', bet: '¡APOSTAR!' };
     const focus = step === 'play' || step === 'bet' ? { ...target, h: target.h + 24 } : target;
     // (03-12-2026, usuario) nivel 10: JUGAR con APOSTAR grande en amarillo y la explicación en blanco debajo
     this.guideOverlay = guideFocus(this, focus, labels[step], {
       centerText: toCustomize || step === 'daily' || step === 'shop' || step === 'friends' || step === 'bet' || step === 'l11', // (25-11-2026, usuario) centrado: no choca con el personaje ni la mano
       ...(step === 'bet' ? { big: true, sub: 'Si ganas recibes monedas', subSize: 32, textUp: 18 } : {}), // (04-12-2026, usuario) un poco más arriba y la explicación más grande (menos que APOSTAR)
       ...(step === 'l11' ? { big: true, sub: 'Toca para jugar', subSize: 32, textUp: 18 } : {}),
-      ...(step === 'daily' ? { textSize: 40 } : step === 'shop' ? { textSize: 48, textUp: 14, textDy: -14 } : {}), // (09-12-2026, usuario) nivel 5: ABRE LA TIENDA aún más grande (48) y un poco más arriba (14 px) // (09-12-2026, usuario) nivel 3: ABRE TU PREMIO DIARIO un poco más grande (antes 32)
+      ...(step === 'play' ? { textSize: 40, textColor: '#ffffff' } : step === 'daily' ? { textSize: 40 } : step === 'shop' ? { textSize: 48, textUp: 14, textDy: -14 } : {}), // (10-12-2026) inicio del tutorial más visible; (09-12-2026) diario y tienda
     });
     if (l11First) this.time.delayedCall(350, () => this.sys.isActive() && this.profileEquipFx(target, this.doublesSmallBtn ?? undefined)); // el efecto de desbloqueo sobre el botón
     // (26-11-2026, usuario) AMIGOS aún no está listo: solo se avisa (3 s) y la guía sigue
@@ -609,23 +610,27 @@ export class MenuScene extends Phaser.Scene {
     this.playRow(W, playY, (bet) => {
       if (this.rewardsBusy) return; // (29-11-2026, usuario) mientras llegan los premios de la partida, JUGAR no responde
       const p = getPlayer();
+      // El tutorial mantiene ONLINE activado, aunque la búsqueda real se reserva para después del nivel 12.
+      if (!isDevMode() && p.level < MAX_LEVEL) setOnlineMode(true);
       const step = isDevMode() ? null : guidedStep(p.level, p.tutorial);
       if (step === 'l11') return;
       if (this.leavingToPlay) return; // otro toque mientras ya sale
       uiSound(this, 'play'); // arranque del partido: golpe + whoosh + acorde
       const guide = step === 'play' ? 'first' : step === 'spin' ? 'spin' : step === 'l3' ? 'l3' : step === 'l4' ? 'l4' : step === 'l6' ? 'l6' : p.level === 7 && !p.tutorial?.includes(GUIDE.l7) ? 'l7' : p.level === 8 && !p.tutorial?.includes(GUIDE.l8) ? 'l8' : p.level === 9 && !p.tutorial?.includes(GUIDE.l9) ? 'l9' : p.level === 5 && !p.tutorial?.includes(GUIDE.l5) ? 'l5' : undefined; // (26-11-2026) nivel 5 guiado
-      if (!guide && tutorialBetLevel(p.level, isDevMode())) {
+      if (!guide && p.level <= 12 && tutorialBetLevel(p.level, isDevMode())) {
         this.leaveToPlay(() => this.scene.start('Matchmaking', { tutorialBet: true, from: 'Menu' }));
         return;
       }
-      if (!isDevMode() && p.level <= 15) {
+      if (!isDevMode() && p.level <= 12) {
         this.leavingToPlay = true;
         this.scene.start('Matchmaking', { skipSearch: true, from: 'Menu', guide });
         return;
       }
-      // (24-11-2026, usuario) niveles 16 a 19: partido COMPLETO amistoso contra el bot (sin apuesta: las ligas se abren en el nivel 20)
+      // Desde el nivel 13 hasta antes de abrir las ligas se busca un amistoso online; si no hay rival, entra el bot.
       if (!isDevMode() && p.level < MAX_LEVEL) {
-        this.leaveToPlay(() => this.scene.start('Matchmaking', { unranked: true, from: 'Menu' }));
+        const friendlyFlow = { unranked: true, from: 'Menu' };
+        const lan = serverUrl() !== null;
+        this.leaveToPlay(() => (lan ? this.scene.start('LanSearch', { fallback: friendlyFlow }) : this.scene.start('Matchmaking', friendlyFlow)));
         return;
       }
       // datos del flujo BOT de siempre: Ranked con la apuesta elegida, o AMISTOSO sin monedas
@@ -646,7 +651,9 @@ export class MenuScene extends Phaser.Scene {
     // --- ruletas diarias (encima de JUGAR). Una ruleta recién ganada se abre sola UNA vez.
     const wheelOpened = (showAfterFirstMatch && this.dailyWheels(W, playY)) || wheelAlreadyOpen;
     // (24-11-2026, usuario) regalos del tutorial de los niveles ya alcanzados (gris en el 8, estela azul en el 10)
-    if (!isDevMode()) commit((s) => grantTutorialGifts(s));
+    // (cambio 836) por el servidor, solo si falta alguno
+    const gifts = grantTutorialGifts(getPlayer());
+    if (!isDevMode() && gifts.ok && gifts.state !== getPlayer()) playOp('tutorial.regalos', []);
     // (25-11-2026, usuario) la guía del tutorial (oscurecido + qué tocar) sale DESPUÉS de los premios de la partida (monedas, EXP, ruleta): ver tutorial()
     const guidePlayer = getPlayer();
     if (!isDevMode() && guidePlayer.level === 1 && !guidePlayer.tutorial?.includes(GUIDE.welcome)) {

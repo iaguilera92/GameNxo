@@ -8,6 +8,7 @@ import { addCoins } from './operations';
 import { addCoins2v2 } from './coins2v2';
 import type { PlayerState } from './player';
 
+import { tally } from './earnings';
 export const SHOP_GIFT = {
   /**
    * (21-11-2026, usuario) sorpresa: puede salir MONEDAS (1v1) o MONEDAS 2V2. Cantidad y peso (probabilidad relativa);
@@ -38,7 +39,7 @@ export function giftStatus(s: Readonly<PlayerState>, now: number): GiftStatus {
 }
 
 /** Recoge el regalo del día. `rng` en [0, 1). */
-export function claimGift(s: PlayerState, now: number, rng: () => number = Math.random, cash = 0, force = false): { ok: true; state: PlayerState; amount: number; kind: GiftKind } | { ok: false; error: 'already' } {
+function claimGiftRaw(s: PlayerState, now: number, rng: () => number = Math.random, cash = 0, force = false): { ok: true; state: PlayerState; amount: number; kind: GiftKind } | { ok: false; error: 'already' } {
   // (26-11-2026, usuario) tutorial (guía de la tienda del nivel 5): el regalo es DINERO fijo (aunque ya se recogiera el del día)
   if (cash > 0) return { ok: true, state: { ...s, gems: s.gems + cash, giftDay: cycleIdAt(now) }, amount: cash, kind: 'cash' };
   if (!force && !giftStatus(s, now).available) return { ok: false, error: 'already' }; // force: el de la guía del nivel 5
@@ -51,4 +52,9 @@ export function claimGift(s: PlayerState, now: number, rng: () => number = Math.
     base = res.state;
   }
   return { ok: true, state: { ...base, giftDay: cycleIdAt(now) }, amount: pick.amount, kind: pick.kind };
+}
+
+/** (cambio 821) claimGift + lo ganado en 'tienda' (domain/earnings.ts) */
+export function claimGift(...a: Parameters<typeof claimGiftRaw>): ReturnType<typeof claimGiftRaw> {
+  return tally(a[0], claimGiftRaw(...a), 'tienda');
 }

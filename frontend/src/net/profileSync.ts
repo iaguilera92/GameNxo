@@ -12,6 +12,7 @@
  * volver la red. Si el servidor rechaza el perfil (400), no se reintenta hasta el próximo cambio (el detalle va a la consola).
  * Los datos de sincronización van en `gamenxo.sync` (el perfil de pruebas, `gamenxo.sync.dev`).
  */
+import { pendingOps, serverMode } from './gameOps';
 import { serverUrl } from './config';
 import { currentSession, onSessionChange, startSession, type StoredSession } from './session';
 import { isDevMode } from '../domain/devMode';
@@ -189,6 +190,9 @@ async function push() {
       if (Array.isArray(ign) && ign.length) console.info('el servidor no guardó estos ítems (no están en su catálogo):', ign.join(', '));
       if (seq === changeSeq) patchMeta({ dirty: false });
       else schedulePush();
+      // (cambio 836) con el servidor a cargo de los premios, su perfil manda (de lo subido solo guardó equipamiento, reacciones y avisos).
+      // Si quedan operaciones por mandar, se espera: al vaciarse la cola llega el perfil del servidor (gameOps.flush)
+      if (serverMode() && seq === changeSeq && !pendingOps() && r.body.perfil) usePerfil(r.body.perfil as Perfil, s.account.id, false, getPlayer() as ReturnType<typeof freshPlayer>);
       return;
     }
     if (r.status === 400) {
@@ -200,6 +204,16 @@ async function push() {
   } finally {
     pushing = false;
   }
+}
+
+/**
+ * (cambio 830) el perfil que devolvió el servidor tras hacer operaciones (net/gameOps.ts): manda él. No se vuelve a subir. Solo si la copia
+ * del teléfono ya es de esta cuenta.
+ */
+export function applyServerPerfil(p: Perfil) {
+  const s = currentSession();
+  if (!s.account || reconciledFor !== s.account.id) return;
+  usePerfil(p, s.account.id, !!loadMeta()?.dirty, getPlayer() as ReturnType<typeof freshPlayer>);
 }
 
 let started = false;
@@ -234,4 +248,30 @@ export function startProfileSync(replaced?: () => void) {
   };
   setInterval(retry, RETRY_MS);
   if (typeof window !== 'undefined') window.addEventListener('online', retry);
+  // (cambio 837) al volver a la app (p. ej. después de jugar en OTRO teléfono con la misma cuenta) y cada pocos minutos: baja el progreso
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!document.hidden) void refreshFromServer(); });
+  setInterval(() => void refreshFromServer(), REFRESH_MS);
+}
+
+const REFRESH_MS = 3 * 60_000;
+let refreshing = false;
+/**
+ * (cambio 837) trae el perfil de la cuenta y lo usa (el servidor manda). Solo con todo mandado: sin operaciones en la cola ni cambios
+ * sin subir (si no, lo del teléfono que aún no llega se vería revertido un momento).
+ */
+async function refreshFromServer() {
+  const s = currentSession();
+  if (refreshing || pushing || !serverMode() || !s.token || !s.account || reconciledFor !== s.account.id) return;
+  if (pendingOps() || loadMeta()?.dirty || needsOnboarding(getPlayer(), false)) return;
+  refreshing = true;
+  try {
+    const seq = changeSeq;
+    const r = await api('GET', s.token);
+    if (!r || r.status !== 200 || !r.body.perfil) return;
+    const now = currentSession();
+    if (seq !== changeSeq || pendingOps() || now.account?.id !== s.account.id) return; // algo cambió mientras tanto
+    usePerfil(r.body.perfil as Perfil, s.account.id, false, getPlayer() as ReturnType<typeof freshPlayer>);
+  } finally {
+    refreshing = false;
+  }
 }

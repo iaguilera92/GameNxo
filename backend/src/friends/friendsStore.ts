@@ -10,13 +10,17 @@
  * de Chile, como la ruleta) con monedas sorpresa (las mismas que el REGALO GRATIS de la tienda); hasta 30 regalos sin abrir.
  * "En línea" = sincronizó hace menos de 3 minutos.
  *
- * Persistencia: archivo JSON (FRIENDS_DATA_FILE; por defecto data/friends.json), escrito atómico (tmp + rename), igual que el Modo Riesgo.
+ * Persistencia: (10-12-2026, usuario, cambio 823) POR CUENTA en la BD (friendsDb.ts: amigos, amigos_solicitudes, amigos_regalos y
+ * usuarios_rivales_recientes). `dev` = uuid de la cuenta de la sesión; el id público (`pid`) y el número del código son usuarios.numero.
+ * Cada cuenta se lee de la BD la primera vez que hace falta (`ensure`) y cada cambio se guarda en orden (`op`); los DUELOS siguen solo
+ * en memoria (duran 30 s). Sin BD (pruebas): archivo JSON (FRIENDS_DATA_FILE), escrito atómico (tmp + rename).
  * Las monedas del regalo se suman en el teléfono (la economía aún vive allí).
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { parseFriendCode as parseCode, validUsername } from './playerName.js';
+import { newGiftId, type DbCard, type DbPlayer, type FriendsDb } from './friendsDb.js';
 
 export const FRIENDS = { maxFriends: 100, maxGifts: 30, onlineMs: 3 * 60_000, maxRequests: 50 } as const;
 /**
@@ -24,7 +28,7 @@ export const FRIENDS = { maxFriends: 100, maxGifts: 30, onlineMs: 3 * 60_000, ma
  * cada rechazo seguido dobla la espera (30 s, 1 min, 2 min…, hasta 30 min). Aceptar (o 1 h sin retos) la vuelve a 30 s.
  */
 /** (27-11-2026) SUGERENCIAS: hasta 10, vistos en los últimos 7 días */
-export const SUGGEST = { max: 10, recentMs: 7 * 24 * 3600_000, maxMet: 20 } as const;
+export const SUGGEST = { max: 10, recentMs: 7 * 24 * 3600_000, maxMet: 15 } as const; // (cambio 823) 15 rivales recientes (usuarios_rivales_recientes)
 /**
  * `liveMs` (30-11-2026): solo se puede retar a quien está AHORA en los menús del juego (su consulta rápida llegó hace menos de esto; el
  * juego la hace cada 3 s). Antes bastaba "en línea" (3 min): se retaba a alguien con la app cerrada y el reto esperaba 30 s para nada.
@@ -59,6 +63,12 @@ interface Gift {
 }
 interface Player {
   pid: string;
+  /** (cambio 823) uuid de la cuenta (solo con BD; nunca se manda a la app) */
+  uid?: string;
+  /** (cambio 823) con BD: true = sus listas ya se leyeron (false = solo su tarjeta, por ser amigo o sugerencia de otro) */
+  full?: boolean;
+  /** (cambio 823) última vez que se guardó ultimo_acceso */
+  seenSaved?: number;
   name: string;
   tag: string; // (27-11-2026, usuario) número del jugador: 111, 112, 113… (único, nunca cambia)
   level: number;
@@ -102,10 +112,14 @@ export { parseCode };
 export class FriendsStore {
   private byDevice = new Map<string, Player>();
   private byPid = new Map<string, Player>();
+  /** (cambio 823) cambios por guardar en la BD, en orden */
+  private queue: Promise<void> = Promise.resolve();
+  private recentAt = 0;
   constructor(
     private readonly file: string | null,
     private readonly clock: () => number = Date.now,
     private readonly rng: () => number = Math.random,
+    private readonly db: FriendsDb | null = null,
   ) {
     if (!file) return;
     try {
@@ -116,13 +130,116 @@ export class FriendsStore {
     }
   }
 
+  /**
+   * (cambio 838) la cuenta se BORRÓ (la BD ya borró sus filas en cascada): fuera de la memoria y de las listas de los demás (amigos,
+   * solicitudes, jugadores recientes, regalos enviados, retos).
+   */
+  forget(uid: string) {
+    const p = this.byDevice.get(uid);
+    if (!p) return;
+    this.byDevice.delete(uid);
+    this.byPid.delete(p.pid);
+    for (const o of this.byDevice.values()) {
+      o.friends = o.friends.filter((x) => x !== p.pid);
+      o.requests = o.requests.filter((x) => x !== p.pid);
+      if (o.met) o.met = o.met.filter((m) => m.pid !== p.pid);
+      if (o.giftSent[p.pid] !== undefined) delete o.giftSent[p.pid];
+      if (o.duels) o.duels = o.duels.filter((d) => d.from !== p.pid);
+      if (o.duelOut?.to === p.pid) delete o.duelOut;
+    }
+    if (this.file) this.save();
+  }
+
   private index(dev: string, p: Player) {
     this.byDevice.set(dev, p);
     this.byPid.set(p.pid, p);
   }
 
+  // ---------------------------------------------------------------- BD (cambio 823)
+
+  /** guarda un cambio en la BD (en orden, sin bloquear la respuesta). Con error queda en el log */
+  private op(fn: (db: FriendsDb) => Promise<void>) {
+    const db = this.db;
+    if (!db) return;
+    this.queue = this.queue.then(() => fn(db)).catch((e) => console.error(new Date().toISOString(), 'amigos (BD):', e instanceof Error ? e.message : e));
+  }
+
+  /** espera a que se guarden los cambios pendientes */
+  flush() {
+    return this.queue;
+  }
+
+  private fromCard(c: DbCard): Player {
+    return { pid: String(c.numero), uid: c.uid, name: c.name, tag: String(c.numero), level: c.level, league: (LEAGUES as readonly string[]).includes(c.league) ? (c.league as League) : 'bronze', skin: c.skin, ...(c.frame ? { frame: c.frame } : {}), lastSeen: c.lastSeen, friends: [], requests: [], gifts: [], giftSent: {}, full: false };
+  }
+
+  /** agrega las tarjetas que aún no están en memoria (lo de memoria manda: es más nuevo) */
+  private addCards(list: readonly DbCard[]) {
+    for (const c of list) if (!this.byDevice.has(c.uid)) this.index(c.uid, this.fromCard(c));
+  }
+
+  /** la cuenta `uid` en memoria con sus listas (leída de la BD la primera vez). null = no existe */
+  async ensure(uid: string): Promise<boolean> {
+    if (!this.db) return !!this.me(uid);
+    if (this.me(uid)?.full) return true;
+    await this.flush();
+    const d: DbPlayer | null = await this.db.player(uid);
+    if (!d) return false;
+    const refs = [...d.friends, ...d.requests, ...d.gifts.map((g) => g.from), ...Object.keys(d.giftSent), ...d.met.map((m) => m.uid)].filter((x) => x !== uid && !this.byDevice.has(x));
+    this.addCards(await this.db.cards(refs));
+    const pidOf = (x: string) => this.byDevice.get(x)?.pid;
+    const has = (x: string | undefined): x is string => !!x;
+    const prev = this.me(uid);
+    const p: Player = {
+      ...(prev ?? this.fromCard(d)),
+      full: true,
+      friends: d.friends.map(pidOf).filter(has),
+      requests: d.requests.map(pidOf).filter(has),
+      gifts: d.gifts.flatMap((g) => {
+        const from = this.byDevice.get(g.from);
+        return from ? [{ id: g.id, from: from.pid, fromName: from.name, kind: g.kind, amount: g.amount, at: g.at }] : [];
+      }),
+      giftSent: Object.fromEntries(Object.entries(d.giftSent).flatMap(([k, v]) => (pidOf(k) ? [[pidOf(k)!, v]] : []))),
+      met: d.met.flatMap((m) => (pidOf(m.uid) ? [{ pid: pidOf(m.uid)!, kind: m.kind, at: m.at }] : [])),
+    };
+    this.index(uid, p);
+    return true;
+  }
+
+  /** el jugador del id público `pid` (número de cuenta) en memoria con sus listas */
+  async ensurePid(pid: unknown): Promise<void> {
+    if (!this.db || typeof pid !== 'string' || !/^\d{1,10}$/.test(pid)) return;
+    let q = this.byPid.get(pid);
+    if (!q) {
+      const c = await this.db.byNumero(Number(pid));
+      if (c) this.addCards([c]);
+      q = this.byPid.get(pid);
+    }
+    if (q?.uid) await this.ensure(q.uid);
+  }
+
+  /** lee el jugador del código NOMBRE#numero (para AÑADIR AMIGO) */
+  async resolveCode(code: unknown): Promise<void> {
+    const c = parseCode(code);
+    if (c) await this.ensurePid(c.tag);
+  }
+
+  /** (SUGERENCIAS) trae de la BD a los que abrieron el juego en los últimos 7 días (a lo más una vez por minuto) */
+  async loadRecent(): Promise<void> {
+    const now = this.clock();
+    if (!this.db || now - this.recentAt < 60_000) return;
+    this.recentAt = now;
+    this.addCards(await this.db.recent(now - SUGGEST.recentMs, 30));
+  }
+
+  /** (socket) dos cuentas acaban de emparejarse en línea */
+  async metAccounts(a: string, b: string, kind: 'rival' | 'mate') {
+    if (!(await this.ensure(a)) || !(await this.ensure(b))) return;
+    this.met(a, b, kind);
+  }
+
   private save() {
-    if (!this.file) return;
+    if (this.db || !this.file) return;
     mkdirSync(dirname(this.file), { recursive: true });
     const tmp = `${this.file}.tmp`;
     writeFileSync(tmp, JSON.stringify(Object.fromEntries(this.byDevice)));
@@ -150,6 +267,7 @@ export class FriendsStore {
     const fid = typeof prof.frame === 'string' ? prof.frame.replace(/^2v2:/, '') : '';
     const frame = (LEAGUES as readonly string[]).includes(fid) ? (prof.frame as string) : undefined;
     let p = this.me(dev);
+    if (!p && this.db) return null; // con BD la cuenta se lee antes (ensure)
     if (!p) {
       let pid = '';
       do pid = randomBytes(8).toString('hex');
@@ -157,13 +275,19 @@ export class FriendsStore {
       p = { pid, name, tag: this.newTag(name), level, league, ...(frame ? { frame } : {}), skin, lastSeen: now, friends: [], requests: [], gifts: [], giftSent: {} };
       this.index(dev, p);
     } else {
-      if (norm(p.name) !== norm(name)) p.tag = this.newTag(name); // otro nombre: su siguiente número libre
+      if (!this.db && norm(p.name) !== norm(name)) p.tag = this.newTag(name); // otro nombre: su siguiente número libre (con BD: su número de cuenta, fijo)
       Object.assign(p, { name, level, league, skin, lastSeen: now });
+      // (cambio 823) "visto por última vez" en la BD, a lo más cada 5 minutos
+      if (p.uid && now - (p.seenSaved ?? 0) > 5 * 60_000) {
+        p.seenSaved = now;
+        const uid = p.uid;
+        this.op((db) => db.seen(uid, now));
+      }
       if (frame) p.frame = frame;
       else delete p.frame;
     }
     this.save();
-    return this.view(dev)!;
+    return this.view(dev);
   }
 
   /** Lo que ve el jugador: su código, amigos, solicitudes y regalos sin abrir. */
@@ -219,6 +343,7 @@ export class FriendsStore {
     if (q.requests.includes(p.pid)) return this.fail('already_sent');
     if (p.friends.length >= FRIENDS.maxFriends || q.requests.length >= FRIENDS.maxRequests) return this.fail('full');
     q.requests.push(p.pid);
+    if (p.uid && q.uid) this.op((db) => db.addRequest(p.uid!, q.uid!));
     return { ...this.done(dev), name: q.name };
   }
 
@@ -258,6 +383,7 @@ export class FriendsStore {
     };
     add(a, b);
     add(b, a);
+    if (a.uid && b.uid) this.op((db) => db.met(a.uid!, b.uid!, kind, at, SUGGEST.maxMet));
     this.save();
   }
 
@@ -273,7 +399,9 @@ export class FriendsStore {
       if (!p.friends.includes(q.pid)) p.friends.push(q.pid);
       if (!q.friends.includes(p.pid)) q.friends.push(p.pid);
       q.requests = q.requests.filter((x) => x !== p.pid);
+      if (p.uid && q.uid) this.op((db) => db.addFriends(p.uid!, q.uid!));
     }
+    if (p.uid && q?.uid) this.op((db) => db.removeRequests(p.uid!, q.uid!));
     return { ...this.done(dev), name: q?.name ?? '' };
   }
 
@@ -284,6 +412,7 @@ export class FriendsStore {
     p.friends = p.friends.filter((x) => x !== pid);
     const q = this.byPid.get(pid);
     if (q) q.friends = q.friends.filter((x) => x !== p.pid);
+    if (p.uid && q?.uid) this.op((db) => db.removeFriends(p.uid!, q.uid!));
     return this.done(dev);
   }
 
@@ -300,8 +429,10 @@ export class FriendsStore {
     const total = GIFT_OPTIONS.reduce((a, o) => a + o.weight, 0);
     let r = this.rng() * total;
     const pick = GIFT_OPTIONS.find((o) => (r -= o.weight) < 0) ?? GIFT_OPTIONS[0];
-    q.gifts.push({ id: randomBytes(6).toString('hex'), from: p.pid, fromName: p.name, kind: pick.kind, amount: pick.amount, at: this.clock() });
+    const g: Gift = { id: this.db ? newGiftId() : randomBytes(6).toString('hex'), from: p.pid, fromName: p.name, kind: pick.kind, amount: pick.amount, at: now };
+    q.gifts.push(g);
     p.giftSent[pid] = now;
+    if (p.uid && q.uid) this.op((db) => db.addGift({ id: g.id, from: p.uid!, to: q.uid!, kind: g.kind, amount: g.amount, at: g.at }));
     return this.done(dev);
   }
 
@@ -402,12 +533,13 @@ export class FriendsStore {
     const g = p.gifts.find((x) => x.id === giftId);
     if (!g) return this.fail('not_found');
     p.gifts = p.gifts.filter((x) => x !== g);
+    if (p.uid) this.op((db) => db.takeGift(g.id, p.uid!, this.clock()));
     return { ...this.done(dev), gift: { id: g.id, fromName: g.fromName, kind: g.kind, amount: g.amount } };
   }
 }
 
 let shared: FriendsStore | null = null;
 /** (27-11-2026) el almacén del servidor (uno solo: lo usan la API de amigos y el emparejamiento, que anota rivales y compañeros) */
-export function sharedFriendsStore(): FriendsStore {
-  return (shared ??= new FriendsStore(process.env.FRIENDS_DATA_FILE ?? 'data/friends.json'));
+export function sharedFriendsStore(db: FriendsDb | null = null): FriendsStore {
+  return (shared ??= db ? new FriendsStore(null, Date.now, Math.random, db) : new FriendsStore(process.env.FRIENDS_DATA_FILE ?? 'data/friends.json'));
 }

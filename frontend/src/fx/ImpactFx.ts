@@ -120,6 +120,33 @@ export function bounceImpactFx(scene: Phaser.Scene, x: number, y: number, persp:
 }
 
 /**
+ * (run-dust) polvo leve de los pies al correr: 8 cuadros de 384 (4 × 2), sin destello ni impacto.
+ * `dir` es la dirección horizontal en pantalla: 1 = derecha, -1 = izquierda. El sprite se invierte
+ * para que la estela quede detrás y se ancla en el pie contrario al avance.
+ */
+const RUN_DUST_FX = { key: 'fx-run-dust', file: 'assets/fx/run-dust.webp', frame: 384, frames: 8, fps: 24, scale: 0.34, groundY: 0.88 };
+
+export function queueRunDustFx(load: Phaser.Loader.LoaderPlugin) {
+  if (!load.textureManager.exists(RUN_DUST_FX.key)) load.spritesheet(RUN_DUST_FX.key, RUN_DUST_FX.file, { frameWidth: RUN_DUST_FX.frame, frameHeight: RUN_DUST_FX.frame });
+}
+
+/** Polvo de carrera, colocado en el pie retrasado; devuelve false si la hoja aún no está disponible. */
+export function runDustFx(scene: Phaser.Scene, x: number, y: number, persp: number, dir: 1 | -1, depth: number): boolean {
+  if (!scene.textures.exists(RUN_DUST_FX.key)) return false;
+  const anim = `${RUN_DUST_FX.key}-play`;
+  if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(RUN_DUST_FX.key, { start: 0, end: RUN_DUST_FX.frames - 1 }), frameRate: RUN_DUST_FX.fps, repeat: 0 });
+  const k = RUN_DUST_FX.scale * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.05);
+  const sp = scene.add.sprite(x, y, RUN_DUST_FX.key, 0)
+    .setOrigin(0.5, RUN_DUST_FX.groundY)
+    .setDepth(depth)
+    .setScale(k)
+    .setFlipX(dir > 0);
+  sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sp.destroy());
+  sp.play(anim);
+  return true;
+}
+
+/**
  * (defensivo-impact) hoja del impacto del DEFENSIVO (assets/fx/defensivo-impact.webp): 8 cuadros de 384 (4 × 2) sobre negro, ADD. Escudo azul y verde menta.
  * Fuente: frontend/art/defensivo-impact.png. Sale en el golpe del DEFENSIVO (tú, aliado, bot y rival online), nunca en poderes.
  */

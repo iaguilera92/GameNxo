@@ -15,6 +15,10 @@ import { bootRanked, myLeague } from '../logic/Ranked';
 import { getPlayer } from '../domain/playerStore';
 import { isDevMode } from '../domain/devMode';
 import { needsOnboarding } from '../domain/operations';
+import { serverUrl } from '../net/config';
+import { startSession } from '../net/session';
+import { syncNow } from '../net/profileSync';
+import { arcadeButton } from '../ui/modeButtons';
 
 
 
@@ -198,9 +202,78 @@ export class BootScene extends Phaser.Scene {
       ease: 'Cubic.easeInOut',
       onUpdate: drawBar,
       onComplete: () => {
-        fontReady.then(() => this.crossfadeToMenu());
+        fontReady.then(() => void this.waitServer());
       },
     });
+  }
+
+  /**
+   * (10-12-2026, usuario, cambio 833) SIN SERVIDOR NO SE ENTRA: al terminar el cargando se comprueba el servidor y, con cuenta, la sesión y
+   * el perfil. Si falla, la portada se queda y sale la alerta PROBLEMAS DE CONEXIÓN con REINTENTAR (también reintenta sola al volver la red).
+   * El MODO DESARROLLO no usa el servidor: entra siempre.
+   */
+  private async serverReady(): Promise<boolean> {
+    if (isDevMode()) return true;
+    const base = serverUrl();
+    if (!base) return false;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 7000);
+    try {
+      const r = await fetch(`${base}/api/health`, { signal: ctl.signal, cache: 'no-store' });
+      if (!r.ok) return false;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (needsOnboarding(getPlayer(), false)) return true; // cuenta nueva: la crea INICIAR SESIÓN
+    const s = await startSession();
+    if (!s.account) return false;
+    return syncNow(); // el progreso de la cuenta, antes de entrar
+  }
+
+  private checking = false;
+  private async waitServer() {
+    if (this.checking) return;
+    this.checking = true;
+    const ok = await this.serverReady();
+    this.checking = false;
+    if (!this.sys.isActive()) return;
+    if (ok) return this.crossfadeToMenu();
+    this.connectionAlert();
+  }
+
+  private connectionAlert() {
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const objs: Phaser.GameObjects.GameObject[] = [];
+    const retry = () => {
+      window.removeEventListener('online', retry);
+      if (!objs[0]?.active) return;
+      objs.forEach((o) => o.destroy());
+      void this.waitServer();
+    };
+    const shade = this.add.rectangle(0, 0, W, H, 0x02060f, 0.6).setOrigin(0).setDepth(50).setInteractive();
+    const pw = Math.min(600, W - 60);
+    const ph = 330;
+    const box = this.add.container(W / 2, H / 2).setDepth(51);
+    const g = this.add.graphics();
+    g.fillStyle(0x000000, 0.4).fillRoundedRect(-pw / 2 + 4, -ph / 2 + 8, pw, ph, 26);
+    g.fillStyle(0x0b1733, 1).fillRoundedRect(-pw / 2, -ph / 2, pw, ph, 26);
+    g.lineStyle(4, 0xff5a5a, 1).strokeRoundedRect(-pw / 2, -ph / 2, pw, ph, 26);
+    // icono: señal tachada
+    g.lineStyle(6, 0xff7a7a, 1);
+    for (const r of [14, 28, 42]) g.beginPath().arc(0, -ph / 2 + 92, r, Math.PI * 1.2, Math.PI * 1.8).strokePath();
+    g.fillStyle(0xff7a7a, 1).fillCircle(0, -ph / 2 + 92, 5);
+    g.lineStyle(6, 0xff5a5a, 1).beginPath().moveTo(-34, -ph / 2 + 50).lineTo(34, -ph / 2 + 104).strokePath();
+    box.add(g);
+    box.add(this.add.text(0, -ph / 2 + 140, 'PROBLEMAS DE CONEXIÓN', { fontFamily: FONT, fontSize: '32px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5));
+    box.add(this.add.text(0, -ph / 2 + 196, 'No pudimos conectar con el servidor.\nRevisa tu internet e inténtalo otra vez.', { fontFamily: FONT, fontSize: '20px', color: '#c5d8ff', align: 'center', lineSpacing: 6 }).setOrigin(0.5));
+    box.add(arcadeButton(this, 0, ph / 2 - 56, Math.min(300, pw - 120), 74, 'REINTENTAR', retry, { palette: 'yellow', noShadow: true, shape: 'rounded' }));
+    box.setScale(0.85).setAlpha(0);
+    this.tweens.add({ targets: box, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
+    objs.push(shade, box);
+    window.addEventListener('online', retry);
   }
 
   /**

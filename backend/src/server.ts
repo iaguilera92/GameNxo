@@ -8,11 +8,13 @@
  * Producción: UN solo proceso (las salas viven en memoria). Se apaga con SIGTERM de forma ordenada: no admite
  * búsquedas nuevas y espera a que terminen los partidos en curso (hasta DRAIN_TIMEOUT_MS).
  */
+import { sharedFriendsStore } from './friends/friendsStore.js';
 import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import express from 'express';
 import { Server } from 'socket.io';
 import { CONFIG } from './config/env.js';
+import { recordStats } from './stats/matchStats.js';
 import { apiRouter } from './api/routes.js';
 import { deployRouter } from './api/deploy.js';
 import { registerSocketHandlers, setDraining } from './socket/handlers/index.js';
@@ -25,7 +27,12 @@ import { facebookConfigProblem, facebookVerifier } from './auth/facebook.js';
 import { googleConfigProblem, googleVerifier } from './auth/google.js';
 import type { Verifiers } from './api/authRoutes.js';
 import { profileRouter } from './api/profileRoutes.js';
-import { ProfileService } from './profile/profile.js';
+import { gameRouter } from './api/gameRoutes.js';
+import { GameService } from './game/gameService.js';
+import { rulesStale } from './game/rulesCheck.js';
+import { ProfileService, type Perfil } from './profile/profile.js';
+import { payOnlineMatch } from './stats/matchStats.js';
+import { SERVER_AUTHORITY } from './game/rules.gen.js';
 import { SupabaseProfileStore } from './profile/profileStore.js';
 
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
@@ -42,7 +49,15 @@ try {
 /** (09-12-2026) INICIO DE SESIÓN (invitado, sesiones, vincular llaves): solo con BD */
 const auth = db ? new AuthService(new SupabaseAccountStore(db)) : null;
 /** (10-12-2026) PERFIL de la cuenta (el progreso vive en el servidor): solo con BD */
-const profiles = db && auth ? new ProfileService(new SupabaseProfileStore(db), auth) : null;
+const profileStore = db ? new SupabaseProfileStore(db) : null;
+// (cambio 836) con el servidor a cargo de los premios, el PUT del perfil pasa por GameService.mergeAppPerfil
+const profiles: ProfileService | null = profileStore && auth ? new ProfileService(profileStore, auth, Date.now, undefined, () => (game && SERVER_AUTHORITY ? (id: string, p: Perfil) => game!.mergeAppPerfil(id, p) : null)) : null;
+/** (cambio 830) EL SERVIDOR ENTREGA LOS PREMIOS: operaciones con las reglas del juego (src/game/rules.gen.js) */
+const game: GameService | null = profileStore && auth && profiles ? new GameService(profileStore, auth, () => profiles.catalog()) : null;
+{
+  const stale = rulesStale();
+  if (stale) log(`OJO reglas del juego desactualizadas: ${stale}`);
+}
 async function checkDb() {
   if (!db) return;
   const prev = dbStatus;
@@ -85,9 +100,15 @@ if (CONFIG.googleClientId) {
   if (problem) log(`Google: configuración inválida: ${problem}`);
   else verifiers.google = googleVerifier({ clientId: CONFIG.googleClientId });
 }
-app.use('/api/auth', authRouter(() => auth, verifiers));
+app.use('/api/auth', authRouter(() => auth, verifiers, undefined, (id) => sharedFriendsStore().forget(id))); // (cambio 838) borrar cuenta
 app.use('/api/perfil', profileRouter(() => profiles));
-app.use('/api', apiRouter(() => rooms, () => dbStatus));
+app.use('/api/juego', gameRouter(() => game));
+app.use('/api', apiRouter(() => rooms, () => dbStatus, {
+  db,
+  auth,
+  // (cambio 834) el regalo de un amigo lo suma el servidor al perfil
+  gift: () => (game ? async (account, g) => (await game.grant(account, 'amigos.regalo', [g.kind, g.amount])).perfil : null),
+})); // (cambio 823) amigos y modo riesgo por cuenta
 // despliegue continuo desde GitHub (solo si hay WEBHOOK_SECRET; sin él la ruta no existe). Ver deploy/deploy.sh
 if (CONFIG.webhookSecret) app.use('/webhook-deploy', deployRouter({ secret: CONFIG.webhookSecret, branch: CONFIG.deployBranch }));
 app.get('/', (_req, res) => res.send('NxoGames backend OK'));
@@ -104,6 +125,14 @@ const io = new Server(http, {
 // (10-12-2026) el socket manda su token de sesión al conectarse (handshake.auth.token): el servidor sabe qué cuenta juega
 rooms = registerSocketHandlers(io, {
   identify: auth ? async (token) => (await auth.authenticate(token).catch(() => null))?.account ?? null : undefined,
+  // (cambio 824) ESTADÍSTICAS de los partidos online, guardadas por el servidor
+  onMatchOver: db
+    ? (entries) => {
+        void recordStats(db!, entries).catch((e) => log('estadísticas:', e instanceof Error ? e.message : e));
+        // (cambio 839) el PAGO del partido online, con el resultado del servidor (la app no lo puede cambiar)
+        if (game) for (const e of entries) void payOnlineMatch(game, e).catch((err) => log('pago del partido online:', err instanceof Error ? err.message : err));
+      }
+    : undefined,
 });
 
 http.listen(CONFIG.port, CONFIG.host, () => {

@@ -23,6 +23,7 @@ import { isUnlocked } from './unlocks';
 import { COLOR_SKINS, charColorItem, charColorOwned, type CharColorId } from './charColors';
 import { type WheelReward, type WheelSpin, type WheelState, type WheelTier, newWheelState } from './wheelState';
 
+import { tally } from './earnings';
 export type { WheelReward, WheelSpin, WheelState, WheelTier } from './wheelState';
 
 // ---------------------------------------------------------------- ciclo diario
@@ -94,6 +95,20 @@ export const secureRng: Rng = () => {
   }
   return Math.random();
 };
+
+/** (cambio 830) aleatorio con semilla (mulberry32): el mismo número en el teléfono y en el servidor */
+export function seededRng(seed: number): Rng {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+/** (cambio 830) tirada del toque `tap` de un giro con semilla */
+export const tapRng = (seed: number, tap: number): Rng => seededRng((seed ^ Math.imul(tap + 1, 0x9e3779b1)) >>> 0);
 
 /** Elige por pesos enteros. */
 export function pickWeighted<T extends { weight: number }>(items: T[], rng: Rng): T {
@@ -294,6 +309,7 @@ export function spin(s: PlayerState, index: number, now: number, rng: Rng = secu
   sp.tier = tier;
   sp.taps = 1;
   sp.presented = true;
+  sp.seed = Math.floor(rng() * 4294967296) >>> 0; // (cambio 830) los toques siguientes tiran con esta semilla
   return { ok: true, state: n, slot, reward, tier, repeated: false };
 }
 
@@ -312,7 +328,8 @@ export function boost(s: PlayerState, index: number, now: number, rng: Rng = sec
   sp.taps = taps + 1;
   // (26-11-2026, usuario) TUTORIAL: la ruleta del nivel 3 (al pasar al 4) evoluciona a DORADA sí o sí en el primer toque extra, y ahí se queda
   const goldTut = sp.matchId === GOLD_TUTORIAL_WHEEL;
-  const next = goldTut ? 'gold' : rollTier(tier, rng);
+  // (cambio 830) con semilla, la tirada es la misma en el teléfono y en el servidor
+  const next = goldTut ? 'gold' : rollTier(tier, sp.seed !== undefined ? tapRng(sp.seed, taps) : rng);
   if (next === tier) return { ok: true, state: n, reward: sp.reward, tier, upgraded: false };
   sp.tier = next;
   sp.reward = scaleReward(sp.base, next);
@@ -342,7 +359,7 @@ function applyReward(s: PlayerState, r: WheelReward, now = Date.now()): { state:
 }
 
 /** Cobra el premio de la ruleta `index`. Idempotente: la segunda vez no entrega nada. */
-export function claim(s: PlayerState, index: number, now: number, bonus = false): WheelResult<{ given: WheelReward | null; already: boolean }> {
+function claimRaw(s: PlayerState, index: number, now: number, bonus = false): WheelResult<{ given: WheelReward | null; already: boolean }> {
   const synced = syncCycle(s, now);
   const sp0 = (bonus ? synced.wheel.bonusSpins : synced.wheel.spins)[index];
   if (!sp0) return fail('no_spin');
@@ -357,7 +374,7 @@ export function claim(s: PlayerState, index: number, now: number, bonus = false)
 }
 
 /** Duplica una recompensa ya cobrada tras completar un anuncio; una sola vez por giro. */
-export function claimAdBonus(s: PlayerState, index: number, now: number, bonus = false): WheelResult<{ given: WheelReward | null }> {
+function claimAdBonusRaw(s: PlayerState, index: number, now: number, bonus = false): WheelResult<{ given: WheelReward | null }> {
   const synced = syncCycle(s, now);
   const sp0 = (bonus ? synced.wheel.bonusSpins : synced.wheel.spins)[index];
   if (!sp0) return fail('no_spin');
@@ -417,6 +434,7 @@ export function sanitizeWheel(raw: unknown): WheelState {
         ...(reward && taps !== undefined ? { taps } : {}),
         claimed: !!o.claimed && !!reward,
         presented: !!o.presented,
+        ...(typeof o.seed === 'number' && Number.isInteger(o.seed) && o.seed >= 0 && o.seed < 4294967296 ? { seed: o.seed } : {}),
         adBonusClaimed: !!o.adBonusClaimed,
       });
     }
@@ -441,4 +459,14 @@ function validReward(v: unknown): WheelReward | null {
   if (r.kind === 'item' && typeof r.item === 'string' && isGiftItem(r.item))
     return { kind: 'item', item: r.item as ItemId, name: typeof r.name === 'string' ? r.name : '' };
   return null;
+}
+
+/** (cambio 821) claim + lo ganado en 'ruleta' (domain/earnings.ts) */
+export function claim(...a: Parameters<typeof claimRaw>): ReturnType<typeof claimRaw> {
+  return tally(a[0], claimRaw(...a), 'ruleta');
+}
+
+/** (cambio 821) claimAdBonus + lo ganado en 'ruleta' (domain/earnings.ts) */
+export function claimAdBonus(...a: Parameters<typeof claimAdBonusRaw>): ReturnType<typeof claimAdBonusRaw> {
+  return tally(a[0], claimAdBonusRaw(...a), 'ruleta');
 }

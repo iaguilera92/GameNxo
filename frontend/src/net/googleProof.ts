@@ -6,7 +6,7 @@
  *   nombre con registerPlugin (igual que Facebook). Se inicializa con el ID de cliente WEB (VITE_GOOGLE_CLIENT_ID) para que entregue un
  *   ID token que el servidor pueda comprobar con ese mismo cliente.
  * - WEB: Google Identity Services (https://accounts.google.com/gsi/client), que se carga SOLO al abrir INICIAR SESIÓN o VINCULAR CUENTA
- *   (preloadGoogle). Primero el aviso (One Tap) de Google; si el navegador no lo muestra, un recuadro con el botón oficial de Google.
+ *   (preloadGoogle). Un recuadro con el botón oficial de Google (sin One Tap ni FedCM prompt).
  *   Pide en Google Cloud (cliente WEB) el dominio de Netlify en "Orígenes de JavaScript autorizados".
  * El ID de cliente NO es secreto: frontend/.env y netlify.toml (VITE_GOOGLE_CLIENT_ID). Sin él los botones dicen "próximamente".
  * Ver docs/BASE-DE-DATOS.md, "Google Login".
@@ -29,21 +29,13 @@ export const googleAvailable = () =>
   hasClientId() && (Capacitor.isNativePlatform() ? Capacitor.isPluginAvailable(PLUGIN) : typeof window !== 'undefined');
 
 // ---------------------------------------------------------------- WEB: Google Identity Services
-interface Moment {
-  isNotDisplayed(): boolean;
-  isSkippedMoment(): boolean;
-  isDismissedMoment(): boolean;
-}
 interface GisId {
-  initialize(o: { client_id: string; callback: (r: { credential?: string }) => void; auto_select?: boolean; cancel_on_tap_outside?: boolean; use_fedcm_for_prompt?: boolean }): void;
-  prompt(cb?: (m: Moment) => void): void;
-  cancel(): void;
+  initialize(o: { client_id: string; callback: (r: { credential?: string }) => void; auto_select?: boolean; cancel_on_tap_outside?: boolean }): void;
   renderButton(el: HTMLElement, o: Record<string, unknown>): void;
 }
 type GisWindow = Window & { google?: { accounts?: { id?: GisId } } };
 const GIS_URL = 'https://accounts.google.com/gsi/client';
 const GIS_TIMEOUT_MS = 10_000;
-const SILENT_MS = 4000;
 let gis: Promise<GisId | null> | null = null;
 let ready: GisId | null = null;
 /** quién espera el token del callback de GIS (se inicializa una sola vez) */
@@ -70,7 +62,7 @@ export function preloadGoogle(): Promise<GisId | null> {
         id.initialize({
           client_id: CLIENT_ID,
           callback: (r) => waiting?.(r?.credential ?? null),
-          auto_select: true,
+          auto_select: false,
           cancel_on_tap_outside: false,
         });
         finish(id);
@@ -90,7 +82,7 @@ export function preloadGoogle(): Promise<GisId | null> {
   return gis;
 }
 
-/** recuadro con el botón OFICIAL de Google (cuando el navegador no muestra el aviso): el jugador lo toca y entrega el token */
+/** recuadro con el botón OFICIAL de Google: el jugador lo toca y entrega el token */
 function buttonModal(id: GisId): Promise<string | null> {
   return new Promise((resolve) => {
     const back = document.createElement('div');
@@ -126,44 +118,15 @@ function buttonModal(id: GisId): Promise<string | null> {
   });
 }
 
+/**
+ * (cambio 819) Web: SOLO el botón oficial de Google (recuadro). Ya no se usa el aviso One Tap (prompt y sus métodos isNotDisplayed /
+ * isSkippedMoment / isDismissedMoment): Google los retira con FedCM y llenaban la consola de avisos y de AbortError. Modo silencioso: no hay
+ * renovación sin ventanas en la web (devuelve null; la sesión pide volver a entrar desde AJUSTES, como con Facebook cuando no hay token).
+ */
 async function webProof(silent: boolean): Promise<string | null> {
-  // sin esperar nada antes de prompt(): el navegador solo deja abrir el aviso justo después del toque
+  if (silent) return null;
   const id = ready ?? (await preloadGoogle());
-  if (!id) return null;
-  return new Promise<string | null>((resolve) => {
-    let settled = false;
-    const done = (t: string | null) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (waiting === done) waiting = null;
-      resolve(t);
-    };
-    const timer = setTimeout(() => {
-      if (silent) {
-        id.cancel();
-        done(null);
-      }
-    }, SILENT_MS);
-    waiting = done;
-    try {
-      id.prompt((m) => {
-        if (settled) return;
-        if (m.isNotDisplayed() || m.isSkippedMoment()) {
-          // el navegador no muestra el aviso (cookies, bloqueo, ya lo cerró antes): silencioso = sin token; si no, el botón oficial
-          if (silent) return done(null);
-          waiting = null;
-          clearTimeout(timer);
-          settled = true;
-          void buttonModal(id).then(resolve);
-        } else if (m.isDismissedMoment()) {
-          setTimeout(() => done(null), 400); // cerró el aviso; si entregó el token, el callback llega antes y gana
-        }
-      });
-    } catch {
-      done(null);
-    }
-  });
+  return id ? buttonModal(id) : null;
 }
 
 // ---------------------------------------------------------------- APK: Credential Manager
@@ -181,6 +144,17 @@ const initNative = () =>
  * ID token de Google, o null (sin Google, el jugador canceló o no hubo respuesta). `silent`: solo con la cuenta ya autorizada, sin
  * preguntar (para renovar la sesión al abrir el juego).
  */
+/** (cambio 825) CERRAR SESIÓN: que Google no vuelva a elegir solo la misma cuenta (nunca lanza) */
+export async function googleSignOut(): Promise<void> {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      if (Capacitor.isPluginAvailable(PLUGIN) && (await initNative())) await SocialLogin.logout?.({ provider: 'google' });
+    } else (window as GisWindow & { google?: { accounts?: { id?: { disableAutoSelect?: () => void } } } }).google?.accounts?.id?.disableAutoSelect?.();
+  } catch {
+    /* sin sesión de Google: nada que cerrar */
+  }
+}
+
 export async function googleProof(silent = false): Promise<string | null> {
   if (!googleAvailable()) return null;
   try {

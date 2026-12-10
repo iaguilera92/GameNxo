@@ -10,7 +10,7 @@
 -- Cómo usarlo: Supabase › SQL Editor › pegar TODO este archivo › Run (el editor avisará "operación destructiva": es esto).
 -- Los teléfonos con una sesión vieja crean otra cuenta al confirmar su personaje (o al abrir, si ya lo habían elegido).
 --
--- 33 tablas de jugadores que se vacían:
+-- 35 tablas de jugadores que se vacían:
 --   usuarios
 --   usuarios_identidades
 --   sesiones
@@ -33,6 +33,7 @@
 --   usuarios_tienda_cambios
 --   usuarios_modo_riesgo
 --   usuarios_estadisticas
+--   usuarios_partidas_pagadas
 --   usuarios_rivales_recientes
 --   usuarios_ranked
 --   usuarios_liga_2v2
@@ -40,6 +41,7 @@
 --   partidas_pendientes
 --   transacciones
 --   anuncios_recompensas
+--   usuarios_ganancias
 --   amigos
 --   amigos_solicitudes
 --   amigos_regalos
@@ -70,6 +72,7 @@ truncate table
   public.usuarios_tienda_cambios,
   public.usuarios_modo_riesgo,
   public.usuarios_estadisticas,
+  public.usuarios_partidas_pagadas,
   public.usuarios_rivales_recientes,
   public.usuarios_ranked,
   public.usuarios_liga_2v2,
@@ -77,6 +80,7 @@ truncate table
   public.partidas_pendientes,
   public.transacciones,
   public.anuncios_recompensas,
+  public.usuarios_ganancias,
   public.amigos,
   public.amigos_solicitudes,
   public.amigos_regalos,
@@ -108,6 +112,7 @@ union all select 'usuarios_tienda_ofertas' as tabla, count(*) as filas from publ
 union all select 'usuarios_tienda_cambios' as tabla, count(*) as filas from public.usuarios_tienda_cambios
 union all select 'usuarios_modo_riesgo' as tabla, count(*) as filas from public.usuarios_modo_riesgo
 union all select 'usuarios_estadisticas' as tabla, count(*) as filas from public.usuarios_estadisticas
+union all select 'usuarios_partidas_pagadas' as tabla, count(*) as filas from public.usuarios_partidas_pagadas
 union all select 'usuarios_rivales_recientes' as tabla, count(*) as filas from public.usuarios_rivales_recientes
 union all select 'usuarios_ranked' as tabla, count(*) as filas from public.usuarios_ranked
 union all select 'usuarios_liga_2v2' as tabla, count(*) as filas from public.usuarios_liga_2v2
@@ -115,6 +120,7 @@ union all select 'ranking_semanal' as tabla, count(*) as filas from public.ranki
 union all select 'partidas_pendientes' as tabla, count(*) as filas from public.partidas_pendientes
 union all select 'transacciones' as tabla, count(*) as filas from public.transacciones
 union all select 'anuncios_recompensas' as tabla, count(*) as filas from public.anuncios_recompensas
+union all select 'usuarios_ganancias' as tabla, count(*) as filas from public.usuarios_ganancias
 union all select 'amigos' as tabla, count(*) as filas from public.amigos
 union all select 'amigos_solicitudes' as tabla, count(*) as filas from public.amigos_solicitudes
 union all select 'amigos_regalos' as tabla, count(*) as filas from public.amigos_regalos

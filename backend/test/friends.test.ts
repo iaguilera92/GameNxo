@@ -9,6 +9,45 @@ import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { FriendsStore, parseCode } from '../src/friends/friendsStore.js';
 import { friendsRouter } from '../src/api/friendsRoutes.js';
+import { AuthError } from '../src/auth/authService.js';
+import type { DbCard, DbGift, FriendsDb } from '../src/friends/friendsDb.js';
+
+/** (cambio 823) BD de amigos en memoria (las mismas operaciones que friendsDb.ts) */
+function memDb() {
+  const users = new Map<string, DbCard>();
+  const amigos = new Set<string>();
+  const sol = new Set<string>();
+  const regalos: (DbGift & { to: string; taken?: number })[] = [];
+  const met: { a: string; b: string; kind: 'rival' | 'mate'; at: number }[] = [];
+  const db: FriendsDb & { addAccount(uid: string, numero: number, name: string): void; amigos: Set<string>; sol: Set<string>; regalos: typeof regalos; met: typeof met } = {
+    amigos, sol, regalos, met,
+    addAccount(uid, numero, name) { users.set(uid, { uid, numero, name, level: 1, league: 'bronze', skin: 'nxo', lastSeen: Date.now() }); },
+    async cards(uids) { return uids.flatMap((u) => (users.has(u) ? [users.get(u)!] : [])); },
+    async player(uid) {
+      const c = users.get(uid);
+      if (!c) return null;
+      return {
+        ...c,
+        friends: [...amigos].filter((k) => k.startsWith(`${uid}>`)).map((k) => k.split('>')[1]),
+        requests: [...sol].filter((k) => k.endsWith(`>${uid}`)).map((k) => k.split('>')[0]),
+        gifts: regalos.filter((g) => g.to === uid && !g.taken).map(({ id, from, kind, amount, at }) => ({ id, from, kind, amount, at })),
+        giftSent: Object.fromEntries(regalos.filter((g) => g.from === uid).map((g) => [g.to, g.at])),
+        met: met.filter((m) => m.a === uid).map((m) => ({ uid: m.b, kind: m.kind, at: m.at })),
+      };
+    },
+    async byNumero(n) { return [...users.values()].find((u) => u.numero === n) ?? null; },
+    async recent() { return [...users.values()]; },
+    async addRequest(a, b) { sol.add(`${a}>${b}`); },
+    async removeRequests(a, b) { sol.delete(`${a}>${b}`); sol.delete(`${b}>${a}`); },
+    async addFriends(a, b) { amigos.add(`${a}>${b}`); amigos.add(`${b}>${a}`); },
+    async removeFriends(a, b) { amigos.delete(`${a}>${b}`); amigos.delete(`${b}>${a}`); },
+    async addGift(g) { regalos.push({ ...g }); },
+    async takeGift(id, to, at) { const g = regalos.find((x) => x.id === id && x.to === to); if (g) g.taken = at; },
+    async met(a, b, kind, at) { met.push({ a, b, kind, at }, { a: b, b: a, kind, at }); },
+    async seen() {},
+  };
+  return db;
+}
 
 const A = 'device-aaaa-0001';
 const B = 'device-bbbb-0002';
@@ -108,19 +147,23 @@ test('el id secreto no aparece en lo que ven los amigos y se guarda en archivo',
   assert.equal(again.view(A)!.requests.length, 1);
 });
 
-test('rutas HTTP', async () => {
+test('rutas HTTP (cambio 823: por cuenta, con la sesión)', async () => {
   const app = express();
-  app.use('/f', friendsRouter(mk()));
+  const db = memDb();
+  db.addAccount('uid-a', 111, 'Nacho');
+  db.addAccount('uid-b', 112, 'Cata');
+  const auth = { async authenticate(tok: unknown) { const id = tok === 'tok-a' ? 'uid-a' : tok === 'tok-b' ? 'uid-b' : null; if (!id) throw new AuthError('sesion_invalida'); return { account: { id, numero: 0, nombre: '', nivel: 1, monedas: 0, dinero: 0 } }; } };
+  app.use('/f', friendsRouter(new FriendsStore(null, Date.now, Math.random, db), () => auth));
   const srv = createServer(app).listen(0);
   const base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/f`;
-  const post = (p: string, b: unknown) => fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+  const post = (p: string, b: unknown, tok: string) => fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: `Bearer ${tok}` }, body: JSON.stringify(b) });
   try {
-    assert.equal((await fetch(`${base}/x`)).status, 400);
-    assert.equal((await fetch(`${base}/${A}`)).status, 404);
-    const a = (await (await post(`/${A}/sync`, prof('Nacho'))).json()) as { snap: { code: string } };
-    await post(`/${B}/sync`, prof('Cata'));
-    assert.equal((await post(`/${B}/request`, { code: a.snap.code })).status, 200);
-    assert.equal((await post(`/${B}/request`, { code: 'Nadie#1111' })).status, 404);
+    assert.equal((await fetch(`${base}/`)).status, 401, 'sin sesión');
+    const a = (await (await post(`/sync`, prof('Nacho'), 'tok-a')).json()) as { snap: { code: string } };
+    assert.equal(a.snap.code, 'Nacho#111', 'el número es el de la cuenta');
+    await post(`/sync`, prof('Cata'), 'tok-b');
+    assert.equal((await post(`/request`, { code: a.snap.code }, 'tok-b')).status, 200);
+    assert.equal((await post(`/request`, { code: 'Nadie#1111' }, 'tok-b')).status, 404);
   } finally {
     srv.close();
   }
@@ -237,4 +280,54 @@ test('sugerencias: siempre primero los rivales y compañeros con los que jugaste
   // al hacerse amigos deja de sugerirse
   s.requestById(A, sug[0].id);
   assert.deepEqual(s.suggest(A)!.map((x) => x.name), ['Cata']);
+});
+
+test('(cambio 823) amigos POR CUENTA en la BD: se guardan y se leen en otro servidor / teléfono, sin mostrar el uuid', async () => {
+  const db = memDb();
+  db.addAccount('uid-a', 111, 'Nacho');
+  db.addAccount('uid-b', 112, 'Cata');
+  const s1 = new FriendsStore(null, Date.now, () => 0, db);
+  await s1.ensure('uid-a');
+  await s1.ensure('uid-b');
+  s1.sync('uid-a', prof('Nacho'));
+  s1.sync('uid-b', prof('Cata'));
+  await s1.resolveCode('Nacho#111');
+  assert.equal(s1.request('uid-b', 'Nacho#111').ok, true);
+  assert.equal(s1.answer('uid-a', '112', true).ok, true);
+  assert.equal(s1.gift('uid-a', '112').ok, true);
+  await s1.metAccounts('uid-a', 'uid-b', 'rival');
+  await s1.flush();
+  assert.ok(db.amigos.has('uid-a>uid-b') && db.amigos.has('uid-b>uid-a'));
+  assert.equal(db.sol.size, 0, 'la solicitud aceptada se borra');
+  assert.equal(db.regalos.length, 1);
+  // servidor reiniciado o el jugador entra desde otro teléfono: todo sigue en su cuenta
+  const s2 = new FriendsStore(null, Date.now, () => 0, db);
+  assert.equal(await s2.ensure('uid-b'), true);
+  const v = s2.view('uid-b')!;
+  assert.equal(v.code, 'Cata#112');
+  assert.deepEqual(v.friends.map((f) => f.id), ['111']);
+  assert.equal(v.gifts.length, 1);
+  assert.ok(!JSON.stringify(v).includes('uid-'), 'el uuid de la cuenta no sale');
+  const taken = s2.take('uid-b', v.gifts[0].id);
+  assert.equal(taken.ok, true);
+  await s2.flush();
+  assert.ok(db.regalos[0].taken, 'abierto en la BD: no se vuelve a abrir');
+  const s3 = new FriendsStore(null, Date.now, () => 0, db);
+  await s3.ensure('uid-b');
+  assert.equal(s3.view('uid-b')!.gifts.length, 0);
+  await s3.ensure('uid-a');
+  assert.equal(s3.gift('uid-a', '112').ok, false, 'un regalo por amigo cada 24 h aunque reinicie');
+  assert.equal(s3.suggest('uid-a')!.length, 0, 'el rival reciente ya es amigo');
+});
+
+test('(cambio 838) cuenta borrada: sale de la memoria y de las listas de los demás', async () => {
+  const { FriendsStore } = await import('../src/friends/friendsStore.js');
+  const st = new FriendsStore(null);
+  st.sync('aaaaaaaa1', { name: 'Ana', level: 3, league: 'bronze', skin: 'nxo' });
+  st.sync('bbbbbbbb2', { name: 'Beto', level: 3, league: 'bronze', skin: 'nxo' });
+  st.met('aaaaaaaa1', 'bbbbbbbb2', 'rival');
+  assert.ok(st.suggest('bbbbbbbb2')!.some((x) => x.name === 'Ana'));
+  st.forget('aaaaaaaa1');
+  assert.equal(st.view('aaaaaaaa1'), null);
+  assert.ok(!st.suggest('bbbbbbbb2')!.some((x) => x.name === 'Ana'));
 });

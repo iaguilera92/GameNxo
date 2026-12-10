@@ -3,11 +3,13 @@ import { gameClock } from '../domain/timeSource';
 import * as wheel from '../domain/dailyWheel';
 import type { WheelReward, WheelTier } from '../domain/wheelState';
 import type { WheelSlot } from '../domain/wheelConfig';
+import { awaitOp, playOp } from '../net/gameOps';
 
 /**
  * Fachada de las ruletas diarias para las escenas: aplica las operaciones puras de
  * domain/dailyWheel.ts con la hora del juego (timeSource) y guarda con playerStore (un solo
  * guardado por operación → premio y "reclamado" se guardan juntos).
+ * (cambio 830) Lo que da premios va por net/gameOps.ts (domain/serverOps.ts): con el servidor, él decide (GIRAR espera su respuesta).
  */
 
 const now = () => gameClock.now();
@@ -21,8 +23,8 @@ export function syncWheels() {
 
 /** Registra una victoria válida. Devuelve el índice de ruleta desbloqueada (o null). */
 export function recordMatchWin(matchId: string): number | null {
-  const res = commit((s) => wheel.recordWin(s, matchId, now()));
-  return res.ok ? res.unlocked : null;
+  const res = playOp('ruleta.victoria', [matchId]);
+  return res.ok ? (res.out as { unlocked: number | null }).unlocked : null;
 }
 
 export function wheelStatuses() {
@@ -30,7 +32,7 @@ export function wheelStatuses() {
 }
 
 export function markWheelPresented(index: number) {
-  commit((s) => wheel.markPresented(s, index, now()));
+  playOp('ruleta.presentada', [index]);
 }
 
 /** Decide (o recupera) el resultado del giro. */
@@ -39,21 +41,37 @@ export function spinWheel(index: number, bonus = false, forceSlot?: string): { s
   return res.ok ? { slot: res.slot, reward: res.reward, tier: res.tier, repeated: res.repeated } : null;
 }
 
+/**
+ * (cambio 830) GIRAR con el servidor: él sortea el premio (y la semilla de los toques). null = sin conexión o no se pudo (la ruleta
+ * queda sin girar: se puede tocar otra vez). Sin servidor (modo desarrollo, sin cuenta) se gira aquí.
+ */
+export async function spinWheelServer(index: number, bonus = false): Promise<{ slot: WheelSlot; reward: WheelReward; tier: WheelTier; repeated: boolean } | null> {
+  const r = await awaitOp('ruleta.girar', [index, bonus]);
+  if (!r.ok) return null;
+  const o = r.out as { slot: string; reward: WheelReward; tier: WheelTier; repeated: boolean };
+  const slot = wheel.slotById(o.slot);
+  return slot ? { slot, reward: o.reward, tier: o.tier, repeated: o.repeated } : null;
+}
+
 /** Un toque más (2.º a 4.º): tira para subir la ruleta de nivel. `reward` y `tier` son los vigentes tras la tirada. */
 export function boostWheel(index: number, bonus = false): { reward: WheelReward; tier: WheelTier; upgraded: boolean } | null {
-  const res = commit((s) => wheel.boost(s, index, now(), undefined, bonus));
-  return res.ok ? { reward: res.reward, tier: res.tier, upgraded: res.upgraded } : null;
+  // (cambio 830) el toque lleva su número: el servidor lo hace una sola vez y con la semilla del giro (sale lo mismo que aquí)
+  const sp = (bonus ? getPlayer().wheel.bonusSpins : getPlayer().wheel.spins)[index];
+  const res = playOp('ruleta.toque', [index, bonus, (sp?.taps ?? 0) + 1]);
+  const o = res.ok ? (res.out as { reward: WheelReward; tier: WheelTier; upgraded: boolean } | undefined) : undefined;
+  if (res.ok && !o && sp?.reward) return { reward: sp.reward, tier: sp.tier ?? 'normal', upgraded: false }; // ya no quedaban toques
+  return o ?? null;
 }
 
 /** Cobra el premio (idempotente). `given` = lo entregado (null si ya estaba cobrado). */
 export function claimWheel(index: number, bonus = false): { given: WheelReward | null; already: boolean } | null {
-  const res = commit((s) => wheel.claim(s, index, now(), bonus));
-  return res.ok ? { given: res.given, already: res.already } : null;
+  const res = playOp('ruleta.cobrar', [index, bonus]);
+  return res.ok ? (res.out as { given: WheelReward | null; already: boolean }) : null;
 }
 
 export function claimWheelAdBonus(index: number, bonus = false) {
-  const res = commit((s) => wheel.claimAdBonus(s, index, now(), bonus));
-  return res.ok ? res.given : null;
+  const res = playOp('ruleta.anuncio', [index, bonus]);
+  return res.ok ? (res.out as { given: WheelReward | null }).given : null;
 }
 
 /** Giro guardado de la ruleta `index` del ciclo actual (si existe). */
@@ -78,12 +96,8 @@ export function battlePassSpinIndex(season: string) {
 
 /** (25-11-2026, usuario) ruleta del TUTORIAL (una por nivel, fuera del tope diario). Índice del giro bonus (o -1). */
 export function grantTutorialSpin(id: string) {
-  const res = commit((s) => {
-    const current = wheel.syncCycle(s as never, now());
-    const granted = wheel.grantBonusSpin(current as never, id);
-    return { ok: true as const, state: granted.state, index: granted.index };
-  });
-  return res.ok ? res.index : -1;
+  const res = playOp('ruleta.extra', [id]);
+  return res.ok ? (res.out as { index: number }).index : -1;
 }
 /** ruleta del tutorial ganada que aún no se abrió sola (índice de giro bonus, o -1) */
 export function tutorialWheelToPresent() {
@@ -93,7 +107,7 @@ export function unclaimedTutorialWheel() {
   return wheel.unclaimedTutorialBonus(getPlayer() as never);
 }
 export function markTutorialWheelPresented(index: number) {
-  commit((s) => wheel.markBonusPresented(s, index));
+  playOp('ruleta.extra_presentada', [index]);
 }
 
 export function msToWheelReset() {

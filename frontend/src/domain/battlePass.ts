@@ -22,6 +22,7 @@ import { BP_SEASON, type BpReward, type BpTrack, type MysteryCat } from './battl
 import { isUnlocked } from './unlocks';
 import type { SkinId } from '../characters/skins';
 
+import { tally } from './earnings';
 export { BP_SEASON } from './battlePassConfig';
 export type { BpReward, BpTrack, BpTier } from './battlePassConfig';
 
@@ -57,13 +58,13 @@ export function bpCanClaim(s: PlayerState, track: BpTrack, tier: number): BpErro
 }
 
 /** Reclama un premio (una sola vez). Devuelve lo entregado (un cosmético repetido se compensa). */
-export function bpClaim(s: PlayerState, track: BpTrack, tier: number): BpResult<{ given: BpReward; dupCash?: number }> {
+function bpClaimRaw(s: PlayerState, track: BpTrack, tier: number, rng: () => number = Math.random): BpResult<{ given: BpReward; dupCash?: number }> {
   const synced = syncSeason(s);
   const err = bpCanClaim(synced, track, tier);
   if (err) return { ok: false, error: err };
   const reward = BP_SEASON.tiers[tier - 1][track];
   let n = clonePlayer(synced);
-  const granted = grantBpReward(n, reward);
+  const granted = grantBpReward(n, reward, rng);
   n = granted.state;
   const given = granted.given;
   const dupCash = granted.dupCash;
@@ -73,21 +74,22 @@ export function bpClaim(s: PlayerState, track: BpTrack, tier: number): BpResult<
 }
 
 /** Cobra una sola vez el regalo de bienvenida del camino elegido. */
-export function bpClaimWelcome(s: PlayerState, track: BpTrack): BpResult<{ given: BpReward; dupCash?: number }> {
+function bpClaimWelcomeRaw(s: PlayerState, track: BpTrack, rng: () => number = Math.random): BpResult<{ given: BpReward; dupCash?: number }> {
   if (!isUnlocked('pass', s.level)) return { ok: false, error: 'locked' };
   const synced = syncSeason(s);
   const claimed = track === 'free' ? synced.bp.welcomeFreeClaimed : synced.bp.welcomePremClaimed;
   if (claimed) return { ok: false, error: 'already_claimed' };
   if (track === 'prem' && !synced.bp.premium) return { ok: false, error: 'not_premium' };
   const reward = BP_SEASON.welcome[track];
-  const { state: n, given, dupCash } = grantBpReward(clonePlayer(synced), reward);
+  const { state: n, given, dupCash } = grantBpReward(clonePlayer(synced), reward, rng);
   if (track === 'free') n.bp.welcomeFreeClaimed = true;
   else n.bp.welcomePremClaimed = true;
   return { ok: true, state: n, given, ...(dupCash ? { dupCash } : {}) };
 }
 
 /** Entrega dinero, cosméticos o un personaje con estilo; compensa solo si ya se posee todo. */
-function grantBpReward(player: PlayerState, reward: BpReward): { state: PlayerState; given: BpReward; dupCash?: number } {
+/** (cambio 832) `rng`: el SORPRESA lo sortea el servidor con su aleatorio */
+function grantBpReward(player: PlayerState, reward: BpReward, rng: () => number = Math.random): { state: PlayerState; given: BpReward; dupCash?: number } {
   const n = clonePlayer(player);
   if (reward.kind === 'cash') {
     n.gems += reward.amount;
@@ -126,7 +128,7 @@ function grantBpReward(player: PlayerState, reward: BpReward): { state: PlayerSt
     const preferred = all.some(mine) ? all.filter(mine) : all;
     const pool = preferred.length ? preferred : MYSTERY_CATEGORIES.flatMap((cat) => mysteryPool(cat, false)).filter(unowned);
     if (!pool.length) return { state: n, given: reward };
-    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const pick = pool[Math.floor(rng() * pool.length)];
     const result = grantItem(n, pick.item);
     return { state: result.ok ? result.state : n, given: { kind: 'item', item: pick.item, name: pick.name } };
   }
@@ -254,4 +256,14 @@ export function sanitizeBattlePass(raw: unknown) {
   b.welcomeFreeClaimed = r.welcomeFreeClaimed === true;
   b.welcomePremClaimed = r.welcomePremClaimed === true;
   return b;
+}
+
+/** (cambio 821) bpClaim + lo ganado en 'pase' (domain/earnings.ts) */
+export function bpClaim(...a: Parameters<typeof bpClaimRaw>): ReturnType<typeof bpClaimRaw> {
+  return tally(a[0], bpClaimRaw(...a), 'pase');
+}
+
+/** (cambio 821) bpClaimWelcome + lo ganado en 'pase' (domain/earnings.ts) */
+export function bpClaimWelcome(...a: Parameters<typeof bpClaimWelcomeRaw>): ReturnType<typeof bpClaimWelcomeRaw> {
+  return tally(a[0], bpClaimWelcomeRaw(...a), 'pase');
 }

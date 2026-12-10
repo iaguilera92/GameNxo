@@ -29,6 +29,10 @@ const CAT: Catalog = {
   colores: new Map([['classic', ref('color:classic', true)], ['azul', ref(null)]]),
   estilosZona: new Map([['electric', ref(null, true)], ['fire', ref('zone:fire')], ['shadow', ref('zone:shadow')]]),
   ligas: new Set(['bronze', 'silver', 'gold']),
+  ruletaSectores: new Set(['d1', 'c50', 'cos1']),
+  maestriaNiveles: new Set([1, 2, 3]),
+  tiposTienda: new Set(['skin', 'charge', 'zone']),
+  pase: new Map([['S1', new Set(['0/gratis', '0/premium', '1/gratis', '1/premium', '2/gratis', '2/premium'])]]),
 };
 
 const perfil = (over: Partial<Perfil> = {}): Perfil => ({
@@ -144,6 +148,123 @@ test('liga: ligas que existen, sin negativos (salvo el neto), fechas válidas y 
   rejects({ ...perfil(), ...ligas, ranking_semanal: [ligas.ranking_semanal[0], ligas.ranking_semanal[0]] }, 'ranking_semanal.semana');
   rejects({ ...perfil(), ...ligas, partidas_pendientes: [{ ...ligas.partidas_pendientes[0], apuesta: 0 }] }, 'partidas_pendientes.apuesta');
   assert.equal(validatePerfil({ ...perfil(), ...ligas, liga_2v2: liga({ semana_neto: -50 }) }, CAT).perfil.liga_2v2?.semana_neto, -50);
+});
+
+// (cambio 821) el PASE y LO GANADO por origen
+const paseYGanancias = {
+  pase: { temporada_id: 'S1', xp: 250, premium: false, bonus_cobrado: false, recompensas: [{ nivel: 0, linea: 'gratis' }, { nivel: 1, linea: 'gratis' }] },
+  ganancias: [{ origen: 'ruleta', monedas: 120, monedas_2v2: 0, dinero: 5, rayos: 1, items: 1, cobros: 4 }],
+};
+
+test('pase y ganancias: pasan; sin ellos no viajan (no se tocan)', () => {
+  const out = validatePerfil({ ...perfil(), ...paseYGanancias }, CAT).perfil;
+  assert.equal(out.pase?.recompensas.length, 2);
+  assert.equal(out.ganancias?.[0].monedas, 120);
+  const none = validatePerfil(perfil(), CAT).perfil;
+  assert.ok(!('pase' in none) && !('ganancias' in none));
+});
+
+test('pase y ganancias: temporada y premios que existen, premium solo con el pase premium, orígenes conocidos sin repetir', () => {
+  const pase = paseYGanancias.pase;
+  rejects({ ...perfil(), pase: { ...pase, temporada_id: 'S9' } }, 'pase.temporada_id');
+  rejects({ ...perfil(), pase: { ...pase, recompensas: [{ nivel: 7, linea: 'gratis' }] } }, 'pase.recompensas');
+  rejects({ ...perfil(), pase: { ...pase, recompensas: [{ nivel: 1, linea: 'premium' }] } }, 'pase.recompensas');
+  rejects({ ...perfil(), pase: { ...pase, recompensas: [pase.recompensas[0], pase.recompensas[0]] } }, 'pase.recompensas');
+  rejects({ ...perfil(), ganancias: [{ ...paseYGanancias.ganancias[0], origen: 'casino' }] }, 'ganancias.origen');
+  rejects({ ...perfil(), ganancias: [paseYGanancias.ganancias[0], paseYGanancias.ganancias[0]] }, 'ganancias.origen');
+  rejects({ ...perfil(), ganancias: [{ ...paseYGanancias.ganancias[0], dinero: -1 }] }, 'ganancias.dinero');
+  assert.equal(validatePerfil({ ...perfil(), pase: { ...pase, premium: true, recompensas: [{ nivel: 1, linea: 'premium' }] } }, CAT).perfil.pase?.premium, true);
+});
+
+// (cambio 822) ruleta, cofre, premio diario y premios de maestría
+const giro = (over: Record<string, unknown> = {}) => ({
+  indice: 0, extra: false, partida_id: 'm1', sector_id: 'c50', nivel_ruleta: 'normal', toques: 0, premio_tipo: 'coins', premio_cantidad: 50,
+  premio_item_id: null, premio_base_cantidad: 50, premio_nombre: null, cobrado: true, duplicado_anuncio: false, presentado: true, ...over,
+});
+const diarios = {
+  ruleta: { ciclo: '2026-12-10', victorias: 2, giros: [giro(), giro({ indice: 1, sector_id: null, premio_tipo: null, premio_cantidad: 0, premio_base_cantidad: null, cobrado: false })] },
+  cofre: { cofre_nivel: 1, listo_en: '2026-12-12T10:00:00.000Z' },
+  login_diario: { semana: '2026-12-07', dias_cobrados: [0, 3], ultimo_cobro: '2026-12-10', anuncio_dia: null },
+  maestria_premios: [{ personaje_id: 'nxo', nivel: 1, cobrado: true, duplicado_anuncio: false }, { personaje_id: 'nxo', nivel: 2, cobrado: false, duplicado_anuncio: false }],
+};
+
+test('ruleta, cofre, premio diario y maestría: pasan; sin ellos no viajan (no se tocan)', () => {
+  const out = validatePerfil({ ...perfil(), ...diarios }, CAT).perfil;
+  assert.equal(out.ruleta?.giros.length, 2);
+  assert.equal(out.cofre?.cofre_nivel, 1);
+  assert.deepEqual(out.login_diario?.dias_cobrados, [0, 3]);
+  assert.equal(out.maestria_premios?.length, 2);
+  const none = validatePerfil(perfil(), CAT).perfil;
+  assert.ok(!('ruleta' in none) && !('cofre' in none) && !('login_diario' in none) && !('maestria_premios' in none));
+});
+
+test('ruleta: máximo 5 por día, sectores e ítems que existen; premio diario: días 0..6 sin repetir; maestría: niveles que existen', () => {
+  const r = diarios.ruleta;
+  rejects({ ...perfil(), ruleta: { ...r, giros: [giro({ indice: 5 })] } }, 'ruleta.giros.indice');
+  rejects({ ...perfil(), ruleta: { ...r, giros: [giro(), giro()] } }, 'ruleta.giros.indice');
+  rejects({ ...perfil(), ruleta: { ...r, giros: [giro({ sector_id: 'trampa' })] } }, 'ruleta.giros.sector_id');
+  rejects({ ...perfil(), ruleta: { ...r, giros: [giro({ premio_tipo: 'item', premio_item_id: 'skin:falsa' })] } }, 'ruleta.giros.premio_item_id');
+  rejects({ ...perfil(), ruleta: { ...r, giros: [giro({ premio_tipo: null, sector_id: null })] } }, 'ruleta.giros.cobrado');
+  rejects({ ...perfil(), cofre: { cofre_nivel: 3, listo_en: '2026-12-12T10:00:00Z' } }, 'cofre.cofre_nivel');
+  rejects({ ...perfil(), login_diario: { ...diarios.login_diario, dias_cobrados: [1, 1] } }, 'login_diario.dias_cobrados');
+  rejects({ ...perfil(), login_diario: { ...diarios.login_diario, dias_cobrados: [7] } }, 'login_diario.dias_cobrados');
+  rejects({ ...perfil(), maestria_premios: [{ personaje_id: 'nxo', nivel: 9, cobrado: true, duplicado_anuncio: false }] }, 'maestria_premios.nivel');
+  rejects({ ...perfil(), maestria_premios: [{ personaje_id: 'falso', nivel: 1, cobrado: true, duplicado_anuncio: false }] }, 'maestria_premios.personaje_id');
+  // (cambio 823) CAMBIO de ofertas: categorías que existen, sin repetir
+  rejects({ ...perfil(), tienda_cambios: { semana: '2026-12-07', tipos: ['casino'] } }, 'tienda_cambios.tipos');
+  rejects({ ...perfil(), tienda_cambios: { semana: '2026-12-07', tipos: ['skin', 'skin'] } }, 'tienda_cambios.tipos');
+  assert.deepEqual(validatePerfil({ ...perfil(), tienda_cambios: { semana: '2026-12-07', tipos: ['skin'] } }, CAT).perfil.tienda_cambios?.tipos, ['skin']);
+  // (cambio 824) ESTADÍSTICAS: la app solo manda los modos contra bots; contadores coherentes
+  const est = { modo: '1v1_bot', jugadas: 5, ganadas: 3, perdidas: 2, abandonos: 1, games_ganados: 7, games_perdidos: 5, ultima_partida: '2026-12-10T12:00:00Z' };
+  assert.equal(validatePerfil({ ...perfil(), estadisticas: [est] }, CAT).perfil.estadisticas?.[0].jugadas, 5);
+  rejects({ ...perfil(), estadisticas: [{ ...est, modo: 'ranked' }] }, 'estadisticas.modo');
+  rejects({ ...perfil(), estadisticas: [{ ...est, ganadas: 9 }] }, 'estadisticas.jugadas');
+  rejects({ ...perfil(), estadisticas: [est, est] }, 'estadisticas.modo');
+  // los giros extra del pase no cuentan en los 5 del día
+  assert.equal(validatePerfil({ ...perfil(), ruleta: { ...r, giros: [giro({ extra: true, indice: 7 })] } }, CAT).perfil.ruleta?.giros[0].extra, true);
+});
+
+test('Supabase: reinstalar o un teléfono viejo no devuelve premios ya cobrados', async () => {
+  const calls: { method: string; url: string; body?: string }[] = [];
+  const stored: Record<string, unknown[]> = {
+    usuarios_ruleta: [{ ciclo: '2026-12-10', victorias: 3 }],
+    usuarios_ruleta_giros: [giro(), giro({ indice: 1 }), giro({ indice: 2, sector_id: 'd1', premio_tipo: 'cash', premio_cantidad: 1, cobrado: false })],
+    usuarios_login_diario: [{ semana: '2026-12-07', dias_cobrados: [0, 1, 2, 3], ultimo_cobro: '2026-12-10', anuncio_dia: '2026-12-10' }],
+    usuarios_maestria_premios: [{ personaje_id: 'nxo', nivel: 1, cobrado_en: '2026-12-09T00:00:00Z', duplicado_anuncio: true }],
+    usuarios_tienda_cambios: [{ semana: '2026-12-07', tipo: 'skin' }],
+  };
+  const fakeFetch = async (url: string, init: { method: string; body?: string }) => {
+    calls.push({ method: init.method, url, body: init.body });
+    const table = new URL(url).pathname.split('/').pop()!;
+    const rows = init.method === 'GET' ? stored[table] ?? [] : [{}];
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => rows, text: async () => '' };
+  };
+  const store = new SupabaseProfileStore(new SupabaseDb('https://x.supabase.co', 'sb_secret_prueba', fakeFetch));
+  // el teléfono "reinstalado" manda el mismo día con todo sin cobrar y un giro 2 vuelto a girar
+  const reset = validatePerfil({
+    ...perfil(),
+    ruleta: { ciclo: '2026-12-10', victorias: 0, giros: [giro({ cobrado: false }), giro({ indice: 2, sector_id: 'cos1', premio_tipo: 'cash', premio_cantidad: 99, cobrado: false })] },
+    login_diario: { semana: '2026-12-07', dias_cobrados: [], ultimo_cobro: null, anuncio_dia: null },
+    maestria_premios: [{ personaje_id: 'nxo', nivel: 1, cobrado: false, duplicado_anuncio: false }],
+    tienda_cambios: { semana: '2026-12-07', tipos: ['zone'] },
+  }, CAT).perfil;
+  await store.write('U1', reset);
+  const body = (t: string) => [JSON.parse(calls.find((c) => c.method === 'POST' && c.url.includes(`/${t}?`) || c.method === 'POST' && c.url.endsWith(`/${t}`))!.body!)].flat();
+  assert.equal(body('usuarios_ruleta')[0].victorias, 3);
+  const giros = body('usuarios_ruleta_giros') as { indice: number; cobrado: boolean; sector_id: string; premio_cantidad: number }[];
+  assert.deepEqual(giros.map((g) => g.indice).sort(), [0, 1, 2]);
+  assert.ok(giros.find((g) => g.indice === 0)!.cobrado, 'el giro cobrado sigue cobrado');
+  assert.equal(giros.find((g) => g.indice === 2)!.sector_id, 'd1', 'un giro ya girado conserva su premio');
+  assert.equal(giros.find((g) => g.indice === 2)!.premio_cantidad, 1);
+  assert.deepEqual(body('usuarios_login_diario')[0].dias_cobrados, [0, 1, 2, 3]);
+  assert.ok(!calls.some((c) => c.method === 'POST' && c.url.includes('usuarios_maestria_premios')), 'el premio de maestría cobrado no se toca');
+  // el CAMBIO de la misma semana se suma (skin sigue cambiada) y nada se borra
+  assert.deepEqual(body('usuarios_tienda_cambios').map((r: { tipo: string }) => r.tipo), ['zone']);
+  assert.ok(!calls.some((c) => c.method === 'DELETE' && c.url.includes('usuarios_tienda_cambios')));
+  // un ciclo más viejo que el guardado se ignora entero
+  calls.length = 0;
+  await store.write('U1', { ...perfil(), ruleta: { ciclo: '2026-12-09', victorias: 0, giros: [] } });
+  assert.ok(!calls.some((c) => c.method !== 'GET' && /usuarios_ruleta/.test(c.url)));
 });
 
 // ------------------------------------------------------------------ servicio y rutas con una BD en memoria
@@ -284,6 +405,32 @@ test('Supabase: leer y guardar siempre filtran por la cuenta de la sesión', asy
     const mine = /usuario_id=eq\.U1/.test(q) || (c.method === 'POST' && [JSON.parse(c.body!)].flat().every((r: { usuario_id?: string }) => r.usuario_id === 'U1'));
     assert.ok(mine, `${c.method} ${c.url} no filtra por la cuenta`);
   }
+  // (cambio 821) el pase y lo ganado: solo de la cuenta; lo ganado nunca baja (guarda el mayor) y los premios cobrados solo se agregan
+  calls.length = 0;
+  await store.write('U1', { ...perfil(), ...(validatePerfil({ ...perfil(), ...paseYGanancias }, CAT).perfil) });
+  const paseCalls = calls.filter((c) => /usuarios_pase|usuarios_ganancias/.test(c.url));
+  assert.ok(paseCalls.length >= 4);
+  for (const c of paseCalls) {
+    const q = decodeURIComponent(new URL(c.url).search);
+    const mine = /usuario_id=eq\.U1/.test(q) || (c.method === 'POST' && [JSON.parse(c.body!)].flat().every((r: { usuario_id?: string }) => r.usuario_id === 'U1'));
+    assert.ok(mine, `${c.method} ${c.url} no filtra por la cuenta`);
+  }
+  assert.ok(!paseCalls.some((c) => c.method === 'DELETE'), 'el pase y lo ganado no se borran');
+});
+
+test('Supabase: lo ganado guarda el mayor de cada columna (nunca baja)', async () => {
+  const calls: { method: string; url: string; body?: string }[] = [];
+  const fakeFetch = async (url: string, init: { method: string; body?: string }) => {
+    calls.push({ method: init.method, url, body: init.body });
+    const table = new URL(url).pathname.split('/').pop();
+    const rows = init.method === 'GET' && table === 'usuarios_ganancias' ? [{ origen: 'ruleta', monedas: 500, monedas_2v2: 0, dinero: 1, rayos: 0, items: 0, cobros: 9 }] : init.method !== 'GET' ? [{}] : [];
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => rows, text: async () => '' };
+  };
+  const store = new SupabaseProfileStore(new SupabaseDb('https://x.supabase.co', 'sb_secret_prueba', fakeFetch));
+  await store.write('U1', { ...perfil(), ganancias: validatePerfil({ ...perfil(), ...paseYGanancias }, CAT).perfil.ganancias });
+  const up = calls.find((c) => c.method === 'POST' && c.url.includes('/usuarios_ganancias'));
+  const [row] = [JSON.parse(up!.body!)].flat();
+  assert.deepEqual([row.monedas, row.dinero, row.rayos, row.items, row.cobros], [500, 5, 1, 1, 9]);
 });
 
 test('inList: valores entre comillas y escapados; sin comillas, barras ni lista vacía', () => {

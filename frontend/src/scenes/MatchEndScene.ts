@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import type { DoublesSkins } from '../characters/catalog';
 import { FONT } from '../ui/theme';
-import { COINS_LOSS, COINS_SURRENDER, COINS_WIN, XP_LOSS, XP_SURRENDER, XP_WIN } from '../config';
-import { addCoins, addCoins2v2, addXp, getProfile, grantCoins2v2 } from '../logic/Profile';
+import { XP_LOSS, XP_SURRENDER, XP_WIN } from '../config';
+import { addCoins, addCoins2v2, addXp, getProfile } from '../logic/Profile';
 import { loadBet2v2 } from '../ui/PlayEntry2v2';
 import { COINS_2V2, friendly2v2 } from '../domain/coins2v2';
 import { applyCharColor } from '../fx/CharColorFx';
@@ -14,14 +14,13 @@ import type { EventoMapId } from '../domain/eventosConfig';
 import type { EventosSummary } from '../logic/eventos/EventosRun';
 import { resetMatchEnd } from '../fx/matchEnd';
 import { grantTutorialSpin, markTutorialWheelPresented, markWheelPresented, recordMatchWin, wheelSpin, wheelStatuses } from '../logic/Wheels';
-import { GUIDE, GUIDE_FIRST_WHEEL, type GuidedMatch } from '../domain/tutorial';
-import { awardMastery, markTutorialSeen } from '../domain/operations';
+import { GUIDE_FIRST_WHEEL, type GuidedMatch } from '../domain/tutorial';
 import { openWheel, WheelScene } from './WheelScene';
 import type { MasteryGain } from './MasteryScene';
 import { masteryLevel } from '../domain/characterPassives';
 import { coin2v2Image, coinIcon, drawWheelFace, drawXpIcon } from '../ui/wheelArt';
 import { WHEEL } from '../domain/wheelConfig';
-import { commit, getPlayer } from '../domain/playerStore';
+import { getPlayer } from '../domain/playerStore';
 import { MISSIONS, missionCoins, missionDef, missionReward, type MissionId } from '../domain/matchMissions';
 import { myLeague, myPosition, rankedState, settleCurrentRanked } from '../logic/Ranked';
 import { matchStakes } from '../domain/rankedConfig';
@@ -30,12 +29,14 @@ import { recordPlayed, recordWin } from '../logic/Stats';
 import { showInterstitial } from '../ads/ads';
 import { ambienteEdges, footerDark } from '../view/CourtView';
 import { tutorialBetLevel, xpToLevelUp } from '../domain/tutorialMatch';
-import { startTutorialBet, settleTutorialBet, type TutorialBetResult } from '../logic/tutorialBet';
+import { startTutorialBet, takeTutorialBet, type TutorialBetResult } from '../logic/tutorialBet';
+import type { MatchReport, MatchRewards } from '../domain/matchRewards';
+import { playOp } from '../net/gameOps';
 import type { EndClip } from '../objects/NxoActor';
 import { addPortrait } from '../characters/portrait';
 import type { SkinId } from '../characters/skins';
 /** (27-11-2026, usuario) desde este nivel cuentan las RACHAS (y se ven en el VS) */
-export const STREAK_LEVEL = 10;
+export { STREAK_LEVEL } from '../domain/matchRewards'; // (cambio 835) vive en domain/matchRewards.ts
 
 type DuelClips = { idle: EndClip; victory: EndClip; defeat: EndClip };
 /** Lo que muestran los dos cuadros del duelo: entrada de cada uno, bolsa y cambio neto. `demo` = solo visual (sin monedas). */
@@ -313,7 +314,7 @@ export class MatchEndScene extends Phaser.Scene {
     if (this.registry.get('tut.l11Pending')) {
       this.registry.remove('tut.l11Pending');
       this.d.noBet = true;
-      if (this.d.win) commit((s) => markTutorialSeen(s, GUIDE.l11));
+      (this.d as MatchEndData & { _l11?: boolean })._l11 = true; // (cambio 835) el aviso lo marca 'partido.fin' al ganar
     }
     const W = this.scale.width;
     const H = this.scale.height;
@@ -334,27 +335,53 @@ export class MatchEndScene extends Phaser.Scene {
       const st = settleCurrentRanked(d.surrendered ? 'surrender' : win ? 'win' : 'loss');
       if (st && !st.duplicate && pend)
         d.ranked = { delta: st.delta, rank: st.league, level: getPlayer().level, position: myPosition(), promotedTo: st.promotedTo ?? undefined, bet: pend.bet, entry: pend.entry, pot: pend.prize };
-      // (03-12-2026, usuario) APUESTA DEL TUTORIAL (niveles 10 a 19): ganar paga 200 (la entrada de 100 ya se pagó al empezar)
-      const tb = settleTutorialBet(this.registry, d.surrendered ? 'surrender' : win ? 'win' : 'loss');
-      if (tb) d.tutBet = tb;
+    }
+
+    // (10-12-2026, usuario, cambio 835) PREMIOS DEL PARTIDO en un solo paso por el servidor ('partido.fin', domain/matchRewards.ts): EXP,
+    // monedas, MONEDAS 2v2, MVP, misiones, maestría, rachas, estadísticas, avisos de la guía y la APUESTA DEL TUTORIAL (niveles 10 a 19).
+    // Una vez por partido aunque la escena se repita: lo que devuelve queda en `_rw` y lo usa la pantalla
+    const rw = d as MatchEndData & { _rw?: MatchRewards | null; _payId?: string; _l11?: boolean };
+    if (rw._rw === undefined) {
+      rw._payId = newMatchId();
+      const ps = d.pointStats;
+      const max = ps ? Math.max(ps.me, ps.ally, ps.r1, ps.r2) : 0;
+      const g = (n: number) => Math.max(0, Math.min(20, Math.floor(n) || 0));
+      const report: MatchReport = {
+        win: !!win && !d.surrendered,
+        surrendered: !!d.surrendered,
+        rivalLeft: !!d.rivalLeft,
+        lan: !!d.lan,
+        doubles: !!d.doubles,
+        eventos: !!d.eventos,
+        ranked: !!d.ranked,
+        tutorial: !!d.tutorial,
+        guide: d.guide ?? null,
+        l11: !!rw._l11,
+        noBet: !!d.noBet,
+        missions: d.missions ?? [],
+        missionList: d.missionList ?? null,
+        missionsRequired: !!d.missionsRequired,
+        playerGames: g(d.playerGames),
+        rivalGames: g(d.rivalGames),
+        bet2v2: loadBet2v2() === 2 ? 2 : 1,
+        mvp: !!ps && max > 0 && ps.me === max,
+        skin: d.skins?.me ?? getProfile().skin,
+        tutBet: takeTutorialBet(this.registry),
+      };
+      const res = playOp('partido.fin', [rw._payId, report]);
+      rw._rw = res.ok ? (res.out as MatchRewards) : null;
+      if (rw._rw?.tutBet) d.tutBet = rw._rw.tutBet;
     }
 
     const wstore = d as MatchEndData & MatchWheelData;
     // partidas jugadas (PERFIL): toda partida terminada, también la rendida; una sola vez aunque la escena se repita
+    // (10-12-2026, usuario, cambio 824) ESTADÍSTICAS por modo, una vez por partido: aquí solo los partidos contra bots (los online los
+    // anota el servidor al terminar)
     if (!wstore._playedId && !d.eventos) {
-      recordPlayed((wstore._playedId = newMatchId()));
-      // (27-11-2026, usuario) RACHAS desde el nivel 10 también fuera de la Liga (la Liga ya las cuenta al liquidar): ganar suma, perder la corta
-      if (!d.ranked && getPlayer().level >= STREAK_LEVEL) {
-        commit((s) => {
-          const t = { ...s.ranked.total };
-          t.streak = d.win && !d.surrendered ? t.streak + 1 : 0;
-          t.bestStreak = Math.max(t.bestStreak, t.streak);
-          return { ok: true as const, state: { ...s, ranked: { ...s.ranked, total: t } } };
-        });
-      }
+      recordPlayed((wstore._playedId = newMatchId())); // (las RACHAS y las ESTADÍSTICAS van en 'partido.fin')
     }
     if (win && !d.surrendered && !wstore._matchId && !d.eventos) {
-      wstore._matchId = d.guide === 'first' ? GUIDE_FIRST_WHEEL : newMatchId();
+      wstore._matchId = d.guide === 'first' ? GUIDE_FIRST_WHEEL : ((d as MatchEndData & { _payId?: string })._payId ?? newMatchId()); // (cambio 840) el mismo id del pago: el servidor solo da ruleta a un partido pagado
       recordWin(wstore._matchId);
       if (!d.rivalLeft) {
         if (d.tutorial) {
@@ -584,25 +611,23 @@ export class MatchEndScene extends Phaser.Scene {
     // (25-11-2026, usuario) tutorial PERDIDO: se repite el nivel, sin EXP ni premios (monedas, monedas 2v2 ni misiones)
     const tutLoss = !!d.tutorial && !d.win;
     const gained = tutLoss || (d.tutorial && !allMissions) ? 0 : d.tutorial ? xpToLevelUp(getPlayer().level, getPlayer().xp) : base;
+    // (cambio 835) lo entregó 'partido.fin' (create): aquí solo se lee
+    const rwd = (d as MatchEndData & { _rw?: MatchRewards | null })._rw ?? null;
     if (!store._xp) {
-      store._xp = addXp(gained);
+      const p0 = getPlayer();
+      store._xp = rwd?.xp ?? { gained: 0, levelsUp: 0, before: { level: p0.level, xp: p0.xp }, after: { level: p0.level, xp: p0.xp } };
       // el MENÚ, al volver, muestra "+N EXP" y llena las barras de nivel y del pase (después de la ruleta, si se abre)
-      this.registry.set('menu.xpGain', gained);
-      if (!d.surrendered && d.guide && d.win) {
-        commit((s) => markTutorialSeen(s, d.guide === 'first' ? GUIDE.firstMatch : d.guide === 'l3' ? GUIDE.l3 : d.guide === 'l5' ? GUIDE.l5 : d.guide === 'l6' ? GUIDE.l6 : d.guide === 'l7' ? GUIDE.l7 : d.guide === 'l8' ? GUIDE.l8 : d.guide === 'l9' ? GUIDE.l9 : GUIDE.spin));
-      }
+      this.registry.set('menu.xpGain', rwd ? gained : 0);
     }
     // 2v2 (21-11-2026, usuario): no se ganan monedas de 1v1, solo las MONEDAS 2v2
-    if (!store._coins) store._coins = d.doubles ? { before: getPlayer().coins, gained: 0, after: getPlayer().coins } as ReturnType<typeof addCoins> : addCoins(tutLoss ? 0 : d.surrendered ? COINS_SURRENDER : d.win ? COINS_WIN : COINS_LOSS);
+    if (!store._coins) store._coins = rwd?.coins ?? { before: getPlayer().coins, gained: 0, after: getPlayer().coins };
     // MONEDAS 2v2 (domain/coins2v2.ts): contador propio del 2v2 (online y contra bots), una vez por partido
     const c2 = d as MatchEndData & { _c2?: ReturnType<typeof addCoins2v2> };
-    if (d.doubles && !c2._c2 && !tutLoss && !d.noBet) c2._c2 = addCoins2v2(d.surrendered ? 'surrender' : d.win ? 'win' : 'loss', loadBet2v2()); // (21-11-2026) con la apuesta x1 / x2 del menú
+    if (d.doubles && !c2._c2 && rwd?.c2) c2._c2 = rwd.c2; // (21-11-2026) con la apuesta x1 / x2 del menú
     // (03-12-2026, usuario) MVP del 2v2: el que hizo MÁS puntos gana 1 moneda 2v2 (si empatan, cada uno la suya)
     const mvpSt = d as MatchEndData & { _mvp2v2?: number };
     if (d.doubles && mvpSt._mvp2v2 === undefined && !tutLoss && !d.noBet) {
-      const ps = d.pointStats;
-      const max = ps ? Math.max(ps.me, ps.ally, ps.r1, ps.r2) : 0;
-      mvpSt._mvp2v2 = ps && max > 0 && ps.me === max ? grantCoins2v2(1) : 0;
+      mvpSt._mvp2v2 = rwd?.mvp ?? 0;
       if (mvpSt._mvp2v2 > 0) this.registry.set('menu.coin2v2Gain', ((this.registry.get('menu.coin2v2Gain') as number | undefined) ?? 0) + mvpSt._mvp2v2);
     }
     // (21-11-2026, usuario) lo que se GANO en monedas 2v2: el MENU lo hace llegar al monedero 2v2 (tras las monedas y antes de la EXP). Se acumula (REVANCHA no pasa por el menu)
@@ -615,11 +640,11 @@ export class MatchEndScene extends Phaser.Scene {
     const mst = d as MatchEndData & { _missionCoins?: number };
     if (d.missions && mst._missionCoins === undefined) {
       // (23-11-2026, usuario) en el 2v2 se pagan en MONEDAS 2v2, equivalentes a las del 1v1 (missionReward); el MENÚ las hace llegar al monedero 2v2
-      const amount = tutLoss || d.noBet ? 0 : missionCoins(d.missions, !!d.doubles); // (03-12-2026, usuario) 2v2 del nivel 11: sin monedas
+      // (03-12-2026, usuario) 2v2 del nivel 11: sin monedas
+      mst._missionCoins = rwd?.missionCoins ?? 0;
       if (d.doubles) {
-        mst._missionCoins = amount > 0 ? grantCoins2v2(amount) : 0;
         if (mst._missionCoins > 0) this.registry.set('menu.coin2v2Gain', ((this.registry.get('menu.coin2v2Gain') as number | undefined) ?? 0) + mst._missionCoins);
-      } else mst._missionCoins = amount > 0 ? addCoins(amount).gained : 0;
+      }
     }
     // monedas que entraron con esta partida (apuesta ganada + partida + misiones): el MENÚ las hace volar al monedero
     const cst = d as MatchEndData & { _coinsAtStart?: number; _leagueAtStart?: number; _coinGainSet?: boolean };
@@ -637,9 +662,7 @@ export class MatchEndScene extends Phaser.Scene {
     // El premio de maestría se presenta en su propia pantalla, una vez liquidadas las recompensas del partido.
     const mstore = d as MatchEndData & { _mastery?: MasteryGain | null };
     if (d.win && !d.surrendered && !d.tutorial && mstore._mastery === undefined) {
-      const skin = d.skins?.me ?? getProfile().skin;
-      const res = commit((st) => awardMastery(st, skin));
-      mstore._mastery = res.ok && res.gained > 0 ? { skin, before: res.before, after: res.after } : null;
+      mstore._mastery = rwd?.mastery ? { ...rwd.mastery, skin: rwd.mastery.skin as SkinId } : null;
     }
     this.rewardCards(c, W, top, w, sepY + 16);
 

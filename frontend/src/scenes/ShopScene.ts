@@ -1,9 +1,10 @@
 import { slideAlert } from '../ui/slideAlert';
+import { playOp } from '../net/gameOps';
 import { isDevMode } from '../domain/devMode';
 import { isUnlocked } from '../domain/unlocks';
 import { loadBackViewLater } from '../objects/NxoActor';
 import { GUIDE, guidedStep } from '../domain/tutorial';
-import { addXp, markTutorialSeen } from '../domain/operations';
+import { markTutorialSeen } from '../domain/operations';
 import { getProfile, setDefensive } from '../logic/Profile';
 import { sfx } from '../fx/sfx';
 import { guideFocus, tapHint } from '../ui/guideFocus';
@@ -15,7 +16,7 @@ import { FONT, restartOnResize, textStyle } from '../ui/theme';
 import { UI, stadiumBg } from '../ui/ui';
 import { arcadeButton } from '../ui/modeButtons';
 import { commit, getPlayer, onPlayerChange } from '../domain/playerStore';
-import { REROLL_PRICE, ROTATION, rotationWindow, canReroll, offersChangeIn, purchaseOffered, rerollShop, rerolledThisWeek, shopOffers, type ShopOffer } from '../domain/shopRotation';
+import { REROLL_PRICE, ROTATION, rotationWindow, canReroll, offersChangeIn, rerolledThisWeek, shopOffers, type ShopOffer } from '../domain/shopRotation';
 import { type SmashPower, smashOwned, smashPowerDef } from '../domain/smashPowers';
 import { BUTTON_ART, queueButtonArt, addDefButton, queueDefButtonArt } from '../ui/buttonArt';
 import { elementTexture } from '../ui/AbilityButton';
@@ -45,7 +46,7 @@ import { styleLook } from '../ui/styleLook';
 import { createTrailPreview } from '../fx/ballTrailFx';
 import { DASH_COOLDOWN, SMASH_COOLDOWN } from '../config';
 import { INFERNO } from '../logic/InfernoDrive';
-import { claimShopGift, shopGiftStatus } from '../logic/Ranked';
+import { claimShopGiftAsync, shopGiftStatus } from '../logic/Ranked';
 import { drawGiftIcon, drawXpIcon } from '../ui/wheelArt';
 import { EMOTE_ANIM, ensureEmoteAnims, legendaryEmoteArt, queueEmoteArt, type LegendaryEmoteArt } from '../ui/Emotes';
 import { shopBlurb } from '../domain/shopBlurbs';
@@ -136,6 +137,8 @@ export class ShopScene extends Phaser.Scene {
   private maxScroll = 0;
   /** posición (en el contenido) de la sección REGALO GRATIS: destino de la flecha GRATIS */
   private giftY = 0;
+  /** (cambio 832) cobrando el regalo (esperando al servidor) */
+  private giftBusy = false;
   private freeArrow?: Phaser.GameObjects.Container;
   private giftTimer?: Phaser.Time.TimerEvent;
   private rotTimer?: Phaser.Time.TimerEvent;
@@ -646,7 +649,7 @@ export class ShopScene extends Phaser.Scene {
       c.add(pill);
       this.tweens.add({ targets: pill, scale: { from: 1, to: 1.08 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       const hit = this.add.zone(cx, y + h / 2, w, h).setInteractive({ useHandCursor: true });
-      hit.on('pointerup', this.tap(() => this.claimGift()));
+      hit.on('pointerup', this.tap(() => void this.claimGift()));
       c.add(hit);
     } else {
       // ya recogido: atenuada y con la cuenta atrás arriba
@@ -680,10 +683,18 @@ export class ShopScene extends Phaser.Scene {
   }
 
   /** Recoge el regalo: monedas que saltan, "+N MONEDAS" y la tarjeta pasa a la cuenta atrás. */
-  private claimGift() {
+  private async claimGift() {
+    if (this.giftBusy) return;
     const guideGift = this.guideGiftPending();
-    const res = claimShopGift(0, guideGift); // (26-11-2026, usuario) el de la guía también es monedas (1v1 o 2V2), no dinero
-    if (!res.ok) return;
+    // (cambio 832) el regalo se sortea: con el servidor, lo decide él (sin conexión no se cobra)
+    this.giftBusy = true;
+    const res = await claimShopGiftAsync(guideGift); // (26-11-2026, usuario) el de la guía también es monedas (1v1 o 2V2), no dinero
+    this.giftBusy = false;
+    if (!this.scene.isActive()) return;
+    if (!res.ok) {
+      if (res.error === 'sin_conexion') this.toast('Sin conexión. Toca otra vez');
+      return;
+    }
     if (guideGift) commit((s) => markTutorialSeen(s, GUIDE.shopGift));
     const { amount, kind } = res;
     const two = kind === 'coins2v2';
@@ -1225,15 +1236,11 @@ export class ShopScene extends Phaser.Scene {
     const hit = this.add.zone(0, h / 2, w, h).setInteractive({ useHandCursor: true });
     back.add(hit);
     hit.on('pointerup', this.tap(() => {
-      const reward = commit((s) => {
-        if (s.tutorial?.includes(revealId)) return { ok: true as const, state: s, gained: 0 };
-        const xp = addXp(s, 1);
-        if (!xp.ok) return xp;
-        return { ...markTutorialSeen(xp.state, revealId), gained: xp.xp.gained };
-      });
+      // (cambio 832) por net/gameOps.ts: 1 de EXP por espacio, una vez por cuenta (lo revisa el servidor)
+      const reward = playOp('tienda.revelar', [slot]);
       if (!reward.ok) return;
       hit.disableInteractive();
-      this.revealUltiCard(c, back, w, h, it, showFront, reward.gained);
+      this.revealUltiCard(c, back, w, h, it, showFront, (reward.out as { gained: number }).gained);
     }));
   }
 
@@ -1965,7 +1972,7 @@ export class ShopScene extends Phaser.Scene {
     panel.add(arcadeButton(this, -bw / 2 - 10, by, bw, 76, 'CANCELAR', close, { palette: 'blue' }));
     panel.add(arcadeButton(this, bw / 2 + 10, by, bw, 76, 'CAMBIAR', () => {
       close();
-      const res = commit((st) => rerollShop(st, kind, Date.now()));
+      const res = playOp('tienda.cambiar', [kind]); // (cambio 832) el servidor cobra el cambio
       if (!res.ok) return this.toast(ERRORS[res.error] ?? 'No se pudo cambiar');
       this.celebrate();
       this.build();
@@ -2047,9 +2054,8 @@ export class ShopScene extends Phaser.Scene {
 
   private buy(it: ShopItem) {
     const { id, price } = it;
-    const now = Date.now();
     const { keep } = this.offerView();
-    const res = commit((s) => purchaseOffered(s, id, now, { price, keep }));
+    const res = playOp('tienda.comprar', [id, price, [...keep]]); // (cambio 832) el precio lo calcula el servidor
     if (!res.ok) {
       if (res.error === 'not_in_shop' || res.error === 'price_changed') this.build();
       return this.toast(ERRORS[res.error] ?? 'No se pudo comprar');

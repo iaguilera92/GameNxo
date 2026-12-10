@@ -87,7 +87,8 @@ for (const m of sql.matchAll(/create table if not exists public\.(\w+) \(\n([\s\
   let depth = 0;
   let cur = '';
   let inStr = false;
-  for (const c of body) {
+  // (cambio 835) sin los comentarios -- de las columnas
+  for (const c of body.replace(/--[^\n]*/g, '')) {
     if (c === "'") inStr = !inStr;
     if (!inStr && c === '(') depth++;
     if (!inStr && c === ')') depth--;
@@ -126,13 +127,34 @@ for (const m of sql.matchAll(/create table if not exists public\.(\w+) \(\n([\s\
   tables.set(name, t);
   order.push(name);
 }
-ok(tables.size === 68, `se esperaban 68 tablas y hay ${tables.size}`);
+ok(tables.size === 70, `se esperaban 70 tablas y hay ${tables.size}`); // (cambio 821) + usuarios_ganancias; (cambio 835) + usuarios_partidas_pagadas
 // (10-12-2026, cambio 814) la liga 1v1 y 2v2 se guardan enteras desde /api/perfil (backend/src/profile/profileStore.ts): sus columnas
 for (const [t, cols] of [
   ['usuarios_ranked', ['desbloqueado', 'liga_id', 'mejor_liga_id', 'liga_vista_id', 'semana', 'mes', 'temporada_cerrada', 'semana_partidas', 'semana_neto', 'semana_victorias', 'semana_derrotas', 'semana_neto_en', 'total_victorias', 'total_derrotas', 'racha', 'mejor_racha', 'semana_racha', 'semana_mejor_racha']],
   ['usuarios_liga_2v2', ['liga_id', 'mejor_liga_id', 'liga_vista_id', 'semana', 'semana_partidas', 'semana_neto', 'semana_victorias', 'semana_derrotas', 'semana_neto_en', 'total_victorias', 'total_derrotas', 'racha', 'mejor_racha', 'semana_racha', 'semana_mejor_racha']],
   ['ranking_semanal', ['modo', 'semana', 'liga_id', 'partidas', 'victorias', 'neto', 'posicion', 'sube_a', 'elegible', 'premio_monedas', 'premio_dinero', 'premio_rayos', 'premio_etiqueta', 'cobrado_en']],
   ['partidas_pendientes', ['partida_id', 'modo', 'liga_id', 'apuesta', 'entrada', 'premio', 'riesgo', 'empezada_en']],
+  // (cambio 821) el PASE y LO GANADO por origen
+  ['usuarios_pase', ['temporada_id', 'xp', 'premium', 'bonus_cobrado']],
+  ['usuarios_pase_recompensas', ['temporada_id', 'nivel', 'linea', 'cobrado_en']],
+  // (cambio 822) ruleta, cofre, premio diario y premios de maestría
+  ['usuarios_ruleta', ['ciclo', 'victorias']],
+  ['usuarios_ruleta_giros', ['ciclo', 'indice', 'extra', 'partida_id', 'sector_id', 'nivel_ruleta', 'toques', 'premio_tipo', 'premio_cantidad', 'premio_item_id', 'premio_base_cantidad', 'premio_nombre', 'cobrado', 'duplicado_anuncio', 'presentado', 'semilla']],
+  ['usuarios_cofre', ['cofre_nivel', 'listo_en']],
+  ['usuarios_login_diario', ['semana', 'dias_cobrados', 'ultimo_cobro', 'anuncio_dia']],
+  ['usuarios_maestria_premios', ['personaje_id', 'nivel', 'cobrado_en', 'duplicado_anuncio']],
+  // (cambio 823) amigos, modo riesgo y CAMBIO de ofertas por cuenta (friendsDb.ts, riskMode.ts, profileStore.ts)
+  ['amigos', ['usuario_id', 'amigo_id', 'desde']],
+  ['amigos_solicitudes', ['de_id', 'para_id', 'enviada_en']],
+  ['amigos_regalos', ['id', 'de_id', 'para_id', 'tipo', 'cantidad', 'enviado_en', 'cobrado_en']],
+  ['usuarios_rivales_recientes', ['usuario_id', 'rival_id', 'relacion', 'jugado_en']],
+  ['usuarios_modo_riesgo', ['usuario_id', 'semana', 'activado_en']],
+  ['usuarios_tienda_cambios', ['usuario_id', 'semana', 'tipo']],
+  ['usuarios', ['numero', 'nombre', 'nivel', 'ultimo_acceso', 'onboarding_listo']],
+  // (cambio 824) estadísticas por modo
+  ['usuarios_estadisticas', ['usuario_id', 'modo', 'jugadas', 'ganadas', 'perdidas', 'abandonos', 'games_ganados', 'games_perdidos', 'ultima_partida']],
+  ['usuarios_partidas_pagadas', ['usuario_id', 'partida_id', 'pagada_en']],
+  ['usuarios_ganancias', ['origen', 'monedas', 'monedas_2v2', 'dinero', 'rayos', 'items', 'cobros', 'actualizado_en']],
 ]) for (const c of cols) ok(!!tables.get(t)?.cols.has(c), `${t}: falta la columna ${c} (la usa /api/perfil)`);
 // cada referencia apunta a una tabla ya creada (o a sí misma) y a su clave primaria o a una columna única
 for (const [name, t] of tables) {

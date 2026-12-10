@@ -2,6 +2,9 @@ import Phaser from 'phaser';
 import { ALLEY, COURT, NET_X } from '../config';
 import { COURT_SHIFT, VIEW, project } from './projection';
 import { freshPick } from '../fx/tutorialVariety';
+import { getPlayer } from '../domain/playerStore';
+import { isDevMode } from '../domain/devMode';
+import { isTutorialMatch } from '../domain/tutorialMatch';
 
 /**
  * Ambiente + cancha del partido (solo visual).
@@ -116,6 +119,18 @@ function ambientesFor(_scene: Phaser.Scene, doubles: boolean): Ambiente[] {
   const only = SORTEO_1V1 ? all1v1.filter((a) => SORTEO_1V1.includes(a.key)) : [];
   return only.length ? only : all1v1;
 }
+/** (cambio 833, usuario) la GRANJA no sale en los partidos del tutorial de los niveles 1 a 3 */
+const NO_FARM_UNTIL_LEVEL = 3;
+/**
+ * Sorteo de un partido SIN red: en el tutorial (niveles 1-3) se quita la granja. Solo para sortear: el ambiente que llega ya elegido
+ * (`preferred`, p. ej. el de la sala online) se respeta tal cual, para que los dos teléfonos vean el mismo.
+ */
+function offlinePool(pool: Ambiente[]): Ambiente[] {
+  const lv = getPlayer().level;
+  if (lv > NO_FARM_UNTIL_LEVEL || !isTutorialMatch(lv, isDevMode(), false)) return pool;
+  const rest = pool.filter((a) => a.key !== 'ambiente-granja-1v1' && a.key !== 'ambiente-granja-2v2');
+  return rest.length ? rest : pool;
+}
 /** (22-11-2026, usuario) ambientes que entran al sorteo del 1v1; null = aleatorio entre todos */
 const SORTEO_1V1: string[] | null = ['ambiente-1', 'ambiente-2', 'ambiente-3', 'ambiente-4', 'ambiente-granja-1v1'];
 const LAST_SINGLES_AMBIENTE = 'gamenxo.lastSinglesAmbiente';
@@ -205,7 +220,7 @@ export function ambienteForRoom(scene: Phaser.Scene, roomId: string, doubles = f
 
 /** Sortea el ambiente del partido (respeta 'dev.ambiente'). null = no hay imagen de ambiente cargada. */
 export function pickAmbiente(scene: Phaser.Scene, doubles = false): string | null {
-  const available = ambientesFor(scene, doubles);
+  const available = offlinePool(ambientesFor(scene, doubles)); // (cambio 833) sin la granja en el tutorial 1-3
   if (!available.length) return null;
   let forced: string | null = null;
   try {
@@ -232,7 +247,7 @@ export function resolveAmbiente(scene: Phaser.Scene, preferred?: string | null, 
   // (08-12-2026) los mapas de EVENTOS no entran en ningún sorteo: solo salen cuando su partido los pide
   const hit = loaded.find((a) => a.key === forced) ?? available.find((a) => a.key === preferred) ?? loaded.find((a) => a.only === 'evento' && a.key === preferred);
   if (hit) return hit;
-  const pool = available.length ? available : loaded;
+  const pool = offlinePool(available.length ? available : loaded); // (cambio 833) sin la granja en el tutorial 1-3
   if (doubles) return Phaser.Utils.Array.GetRandom(pool);
   const k = freshPick('map', pool.map((a) => a.key), () => randomSinglesAmbiente(pool));
   return pool.find((a) => a.key === k) ?? null;

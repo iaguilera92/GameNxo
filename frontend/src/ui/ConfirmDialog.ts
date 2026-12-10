@@ -22,6 +22,12 @@ export interface ConfirmOpts {
   depth?: number;
   /** (24-11-2026) botones sin la sombra de color (pantalla de inicio) */
   noShadow?: boolean;
+  /** (cambio 828, usuario) botones planos: redondeados, sin la forma inclinada ni la sombra de color (CERRAR SESIÓN) */
+  flat?: boolean;
+  /** (cambio 828) alto extra del panel (más aire entre el texto y los botones) */
+  extraH?: number;
+  /** (cambio 829, usuario) en el centro de la pantalla (por defecto va un poco más arriba, al 45 %) */
+  centered?: boolean;
   /** (26-11-2026, usuario) dibujo sobre los botones (p. ej. el personaje elegido): alto extra del panel y cómo crearlo (pies en `feetY`) */
   artH?: number;
   /** (26-11-2026, usuario) insignia de arriba: bandera blanca (rendirse, por defecto) o una PELOTA de tenis que gira */
@@ -40,8 +46,8 @@ export function showConfirm(scene: Phaser.Scene, o: ConfirmOpts): Phaser.GameObj
   const depth = o.depth ?? 8000;
   const pw = Math.min(600, W - 60);
   const artH = o.art ? (o.artH ?? 220) : 0;
-  const ph = 380 + artH;
-  const cy = Math.min(H * 0.45, 640 + artH / 2);
+  const ph = 380 + artH + Math.max(0, o.extraH ?? 0);
+  const cy = o.centered ? H / 2 + 30 : Math.min(H * 0.45, 640 + artH / 2);
 
   // velo que bloquea los toques al juego
   const shade = scene.add.rectangle(0, 0, W, H, 0x02060f, 0.7).setOrigin(0).setScrollFactor(0).setDepth(depth).setInteractive();
@@ -107,7 +113,8 @@ export function showConfirm(scene: Phaser.Scene, o: ConfirmOpts): Phaser.GameObj
       panel.add(scene.add.text(-lw / 2 + pre, msg.y - msg.height / 2 + lh * li + lh / 2, o.highlight, { fontFamily: FONT, fontSize: '24px', color: '#ffd23f' }).setOrigin(0, 0.5));
     }
   }
-  if (o.detail) panel.add(scene.add.text(0, y + 209, o.detail, { fontFamily: FONT, fontSize: '19px', color: '#ff9aa3' }).setOrigin(0.5));
+  // (cambio 827) bajo el mensaje, centrado y en varias filas si no cabe (antes una fila fija en y + 209: se salía del diálogo)
+  if (o.detail) panel.add(scene.add.text(0, msg.y + msg.height / 2 + 6, o.detail, { fontFamily: FONT, fontSize: '19px', color: '#ff9aa3', align: 'center', lineSpacing: 4, wordWrap: { width: pw - 70 } }).setOrigin(0.5, 0));
   if (o.art) {
     // entre el texto y los botones, centrado en ese hueco
     const a = o.art(0, y + ph - 158, artH - 30, pw); // (26-11-2026, usuario) más arriba: no choca con los botones
@@ -131,10 +138,10 @@ export function showConfirm(scene: Phaser.Scene, o: ConfirmOpts): Phaser.GameObj
     return c;
   };
 
-  const cancel = fix(arcadeButton(scene, rightX, by, bw, bh, o.cancelLabel, o.onCancel, { palette: 'yellow', noShadow: o.noShadow }));
+  const cancel = fix(arcadeButton(scene, rightX, by, bw, bh, o.cancelLabel, o.onCancel, { palette: 'yellow', noShadow: o.noShadow || o.flat, ...(o.flat ? { shape: 'rounded' as const } : {}) }));
   objs.push(cancel);
 
-  const makeConfirm = () => fix(arcadeButton(scene, leftX, by, bw, bh, o.confirmLabel, o.onConfirm, { palette: 'red', noShadow: o.noShadow }));
+  const makeConfirm = () => fix(arcadeButton(scene, leftX, by, bw, bh, o.confirmLabel, o.onConfirm, { palette: 'red', noShadow: o.noShadow || o.flat, ...(o.flat ? { shape: 'rounded' as const } : {}) }));
   const lock = Math.max(0, Math.floor(o.lockSeconds ?? 0));
   if (!lock) {
     objs.push(makeConfirm());

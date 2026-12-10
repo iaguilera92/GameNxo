@@ -1,11 +1,14 @@
 /**
- * (27-11-2026, usuario) AMIGOS contra el servidor (backend/src/api/friendsRoutes.ts). El invitado se identifica con el id de este teléfono
- * (riskPlayerId: secreto, nunca se muestra); el servidor le da su código NOMBRE#111 para que lo agreguen.
+ * (27-11-2026, usuario) AMIGOS contra el servidor (backend/src/api/friendsRoutes.ts). (10-12-2026, usuario, cambio 823) por CUENTA: cada
+ * llamada lleva la sesión (Authorization) y los amigos quedan en la cuenta (BD); el código es NOMBRE#<número de cuenta>.
  * Mismo contrato `FriendsRepository` que usa la pantalla (domain/friends.ts). Sin conexión: la última lista conocida, marcada `offline`.
  */
 import { serverUrl } from './config';
-import { riskPlayerId } from './riskApi';
+import { authHeader, currentSession, startSession } from './session';
 import { type DuelPoll, type FriendGift, type FriendSuggestion, type FriendsReply, type FriendsRepository, type FriendsSnapshot, rollFriendGift } from '../domain/friends';
+import { serverMode } from './gameOps';
+import { applyServerPerfil } from './profileSync';
+import type { Perfil } from '../domain/profileWire';
 
 export interface FriendsProfile {
   name: string;
@@ -22,7 +25,7 @@ const CODE_KEY = 'gamenxo.friendCode';
 /** (27-11-2026, usuario) tu número de jugador ("#111"), guardado para mostrarlo al instante en la card del perfil; null si aún no lo hay */
 export function myFriendTag(): string | null {
   try {
-    const c = localStorage.getItem(`${CODE_KEY}.${riskPlayerId()}`);
+    const c = localStorage.getItem(codeKey());
     const i = c ? c.lastIndexOf('#') : -1;
     return c && i >= 0 ? c.slice(i) : null;
   } catch {
@@ -30,13 +33,16 @@ export function myFriendTag(): string | null {
   }
 }
 
+/** el código guardado va por cuenta */
+const codeKey = () => `${CODE_KEY}.${currentSession().account?.id ?? 'sin-cuenta'}`;
+
 export function serverFriends(base: string, profile: () => FriendsProfile): FriendsRepository {
   let snap: FriendsSnapshot = { available: false, friends: [], requests: [], gifts: [], giftSent: {} };
   /** regalos del botón TEST (solo en este teléfono) */
   let testGifts: FriendGift[] = [];
   let testN = 0;
   const withTest = (s: FriendsSnapshot): FriendsSnapshot => (testGifts.length ? { ...s, gifts: [...s.gifts, ...testGifts] } : s);
-  const url = (path: string) => `${base}/api/friends/${encodeURIComponent(riskPlayerId())}${path}`;
+  const url = (path: string) => `${base}/api/friends${path}`;
 
   /**
    * (02-12-2026, usuario: la consola se llenaba de "GET …/duel net::ERR_CERT_AUTHORITY_INVALID" cada 3 s en el menú) si el servidor NO se
@@ -51,7 +57,8 @@ export function serverFriends(base: string, profile: () => FriendsProfile): Frie
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 6000);
     try {
-      const res = await fetch(url(path), body === undefined ? { signal: ctl.signal } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal });
+      const res = await fetch(url(path), body === undefined ? { headers: authHeader(), signal: ctl.signal } : { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeader() }, body: JSON.stringify(body), signal: ctl.signal });
+      if (res.status === 401) void startSession(); // sesión vencida: se renueva
       const data = (await res.json()) as Record<string, unknown>;
       downMs = 0;
       downUntil = 0;
@@ -68,7 +75,7 @@ export function serverFriends(base: string, profile: () => FriendsProfile): Frie
     const s = raw as ServerSnap;
     if (s.code)
       try {
-        localStorage.setItem(`${CODE_KEY}.${riskPlayerId()}`, s.code);
+        localStorage.setItem(codeKey(), s.code);
       } catch {
         /* sin almacenamiento */
       }
@@ -114,6 +121,11 @@ export function serverFriends(base: string, profile: () => FriendsProfile): Frie
       const r = await call('/take', { gift: id });
       if (!r || r.data.ok !== true) return null;
       take(r.data.snap);
+      // (cambio 834) con el servidor a cargo de los premios, él ya lo sumó: se usa su perfil
+      if (r.data.perfil && serverMode()) {
+        applyServerPerfil(r.data.perfil as Perfil);
+        return { ...(r.data.gift as FriendGift), applied: true };
+      }
       return r.data.gift as FriendGift;
     },
     devReceiveGift: () => {

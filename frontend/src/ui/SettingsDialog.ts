@@ -7,14 +7,15 @@ import { DEV_COINS, DEV_LEVEL, isDevMode } from '../domain/devMode';
 import { DEV_PASSWORD_MAX, checkDevPassword, startTutorialAt, writeDevMode } from '../domain/devMode';
 import { askPassword } from './PasswordDialog';
 import { MAX_LEVEL } from '../config';
+import { isTutorialMatch } from '../domain/tutorialMatch';
 import { RIVAL_OPTIONS, type RivalSetting, type ShakeLevel, getSettings, setSettings } from '../logic/Settings';
 import { adsPrivacyAvailable, openAdsPrivacy } from '../ads/ads';
 import { openBugReport } from './BugReportDialog';
 import { showConfirm } from './ConfirmDialog';
-import { authButtons } from './authButtons';
+import { authButtons, providerCard } from './authButtons';
 import { PROVIDER_NAME, type AuthProvider } from '../domain/account';
 import { getPlayer, signOutLocal } from '../domain/playerStore';
-import { currentSession, linkAccount, loginWith, onSessionChange, startSession, type LinkResult, type SessionAccount, type StoredSession } from '../net/session';
+import { currentSession, deleteAccount, linkAccount, loginWith, onSessionChange, sessionProvider, signOutAccount, startSession, type LinkResult, type SessionAccount, type StoredSession } from '../net/session';
 import { preloadFacebook } from '../net/facebookProof';
 import { preloadGoogle } from '../net/googleProof';
 import { syncNow } from '../net/profileSync';
@@ -55,8 +56,11 @@ export function showSettings(scene: Phaser.Scene, o: { depth?: number; onClose?:
   // PRIVACIDAD DE ANUNCIOS: solo donde aplica el aviso de consentimiento (UE); en Chile no aparece
   const privacy = adsPrivacyAvailable();
   const dev = isDevMode(); // (24-11-2026) con el modo desarrollo: fila PROBAR TUTORIAL LVL
+  const tutorialMode = !dev && isTutorialMatch(getPlayer().level, dev, false);
+  const showRival = !tutorialMode;
   const showHidePets = getPlayer().level > 20; // (10-12-2026) esta opción aparece recién después del nivel 20
-  const rows = 8 + (showHidePets ? 1 : 0) + (privacy ? 1 : 0) + (dev ? 1 : 0); // (26-11-2026, usuario) + REPORTAR BUG (última fila, antes de CERRAR)
+  // (cambio 833, usuario) MODO ONLINE solo en MODO DESARROLLO: el juego normal siempre usa el servidor
+  const rows = 5 + (dev ? 1 : 0) + (showRival ? 1 : 0) + (showHidePets ? 1 : 0) + (privacy ? 1 : 0) + (dev ? 1 : 0); // una sola fila de VIBRACIÓN
   const rowH = rows > 9 ? 92 : rows > 7 ? 100 : 108;
   const ph = headH + rowH * rows + footH;
   const panel = scene.add.container(W / 2, H / 2).setScrollFactor(0).setDepth(depth + 1);
@@ -99,24 +103,20 @@ export function showSettings(scene: Phaser.Scene, o: { depth?: number; onClose?:
     if (on) blip(scene);
   }));
 
-  label(1, 'VIBRACIÓN', 'Golpes perfectos y especiales', vibrateIcon);
-  panel.add(toggle(scene, x + pw - 92, rowY(1), s.vibration, (on) => {
-    setSettings({ vibration: on });
-    if (on) navigator.vibrate?.(60);
-  }));
-
-  label(2, 'TEMBLOR', 'Sacudida de la pantalla', shakeIcon);
-  panel.add(segmented(scene, x + pw - 34, rowY(2), s.shake, (lvl) => {
+  label(1, 'VIBRACIÓN', 'Pantalla y dispositivo', shakeIcon);
+  panel.add(segmented(scene, x + pw - 34, rowY(1), s.shake, (lvl) => {
     setSettings({ shake: lvl });
     if (lvl > 0) scene.cameras.main.shake(220, 0.012); // muestra con el nivel elegido
   }));
 
-  label(3, 'RIVAL', 'AUTO = según tu nivel', rivalIcon);
-  panel.add(cycler(scene, x + pw - 34, rowY(3), s.rival, (v) => setSettings({ rival: v })));
+  if (showRival) {
+    label(2, 'RIVAL', 'AUTO = según tu nivel', rivalIcon);
+    panel.add(cycler(scene, x + pw - 34, rowY(2), s.rival, (v) => setSettings({ rival: v })));
+  }
 
   // (09-12-2026, usuario) MASCOTA: ocultarla en el PARTIDO (a algunos jugadores competitivos les molesta); en la VS y en el menú se sigue viendo
   // (09-12-2026, usuario) también las del rival; con un DEFENSIVO de mascota, la tuya aparece solo al usarlo
-  let next = 4;
+  let next = showRival ? 3 : 2;
   if (showHidePets) {
     label(next, 'OCULTAR MASCOTAS', 'En el partido: tuya y del rival', petIcon);
     panel.add(toggle(scene, x + pw - 92, rowY(next), s.hidePetInMatch, (on) => setSettings({ hidePetInMatch: on })));
@@ -124,15 +124,20 @@ export function showSettings(scene: Phaser.Scene, o: { depth?: number; onClose?:
   }
 
   // MODO ONLINE: ON = servidor (buscar rival real); OFF = sin multijugador (JUGAR va directo al BOT). Se guarda en el dispositivo.
+  // (cambio 833, usuario) solo en MODO DESARROLLO: sin él, el juego siempre usa el servidor (sin servidor no se entra)
+  if (dev) {
   const onlineHost = ONLINE_URL.replace(/^https?:\/\//, '');
   const onlineSub = (on: boolean) => (on ? 'Servidor · ' + onlineHost : 'Sin conexión · solo contra BOT');
-  const subOnline = label(next, 'MODO ONLINE', onlineSub(getOnlineMode()), globeIcon);
+  // Durante el tutorial el modo online queda activo para que esté preparado, pero la búsqueda real comienza después del nivel 12.
+  if (tutorialMode) setOnlineMode(true);
+  const onlineInitial = tutorialMode || getOnlineMode();
+  const subOnline = label(next, 'MODO ONLINE', onlineSub(onlineInitial), globeIcon);
   panel.add(
     toggle(
       scene,
       x + pw - 92,
       rowY(next),
-      getOnlineMode(),
+      onlineInitial,
       (on) => {
         setOnlineMode(on);
         disconnect(); // cierra la conexión anterior: la próxima búsqueda usa el servidor del nuevo modo
@@ -141,9 +146,11 @@ export function showSettings(scene: Phaser.Scene, o: { depth?: number; onClose?:
       },
       'ON',
       'OFF',
+      tutorialMode ? (nextOn, apply) => { if (nextOn) apply(); } : undefined,
     ),
   );
   next++;
+  }
 
   // MODO DESARROLLO: ON = perfil de pruebas aparte (nivel máximo, todo desbloqueado, 5.000 monedas); OFF = perfil normal, que al
   // pasar a OFF se borra y empieza de cero (nivel 1, nada desbloqueado).
@@ -207,7 +214,8 @@ export function showSettings(scene: Phaser.Scene, o: { depth?: number; onClose?:
   signInBorder.fillRoundedRect(x + 52, signInY + 1, 20, 10, 5);
   // (27-11-2026, usuario) INVITADO: "VINCULAR CUENTA" (abre los proveedores); con cuenta: "CERRAR SESIÓN" (pide confirmación)
   const account = getPlayer().account;
-  const signInLabel = scene.add.text(x + 108, signInY, account ? 'CERRAR SESIÓN' : 'VINCULAR CUENTA', { fontFamily: FONT, fontSize: '26px', color: '#ffffff' }).setOrigin(0, 0.5);
+  // (cambio 825) con Google / Facebook: "MI CUENTA" (abre la card de la cuenta y CERRAR SESIÓN)
+  const signInLabel = scene.add.text(x + 108, signInY, account ? 'CERRAR SESIÓN' : sessionProvider() ? 'MI CUENTA' : 'VINCULAR CUENTA', { fontFamily: FONT, fontSize: '26px', color: '#ffffff' }).setOrigin(0, 0.5);
   // (10-12-2026, usuario) invitado con sesión en el servidor (net/session.ts): 'CUENTA: INVITADO #<número>'; sin servidor aún, 'INVITADO'
   // (10-12-2026) con Facebook vinculado: 'CUENTA #<número> · FACEBOOK'; sesión de Facebook vencida: 'VUELVE A ENTRAR'
   const guestText = (s: Readonly<StoredSession>) => {
@@ -223,6 +231,7 @@ export function showSettings(scene: Phaser.Scene, o: { depth?: number; onClose?:
   if (!account) {
     // si la sesión termina de entrar con AJUSTES abierto, se actualiza
     const off = onSessionChange((s) => {
+      if (signInLabel.active) signInLabel.setText(sessionProvider(s) ? 'MI CUENTA' : 'VINCULAR CUENTA');
       if (signInStatus.active) signInStatus.setText(guestText(s));
       if (signInStatus.active) fitStatus();
     });
@@ -257,7 +266,7 @@ export function showSettings(scene: Phaser.Scene, o: { depth?: number; onClose?:
 
   // ---------------------------------------------------------------- pie
   const btnY = y + ph - 92;
-  const btn = arcadeButton(scene, 0, btnY, Math.min(320, pw - 120), 84, 'CERRAR', close, { palette: 'blue' });
+  const btn = arcadeButton(scene, 0, btnY, Math.min(320, pw - 120), 84, 'CERRAR', close, { palette: 'blue', shape: 'rounded' }); // (cambio 826) sin bordes diagonales
   panel.add(btn);
   panel.add(scene.add.text(0, y + ph - 30, `RACKETS FURY V${VERSION}`, { fontFamily: FONT, fontSize: '15px', color: '#5d6f99' }).setOrigin(0.5).setLetterSpacing(1));
 
@@ -499,13 +508,6 @@ function speakerIcon(g: Phaser.GameObjects.Graphics) {
   g.beginPath().arc(4, 0, 15, -0.75, 0.75).strokePath();
 }
 
-function vibrateIcon(g: Phaser.GameObjects.Graphics) {
-  g.fillStyle(0xffffff, 1).fillRoundedRect(-8, -14, 16, 28, 4);
-  g.fillStyle(0x0a1638, 1).fillRect(-5, -10, 10, 18);
-  g.lineStyle(3, 0xffffff, 1);
-  g.lineBetween(-14, -8, -14, 8).lineBetween(14, -8, 14, 8).lineBetween(-19, -4, -19, 4).lineBetween(19, -4, 19, 4);
-}
-
 function shakeIcon(g: Phaser.GameObjects.Graphics) {
   g.lineStyle(3, 0xffffff, 1).strokeRoundedRect(-11, -11, 22, 22, 4);
   g.lineStyle(3, 0xffd23f, 1);
@@ -563,7 +565,149 @@ function chooseAccount(scene: Phaser.Scene, depth: number, p: AuthProvider, actu
   });
 }
 
+/**
+ * (10-12-2026, usuario, cambio 825) MI CUENTA (ya entró con Google / Facebook): con eso basta. Card de la plataforma (la de ¿CÓMO TE
+ * LLAMAS?) y debajo, del mismo ancho, CERRAR SESIÓN: sube el progreso, olvida la sesión de este teléfono y reinicia en INICIAR SESIÓN,
+ * donde puede entrar con otra plataforma (si ese Facebook / Google no tiene cuenta, nace una NUEVA).
+ */
+function openAccountDialog(scene: Phaser.Scene, depth: number, p: AuthProvider) {
+  const W = scene.scale.width;
+  const H = scene.scale.height;
+  const objs: Phaser.GameObjects.GameObject[] = [];
+  const close = () => objs.forEach((o) => o.destroy());
+  const shade = scene.add.rectangle(0, 0, W, H, 0x02060f, 0.8).setOrigin(0).setScrollFactor(0).setDepth(depth).setInteractive();
+  shade.on('pointerup', close);
+  objs.push(shade);
+  const pw = Math.min(600, W - 40);
+  const bw = pw - 70;
+  const ph = 740; // (cambio 838) + BORRAR MI CUENTA
+  const panel = scene.add.container(W / 2, H / 2).setScrollFactor(0).setDepth(depth + 1);
+  objs.push(panel);
+  const g = scene.add.graphics();
+  g.fillStyle(0x000000, 0.4).fillRoundedRect(-pw / 2 + 4, -ph / 2 + 8, pw, ph, 26);
+  g.fillStyle(NAVY, 1).fillRoundedRect(-pw / 2, -ph / 2, pw, ph, 26);
+  g.lineStyle(4, NEON, 1).strokeRoundedRect(-pw / 2, -ph / 2, pw, ph, 26);
+  panel.add(g);
+  panel.add(scene.add.zone(0, 0, pw, ph).setInteractive());
+  panel.add(scene.add.text(0, -ph / 2 + 50, 'MI CUENTA', { fontFamily: FONT, fontSize: '34px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5).setLetterSpacing(1));
+  // (cambio 826, usuario) ficha de la cuenta: nombre, número y nivel, y qué significa tener la cuenta con esa plataforma
+  const acc = currentSession().account;
+  const me = getPlayer();
+  const iy = -ph / 2 + 92;
+  const ih = 200;
+  const info = scene.add.graphics();
+  info.fillStyle(0x060f2a, 0.92).fillRoundedRect(-bw / 2, iy, bw, ih, 20);
+  info.lineStyle(2, NEON, 0.5).strokeRoundedRect(-bw / 2, iy, bw, ih, 20);
+  panel.add(info);
+  const left = -bw / 2 + 26;
+  panel.add(scene.add.text(left, iy + 34, (acc?.nombre || me.name || 'JUGADOR').toUpperCase(), { fontFamily: FONT, fontSize: '30px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0, 0.5));
+  const tags = [acc ? `CUENTA #${acc.numero}` : null, `NIVEL ${me.level}`].filter(Boolean).join('  ·  ');
+  panel.add(scene.add.text(bw / 2 - 26, iy + 34, tags, { fontFamily: FONT, fontSize: '18px', color: '#ffd23f' }).setOrigin(1, 0.5));
+  info.fillStyle(NEON, 0.35).fillRect(left, iy + 62, bw - 52, 2);
+  panel.add(scene.add.text(left, iy + 72, `Tu progreso se guarda en tu cuenta de ${PROVIDER_NAME[p]}: personajes, ítems, monedas, pase, liga y amigos.\nEntra con ${PROVIDER_NAME[p]} en cualquier teléfono y sigue donde quedaste.`, { fontFamily: FONT, fontSize: '18px', color: '#c5d8ff', lineSpacing: 6, wordWrap: { width: bw - 52 } }).setOrigin(0, 0));
+  const cardY = iy + ih + 26 + 48;
+  panel.add(providerCard(scene, 0, cardY, bw, p).card);
+  // CERRAR SESIÓN: card del mismo ancho y alto
+  const oy = cardY + 116;
+  const oh = 96;
+  const out = scene.add.container(0, oy);
+  const og = scene.add.graphics();
+  og.fillStyle(0x000000, 0.35).fillRoundedRect(-bw / 2 + 3, -oh / 2 + 6, bw, oh, 22);
+  og.fillStyle(0x060f2a, 0.92).fillRoundedRect(-bw / 2, -oh / 2, bw, oh, 22);
+  og.lineStyle(3, 0xff5a5a, 1).strokeRoundedRect(-bw / 2, -oh / 2, bw, oh, 22);
+  // icono: puerta con flecha hacia afuera
+  const ix = -bw / 2 + 48;
+  og.lineStyle(4, 0xff7a7a, 1).strokeRoundedRect(ix - 18, -20, 22, 40, 4);
+  og.beginPath().moveTo(ix - 2, 0).lineTo(ix + 22, 0).strokePath();
+  og.beginPath().moveTo(ix + 14, -8).lineTo(ix + 22, 0).lineTo(ix + 14, 8).strokePath();
+  out.add(og);
+  out.add(scene.add.text(-bw / 2 + 120, -16, 'CERRAR SESIÓN', { fontFamily: FONT, fontSize: '30px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0, 0.5));
+  out.add(scene.add.text(-bw / 2 + 120, 20, 'Para entrar con otra cuenta', { fontFamily: FONT, fontSize: '17px', color: '#8ea8da' }).setOrigin(0, 0.5));
+  const hit = scene.add.zone(0, 0, bw, oh).setInteractive({ useHandCursor: true });
+  out.add(hit);
+  panel.add(out);
+  let busy = false;
+  hit.on('pointerdown', () => scene.tweens.add({ targets: out, scale: 0.97, duration: 70, yoyo: true }));
+  hit.on('pointerup', () => {
+    if (busy) return;
+    showConfirm(scene, {
+      title: 'CERRAR SESIÓN',
+      message: `¿Salir de tu cuenta de ${PROVIDER_NAME[p]}?`,
+      detail: 'Tu progreso queda guardado.\nPara volver, entra con la misma cuenta.', // (cambio 827) en 2 filas
+      flat: true, // (cambio 828) SALIR y VOLVER planos (sin forma inclinada ni sombra)
+      extraH: 50,
+      centered: true, // (cambio 829) más abajo, al centro
+      confirmLabel: 'SALIR',
+      cancelLabel: 'VOLVER',
+      depth: depth + 10,
+      badge: 'ball',
+      onConfirm: () => {
+        busy = true;
+        void (async () => {
+          await syncNow(); // lo último jugado queda en la cuenta antes de salir
+          await signOutAccount();
+          signOutLocal();
+          window.location.reload(); // abre INICIAR SESIÓN
+        })();
+      },
+      onCancel: () => undefined,
+    });
+  });
+  deleteAccountLink(scene, panel, ph / 2 - 128, depth, pw);
+  panel.add(arcadeButton(scene, 0, ph / 2 - 58, Math.min(300, pw - 120), 76, 'CERRAR', close, { palette: 'blue', noShadow: true, shape: 'rounded' }));
+  panel.setScale(0.85).setAlpha(0);
+  scene.tweens.add({ targets: panel, scale: 1, alpha: 1, duration: 200, ease: 'Back.easeOut' });
+}
+
+/**
+ * (10-12-2026, usuario, cambio 838) BORRAR MI CUENTA (lo exige Google Play): enlace rojo y discreto; pide confirmar y, con el servidor,
+ * borra la cuenta y TODO su progreso (net/session.ts deleteAccount). Luego el teléfono queda como recién instalado (INICIAR SESIÓN).
+ */
+function deleteAccountLink(scene: Phaser.Scene, panel: Phaser.GameObjects.Container, y: number, depth: number, pw: number) {
+  const t = scene.add.text(0, y, 'BORRAR MI CUENTA', { fontFamily: FONT, fontSize: '18px', color: '#ff7a7a' }).setOrigin(0.5).setLetterSpacing(1);
+  const line = scene.add.rectangle(0, y + 13, t.width, 2, 0xff7a7a, 0.8);
+  const hit = scene.add.zone(0, y, Math.max(t.width + 40, 220), 44).setInteractive({ useHandCursor: true });
+  panel.add([t, line, hit]);
+  let busy = false;
+  const note = (msg: string) => {
+    const n = scene.add.text(0, y - 34, msg, { fontFamily: FONT, fontSize: '18px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 5, align: 'center', wordWrap: { width: pw - 60 } }).setOrigin(0.5);
+    panel.add(n);
+    scene.tweens.add({ targets: n, alpha: 0, delay: 2200, duration: 400, onComplete: () => n.destroy() });
+  };
+  hit.on('pointerup', () => {
+    if (busy) return;
+    showConfirm(scene, {
+      title: 'BORRAR CUENTA',
+      message: '¿Borrar tu cuenta para siempre?',
+      detail: 'Se borra todo: monedas, dinero, ítems,\npase, liga y amigos. No se puede deshacer.',
+      flat: true,
+      extraH: 50,
+      centered: true,
+      confirmLabel: 'BORRAR',
+      cancelLabel: 'VOLVER',
+      depth: depth + 10,
+      badge: 'ball',
+      onConfirm: () => {
+        busy = true;
+        void (async () => {
+          const r = await deleteAccount();
+          if (r !== 'ok') {
+            busy = false;
+            return note(r === 'sesion' ? 'Tu sesión venció. Vuelve a entrar e inténtalo otra vez' : 'Sin conexión. Inténtalo otra vez');
+          }
+          signOutLocal();
+          window.location.reload(); // como recién instalado: INICIAR SESIÓN
+        })();
+      },
+      onCancel: () => undefined,
+    });
+  });
+}
+
 function openLinkDialog(scene: Phaser.Scene, depth: number) {
+  // (cambio 825) ya entró con Google / Facebook: MI CUENTA (con eso basta), no más botones para vincular
+  const prov = sessionProvider();
+  if (prov) return openAccountDialog(scene, depth, prov);
   void preloadFacebook(); // (10-12-2026) web: el SDK de Facebook listo antes de tocar el botón
   void preloadGoogle(); // (cambio 815) web: Google Identity Services listo antes de tocar el botón
   const W = scene.scale.width;
@@ -577,7 +721,7 @@ function openLinkDialog(scene: Phaser.Scene, depth: number) {
   const bw = pw - 70;
   const bh = 78;
   const gap = 18;
-  const ph = 150 + bh * 3 + gap * 2 + 140;
+  const ph = 150 + bh * 3 + gap * 2 + 140 + (currentSession().account ? 50 : 0); // (cambio 838) + BORRAR MI CUENTA
   const panel = scene.add.container(W / 2, H / 2).setScrollFactor(0).setDepth(depth + 1);
   objs.push(panel);
   const g = scene.add.graphics();
@@ -593,7 +737,7 @@ function openLinkDialog(scene: Phaser.Scene, depth: number) {
   let lastToast: Phaser.GameObjects.Text | undefined;
   const toast = (msg: string) => {
     lastToast?.destroy();
-    const t = scene.add.text(0, ph / 2 - 128, msg, { fontFamily: FONT, fontSize: '20px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 5, align: 'center', wordWrap: { width: pw - 60 } }).setOrigin(0.5);
+    const t = scene.add.text(0, ph / 2 - 128 - (currentSession().account ? 50 : 0), msg, { fontFamily: FONT, fontSize: '20px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 5, align: 'center', wordWrap: { width: pw - 60 } }).setOrigin(0.5);
     lastToast = t;
     panel.add(t);
     scene.tweens.add({ targets: t, alpha: 0, delay: 3000, duration: 400, onComplete: () => t.destroy() });
@@ -627,6 +771,7 @@ function openLinkDialog(scene: Phaser.Scene, depth: number) {
       toast(linkText(p, r));
     });
   }, bh, gap);
+  if (currentSession().account) deleteAccountLink(scene, panel, ph / 2 - 132, depth, pw); // (cambio 838) también la cuenta de invitado
   panel.add(arcadeButton(scene, 0, ph / 2 - 62, Math.min(300, pw - 120), 76, 'CERRAR', close, { palette: 'blue', noShadow: true }));
   panel.setScale(0.85).setAlpha(0);
   scene.tweens.add({ targets: panel, scale: 1, alpha: 1, duration: 200, ease: 'Back.easeOut' });

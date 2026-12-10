@@ -167,8 +167,10 @@ export function queueEmoteArt(load: Phaser.Loader.LoaderPlugin, skins?: readonly
     for (const [kind, key] of Object.entries(art)) {
       if (!key || load.scene.textures.exists(key)) continue;
       const a = EMOTE_ANIM[kind as EmoteKind];
-      if (a) load.spritesheet(key, `assets/emotes/${key}.webp`, { frameWidth: a.cell, frameHeight: a.cell });
-      else load.image(key, `assets/emotes/${key}.webp`);
+      // (10-12-2026) Nxo nervioso fue retocado: conserva el PNG corregido hasta regenerar su miniatura WebP.
+      const file = skin === 'nxo' && kind === 'nervous' ? 'personajes/Nxo/emojis/nxo-nervioso.png' : `assets/emotes/${key}.webp`;
+      if (a) load.spritesheet(key, file, { frameWidth: a.cell, frameHeight: a.cell });
+      else load.image(key, file);
     }
   }
 }

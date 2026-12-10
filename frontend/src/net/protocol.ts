@@ -82,6 +82,8 @@ export interface PlayerProfile {
   zone?: string;
   /** (10-12-2026) MASCOTA equipada (perro | flaca | gorda; sin ella = ninguna): el rival online la ve seguirte en el partido, salvo que él tenga AJUSTES > OCULTAR MASCOTAS */
   mascota?: string;
+  /** Liga actual para filtrar amistosos tutoriales; no se usa para premios ni ranking. */
+  league?: string;
 }
 
 /** modo de la partida: 1v1 (de siempre) o 2v2 (2 humanos del MISMO equipo contra 2 bots que simula el host; 21-11-2026) */
@@ -97,6 +99,8 @@ export interface FindRequest {
   key?: string;
   /** (27-11-2026) id del teléfono (el de AMIGOS): el servidor anota rivales y compañeros para SUGERENCIAS */
   device?: string;
+  /** Amistoso de progreso: no emparejar contra Oro o superior. */
+  friendly?: boolean;
 }
 
 export interface SearchingMsg {

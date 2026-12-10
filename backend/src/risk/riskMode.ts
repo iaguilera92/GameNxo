@@ -6,13 +6,17 @@
  *  - `stake`: fija el multiplicador de una partida Ranked al empezarla, una sola vez por id (repetir devuelve lo mismo:
  *    sin pagos dobles ni "subir" una partida empezada antes del evento).
  *
- * Persistencia: archivo JSON (RISK_DATA_FILE; por defecto data/risk-mode.json) escrito de forma atómica (tmp + rename).
+ * Persistencia: (10-12-2026, usuario, cambio 823) POR CUENTA en la BD (usuarios_modo_riesgo, adaptador RiskDb): la activación de la
+ * semana queda en la cuenta, no en el teléfono (reinstalar no la devuelve). Se lee de la BD la primera vez que la cuenta pregunta
+ * (`ensure`) y se guarda al activar (`persist`). Sin BD (pruebas): archivo JSON (RISK_DATA_FILE) escrito de forma atómica (tmp + rename).
+ * Los multiplicadores fijados por partida (`stakes`) viven en memoria (la partida Ranked pendiente ya guarda su `riesgo` en la BD).
  * Cada operación comprueba y escribe en el mismo turno síncrono de Node (un solo proceso): no hay carreras entre
  * dos activaciones simultáneas. Cuando exista la base de datos (docs/RANKED-V2.md), esto pasa a una tabla con
  * UNIQUE (account_id, week_id).
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { eq, type SupabaseDb } from '../db/supabase.js';
 
 export const RISK_MODE = { durationMs: 10 * 60_000, multiplier: 2, timeZone: 'America/Santiago', resetHour: 23, resetMinute: 59 } as const;
 
@@ -87,13 +91,21 @@ interface Account {
   stakes: Record<string, { mult: number; at: number }>;
 }
 const MAX_STAKES = 50;
+/** (cambio 823) la activación de cada cuenta en la BD (usuarios_modo_riesgo) */
+export interface RiskDb {
+  load(id: string): Promise<RiskRecord | null>;
+  save(id: string, r: RiskRecord): Promise<void>;
+}
 export const isPlayerId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(v);
 
 export class RiskStore {
   private data = new Map<string, Account>();
+  /** cuentas ya leídas de la BD */
+  private loaded = new Set<string>();
   constructor(
     private readonly file: string | null,
     private readonly clock: () => number = Date.now,
+    private readonly db: RiskDb | null = null,
   ) {
     if (!file) return;
     try {
@@ -102,6 +114,20 @@ export class RiskStore {
     } catch {
       /* sin archivo todavía */
     }
+  }
+
+  /** (cambio 823) lee de la BD la activación de la cuenta (una vez; después vive en memoria) */
+  async ensure(id: string) {
+    if (!this.db || this.loaded.has(id)) return;
+    const r = await this.db.load(id);
+    if (r) this.acc(id).risk = r;
+    this.loaded.add(id);
+  }
+
+  /** (cambio 823) guarda en la BD la activación actual de la cuenta */
+  async persist(id: string) {
+    const r = this.data.get(id)?.risk;
+    if (this.db && r) await this.db.save(id, r);
   }
 
   private save() {
@@ -161,4 +187,19 @@ export class RiskStore {
     const prize = win ? basePrize * mult : 0;
     return { mult, entry, prize, delta: prize - entry };
   }
+}
+
+/** (cambio 823) usuarios_modo_riesgo en Supabase: una fila por cuenta (la última activación) */
+export function supabaseRiskDb(db: SupabaseDb): RiskDb {
+  const eqId = (id: string) => eq('usuario_id', id);
+  return {
+    async load(id) {
+      const [r] = await db.select<{ semana: string; activado_en: string }>('usuarios_modo_riesgo', `select=semana,activado_en&${eqId(id)}`);
+      const at = r ? Date.parse(r.activado_en) : NaN;
+      return r && Number.isFinite(at) ? { week: String(r.semana).slice(0, 10), activatedAt: at } : null;
+    },
+    async save(id, r) {
+      await db.upsert('usuarios_modo_riesgo', { usuario_id: id, semana: r.week, activado_en: new Date(r.activatedAt).toISOString() }, 'usuario_id', 'usuario_id');
+    },
+  };
 }

@@ -27,6 +27,9 @@ Reglas mínimas:
   o columna que el generador no conoce, agregarlo al generador y al verificador. La idea es BORRAR la BD completa y, al correr el script,
   que se cree desde cero con todo lo necesario: por ahora NO se conservan cuentas ni datos de jugadores (hasta que el usuario diga lo
   contrario), así que no hacen falta migraciones (la sección 8, ACTUALIZACIÓN, no es obligatorio ampliarla).
+- (10-12-2026, usuario) `backend/db/RestaurarBD.sql`: borra todos los JUGADORES y conserva el catálogo (pruebas). Lo genera el mismo
+  `gen-supabase-sql.mjs`: una tabla nueva sin datos iniciales es de jugadores y debe apuntar a `usuarios`; una con datos iniciales es catálogo.
+- (10-12-2026, usuario) `backend/db/EliminarBD.sql`: borra TODO lo que crea `RacketsFuryBD.sql` para recrearla de cero (también generado).
 - (09-12-2026) Ofertas −30 % con dinero real: solo ítems con `items.admite_descuento` (los legendarios nunca); se cobran con el producto
   `<id>_oferta`, al precio de `shopRotation.offerClp` (el −30 % bajado al terminado en 90). Cambiar el precio en pesos de un ítem con rebaja
   → cambiar también su producto `_oferta` (y en Google Play Console y App Store Connect).

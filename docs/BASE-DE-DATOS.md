@@ -247,6 +247,9 @@ app**, sin publicar una versión nueva ni tocar código.
 - `regalo_tienda_dia` date (último día que recogió el regalo gratis de la Tienda)
 - `onboarding_listo` boolean (ya eligió nombre y personaje)
 - `mascotas_desbloqueadas` boolean
+- (10-12-2026, usuario) `pais` text ("Chile") · `pais_codigo` text (`CL`) · `plataforma` text (`web` · `android` · `ios`): dónde y desde qué
+  se CREÓ la cuenta (no cambian al volver a entrar). País = región del idioma del teléfono (`es-CL`), validada en el servidor
+  (`backend/src/auth/origin.ts`, nombre con `Intl.DisplayNames` en español); sin región o inválido = null. Nunca se guarda la IP.
 - `creado_en` timestamptz · `ultimo_acceso` timestamptz
 
 **usuarios_identidades**: las llaves de inicio de sesión
@@ -529,10 +532,20 @@ el cierre va en `ranking_semanal`), `ranked_temporadas` (el mes va en `usuarios_
   desde cero con el script: no se conservan cuentas ni datos de jugadores hasta que el usuario lo diga, así que no hacen falta migraciones.
 - **BD creada con una versión anterior del script** (si alguna vez no se borra): correr el script nuevo entero. Su sección 8
   (ACTUALIZACIÓN) agrega primero lo que les falta a las tablas que ya existen (hoy `items.admite_descuento` y
-  `productos_tienda.variante` con sus restricciones, marca los 14 ítems con rebaja y los productos de rebaja, y suma las claves nuevas de
-  `configuracion.tienda`); después los datos agregan solo las filas nuevas (los 14 productos `_oferta`). En una BD nueva esa sección no
+  `productos_tienda.variante` con sus restricciones, marca los 14 ítems con rebaja y los productos de rebaja, suma las claves nuevas de
+  `configuracion.tienda` y, 10-12-2026, `usuarios.pais`, `pais_codigo` y `plataforma`); después los datos agregan solo las filas nuevas (los 14 productos `_oferta`). En una BD nueva esa sección no
   hace nada. Una columna nueva en una tabla que ya existía se agrega también ahí, en el generador: el verificador compara lo que agrega
   con el `create table`.
+- **RestaurarBD.sql (10-12-2026, usuario)**, al lado de `RacketsFuryBD.sql` y GENERADO por el mismo `gen-supabase-sql.mjs`: en PRUEBAS,
+  borra TODOS los jugadores sin recrear la BD (`truncate` de las 33 tablas de jugadores: cuentas, llaves, sesiones, progreso, compras,
+  amigos, rankings, pagos y reportes; el número de jugador vuelve a 111) y NO toca el catálogo (las 35 tablas con datos iniciales:
+  personajes, ítems y precios, poderes, mascotas, ligas, pase, premios, productos, configuración). Tablas de jugadores = las que no tienen
+  datos iniciales; el generador se detiene si una de ellas no apunta a `usuarios`. `check-supabase-sql.mjs` lo revisa (no toca el catálogo,
+  vacía todas las de jugadores, ninguna que se conserva apunta a una que se vacía). Supabase › SQL Editor › pegar entero › Run. No se deshace.
+- **EliminarBD.sql (10-12-2026, usuario)**, también GENERADO por `gen-supabase-sql.mjs`: borra TODO lo que crea `RacketsFuryBD.sql` (las 68
+  tablas con sus índices y disparadores, las 3 funciones y la secuencia; jugadores y catálogo) para volver a crearla desde cero. No toca lo de
+  Supabase (auth, storage) ni el esquema `public`. Orden: `EliminarBD.sql` › Run, después `RacketsFuryBD.sql` › Run. El verificador comprueba
+  que borra exactamente lo que el script crea. No se deshace.
 - **Cambiar un precio:** en la BD (`items.precio_dinero` / `items.precio_clp`; con dinero real, además `productos_tienda.precio_clp` y el
   precio en Google Play Console y App Store Connect). El código deja de mandar cuando el servidor lea el catálogo de la BD.
 - **Revisado dos veces:** (1) el esquema contra este documento; (2) los datos contra el código con un verificador aparte que relee el
@@ -575,8 +588,11 @@ Propio del servidor y SIN contraseñas (no se usa Supabase Auth: no trae Google 
 - **Límites:** 30 pedidos por minuto por IP y 10 cuentas de invitado nuevas por hora por IP.
 - **Pruebas:** `backend/test/auth.test.ts` (BD en memoria) y, contra la BD real, `npm run auth:check`. Crea una cuenta de invitado de
   prueba, la recorre completa y la borra.
-- **En la app (10-12-2026):** `frontend/src/net/session.ts`. `main.ts` llama a `startSession()` al abrir, en segundo plano (no bloquea):
-  sin sesión entra como invitado y guarda `token`, `expiresAt`, `guestSecret` y la cuenta; con token lo comprueba con `/me` (guarda las
+- **En la app (10-12-2026):** `frontend/src/net/session.ts`. `main.ts` llama a `startSession()` al abrir, en segundo plano (no bloquea).
+  **(10-12-2026, usuario) La cuenta NUEVA nace al CONFIRMAR el personaje** en la pantalla de inicio (`OnboardingScene.finish` llama a
+  `startSession()`), ya con nombre y personaje: abrir la app sin terminarla NO crea filas en `usuarios` (`canCreateGuest`). El perfil de
+  pruebas (modo desarrollo) no tiene pantalla de inicio: crea la suya al abrir. Entrar con FACEBOOK sin invitado crea la cuenta con esa llave.
+  Ya terminada la pantalla de inicio: sin sesión entra como invitado y guarda `token`, `expiresAt`, `guestSecret` y la cuenta; con token lo comprueba con `/me` (guarda las
   llaves); con 401 `sesion_invalida` vuelve a entrar con el `guestSecret`; si ese secreto ya no existe (404 `invitado_desconocido`, BD
   recreada) crea un invitado nuevo. Sin servidor (MODO ONLINE apagado, sin red, 5xx, 429) no toca lo guardado y el juego sigue igual. Al
   encender MODO ONLINE en AJUSTES se vuelve a llamar.
@@ -638,11 +654,20 @@ Propio del servidor y SIN contraseñas (no se usa Supabase Auth: no trae Google 
 - **Sesión abierta con Facebook** (`StoredSession.via`): si vence, se renueva sola con el token del SDK; si no se puede, AJUSTES dice
   `VUELVE A ENTRAR` y nunca cae al invitado de otra cuenta (`guestOf` = la cuenta del secreto de invitado del teléfono).
 - **App** (`frontend/src/net/facebookProof.ts`): usa el plugin nativo `FacebookLogin` (`@capacitor-community/facebook-login`, versión
-  para Capacitor 6) por su nombre; sin el plugin en el APK los botones dicen "próximamente". **Pendiente con permiso:** instalar el plugin,
-  `npx cap sync` y en Android: `res/values/strings.xml` (`facebook_app_id`, `facebook_client_token`) y en `AndroidManifest.xml`
-  los `meta-data` `com.facebook.sdk.ApplicationId` / `ClientToken` y el `queries` de `com.facebook.katana`. La web no tiene Facebook.
+  para Capacitor 6) por su nombre; sin el plugin en el APK los botones dicen "próximamente". La web no tiene Facebook.
+  **(10-12-2026) Plugin instalado (6.1.2, SDK de Facebook 17) y Android configurado:** el App ID y el Client Token van en
+  `frontend/.env` (`VITE_FACEBOOK_APP_ID`, `VITE_FACEBOOK_CLIENT_TOKEN`; `npm run cap:release` también los toma: `.env.release` se
+  carga encima de `.env`). App de Meta "Rackets Fury": App ID `2733824850400311` (10-12-2026). Hash de clave del keystore de debug:
+  `B42EabM/p4tIwkCVmDI4XftuHGo=`.
+  `android/app/build.gradle` los pasa como recursos (`facebook_app_id`, `facebook_client_token`, `fb_login_protocol_scheme`) y
+  `AndroidManifest.xml` tiene los `meta-data` del SDK (sin estadísticas automáticas ni id de publicidad), `CustomTabActivity` (entrar por
+  el navegador sin la app de Facebook) y el `queries` de `com.facebook.katana`. Sin App ID se usa "0" (el SDK arranca igual) y
+  `facebookAvailable()` lo oculta ("próximamente").
+  **PENDIENTE (usuario):** crear la app en Meta y poner el App ID y el Client Token en `frontend/.env`; `FACEBOOK_APP_ID` y
+  `FACEBOOK_APP_SECRET` en el servidor; `npx cap sync` y armar el APK.
 - **En Meta (developers.facebook.com):** app de tipo Consumidor con el caso de uso Facebook Login; plataforma Android con el paquete
-  `com.gamenxo.tenisclash`, la clase `com.gamenxo.tenisclash.MainActivity` y los hashes de clave (debug, release y el de Firma de apps de
+  `com.nxogames.racketsfury` (ID definitivo desde el 10-12-2026, usuario), la clase
+  `com.nxogames.racketsfury.MainActivity` y los hashes de clave (debug, release y el de Firma de apps de
   Google Play); permisos `public_profile` y `email`; URL de la política de privacidad y de eliminación de datos; en modo Desarrollo solo
   entran los roles de la app (agregar probadores); pasar a En vivo para todos.
 - **Pruebas:** `backend/test/facebook.test.ts` (Meta falso y BD en memoria): verificador, vincular conservando la cuenta, entrar desde otro

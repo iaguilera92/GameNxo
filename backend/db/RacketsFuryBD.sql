@@ -62,6 +62,9 @@ create table if not exists public.usuarios (
   regalo_tienda_dia date,
   onboarding_listo boolean not null default false,
   mascotas_desbloqueadas boolean not null default false,
+  pais text check (char_length(pais) <= 60),
+  pais_codigo text check (pais_codigo ~ '^[A-Z]{2}$'),
+  plataforma text check (plataforma in ('web', 'android', 'ios')),
   creado_en timestamptz not null default now(),
   ultimo_acceso timestamptz not null default now()
 );
@@ -770,6 +773,16 @@ begin
   update public.configuracion
     set valor = '{"efectos_pelota_con_oferta":2,"sufijo_producto_oferta":"_oferta"}'::jsonb || valor, descripcion = 'Tienda: rebaja de las ofertas (solo ítems con items.admite_descuento, nunca legendarios; con dinero real se cobra el producto <id>_oferta, a un precio terminado en 90), defensivos baratos del tutorial y precio de las reacciones legendarias.'
     where clave = 'tienda' and valor -> 'sufijo_producto_oferta' is null;
+  -- (10-12-2026, usuario) de dónde se creó la cuenta: país (nombre y código) y plataforma (web, android, ios)
+  if not exists (select 1 from pg_attribute where attrelid = 'public.usuarios'::regclass and attname = 'pais' and not attisdropped) then
+    alter table public.usuarios add column pais text check (char_length(pais) <= 60);
+  end if;
+  if not exists (select 1 from pg_attribute where attrelid = 'public.usuarios'::regclass and attname = 'pais_codigo' and not attisdropped) then
+    alter table public.usuarios add column pais_codigo text check (pais_codigo ~ '^[A-Z]{2}$');
+  end if;
+  if not exists (select 1 from pg_attribute where attrelid = 'public.usuarios'::regclass and attname = 'plataforma' and not attisdropped) then
+    alter table public.usuarios add column plataforma text check (plataforma in ('web', 'android', 'ios'));
+  end if;
 end;
 $$;
 
@@ -953,7 +966,7 @@ end;
 $$;
 
 -- ================================================================ 11. DESCRIPCIONES (se ven en el editor de tablas)
-comment on table public.usuarios is 'La cuenta de cada jugador (lo que es un solo valor). numero: su número de jugador (desde 111), nunca cambia.';
+comment on table public.usuarios is 'La cuenta de cada jugador (lo que es un solo valor). numero: su número de jugador (desde 111), nunca cambia. pais / pais_codigo / plataforma: dónde y desde qué (web, android, ios) se creó.';
 comment on table public.usuarios_identidades is 'Llaves de inicio de sesión de una cuenta: Google Play Juegos, Facebook, Google, Apple o invitado (id del teléfono).';
 comment on table public.sesiones is 'Sesiones abiertas (solo el hash del token). Se borran a los 30 días de vencer o cerrarse.';
 comment on table public.rarezas is 'Rarezas de los ítems (default, especial, épica, legendaria).';

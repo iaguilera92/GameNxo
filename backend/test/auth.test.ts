@@ -9,6 +9,7 @@ import { AuthService, SESSION_DAYS, sha256 } from '../src/auth/authService.js';
 import { DuplicateIdentity, type AccountStore, type AccountSummary, type Identity, type Provider, type Session } from '../src/auth/accountStore.js';
 import { authRouter } from '../src/api/authRoutes.js';
 import { RateLimiter } from '../src/auth/rateLimit.js';
+import { accountOrigin, type AccountOrigin } from '../src/auth/origin.js';
 
 class MemoryStore implements AccountStore {
   accounts = new Map<string, AccountSummary>();
@@ -16,9 +17,11 @@ class MemoryStore implements AccountStore {
   sessions = new Map<string, Session & { token_hash: string }>();
   writes = 0;
   private numero = 111;
-  async createAccount() {
+  origins = new Map<string, AccountOrigin | undefined>();
+  async createAccount(origin?: AccountOrigin) {
     const a = { id: randomUUID(), numero: this.numero++, nombre: '', nivel: 1, monedas: 0, dinero: 0 };
     this.accounts.set(a.id, a);
+    this.origins.set(a.id, origin);
     return { ...a };
   }
   async deleteAccount(id: string) {
@@ -80,6 +83,22 @@ test('invitado nuevo: cuenta real, secreto y sesión; en la BD solo los hashes',
   assert.ok(!JSON.stringify([...store.sessions.values(), ...store.identities]).includes(r.token), 'el token no se guarda');
   assert.ok(!JSON.stringify(store.identities).includes(r.guestSecret!), 'el secreto no se guarda');
   assert.equal(Date.parse(r.expiresAt), T0 + SESSION_DAYS * 24 * H);
+});
+
+test('país y plataforma: se guardan al CREAR la cuenta (nombre en español); lo inválido queda en null', async () => {
+  assert.deepEqual(accountOrigin('android', 'cl'), { plataforma: 'android', pais_codigo: 'CL', pais: 'Chile' });
+  assert.deepEqual(accountOrigin('ios', 'AR'), { plataforma: 'ios', pais_codigo: 'AR', pais: 'Argentina' });
+  assert.deepEqual(accountOrigin('Android 14', 'XYZ'), { plataforma: null, pais_codigo: null, pais: null });
+  assert.deepEqual(accountOrigin('web', 'ZZ'), { plataforma: 'web', pais_codigo: null, pais: null });
+  assert.deepEqual(accountOrigin(undefined, 42), { plataforma: null, pais_codigo: null, pais: null });
+  const { store, svc } = setup();
+  const g = await svc.guest(undefined, 'web', 'MX');
+  assert.deepEqual(store.origins.get(g.account.id), { plataforma: 'web', pais_codigo: 'MX', pais: 'México' });
+  const again = await svc.guest(g.guestSecret, 'android', 'CL'); // volver a entrar no cambia de dónde se creó
+  assert.equal(again.account.id, g.account.id);
+  assert.equal(store.origins.size, 1);
+  const fb = await svc.login('facebook', 'fb-9', null, 'ios', 'PE');
+  assert.equal(store.origins.get(fb.account.id)?.pais, 'Perú');
 });
 
 test('el invitado vuelve a entrar con su secreto a la MISMA cuenta; un secreto ajeno o mal formado no entra', async () => {

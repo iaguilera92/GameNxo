@@ -3,25 +3,38 @@ apply plugin: 'com.android.application'
 // ID de la app de AdMob: se lee de frontend/.env (VITE_ADMOB_ANDROID_APP_ID), el mismo archivo que usa Vite.
 // Sin valor se usa el ID de PRUEBA de Google (el SDK de anuncios cierra la app si falta este dato en el manifest).
 def admobAppId = 'ca-app-pub-3940256099942544~3347511713'
+// (10-12-2026, usuario) FACEBOOK LOGIN: App ID y Client Token de la app de Meta, también desde frontend/.env (VITE_FACEBOOK_APP_ID y
+// VITE_FACEBOOK_CLIENT_TOKEN; no son secretos). Sin valor se pone "0": el SDK de Facebook arranca igual (el plugin lo usa al abrir la app)
+// y la app no ofrece FACEBOOK (net/facebookProof.ts mira VITE_FACEBOOK_APP_ID). El App Secret va SOLO en el servidor.
+def facebookAppId = '0'
+def facebookClientToken = '0'
 def envFile = rootProject.file('../.env')
 if (envFile.exists()) {
     envFile.eachLine { line ->
         def m = line =~ /^\s*VITE_ADMOB_ANDROID_APP_ID\s*=\s*(\S+)\s*$/
         if (m.find()) admobAppId = m.group(1)
+        def f = line =~ /^\s*VITE_FACEBOOK_APP_ID\s*=\s*(\d+)\s*$/
+        if (f.find()) facebookAppId = f.group(1)
+        def t = line =~ /^\s*VITE_FACEBOOK_CLIENT_TOKEN\s*=\s*([A-Za-z0-9]+)\s*$/
+        if (t.find()) facebookClientToken = t.group(1)
     }
 }
 
 android {
-    namespace "com.gamenxo.tenisclash"
+    namespace "com.nxogames.racketsfury"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.gamenxo.tenisclash"
+        applicationId "com.nxogames.racketsfury"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders = [admobAppId: admobAppId]
+        // Facebook exige el App ID como recurso de texto (un número directo en el manifest lo rechaza)
+        resValue "string", "facebook_app_id", facebookAppId
+        resValue "string", "facebook_client_token", facebookClientToken
+        resValue "string", "fb_login_protocol_scheme", "fb" + facebookAppId
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61

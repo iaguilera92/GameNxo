@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">Rackets Fury</string>
     <string name="title_activity_main">Rackets Fury</string>
-    <string name="package_name">com.gamenxo.tenisclash</string>
-    <string name="custom_url_scheme">com.gamenxo.tenisclash</string>
+    <string name="package_name">com.nxogames.racketsfury</string>
+    <string name="custom_url_scheme">com.nxogames.racketsfury</string>
 </resources>

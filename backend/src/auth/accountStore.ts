@@ -4,6 +4,7 @@
  * memoria con la misma forma. Ver src/auth/authService.ts.
  */
 import { DbError, eq, type SupabaseDb } from '../db/supabase.js';
+import type { AccountOrigin } from './origin.js';
 
 export type Provider = 'guest' | 'playgames' | 'facebook' | 'google' | 'apple';
 
@@ -16,7 +17,8 @@ export type Session = { id: string; usuario_id: string; vence_en: string; revoca
 export class DuplicateIdentity extends Error {}
 
 export interface AccountStore {
-  createAccount(): Promise<AccountSummary>;
+  /** (10-12-2026) `origin`: país y plataforma donde se creó (src/auth/origin.ts) */
+  createAccount(origin?: AccountOrigin): Promise<AccountSummary>;
   deleteAccount(id: string): Promise<void>;
   getAccount(id: string): Promise<AccountSummary | null>;
   touchAccount(id: string, at: string): Promise<void>;
@@ -37,8 +39,8 @@ const SESSION = 'id,usuario_id,vence_en,revocada_en,ultimo_uso';
 export class SupabaseAccountStore implements AccountStore {
   constructor(private readonly db: SupabaseDb) {}
 
-  async createAccount() {
-    const [row] = await this.db.insert<AccountSummary>('usuarios', {}, SUMMARY);
+  async createAccount(origin?: AccountOrigin) {
+    const [row] = await this.db.insert<AccountSummary>('usuarios', origin ?? {}, SUMMARY);
     return row;
   }
   async deleteAccount(id: string) {

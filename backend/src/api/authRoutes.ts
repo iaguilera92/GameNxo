@@ -1,6 +1,7 @@
 /**
  * (09-12-2026, usuario) RUTAS DE INICIO DE SESIÓN: /api/auth/... (lógica en src/auth/authService.ts).
- *   POST /guest   { guestSecret?, device? }  → { token, expiresAt, account, guestSecret? (solo al crear) }
+ *   POST /guest   { guestSecret?, device?, region? }  → { token, expiresAt, account, guestSecret? (solo al crear) }
+ *   (10-12-2026) device (web | android | ios) y region (código de país del teléfono, "CL") se guardan al CREAR la cuenta: src/auth/origin.ts
  *   GET  /me      Authorization: Bearer <token> → { account, keys }
  *   POST /logout  Authorization: Bearer <token>
  *   POST /login   { provider, proof, device? }            (Play Games, Facebook, Google, Apple: cuando tengan su verificador)
@@ -71,13 +72,13 @@ export function authRouter(getService: () => AuthService | null, verifiers: Veri
   r.post('/guest', handle(async (svc, req) => {
     const secret = req.body?.guestSecret;
     if ((secret === undefined || secret === null) && !newGuests.take(req.ip ?? '?')) throw new HttpError(429, 'demasiados_intentos');
-    return svc.guest(secret, req.body?.device);
+    return svc.guest(secret, req.body?.device, req.body?.region);
   }));
   r.get('/me', handle((svc, req) => svc.me(bearer(req))));
   r.post('/logout', handle((svc, req) => svc.logout(bearer(req))));
   r.post('/login', handle(async (svc, req) => {
     const v = await verified(req.body);
-    return svc.login(v.provider, v.uid, v.email, req.body?.device);
+    return svc.login(v.provider, v.uid, v.email, req.body?.device, req.body?.region);
   }));
   r.post('/link', handle(async (svc, req) => {
     await svc.authenticate(bearer(req)); // sin sesión válida no se consulta al servicio

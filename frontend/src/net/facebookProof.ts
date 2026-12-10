@@ -5,8 +5,9 @@
  * Usa el plugin nativo de Capacitor "FacebookLogin" (paquete @capacitor-community/facebook-login, versión para Capacitor 6). Se llama
  * por su nombre con registerPlugin, así que este archivo compila sin el paquete: mientras el plugin no esté instalado en el APK (o en la
  * web), devuelve null y AJUSTES / INICIAR SESIÓN dicen "próximamente".
- * PENDIENTE (con permiso del usuario): npm install del plugin, `npx cap sync` y los datos de la app de Meta en Android (strings.xml y
- * AndroidManifest.xml: facebook_app_id y facebook_client_token). Ver docs/BASE-DE-DATOS.md, "Facebook Login".
+ * (10-12-2026) Plugin instalado (6.1.2) y Android configurado: el App ID y el Client Token salen de frontend/.env
+ * (VITE_FACEBOOK_APP_ID, VITE_FACEBOOK_CLIENT_TOKEN) vía android/app/build.gradle. Sin App ID los botones dicen "próximamente".
+ * Ver docs/BASE-DE-DATOS.md, "Facebook Login".
  */
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
@@ -25,8 +26,12 @@ const FacebookLogin = registerPlugin<FacebookLoginPlugin>(PLUGIN);
 /** permisos: el perfil público (id) y el email si el jugador lo da (el servidor no lo exige) */
 const PERMISSIONS = ['public_profile', 'email'];
 
-/** ¿hay Facebook Login en este teléfono? (APK con el plugin instalado) */
-export const facebookAvailable = () => Capacitor.isNativePlatform() && Capacitor.isPluginAvailable(PLUGIN);
+/**
+ * ¿hay Facebook Login en este teléfono? APK con el plugin y con el App ID de Meta (VITE_FACEBOOK_APP_ID en frontend/.env; el mismo
+ * que build.gradle pone en Android). (10-12-2026) PENDIENTE: el usuario crea la app en Meta y pasa el App ID y el Client Token.
+ */
+const APP_ID = String(import.meta.env.VITE_FACEBOOK_APP_ID ?? '').trim();
+export const facebookAvailable = () => /^\d{5,}$/.test(APP_ID) && Capacitor.isNativePlatform() && Capacitor.isPluginAvailable(PLUGIN);
 
 /**
  * Token de acceso de Facebook, o null (sin plugin, el jugador canceló o no hubo respuesta). `silent`: solo el que ya hay en el teléfono,

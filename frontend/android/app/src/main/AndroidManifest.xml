@@ -15,6 +15,22 @@
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="${admobAppId}" />
 
+        <!-- (10-12-2026) Facebook Login: App ID y Client Token desde frontend/.env (VITE_FACEBOOK_*) vía app/build.gradle.
+             Solo para iniciar sesión: sin estadísticas automáticas de Facebook ni id de publicidad. -->
+        <meta-data android:name="com.facebook.sdk.ApplicationId" android:value="@string/facebook_app_id" />
+        <meta-data android:name="com.facebook.sdk.ClientToken" android:value="@string/facebook_client_token" />
+        <meta-data android:name="com.facebook.sdk.AutoLogAppEventsEnabled" android:value="false" />
+        <meta-data android:name="com.facebook.sdk.AdvertiserIDCollectionEnabled" android:value="false" />
+        <!-- teléfono SIN la app de Facebook: entra por el navegador y vuelve al juego por fb<App ID>:// -->
+        <activity android:name="com.facebook.CustomTabActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="@string/fb_login_protocol_scheme" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
             android:name=".MainActivity"
@@ -41,6 +57,11 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
     </application>
+
+    <!-- Facebook Login con la app de Facebook instalada (Android 11+ necesita declarar que la busca) -->
+    <queries>
+        <package android:name="com.facebook.katana" />
+    </queries>
 
     <!-- Permissions -->
 

@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.gamenxo.tenisclash',
-  appName: 'Nxo Games',
+  appId: 'com.nxogames.racketsfury',
+  appName: 'Rackets Fury',
   webDir: 'dist',
   android: {
     backgroundColor: '#000000',

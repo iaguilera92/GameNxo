@@ -3,6 +3,7 @@ import { FONT } from '../ui/theme';
 import { arcadeButton } from '../ui/modeButtons';
 import { showConfirm } from '../ui/ConfirmDialog';
 import { commit } from '../domain/playerStore';
+import { startSession } from '../net/session';
 import { USERNAME, completeOnboarding, validUsername } from '../domain/operations';
 import { CATALOG, GUS } from '../characters/catalog';
 import { addPortrait } from '../characters/portrait';
@@ -583,6 +584,8 @@ export class OnboardingScene extends Phaser.Scene {
     this.dialog.forEach((o) => o.destroy());
     this.dialog = [];
     if (!res.ok) return this.toastMsg('No se pudo guardar. Inténtalo otra vez');
+    // (10-12-2026, usuario) AQUÍ nace la cuenta en el servidor (con nombre y personaje); en segundo plano: sin servidor se juega igual
+    void startSession();
     this.cameras.main.fadeOut(300, 0, 0, 0);
     this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Menu'));
   }

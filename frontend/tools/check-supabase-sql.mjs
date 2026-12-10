@@ -407,7 +407,7 @@ ok(cfgTienda.descuento_oferta_pct === rot.OFFER_DISCOUNT && cfgTienda.efectos_pe
     for (const c of t.checks.filter((c) => new RegExp(`\\b${col}\\b`).test(c))) ok(checksUp.includes(c), `actualización: falta el check de ${tn} ${c}`);
     for (const u of t.uniques.filter((x) => x.includes(col))) ok(uniquesUp.includes(u.join(',')), `actualización: falta el unique de ${tn} (${u})`);
   }
-  ok(added.join() === 'items.admite_descuento,productos_tienda.variante', `actualización: columnas agregadas ${added.join(', ')}`);
+  ok(added.join() === 'items.admite_descuento,productos_tienda.variante,usuarios.pais,usuarios.pais_codigo,usuarios.plataforma',`actualización: columnas agregadas ${added.join(', ')}`);
   const ids = (re) => (up.match(re)?.[1] ?? '').split(',').map((s) => s.trim().replace(/^'|'$/g, '')).filter(Boolean).sort().join();
   const want = (rows) => rows.map((r) => r.id).sort().join();
   ok(ids(/^    update public\.items set admite_descuento = true where id in \(([^)]*)\) and rareza_id <> 'legendaria';$/m) === want(D('items').filter((r) => r.admite_descuento)), 'actualización: ítems con rebaja distintos de los datos');
@@ -537,6 +537,51 @@ ok(D('regalos_amigos_opciones').length === (await dom('friends')).FRIEND_GIFT_OP
 ok(D('tienda_regalo_opciones').length === (await dom('shopGift')).SHOP_GIFT.options.length, 'regalo de la Tienda');
 // configuración: jsonb válido y claves en español en lo que no es copia de una estructura del juego
 for (const r of D('configuracion')) ok(r.valor && 'json' in r.valor, `configuración ${r.clave}: jsonb`);
+
+// (10-12-2026, usuario) RestaurarBD.sql: vacía SOLO las tablas de jugadores (todas las que no tienen datos iniciales) y nunca el catálogo
+if (!process.argv[2]) {
+  let rs = '';
+  try {
+    rs = readFileSync(resolve(ROOT, 'backend/db/RestaurarBD.sql'), 'utf8');
+  } catch {
+    err('falta backend/db/RestaurarBD.sql (regenerar con gen-supabase-sql.mjs)');
+  }
+  if (rs) {
+    const body = rs.match(/^truncate table\n([\s\S]*?)\nrestart identity;$/m)?.[1] ?? '';
+    const cut = body.split(',').map((s) => s.trim().replace(/^public\./, '')).filter(Boolean);
+    const cutSet = new Set(cut);
+    ok(cut.length > 0 && cut.length === cutSet.size, 'RestaurarBD: lista de tablas vacía o repetida');
+    for (const t of insertOrder) ok(!cutSet.has(t), `RestaurarBD: vacía la tabla del catálogo ${t}`);
+    for (const t of order) if (!data.has(t)) ok(cutSet.has(t), `RestaurarBD: no vacía la tabla de jugadores ${t}`);
+    for (const t of cut) ok(tables.has(t), `RestaurarBD: tabla que no existe ${t}`);
+    // ninguna tabla que se conserva apunta a una que se vacía (si no, truncate falla o deja referencias rotas)
+    for (const [name, t] of tables) if (!cutSet.has(name)) for (const fk of t.fks) ok(!cutSet.has(fk.table), `RestaurarBD: ${name} (se conserva) apunta a ${fk.table} (se vacía)`);
+    const start = sql.match(/create sequence if not exists public\.usuarios_numero_seq start with (\d+);/)?.[1];
+    ok(rs.includes(`alter sequence public.usuarios_numero_seq restart with ${start};`), 'RestaurarBD: no reinicia el número de jugador');
+    ok(/^begin;$/m.test(rs) && /^commit;$/m.test(rs), 'RestaurarBD: sin transacción');
+    ok(!/\b(drop|delete from)\b/i.test(rs.replace(/^--.*$/gm, '')), 'RestaurarBD: no debe borrar tablas ni filas con delete');
+  }
+  // (10-12-2026, usuario) EliminarBD.sql: borra exactamente lo que crea el script (tablas, funciones, secuencia) y nada más
+  let ds = '';
+  try {
+    ds = readFileSync(resolve(ROOT, 'backend/db/EliminarBD.sql'), 'utf8');
+  } catch {
+    err('falta backend/db/EliminarBD.sql (regenerar con gen-supabase-sql.mjs)');
+  }
+  if (ds) {
+    const code = ds.replace(/^--.*$/gm, '');
+    const dropped = [...code.matchAll(/^drop table if exists public\.(\w+) cascade;$/gm)].map((m) => m[1]);
+    ok(JSON.stringify([...dropped].sort()) === JSON.stringify([...order].sort()), 'EliminarBD: no borra exactamente las tablas del script');
+    const fnsCreated = [...sql.matchAll(/create or replace function public\.(\w+)\(\)/g)].map((m) => m[1]).sort();
+    const fnsDropped = [...code.matchAll(/^drop function if exists public\.(\w+)\(\) cascade;$/gm)].map((m) => m[1]).sort();
+    ok(fnsCreated.length > 0 && JSON.stringify(fnsCreated) === JSON.stringify(fnsDropped), 'EliminarBD: no borra exactamente las funciones del script');
+    ok(/^drop sequence if exists public\.usuarios_numero_seq;$/m.test(code), 'EliminarBD: no borra la secuencia');
+    const drops = code.match(/\bdrop\b/gi)?.length ?? 0;
+    ok(drops === dropped.length + fnsDropped.length + 1, 'EliminarBD: borra algo que el script no crea');
+    ok(!/\b(drop schema|truncate|delete from|auth\.|storage\.)/i.test(code), 'EliminarBD: no debe tocar el esquema ni lo de Supabase');
+    ok(/^begin;$/m.test(code) && /^commit;$/m.test(code), 'EliminarBD: sin transacción');
+  }
+}
 
 console.log(`${checks} comprobaciones · ${errors.length} errores`);
 if (errors.length) process.exitCode = 1;

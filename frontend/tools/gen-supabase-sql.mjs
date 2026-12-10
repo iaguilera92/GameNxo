@@ -115,7 +115,9 @@ const refs = (rows, col, ids, table) => {
   for (const r of rows) if (r[col] !== null && !ids.has(r[col])) fail(`${table}.${col} = '${r[col]}' no existe`);
 };
 
-const ITEM_TIPOS = ['ability', 'skin', 'style', 'inferno', 'charge', 'defensive', 'smash', 'emote', 'color', 'zone'];
+/** (10-12-2026, usuario) dónde se creó la cuenta (usuarios.plataforma; Capacitor.getPlatform() de la app) */
+const PLATAFORMAS = ['web', 'android', 'ios'];
+const ITEM_TIPOS = ['ability','skin', 'style', 'inferno', 'charge', 'defensive', 'smash', 'emote', 'color', 'zone'];
 const LINEAS = { free: 'gratis', prem: 'premium' };
 
 // ================================================================ CATÁLOGO: datos desde el código
@@ -637,6 +639,9 @@ create table if not exists public.usuarios (
   regalo_tienda_dia date,
   onboarding_listo boolean not null default false,
   mascotas_desbloqueadas boolean not null default false,
+  pais text check (char_length(pais) <= 60),
+  pais_codigo text check (pais_codigo ~ '^[A-Z]{2}$'),
+  plataforma text check (plataforma in (${inList(PLATAFORMAS)})),
   creado_en timestamptz not null default now(),
   ultimo_acceso timestamptz not null default now()
 );
@@ -1325,7 +1330,7 @@ unique(TABLES.map((t) => ({ t })), (r) => r.t, 'tablas');
 
 // descripción de cada tabla (se ve en el editor de tablas de Supabase)
 const TABLE_COMMENTS = {
-  usuarios: 'La cuenta de cada jugador (lo que es un solo valor). numero: su número de jugador (desde 111), nunca cambia.',
+  usuarios: 'La cuenta de cada jugador (lo que es un solo valor). numero: su número de jugador (desde 111), nunca cambia. pais / pais_codigo / plataforma: dónde y desde qué (web, android, ios) se creó.',
   usuarios_identidades: 'Llaves de inicio de sesión de una cuenta: Google Play Juegos, Facebook, Google, Apple o invitado (id del teléfono).',
   sesiones: 'Sesiones abiertas (solo el hash del token). Se borran a los 30 días de vencer o cerrarse.',
   rarezas: 'Rarezas de los ítems (default, especial, épica, legendaria).',
@@ -1429,6 +1434,16 @@ begin
   update public.configuracion
     set valor = ${json({ efectos_pelota_con_oferta: rot.STYLE_OFFERS, sufijo_producto_oferta: OFERTA }).raw} || valor, descripcion = ${lit(tiendaCfg.descripcion, 'configuracion.tienda')}
     where clave = 'tienda' and valor -> 'sufijo_producto_oferta' is null;
+  -- (10-12-2026, usuario) de dónde se creó la cuenta: país (nombre y código) y plataforma (web, android, ios)
+  if not exists (select 1 from pg_attribute where attrelid = 'public.usuarios'::regclass and attname = 'pais' and not attisdropped) then
+    alter table public.usuarios add column pais text check (char_length(pais) <= 60);
+  end if;
+  if not exists (select 1 from pg_attribute where attrelid = 'public.usuarios'::regclass and attname = 'pais_codigo' and not attisdropped) then
+    alter table public.usuarios add column pais_codigo text check (pais_codigo ~ '^[A-Z]{2}$');
+  end if;
+  if not exists (select 1 from pg_attribute where attrelid = 'public.usuarios'::regclass and attname = 'plataforma' and not attisdropped) then
+    alter table public.usuarios add column plataforma text check (plataforma in (${inList(PLATAFORMAS)}));
+  end if;
 end;
 $$;
 `;
@@ -1628,9 +1643,84 @@ commit;
 ${check};
 `;
 
+// ================================================================ RestaurarBD.sql (10-12-2026, usuario)
+// Vacía los datos de los JUGADORES y deja intacto el catálogo (todo lo que tiene datos iniciales: personajes, ítems, poderes, mascotas,
+// precios, pase, ligas, configuración…). Tablas de jugadores = las que NO tienen datos iniciales; cada una debe ser `usuarios` o
+// apuntar a `usuarios` (si no, el generador se detiene: hay que decidir a mano si es catálogo o de jugadores).
+const seeded = new Set(SEEDS.map(([t]) => t));
+const ddlOf = (t) => DDL.match(new RegExp(`create table if not exists public\\.${t} \\(\\n([\\s\\S]*?)\\n\\);`))?.[1] ?? '';
+const PLAYER_TABLES = TABLES.filter((t) => !seeded.has(t));
+for (const t of PLAYER_TABLES) {
+  if (t !== 'usuarios' && !/references public\.usuarios\(id\)/.test(ddlOf(t))) fail(`RestaurarBD: ${t} no tiene datos iniciales ni apunta a usuarios: ¿catálogo o de jugadores?`);
+}
+for (const t of seeded) if (/references public\.usuarios\(id\)/.test(ddlOf(t))) fail(`RestaurarBD: la tabla del catálogo ${t} apunta a usuarios`);
+const seqStart = DDL.match(/create sequence if not exists public\.usuarios_numero_seq start with (\d+);/)?.[1];
+if (!seqStart) fail('RestaurarBD: no encuentro la secuencia usuarios_numero_seq');
+const RESTORE_OUT = resolve(dirname(OUT), 'RestaurarBD.sql');
+const restoreSql = `-- =====================================================================================================================
+-- NXO GAMES · RESTAURAR BD (borra TODOS los jugadores; conserva el catálogo)
+-- GENERADO por frontend/tools/gen-supabase-sql.mjs junto con RacketsFuryBD.sql. No editar a mano: regenerar.
+--
+-- Para qué: en PRUEBAS, empezar de nuevo sin jugadores sin volver a crear la BD. Borra cuentas, llaves de inicio de sesión, sesiones,
+-- progreso, compras, amigos, rankings y reportes. NO toca el catálogo (${seeded.size} tablas con sus datos: personajes, ítems y precios,
+-- poderes, mascotas, ligas, pase, ruleta, premios, productos y configuración): un precio cambiado en la BD se conserva.
+-- El número de jugador vuelve a empezar en ${seqStart}. NO SE PUEDE DESHACER.
+--
+-- Cómo usarlo: Supabase › SQL Editor › pegar TODO este archivo › Run (el editor avisará "operación destructiva": es esto).
+-- Los teléfonos con una sesión vieja crean otra cuenta al confirmar su personaje (o al abrir, si ya lo habían elegido).
+--
+-- ${PLAYER_TABLES.length} tablas de jugadores que se vacían:
+${PLAYER_TABLES.map((t) => `--   ${t}`).join('\n')}
+-- =====================================================================================================================
+
+begin;
+truncate table
+${PLAYER_TABLES.map((t) => `  public.${t}`).join(',\n')}
+restart identity;
+alter sequence public.usuarios_numero_seq restart with ${seqStart};
+commit;
+
+-- comprobación: todas en 0
+${PLAYER_TABLES.map((t) => `select '${t}' as tabla, count(*) as filas from public.${t}`).join('\nunion all ')};
+`;
+
+// ================================================================ EliminarBD.sql (10-12-2026, usuario)
+// Borra TODO lo que crea RacketsFuryBD.sql (tablas con sus índices y disparadores, funciones y la secuencia) para volver a crearla desde
+// cero con RacketsFuryBD.sql. No toca nada más del proyecto de Supabase (ni el esquema public ni lo de Supabase: auth, storage…).
+const FUNCS = [...FUNCTIONS.matchAll(/create or replace function public\.(\w+)\(\)/g)].map((m) => m[1]);
+if (!FUNCS.length) fail('EliminarBD: no encuentro las funciones');
+const DROP_OUT = resolve(dirname(OUT), 'EliminarBD.sql');
+const dropSql = `-- =====================================================================================================================
+-- NXO GAMES · ELIMINAR BD (borra TODAS las tablas del juego, con sus datos)
+-- GENERADO por frontend/tools/gen-supabase-sql.mjs junto con RacketsFuryBD.sql. No editar a mano: regenerar.
+--
+-- Para qué: dejar el proyecto de Supabase vacío y volver a crear la BD desde cero con RacketsFuryBD.sql.
+-- Borra las ${TABLES.length} tablas (jugadores Y catálogo: un precio cambiado en la BD se pierde), sus índices y disparadores, las
+-- ${FUNCS.length} funciones y la secuencia del número de jugador. NO toca lo de Supabase (auth, storage…) ni el esquema public.
+-- NO SE PUEDE DESHACER. Para borrar solo a los jugadores y conservar el catálogo: RestaurarBD.sql.
+--
+-- Cómo usarlo: Supabase › SQL Editor › pegar TODO este archivo › Run (avisará "operación destructiva": es esto).
+-- Después: pegar RacketsFuryBD.sql entero › Run.
+-- =====================================================================================================================
+
+begin;
+${[...TABLES].reverse().map((t) => `drop table if exists public.${t} cascade;`).join('\n')}
+${FUNCS.map((f) => `drop function if exists public.${f}() cascade;`).join('\n')}
+drop sequence if exists public.usuarios_numero_seq;
+commit;
+
+-- comprobación: 0 tablas del juego
+select count(*) as tablas_que_quedan from information_schema.tables
+where table_schema = 'public' and table_name in (${TABLES.map((t) => `'${t}'`).join(', ')});
+`;
+
 mkdirSync(dirname(OUT), { recursive: true });
 writeFileSync(OUT, sql, 'utf8');
+writeFileSync(RESTORE_OUT, restoreSql, 'utf8');
+writeFileSync(DROP_OUT, dropSql, 'utf8');
+console.log(`OK ${DROP_OUT}`);
 console.log(`OK ${OUT}`);
+console.log(`OK ${RESTORE_OUT} (${PLAYER_TABLES.length} tablas de jugadores; catálogo intacto)`);
 console.log(`${TABLES.length} tablas · ${SEEDS.reduce((a, [, r]) => a + r.length, 0)} filas iniciales`);
 console.log(`ítems agregados fuera de la Tienda: ${extras.join(', ')}`);
 for (const w of warnings) console.log(`AVISO ${w}`);

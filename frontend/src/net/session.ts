@@ -3,6 +3,7 @@
  * servidor"). La app nunca habla con Supabase: solo con el servidor del juego (`serverUrl()`).
  *
  * Al abrir el juego (`startSession`, sin bloquear el arranque):
+ *  - sin sesión y sin terminar la pantalla de inicio: NO crea nada; la cuenta nace al CONFIRMAR el personaje (OnboardingScene.finish);
  *  - sin sesión: entra como INVITADO (POST /api/auth/guest) y guarda el token y el guestSecret (que el servidor entrega una sola vez);
  *  - con token: lo comprueba (GET /api/auth/me); si el servidor responde 401 sesion_invalida, vuelve a entrar con el guestSecret;
  *  - si el guestSecret ya no existe en el servidor (404 invitado_desconocido: la BD se recreó desde cero), crea un invitado nuevo;
@@ -17,6 +18,8 @@ import { serverUrl } from './config';
 import { isDevMode } from '../domain/devMode';
 import type { AuthProvider } from '../domain/account';
 import { facebookAvailable, facebookProof } from './facebookProof';
+import { getPlayer } from '../domain/playerStore';
+import { needsOnboarding } from '../domain/operations';
 
 const KEY = 'gamenxo.session';
 const TIMEOUT_MS = 8000;
@@ -130,6 +133,23 @@ const isAccount = (a: unknown): a is SessionAccount =>
 /** texto corto del dispositivo para la sesión ("android", "ios", "web"); el servidor lo recorta */
 const device = () => Capacitor.getPlatform();
 
+/**
+ * (10-12-2026, usuario) país del teléfono según su idioma ("es-CL" → "CL"), para usuarios.pais al CREAR la cuenta. Solo si el idioma trae
+ * la región (no se adivina: "es" solo no dice el país). El servidor lo valida y pone el nombre ("Chile").
+ */
+function region(): string | undefined {
+  try {
+    const langs = navigator.languages?.length ? navigator.languages : [navigator.language];
+    for (const l of langs) {
+      const m = /^[a-z]{2,3}(?:-[a-z]{4})?-([a-z]{2})(?:-|$)/i.exec(l ?? '');
+      if (m) return m[1].toUpperCase();
+    }
+  } catch {
+    /* sin navigator */
+  }
+  return undefined;
+}
+
 /** entra como invitado (con el secreto guardado, o creando la cuenta); devuelve la sesión o null si no se pudo */
 async function enterGuest(s: StoredSession): Promise<StoredSession | null> {
   if (s.guestSecret) {
@@ -139,9 +159,15 @@ async function enterGuest(s: StoredSession): Promise<StoredSession | null> {
     // la cuenta de ese secreto ya no existe (BD recreada): se crea otra. Cualquier otro error: se reintenta al próximo arranque
     if (!(r.status === 404 && r.body.error === 'invitado_desconocido')) return null;
   }
-  const r = await api('/guest', 'POST', { device: device() });
+  // (10-12-2026, usuario) la cuenta NUEVA se crea solo cuando el jugador ya eligió nombre y personaje (CONFIRMAR en la pantalla de inicio,
+  // OnboardingScene.finish): abrir la app sin terminarla no deja registros vacíos en `usuarios`
+  if (!canCreateGuest()) return null;
+  const r = await api('/guest', 'POST', { device: device(), region: region() });
   return r?.status === 200 ? fromLogin({}, r.body, 'guest') : null;
 }
+
+/** ¿ya se puede crear la cuenta de invitado? (terminó la pantalla de inicio; el perfil de pruebas no la tiene) */
+const canCreateGuest = () => !needsOnboarding(getPlayer(), isDevMode());
 
 /** sesión nueva desde la respuesta de /guest o /login. `via`: cómo se entró (la llave de invitado o una plataforma) */
 function fromLogin(prev: StoredSession, b: Record<string, unknown>, via: SessionVia): StoredSession | null {
@@ -280,7 +306,7 @@ export async function loginWith(provider: AuthProvider): Promise<LinkResult & { 
   if (!serverUrl()) return { kind: 'sin_conexion' };
   const proof = await providerProof(provider);
   if (!proof) return { kind: 'cancelado' };
-  const r = await api('/login', 'POST', { provider, proof, device: device() });
+  const r = await api('/login', 'POST', { provider, proof, device: device(), region: region() });
   if (!r) return { kind: 'sin_conexion' };
   if (r.status !== 200) return failure(r);
   const next = fromLogin(load(), r.body, provider);

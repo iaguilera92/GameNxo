@@ -1,8 +1,16 @@
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import { FONT } from './theme';
 
 /** mano que indica dónde tocar (assets/ui/guide-click.webp; original en _temp/respaldo_oficial/ui/click.png) */
 const HAND = { key: 'guide-click', file: 'assets/ui/guide-click.webp', tipX: 0.255, tipY: 0.185, width: 130 };
+/** (cambio 895) la misma mano para quien la dibuje por su cuenta (p. ej. el recorrido del gesto del COMBO, fx/comboGestureFx.ts) */
+export const GUIDE_HAND = HAND;
+/** carga la mano si aún no está (sin esperar) */
+export function loadGuideHand(scene: Phaser.Scene) {
+  if (scene.textures.exists(HAND.key) || scene.load.isLoading()) return;
+  scene.load.image(HAND.key, HAND.file);
+  scene.load.start();
+}
 
 /** La mano tocando en (x, y), en su propio contenedor (p. ej. el primer partido: "toca el lado derecho"). Destruir el contenedor la quita. */
 /** (10-12-2026) `taps` = 2: la mano toca DOS veces seguidas (p. ej. el COMBO de la pasiva) */
@@ -38,6 +46,45 @@ export function swipeHint(scene: Phaser.Scene, x0: number, x1: number, y: number
           onComplete: () => scene.tweens.add({ targets: [hand, trail], alpha: 0, delay: 150, duration: 250, onComplete: () => { trail.setAlpha(1); scene.time.delayedCall(250, loop); } }),
         });
       } });
+    };
+    loop();
+  };
+  if (scene.textures.exists(HAND.key)) start();
+  else {
+    scene.load.image(HAND.key, HAND.file);
+    scene.load.once('complete', start);
+    scene.load.start();
+  }
+  return root;
+}
+
+/** Mano que recorre un triángulo para explicar un gesto de deslizamiento. */
+export function triangleSwipeHint(scene: Phaser.Scene, x: number, y: number, size: number, depth: number) {
+  const root = scene.add.container(0, 0).setDepth(depth).setScrollFactor(0);
+  const start = () => {
+    if (!root.active) return;
+    const pts = [{ x, y: y - size }, { x: x - size, y: y + size * 0.72 }, { x: x + size, y: y + size * 0.72 }, { x, y: y - size }];
+    const hand = scene.add.image(pts[0].x, pts[0].y, HAND.key).setOrigin(HAND.tipX, HAND.tipY);
+    hand.setScale(HAND.width / hand.width);
+    const trail = scene.add.graphics();
+    root.add([trail, hand]);
+    const at = (t: number) => {
+      const i = Math.min(2, Math.floor(t));
+      const f = t - i;
+      return { x: Phaser.Math.Linear(pts[i].x, pts[i + 1].x, f), y: Phaser.Math.Linear(pts[i].y, pts[i + 1].y, f) };
+    };
+    const loop = () => {
+      if (!hand.active) return;
+      const state = { t: 0 };
+      hand.setPosition(pts[0].x, pts[0].y).setAlpha(1);
+      scene.tweens.add({ targets: state, t: 3, duration: 1250, ease: 'Linear', onUpdate: () => {
+        const q = at(state.t);
+        hand.setPosition(q.x, q.y);
+        trail.clear().lineStyle(5, 0xffd23f, 0.75).beginPath().moveTo(pts[0].x, pts[0].y);
+        const end = Math.floor(state.t);
+        for (let i = 1; i <= end; i++) trail.lineTo(pts[i].x, pts[i].y);
+        trail.lineTo(q.x, q.y).strokePath();
+      }, onComplete: () => scene.tweens.add({ targets: [hand, trail], alpha: 0, duration: 220, onComplete: () => scene.time.delayedCall(180, loop) }) });
     };
     loop();
   };

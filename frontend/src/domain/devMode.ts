@@ -39,6 +39,7 @@ export const DEV_CASH = 500;
 export const DEV_COINS = 5000;
 
 const FLAG_KEY = 'gamenxo.devMode';
+const DEV_TUTORIAL_TEST_KEY = 'gamenxo.devTutorialTest';
 /** claves del perfil de desarrollo (el de siempre está en playerStore: 'gamenxo.player.v2') */
 export const DEV_PROFILE_KEY = 'gamenxo.player.dev';
 /** lo que guarda el perfil normal (jugador, formato antiguo, estadísticas y apuesta del menú): se borra al pasar a OFF */
@@ -51,6 +52,11 @@ export function isDevMode(): boolean {
   } catch {
     return DEV_MODE_DEFAULT;
   }
+}
+
+/** El tutorial fue iniciado desde desarrollo: sigue siendo local aunque el modo principal pase a OFF. */
+export function isDevTutorialTest(): boolean {
+  try { return localStorage.getItem(DEV_TUTORIAL_TEST_KEY) === '1'; } catch { return false; }
 }
 
 /**
@@ -72,6 +78,7 @@ export function startTutorialAt(level: number) {
     for (const k of NORMAL_PROFILE_KEYS) localStorage.removeItem(k);
     localStorage.setItem(NORMAL_PROFILE_KEYS[0], JSON.stringify(s));
     localStorage.setItem(FLAG_KEY, '0');
+    localStorage.setItem(DEV_TUTORIAL_TEST_KEY, '1');
   } catch {
     /* sin almacenamiento: no se puede preparar */
   }
@@ -81,6 +88,7 @@ export function writeDevMode(on: boolean) {
     // de ON a OFF: el perfil normal empieza de cero (nivel 1, nada comprado)
     if (!on && isDevMode()) for (const k of NORMAL_PROFILE_KEYS) localStorage.removeItem(k);
     localStorage.setItem(FLAG_KEY, on ? '1' : '0');
+    localStorage.removeItem(DEV_TUTORIAL_TEST_KEY);
   } catch {
     /* sin almacenamiento: vale para esta sesión */
   }

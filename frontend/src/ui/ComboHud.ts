@@ -100,7 +100,8 @@ export class ComboHud {
     if (on) this.draw();
   }
 
-  setEnergy(energy: number, onComplete?: () => void) {
+  /** `gainFx` (cambio 907, tutorial nivel 9): cada carga con destello en el tramo nuevo y chispas, y el llenado más rápido */
+  setEnergy(energy: number, onComplete?: () => void, gainFx = false) {
     const target = Math.max(0, Math.min(COMBO.max, energy));
     this.fillTween?.stop();
     this.completeTween?.stop();
@@ -116,10 +117,11 @@ export class ComboHud {
       return;
     }
     const gained = target - this.visualEnergy;
+    if (gainFx) this.gainPop(this.visualEnergy / COMBO.max, target / COMBO.max);
     this.fillTween = this.scene.tweens.add({
       targets: this,
       visualEnergy: target,
-      duration: Math.round(220 + gained * 13),
+      duration: Math.round((220 + gained * 13) * (gainFx ? 0.55 : 1)),
       ease: 'Sine.easeOut',
       onUpdate: () => this.draw(),
       onComplete: () => {
@@ -147,6 +149,7 @@ export class ComboHud {
   /** Breve celebración a barra llena antes de que su energía salga hacia el personaje. */
   celebrateComplete(onDone: () => void) {
     this.completeTween?.stop();
+    this.completePulse();
     this.stopReadyPulse();
     this.readyPulse = 0.25;
     this.completeTween = this.scene.tweens.add({
@@ -161,6 +164,42 @@ export class ComboHud {
         onDone();
       }),
     });
+  }
+
+  /**
+   * (cambio 904, usuario: "que brille y haga UNA pulsación bonita") barra llena: destello blanco sobre la barra y un solo marco dorado que se
+   * abre y se apaga (por encima de la barra, en su misma posición y tamaño, también cuando está grande en el tutorial)
+   */
+  private completePulse() {
+    const w = this.w * this.big;
+    const h = 22 * this.big;
+    const cx = this.x + this.w / 2;
+    const cy = this.y - 9 + 11;
+    const d = this.bar.depth + 1;
+    const flash = this.scene.add.rectangle(cx, cy, w, h, 0xffffff, 0.75).setScrollFactor(0).setDepth(d).setBlendMode(Phaser.BlendModes.ADD);
+    this.scene.tweens.add({ targets: flash, alpha: 0, duration: 320, ease: 'Quad.easeOut', onComplete: () => flash.destroy() });
+    const ring = this.scene.add.graphics().setScrollFactor(0).setDepth(d).setPosition(cx, cy);
+    ring.lineStyle(4, 0xfff2a0, 1).strokeRoundedRect(-w / 2 - 6, -h / 2 - 6, w + 12, h + 12, 10);
+    ring.lineStyle(10, 0xffce25, 0.35).strokeRoundedRect(-w / 2 - 6, -h / 2 - 6, w + 12, h + 12, 10);
+    this.scene.tweens.add({ targets: ring, scaleX: 1.12, scaleY: 1.9, alpha: 0, duration: 620, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+  }
+
+  /** (cambio 907) destello sobre el tramo que se acaba de cargar (de `k0` a `k1` de la barra), un pequeño salto de la barra y chispas que suben */
+  private gainPop(k0: number, k1: number) {
+    const w = this.w * this.big;
+    const h = 22 * this.big;
+    const x0 = this.x - (w - this.w) / 2;
+    const y = this.y - 9 - (h - 22) / 2;
+    const a = x0 + w * k0;
+    const b = x0 + w * Math.min(1, k1);
+    const d = this.bar.depth + 1;
+    const flash = this.scene.add.rectangle((a + b) / 2, y + h / 2, Math.max(8, b - a), h + 6, 0xffffff, 0.9).setScrollFactor(0).setDepth(d).setBlendMode(Phaser.BlendModes.ADD);
+    this.scene.tweens.add({ targets: flash, alpha: 0, scaleY: 1.6, duration: 260, ease: 'Quad.easeOut', onComplete: () => flash.destroy() });
+    for (let i = 0; i < 6; i++) {
+      const sx = Phaser.Math.Between(Math.round(a), Math.round(b));
+      const sp = this.scene.add.star(sx, y + h / 2, 4, 1.5, 6, i % 2 ? 0xffffff : this.fillTop, 1).setScrollFactor(0).setDepth(d).setBlendMode(Phaser.BlendModes.ADD);
+      this.scene.tweens.add({ targets: sp, y: y - Phaser.Math.Between(14, 34) * this.big, x: sx + Phaser.Math.Between(-10, 10), alpha: 0, angle: 180, duration: Phaser.Math.Between(320, 460), ease: 'Quad.easeOut', onComplete: () => sp.destroy() });
+    }
   }
 
   get isAbsorbing() { return this.absorbing; }

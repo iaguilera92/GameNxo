@@ -198,7 +198,8 @@ const WALK_MS = 500;
 /** caminata lenta de la ENTRADA al partido (sprites HD, `<pack>-extras-1`); no todos los packs la traen */
 const WALK_INTRO = 'walk-intro' as ExtraAnim;
 // (08-12-2026, usuario: "la caminata de GUS de rival al revés") gus-front camina hacia la DERECHA como zac-front y mai-front: fuera de la lista
-const LEFT_FACING_WALK_INTROS = new Set<SpriteCharId>(['isa', 'jun', 'mai', 'mat', 'nxo', 'zac', 'gus']);
+// (cambio 904, usuario: "FLO al entrar a la cancha llega al revés") su caminata de entrada también mira a la izquierda en la hoja: a la lista
+const LEFT_FACING_WALK_INTROS = new Set<SpriteCharId>(['isa', 'jun', 'mai', 'mat', 'nxo', 'zac', 'gus', 'flo']);
 const RIGHT_HANDED_WALKS = new Set<SpriteCharId>(['net', 'net-front', 'zac', 'zac-front']);
 /** (18-11-2026, usuario) reacción TRISTE al perder un punto (`<pack>-extras-5`); se alterna con point-lost (enojado) si el pack la trae */
 const POINT_SAD = 'point-sad' as ExtraAnim;
@@ -1699,12 +1700,23 @@ export class NxoActor {
     return true;
   }
 
+  /** Congela AGILIDAD en el frame de preparación justo antes del contacto. */
+  holdComboAgility() {
+    const anims = this.sprite.anims;
+    if (anims.currentAnim?.key !== this.xk('combo-agility')) return false;
+    const frame = anims.currentAnim.frames[4];
+    if (frame) anims.setCurrentFrame(frame);
+    anims.pause();
+    return true;
+  }
+
   releaseComboAgility(): boolean {
     const anims = this.sprite.anims;
     const anim = anims.currentAnim;
     if (anim?.key !== this.xk('combo-agility')) return false;
     if (Number(anims.currentFrame?.textureFrame) < 4 && anim.frames[4]) anims.setCurrentFrame(anim.frames[4]);
     anims.timeScale = 1;
+    anims.resume();
     return true;
   }
 

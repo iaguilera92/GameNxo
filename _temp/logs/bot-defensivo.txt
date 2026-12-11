@@ -390,3 +390,11 @@
 ===== 11-12-2026, 1:23:24 p. m. · partido vs bot · DEFENSIVO del bot: dash · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
 [1:23:24 p. m.] punto 1-0 · DECIDE sin-habilidades · a su velocidad le faltan 0.71s (umbral 0,62) · velocidad 316 · objetivo (987, 599) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1154, 451) · pelota (434, 493, z 283) v (679, 150, -254) · dist 707 · botes 0
 [1:23:32 p. m.] punto 2-0 · DECIDE sin-habilidades · a su velocidad le faltan 0.85s (umbral 0,62) · velocidad 316 · objetivo (1031, 132) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1155, 369) · pelota (599, 397, z 139) v (951, -457, -568) · dist 541 · botes 0
+
+===== 11-12-2026, 2:18:48 p. m. · partido vs bot · DEFENSIVO del bot: dash · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
+[2:18:48 p. m.] punto 1-0 · DECIDE sin-habilidades · a su velocidad le faltan 0.70s (umbral 0,62) · velocidad 316 · objetivo (965, 566) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1154, 450) · pelota (465, 452, z 269) v (673, 173, -301) · dist 674 · botes 0
+[2:18:56 p. m.] punto 2-0 · DECIDE sin-habilidades · a su velocidad le faltan 0.97s (umbral 0,62) · velocidad 316 · objetivo (1089, 72) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1155, 369) · pelota (570, 378, z 164) v (921, -514, -518) · dist 570 · botes 0
+
+===== 11-12-2026, 3:07:08 p. m. · partido vs bot · DEFENSIVO del bot: dash · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
+[3:07:08 p. m.] punto 0-0 · DECIDE safeFeed · a su velocidad le faltan 1.47s (umbral 0,62) · velocidad 316 · objetivo (1338, 423) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (883, 374) · pelota (961, 409, z 107) v (359, -6, 334) · dist 103 · botes 1
+[3:07:30 p. m.] punto 0-0 · DECIDE safeFeed · a su velocidad le faltan 1.46s (umbral 0,62) · velocidad 316 · objetivo (1329, 403) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (874, 386) · pelota (947, 405, z 93) v (359, -24, 371) · dist 91 · botes 1

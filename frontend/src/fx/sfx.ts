@@ -47,6 +47,8 @@ export const SFX_FILES: Record<string, string> = {
   'recolectar-exp': 'mp3/recolectar-exp.mp3',
   'exp-simple': 'mp3/exp-simple.mp3', // (26-11-2026, usuario) EXP en el menú al volver de ganar (MenuScene.playXpGain)
   'power-up': 'mp3/power-up.mp3',
+  // pulso del gesto de activación del COMBO (el archivo original está en formato M4A dentro de la carpeta de audio)
+  pulso: 'mp3/pulso.m4a',
   zona: 'mp3/zona.mp3', // entrada en ZONA, tanto en partido como en su animación del tutorial
   'modo-riesgo': 'mp3/modo-riesgo.mp3', // (20-11-2026) carga del MODO RIESGO x2 mientras se mantiene (MenuScene.holdPress, se corta a los 2 s)
   'tornado-1': 'mp3/tornado-1.mp3',

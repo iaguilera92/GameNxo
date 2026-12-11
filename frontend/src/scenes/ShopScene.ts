@@ -1251,7 +1251,8 @@ export class ShopScene extends Phaser.Scene {
   private revealUltiCard(c: Phaser.GameObjects.Container, back: Phaser.GameObjects.Container, w: number, h: number, it: ShopOffer, showFront: () => void, gained: number) {
     const col = it.rarity === 'legendaria' ? 0xffd23f : it.rarity === 'epica' ? 0xc06bff : it.rarity === 'especial' ? 0x4fb2ff : 0xd8e6ff;
     const cy = h * 0.46;
-    sfx(this, 'power-up', 0.5);
+    // La card con "?" solo debe reproducir el sonido de desbloqueo al terminar la revelación.
+    // El sonido genérico del poder aquí duplicaba esa celebración.
     // 1) carga: temblor y chispas que van al centro
     const x0 = c.x;
     this.tweens.add({ targets: c, x: { from: x0 - 4, to: x0 + 4 }, duration: 45, yoyo: true, repeat: 4, onComplete: () => c.setX(x0) });

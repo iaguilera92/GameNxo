@@ -617,6 +617,10 @@ export class Character extends Phaser.GameObjects.Container {
     return this.nxo?.comboAgility(toRight, speed) ?? false;
   }
 
+  holdComboAgility(): boolean {
+    return this.nxo?.holdComboAgility() ?? false;
+  }
+
   releaseComboAgility(): boolean {
     return this.nxo?.releaseComboAgility() ?? false;
   }

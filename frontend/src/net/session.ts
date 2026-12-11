@@ -17,7 +17,7 @@
  */
 import { Capacitor } from '@capacitor/core';
 import { serverUrl } from './config';
-import { isDevMode } from '../domain/devMode';
+import { isDevMode, isDevTutorialTest } from '../domain/devMode';
 import type { AuthProvider } from '../domain/account';
 import { facebookAvailable, facebookProof, facebookSignOut } from './facebookProof';
 import { googleAvailable, googleProof, googleSignOut } from './googleProof';
@@ -54,13 +54,14 @@ export interface StoredSession {
 }
 export type SessionVia = 'guest' | AuthProvider;
 
-const storageKey = () => (isDevMode() ? `${KEY}.dev` : KEY);
+const localOnly = () => isDevMode() || isDevTutorialTest();
+const storageKey = () => (localOnly() ? `${KEY}.dev` : KEY);
 const SECRET = /^[A-Za-z0-9_-]{20,128}$/;
 
 function load(): StoredSession {
   // (10-12-2026, usuario) MODO DESARROLLO = perfil de pruebas con todo: NO tiene cuenta en el servidor (no se registra en la BD, no sube
   // progreso, no manda token al socket ni vincula Facebook). Juega como siempre, solo en el teléfono / navegador.
-  if (isDevMode()) return {};
+  if (localOnly()) return {};
   try {
     const raw = JSON.parse(localStorage.getItem(storageKey()) ?? '{}') as StoredSession;
     if (!raw || typeof raw !== 'object') return {};
@@ -80,7 +81,7 @@ function load(): StoredSession {
 }
 
 function save(s: StoredSession) {
-  if (isDevMode()) return; // sin cuenta en modo desarrollo
+  if (localOnly()) return; // sin cuenta en desarrollo ni tutorial de prueba
   try {
     localStorage.setItem(storageKey(), JSON.stringify(s));
   } catch {
@@ -177,7 +178,7 @@ export function markLoginChosen() {
 }
 /** ¿ya se inició sesión en este teléfono? (cuenta y token guardados, y se eligió cómo entrar o se entró con una plataforma) */
 export function loginChosen(s: Readonly<StoredSession> = load()): boolean {
-  if (isDevMode() || !s.account || !s.token || s.relogin) return false;
+  if (localOnly() || !s.account || !s.token || s.relogin) return false;
   if (s.via && s.via !== 'guest') return true;
   try {
     return localStorage.getItem(CHOSEN_KEY) === '1';
@@ -274,7 +275,7 @@ async function enterGuest(s: StoredSession): Promise<StoredSession | null | 'gon
 }
 
 /** ¿ya se puede crear la cuenta de invitado? (terminó la pantalla de inicio; el modo desarrollo nunca tiene cuenta) */
-const canCreateGuest = () => !isDevMode() && !needsOnboarding(getPlayer(), false);
+const canCreateGuest = () => !localOnly() && !needsOnboarding(getPlayer(), false);
 
 /** sesión nueva desde la respuesta de /guest o /login. `via`: cómo se entró (la llave de invitado o una plataforma) */
 function fromLogin(prev: StoredSession, b: Record<string, unknown>, via: SessionVia): StoredSession | null {
@@ -318,7 +319,7 @@ let running: Promise<StoredSession> | null = null;
  * Se llama al abrir el juego (main.ts) y puede volver a llamarse (p. ej. al encender MODO ONLINE).
  */
 export function startSession(): Promise<StoredSession> {
-  if (isDevMode()) return Promise.resolve({}); // modo desarrollo: sin cuenta (no llama al servidor)
+  if (localOnly()) return Promise.resolve({}); // desarrollo/tutorial de prueba: sin cuenta
   running ??= (async () => {
     const s = load();
     if (s.token) {
@@ -366,7 +367,7 @@ export type LinkResult =
 
 /** ¿esta plataforma ya tiene su SDK en este teléfono? (sin él, "próximamente") */
 export function providerReady(provider: AuthProvider): boolean {
-  return !isDevMode() && ((provider === 'facebook' && facebookAvailable()) || (provider === 'google' && googleAvailable()));
+  return !localOnly() && ((provider === 'facebook' && facebookAvailable()) || (provider === 'google' && googleAvailable()));
 }
 
 /**

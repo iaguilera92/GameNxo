@@ -13,7 +13,7 @@ import { type RankId } from '../domain/ranks';
 import type { EventoMapId } from '../domain/eventosConfig';
 import type { EventosSummary } from '../logic/eventos/EventosRun';
 import { resetMatchEnd } from '../fx/matchEnd';
-import { grantTutorialSpin, markTutorialWheelPresented, markWheelPresented, prefetchWheelExtras, recordMatchWin, wheelSpin, wheelStatuses } from '../logic/Wheels';
+import { grantTutorialSpin, markTutorialWheelPresented, markWheelPresented, prefetchWheelExtras, recordMatchWin, wheelNeedsPresent, wheelSpin, wheelStatuses } from '../logic/Wheels';
 import { GUIDE_FIRST_WHEEL, type GuidedMatch } from '../domain/tutorial';
 import { openWheel, WheelScene } from './WheelScene';
 import type { MasteryGain } from './MasteryScene';
@@ -1823,7 +1823,8 @@ export class MatchEndScene extends Phaser.Scene {
       const tutIdx = bonus && d._tutWheelId ? getPlayer().wheel.bonusSpins.findIndex((sp) => sp.matchId === d._tutWheelId) : -1;
       const wheelIndex = tutIdx >= 0 ? tutIdx : d._tutWheel ?? d._wheel ?? -1;
       const spin = wheelIndex >= 0 ? wheelSpin(wheelIndex, bonus) : null;
-      const presentWheel = !!spin && !spin.claimed && !spin.presented && (bonus || spin.matchId === d._matchId);
+      // (cambio 892) wheelNeedsPresent: el giro anticipado en el servidor la marcaba presentada y ya no se abría sola
+      const presentWheel = !!spin && wheelNeedsPresent(wheelIndex, bonus) && (bonus || spin.matchId === d._matchId);
       if (rematch && !presentWheel && !leveledUp) {
         rematch(this);
         return;

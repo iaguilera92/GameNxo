@@ -15,7 +15,7 @@
 import { pendingOps, serverMode } from './gameOps';
 import { serverUrl } from './config';
 import { currentSession, onSessionChange, startSession, type StoredSession } from './session';
-import { isDevMode } from '../domain/devMode';
+import { isDevMode, isDevTutorialTest } from '../domain/devMode';
 import { migratePlayer } from '../domain/migrate';
 import { freshPlayer, getPlayer, isFreshProfile, localSnapshot, onPlayerChange, replacePlayer } from '../domain/playerStore';
 import { applyPerfil, toPerfil, type Perfil } from '../domain/profileWire';
@@ -35,7 +35,7 @@ const BACKUP = 'gamenxo.player.respaldo';
 const PUSH_DELAY_MS = 2000;
 const RETRY_MS = 60_000;
 const TIMEOUT_MS = 8000;
-const metaKey = () => (isDevMode() ? `${KEY}.dev` : KEY);
+const metaKey = () => (isDevMode() || isDevTutorialTest() ? `${KEY}.dev` : KEY);
 
 function loadMeta(): SyncMeta | null {
   try {

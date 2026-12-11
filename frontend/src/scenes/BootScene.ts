@@ -13,7 +13,7 @@ import { getProfile } from '../logic/Profile';
 import { preloadRankBadges } from '../ui/RankBadge';
 import { bootRanked, myLeague } from '../logic/Ranked';
 import { getPlayer } from '../domain/playerStore';
-import { isDevMode } from '../domain/devMode';
+import { isDevMode, isDevTutorialTest } from '../domain/devMode';
 import { needsOnboarding } from '../domain/operations';
 import { serverUrl } from '../net/config';
 import { backToLogin, loginChosen, sessionLost, startSession } from '../net/session';
@@ -213,7 +213,7 @@ export class BootScene extends Phaser.Scene {
    * El MODO DESARROLLO no usa el servidor: entra siempre.
    */
   private async serverReady(): Promise<boolean> {
-    if (isDevMode()) return true;
+    if (isDevMode() || isDevTutorialTest()) return true;
     const base = serverUrl();
     if (!base) return false;
     const ctl = new AbortController();

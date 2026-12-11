@@ -17,6 +17,10 @@ export const COMBO = {
   maxLob: 6,
   selectMs: 5000,
   pauseMs: 1500,
+  /** Ventana del gesto táctil del jugador: se amplía para que se pueda completar la figura con calma. */
+  gesturePauseMs: 3000,
+  /** Entrada y salida de la cámara del gesto, para que el acercamiento no aparezca de golpe. */
+  gestureZoomTransitionMs: 650,
   /** (02-12-2026, usuario: "que el golpe sea 0,5 s más rápido") AGILIDAD: su estirada del COMBO (jugador y rival) */
   agilityPauseMs: 500,
   /** (02-12-2026, usuario) PRECISIÓN: tiempo para elegir el lado (antes el mismo pauseMs, 1 s) */

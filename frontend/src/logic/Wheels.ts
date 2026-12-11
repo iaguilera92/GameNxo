@@ -33,6 +33,7 @@ export function wheelStatuses() {
 }
 
 export function markWheelPresented(index: number) {
+  noteAutoShown(index, false);
   playOp('ruleta.presentada', [index]);
 }
 
@@ -240,13 +241,33 @@ export function grantTutorialSpin(id: string) {
 }
 /** ruleta del tutorial ganada que aún no se abrió sola (índice de giro bonus, o -1) */
 export function tutorialWheelToPresent() {
-  return wheel.nextTutorialBonus(getPlayer() as never);
+  // (cambio 892) también la girada en el servidor que aún no se vio (wheelNeedsPresent)
+  return wheel.syncCycle(getPlayer() as never, now()).wheel.bonusSpins.findIndex((sp, i) => wheel.isTutorialSpinId(sp.matchId) && wheelNeedsPresent(i, true));
 }
 export function unclaimedTutorialWheel() {
   return wheel.unclaimedTutorialBonus(getPlayer() as never);
 }
 export function markTutorialWheelPresented(index: number) {
+  noteAutoShown(index, true);
   playOp('ruleta.extra_presentada', [index]);
+}
+
+/**
+ * (cambio 892, usuario: "gané el nivel 1 y no salió la ruleta, quedó RULETA GANADA en el menú") el GIRO ANTICIPADO en el servidor (cambio 852)
+ * deja la ruleta con `presented: true` (lo marca 'ruleta.girar') y su perfil llegaba antes de salir de la pantalla de victoria: la ruleta ya no
+ * se abría sola. Una ruleta girada en el servidor que el jugador aún NO vio girar (isPrespunUnseen) cuenta como no presentada. Las ya abiertas
+ * solas en esta sesión de la app no se vuelven a abrir (sin bucle si se cierra sin girar).
+ */
+const autoShown = new Set<string>();
+function noteAutoShown(index: number, bonus: boolean) {
+  const id = wheelSpin(index, bonus)?.matchId;
+  if (id) autoShown.add(wheelKey(bonus, id));
+}
+export function wheelNeedsPresent(index: number, bonus = false) {
+  const sp = wheelSpin(index, bonus);
+  if (!sp || sp.claimed) return false;
+  if (sp.matchId && autoShown.has(wheelKey(bonus, sp.matchId))) return false;
+  return !sp.presented || isPrespunUnseen(sp.matchId, bonus);
 }
 
 export function msToWheelReset() {

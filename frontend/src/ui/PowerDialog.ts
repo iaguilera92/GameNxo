@@ -13,6 +13,9 @@ import { sheetsOf, queueNxoSpriteLoads, registerNxoAnims, nxoSpritesReady } from
 import { sheetFor } from '../characters/catalog';
 import type { SheetId } from '../characters/sheets';
 import { getProfile } from '../logic/Profile';
+import { getPlayer } from '../domain/playerStore';
+import { guidedStep } from '../domain/tutorial';
+import { isDevMode } from '../domain/devMode';
 
 /** Cuántos huecos muestra el diálogo: 2 filas × 5. */
 export const POWER_SLOTS = 10;
@@ -224,6 +227,9 @@ function drawLock(g: Phaser.GameObjects.Graphics, s: number, color: number) {
  */
 export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
   const { title: titleText, color, slots, layout = 'center', onShop, onClose, shopLabel = 'IR A LA TIENDA', lockedNote = 'Se compra en la TIENDA.', previewOnly = false, special = false, bigTv = false, demo, iconScale = 1, pulse: pulseK = 1 } = opts;
+  // Durante cualquier paso pendiente del tutorial, las rarezas superiores se consultan desde la TIENDA.
+  // El diálogo sigue mostrando sus cards, pero no permite abrir su página EN ACCIÓN.
+  const tutorialActive = !isDevMode() && guidedStep(getPlayer().level, getPlayer().tutorial) !== null;
   const W = scene.scale.width;
   const H = scene.scale.height;
   // (17-11-2026, usuario) lo de detrás se CONGELA mientras el diálogo está abierto: así la pantalla "En acción" va fluida
@@ -501,7 +507,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
 
     const go = (p: 0 | 1) => {
       if (closed) return;
-      if (p === 1 && (!slots[selected] || slots[selected]?.noDemo)) return; // sin poder elegido (o sin demostración) no hay qué mostrar
+      if (p === 1 && (!slots[selected] || slots[selected]?.noDemo || rareDemoBlocked())) return; // las épicas/legendarias se ven en TIENDA durante el tutorial
       const was = page;
       page = p;
       drawDots();
@@ -550,7 +556,8 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     let startOff = 0;
     let startAt = 0;
     swipe.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
-      if (!slots[selected]) return;
+      // Las cards raras no entran a EN ACCIÓN durante el tutorial, pero desde allí siempre se puede volver.
+      if (!slots[selected] || (page === 0 && rareDemoBlocked())) return;
       dragging = true;
       moved = false;
       startX = ptr.x;
@@ -583,7 +590,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     // pistas tocables
     const zR = scene.add.zone(sx + sw - 90, sy + sh - BAR_H / 2, 180, BAR_H).setInteractive({ useHandCursor: true });
     zR.on('pointerup', () => {
-      if (!moved && page === 0) go(1);
+      if (!moved && page === 0 && !rareDemoBlocked()) go(1);
     });
     const zL = scene.add.zone(sx + 90, sy + sh - BAR_H / 2, 180, BAR_H).setInteractive({ useHandCursor: true });
     zL.on('pointerup', () => {
@@ -594,6 +601,10 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     syncDemo = (i: number) => {
       const sl = slots[i];
       if (!sl || sl.noDemo) {
+        if (page === 1) go(0);
+        return;
+      }
+      if (rareDemoBlocked(sl)) {
         if (page === 1) go(0);
         return;
       }
@@ -763,6 +774,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
   };
 
   let selected = Math.max(0, slots.findIndex((s) => s?.equipped));
+  const rareDemoBlocked = (s = slots[selected]) => tutorialActive && (s?.rarity === 'epica' || s?.rarity === 'legendaria');
   const rings: Phaser.GameObjects.Graphics[] = [];
   /** dibujo y rótulo de cada hueco (para apagar los no seleccionados) */
   const cellItems: Phaser.GameObjects.GameObject[][] = [];

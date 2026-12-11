@@ -2689,25 +2689,27 @@ export class MenuScene extends Phaser.Scene {
       const veil = this.add.graphics();
       veil.fillStyle(0x1b2338, 0.62).fillRoundedRect(0, 0, w, h, 20);
       c.add(veil);
-      // (cambio 889-890, usuario) candado y NIVEL N juntos en UNA fila, al CENTRO de la card; sin el título ni la barra debajo (se veían por el velo)
+      // (cambio 889-891, usuario) UN círculo al centro de la card: candado pequeño arriba y "NIVEL N" abajo, juntos; sin el título ni la barra
+      // debajo mientras está bloqueado (se veían por el velo)
       title.setVisible(false);
       sub.setVisible(false);
       bar.setVisible(false);
-      const lk = this.add.graphics({ x: 0, y: -4 });
-      lk.fillStyle(0x0a1638, 1).fillCircle(0, 2, 19);
-      lk.lineStyle(4, 0xffd23f, 1).beginPath().arc(0, -2, 7, Math.PI, 0).strokePath();
-      lk.lineBetween(-7, -2, -7, 3).lineBetween(7, -2, 7, 3);
-      lk.fillStyle(0xffd23f, 1).fillRoundedRect(-10, 2, 20, 14, 3);
-      lk.fillStyle(0x0a1638, 1).fillCircle(0, 8, 2.5);
-      const lt = this.add.text(0, 0, `NIVEL ${UNLOCK_LEVEL.pass}`, { fontFamily: FONT, fontSize: '17px', color: '#0a1638' }).setOrigin(0.5).setLetterSpacing(1);
-      const lpw = lt.width + 26;
-      const pill = this.add.graphics();
-      pill.fillStyle(0x0a1638, 1).fillRoundedRect(-lpw / 2 - 2, -15, lpw + 4, 30, 15);
-      pill.fillStyle(0xffd23f, 1).fillRoundedRect(-lpw / 2, -13, lpw, 26, 13);
-      const total = 40 + 12 + lpw;
-      lk.setX(-total / 2 + 20);
-      const tag = this.add.container(-total / 2 + 52 + lpw / 2, 0, [pill, lt]);
-      c.add(this.add.container(w / 2, h / 2, [lk, tag]).setScale(1.15));
+      const R = Math.min(38, h / 2 - 6);
+      const disc = this.add.graphics();
+      disc.fillStyle(0x000000, 0.35).fillCircle(2, 4, R + 3); // sombra
+      disc.fillStyle(0x0a1638, 1).fillCircle(0, 0, R + 3);
+      disc.fillStyle(0x17295e, 1).fillCircle(0, 0, R);
+      disc.lineStyle(3, 0xffd23f, 1).strokeCircle(0, 0, R);
+      // candado pequeño (arriba)
+      const ly = -R * 0.3;
+      disc.lineStyle(3, 0xffd23f, 1).beginPath().arc(0, ly - 3, 6, Math.PI, 0).strokePath();
+      disc.lineBetween(-6, ly - 3, -6, ly + 1).lineBetween(6, ly - 3, 6, ly + 1);
+      disc.fillStyle(0xffd23f, 1).fillRoundedRect(-9, ly, 18, 12, 3);
+      disc.fillStyle(0x0a1638, 1).fillCircle(0, ly + 5, 2);
+      // NIVEL N (abajo)
+      const lt = this.add.text(0, R * 0.36, `NIVEL ${UNLOCK_LEVEL.pass}`, { fontFamily: FONT, fontSize: '15px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 3 }).setOrigin(0.5).setLetterSpacing(1);
+      if (lt.width > R * 1.75) lt.setScale((R * 1.75) / lt.width);
+      c.add(this.add.container(w / 2, h / 2, [disc, lt]));
     }
     if (ready > 0) {
       const badge = this.add.container(w - 10, 8);

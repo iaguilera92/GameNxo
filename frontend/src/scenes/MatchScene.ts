@@ -48,7 +48,9 @@ import { restoreTutorialSkin, tutorialSkinSwap } from '../domain/tutorialSkinSwa
 import type { BotAI } from '../logic/BotAI';
 import { BotBrain } from '../ai/BotBrain';
 import { botNamesFor, hostServesGame } from '../net/doubles';
-import { tapHint } from '../ui/guideFocus';
+import { GUIDE_HAND, loadGuideHand, tapHint } from '../ui/guideFocus';
+import { drawGestureShape, handAt, handStartMs, shapeLayout } from '../fx/comboGestureFx';
+import { ComboPauseFx } from '../fx/comboPauseFx';
 import { coverY, homeY as doublesHomeY, smoothToward } from '../ai/doublesPositioning';
 import { profileForMatch, rivalLevelFor } from '../ai/BotProfile';
 import { BOT_PRODUCTION, botRankDef } from '../ai/botProduction';
@@ -561,6 +563,28 @@ const G9C_TEXT = {
 };
 /** P1: explicación antes de sacar (con reloj), traslado de la barra a su lugar, pausa con la barra llena (los fragmentos van al personaje) */
 const G9C_INTRO_MS = 3500;
+/** (cambio 901) gesto del COMBO: fracción de círculos de una figura que hay que borrar con el dedo para que valga al soltar */
+const GESTURE_OK = 0.8;
+/** (cambio 904) profundidad de las figuras del gesto: sobre tu personaje y los escudos (el aro de RESISTENCIA quedaba tapado) */
+const GESTURE_DEPTH = 11000;
+/** (cambio 901-904) color del brillo de la ESTRELLA (arcoíris que cambia con el tiempo y a lo largo de la línea, como fx/starPowerFx) */
+const starHue = (now: number, i: number, l: number) => Phaser.Display.Color.HSLToColor((((now / 700 + i * 0.015) % 1) + 1) % 1, 1, l).color;
+/** (cambio 904) `n` puntos repartidos parejo a lo largo de un camino */
+function resamplePath(pts: { x: number; y: number }[], n: number): { x: number; y: number }[] {
+  const d = [0];
+  for (let i = 1; i < pts.length; i++) d.push(d[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  const L = d[d.length - 1] || 1;
+  const out: { x: number; y: number }[] = [];
+  let j = 1;
+  for (let k = 0; k < n; k++) {
+    const t = (L * k) / (n - 1);
+    while (j < pts.length - 1 && d[j] < t) j++;
+    const seg = d[j] - d[j - 1] || 1;
+    const f = Math.min(1, Math.max(0, (t - d[j - 1]) / seg));
+    out.push({ x: pts[j - 1].x + (pts[j].x - pts[j - 1].x) * f, y: pts[j - 1].y + (pts[j].y - pts[j - 1].y) * f });
+  }
+  return out;
+}
 const G9C_FLY_MS = 1500;
 const G9C_READY_MS = 2600;
 /** (02-12-2026, usuario) P1 con AGILIDAD: el SUPER SMASH del rival bota así de lejos de ti (de lado), para que la estirada del COMBO se vea entera */
@@ -612,7 +636,9 @@ const DOG_DEF_FX = { dark: 0.55, zoom: 0.35, center: 0.6, trail: 1, impact: 1.6 
 /** (09-12-2026, usuario) COMBO de EFECTO del jugador: acercamiento pequeño durante su pausa (fracción del de RESISTENCIA = 1; FUERZA 0,5) */
 const SPIN_COMBO_ZOOM_K = 0.3;
 /** (02-12-2026, usuario) P1 del nivel 9: golpe NORMAL del rival en el peloteo automático (antes 0,8 x SHOT_SPEED y 30 de margen: parecía globo) */
-const G9C_FEED_SPEED = 1.1;
+const G9C_FEED_SPEED = 1.3; // (cambio 907, usuario: "que vaya un poco más rápido, es cinemática") antes 1,1
+/** (cambio 907) tus golpes del peloteo automático del P1 (mientras se carga la barra del COMBO), más rápidos */
+const G9C_AUTO_SPEED = 1.2;
 /** (02-12-2026) el próximo P1 del nivel 9 empieza en el peloteo del COMBO (lo pone el botón PJ antes de reiniciar la escena) */
 let tutSkipToCombo = false;
 /** (02-12-2026, usuario) PRECISIÓN: la pausa del COMBO, esto por detrás de tu T (unidades de cancha; la pelota avanza un poco más) */
@@ -620,7 +646,7 @@ const G9C_PRECISION_PAST_T = 70;
 const G9C_FEED_MARGIN = 12;
 /** bota esto por delante de ti (unidades de cancha) */
 const G9C_FEED_AHEAD = 190;
-const G9C_SMASH_PAST_T = 55;
+const G9C_SMASH_PAST_T = 0;
 /** (27-11-2026, usuario) nivel 7 guiado */
 const G7_TEXT = {
   dive: 'CARGADO, LLEGAS MÁS LEJOS', // (27-11-2026, usuario) más corto
@@ -1012,6 +1038,8 @@ export class MatchScene extends Phaser.Scene {
   private botPoseHeld = false;
   /** (25-11-2026, usuario) nivel 1: pose del bot congelada mientras su saque está pausado */
   private guideBotPose: { sp: Phaser.GameObjects.Sprite; key: string; frame: string | number }[] = [];
+  /** Nivel 9, P1: conserva el frame de respuesta del rival durante la pausa de la explicación del combo. */
+  private g9cRivalPose: { sp: Phaser.GameObjects.Sprite; key: string; frame: string | number }[] = [];
   private guideText?: Phaser.GameObjects.Text;
   private g8DescTitle?: Phaser.GameObjects.Text;
   private guideZone?: Phaser.GameObjects.Graphics;
@@ -2223,6 +2251,8 @@ export class MatchScene extends Phaser.Scene {
   private zonePushOn: Who | null = null;
   /** (02-12-2026) el arrastre pendiente viene del COMBO de FUERZA: dura STRENGTH_COMBO.pushExtraMs más */
   private zonePushLong = false;
+  /** Empuje reforzado pendiente del gesto perfecto del COMBO: la ZONA normal, pero con el doble de distancia. */
+  private zonePushDistance = 1;
   /** (02-12-2026) COMBO de EFECTO en vuelo: cámara alejada (como el GLOBO DISPARADO) */
   private spinCamOut = false;
 
@@ -2257,6 +2287,33 @@ export class MatchScene extends Phaser.Scene {
       cursor: Phaser.Math.Vector2;
       graphics: Phaser.GameObjects.Graphics;
     };
+    /** Gesto táctil del combo del jugador: se completa durante la pausa para conseguir la versión perfecta. */
+    gesture?: {
+      kind: ComboKind;
+      targets: PrecisionTarget[];
+      shapes: Array<'x' | 'square' | 'v' | 'circle' | 'triangle'>;
+      selected: number | null;
+      completed: boolean;
+      drawing: boolean;
+      points: Phaser.Math.Vector2[];
+      graphics: Phaser.GameObjects.Graphics;
+      /** (cambio 895) figuras de círculos: cuándo salieron, cuándo se completó o falló el gesto, la mano que muestra el recorrido */
+      createdAt: number;
+      /** (cambio 901) círculos ya borrados por el dedo ('figura:círculo' -> cuándo) */
+      eaten: Map<string, number>;
+      /** (cambio 902) X (EFECTO): veces que se pasó por cada círculo (el del centro se cruza en los dos trazos) y los tocados en este trazo */
+      passes: Map<string, number>;
+      strokeHits: Set<string>;
+      /** (cambio 902) X: trazos anteriores (la X se hace en dos deslizamientos; su línea queda) */
+      oldStrokes: Phaser.Math.Vector2[][];
+      /** (cambio 904) cuándo el primer toque eligió la figura (las demás se apagan) */
+      chosenAt?: number;
+      /** (cambio 904) al completar: del trazo del dedo (from) a la figura perfecta (to), con su centro */
+      morph?: { from: { x: number; y: number }[]; to: { x: number; y: number }[]; cx: number; cy: number };
+      completedAt?: number;
+      failedAt?: number;
+      hand?: Phaser.GameObjects.Image;
+    };
     /** (02-12-2026, usuario) PRECISIÓN del jugador: zoom a la cancha rival mientras eliges; cámara de antes y la de destino */
     cam?: { zoom: number; x: number; y: number; toZoom: number; toX: number; toY: number };
     /** (02-12-2026, usuario) RESISTENCIA: acercamiento al jugador (cámara de TIEMPO LENTO) que se suelta solo al terminar */
@@ -2265,9 +2322,23 @@ export class MatchScene extends Phaser.Scene {
     cleanup?: () => void;
     /** (09-12-2026) sprites de los demás personajes con la animación en pausa mientras dure (se reanudan al terminar) */
     frozen?: Phaser.GameObjects.Sprite[];
+    /** (cambio 903) efectos de la pausa según la pasiva (EFECTO, AGILIDAD, RESISTENCIA): fx/comboPauseFx.ts */
+    fx?: ComboPauseFx;
+    /** Durante la pausa del gesto, jugador y pelota quedan por encima del oscurecido. */
+    depthBoost?: { player: number; ball: number };
   } | null = null;
   /** el sprite combo-block ya está puesto desde la pausa de RESISTENCIA (el impacto no lo vuelve a empezar) */
   private comboBlockHeld = false;
+  /** Resultado del gesto del último combo del jugador; incompleto conserva el combo, pero con menor potencia/curva. */
+  private comboGesturePerfect = true;
+  private comboStrengthSide: -1 | 0 | 1 = 0;
+  /** (cambio 906) a dónde va el golpe del COMBO de AGILIDAD / FUERZA: la figura que completaste (cancha) */
+  private comboGestureAim: { x: number; y: number } | null = null;
+  private comboAgilitySide: -1 | 0 | 1 = 0;
+  private comboControlsHidden = false;
+  private comboGestureTitle?: Phaser.GameObjects.Text;
+  private comboGestureSub?: Phaser.GameObjects.Text;
+  private comboGestureHand?: Phaser.GameObjects.Container;
   private remoteComboUntil = 0;
   private remoteComboActor?: Actor;
   private comboWhiteToken = 0;
@@ -2549,6 +2620,7 @@ export class MatchScene extends Phaser.Scene {
     this.guideZone = undefined;
     this.guideDim = undefined;
     this.guideUiDim = undefined; // (cambio 885) la escena se reutiliza
+    this.g9cCtrlHidden = false; // (cambio 894)
     this.slowDim = undefined; // (09-12-2026) TIEMPO LENTO
     this.slowDimA = 0;
     this.slowDash = false;
@@ -3000,7 +3072,7 @@ export class MatchScene extends Phaser.Scene {
     // un botón (SMASH, DASH, rendirse...) gana el botón y aquí no se hace nada.
     const onTap = (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (this.comboPause) {
-        this.tapPrecisionTarget(p);
+        this.beginComboGesture(p);
         return;
       }
       if (over.length > 0) return;
@@ -3010,9 +3082,11 @@ export class MatchScene extends Phaser.Scene {
         this.onServeButton('normal', true);
         return;
       }
-      this.hitTap(p.event?.timeStamp);
+      this.hitTap(p.event?.timeStamp, p);
     };
     this.input.on('pointerdown', onTap);
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.moveComboGesture(p));
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.endComboGesture(p));
 
     this.layout();
     const onResize = () => this.layout();
@@ -3027,6 +3101,8 @@ export class MatchScene extends Phaser.Scene {
       stopMatchMusic(this);
       this.scale.off('resize', onResize);
       this.input.off('pointerdown', onTap);
+      this.input.removeAllListeners('pointermove');
+      this.input.removeAllListeners('pointerup');
       this.input.keyboard?.removeAllListeners();
     });
 
@@ -4133,6 +4209,8 @@ export class MatchScene extends Phaser.Scene {
     if (!this.comboOn()) return; // (02-12-2026) tutorial antes del nivel 10: sin COMBO (ni el tuyo ni el del rival)
     if (this.phase === 'pointover' || this.phase === 'over' || this.phase === 'intro') return; // (03-12-2026, usuario) punto o partido terminado: el golpe ya no carga el COMBO
     const isPlayer = actor === this.player;
+    // En el P1 del nivel 9 se enseña el COMBO del jugador; el rival no acumula ni puede activar el suyo.
+    if (!isPlayer && this.g9cPoint()) return;
     const before = isPlayer ? this.playerCombo : this.botCombos.get(actor) ?? newCombo();
     // (02-12-2026, usuario) nivel 9, P1: solo esta vez, 3 golpes tuyos llenan la barra (y la celebración espera a la pausa)
     const g9c = isPlayer && this.g9cPoint();
@@ -4151,7 +4229,9 @@ export class MatchScene extends Phaser.Scene {
         this.comboAbsorbAt = 0;
         this.diag?.log('combo-full', { hit, energy: next.energy, ...this.comboDiagState() });
       }
-      this.comboHud.setEnergy(next.energy);
+      // (cambio 907, usuario) nivel 9, P1: cada carga de la barra se nota (destello y chispas) y se llena más rápido (es cinemática)
+      this.comboHud.setEnergy(next.energy, undefined, g9c);
+      if (g9c && next.energy > before.energy && next.energy < COMBO.max) sfx(this, 'equipar', 0.18);
       if (completes && !g9c) {
         // El reloj de la escena puede quedar pausado durante un especial o un
         // super smash. No dependemos del onComplete del tween para habilitar el
@@ -4165,6 +4245,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   private readyBotCombo(actor: Actor): ComboKind | undefined {
+    if (this.g9cPoint()) return;
     const state = this.botCombos.get(actor);
     if (state && !state.used && state.energy >= COMBO.max) return passiveOf(this.skinOf(actor))?.id;
   }
@@ -4266,7 +4347,7 @@ export class MatchScene extends Phaser.Scene {
     });
   }
 
-  private comboActivate(kind: ComboKind) {
+  private comboActivate(kind: ComboKind, pointer?: Phaser.Input.Pointer) {
     const usedAt = performance.now();
     this.diag?.log('combo-use', {
       kind,
@@ -4285,6 +4366,11 @@ export class MatchScene extends Phaser.Scene {
     this.playerCombo = consumeCombo(this.playerCombo);
     this.comboHud.setEnergy(this.playerCombo.energy);
     this.comboArmed = kind;
+    // Confirmación inmediata del doble toque: solo el pulso de activación (pulso.m4a).
+    this.starGlow(this.player, COMBO.gesturePauseMs);
+    const passive = passiveOf(this.skinOf(this.player));
+    const pp = pointer ? { x: pointer.x, y: pointer.y } : (() => { const p = project(this.player.x, this.player.y); return { x: p.sx, y: p.sy - 48 }; })();
+    this.comboActivatePulse(pp.x, pp.y, passive?.color ?? 0xffffff);
     // (09-12-2026, usuario) MISIÓN 'Combo x2': usar el COMBO de la pasiva 2 veces en el partido (mismas condiciones que las demás misiones)
     if (this.guide !== 'first' && !this.tutMissions && !this.ev) {
       for (const id of missionCombo(this.missions)) this.time.delayedCall(350, () => this.sys.isActive() && this.phase !== 'over' && showMissionAlert(this, missionDef(id).title, missionReward(missionDef(id), this.doubles)));
@@ -4295,6 +4381,32 @@ export class MatchScene extends Phaser.Scene {
     this.clearComboWhite();
     // (02-12-2026, usuario) EFECTO (Mat): al usar el COMBO ya pasa a su golpe (combo-passive) y espera la pelota en el cuadro 4
     if (kind === 'spin') this.player.ch.holdComboCharge('spin');
+  }
+
+  /** Dos pulsos en el punto del doble toque: el primero confirma y el segundo anuncia el combo sobre el oscurecido. */
+  private comboActivatePulse(x: number, y: number, color: number) {
+    // (cambio 901, usuario: "al tocar 2 veces estaba opaco; debe verse y sentirse que se activó") por encima del oscurecido y de la mano del
+    // tutorial (6066), con destello blanco, dos aros, chispas, vibración y una sacudida corta de la cámara
+    const D = 6066;
+    const flash = this.add.circle(x, y, 26, 0xffffff, 0.85).setScrollFactor(0).setDepth(D + 1);
+    this.tweens.add({ targets: flash, scale: 2.2, alpha: 0, duration: 240, ease: 'Quad.easeOut', onComplete: () => flash.destroy() });
+    const ring = this.add.circle(x, y, 16).setStrokeStyle(8, color, 1).setScrollFactor(0).setDepth(D);
+    this.tweens.add({ targets: ring, scale: 5, alpha: 0, duration: 520, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + Math.random() * 0.3;
+      const sp = this.add.circle(x, y, 5, i % 2 ? 0xffffff : color, 1).setScrollFactor(0).setDepth(D);
+      this.tweens.add({ targets: sp, x: x + Math.cos(a) * 95, y: y + Math.sin(a) * 95, scale: 0.3, alpha: 0, duration: 420, ease: 'Quad.easeOut', onComplete: () => sp.destroy() });
+    }
+    vibrate(35);
+    this.cameras.main.shake(110, 0.004);
+    this.time.delayedCall(105, () => {
+      if (!this.sys.isActive()) return;
+      sfx(this, 'pulso', 1);
+      vibrate(55);
+      const pulse = this.add.circle(x, y, 14, color, 0.25).setScrollFactor(0).setDepth(D).setBlendMode(Phaser.BlendModes.ADD);
+      pulse.setStrokeStyle(6, 0xffffff, 1);
+      this.tweens.add({ targets: pulse, scale: 6, alpha: 0, duration: 680, ease: 'Cubic.easeOut', onComplete: () => pulse.destroy() });
+    });
   }
 
   /** (02-12-2026, usuario) el COMBO existe fuera del tutorial y, en el tutorial, desde el nivel 10 */
@@ -4332,11 +4444,11 @@ export class MatchScene extends Phaser.Scene {
     return !!getProfile().passive.id;
   }
 
-  private comboTap(): boolean {
+  private comboTap(pointer?: Phaser.Input.Pointer): boolean {
     if (!this.comboCanTap()) return false;
     const kind = getProfile().passive.id;
     if (!kind) return false;
-    this.comboActivate(kind); // (para la carga del 1.er toque: comboActivate la corta)
+    this.comboActivate(kind, pointer); // (para la carga del 1.er toque: comboActivate la corta)
     return true;
   }
 
@@ -4347,12 +4459,12 @@ export class MatchScene extends Phaser.Scene {
    * GOLPE) y si llega un 2.º toque antes de COMBO_DOUBLE_TAP_MS se usa el COMBO (corta esa carga). Pasado ese tiempo, el 2.º toque es el normal
    * (cancela la carga). Sin COMBO disponible, cada toque es el de siempre.
    */
-  private hitTap(eventMs?: number) {
+  private hitTap(eventMs?: number, pointer?: Phaser.Input.Pointer) {
     const now = performance.now();
     if (this.comboCanTap()) {
       if (this.comboTapAt && now - this.comboTapAt <= COMBO_DOUBLE_TAP_MS) {
         this.comboTapAt = 0;
-        if (this.comboTap()) return;
+        if (this.comboTap(pointer)) return;
       } else this.comboTapAt = now;
     } else this.comboTapAt = 0;
     this.toggleCharge(eventMs);
@@ -4365,6 +4477,9 @@ export class MatchScene extends Phaser.Scene {
     this.playerCombo = newCombo();
     this.botCombos.clear();
     this.comboArmed = null;
+    this.comboStrengthSide = 0;
+    this.comboAgilitySide = 0;
+    this.comboGestureAim = null;
     this.comboResponseSoundPending = false;
     this.comboAgilityDive = false;
     this.comboResistUntil = 0;
@@ -4384,13 +4499,23 @@ export class MatchScene extends Phaser.Scene {
   private startComboPause(actor: Actor, fire: (target?: PrecisionTarget) => void, precision = false, ready = true) {
     if (this.phase !== 'rally' || this.cineLock) return null;
     const view = this.cameras.main.worldView;
-    const dim = this.add.rectangle(view.centerX, view.centerY, view.width * 2 + 400, view.height * 2 + 400, 0x020817, 0.52).setDepth(0.95);
+    const dim = this.add.rectangle(view.centerX, view.centerY, view.width * 2 + 400, view.height * 2 + 400, 0x020817, 0.62).setDepth(5580);
     const resistMine = actor === this.player && this.comboArmed === 'resistance';
     const passive = passiveOf(this.skinOf(actor))?.id;
     const agilityDive = !precision && passive === 'agility';
-    const total = precision && actor === this.player ? COMBO.precisionPauseMs : resistMine ? COMBO.resistPauseMs : agilityDive ? COMBO.agilityPauseMs : COMBO.pauseMs;
+    const total = actor === this.player && this.comboArmed ? (this.g9cPoint() ? 10000 : COMBO.gesturePauseMs) : precision && actor === this.player ? COMBO.precisionPauseMs : resistMine ? COMBO.resistPauseMs : agilityDive ? COMBO.agilityPauseMs : COMBO.pauseMs;
     const pause: NonNullable<MatchScene['comboPause']> = { actor, remaining: total, total, dim, fire };
     this.comboPause = pause;
+    if (actor === this.player) this.comboGesturePerfect = false;
+    if (actor === this.player && this.comboArmed) {
+      this.joy.setHidden(true);
+      this.dashBtn.setVisible(false);
+      this.smashBtn.setVisible(false);
+      this.comboControlsHidden = true;
+      pause.depthBoost = { player: this.player.depthBoost ?? 0, ball: this.ball.depthBoost };
+      this.player.depthBoost = 6000;
+      this.ball.depthBoost = 6000;
+    }
     this.diag?.log('combo-pause-start', { ms: total, precision, ...this.comboDiagState() });
     // (02-12-2026, usuario: "no usa su nuevo sprite") RESISTENCIA: bloqueo (combo-block) durante toda la pausa y un poco después (no la guardia)
     this.comboBlockHeld = resistMine && !actor.racket && actor.ch.comboBlock(total + COMBO.resistBlockHoldMs);
@@ -4406,9 +4531,20 @@ export class MatchScene extends Phaser.Scene {
     // animación (corría en el sitio). Vale para el COMBO tuyo, el del bot y el del rival online (los dos usan esta pausa)
     pause.frozen = this.everyone().filter((a) => a !== actor).flatMap((a) => spritesIn(a.ch)).filter((sp) => sp.anims?.isPlaying);
     for (const sp of pause.frozen) sp.anims.pause();
+    // (cambio 903, usuario) efectos visuales de la pausa según la pasiva de quien usa el COMBO (tú, el bot o el rival online)
+    if (passive === 'spin' || passive === 'agility' || passive === 'resistance') {
+      pause.fx = new ComboPauseFx(this, passive, actor.ch, Object.values(PASSIVES).find((d) => d.id === passive)?.color ?? 0xffffff);
+    }
     if (passive === 'strength') {
-      pause.cleanup = this.strengthChargeFx(actor, total);
-      sfx(this, 'cargando', 0.6);
+      const fxEnd = this.strengthChargeFx(actor, total);
+      // (cambio 906, usuario: "el sonido del cargando no se para al golpear") el sonido es de esta pausa: se corta al terminar (al golpear)
+      const charge = this.cache.audio.exists('cargando') ? this.sound.add('cargando', { volume: 0.6 }) : null;
+      charge?.play();
+      pause.cleanup = () => {
+        fxEnd();
+        charge?.stop();
+        charge?.destroy();
+      };
       this.strengthBallAhead(actor);
       // (02-12-2026, usuario) se acerca un poco (menos que RESISTENCIA). Antes la línea de RESISTENCIA lo pisaba con 0 (no se acercaba)
       if (actor === this.player) pause.zoomPlayer = STRENGTH_COMBO.zoomK;
@@ -4429,7 +4565,10 @@ export class MatchScene extends Phaser.Scene {
       }
       // (05-12-2026, usuario) la mira y los cuadros los ve SOLO el que usa el COMBO: si lo usa un bot (rival o compañero) no se dibujan;
       // se sigue viendo la pausa y el oscurecido mientras decide
-      pause.aim = { targets, center, selected, tapped: false, cursor: this.P(center.x, center.y), graphics: this.add.graphics().setDepth(5604).setVisible(actor === this.player) };
+      // (cambio 903, usuario) TU COMBO de PRECISIÓN con figura: la mira sale primero sobre la PELOTA (al completar la figura viaja al objetivo)
+      const startOnBall = actor === this.player && !!this.comboArmed;
+      const cursor = startOnBall ? this.P(this.ball.s.x, this.ball.s.y, this.ball.s.z) : this.P(center.x, center.y);
+      pause.aim = { targets, center, selected, tapped: false, cursor, graphics: this.add.graphics().setDepth(5604).setVisible(actor === this.player) };
       if (actor === this.player) {
         // (02-12-2026, usuario: "zoom solo al jugador en la zona del rival") encuadra los 4 cuadros (con margen) en la pantalla
         const cam = this.cameras.main;
@@ -4440,6 +4579,33 @@ export class MatchScene extends Phaser.Scene {
         pause.cam = { zoom: cam.zoom, x: cam.scrollX, y: cam.scrollY, toZoom, toX: (minX + maxX) / 2 - cam.width / 2, toY: (minY + maxY) / 2 - cam.height / 2 };
       }
       if (actor === this.player) this.drawPrecisionAim(pause.aim, pause.remaining, pause.total);
+    }
+    if (actor === this.player && this.comboArmed) {
+      this.createComboGesture(pause, this.comboArmed);
+      // (cambio 897, usuario) mientras deslizas la figura: sin marcador y sin el botón de cambiar personaje (pruebas del nivel 9)
+      this.hud.setAlpha(0);
+      this.skinBtn?.setVisible(false);
+      // (cambio 908, usuario: "en la nieve hay un fondo detrás de DESLIZA LA FIGURA") sin la franja de los controles: con el zoom de la pausa la
+      // cancha ocupa toda la pantalla y se ve oscurecida pareja hasta abajo (la franja, aun oscurecida, se veía como un recuadro)
+      this.controlsBackdrop?.setVisible(false);
+      this.tickGuideUiDim(false);
+      if (pause.aim) this.drawPrecisionAim(pause.aim, pause.remaining, pause.total, true); // (cambio 903) solo la mira, sobre la pelota
+      // El zoom es local: solo se aplica a la cámara de quien ejecuta el combo, nunca se transmite al rival.
+      const cam = this.cameras.main;
+      const pts = pause.gesture?.targets.map((t) => this.P(t.x, t.y)) ?? [];
+      const minX = pts.length ? Math.min(...pts.map((q) => q.x)) : cam.width * 0.65;
+      const maxX = pts.length ? Math.max(...pts.map((q) => q.x)) : cam.width * 0.95;
+      const minY = pts.length ? Math.min(...pts.map((q) => q.y)) : cam.height * 0.2;
+      const maxY = pts.length ? Math.max(...pts.map((q) => q.y)) : cam.height * 0.8;
+      // (cambio 896, usuario) nivel 9, P1: un poco menos de zoom (se ve más el lado del rival, donde están las figuras)
+      // (cambio 904, usuario) PRECISIÓN más cerca: sus 4 cuadrados se chocaban (con más zoom quedan más separados en pantalla)
+      // (cambio 909, usuario: "siguen chocando los cuadrados") en el tutorial PRECISIÓN encuadra los 4 cuadros con menos margen (antes 220 / 260:
+      // el margen, no el tope, era lo que frenaba el zoom) y tope 2,4
+      const tightPrecision = this.g9cPoint() && this.comboArmed === 'precision';
+      const zoomMax = this.g9cPoint() ? (tightPrecision ? 2.4 : 1.3) : 1.7;
+      const padX = tightPrecision ? 90 : 220;
+      const padY = tightPrecision ? 130 : 260;
+      pause.cam = { zoom: cam.zoom, x: cam.scrollX, y: cam.scrollY, toZoom: clamp(Math.min(cam.width / (maxX - minX + padX), cam.height / (maxY - minY + padY)), cam.zoom, cam.zoom * zoomMax), toX: (minX + maxX) / 2 - cam.width / 2, toY: (minY + maxY) / 2 - cam.height / 2 };
     }
     const tag = this.net2Tag(actor);
     if (tag) this.net?.sendAction('combo-pause', tag);
@@ -4457,8 +4623,31 @@ export class MatchScene extends Phaser.Scene {
       if (pause?.zoomPlayer) this.resistShieldClear();
     }
     if (pause?.cam) this.cameras.main.setZoom(pause.cam.zoom).setScroll(pause.cam.x, pause.cam.y); // la cámara vuelve a como estaba
+    if (pause?.depthBoost) {
+      // (cambio 896) si mientras tanto se apagó el oscurecido del tutorial (o el de TIEMPO LENTO), sin realce
+      const keep = !!this.guideDim?.visible || this.slowDimA > 0;
+      this.player.depthBoost = keep ? pause.depthBoost.player : 0;
+      this.ball.depthBoost = keep ? pause.depthBoost.ball : 0;
+    }
+    if (this.comboControlsHidden) {
+      this.joy.setHidden(false);
+      this.dashBtn.setVisible(!this.g6UiHidden);
+      this.smashBtn.setVisible(!this.g6UiHidden);
+      this.comboControlsHidden = false;
+    }
     pause?.dim.destroy();
+    pause?.fx?.destroy();
     pause?.aim?.graphics.destroy();
+    pause?.gesture?.graphics.destroy();
+    pause?.gesture?.hand?.destroy();
+    if (pause?.gesture) {
+      // (cambio 897) vuelven el marcador y el botón de cambiar personaje (el marcador, con la opacidad que le toque en el siguiente cuadro)
+      this.hud.setAlpha(this.g6Zoom() ? 0 : this.guideDim?.visible ? 0.3 : 1);
+      this.skinBtn?.setVisible(this.guide === 'l9');
+      this.controlsBackdrop?.setVisible(true);
+      this.tickGuideUiDim(!!this.guideDim?.visible);
+    }
+    this.hideComboGestureTutorial();
     for (const sp of pause?.frozen ?? []) if (sp.active && sp.anims?.isPaused) sp.anims.resume();
     if (releaseCharge) pause?.actor.ch.releaseComboCharge();
   }
@@ -4479,11 +4668,390 @@ export class MatchScene extends Phaser.Scene {
     });
   }
 
+  private createComboGesture(pause: NonNullable<MatchScene['comboPause']>, kind: ComboKind) {
+    const dir = this.player.dir > 0 ? 1 : -1;
+    const deep = COURT.left + (COURT.right - COURT.left) * 0.77;
+    const mid = COURT.left + (COURT.right - COURT.left) * 0.64;
+    const y0 = COURT.top + 38;
+    const y1 = (COURT.top + COURT.bottom) / 2;
+    const y2 = COURT.bottom - 38;
+    const tutorialAgility = kind === 'agility' && this.g9cPoint();
+    // (cambio 896, usuario) nivel 9, P1: las figuras en el lado del RIVAL (antes en tu T, en tu lado)
+    const agilityX = NET_X + (COURT.right - NET_X) * 0.52; // (cambio 900) un poco más arriba y más separados (±125, antes ±92)
+    const precision = precisionTargets(dir, COURT);
+    const targets = kind === 'precision' ? [...precision] : kind === 'spin'
+      ? [{ x: deep, y: y0 }, { x: deep, y: y2 }]
+      : kind === 'strength'
+        ? [{ x: mid, y: y0 }, { x: mid, y: y1 }, { x: mid, y: y2 }]
+        : kind === 'agility'
+          ? (tutorialAgility ? [{ x: agilityX, y: LAT_C - 125 }, { x: agilityX, y: LAT_C + 125 }] : [{ x: mid, y: y0 }, { x: mid, y: y2 }])
+          : [{ x: this.player.x, y: this.player.y }];
+    pause.gesture = {
+      kind,
+      targets,
+      // (cambio 910, usuario) PRECISIÓN con X y EFECTO con cuadrado (antes al revés)
+      shapes: kind === 'spin' ? ['square', 'square'] : kind === 'precision' ? ['x', 'x', 'x', 'x']
+        : kind === 'strength' ? ['v', 'v', 'v'] : kind === 'agility' ? ['triangle', 'triangle'] : ['circle'],
+      selected: null,
+      completed: false,
+      drawing: false,
+      points: [],
+      graphics: this.add.graphics().setDepth(GESTURE_DEPTH),
+      createdAt: this.time.now,
+      eaten: new Map(),
+      passes: new Map(),
+      strokeHits: new Set(),
+      oldStrokes: [],
+    };
+    loadGuideHand(this);
+    // (cambio 899) la instrucción, desde que sale la figura (antes se llamaba desde el TIEMPO LENTO y casi nunca salía)
+    if (this.g9cPoint()) this.showComboGestureTutorial();
+    this.drawComboGesture(pause.gesture);
+  }
+
+  private showComboGestureTutorial() {
+    if (this.comboGestureTitle?.active) return; // (cambio 895) se llama en cada cuadro de la pausa: una sola vez
+    const W = this.scale.width, H = this.scale.height;
+    // (cambio 899, usuario) título amarillo "DESLIZA LA FIGURA"; debajo, qué pasa al completarla
+    // (cambio 900, usuario: "está un poco abajo") al medio de la franja de los controles, que se oscurece (tickGuideUiDim)
+    // (cambio 904, usuario) más grande; PRECISIÓN un poco más arriba; FUERZA y EFECTO, ARRIBA DEL RIVAL (abajo tapaba a tu personaje):
+    // placeComboGestureText los sigue en cada cuadro
+    const kind = this.comboPause?.gesture?.kind;
+    const midY = H - Math.min(360, H * 0.3) / 2 - (kind === 'precision' ? 46 : 0);
+    this.comboGestureTitle = this.add.text(W / 2, midY - 28, '¡DESLIZA LA FIGURA!', { ...textStyle(54, '#ffd23f'), align: 'center', stroke: '#2a1600', strokeThickness: 9 }).setOrigin(0.5).setScrollFactor(0).setDepth(6070);
+    this.comboGestureSub = this.add.text(W / 2, midY + 26, 'Complétala y sale tu golpe', { ...textStyle(32, '#ffffff'), align: 'center', stroke: '#071332', strokeThickness: 7 }).setOrigin(0.5).setScrollFactor(0).setDepth(6070);
+    this.placeComboGestureText();
+    // (cambio 895) la mano ya no va al centro de la pantalla: recorre la figura misma (drawComboGesture)
+  }
+  /** (cambio 904) FUERZA y EFECTO: la instrucción sobre la cabeza del rival (en pantalla, con el zoom de la pausa) */
+  private placeComboGestureText() {
+    const kind = this.comboPause?.gesture?.kind;
+    if (!this.comboGestureTitle?.active || !this.comboGestureSub || (kind !== 'strength' && kind !== 'spin')) return;
+    const cam = this.cameras.main;
+    const h = this.headPos(this.bot);
+    const sy = cam.y + (h.y - cam.scrollY - cam.height / 2) * cam.zoom + cam.height / 2;
+    const y = clamp(sy - 110, 60, this.scale.height * 0.5);
+    this.comboGestureTitle.setY(y);
+    this.comboGestureSub.setY(y + 54);
+  }
+
+  private hideComboGestureTutorial() {
+    this.comboGestureTitle?.destroy();
+    this.comboGestureSub?.destroy();
+    this.comboGestureHand?.destroy();
+    this.comboGestureTitle = undefined;
+    this.comboGestureSub = undefined;
+    this.comboGestureHand = undefined;
+  }
+
+  private beginComboGesture(pointer: Phaser.Input.Pointer) {
+    const pause = this.comboPause;
+    const gesture = pause?.gesture;
+    if (!pause || !gesture || pause.actor !== this.player) {
+      this.tapPrecisionTarget(pointer);
+      return;
+    }
+    // (cambio 895) en el TUTORIAL (nivel 9) se puede reintentar tras fallar: la figura se vuelve a formar
+    if (gesture.failedAt !== undefined && this.g9cPoint() && this.time.now - gesture.failedAt > 600) {
+      gesture.failedAt = undefined;
+      gesture.selected = null;
+      gesture.chosenAt = undefined;
+      gesture.eaten.clear();
+      gesture.passes.clear();
+      gesture.oldStrokes = [];
+      gesture.points = [];
+      gesture.createdAt = this.time.now - handStartMs(shapeLayout(gesture.shapes[0], true)); // ya formada: se desliza en seguida
+    }
+    if (gesture.completed || gesture.failedAt !== undefined) return; // (cambio 895) un solo intento: completado o fallado ya no cambia
+    const p = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    gesture.drawing = true;
+    if (gesture.points.length > 1) gesture.oldStrokes.push(gesture.points); // (cambio 902) X: el trazo anterior queda dibujado
+    gesture.points = [new Phaser.Math.Vector2(p.x, p.y)];
+    gesture.strokeHits.clear();
+    // (cambio 904, usuario) el primer toque ELIGE la figura (la más cercana al dedo): las demás se apagan rápido y ya no cuentan
+    if (gesture.selected === null) {
+      const figs = this.gestureFigs(gesture);
+      gesture.selected = figs.reduce((b, f, i) => (Phaser.Math.Distance.Squared(f.cx, f.cy, p.x, p.y) < Phaser.Math.Distance.Squared(figs[b].cx, figs[b].cy, p.x, p.y) ? i : b), 0);
+      gesture.chosenAt = this.time.now;
+    }
+    this.eatGestureDots(gesture, p.x, p.y);
+    this.drawComboGesture(gesture);
+  }
+
+  private moveComboGesture(pointer: Phaser.Input.Pointer) {
+    const gesture = this.comboPause?.gesture;
+    if (!gesture?.drawing) return;
+    const p = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    const last = gesture.points[gesture.points.length - 1];
+    if (!last || Phaser.Math.Distance.Between(last.x, last.y, p.x, p.y) > 3) {
+      // (cambio 901) entre dos lecturas del dedo se revisa el tramo entero (un deslizamiento rápido no se salta círculos)
+      if (last) {
+        const steps = Math.ceil(Phaser.Math.Distance.Between(last.x, last.y, p.x, p.y) / 6);
+        for (let k = 1; k < steps; k++) this.eatGestureDots(gesture, last.x + ((p.x - last.x) * k) / steps, last.y + ((p.y - last.y) * k) / steps);
+      }
+      gesture.points.push(new Phaser.Math.Vector2(p.x, p.y));
+    }
+    this.eatGestureDots(gesture, p.x, p.y);
+    // (cambio 901, usuario) se borraron TODOS los círculos de una figura: completada en el acto (sin esperar a soltar)
+    const full = this.gestureEatenFull(gesture);
+    if (full >= 0) {
+      gesture.drawing = false;
+      this.resolveComboGesture(gesture, true, full);
+      return;
+    }
+    this.drawComboGesture(gesture);
+  }
+
+  /**
+   * (cambio 904) cada figura: su centro (mundo) y su dibujo. RESISTENCIA: el aro va SOBRE el escudo (centro y tamaño del escudo azul de la
+   * pausa, fx/comboPauseFx.ts; si aún no está, el del escudo naranja)
+   */
+  private gestureFigs(gesture: NonNullable<NonNullable<MatchScene['comboPause']>['gesture']>) {
+    const zoom = this.cameras.main.zoom;
+    const big = this.g9cPoint();
+    return gesture.targets.map((t, i) => {
+      const shape = gesture.shapes[i];
+      if (shape === 'circle') {
+        const sh = this.comboPause?.fx?.shield ?? (this.resistAura ? { cx: this.resistAura.bubble.x, cy: this.resistAura.bubble.y, r: this.resistAura.r } : null);
+        if (sh) return { cx: sh.cx, cy: sh.cy, layout: shapeLayout(shape, big, sh.r * zoom) };
+      }
+      const c = this.P(t.x, t.y);
+      return { cx: c.x, cy: c.y, layout: shapeLayout(shape, big) };
+    });
+  }
+  /** (cambio 901) posiciones (mundo) de los círculos de cada figura */
+  private gestureDotsWorld(gesture: NonNullable<NonNullable<MatchScene['comboPause']>['gesture']>) {
+    const zoom = this.cameras.main.zoom;
+    return this.gestureFigs(gesture).map(({ cx, cy, layout: l }) => ({
+      r: l.r,
+      center: l.dots.findIndex((d) => Math.abs(d.x) < 0.5 && Math.abs(d.y) < 0.5),
+      dots: l.dots.map((d) => ({ x: cx + d.x / zoom, y: cy + d.y / zoom })),
+    }));
+  }
+  /** (cambio 901, usuario) el dedo pasa por un círculo: desaparece (se anota cuándo, para su animación). Solo los de la figura elegida */
+  private eatGestureDots(gesture: NonNullable<NonNullable<MatchScene['comboPause']>['gesture']>, x: number, y: number) {
+    const zoom = this.cameras.main.zoom;
+    const now = this.time.now;
+    const t = now - gesture.createdAt;
+    this.gestureDotsWorld(gesture).forEach((f, i) => {
+      if (gesture.selected !== null && gesture.selected !== i) return;
+      const reach = (f.r + 16) / zoom;
+      f.dots.forEach((d, j) => {
+        const key = `${i}:${j}`;
+        if (gesture.eaten.has(key) || t < handStartMs(shapeLayout(gesture.shapes[i], this.g9cPoint())) * 0.6) return;
+        if (Phaser.Math.Distance.Between(d.x, d.y, x, y) > reach || gesture.strokeHits.has(key)) return;
+        gesture.strokeHits.add(key);
+        const n = (gesture.passes.get(key) ?? 0) + 1;
+        gesture.passes.set(key, n);
+        // (cambio 902, usuario) en la X el círculo del CENTRO queda hasta el 2.º trazo (lo cruzan las dos diagonales)
+        const center = gesture.shapes[i] === 'x' && f.center === j;
+        if (n >= (center ? 2 : 1)) gesture.eaten.set(key, now);
+      });
+    });
+  }
+  /** índice de una figura con todos sus círculos borrados, o -1 */
+  private gestureEatenFull(gesture: NonNullable<NonNullable<MatchScene['comboPause']>['gesture']>) {
+    return this.gestureDotsWorld(gesture).findIndex((f, i) => f.dots.every((_, j) => gesture.eaten.has(`${i}:${j}`)));
+  }
+
+  private endComboGesture(pointer: Phaser.Input.Pointer) {
+    const gesture = this.comboPause?.gesture;
+    if (!gesture?.drawing) return;
+    const p = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    gesture.points.push(new Phaser.Math.Vector2(p.x, p.y));
+    this.eatGestureDots(gesture, p.x, p.y);
+    gesture.drawing = false;
+    // la figura con más círculos borrados: con casi todos (GESTURE_OK) vale; si no, falló. Un toque suelto (sin borrar nada) no cuenta
+    const figs = this.gestureDotsWorld(gesture);
+    const frac = figs.map((f, i) => f.dots.filter((_, j) => gesture.eaten.has(`${i}:${j}`)).length / Math.max(1, f.dots.length));
+    const best = gesture.selected ?? frac.reduce((b, v, i) => (v > frac[b] ? i : b), 0);
+    const bounds = gesture.points.reduce((b, q) => b.setSize(Math.max(b.width, Math.abs(q.x - b.x)), Math.max(b.height, Math.abs(q.y - b.y))), new Phaser.Geom.Rectangle(gesture.points[0].x, gesture.points[0].y, 0, 0));
+    const spread = gesture.points.length > 3 && Math.max(bounds.width, bounds.height) > 24;
+    if (!spread && frac[best] === 0) {
+      // un toque suelto: no cuenta y se puede elegir otra figura
+      gesture.points = [];
+      if (!gesture.oldStrokes.length) {
+        gesture.selected = null;
+        gesture.chosenAt = undefined;
+      }
+      this.drawComboGesture(gesture);
+      return;
+    }
+    // (cambio 902, usuario) la X (EFECTO) se hace en DOS deslizamientos (una diagonal y la otra): al soltar no se juzga, se sigue con el otro
+    // trazo; se completa al borrar todos sus círculos (moveComboGesture) o, si se acaba la pausa, sale debilitado. Las demás figuras, de un trazo
+    // (cambio 910) va por la FIGURA (la X la tiene ahora PRECISIÓN), no por la pasiva
+    if (gesture.shapes[best] === 'x') {
+      this.drawComboGesture(gesture);
+      return;
+    }
+    this.resolveComboGesture(gesture, frac[best] >= GESTURE_OK, best);
+  }
+
+  /** (cambio 901) completado (sale el golpe) o fallado; `nearest` = la figura elegida */
+  private resolveComboGesture(gesture: NonNullable<NonNullable<MatchScene['comboPause']>['gesture']>, ok: boolean, nearest: number) {
+    gesture.selected = nearest;
+    gesture.completed = ok;
+    if (gesture.completed) {
+      gesture.completedAt = this.time.now;
+      // (cambio 904, usuario) el trazo del dedo se ADAPTA a la figura perfecta (solo la línea) y luego se une a la mira
+      gesture.morph = this.gestureMorph(gesture, nearest);
+      // (cambio 899, usuario) figura completa = sale el golpe: la pausa termina en lo que tarda el zoom en volver (COMBO.gestureZoomTransitionMs,
+      // se ve el brillo y la mira) y se quita la instrucción. En PRECISIÓN, la pausa termina al llegar a su releaseAtRemaining: se cuenta desde ahí
+      const pause = this.comboPause;
+      if (pause) {
+        const release = gesture.kind === 'precision' ? COMBO.precisionReleaseMs : 0;
+        pause.remaining = Math.min(pause.remaining, release + COMBO.gestureZoomTransitionMs); // el zoom vuelve suave en ese tiempo
+      }
+      this.hideComboGestureTutorial();
+      this.comboPause?.fx?.pulse(); // (cambio 903) RESISTENCIA: pulso del escudo al completar la figura
+      vibrate(30);
+    } else gesture.failedAt = this.time.now;
+    if (gesture.kind === 'precision' && this.comboPause?.aim) {
+      this.comboPause.aim.selected = gesture.completed ? nearest : null;
+      this.comboPause.aim.tapped = gesture.completed;
+      this.comboPause.aim.releaseAtRemaining = gesture.completed ? COMBO.precisionReleaseMs : undefined;
+    }
+    if (gesture.kind === 'spin' && gesture.completed) this.comboSpinSide = nearest === 0 ? -1 : 1;
+    if (gesture.kind === 'strength' && gesture.completed) this.comboStrengthSide = nearest === 0 ? -1 : nearest === 2 ? 1 : 0;
+    if (gesture.kind === 'agility' && gesture.completed) this.comboAgilitySide = nearest === 0 ? -1 : 1;
+    // (cambio 906, usuario: "llené el otro triángulo y no tiró la pelota hacia él") AGILIDAD y FUERZA: el golpe va a la figura completada
+    this.comboGestureAim = gesture.completed && (gesture.kind === 'agility' || gesture.kind === 'strength') ? { ...gesture.targets[nearest] } : null;
+    this.drawComboGesture(gesture);
+  }
+
+  /**
+   * (cambio 904) del trazo del usuario a la figura PERFECTA: los dos caminos con MORPH_N puntos repartidos parejo. En las cerradas (triángulo,
+   * cuadrado, aro) la perfecta empieza en el punto más cercano a donde empezaste y va en tu sentido, así la línea se acomoda sin cruzarse
+   */
+  private gestureMorph(gesture: NonNullable<NonNullable<MatchScene['comboPause']>['gesture']>, i: number) {
+    const N = 64;
+    const zoom = this.cameras.main.zoom;
+    const fig = this.gestureFigs(gesture)[i];
+    const user = [...gesture.oldStrokes, gesture.points].flat().map((q) => ({ x: q.x, y: q.y }));
+    const perfect = fig.layout.strokes.flat().map((q) => ({ x: fig.cx + q.x / zoom, y: fig.cy + q.y / zoom }));
+    if (user.length < 2 || perfect.length < 2) return undefined;
+    const from = resamplePath(user, N);
+    const shape = gesture.shapes[i];
+    const closed = shape === 'triangle' || shape === 'square' || shape === 'circle';
+    let to = resamplePath(perfect, N);
+    const cost = (c: { x: number; y: number }[]) => c.reduce((s, q, k) => s + Math.hypot(q.x - from[k].x, q.y - from[k].y), 0);
+    if (closed) {
+      const ring = to.slice(0, N - 1);
+      let best = to;
+      let bestCost = Infinity;
+      for (const dir of [1, -1]) {
+        const seq = dir > 0 ? ring : [...ring].reverse();
+        for (let s = 0; s < seq.length; s++) {
+          const c = Array.from({ length: N }, (_, k) => seq[(s + k) % seq.length]);
+          const v = cost(c);
+          if (v < bestCost) {
+            bestCost = v;
+            best = c;
+          }
+        }
+      }
+      to = best;
+    } else if (cost([...to].reverse()) < cost(to)) to = [...to].reverse();
+    return { from, to, cx: fig.cx, cy: fig.cy };
+  }
+
+  /**
+   * (cambio 895, usuario) las figuras del gesto son CÍRCULOS del color de la pasiva (fx/comboGestureFx.ts); una mano recorre la primera figura
+   * hasta que deslizas. (cambio 901) al pasar el dedo los círculos desaparecen y queda la LÍNEA del trazo, con los colores del brillo de la
+   * ESTRELLA (arcoíris que cambia, como starPowerFx). (cambio 904) Al completar, esa línea se acomoda a la figura perfecta (MORPH_MS), se cierra
+   * sobre la MIRA (JOIN_MS) y la mira, del mismo arcoíris, brilla; luego sale el golpe. Al fallar, los círculos se separan y se apagan.
+   * Se redibuja en cada cuadro de la pausa (tickComboPause).
+   */
+  /** (cambio 901-902) línea del trazo, arcoíris de la estrella; se apaga al fallar */
+  private drawGestureLine(g: Phaser.GameObjects.Graphics, pts: { x: number; y: number }[], failedAt: number | undefined, zoom: number, now: number, alpha = 1) {
+    if (pts.length < 2) return;
+    const fade = (failedAt !== undefined ? Math.max(0, 1 - (now - failedAt) / 400) : 1) * alpha;
+    if (fade <= 0) return;
+    for (let i = 1; i < pts.length; i++) g.lineStyle(16 / zoom, starHue(now, i, 0.62), 0.3 * fade).lineBetween(pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
+    for (let i = 1; i < pts.length; i++) g.lineStyle(7 / zoom, starHue(now, i, 0.7), fade).lineBetween(pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
+  }
+  /** (cambio 904) la MIRA del arcoíris de la línea, con brillo; `k` 0..1 (aparece) */
+  private drawRainbowAim(g: Phaser.GameObjects.Graphics, x: number, y: number, zoom: number, now: number, k: number) {
+    if (k <= 0) return;
+    const col = starHue(now, 0, 0.66);
+    const R = (26 * (1.35 - 0.35 * k)) / zoom;
+    const glow = 0.35 + 0.25 * Math.sin(now / 70);
+    g.fillStyle(col, glow * k).fillCircle(x, y, R + 12 / zoom);
+    g.lineStyle(9 / zoom, col, 0.4 * k).strokeCircle(x, y, R);
+    g.lineStyle(4 / zoom, col, k).strokeCircle(x, y, R);
+    g.lineStyle(1.6 / zoom, 0xffffff, k).strokeCircle(x, y, R);
+    const t0 = R * 0.5;
+    const t1 = R * 1.5;
+    g.lineStyle(4 / zoom, col, k);
+    g.lineBetween(x - t1, y, x - t0, y).lineBetween(x + t0, y, x + t1, y).lineBetween(x, y - t1, x, y - t0).lineBetween(x, y + t0, x, y + t1);
+    g.fillStyle(0xffffff, k).fillCircle(x, y, 4 / zoom);
+  }
+
+  private drawComboGesture(gesture: NonNullable<NonNullable<MatchScene['comboPause']>['gesture']>) {
+    const g = gesture.graphics.clear();
+    const color = Object.values(PASSIVES).find((d) => d.id === gesture.kind)?.color ?? 0xffd23f;
+    const zoom = this.cameras.main.zoom;
+    const now = this.time.now;
+    const t = now - gesture.createdAt;
+    this.placeComboGestureText();
+    let hint: { x: number; y: number; layout: ReturnType<typeof shapeLayout> } | null = null;
+    this.gestureFigs(gesture).forEach(({ cx, cy, layout }, i) => {
+      const chosen = gesture.selected === i;
+      // (cambio 904) las que no elegiste se apagan apenas eliges una (con el primer toque)
+      const otherAt = gesture.selected !== null && !chosen ? (gesture.chosenAt ?? gesture.completedAt) : undefined;
+      drawGestureShape(g, cx, cy, zoom, layout, color, {
+        t,
+        done: gesture.completedAt !== undefined && chosen ? now - gesture.completedAt : undefined,
+        other: otherAt !== undefined ? (now - otherAt) * 1.6 : undefined,
+        fail: gesture.failedAt !== undefined ? now - gesture.failedAt : undefined,
+        aim: false,
+        eatenAgo: (j) => {
+          const at = gesture.eaten.get(`${i}:${j}`);
+          return at === undefined ? undefined : now - at;
+        },
+      });
+      if (hint === null && (gesture.selected === null || chosen)) hint = { x: cx, y: cy, layout };
+    });
+    const m = gesture.morph;
+    if (m && gesture.completedAt !== undefined) {
+      // (cambio 904, usuario) completada: el trazo se ACOMODA a la figura perfecta, luego se une a la MIRA y la mira brilla
+      const e = now - gesture.completedAt;
+      const MORPH_MS = 260;
+      const JOIN_MS = 200;
+      const mk = Phaser.Math.Easing.Cubic.InOut(Math.min(1, e / MORPH_MS));
+      const aim = this.comboPause?.aim;
+      const target = gesture.kind === 'precision' && aim ? aim.cursor : { x: m.cx, y: m.cy };
+      const jk = Phaser.Math.Easing.Cubic.In(Math.min(1, Math.max(0, (e - MORPH_MS - 60) / JOIN_MS)));
+      const pts = m.from.map((q, k) => {
+        const px = q.x + (m.to[k].x - q.x) * mk;
+        const py = q.y + (m.to[k].y - q.y) * mk;
+        return { x: px + (target.x - px) * jk, y: py + (target.y - py) * jk };
+      });
+      this.drawGestureLine(g, pts, undefined, zoom, now, 1 - jk * 0.85);
+      if (gesture.kind !== 'precision') this.drawRainbowAim(g, target.x, target.y, zoom, now, Math.min(1, Math.max(0, (e - MORPH_MS) / 160)));
+    } else {
+      // la LÍNEA del trazo (se va armando con el dedo): arcoíris de la estrella; se apaga al fallar
+      for (const pts of [...gesture.oldStrokes, gesture.points]) this.drawGestureLine(g, pts, gesture.failedAt, zoom, now);
+    }
+    // la mano que muestra el recorrido: con la figura ya formada y hasta que empiezas a deslizar
+    const h = hint as { x: number; y: number; layout: ReturnType<typeof shapeLayout> } | null;
+    const showHand = !!h && !gesture.drawing && !gesture.completed && gesture.failedAt === undefined && t >= handStartMs(h.layout);
+    const at = showHand && h ? handAt(h.layout, h.x, h.y, zoom, t - handStartMs(h.layout)) : null;
+    if (at) {
+      // (cambio 896, usuario: "quita la línea") la mano sola, sin trazo
+      if (!gesture.hand && this.textures.exists(GUIDE_HAND.key)) {
+        gesture.hand = this.add.image(at.x, at.y, GUIDE_HAND.key).setOrigin(GUIDE_HAND.tipX, GUIDE_HAND.tipY).setDepth(GESTURE_DEPTH + 1);
+      }
+      if (!this.textures.exists(GUIDE_HAND.key)) loadGuideHand(this);
+      gesture.hand?.setPosition(at.x, at.y).setScale((GUIDE_HAND.width * 0.75) / (gesture.hand.width * zoom)).setVisible(true);
+    } else gesture.hand?.setVisible(false);
+  }
+
   /**
    * (02-12-2026, usuario: "mira un poco pequeña; del color de la pasiva y algo mejor") los 4 cuadros con el color de PRECISIÓN (morado): halo,
    * relleno y esquinas tipo visor; el elegido late y su borde se va gastando con el tiempo que queda. La mira, más grande, del mismo color.
    */
-  private drawPrecisionAim(aim: NonNullable<NonNullable<MatchScene['comboPause']>['aim']>, remaining: number, total: number) {
+  private drawPrecisionAim(aim: NonNullable<NonNullable<MatchScene['comboPause']>['aim']>, remaining: number, total: number, reticleOnly = false) {
     const g = aim.graphics.clear();
     const col = Object.values(PASSIVES).find((d) => d.id === 'precision')?.color ?? 0xa66bff; // color de PRECISIÓN (characterPassives)
     const light = 0xe3d2ff;
@@ -4492,7 +5060,8 @@ export class MatchScene extends Phaser.Scene {
     const pulse = 0.5 + 0.5 * Math.sin(this.time.now / 140);
     const left = Math.max(0, Math.min(1, remaining / total));
     const quad = (x: number, y: number, h: number) => [this.P(x - h, y - h), this.P(x - h, y + h), this.P(x + h, y + h), this.P(x + h, y - h)];
-    aim.targets.forEach(({ x, y }, i) => {
+    // (cambio 903) mientras haces la figura: solo la mira (sobre la pelota), sin los cuadros
+    if (!reticleOnly) aim.targets.forEach(({ x, y }, i) => {
       const on = i === aim.selected;
       const size = COMBO.precisionTargetHalfSize * (on ? 1 + 0.08 * pulse : 1);
       // halo
@@ -4541,10 +5110,13 @@ export class MatchScene extends Phaser.Scene {
       g.lineBetween(x - reach, y, x - gap, y).lineBetween(x + gap, y, x + reach, y);
       g.lineBetween(x, y - reach, x, y - gap).lineBetween(x, y + gap, x, y + reach);
     };
-    g.fillStyle(col, 0.18 + 0.1 * pulse).fillCircle(x, y, radius + 6 / zoom);
+    // (cambio 904, usuario) figura completada: la mira del mismo arcoíris que la línea de la figura, brillando
+    const rainbow = !!this.comboPause?.gesture?.completed;
+    const mcol = rainbow ? starHue(this.time.now, 0, 0.66) : col;
+    g.fillStyle(mcol, (rainbow ? 0.35 : 0.18) + 0.1 * pulse).fillCircle(x, y, radius + (rainbow ? 12 : 6) / zoom);
     crosshair(7, dark, 0.9);
-    crosshair(3.5, col);
-    crosshair(1.4, light);
+    crosshair(3.5, mcol);
+    crosshair(1.4, rainbow ? 0xffffff : light);
     g.fillStyle(0xffffff).fillCircle(x, y, 3 / zoom);
   }
 
@@ -4576,9 +5148,12 @@ export class MatchScene extends Phaser.Scene {
         const row = vertical ? (d.y > 0 ? 2 : 0) : current - current % 2;
         aim.selected = row + col;
       }
-      if (aim.selected !== null) aim.releaseAtRemaining ??= Math.max(0, pause.remaining - COMBO.precisionReleaseMs);
+      if (aim.selected !== null && !pause.gesture) aim.releaseAtRemaining ??= Math.max(0, pause.remaining - COMBO.precisionReleaseMs);
     }
-    const target = aim && (aim.selected === null ? aim.center : aim.targets[aim.selected]);
+    const gesture = pause.gesture;
+    const target = gesture?.completed && gesture.selected !== null
+      ? gesture.targets[gesture.selected]
+      : aim && (aim.selected === null ? aim.center : aim.targets[aim.selected]);
     pause.remaining = Math.max(0, pause.remaining - deltaMs);
     const remaining = pause.remaining - (aim?.releaseAtRemaining ?? 0);
     pause.onProgress?.(1 - pause.remaining / pause.total);
@@ -4591,20 +5166,51 @@ export class MatchScene extends Phaser.Scene {
     if (pause.cam) {
       // entra en 0,3 s y vuelve en los últimos 0,3 s (suave)
       const c = pause.cam;
-      const raw = Math.min(1, (pause.total - pause.remaining) / 300, Math.max(0, remaining) / 300);
+      const transitionMs = COMBO.gestureZoomTransitionMs;
+      const raw = Math.min(1, (pause.total - pause.remaining) / transitionMs, Math.max(0, remaining) / transitionMs);
       const k = raw * raw * (3 - 2 * raw);
       this.cameras.main.setZoom(c.zoom + (c.toZoom - c.zoom) * k).setScroll(c.x + (c.toX - c.x) * k, c.y + (c.toY - c.y) * k);
     }
+    // (cambio 901, usuario: "el rival debe estar quieto con su frame") lo que empiece a animarse durante la pausa (p. ej. el guion que lo
+    // vuelve a poner a correr) también se congela: los demás quedan quietos en su cuadro hasta el final de la pausa
+    for (const a of this.everyone()) {
+      if (a === pause.actor) continue;
+      for (const sp of spritesIn(a.ch)) {
+        if (!sp.anims?.isPlaying) continue;
+        sp.anims.pause();
+        (pause.frozen ??= []).push(sp);
+      }
+    }
+    if (gesture) this.drawComboGesture(gesture);
     this.renderActorPose(pause.actor);
     this.ball.render(0);
+    // (cambio 903) efectos de la pasiva (EFECTO, AGILIDAD, RESISTENCIA)
+    if (pause.fx) {
+      const a = pause.actor;
+      const f = project(a.x, a.y);
+      const head = this.headPos(a);
+      const b = project(this.ball.s.x, this.ball.s.y, this.ball.s.z);
+      const bg = project(this.ball.s.x, this.ball.s.y, 0);
+      pause.fx.update(deltaMs / 1000, 1 - pause.remaining / pause.total, {
+        footX: f.sx, footY: f.sy, bodyH: Math.max(60, f.sy - head.y), actorDepth: f.sy + 6000, // sobre los oscurecidos (como el personaje realzado)
+        ballX: b.sx, ballY: b.sy, ballDepth: bg.sy + 2 + 6000, ballK: b.s,
+      });
+    }
     if (remaining > 0) {
       if (aim && target) {
-        aim.cursor.lerp(this.P(target.x, target.y), 1 - Math.exp(-deltaMs / 24));
-        if (pause.actor === this.player) this.drawPrecisionAim(aim, remaining, aim.selected === null ? pause.total : COMBO.precisionReleaseMs);
+        // (cambio 903, usuario) TU PRECISIÓN con figura: la mira sigue a la pelota hasta completar la figura y luego viaja SUAVE al objetivo
+        const mine = pause.actor === this.player && !!gesture;
+        if (mine && !gesture.completed) aim.cursor.copy(this.P(this.ball.s.x, this.ball.s.y, this.ball.s.z));
+        else aim.cursor.lerp(this.P(target.x, target.y), 1 - Math.exp(-deltaMs / (mine ? 110 : 24)));
+        if (pause.actor === this.player) {
+          if (!gesture || gesture.completed) this.drawPrecisionAim(aim, remaining, aim.selected === null ? pause.total : COMBO.precisionReleaseMs);
+          else this.drawPrecisionAim(aim, remaining, pause.total, true);
+        }
       }
       return;
     }
     this.clearComboPause(false);
+    this.comboGesturePerfect = gesture?.completed ?? true;
     pause.fire(target);
     pause.actor.ch.releaseComboCharge();
   }
@@ -4670,11 +5276,11 @@ export class MatchScene extends Phaser.Scene {
 
   /** (07-12-2026) brillo de estrella sobre `a` (fx/starPowerFx.ts); uno a la vez por personaje y se corta al usar el COMBO */
   private starGlows = new Map<Actor, () => void>();
-  private starGlow(a: Actor) {
+  private starGlow(a: Actor, ms = STAR_GLOW_MS) {
     this.starGlows.get(a)?.();
-    const stop = starPowerGlow(this, a.ch);
+    const stop = starPowerGlow(this, a.ch, ms);
     this.starGlows.set(a, stop);
-    this.time.delayedCall(STAR_GLOW_MS + 50, () => this.starGlows.get(a) === stop && this.starGlows.delete(a));
+    this.time.delayedCall(ms + 50, () => this.starGlows.get(a) === stop && this.starGlows.delete(a));
   }
   private stopStarGlow(a: Actor) {
     this.starGlows.get(a)?.();
@@ -8236,7 +8842,7 @@ export class MatchScene extends Phaser.Scene {
    * (29-11-2026, usuario) EMPUJÓN DE LA ZONA: el que devuelve una pelota de alguien EN ZONA (salvo la cortita) es ARRASTRADO hacia atrás durante
    * 1 s (pierde ese segundo: sin moverse ni golpear) con el sprite de recibir golpe y polvo; luego suelta. La carga máxima lateral usa el mismo empuje.
    */
-  private zonePush(a: Actor, alreadyOnGround = false, extraMs = 0, sync = false) {
+  private zonePush(a: Actor, alreadyOnGround = false, extraMs = 0, sync = false, distanceK = 1) {
     if (a.vanished || a.racket || this.phase !== 'rally') return;
     const isPlayer = a === this.player;
     const MS = ZONE_PUSH_MS + extraMs; // (02-12-2026, usuario) COMBO de FUERZA: como la ZONA, 1 s más (extraMs)
@@ -8247,7 +8853,7 @@ export class MatchScene extends Phaser.Scene {
       if (a.stun > 0 && a.stun <= 0.3) a.stun = 0;
     });
     if (isPlayer) stopMotion(this.motion);
-    const DIST = 95;
+    const DIST = 95 * Math.max(1, distanceK);
     const to = a.dir > 0 ? clamp(a.x - DIST, P_X[0], P_X[1]) : knockbackX(a.x, B_X[1], DIST);
     this.tweens.add({ targets: a, x: to, duration: 800, ease: 'Cubic.easeOut' });
     this.playZoneShove(a, MS, alreadyOnGround);
@@ -10712,6 +11318,7 @@ export class MatchScene extends Phaser.Scene {
     this.returnShove = null;
     this.zonePushOn = null;
     this.zonePushLong = false;
+    this.zonePushDistance = 1;
     this.stopCharge();
     this.disarmUnusedSmash(); // ESPECIAL armado que no se usó en el punto: se desarma y queda listo otra vez
     this.netRivalArmed = false; // (red) el del rival también
@@ -10984,7 +11591,9 @@ export class MatchScene extends Phaser.Scene {
     const g7Lock = (this.g7Point() !== null && !this.g7DashReady()) || this.g9cLocked(); // (27-11-2026) nivel 7: solo el DEFENSIVO de su pausa // (02-12-2026) nivel 9, P1: todo bloqueado
     const lock = this.serveLock || !!this.player.racket || !!this.duel || this.player.stun > 0 || (!!this.spKind() && !this.spDefWait()) || this.g4LockAbilities() || (this.g5Point() !== null && !g5SpReady) || g6Lock || g7Lock;
     // (26-11-2026, usuario) nivel 4, P1: el ESPECIAL se ve ENCENDIDO al pedirlo (aunque sea el resto del saque); DEFENSIVO apagado en los 3 guiados
+    const g6UltiReady = this.g6Point() === 1 && this.g6St === 'uwait' && this.g6UltiGate();
     const g4Spec = (this.g4Point() === 0 && this.g4St === 'wait') || g5SpReady || this.g9SpecialReady(); // (02-12-2026, usuario) nivel 9: ESPECIAL encendido en ¡RIVAL SIN RAQUETA!
+    const tutorialPowerFocus = g6UltiReady || this.g9SpecialReady();
     const want = (btn: AbilityButton, key: UnlockKey, extraLock = false, force = false) => {
       const on = force || (!lock && !extraLock && this.unlocked(key));
       if (btn.enabled !== on) btn.setEnabled(on);
@@ -10992,7 +11601,7 @@ export class MatchScene extends Phaser.Scene {
     want(this.dashBtn, 'defensive', this.g9Point() || this.l2DefLocked() || this.liveLock.dash || this.g4Point() !== null || this.g5Point() !== null || this.g6Point() === 1 || this.g6Point() === 2 || (this.guide === 'l5' && !!this.remateCine)); // (26-11-2026, usuario) nivel 5 guiado: DEFENSIVO apagado (ESPECIAL y SMASH)
     // en modo ULTI el botón del ESPECIAL usa el desbloqueo de la ULTI; y (21-11-2026, usuario) sin ULTI contra ULTI: si el rival lanzó la suya
     // primero, la tuya queda apagada hasta que el que recibe su golpe recupere la raqueta
-    want(this.smashBtn, this.smashBtn.inferno ? 'ulti' : 'special', this.liveLock.spec || (this.smashBtn.inferno && this.ultiBlocked('player')) || this.g7Point() !== null || (this.g9Point() && !this.g9CanPressPower()), g4Spec);
+    want(this.smashBtn, this.smashBtn.inferno ? 'ulti' : 'special', this.liveLock.spec || (this.smashBtn.inferno && this.ultiBlocked('player')) || this.g7Point() !== null || (this.g9Point() && !this.g9CanPressPower()), g4Spec || tutorialPowerFocus);
   }
 
   /** ¿La habilidad está desbloqueada para tu nivel? (domain/unlocks.ts; en modo desarrollo el perfil es nivel 20) */
@@ -11768,12 +12377,17 @@ export class MatchScene extends Phaser.Scene {
       if (pl.ch.lunge(side)) pl.ch.lungeSync(COMBO.agilityPauseMs / 1000);
       else pl.ch.swing();
     }
+    // La estirada llega primero a la pelota y se queda congelada en su frame de carga hasta completar el gesto.
+    this.time.delayedCall(500, () => { if (this.comboPause === pause) pl.ch.holdComboAgility(); });
     this.stopCharge();
     const x0 = pl.x;
     const y0 = pl.y;
-    pause.onProgress = (p) => {
-      // (02-12-2026, usuario: "que llegue un poco más rápido a la pelota") llega al 70 % de la pausa y sale rápido (antes Sine.InOut en toda)
-      const k = Phaser.Math.Easing.Cubic.Out(Math.min(1, p / 0.7));
+    const t0 = this.time.now;
+    pause.onProgress = () => {
+      // (02-12-2026, usuario: "que llegue un poco más rápido a la pelota") llega rápido y se queda en su cuadro de carga
+      // (cambio 899) por TIEMPO (llega en 0,7 s, con el sprite que se congela a los 0,5 s), no por la fracción de la pausa: al completar la figura
+      // la pausa se acorta y con la fracción el personaje saltaba de golpe hasta la pelota
+      const k = Phaser.Math.Easing.Cubic.Out(Math.min(1, (this.time.now - t0) / 700));
       pl.x = Phaser.Math.Linear(x0, tx, k);
       pl.y = Phaser.Math.Linear(y0, ty, k);
     };
@@ -11792,12 +12406,21 @@ export class MatchScene extends Phaser.Scene {
     const s = this.ball.s;
     // La estirada normal devuelve un globo; la del Combo de Agilidad devuelve un golpe común.
     // (02-12-2026, usuario) nivel 9, P1: la estirada del COMBO de AGILIDAD va a una esquina (lejos del rival)
-    const corner = normalReturn && this.g9cPoint() ? this.g9cComboCorner() : null;
+    // (cambio 906) con la figura completada, a ESA figura (antes, en el tutorial, siempre a la esquina lejos del rival)
+    const figAim = normalReturn ? this.comboGestureAim : null;
+    if (normalReturn) this.comboGestureAim = null;
+    const corner = figAim ?? (normalReturn && this.g9cPoint() ? this.g9cComboCorner() : null);
     const tgx = corner?.x ?? NET_X + (COURT.right - NET_X) * rand(0.6, 0.85);
-    const tgy = corner?.y ?? LAT_C + rand(-0.45, 0.45) * (HALF_W - 30);
+    const comboAgilityY = this.comboArmed === 'agility' && this.comboAgilitySide !== 0 ? LAT_C + this.comboAgilitySide * (HALF_W - 30) : undefined;
+    const tgy = corner?.y ?? comboAgilityY ?? LAT_C + rand(-0.45, 0.45) * (HALF_W - 30);
     s.z = Math.max(s.z, 18);
-    if (this.g7Point() === 0 || (this.g9cPoint() && this.g9cSt === 'wide')) this.smashableLob(s, NET_X + (COURT.right - NET_X) * 0.5, LAT_C); // (27-11-2026, usuario) nivel 7, P1: globo con círculo (su SMASH) // (02-12-2026, usuario) nivel 9, P1 con AGILIDAD: igual
-    else aimShot(s, tgx, tgy, normalReturn ? SHOT_SPEED : SHOT_SPEED * 0.72, normalReturn ? 38 : 80);
+    if (this.g9cPoint() && this.g9cSt === 'wide') this.smashableLob(s, this.g9cRivalT(), LAT_C); // (cambio 896) círculo en la T del rival
+    else if (this.g7Point() === 0) this.smashableLob(s, NET_X + (COURT.right - NET_X) * 0.5, LAT_C); // (27-11-2026, usuario) nivel 7, P1: globo con círculo (su SMASH) // (02-12-2026, usuario) nivel 9, P1 con AGILIDAD: igual
+    // (cambio 904, usuario) nivel 9, P1: figura bien completada = golpe DIRECTO y muy rápido, como un SUPER SMASH
+    else if (normalReturn && this.g9cPoint() && this.comboGesturePerfect) {
+      aimShot(s, tgx, tgy, SHOT_SPEED * SMASH_SPEED_MULT, 6);
+      this.flattenShot(s, tgx, tgy, SHOT_SPEED * SMASH_SPEED_MULT, 6);
+    } else aimShot(s, tgx, tgy, normalReturn ? SHOT_SPEED : SHOT_SPEED * 0.72, normalReturn ? 38 : 80);
     this.ball.setPower(false);
     // ESPECIAL armado: la estirada NO lo gasta (se pagó su recarga al armarlo) y sigue armado para tu próximo golpe, pero
     // este globo no es un tiro de poder: se apaga el fuego de la pelota y vuelve a encenderse cuando el rival la devuelve
@@ -12108,7 +12731,7 @@ export class MatchScene extends Phaser.Scene {
     intent?: ReturnType<MatchScene['shotFromJoystick']>;
   }, specialAimX?: number, aerialDefensive = false) {
     if (this.comboPause || this.player.racket || this.player.ch.pickingUp || this.serveBlocked(this.player)) return; // 2v2: el resto del saque es de tu compañero
-    const precisionTarget = comboRelease?.target;
+    const precisionTarget = (this.comboArmed === 'precision' || this.comboArmed === 'spin') ? comboRelease?.target : undefined;
     if (this.duelDefend === 'player') {
       this.duelDefend = null;
       this.releaseDuelActors();
@@ -12136,6 +12759,8 @@ export class MatchScene extends Phaser.Scene {
       const far = this.reachDist(this.player, s0) > HIT_RANGE * 0.75;
       if (far && this.reachDist(this.player, s0) > HIT_RANGE && !this.atContact(this.player, s0)) return; // aún viene hacia él: espera
       if (far) this.snapToBall(this.player, true);
+      // La nueva figura aparece solo con el personaje ya colocado frente a la pelota, justo antes del contacto.
+      if (!this.atContact(this.player, this.ball.s, 0.55)) return;
       if (this.startComboPause(this.player, (target) => this.playerHit(false, false, spin ? { target, ...spinAim() } : { target }), this.comboArmed === 'precision')) return;
     }
     // PUNTO ÉPICO: devolución del DASH (defensivo) o de un ESPECIAL / ULTI del rival
@@ -12146,8 +12771,10 @@ export class MatchScene extends Phaser.Scene {
     this.maxPushOn = null;
     const zonePushed = this.zonePushOn === 'player'; // (29-11-2026, usuario) la tiró el rival EN ZONA
     const zonePushLong = zonePushed && this.zonePushLong; // (02-12-2026) o con su COMBO de FUERZA (1 s más)
+    const zonePushDistance = zonePushed ? this.zonePushDistance : 1;
     this.zonePushOn = null;
     this.zonePushLong = false;
+    this.zonePushDistance = 1;
     // INFERNO DRIVE usa el golpe de máxima potencia (como el SMASH) con su propio multiplicador
     const inferno = this.infernoPending;
     // ESPECIAL armado: no sale en el resto del saque (serveLock); queda armado para el siguiente golpe
@@ -12240,11 +12867,11 @@ export class MatchScene extends Phaser.Scene {
       kind = 'side';
       // (02-12-2026, usuario: "la pelota más rápida y no tan globo") golpe fuerte y plano al cuadro elegido
       const boost = (COMBO.precisionSpeed - 1) * comboMasteryMultiplier(masteryLevel(getProfile().masteryPoints));
-      speed = SHOT_SPEED * (1 + boost);
-      margin = COMBO.precisionMargin;
+      speed = SHOT_SPEED * (1 + boost * (this.comboGesturePerfect ? 1 : 0.55));
+      margin = this.comboGesturePerfect ? COMBO.precisionMargin : COMBO.precisionMargin + 8;
     } else if (strengthHit) {
       // Fuerza usa la dirección lateral, incluso al apuntar arriba o abajo.
-      const side = this.shotSide();
+      const side = this.comboStrengthSide !== 0 ? this.comboStrengthSide : this.shotSide();
       tx = netVolley ? depth(0.5, 0.8) : depth(0.6, 0.88);
       ty = lat(side === 0 ? rand(-0.35, 0.35) : side * rand(0.75, 1));
       speed = SHOT_SPEED * (netVolley ? 1.25 : 1);
@@ -12411,10 +13038,14 @@ export class MatchScene extends Phaser.Scene {
     if (strengthHit) {
       tx = aimTx;
       ty = aimTy;
-      speed *= STRENGTH_COMBO.speedMult;
+      speed *= this.comboGesturePerfect ? STRENGTH_COMBO.speedMult : 1.12;
       margin = STRENGTH_COMBO.margin;
     }
-    if (comboKind && !precisionTarget && this.g9cPoint() && !(comboKind === 'spin' && this.comboSpinSide !== 0)) ({ x: tx, y: ty } = this.g9cComboCorner()); // (02-12-2026, usuario) nivel 9, P1: el COMBO a una esquina
+    // (cambio 906) FUERZA con la figura completada: a esa figura (antes, en el tutorial, a la esquina)
+    const figAim = comboKind ? this.comboGestureAim : null;
+    if (comboKind) this.comboGestureAim = null;
+    if (figAim && !precisionTarget) ({ x: tx, y: ty } = figAim);
+    else if (comboKind && !precisionTarget && this.g9cPoint() && !(comboKind === 'spin' && this.comboSpinSide !== 0)) ({ x: tx, y: ty } = this.g9cComboCorner()); // (02-12-2026, usuario) nivel 9, P1: el COMBO a una esquina
     if (this.g7St !== 'dash') s.z = Math.max(s.z, 22);
     // FUERZA (pasiva de Jun): golpes más rápidos, siempre (no globos ni dejadas); se suma aparte de la ZONA
     if (this.passiveStrength > 0 && kind !== 'lob' && kind !== 'drop') speed *= 1 + this.passiveStrength;
@@ -12423,9 +13054,10 @@ export class MatchScene extends Phaser.Scene {
     if (this.zone.active('bot')) speed *= 1 - zoneStatPercent(this.zoneLevels.bot.resistance);
     const comboEff = comboKind ? COMBO.effectiveness(masteryLevel(getProfile().masteryPoints)) : 0;
     if (comboKind === 'resistance') this.comboResistUntil = this.time.now + COMBO.resistMs(comboEff);
-    if (strengthHit) speed *= 1 + 0.55 * comboEff;
-    if (comboKind === 'precision') margin = Math.max(4, margin * (1 - 0.55 * comboEff));
+    if (strengthHit) speed *= 1 + (this.comboGesturePerfect ? 0.55 : 0.2) * comboEff;
+    if (comboKind === 'precision') margin = Math.max(4, margin * (1 - (this.comboGesturePerfect ? 0.55 : 0.18) * comboEff));
     speed *= this.rallyRushK(kind); // (30-11-2026) cuenta de la DESCONCENTRACIÓN: al doble
+    if (this.g9cPoint() && this.g9cSt === 'auto') speed *= G9C_AUTO_SPEED; // (cambio 907, usuario) peloteo del COMBO (cinemática) más rápido
     if (shortSpecial) {
       // (09-12-2026, usuario) ESPECIAL en la red: buena velocidad (antes el vuelo duraba como mínimo 0,55 s: ~500 de velocidad) y un buen bote para que siga y el rival pueda
       // devolverla. Cae corto con gravedad propia (aimDipShot); `damp` = 1 + restitución le devuelve el bote natural del primer bote (Ball.stepBall).
@@ -12468,7 +13100,15 @@ export class MatchScene extends Phaser.Scene {
       ty = LAT_C + side * SPIN_COMBO.side * (HALF_W - 30);
       // (02-12-2026, usuario: "fue muy rápida; más efecto, más parábola, más abierta") más lenta (sin aplanar) y con la curva lateral más amplia
       aimShot(s, tx, ty, SHOT_SPEED * SPIN_COMBO.speed, SPIN_COMBO.margin);
-      applyComboSpin(s, { x: tx, y: ty }, comboEff);
+      applyComboSpin(s, { x: tx, y: ty }, comboEff * (this.comboGesturePerfect ? 1 : 0.55));
+    }
+    // (cambio 904, usuario) nivel 9, P1: con la figura bien completada el golpe del COMBO sale DIRECTO y muy rápido, como un SUPER SMASH (el de
+    // EFECTO conserva su curva)
+    if (comboKind && this.g9cPoint() && this.comboGesturePerfect) {
+      const fast = SHOT_SPEED * SMASH_SPEED_MULT;
+      aimShot(s, tx, ty, fast, 6);
+      this.flattenShot(s, tx, ty, fast, 6);
+      if (spinCombo) applyComboSpin(s, { x: tx, y: ty }, comboEff);
     }
     if (dead) {
       // (18-11-2026, usuario) la cortita cargada SIN llegar al máximo botaba casi nada: algo más de bote (0,22 → 0,36; normal 0,62)
@@ -12512,7 +13152,7 @@ export class MatchScene extends Phaser.Scene {
     // (29-11-2026, usuario) ZONA: tu golpe (salvo la cortita y los poderes) arrastra hacia atrás al rival cuando lo devuelva; y si te la tiró él en ZONA, a ti
     if (!maxSide && !this.net && !this.doubles && this.zone.active('player') && kind !== 'drop' && !power && !inferno) this.zonePushOn = 'bot';
     // Las secuencias de golpe de ESPECIAL y ULTI deben terminar completas.
-    if (zonePushed && !remate && !power && !inferno) this.zonePush(this.player, false, zonePushLong ? STRENGTH_COMBO.pushExtraMs : 0);
+    if (zonePushed && !remate && !power && !inferno) this.zonePush(this.player, false, zonePushLong ? STRENGTH_COMBO.pushExtraMs : 0, false, zonePushDistance);
     // CORTITA cargada: solo su aviso "CORTITA" (es peligrosa y tiene que leerse); sin BIEN / PERFECTO encima
     if (timed && timed.grade !== 'none' && !(charged && kind === 'drop')) {
       const grade = timed.grade;
@@ -12556,8 +13196,17 @@ export class MatchScene extends Phaser.Scene {
       this.zonePushOn = 'bot';
       this.zonePushLong = true;
     }
+    // Gesto completado: el rival recibe el golpe como ZONA y retrocede el doble de distancia.
+    if (!maxSide && comboKind && this.comboGesturePerfect && !this.net && !this.doubles) {
+      this.zonePushOn = 'bot';
+      this.zonePushDistance = 2;
+    }
     if (comboKind) this.diag?.log('combo-hit', { kind: comboKind, shot: kind }); // (02-12-2026) LOG: el golpe del combo salió
-    if (comboKind) this.comboArmed = null;
+    if (comboKind) {
+      this.comboArmed = null;
+      this.comboStrengthSide = 0;
+      this.comboAgilitySide = 0;
+    }
     if (comboKind) this.comboNameText(this.player, fxDelay);
     if (comboKind) this.comboImpact(s.x, s.y, s.z, fxDelay);
     this.bounces = 0;
@@ -13016,10 +13665,12 @@ export class MatchScene extends Phaser.Scene {
     // (29-11-2026, usuario) ZONA: lo que devuelve venía de ti EN ZONA → arrastrado 1 s; y si él está EN ZONA, su golpe (salvo cortita y poderes) te arrastrará a ti
     const zonePushed = this.zonePushOn === 'bot';
     const zonePushLong = zonePushed && this.zonePushLong;
+    const zonePushDistance = zonePushed ? this.zonePushDistance : 1;
     this.zonePushLong = false;
+    this.zonePushDistance = 1;
     this.zonePushOn = !this.net && !this.doubles && this.zone.active('bot') && shot.kind !== 'drop' && !power && !ulti ? 'player' : null;
     const showZonePush = zonePushed && !power && this.g8Point() === 0 && !this.g8PushShown;
-    if (zonePushed && !power && !ulti && !showZonePush) this.zonePush(this.bot, false, zonePushLong ? STRENGTH_COMBO.pushExtraMs : 0);
+    if (zonePushed && !power && !ulti && !showZonePush) this.zonePush(this.bot, false, zonePushLong ? STRENGTH_COMBO.pushExtraMs : 0, false, zonePushDistance);
     // SMASH del rival: golpe fuerte (remate si la pelota viene alta) y bola de fuego
     // ESPECIAL del rival: golpe fuerte de derecha / revés (sin el remate con salto), igual que el tuyo
     // (la ULTI del rival conserva el remate por arriba si la pelota viene alta)
@@ -15634,6 +16285,25 @@ export class MatchScene extends Phaser.Scene {
       paused.clear();
     }
   }
+  private g9cFreezeRivalPose(freeze: boolean) {
+    if (freeze) {
+      if (this.g9cRivalPose.length === 0) {
+        for (const sp of spritesIn(this.bot.ch)) {
+          this.g9cRivalPose.push({ sp, key: sp.texture.key, frame: sp.frame.name });
+          sp.anims?.pause();
+        }
+      }
+      // El freeze genérico puede haber cambiado el frame en un frame intermedio: lo restauramos siempre.
+      for (const q of this.g9cRivalPose) {
+        if (!q.sp.active) continue;
+        q.sp.setTexture(q.key, q.frame);
+        q.sp.anims?.pause();
+      }
+    } else {
+      for (const q of this.g9cRivalPose) if (q.sp.active && q.sp.anims?.isPaused) q.sp.anims.resume();
+      this.g9cRivalPose = [];
+    }
+  }
   private g8HideControls(hide: boolean) {
     if (hide === !!this.g8HiddenControls) return;
     this.joy.setHidden(hide);
@@ -16025,6 +16695,7 @@ export class MatchScene extends Phaser.Scene {
     this.g9cAt = now;
     this.g9cClock?.destroy();
     this.g9cClock = this.guideClock(G9C_READY_MS);
+    sfx(this, 'equipar', 0.45); // (cambio 904, usuario) barra llena: un sonido leve (el brillo y el pulso los hace ComboHud)
     this.comboHud.celebrateComplete(() => {
       if (this.comboReadyPending) this.comboReady();
     });
@@ -16101,7 +16772,7 @@ export class MatchScene extends Phaser.Scene {
         this.autoPlay = false;
         stopMotion(this.motion);
         s.z = Math.max(s.z, 18);
-        this.smashableLob(s, NET_X + (COURT.right - NET_X) * 0.5, LAT_C);
+        this.smashableLob(s, this.g9cRivalT(), LAT_C); // (cambio 896) el círculo del SMASH en la T del rival
         this.raiseLobForBot(s);
         this.ball.setPower(false);
         this.ball.setKind('lob');
@@ -16863,6 +17534,10 @@ export class MatchScene extends Phaser.Scene {
   private guideServiceLine() {
     return NET_X - (NET_X - COURT.left) * 0.538;
   }
+  /** (cambio 896) la T del rival (su línea de saque, espejo de la tuya): nivel 9, P1, el círculo de su SUPER SMASH */
+  private g9cRivalT() {
+    return NET_X + (COURT.right - NET_X) * 0.538;
+  }
 
   /**
    * (25-11-2026, usuario) cuadros del primer partido, en tu lado: 0 = el rectángulo de abajo (de la línea de fondo a la de saque), mitad izquierda;
@@ -17293,8 +17968,12 @@ export class MatchScene extends Phaser.Scene {
     // (cambio 832, usuario) nivel 1: en MUEVE EL JOYSTICK HACIA LA PELOTA (pelota quieta) el rival también QUIETO con su frame detenido
     const rivalPause = text === L1_AIM_TEXT || text === L1_CUE_TEXT || (this.guide === 'first' && text === 'MUEVE EL JOYSTICK HACIA LA PELOTA') || (this.guide === 'spin' && this.l2Stage === 'held' && !!this.l2Hold)
       || text === G5_TEXT.ring || text === G6_TEXT.ring || text === G8_TEXT.desc;
-    this.botPoseLocked = rivalPause || text === G8_TEXT.zone || text === G9_TEXT.special || text === G9_TEXT.ulti || this.g9cRivalStill();
-    this.g8FreezeActor(this.bot, this.g8PausedRivalSprites, this.botPoseLocked); // (02-12-2026, usuario) nivel 9, P1: el rival quieto en la pausa del COMBO // (02-12-2026, usuario) nivel 9, P2: el rival sin raqueta también quieto (y en la pausa de la ULTI, igual)
+    const g9cResponsePause = this.g9cRivalStill();
+    this.botPoseLocked = rivalPause || text === G8_TEXT.zone || text === G9_TEXT.special || text === G9_TEXT.ulti || g9cResponsePause;
+    // En la pausa de la explicación del P1 no usamos freezePose(): ese método
+    // cambia al frame quieto y borra el frame de respuesta que el rival ya tenía.
+    this.g9cFreezeRivalPose(g9cResponsePause);
+    this.g8FreezeActor(this.bot, this.g8PausedRivalSprites, this.botPoseLocked && !g9cResponsePause); // (02-12-2026, usuario) nivel 9, P1: el rival quieto en la pausa del COMBO // (02-12-2026, usuario) nivel 9, P2: el rival sin raqueta también quieto (y en la pausa de la ULTI, igual)
     // La pulsación solo existe en tutorial y solo mientras la pelota está realmente congelada.
     // Incluye P1 nivel 1, cuyo texto es distinto al resto: "MUEVE EL JOYSTICK HACIA LA PELOTA".
     const ballPauseInstruction = this.tutorial && (
@@ -17309,7 +17988,14 @@ export class MatchScene extends Phaser.Scene {
     this.dashBtn.setHint(!!this.l2Freeze || this.spDefWait() || this.g7DashReady());
     this.dashBtn.setDepth(this.l2Freeze || this.spDefWait() || (this.g7Point() !== null && this.g7St === 'dwait') ? 5610 : 5000);
     const g9PowerHint = text === G9_TEXT.ulti || text === G9_TEXT.special;
-    this.smashBtn.setDepth(g9PowerHint || (this.g4Point() === 0 && this.g4St === 'wait') || (this.g5Point() === 3 && this.g5St === 'spwait') || (this.g6Point() === 1 && this.g6St === 'uwait') ? 5610 : 5000);
+    const powerButtonFocus = g9PowerHint || text === G6_TEXT.use;
+    this.smashBtn.setDepth(powerButtonFocus || (this.g4Point() === 0 && this.g4St === 'wait') || (this.g5Point() === 3 && this.g5St === 'spwait') || (this.g6Point() === 1 && this.g6St === 'uwait') ? 5610 : 5000);
+    // La ULTI de P2 y el ESPECIAL contra el rival sin raqueta deben quedar plenamente visibles sobre el oscurecido.
+    if (powerButtonFocus) {
+      this.smashBtn.setVisible(true);
+      this.smashBtn.setEnabled(true);
+      this.smashBtn.setAlpha(1);
+    } else this.smashBtn.setAlpha(this.controlsDim);
     if (zone) {
       this.guideZonePts = this.guideZonePoints(zone);
       this.guideZone ??= this.add.graphics().setDepth(1.5);
@@ -17324,7 +18010,7 @@ export class MatchScene extends Phaser.Scene {
     const g4Pause = this.g4Point() !== null && ['pre', 'approach', 'wait', 'cine', 'aim', 'charge3', 'lob3'].includes(this.g4St);
     this.setAmbientPaused((this.guide === 'spin' && !!this.l2Freeze) || (!!this.spKind() && (this.spSt === 'approach' || this.spSt === 'hold' || this.spSt === 'defwait' || this.spSt === 'approach2')) || g4Pause || this.l2AimPause === 'on' || this.l2AimPause === 'wait' || (!!this.guide && !!this.guideDim?.visible));
     // (25-11-2026, usuario) el marcador se ve siempre, salvo con el oscurecido de una instrucción
-    const hudA = this.g6Zoom() ? 0 : this.guideDim?.visible ? 0.3 : 1; // (27-11-2026, usuario) nivel 6: en el zoom al rival, sin marcador
+    const hudA = this.g6Zoom() || this.comboPause?.gesture ? 0 : this.guideDim?.visible ? 0.3 : 1; // (cambio 897) al deslizar la figura del COMBO, sin marcador // (27-11-2026, usuario) nivel 6: en el zoom al rival, sin marcador
     if (this.hud.alpha !== hudA) this.hud.setAlpha(hudA);
     if (text === this.guideNotice) return;
     this.guideNotice = text;
@@ -17404,6 +18090,8 @@ export class MatchScene extends Phaser.Scene {
    * opaca. Este velo, también de interfaz, la oscurece igual (bajo los controles: depth 4950).
    */
   private guideUiDim?: Phaser.GameObjects.Graphics;
+  /** (cambio 894) joystick oculto por ¡COMBO PASIVA! (nivel 9, P1) */
+  private g9cCtrlHidden = false;
   private tickGuideUiDim(on: boolean) {
     if (!on) {
       this.guideUiDim?.setVisible(false);
@@ -17413,7 +18101,14 @@ export class MatchScene extends Phaser.Scene {
     const H = this.scale.height;
     const footerH = Math.min(360, H * 0.3);
     this.guideUiDim ??= this.add.graphics().setScrollFactor(0).setDepth(4950);
-    this.guideUiDim.clear().fillStyle(0x02060f, 0.6).fillRect(0, H - footerH - 2, W, footerH + 4).setVisible(true);
+    // (cambio 893, usuario: "una línea que deja muy opaco el fondo de los botones") el velo empezaba 2 px ARRIBA de la franja y ahí se sumaba al
+    // oscurecido del mundo (línea más oscura). Ahora cubre EXACTAMENTE la franja y con su misma opacidad: en la nieve la franja es opaca (velo
+    // parejo 0.6); en los demás ambientes la franja es un degradado (transparente arriba, 0.84 abajo) y el velo también, para no oscurecer dos
+    // veces la parte de arriba, donde se ve el mundo ya oscurecido.
+    const snow = this.ambienteKey === 'ambiente-4';
+    const aTop = snow ? 0.6 : 0;
+    const aBot = snow ? 0.6 : 0.6 * 0.84;
+    this.guideUiDim.clear().fillGradientStyle(0x02060f, 0x02060f, 0x02060f, 0x02060f, aTop, aTop, aBot, aBot).fillRect(0, H - footerH, W, footerH).setVisible(true);
   }
   private tickGuideDim(text: string) {
     // (25-11-2026, usuario) siempre que se enseña algo: oscuro salvo tu personaje, el rival y la pelota (nivel 2: el saque y la pausa del DEFENSIVO)
@@ -17434,7 +18129,20 @@ export class MatchScene extends Phaser.Scene {
       r.mark.setDepth(g9 ? 6008 : sy - 0.5);
     }
     const on = (this.guide === 'first' && !!text) || l2 || sp || g4 || g6 || g7 || g8 || g9;
-    this.tickGuideUiDim(on);
+    this.tickGuideUiDim(on && !this.comboPause?.gesture); // (cambio 908) al deslizar la figura no hay franja (oculta) ni su velo
+    // (cambio 894, usuario) nivel 9, P1: durante ¡COMBO PASIVA! el joystick (y su candado) no se ve
+    // (cambio 896) y con "USA EL COMBO" (con su candado). Al soltarse, si la pausa del COMBO ya lo ocultó, lo devuelve ella (clearComboPause)
+    // (cambio 904, usuario) también con "JUNTA ENERGÍA" (G9C_TEXT.fill). DEFENSIVO y ESPECIAL quedan INVISIBLES (no solo transparentes): con
+    // opacidad 0 seguían recibiendo el toque y el doble toque del COMBO no se reconocía si caía sobre ellos
+    const g9cHide = on && (text === G9C_TEXT.intro || text === G9C_TEXT.tap || text === G9C_TEXT.fill);
+    if (g9cHide !== this.g9cCtrlHidden) {
+      this.g9cCtrlHidden = g9cHide;
+      if (g9cHide || !this.comboControlsHidden) {
+        this.joy.setHidden(g9cHide);
+        this.dashBtn.setVisible(!g9cHide && !this.g6UiHidden);
+        this.smashBtn.setVisible(!g9cHide && !this.g6UiHidden);
+      }
+    }
     if (!on) {
       if (this.guideDim?.visible) {
         this.guideDim.setVisible(false);
@@ -17443,9 +18151,13 @@ export class MatchScene extends Phaser.Scene {
         this.serveNormalBtn.setDepth(5000);
         this.serveSpinBtn.setDepth(5000);
         this.serveTag.setFront(false);
-        this.player.depthBoost = 0;
+        // (cambio 896, usuario: "con el brillo del COMBO el personaje queda opaco") en la pausa del COMBO tu personaje y la pelota siguen
+        // sobre su oscurecido: no se les quita el realce (lo devuelve clearComboPause)
+        if (!this.comboPause?.depthBoost) {
+          this.player.depthBoost = 0;
+          this.ball.depthBoost = 0;
+        }
         this.bot.depthBoost = 0;
-        this.ball.depthBoost = 0;
       }
       return;
     }
@@ -17470,6 +18182,9 @@ export class MatchScene extends Phaser.Scene {
     this.joy.setSpotlight(true);
     // Los controles viven en la cámara UI, fuera del oscuro del mundo: se atenúan explícitamente.
     this.setControlsDim(0.35);
+    // (cambio 905, usuario: "USA LA ULTI / RIVAL SIN RAQUETA: el botón no se ve sobre el opaco") el botón que se enseña queda entero: el
+    // atenuado de arriba lo volvía a dejar en 0,35 justo después de que la guía lo pusiera en 1
+    if (text === G9_TEXT.ulti || text === G9_TEXT.special || text === G6_TEXT.use) this.smashBtn.setVisible(true).setAlpha(1);
     const serveLesson = this.guideServeLesson();
     const serveNormalFocus = serveLesson === 'direct' && this.meServes;
     const serveSpinFocus = serveLesson === 'spin' && this.meServes;
@@ -17477,9 +18192,16 @@ export class MatchScene extends Phaser.Scene {
     this.serveSpinBtn.setDepth(serveSpinFocus ? 5610 : 5000).setAlpha(serveSpinFocus ? 1 : 0.35);
     this.serveTag.setFront(true);
     // tu personaje (solo sus sprites, sin recuadro) por encima del oscurecido
-    const g9cIntro = text === G9C_TEXT.intro; // (02-12-2026, usuario) nivel 9, P1: en ¡COMBO PASIVA! tu personaje también opaco (solo la barra)
-    this.player.depthBoost = g9cIntro ? 0 : 6000;
-    this.ball.depthBoost = g9cIntro ? 0 : 6000; // la pelota también se ve (solo su dibujo)
+    // (cambio 894, usuario) nivel 9, P1, ¡COMBO PASIVA!: tu personaje y la pelota SE VEN (antes quedaban opacos) y los controles, joystick
+    // incluido, no se ven (solo la barra del COMBO)
+    // (cambio 896, usuario) también con "USA EL COMBO": sin DEFENSIVO ni ESPECIAL (se usa con doble toque en la pantalla)
+    if (text === G9C_TEXT.intro || text === G9C_TEXT.tap) {
+      this.setControlsDim(0);
+      this.serveNormalBtn.setAlpha(0);
+      this.serveSpinBtn.setAlpha(0);
+    }
+    this.player.depthBoost = 6000;
+    this.ball.depthBoost = 6000; // la pelota también se ve (solo su dibujo)
     // (25-11-2026, usuario) cuando SACAS: sin oscurecer el cuadro donde va el saque; el rival se ve al sacar y en la pausa del nivel 2
     const serving = this.server === 'player' && (this.phase === 'serve' || this.phase === 'toss');
     // (25-11-2026, usuario) nivel 2: el rival queda OSCURECIDO (opaco); en el nivel 1 se ve cuando sacas
@@ -18763,6 +19485,13 @@ export class MatchScene extends Phaser.Scene {
     if (!this.botRemateRoll) return null;
     const hit = predictAtHeight(s, this.botRemateContactZ(s));
     if (!hit || hit.t < REMATE.botLead || hit.x < B_X[0] || hit.x > B_X[1] || hit.y < Y_MIN || hit.y > Y_MAX) return null;
+    // Nivel 9, P1: el círculo de caída está en la T del jugador, pero el rival
+    // debe colocarse en la T equivalente de su propio lado. El tiempo de
+    // contacto sigue viniendo de la trayectoria real; así no avanza hacia la red
+    // ni se intenta parar dentro del círculo del campo contrario.
+    // (cambio 896, usuario: "el rival no se para en el círculo del SMASH") el globo cae en la T del rival (g9cRivalT) y el rival se para
+    // EN ese círculo (antes iba a una T espejada de la tuya y a un costado, fuera del círculo)
+    if (this.g9cPoint()) return { ...hit, x: this.g9cRivalT(), y: LAT_C };
     return hit;
   }
 

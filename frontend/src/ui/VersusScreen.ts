@@ -7,7 +7,7 @@ import { applyCharColor } from '../fx/CharColorFx';
 import type { SkinId } from '../characters/skins';
 import type { FrameId } from '../domain/profileFrames';
 import type { MascotaId } from '../domain/player';
-import { addPetShadow, petArt, placePetBeside } from '../mascotas/mascotaArt';
+import { addPetShadow, isMascotaId, petArt, placePetBeside, queueMascotaPerfil } from '../mascotas/mascotaArt';
 import { FRAME_IDS } from '../domain/profileFrames';
 import { MASTERY_CHARACTER_COUNT } from '../domain/characterPassives';
 import { LEAGUE_STYLE } from './leagueStyle';
@@ -224,19 +224,37 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
     if (!top && obj instanceof Character) obj.facing = -1;
     if (!top && portrait) portrait.setFlipX(true);
     scene.tweens.add({ targets: obj, x, delay: 140, duration: 520, ease: 'Back.easeOut', easeParams: [1.2] });
-    const perfil = side.mascota && petArt(side.mascota).perfil;
-    if (!top && perfil && scene.textures.exists(perfil)) {
+    // (11-12-2026, usuario, cambio 867) "en el VS no veo la mascota del rival y él tampoco la mía": salen las DOS (antes solo la de abajo) y,
+    // si su foto aún no está cargada (la del rival se sabe recién al emparejar), se carga aquí y aparece al llegar
+    const petId = side.mascota;
+    if (isMascotaId(petId)) {
+      const perfil = petArt(petId).perfil;
       // (09-12-2026, usuario: "muy lejos del pj") a la DERECHA del personaje, pegada a él y del alto rodilla-pie (como en el menú); entra con él
       const box = side.portraitSkin ? portraitDef(side.portraitSkin)?.box : undefined;
       const visW = box && portrait ? (box.x1 - box.x0) * portrait.scaleX : height * 0.55;
-      const petPhoto = placePetBeside(scene.add.image(0, 0, perfil), x, feetY + 6, visW, height, W - 8)
-        .setFlipX(side.mascota === 'oddie').setDepth(7);
-      const dx = petPhoto.x - x;
-      const petSh = addPetShadow(scene, petPhoto, 0x000000, 0.4); // (09-12-2026, usuario) su sombra, como la del personaje
-      petPhoto.setX(fromX + dx);
-      petSh.setX(fromX + dx);
-      scene.tweens.add({ targets: [petPhoto, petSh], x: x + dx, delay: 140, duration: 520, ease: 'Back.easeOut', easeParams: [1.2] });
-      scene.tweens.add({ targets: petPhoto, y: petPhoto.y - 6, delay: 700, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }); // respira con él
+      const place = (enter: boolean) => {
+        if (!scene.sys.isActive() || !scene.textures.exists(perfil)) return;
+        const petPhoto = placePetBeside(scene.add.image(0, 0, perfil), x, feetY + 6, visW, height, W - 8)
+          .setFlipX(petId === 'oddie').setDepth(7);
+        const petSh = addPetShadow(scene, petPhoto, 0x000000, 0.4); // (09-12-2026, usuario) su sombra, como la del personaje
+        if (enter) {
+          const dx = petPhoto.x - x;
+          petPhoto.setX(fromX + dx);
+          petSh.setX(fromX + dx);
+          scene.tweens.add({ targets: [petPhoto, petSh], x: x + dx, delay: 140, duration: 520, ease: 'Back.easeOut', easeParams: [1.2] });
+        } else {
+          petPhoto.setAlpha(0);
+          petSh.setAlpha(0);
+          scene.tweens.add({ targets: [petPhoto, petSh], alpha: 1, duration: 250 });
+        }
+        scene.tweens.add({ targets: petPhoto, y: petPhoto.y - 6, delay: 700, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }); // respira con él
+      };
+      if (scene.textures.exists(perfil)) place(true);
+      else {
+        scene.load.once(`filecomplete-image-${perfil}`, () => place(false));
+        queueMascotaPerfil(scene.load, petId);
+        scene.load.start();
+      }
     }
     // respiración
     scene.tweens.add({ targets: obj, y: obj.y - 6, delay: 700, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });

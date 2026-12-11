@@ -5,12 +5,13 @@ import { FONT } from './theme';
 const HAND = { key: 'guide-click', file: 'assets/ui/guide-click.webp', tipX: 0.255, tipY: 0.185, width: 130 };
 
 /** La mano tocando en (x, y), en su propio contenedor (p. ej. el primer partido: "toca el lado derecho"). Destruir el contenedor la quita. */
-export function tapHint(scene: Phaser.Scene, x: number, y: number, depth: number) {
+/** (10-12-2026) `taps` = 2: la mano toca DOS veces seguidas (p. ej. el COMBO de la pasiva) */
+export function tapHint(scene: Phaser.Scene, x: number, y: number, depth: number, taps: 1 | 2 = 1) {
   const root = scene.add.container(0, 0).setDepth(depth).setScrollFactor(0);
-  if (scene.textures.exists(HAND.key)) tapHand(scene, root, x, y);
+  if (scene.textures.exists(HAND.key)) tapHand(scene, root, x, y, taps);
   else {
     scene.load.image(HAND.key, HAND.file);
-    scene.load.once('complete', () => tapHand(scene, root, x, y));
+    scene.load.once('complete', () => tapHand(scene, root, x, y, taps));
     scene.load.start();
   }
   return root;
@@ -50,7 +51,7 @@ export function swipeHint(scene: Phaser.Scene, x0: number, x1: number, y: number
 }
 
 /** La mano, abajo a la derecha del control, apuntando a él, con un toque que se repite (baja, aprieta y suelta un anillo). */
-function tapHand(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: number, y: number) {
+function tapHand(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: number, y: number, taps: 1 | 2 = 1) {
   if (!root.active) return;
   const hand = scene.add.image(x, y, HAND.key).setOrigin(HAND.tipX, HAND.tipY);
   hand.setScale(HAND.width / hand.width);
@@ -64,10 +65,15 @@ function tapHand(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: num
       targets: hand, x, y, duration: 320, ease: 'Sine.easeOut',
       onComplete: () => {
         if (!hand.active) return;
-        scene.tweens.add({ targets: hand, scale: s * 0.86, duration: 110, yoyo: true, ease: 'Quad.easeOut' });
-        ring.setScale(0.4).setAlpha(1);
-        scene.tweens.add({ targets: ring, scale: 2.4, alpha: 0, duration: 520, ease: 'Quad.easeOut' });
-        scene.time.delayedCall(800, tap);
+        const press = () => {
+          if (!hand.active) return;
+          scene.tweens.add({ targets: hand, scale: s * 0.86, duration: 110, yoyo: true, ease: 'Quad.easeOut' });
+          ring.setScale(0.4).setAlpha(1);
+          scene.tweens.add({ targets: ring, scale: 2.4, alpha: 0, duration: 520, ease: 'Quad.easeOut' });
+        };
+        press();
+        if (taps === 2) scene.time.delayedCall(260, press); // el 2.º toque, enseguida
+        scene.time.delayedCall(taps === 2 ? 1060 : 800, tap);
       },
     });
   };

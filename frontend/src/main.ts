@@ -24,7 +24,7 @@ import { installSettings } from './logic/Settings';
 import { installBlackTransitions } from './fx/transitions';
 import { installAdMob } from './ads/admobProvider';
 import { installErrorGuard } from './debug/errorGuard';
-import { backToLogin, sessionLost, startSession } from './net/session';
+import { backToLogin, loginChosen, sessionLost, startSession } from './net/session';
 import { startProfileSync } from './net/profileSync';
 import { startGameOps } from './net/gameOps';
 import { getPlayer } from './domain/playerStore';
@@ -87,7 +87,7 @@ void installAdMob();
 startGameOps(); // (cambio 830) cola de operaciones con el servidor (apagada mientras SERVER_AUTHORITY sea false)
 startProfileSync(() => {
   if (!game.scene.isActive('Menu')) return;
-  game.scene.getScene('Menu').scene.start(needsOnboarding(getPlayer(), isDevMode()) ? 'Login' : 'Menu');
+  game.scene.getScene('Menu').scene.start(needsOnboarding(getPlayer(), isDevMode()) ? (loginChosen() ? 'Onboarding' : 'Login') : 'Menu'); // (cambio 866)
 });
 void startSession();
 // (cambio 844) si la sesión se pierde con el juego abierto (cuenta borrada en otro teléfono, BD recreada, Google / Facebook no se renovó),

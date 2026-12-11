@@ -554,7 +554,7 @@ const G9C_TEXT = {
   intro: 'Todos los puntos podrás usarlo una vez',
   fill: 'Con cada golpe juntas energía',
   ready: 'Tu barra está llena',
-  tap: 'Toca a la derecha',
+  tap: 'Toca 2 veces a la derecha', // (10-12-2026, usuario) el COMBO ahora es con DOBLE TOQUE (hitTap)
 };
 /** P1: explicación antes de sacar (con reloj), traslado de la barra a su lugar, pausa con la barra llena (los fragmentos van al personaje) */
 const G9C_INTRO_MS = 3500;
@@ -573,6 +573,8 @@ const SPIN_COMBO = { side: 0.85, margin: 16, speed: 0.9, holdFrame: 6, holdMs: 1
 const STRENGTH_COMBO = { step: 80, stepMs: 250, holdFrame: 6, holdMs: 1000, pushExtraMs: 1000, zoomK: 0.5, speedMult: 1.35, margin: 4 };
 /** (09-12-2026, usuario) MASCOTA en el partido: a la derecha del jugador (unidades de cancha en +y) y escala sobre su tamaño de antes */
 const PET_SIDE_Y = 58;
+/** (10-12-2026, usuario) COMBO de la pasiva: 2 toques a la derecha separados como mucho por esto (ms) */
+const COMBO_DOUBLE_TAP_MS = 1000;
 const PET_VICTORY_SIDE_Y = 24;
 /** (09-12-2026, usuario) DEFENSIVO contra el ESPECIAL: cuánto se ve la pose de devolver (contacto con la pelota) antes del aturdido (ms) */
 /** (09-12-2026, usuario) DESCONCENTRACIÓN: con la cuenta en 0 tantos s sin definirse, el punto termina para el último que devolvió bien */
@@ -2045,7 +2047,7 @@ export class MatchScene extends Phaser.Scene {
    * (usuario) EMBESTIDA del PERRO en curso (la tuya: 'player'; la del rival online: 'bot'). Partido congelado (cine) mientras corre y salta;
    * tras el cabezazo terminan sus cuadros con el partido ya en marcha. `t0` = performance.now() al empezar (tiempo real).
    */
-  private dogDef: { who: 'player' | 'bot'; pet: MascotaId; spr: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; from: { x: number; y: number }; ball: { x: number; y: number; z: number }; runMs: number; t0: number } | null = null;
+  private dogDef: { who: 'player' | 'bot'; pet: MascotaId; spr: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; from: { x: number; y: number }; ball: { x: number; y: number; z: number }; runMs: number; t0: number; sfxOn?: boolean } | null = null;
   /** TIEMPO LENTO (DEFENSIVO LEGENDARIO): cuánto se acercó la cámara (0..1) y si se mantiene (cinemática en curso) o se suelta sola */
   private slowCam = 0;
   private slowCamHold = false;
@@ -3011,7 +3013,7 @@ export class MatchScene extends Phaser.Scene {
       kb.on('keydown-K', () => (this.serveUiOn() ? this.serveNormalBtn.press() : this.smashBtn.tryActivate()));
       const onHitKey = (e?: KeyboardEvent) => {
         if (e?.repeat) return;
-        if (!this.comboTap()) this.toggleCharge(e?.timeStamp);
+        this.hitTap(e?.timeStamp);
       };
       kb.on('keydown-SPACE', onHitKey);
       kb.on('keydown-L', onHitKey);
@@ -3030,8 +3032,7 @@ export class MatchScene extends Phaser.Scene {
         this.onServeButton('normal', true);
         return;
       }
-      if (this.comboTap()) return;
-      this.toggleCharge(p.event?.timeStamp);
+      this.hitTap(p.event?.timeStamp);
     };
     this.input.on('pointerdown', onTap);
 
@@ -4340,22 +4341,43 @@ export class MatchScene extends Phaser.Scene {
     };
   }
 
-  private comboTap(): boolean {
+  /**
+   * (10-12-2026, usuario: "a veces no se me activa el combo") ¿se puede usar YA el COMBO? Barra llena, sin usar en este punto, en el peloteo y
+   * con la pelota del rival (lastHitter bot), AUNQUE aún no haya pasado la red: así queda armado y se ejecuta al tener la pelota a tiro
+   * (la AGILIDAD llega antes, etc.). Antes pedía la pelota ya en tu lado.
+   */
+  private comboCanTap(): boolean {
     if (!this.comboOn() || this.g9cBlocksCombo()) return false;
     if (this.paused || this.playerCombo.energy < COMBO.max || this.playerCombo.used || this.phase !== 'rally' || this.lastHitter !== 'bot') return false;
     if (this.cineLock || this.comboPause || this.duel || this.remateCine || this.serveBlocked(this.player)) return false;
     if (!this.canCharge() || this.player.ch.pickingUp || this.player.stun > 0) return false;
-    const s = this.ball.s;
-    // Solo después de que el rival la pasó a tu lado de la red. `vx` ya no se
-    // usa aquí: tras el bote puede cambiar o frenarse, pero la pelota sigue
-    // siendo una devolución rival y un toque debe conservar prioridad para el
-    // Combo sobre el cargando golpe.
-    if (s.x >= NET_X) return false;
+    return !!getProfile().passive.id;
+  }
+
+  private comboTap(): boolean {
+    if (!this.comboCanTap()) return false;
     const kind = getProfile().passive.id;
     if (!kind) return false;
-    this.comboActivate(kind);
-    // Todos esperan una devolución viable antes de detener el peloteo.
+    this.comboActivate(kind); // (para la carga del 1.er toque: comboActivate la corta)
     return true;
+  }
+
+  /** instante del 1.er toque de un posible DOBLE TOQUE del COMBO (0 = ninguno) */
+  private comboTapAt = 0;
+  /**
+   * (10-12-2026, usuario) TOQUE A LA DERECHA (o espacio / L). Con el COMBO disponible: el 1.er toque hace lo de siempre (empieza el CARGANDO
+   * GOLPE) y si llega un 2.º toque antes de COMBO_DOUBLE_TAP_MS se usa el COMBO (corta esa carga). Pasado ese tiempo, el 2.º toque es el normal
+   * (cancela la carga). Sin COMBO disponible, cada toque es el de siempre.
+   */
+  private hitTap(eventMs?: number) {
+    const now = performance.now();
+    if (this.comboCanTap()) {
+      if (this.comboTapAt && now - this.comboTapAt <= COMBO_DOUBLE_TAP_MS) {
+        this.comboTapAt = 0;
+        if (this.comboTap()) return;
+      } else this.comboTapAt = now;
+    } else this.comboTapAt = 0;
+    this.toggleCharge(eventMs);
   }
 
   private comboReset() {
@@ -5934,6 +5956,10 @@ export class MatchScene extends Phaser.Scene {
     const L = dogDefLayout(pose, project(d.from.x, d.from.y), project(d.ball.x, d.ball.y), project(d.ball.x, d.ball.y, d.ball.z), scaleAt);
     d.spr.setTexture(pose.key, pose.frame).setFlipX(L.flip).setOrigin(0.5, L.originY).setScale(L.scale).setPosition(L.sx, L.sy + 2 - L.lift).setDepth(L.sy + 0.5);
     if (pose.kind === 'dash') petDashFx(this.add, this.tweens, d.spr, L.flip ? -1 : 1, d.pet); // (09-12-2026) efecto de velocidad
+    if (pose.kind === 'dash' && !d.sfxOn) {
+      d.sfxOn = true; // (cambio 861) el sonido del DASH al arrancar la carrera de la mascota
+      sfx(this, 'dash-1');
+    }
     const shW = 150 * L.s * VIEW.CHAR_K * PET_MATCH_K * 0.4;
     d.shadow.setPosition(L.sx, L.sy).setDisplaySize(shW, shW / 3).setDepth(L.sy - 1.01).setAlpha(0.3 * (1 - 0.5 * pose.lift));
   }
@@ -17362,7 +17388,7 @@ export class MatchScene extends Phaser.Scene {
     this.guideHand = undefined;
     if (this.g7Point() !== null && text === SP_TEXT.defensive) this.guideHand = tapHint(this, this.dashBtn.x, this.dashBtn.y, 6060); // (27-11-2026) nivel 7, P3
     else if (text === G4_TEXT.special || text === G6_TEXT.use || g9PowerHint) this.guideHand = tapHint(this, this.smashBtn.x, this.smashBtn.y, 6060); // (26-11-2026) nivel 4
-    else if (text === G4_TEXT.charge || text === G5_TEXT.tapRight || text === G9C_TEXT.tap) this.guideHand = tapHint(this, this.scale.width * 0.72, this.scale.height * 0.62, 6060);
+    else if (text === G4_TEXT.charge || text === G5_TEXT.tapRight || text === G9C_TEXT.tap) this.guideHand = tapHint(this, this.scale.width * 0.72, this.scale.height * 0.62, 6060, text === G9C_TEXT.tap ? 2 : 1);
     else if (this.guide === 'spin' && this.l2Freeze && text) this.guideHand = tapHint(this, this.dashBtn.x, this.dashBtn.y, 6060); // la mano, en el botón DEFENSIVO
     // (25-11-2026, usuario) nivel 2, P1 (TE TOCA SACAR): sin mano al sacar (solo la del DEFENSIVO, más adelante)
     else if (text && this.meServes && !(this.guide === 'spin' && this.score.played === 0) && this.l2AimPause !== 'on' && (this.phase === 'serve' || this.phase === 'toss')) {

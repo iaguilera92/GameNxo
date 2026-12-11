@@ -16,7 +16,7 @@ import { getPlayer } from '../domain/playerStore';
 import { isDevMode } from '../domain/devMode';
 import { needsOnboarding } from '../domain/operations';
 import { serverUrl } from '../net/config';
-import { backToLogin, sessionLost, startSession } from '../net/session';
+import { backToLogin, loginChosen, sessionLost, startSession } from '../net/session';
 import { syncNow } from '../net/profileSync';
 import { arcadeButton } from '../ui/modeButtons';
 
@@ -226,7 +226,9 @@ export class BootScene extends Phaser.Scene {
     } finally {
       clearTimeout(timer);
     }
-    if (needsOnboarding(getPlayer(), false)) return true; // cuenta nueva: la crea INICIAR SESIÓN
+    // cuenta nueva: la crea INICIAR SESIÓN. (cambio 866) Si ya se inició sesión en este teléfono, se baja el progreso de la cuenta aunque
+    // el perfil local parezca nuevo (no se vuelve a preguntar cómo entrar)
+    if (needsOnboarding(getPlayer(), false) && !loginChosen()) return true;
     const s = await startSession();
     // (cambio 843) la cuenta guardada ya no sirve (BD nueva, cuenta borrada o Google / Facebook no renovó solo): el servidor contestó, así
     // que NO es falta de conexión. Se olvida lo local y se abre INICIAR SESIÓN (antes quedaba "PROBLEMAS DE CONEXIÓN" para siempre)
@@ -306,7 +308,8 @@ export class BootScene extends Phaser.Scene {
   private crossfadeToMenu() {
     const cam = this.cameras.main;
     // (24-11-2026, usuario) cuenta nueva: primero la pantalla de inicio (nombre de usuario y personaje)
-    const first = needsOnboarding(getPlayer(), isDevMode()) ? 'Login' : 'Menu'; // (27-11-2026) cuenta nueva: INICIAR SESIÓN y luego la pantalla de inicio
+    const first = needsOnboarding(getPlayer(), isDevMode()) ? (loginChosen() ? 'Onboarding' : 'Login') : 'Menu'; // (cambio 866) sesión ya iniciada: directo a ¿CÓMO TE LLAMAS?
+    // (27-11-2026) cuenta nueva: INICIAR SESIÓN y luego la pantalla de inicio
     const menu = this.scene.get(first);
     menu.events.once(Phaser.Scenes.Events.CREATE, () => {      // el menú hace su propio fadeIn desde negro: se espera a que termine (queda oculto bajo el cargando)
       this.time.delayedCall(300, () => {

@@ -31,7 +31,7 @@ import { ambienteEdges, footerDark } from '../view/CourtView';
 import { tutorialBetLevel, xpToLevelUp } from '../domain/tutorialMatch';
 import { startTutorialBet, takeTutorialBet, type TutorialBetResult } from '../logic/tutorialBet';
 import type { MatchReport, MatchRewards } from '../domain/matchRewards';
-import { playOp } from '../net/gameOps';
+import { guardTutorialPay, playOp } from '../net/gameOps';
 import type { EndClip } from '../objects/NxoActor';
 import { addPortrait } from '../characters/portrait';
 import type { SkinId } from '../characters/skins';
@@ -370,6 +370,8 @@ export class MatchEndScene extends Phaser.Scene {
       };
       const res = playOp('partido.fin', [rw._payId, report]);
       rw._rw = res.ok ? (res.out as MatchRewards) : null;
+      // (cambio 864) partido del TUTORIAL ganado que sube de nivel: si al servidor no le llega, se le vuelve a mandar (net/gameOps.ts)
+      if (rw._rw && report.tutorial && report.win && rw._rw.xp.after.level > rw._rw.xp.before.level) guardTutorialPay(rw._payId, report, rw._rw.xp.after.level);
       if (rw._rw?.tutBet) d.tutBet = rw._rw.tutBet;
     }
 

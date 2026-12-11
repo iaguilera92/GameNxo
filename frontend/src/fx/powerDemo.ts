@@ -1101,7 +1101,7 @@ class DefensiveDemo implements PowerDemo {
   /** cámara de la EMBESTIDA (0 = normal, 1 = cerca de la pelota) y el punto de la pelota (pantalla del escenario) */
   private dogCam = 0;
   private dogCamPt: { sx: number; sy: number } | null = null;
-  private dogRun: { spr: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; from: { x: number; y: number }; ball: { x: number; y: number; z: number }; runMs: number; hitMs: number; t0: number } | null = null;
+  private dogRun: { spr: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; from: { x: number; y: number }; ball: { x: number; y: number; z: number }; runMs: number; hitMs: number; t0: number; sfxOn?: boolean } | null = null;
   /** la devolución del cabezazo lleva la estela más ancha (hasta el siguiente ciclo) */
   private wideTrail = false;
 
@@ -1235,6 +1235,10 @@ class DefensiveDemo implements PowerDemo {
     const L = dogDefLayout(pose, project(d.from.x, d.from.y), project(d.ball.x, d.ball.y), project(d.ball.x, d.ball.y, d.ball.z), scaleAt);
     d.spr.setTexture(pose.key, pose.frame).setFlipX(L.flip).setOrigin(0.5, L.originY).setScale(L.scale).setPosition(L.sx, L.sy - L.lift).setDepth(L.sy + 0.5);
     if (pose.kind === 'dash') petDashFx(this.st.add, this.scene.tweens, d.spr, L.flip ? -1 : 1, this.petId);
+    if (pose.kind === 'dash' && !d.sfxOn) {
+      d.sfxOn = true; // (cambio 861) el sonido del DASH al arrancar la carrera de la mascota
+      sfx(this.scene, 'dash-1');
+    }
     const shW = 150 * L.s * VIEW.CHAR_K * 1.2 * 0.4;
     d.shadow.setPosition(L.sx, L.sy).setDisplaySize(shW, shW / 3).setDepth(L.sy - 1.01).setAlpha(0.3 * (1 - 0.5 * pose.lift));
     return true;
@@ -1861,7 +1865,8 @@ class DefensiveDemo implements PowerDemo {
         this.pa.x = to.x;
         this.pa.y = to.y;
         pl.setCharging(false);
-        pl.swing(true, false, false, false);
+        // (11-12-2026, usuario, cambio 868: 'mi personaje no golpea') sin remate (overhead): en la Tienda no está su clip y el personaje quedaba en la pose de carga; con la hoja de la ULTI sale su clip propio, sin ella la DERECHA FUERTE desde la carga
+        pl.swing(false, true, false, false, true);
         this.strike();
       },
     });

@@ -47,11 +47,11 @@ const SETS: Record<string, SpectatorSet> = {
     h: 52,
     seated: 0.8, // (22-11-2026, usuario) un poco más grandes que el rival a esa distancia (antes 0.7); además crecen solos al bajar (rivalHeightAt)
     fps: 6,
-    // Coordenadas de la versión panorámica (1525 × 1031); los asientos quedan en las gradas de ambos costados que entran en cámara.
+    // Misma composición cuadrada y gradas angostas de ambiente-2 (1536 × 1536); asientos sobre los escalones de ambos lados.
     seats: [
-      { row: 0, x: 450, y: 380, flip: false, every: [5000, 11000], size: 1.25 }, // niño, grada izquierda
-      { row: 1, x: 1080, y: 425, flip: true, every: [4000, 9000], size: 1.35 }, // niña, escalón inferior de la grada derecha
-      { row: 2, x: 1030, y: 365, flip: true, every: [10000, 20000], size: 1.35 }, // abuelo, escalón superior de la grada derecha
+      { row: 0, x: 234, y: 494, flip: false, every: [5000, 11000], size: 1.25 }, // niño, grada izquierda
+      { row: 2, x: 1322, y: 505, flip: true, every: [10000, 20000], size: 1.35 }, // abuelo, grada derecha
+      { row: 1, x: 1382, y: 550, flip: true, every: [4000, 9000], size: 1.35 }, // niña, grada derecha
     ],
   },
   // (22-11-2026, usuario) ARCILLA (ambiente-2): hoja ambiente-2-figuras (4 filas x 8, fondo de tablero quitado con _temp/prep-figuras.mjs y

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { loadBet2v2 } from '../ui/PlayEntry2v2';
 import { queuePortraitLoads } from '../characters/portrait';
-import { queueMascotaPerfil } from '../mascotas/mascotaArt';
+import { isMascotaId, queueMascotaPerfil } from '../mascotas/mascotaArt';
 import { getPlayer } from '../domain/playerStore';
 import type { PlayerState } from '../domain/player';
 import { equippedFrame, isFrameId } from '../domain/profileFrames';
@@ -307,7 +307,7 @@ export class LanSearchScene extends Phaser.Scene {
       // el rival con SU personaje (opponent.skin); si no se conoce, el respaldo de siempre
       duo
         ? { name: b1 + ' / ' + b2, level: Math.round((p.level + opp.level) / 2), look: lookForSkin(bots.rival1, 'front', p.skin), portraitSkin: bots.rival1, wins: 0, frame: null }
-        : { name: opp.name, level: opp.level, look: lookForSkin(opp.skin, 'front', p.skin), portraitSkin: opp.skin as SkinId, color: charColorOf(opp.color), wins: opp.wins, masteredCharacters: opp.masteredCharacters, frame: isFrameId(opp.frame) ? opp.frame : null },
+        : { name: opp.name, level: opp.level, look: lookForSkin(opp.skin, 'front', p.skin), portraitSkin: opp.skin as SkinId, color: charColorOf(opp.color), wins: opp.wins, masteredCharacters: opp.masteredCharacters, frame: isFrameId(opp.frame) ? opp.frame : null, mascota: isMascotaId(opp.mascota) ? opp.mascota : undefined }, // (cambio 867) su mascota
       // (19-11-2026) 2v2: abajo, tú y tu compañero en su entrada; arriba, los 2 bots del host (los mismos personajes que en el partido)
       duo
         ? {

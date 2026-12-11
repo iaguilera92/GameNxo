@@ -212,8 +212,9 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
         const frame = typeof profile.frame === 'string' && ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'challenger'].includes(profile.frame) ? profile.frame : undefined;
         // estilo de ZONA (solo cosmético): ids conocidos; sin cuentas no se comprueba que lo haya comprado (igual que el marco)
         const zone = typeof profile.zone === 'string' && ['fire', 'shadow', 'ice', 'toxic', 'divine'].includes(profile.zone) ? profile.zone : undefined;
-        // (10-12-2026) MASCOTA (solo cosmético): las que tienen arte completo en el partido; sin cuentas no se comprueba que la tenga
-        const mascota = typeof profile.mascota === 'string' && ['perro', 'flaca', 'gorda'].includes(profile.mascota) ? profile.mascota : undefined;
+        // (10-12-2026) MASCOTA (solo cosmético): las que tienen arte completo en el partido; sin cuentas no se comprueba que la tenga.
+        // (11-12-2026, cambio 867) también ODDIE (antes se borraba aquí y el rival no la veía ni en la VS ni en el partido)
+        const mascota = typeof profile.mascota === 'string' && ['perro', 'flaca', 'gorda', 'oddie'].includes(profile.mascota) ? profile.mascota : undefined;
         const clean = {
           name: profile.name.slice(0, 16),
           level: Math.max(1, Math.floor(Number(profile.level) || 1)),

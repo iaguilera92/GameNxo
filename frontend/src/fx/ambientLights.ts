@@ -18,8 +18,11 @@ interface Lamp {
   coneW: number;
 }
 const LAMPS: Record<string, Lamp[]> = {
-  // farol del centro, detrás del muro del fondo (cabeza medida sobre la imagen: x 747-790, cara de abajo en y ~162)
-  'ambiente-1': [{ x: 767, y: 162, w: 40, coneY: 300, coneW: 80 }],
+  // Ambiente-1 v2: faroles laterales sobre el muro (1536 × 1536).
+  'ambiente-1': [
+    { x: 410, y: 61, w: 72, coneY: 0, coneW: 0 },
+    { x: 1126, y: 61, w: 72, coneY: 0, coneW: 0 },
+  ],
 };
 /** parpadeos por partido y separación entre ellos (ms) */
 const FLICKERS = 4;

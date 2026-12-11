@@ -145,6 +145,7 @@ export async function signOutAccount() {
   await Promise.all([googleSignOut(), facebookSignOut()]);
   try {
     localStorage.removeItem(storageKey());
+    localStorage.removeItem(CHOSEN_KEY);
   } catch {
     /* sin almacenamiento */
   }
@@ -159,6 +160,30 @@ export async function backToLogin() {
   await signOutAccount();
   signOutLocal();
   window.location.reload();
+}
+
+/**
+ * (11-12-2026, usuario, cambio 866) "debemos guardar el inicio de sesión para que no pregunte de nuevo": en INICIAR SESIÓN ya se eligió
+ * cómo entrar (INVITADO, Google, Facebook). Con eso y la sesión guardada, al abrir el juego NO se vuelve a INICIAR SESIÓN aunque el perfil
+ * del teléfono parezca nuevo (nivel 1 sin pantalla de inicio): se baja el progreso de la cuenta y, si de verdad falta, va a ¿CÓMO TE LLAMAS?
+ */
+const CHOSEN_KEY = 'gamenxo.login.elegido';
+export function markLoginChosen() {
+  try {
+    localStorage.setItem(CHOSEN_KEY, '1');
+  } catch {
+    /* sin almacenamiento */
+  }
+}
+/** ¿ya se inició sesión en este teléfono? (cuenta y token guardados, y se eligió cómo entrar o se entró con una plataforma) */
+export function loginChosen(s: Readonly<StoredSession> = load()): boolean {
+  if (isDevMode() || !s.account || !s.token || s.relogin) return false;
+  if (s.via && s.via !== 'guest') return true;
+  try {
+    return localStorage.getItem(CHOSEN_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
 /** cabecera para las llamadas al servidor que piden la cuenta (vacía sin sesión) */

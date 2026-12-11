@@ -547,6 +547,7 @@ export class WheelScene extends Phaser.Scene {
           this.spinPending = false;
           if (!this.sys.isActive() || this.phase !== 'idle') return;
           if (!res) return this.offlineNote();
+          this.index = res.index; // (cambio 863) el índice del servidor (su perfil ya llegó al teléfono)
           this.beginSpin(res, p);
         });
         return;

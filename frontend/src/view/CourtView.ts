@@ -76,15 +76,8 @@ const FARM_AMBIENTE: Omit<Ambiente, 'key' | 'only'> = {
 
 /** Ambientes panorámicos optimizados en WebP, cargados aleatoriamente al iniciar cada partido. */
 export const AMBIENTES: Ambiente[] = [
-  // (22-11-2026, usuario) rehecho: SIN vallas laterales, gradas pegadas a la cancha (espectadores), farol del centro APAGADO (su luz la pone el código). Muro medido sobre la imagen nueva. zoom 0.7: las esquinas de las gradas entran en pantalla
-  // (22-11-2026, usuario) imagen de ChatGPT con las GRADAS ENDEREZADAS a la perspectiva de la cancha (_temp/warp-gradas.mjs; original en
-  // _temp/respaldo_oficial/ambientes/ambiente-1-1254-v3.png). (22-11-2026, usuario) MURO MAS ARRIBA y gradas mas separadas (ChatGPT sobre la
-  // guia _temp/guia-muro.mjs, enderezada otra vez: ambiente-1-1254-v4-muro.png): muro borde de arriba y 251, pie y 306, malla 200. La imagen
-  // sigue anclada como antes (anchorY 350 = el pie del muro anterior) para que las gradas no se muevan respecto a la cancha.
-  // (22-11-2026, usuario) v5: muro todavia mas arriba (borde y 228, pie y 278, malla 178) (ambiente-1-1254-v5.png, instalada TAL CUAL a pedido del usuario: sin enderezar las gradas)
-  // (23-11-2026, usuario) v6 de ChatGPT: gradas abiertas como el 2v2 (pie de las gradas siguiendo la perspectiva de la cancha) y muro del fondo
-  // más alto (borde y 172, pie y 229 de 1254). Misma posición de la imagen (anchorY 350); muro en su pie y borde reales.
-  { key: 'ambiente-1', file: 'ambiente-1-panorama.webp', w: 1525, h: 1031, scaleH: 1024, courtDY: 52, zoom: 0.7, fixedScale: true, anchorY: 255, wallBottomY: 185, wallTopY: 143, fenceTopY: 105, surface: 'hard', court: 'night', sky: 0x031d6b, footer: 0x153889, edges: { top: 0x102e81, bottom: 0x153889 } }, // panorama más ancho: mantiene la cancha alineada y evita repetir las gradas al mover la cámara
+  // Ambiente-1 v2: lienzo cuadrado con la misma composición y las mismas medidas de muro que ambiente-2.
+  { key: 'ambiente-1', file: 'ambiente-1-v2.webp', w: 1536, h: 1536, scaleH: 1024, courtDY: 52, zoom: 0.6, wallBottomY: 396, wallTopY: 318, fenceTopY: 251, surface: 'hard', court: 'night', sky: 0x031d6b, footer: 0x153889, edges: { top: 0x102e81, bottom: 0x153889 } }, // (11-12-2026) composición y perspectiva alineadas a ambiente-2; conserva el estilo nocturno de barrio
   // (22-11-2026, usuario) ARCILLA nueva (1536 x 1536, estructura est�ndar): muro verde del fondo medido sobre la imagen (borde de arriba en y 318,
   // pie en y 396; postes de la malla hasta y ~251). Gradas a los dos costados: zoom 0.6 (con 0.7 casi no entraban en pantalla y los espectadores no se veian, 22-11-2026)
   // (23-11-2026, usuario) ambiente-2 v2 de ChatGPT: gradas abiertas siguiendo la cancha (pie de la grada izquierda (293,330)->(27,590) de 1254);

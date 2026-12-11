@@ -5,7 +5,7 @@ import { startIntroMusic } from '../fx/introMusic';
 import { uiSound } from '../fx/uiSound';
 import { authButtons } from '../ui/authButtons';
 import { PROVIDER_NAME, type AuthProvider } from '../domain/account';
-import { currentSession, linkAccount, loginWith, providerReady, startSession, type LinkResult } from '../net/session';
+import { currentSession, linkAccount, loginWith, markLoginChosen, providerReady, startSession, type LinkResult } from '../net/session';
 import { syncNow } from '../net/profileSync';
 import { preloadFacebook } from '../net/facebookProof';
 import { preloadGoogle } from '../net/googleProof';
@@ -74,6 +74,7 @@ export class LoginScene extends Phaser.Scene {
 
   private guest() {
     uiSound(this, 'play');
+    markLoginChosen(); // (cambio 866) ya eligió cómo entrar: no se vuelve a preguntar al abrir el juego
     this.cameras.main.fadeOut(250, 0, 0, 0);
     this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Onboarding'));
   }
@@ -145,6 +146,7 @@ export class LoginScene extends Phaser.Scene {
       }
       if (!this.scene.isActive()) return;
       entered = true; // sigue bloqueado hasta la pantalla siguiente
+      markLoginChosen(); // (cambio 866) sesión iniciada: al volver a abrir el juego no se pregunta otra vez
       uiSound(this, 'play');
       this.cameras.main.fadeOut(250, 0, 0, 0);
       this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start(needsOnboarding(getPlayer(), isDevMode()) ? 'Onboarding' : 'Menu'));

@@ -88,6 +88,58 @@ async function post(ops: Queued[]): Promise<{ status: number; body: { results?: 
   }
 }
 
+/**
+ * (11-12-2026, usuario, cambio 864) "si pasamos el tutorial debemos subir de nivel sí o sí": un partido del TUTORIAL ganado (sube un nivel)
+ * se anota aparte de la cola, por cuenta. Si el perfil del servidor llega SIN ese pago (el pedido se perdió, se rechazó por 'muy_rapido',
+ * la sesión había vencido…), se vuelve a mandar 'partido.fin' con el MISMO id (el servidor no paga dos veces) y no se aplica ese perfil
+ * (que bajaría al jugador al nivel anterior y lo dejaba en un bucle de la guía). Se olvida al verlo pagado o tras MAX_TUT_TRIES intentos.
+ */
+const TUT_KEY = 'gamenxo.tutpago';
+const MAX_TUT_TRIES = 12;
+interface TutPay {
+  id: string;
+  report: unknown;
+  level: number;
+  tries: number;
+}
+const tutKey = (opsKey = queueKey()) => `${TUT_KEY}.${opsKey.slice(KEY.length + 1)}`;
+function loadTutPays(k: string): TutPay[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(k) ?? '[]') as unknown;
+    return Array.isArray(raw) ? raw.filter((x): x is TutPay => !!x && typeof (x as TutPay).id === 'string' && typeof (x as TutPay).level === 'number') : [];
+  } catch {
+    return [];
+  }
+}
+function saveTutPays(k: string, list: TutPay[]) {
+  try {
+    if (list.length) localStorage.setItem(k, JSON.stringify(list));
+    else localStorage.removeItem(k);
+  } catch {
+    /* sin almacenamiento */
+  }
+}
+/** MatchEndScene: el partido del tutorial ganado `id` subió al jugador al nivel `level` (solo con el servidor) */
+export function guardTutorialPay(id: string, report: unknown, level: number) {
+  if (!serverMode()) return;
+  const k = tutKey();
+  saveTutPays(k, [...loadTutPays(k).filter((x) => x.id !== id), { id, report, level, tries: 0 }].slice(-5));
+}
+/** true = faltaba un pago del tutorial en el perfil del servidor: se puso otra vez en la cola (y ese perfil NO se aplica) */
+function requeueTutorialPays(p: Perfil, opsKey: string): boolean {
+  const k = tutKey(opsKey);
+  const list = loadTutPays(k);
+  if (!list.length) return false;
+  const paid = new Set((p.partidas_pagadas ?? []).map((x) => x.partida_id));
+  const left = list.filter((x) => !paid.has(x.id) && (p.nivel ?? 0) < x.level && x.tries < MAX_TUT_TRIES);
+  const again = left.map((x) => ({ ...x, tries: x.tries + 1 }));
+  saveTutPays(k, again);
+  if (!again.length) return false;
+  console.info('[juego] el servidor no tiene el partido del tutorial: se manda otra vez', again.map((x) => x.id));
+  saveQueue([...loadQueue(opsKey), ...again.map((x) => ({ op: 'partido.fin', args: [x.id, x.report] }))], opsKey);
+  return true;
+}
+
 let flushing: Promise<boolean> | null = null;
 /** manda la cola (de a BATCH). true = quedó vacía */
 export function flush(): Promise<boolean> {
@@ -112,7 +164,11 @@ export function flush(): Promise<boolean> {
         saveQueue(rest, key);
         if (key !== queueKey()) return false; // cambió la cuenta: su perfil no se aplica
         // la cola vacía: lo del servidor es lo que vale (corrige cualquier diferencia del teléfono)
-        if (!rest.length && r.body.perfil) applyServerPerfil(r.body.perfil);
+        if (!rest.length && r.body.perfil) {
+          // (cambio 864) salvo que le falte un partido del TUTORIAL ganado: se manda otra vez y se espera (el teléfono no baja de nivel)
+          if (requeueTutorialPays(r.body.perfil, key)) return false;
+          applyServerPerfil(r.body.perfil);
+        }
       }
     } finally {
       flushing = null;
@@ -130,7 +186,10 @@ export async function awaitOp(op: string, args: unknown[]): Promise<OpReply> {
   if (!(await flush())) return { ok: false, error: 'sin_conexion' };
   const r = await post([{ op, args }]);
   if (!r || r.status !== 200 || !r.body.results?.[0]) return { ok: false, error: r?.status === 401 ? 'sesion' : 'sin_conexion' };
-  if (r.body.perfil) applyServerPerfil(r.body.perfil);
+  if (r.body.perfil) {
+    if (requeueTutorialPays(r.body.perfil, queueKey())) void flush(); // (cambio 864) primero el partido del tutorial que le falta
+    else applyServerPerfil(r.body.perfil);
+  }
   return r.body.results[0];
 }
 

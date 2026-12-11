@@ -466,7 +466,7 @@ export class EnergyDemo {
     // (21-11-2026, usuario) BOLA DE ENERGÍA: el SEGUNDO golpe (round 1) es de REVÉS (facing -1), como en el partido; los demás, de derecha
     const back = !this.hur && this.round === 1;
     this.h.pl.facing = back ? -1 : 1;
-    this.h.pl.swing(true, false, false, false);
+    this.h.pl.swing(false, true); // (cambio 868) derecha / revés fuerte, no remate: en la Tienda no está su clip y no golpeaba
     if (back) this.h.scene.time.delayedCall(300, () => (this.h.pl.facing = 1));
   }
 
@@ -508,7 +508,7 @@ export class EnergyDemo {
         pl.infernoRelease();
         pl.setCharging(false);
         pl.facing = 1;
-        pl.swing(true, false, false, false);
+        pl.swing(false, true, false, false, true); // (cambio 868) desde la pose de carga, no remate: en la Tienda no está su clip y no golpeaba
         // (21-11-2026, usuario) HURACÁN, como en el partido: la raqueta arranca ENERGY_RALLY.swingLeadMs ANTES del contacto; la pelota y todos los efectos del
         // golpe salen en el contacto (antes salían a la vez que el swing, con la raqueta aún lejos)
         if (this.hur) {

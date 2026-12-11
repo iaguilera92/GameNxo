@@ -51,7 +51,16 @@ const ROSTER: { id: string; name: string }[][] = [
 const PASS_HERO = passHeroSkin();
 const PLAYABLE: readonly string[] = CATALOG.filter((c) => c.id !== PASS_HERO || c.id === 'jun').map((c) => c.id);
 /** (08-12-2026, usuario) card de la pasiva: estas caras se ven corridas a la izquierda; se mueven a la derecha (fracción del ancho de la zona) */
-const FACE_SHIFT: Record<string, number> = { rin: 0.2, flo: 0.2, gus: 0.12 }; // (09-12-2026, usuario) RIN y FLO más a la derecha (antes 0,12)
+const FACE_SHIFT: Record<string, number> = { rin: 0.21, flo: 0.28, gus: 0.12 }; // (cambio 873) RIN algo más chica y un poco a la derecha: se ve su lado izquierdo sin entrar en el desvanecido
+// // (cambio 872) RIN más a la izquierda: a 0,26 su cara entraba en el desvanecido de la derecha
+// // (cambio 871) RIN un poco más a la derecha: se le cortaba el pelo a la izquierda
+// // (cambio 870) ZAC, MAI y RIN como estaban: lo que faltaba era ver más del lado IZQUIERDO (la zona visible se agranda a la izquierda: faceMaskA)
+// // (cambio 868) RIN 0,2 -> 0,25: se ve su pelo del lado izquierdo
+// // (09-12-2026, usuario) RIN y FLO más a la derecha (antes 0,12); (cambio 867) FLO más (se cortaba el pelo)
+/** (cambio 867, usuario) tamaño de la cara en la ficha de la pasiva (1 = el de siempre): RIN un poco más chica */
+const FACE_SCALE: Record<string, number> = { rin: 0.85, net: 0.9, gus: 0.82 }; // (cambio 873) RIN 0,9 -> 0,85
+// // (cambio 871) GUS más chico (0,9 -> 0,82)
+// // (cambio 868) NET y GUS también un poco más chicos
 const PICK_BENEFITS: Record<PassiveId, [string, string]> = {
   agility: ['Más velocidad y alcance.', 'Aumenta su alcance para devolver.'], // (09-12-2026, usuario) antes 'Estirada larga para devolver.'
   // (09-12-2026, usuario) antes 'Golpes y saques con menos desvío.' / 'Apunta a uno de 4 blancos.' y 'Golpes más rápidos.' / 'Devolución mucho más rápida.'
@@ -295,8 +304,9 @@ export class OnboardingScene extends Phaser.Scene {
     // (24-11-2026, usuario) aviso en un panel como los demás (azul oscuro, borde neón), letras blancas con UNO y TIENDA en amarillo, y el
     // icono de información a la izquierda, entre las dos filas
     this.notice(c, W / 2, 304, W - 40, [ // (24-11-2026, usuario) más abajo (antes 272)
-      [['Solo puedes elegir ', '#ffffff'], ['UNO', '#ffd23f'], [': es gratis y queda guardado en tu cuenta.', '#ffffff']],
-      [['Los demás los desbloqueas después en la ', '#ffffff'], ['Tienda', '#ffd23f'], ['.', '#ffffff']],
+      // (cambio 866, usuario) más corto y con la advertencia primero
+      [['¡ATENCIÓN! ', '#ffd23f'], ['Solo eliges ', '#ffffff'], ['UNO', '#ffd23f'], [' gratis.', '#ffffff']],
+      [['Más personajes te esperan en la ', '#ffffff'], ['Tienda', '#ffd23f'], ['.', '#ffffff']],
     ]);
     const gap = 10;
     const cw = (W - 40 - gap * 4) / 5;
@@ -333,16 +343,8 @@ export class OnboardingScene extends Phaser.Scene {
         const py = T + ch - b - PLATE_H - 3;
         g.fillStyle(0x060f2a, 0.95).fillRoundedRect(L + b + 3, py, cw - b * 2 - 6, PLATE_H, 9);
         g.lineStyle(2, edge, on ? 1 : 0.7).strokeRoundedRect(L + b + 3, py, cw - b * 2 - 6, PLATE_H, 9);
-        // ✓ del elegido (encima del retrato)
+        // (cambio 871, usuario) sin el ✓ amarillo de arriba a la derecha: el elegido se nota por su marco dorado y su brillo
         f.b.clear();
-        if (on) {
-          const bx = L + cw - 17;
-          const by = T + 17;
-          f.b.fillStyle(0x0a1638, 1).fillCircle(bx, by, 15);
-          f.b.fillStyle(0xb87a08, 1).fillCircle(bx, by + 1, 12.5);
-          f.b.fillStyle(GOLD, 1).fillCircle(bx, by, 12);
-          f.b.lineStyle(3.5, 0xffffff, 1).beginPath().moveTo(bx - 5.5, by).lineTo(bx - 1.5, by + 4.5).lineTo(bx + 6, by - 4.5).strokePath();
-        }
       }
     };
     ROSTER.forEach((row, ri) =>
@@ -401,14 +403,19 @@ export class OnboardingScene extends Phaser.Scene {
     const faceB = P(700, 650);
     // (25-11-2026, usuario) la cabeza sale un poco POR ENCIMA de la ficha: la máscara sube sobre su borde de arriba
     const popY = cardTop - 34;
-    const maskG = this.make.graphics({}, false).fillStyle(0xffffff).fillRect(faceA.x, popY, faceB.x - faceA.x, faceB.y - popY);
+    // (cambio 870, usuario) la zona VISIBLE empieza más a la izquierda (se ve el lado izquierdo de RIN, ZAC, MAI…); los personajes no se mueven
+    // (siguen centrados en faceA..faceB)
+    const faceMaskA = P(14, 96);
+    const maskG = this.make.graphics({}, false).fillStyle(0xffffff).fillRect(faceMaskA.x, popY, faceB.x - faceMaskA.x, faceB.y - popY);
     let faceMask: Phaser.Display.Masks.GeometryMask | Phaser.Display.Masks.BitmapMask = maskG.createGeometryMask();
     /** (25-11-2026, usuario) MAI e ISA: el desvanecido de la derecha empieza más tarde (se ve más cara) */
     let faceMaskLate: Phaser.Display.Masks.GeometryMask | Phaser.Display.Masks.BitmapMask = faceMask;
     const LATE_FADE = new Set(['mai', 'isa']);
     // (25-11-2026, usuario) el borde DERECHO del personaje se desvanece en degradado (sin corte limpio); solo con WebGL (si no, el corte de siempre)
     if (this.renderer.type === Phaser.WEBGL) {
-      const mw = Math.round(faceB.x - faceA.x);
+      const mw = Math.round(faceB.x - faceMaskA.x);
+      // el desvanecido de la derecha empieza donde siempre (medido desde faceA): con la zona más ancha, sus paradas se recalculan
+      const fadeAt = (f: number) => Math.min(0.99, (faceA.x - faceMaskA.x + f * (faceB.x - faceA.x)) / mw);
       const mh = Math.round(faceB.y - popY);
       if (this.textures.exists('ob-face-fade')) this.textures.remove('ob-face-fade');
       const tex = this.textures.createCanvas('ob-face-fade', mw, mh);
@@ -416,12 +423,12 @@ export class OnboardingScene extends Phaser.Scene {
         const ctx = tex.getContext();
         const grad = ctx.createLinearGradient(0, 0, mw, 0);
         grad.addColorStop(0, 'rgba(255,255,255,1)');
-        grad.addColorStop(0.68, 'rgba(255,255,255,1)');
+        grad.addColorStop(fadeAt(0.68), 'rgba(255,255,255,1)');
         grad.addColorStop(1, 'rgba(255,255,255,0)');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, mw, mh);
         tex.refresh();
-        const mImg = this.make.image({ x: faceA.x, y: popY, key: 'ob-face-fade' }, false).setOrigin(0, 0);
+        const mImg = this.make.image({ x: faceMaskA.x, y: popY, key: 'ob-face-fade' }, false).setOrigin(0, 0);
         faceMask = mImg.createBitmapMask();
       }
       if (this.textures.exists('ob-face-fade-late')) this.textures.remove('ob-face-fade-late');
@@ -430,12 +437,12 @@ export class OnboardingScene extends Phaser.Scene {
         const ctx = texL.getContext();
         const grad = ctx.createLinearGradient(0, 0, mw, 0);
         grad.addColorStop(0, 'rgba(255,255,255,1)');
-        grad.addColorStop(0.8, 'rgba(255,255,255,1)');
+        grad.addColorStop(fadeAt(0.8), 'rgba(255,255,255,1)');
         grad.addColorStop(1, 'rgba(255,255,255,0)');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, mw, mh);
         texL.refresh();
-        faceMaskLate = this.make.image({ x: faceA.x, y: popY, key: 'ob-face-fade-late' }, false).setOrigin(0, 0).createBitmapMask();
+        faceMaskLate = this.make.image({ x: faceMaskA.x, y: popY, key: 'ob-face-fade-late' }, false).setOrigin(0, 0).createBitmapMask();
       }
     }
     let face: Phaser.GameObjects.GameObject | undefined;
@@ -444,7 +451,7 @@ export class OnboardingScene extends Phaser.Scene {
     const ps = P(1140, 340);
     const pasT = this.add.text(ps.x, ps.y, '', { fontFamily: FONT, fontSize: '19px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 4 }).setOrigin(0.5).setLetterSpacing(1);
     const ds = P(745, 430);
-    const descT = this.add.text(ds.x, ds.y, '', { fontFamily: FONT, fontSize: '20px', color: '#ffffff', lineSpacing: 4 }).setOrigin(0, 0);
+    const descT = this.add.text(ds.x, ds.y, '', { fontFamily: FONT, fontSize: '25px', color: '#ffffff', lineSpacing: 6 }).setOrigin(0, 0); // (cambio 873, usuario) más grande (antes 20)
     card.add([nameT, pasT, descT]);
     // ELEGIR: como el JUGAR del menú (mismo alto), sin la sombra de color
     const btn = arcadeButton(this, W / 2, H - BTN_Y, 420, 108, 'ELEGIR', () => {
@@ -467,7 +474,7 @@ export class OnboardingScene extends Phaser.Scene {
       if (fd) {
         const zw = faceB.x - faceA.x;
         const zh = faceB.y - popY;
-        const sc = (zh * 0.98) / fd.fh;
+        const sc = ((zh * 0.98) / fd.fh) * (FACE_SCALE[selected] ?? 1);
         // (08-12-2026, usuario) RIN, FLO y GUS: la cara más a la derecha (fracción del ancho de la zona)
         const dx = (FACE_SHIFT[selected] ?? 0) * zw;
         face = this.add.image(faceA.x + zw / 2 + dx, popY + 4, fd.key).setOrigin(fd.cx / fd.w, fd.top / fd.h).setScale(sc);
@@ -481,7 +488,7 @@ export class OnboardingScene extends Phaser.Scene {
       nameT.setScale(nk);
       pasT.setText(pas ? `PASIVA · ${pas.name}` : 'SIN PASIVA');
       pasT.setScale(Math.min(1, (780 * k) / Math.max(1, pasT.width)));
-      this.setPickBenefits(descT, (1640 - 745) * k, pas?.id);
+      this.setPickBenefits(descT, (1960 - 745) * k, pas?.id); // (cambio 873) más ancho: el texto más grande cabe en sus 2 filas
     };
   }
 
@@ -546,10 +553,20 @@ export class OnboardingScene extends Phaser.Scene {
     return this.add.image(x, feetY, p.key).setOrigin((x0 + x1) / 2 / p.w, y1 / p.h).setScale(h / (y1 - y0));
   }
 
+  /**
+   * (cambio 874, usuario) el texto de la pasiva y del combo con el MISMO tamaño para todos los personajes: el de NXO, salvo que con ese
+   * tamaño otro no quepa en la ficha (entonces todos al que cabe). Antes cada uno se achicaba a su medida y quedaban de tamaños distintos.
+   */
   private setPickBenefits(text: Phaser.GameObjects.Text, width: number, id?: PassiveId) {
+    const lines = (p: PassiveId) => [PICK_BENEFITS[p][0], `Combo: ${PICK_BENEFITS[p][1]}`];
     const benefits = id ? PICK_BENEFITS[id] : undefined;
-    text.setText(benefits ? [benefits[0], `Combo · ${benefits[1]}`] : '');
-    text.setScale(Math.min(1, width / Math.max(1, text.width)));
+    // ancho de cada pasiva con este estilo de letra (se mide en el mismo texto)
+    const widthOf = (p: PassiveId) => text.setText(lines(p)).setScale(1).width;
+    const ref = passiveOf('nxo')?.id;
+    const refScale = ref ? Math.min(1, width / Math.max(1, widthOf(ref))) : 1;
+    const fitAll = Math.min(...(Object.keys(PICK_BENEFITS) as PassiveId[]).map((p) => width / Math.max(1, widthOf(p))));
+    text.setText(benefits && id ? lines(id) : '');
+    text.setScale(Math.min(refScale, fitAll, 1));
   }
 
   /** (26-11-2026, usuario) en el diálogo de confirmar: el personaje a la IZQUIERDA y su PASIVA a la derecha */
@@ -567,7 +584,7 @@ export class OnboardingScene extends Phaser.Scene {
     drawPassiveIcon(ic, pas.id, 18, pas.color);
     const tag = this.add.text(rx, cy - 12, 'PASIVA', { fontFamily: FONT, fontSize: '15px', color: '#9fb4e0' }).setOrigin(0.5).setLetterSpacing(2);
     const nm = this.add.text(rx, cy + 16, pas.name, { fontFamily: FONT, fontSize: '28px', color: pas.css, stroke: '#061431', strokeThickness: 5 }).setOrigin(0.5);
-    const ds = this.add.text(rx, cy + 46, '', { fontFamily: FONT, fontSize: '17px', color: '#dbe5ff', align: 'center', lineSpacing: 4 }).setOrigin(0.5, 0);
+    const ds = this.add.text(rx, cy + 46, '', { fontFamily: FONT, fontSize: '20px', color: '#dbe5ff', align: 'center', lineSpacing: 5 }).setOrigin(0.5, 0); // (cambio 873) más grande (antes 17)
     this.setPickBenefits(ds, w * 0.4, pas.id);
     c.add([ic, tag, nm, ds]);
     return c;
@@ -579,7 +596,11 @@ export class OnboardingScene extends Phaser.Scene {
     this.dialog = showConfirm(this, {
       title: `¿ELEGIR A ${(r?.name ?? skin).toUpperCase()}?`,
       // (26-11-2026, usuario) texto nuevo, el personaje sobre los botones y CONFIRMO (con el sonido de equipar)
-      message: '¡Este será tu personaje para empezar! Los demás los podrás ir desbloqueando en la Tienda.',
+      // (cambio 865, usuario) la frase principal destacada en su fila y la explicación debajo; botones con los lados rectos (flat)
+      lead: '¡Este será tu personaje para empezar!',
+      message: 'Los demás los podrás ir desbloqueando en la Tienda.',
+      flat: true,
+      extraH: 30,
       confirmLabel: 'CONFIRMO',
       cancelLabel: 'VOLVER',
       artH: 290,

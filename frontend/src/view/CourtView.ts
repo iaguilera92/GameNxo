@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { ALLEY, COURT, NET_X } from '../config';
 import { COURT_SHIFT, VIEW, project } from './projection';
-import { freshPick } from '../fx/tutorialVariety';
+import { freshPick, markSeen } from '../fx/tutorialVariety';
 import { getPlayer } from '../domain/playerStore';
 import { isDevMode } from '../domain/devMode';
 import { isTutorialMatch } from '../domain/tutorialMatch';
@@ -124,6 +124,14 @@ function offlinePool(pool: Ambiente[]): Ambiente[] {
   const rest = pool.filter((a) => a.key !== 'ambiente-granja-1v1' && a.key !== 'ambiente-granja-2v2');
   return rest.length ? rest : pool;
 }
+/** (cambio 887, usuario) el PRIMER partido del tutorial (nivel 1) siempre en este mapa; después, el sorteo de siempre (sin repetirlo enseguida) */
+const FIRST_TUTORIAL_MAP = 'ambiente-2';
+function firstTutorialMap(pool: Ambiente[]): string | null {
+  const lv = getPlayer().level;
+  if (lv !== 1 || !isTutorialMatch(lv, isDevMode(), false) || !pool.some((a) => a.key === FIRST_TUTORIAL_MAP)) return null;
+  markSeen('map', FIRST_TUTORIAL_MAP);
+  return FIRST_TUTORIAL_MAP;
+}
 /** (22-11-2026, usuario) ambientes que entran al sorteo del 1v1; null = aleatorio entre todos */
 const SORTEO_1V1: string[] | null = ['ambiente-1', 'ambiente-2', 'ambiente-3', 'ambiente-4', 'ambiente-granja-1v1'];
 const LAST_SINGLES_AMBIENTE = 'gamenxo.lastSinglesAmbiente';
@@ -222,7 +230,7 @@ export function pickAmbiente(scene: Phaser.Scene, doubles = false): string | nul
     /* sin almacenamiento */
   }
   // (26-11-2026, usuario) tutorial: sin repetir mapa hasta conocerlos todos (fx/tutorialVariety.ts)
-  return available.find((a) => a.key === forced)?.key ?? (doubles
+  return available.find((a) => a.key === forced)?.key ?? (!doubles ? firstTutorialMap(available) : null) ?? (doubles
     ? Phaser.Utils.Array.GetRandom(available).key
     : freshPick('map', available.map((a) => a.key), () => randomSinglesAmbiente(available)));
 }
@@ -242,6 +250,8 @@ export function resolveAmbiente(scene: Phaser.Scene, preferred?: string | null, 
   if (hit) return hit;
   const pool = offlinePool(available.length ? available : loaded); // (cambio 833) sin la granja en el tutorial 1-3
   if (doubles) return Phaser.Utils.Array.GetRandom(pool);
+  const first = firstTutorialMap(pool); // (cambio 887) nivel 1: siempre el mismo mapa
+  if (first) return pool.find((a) => a.key === first) ?? null;
   const k = freshPick('map', pool.map((a) => a.key), () => randomSinglesAmbiente(pool));
   return pool.find((a) => a.key === k) ?? null;
 }

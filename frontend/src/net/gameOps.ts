@@ -14,7 +14,7 @@ import { commit } from '../domain/playerStore';
 import { gameClock } from '../domain/timeSource';
 import { secureRng } from '../domain/dailyWheel';
 import { SERVER_AUTHORITY, runOp, type OpFail, type OpOk } from '../domain/serverOps';
-import type { Perfil } from '../domain/profileWire';
+import { applyPerfil, type Perfil } from '../domain/profileWire';
 
 /** (cambio 836) vive en domain/serverOps.ts (lo comparten la app y el servidor) */
 export { SERVER_AUTHORITY };
@@ -73,24 +73,16 @@ export function playOp(op: string, args: unknown[]): OpOk | OpFail {
   return r;
 }
 
-/** (cambio 850, usuario) diagnóstico de la ruleta: tiempos y respuesta de cada envío a /api/juego (consola, prefijo [juego-red]) */
-const t0 = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
-export const opsLog = (...a: unknown[]) => console.info('[juego-red]', ...a);
 async function post(ops: Queued[]): Promise<{ status: number; body: { results?: OpReply[]; perfil?: Perfil; error?: string } } | null> {
   const base = serverUrl();
   if (!base) return null;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
-  const start = t0();
-  const names = ops.map((o) => o.op).join(', ');
   try {
     const res = await fetch(`${base}/api/juego`, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', ...authHeader() }, body: JSON.stringify({ ops }) });
     const body = (await res.json().catch(() => ({}))) as { results?: OpReply[]; perfil?: Perfil; error?: string };
-    const fails = (body.results ?? []).map((x, i) => (x.ok ? null : `${ops[i]?.op}: ${x.error}`)).filter(Boolean);
-    opsLog(`POST [${names}] -> ${res.status} en ${Math.round(t0() - start)} ms`, { rechazadas: fails, error: body.error ?? null, nivel: body.perfil?.nivel ?? null });
     return { status: res.status, body };
-  } catch (e) {
-    opsLog(`POST [${names}] SIN RESPUESTA tras ${Math.round(t0() - start)} ms`, ctl.signal.aborted ? '(tiempo agotado: 8 s)' : String(e));
+  } catch {
     return null;
   } finally {
     clearTimeout(timer);
@@ -135,6 +127,18 @@ export function guardTutorialPay(id: string, report: unknown, level: number) {
   saveTutPays(k, [...loadTutPays(k).filter((x) => x.id !== id), { id, report, level, tries: 0 }].slice(-5));
 }
 /** true = faltaba un pago del tutorial en el perfil del servidor: se puso otra vez en la cola (y ese perfil NO se aplica) */
+/**
+ * (cambio 883, usuario: "giré la ruleta y sigue saliendo pendiente") si el perfil del servidor NO se aplica (le falta el pago de un partido del
+ * tutorial, cambio 864), igual se toman sus RULETAS: lo que el servidor giró y cobró se ve en el teléfono (antes la ruleta del tutorial quedaba
+ * como 'ganada sin cobrar' en el menú). El nivel, la EXP y lo demás no se tocan hasta que llegue el pago.
+ */
+function applyWheelsOnly(p: Perfil) {
+  try {
+    commit((s) => ({ ok: true as const, state: { ...s, wheel: applyPerfil(s, p).wheel } }));
+  } catch (e) {
+    console.warn('[juego] no se pudieron tomar las ruletas del servidor:', e);
+  }
+}
 function requeueTutorialPays(p: Perfil, opsKey: string): boolean {
   const k = tutKey(opsKey);
   const list = loadTutPays(k);
@@ -144,11 +148,6 @@ function requeueTutorialPays(p: Perfil, opsKey: string): boolean {
   const again = left.map((x) => ({ ...x, tries: x.tries + 1 }));
   saveTutPays(k, again);
   if (!again.length) return false;
-  // (cambio 851) diagnóstico: qué partidos pagados tiene el servidor y en qué nivel está (para ver por qué no tiene el del tutorial)
-  console.info('[juego] el servidor no tiene el partido del tutorial: se manda otra vez', again.map((x) => `${x.id} (intento ${x.tries}, nivel esperado ${x.level})`), {
-    nivelServidor: p.nivel ?? null,
-    pagadosEnServidor: (p.partidas_pagadas ?? []).map((x) => x.partida_id),
-  });
   saveQueue([...loadQueue(opsKey), ...again.map((x) => ({ op: 'partido.fin', args: [x.id, x.report] }))], opsKey);
   return true;
 }
@@ -173,8 +172,13 @@ let flushing: Promise<boolean> | null = null;
 let lastFail: 'red' | 'sesion' | 'tutorial' | null = null;
 /** manda la cola (de a BATCH). true = quedó vacía */
 export function flush(): Promise<boolean> {
-  flushing ??= (async () => {
-    try {
+  // (cambio 888) ERROR que dejaba la cola SIN MANDAR: con la cola vacía, la función async terminaba en el acto y su `finally` (flushing = null)
+  // corría ANTES de que `flushing ??=` guardara la promesa; quedaba guardada una promesa ya resuelta en `true` y todos los envíos siguientes
+  // la devolvían sin mandar nada (por eso el servidor nunca recibía 'partido.fin' del tutorial ni subía de nivel). Ahora la promesa en curso
+  // se guarda primero y se suelta al terminar.
+  if (flushing) return flushing;
+  const p = (async () => {
+    {
       for (;;) {
         const key = queueKey(); // (cambio 837) la cuenta de este envío, aunque cambie mientras tanto
         const q = loadQueue(key);
@@ -202,17 +206,20 @@ export function flush(): Promise<boolean> {
         if (!rest.length && r.body.perfil) {
           // (cambio 864) salvo que le falte un partido del TUTORIAL ganado: se manda otra vez y se espera (el teléfono no baja de nivel)
           if (requeueTutorialPays(r.body.perfil, key)) {
+            applyWheelsOnly(r.body.perfil);
             lastFail = 'tutorial';
             return false;
           }
           applied(r.body.perfil);
         }
       }
-    } finally {
-      flushing = null;
     }
   })();
-  return flushing;
+  flushing = p;
+  void p.finally(() => {
+    if (flushing === p) flushing = null;
+  }).catch(() => undefined);
+  return p;
 }
 
 /** lo que se sortea: lo decide el servidor (primero se manda la cola, para que vaya en orden). Sin servidor: aquí */
@@ -225,14 +232,14 @@ export async function awaitOp(op: string, args: unknown[]): Promise<OpReply> {
   // -> se renueva y se vuelve a mandar en seguida (antes fallaba como 'sin conexión' y esperaba 15 s); el partido del tutorial re-enviado no
   // frena lo que se sortea (la ruleta extra la pide 'ruleta.extra' por su id)
   const sent = await ensureFlushed();
-  if (sent === 'red' || sent === 'sesion') {
-    opsLog(`${op}: NO se manda (la cola falló: ${sent})`);
-    return { ok: false, error: sent === 'sesion' ? 'sesion' : 'sin_conexion' };
-  }
+  if (sent === 'red' || sent === 'sesion') return { ok: false, error: sent === 'sesion' ? 'sesion' : 'sin_conexion' };
   const r = await post([{ op, args }]);
   if (!r || r.status !== 200 || !r.body.results?.[0]) return { ok: false, error: r?.status === 401 ? 'sesion' : 'sin_conexion' };
   if (r.body.perfil) {
-    if (requeueTutorialPays(r.body.perfil, queueKey())) void flush(); // (cambio 864) primero el partido del tutorial que le falta
+    if (requeueTutorialPays(r.body.perfil, queueKey())) {
+      applyWheelsOnly(r.body.perfil); // (cambio 883) sus ruletas sí
+      void flush(); // (cambio 864) primero el partido del tutorial que le falta
+    }
     else applied(r.body.perfil);
   }
   return r.body.results[0];
@@ -240,12 +247,8 @@ export async function awaitOp(op: string, args: unknown[]): Promise<OpReply> {
 
 /** (cambio 849) manda la cola y, si la sesión venció, la renueva y vuelve a mandar; si no hubo red, reintenta una vez a los 0,6 s */
 export async function ensureFlushed(): Promise<'ok' | 'red' | 'sesion' | 'tutorial'> {
-  const start = t0();
   for (let i = 0; i < 3; i++) {
-    const pend = loadQueue().map((o) => o.op);
-    const ok = await flush();
-    opsLog(`cola, intento ${i + 1}: ${ok ? 'vacía' : `NO quedó vacía (${lastFail})`}`, { teniaPendientes: pend, ms: Math.round(t0() - start), sesion: !!currentSession().token });
-    if (ok) return 'ok';
+    if (await flush()) return 'ok';
     const why = lastFail ?? 'red';
     if (why === 'tutorial') return 'tutorial';
     if (why === 'sesion') await startSession();

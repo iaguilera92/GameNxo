@@ -63,6 +63,21 @@ const id = (v: unknown, max = 80) => (typeof v === 'string' && v.length > 0 && v
 /** índice de un giro: del día (0..4) o extra (pase, tutorial: hasta 100) */
 const spinIdx = (v: unknown, bonus: boolean) => idx(v, bonus ? 100 : 5);
 
+/**
+ * (cambio 883, usuario: "giré la ruleta y me sigue saliendo como pendiente") la ruleta sobre la que se opera, por su PARTIDA (`matchId`)
+ * cuando viene: el teléfono y el servidor pueden tener las ruletas extra en otro orden y, con solo el índice, se cobraba otra (o ninguna) y la
+ * del tutorial quedaba sin cobrar. Sin `matchId` (versiones viejas), el índice como siempre.
+ */
+function spinOf(s: PlayerState, i: number | null, bonus: boolean, matchId: unknown): number | null {
+  if (i === null) return null;
+  const m = id(matchId);
+  if (!m) return i;
+  const list = bonus ? s.wheel.bonusSpins : s.wheel.spins;
+  if (list[i]?.matchId === m) return i;
+  const j = list.findIndex((sp) => sp.matchId === m);
+  return j >= 0 ? j : i;
+}
+
 /** ids de ruleta extra que la app puede pedir: la del pase de la temporada y las del tutorial */
 const BONUS_ID = /^(battle-pass:[\w.\-]{1,40}|tutorial-level:([1-9]|1\d|20))$/;
 
@@ -98,17 +113,17 @@ export const OPS: Record<string, OpFn> = {
     return { ok: true, state: g.state, out: { index: g.index } };
   },
   /** GIRAR: sortea el premio y la semilla de los toques (lo decide el servidor) */
-  'ruleta.girar': (s, [index, bonus], c) => {
+  'ruleta.girar': (s, [index, bonus, matchId], c) => {
     const x = flag(bonus);
-    const i = spinIdx(index, x);
+    const i = spinOf(s, spinIdx(index, x), x, matchId);
     if (i === null) return bad();
     const r = wheel.spin(s, i, c.now, c.rng, x);
     return r.ok ? { ok: true, state: r.state, out: { slot: r.slot.id, reward: r.reward, tier: r.tier, repeated: r.repeated } } : bad(r.error);
   },
   /** un toque más (2.º a 4.º): `tap` = el número de toque; si ya se jugó, no hace nada (la cola puede reintentar) */
-  'ruleta.toque': (s, [index, bonus, tap], c) => {
+  'ruleta.toque': (s, [index, bonus, tap, matchId], c) => {
     const x = flag(bonus);
-    const i = spinIdx(index, x);
+    const i = spinOf(s, spinIdx(index, x), x, matchId);
     const t = idx(tap, 10);
     if (i === null || t === null) return bad();
     const sp = (x ? s.wheel.bonusSpins : s.wheel.spins)[i];
@@ -117,17 +132,17 @@ export const OPS: Record<string, OpFn> = {
     const r = wheel.boost(s, i, c.now, c.rng, x);
     return r.ok ? { ok: true, state: r.state, out: { reward: r.reward, tier: r.tier, upgraded: r.upgraded } } : bad(r.error);
   },
-  'ruleta.cobrar': (s, [index, bonus], c) => {
+  'ruleta.cobrar': (s, [index, bonus, matchId], c) => {
     const x = flag(bonus);
-    const i = spinIdx(index, x);
+    const i = spinOf(s, spinIdx(index, x), x, matchId);
     if (i === null) return bad();
     const r = wheel.claim(s, i, c.now, x);
     return r.ok ? { ok: true, state: r.state, out: { given: r.given, already: r.already } } : bad(r.error);
   },
   /** x2 con anuncio (PENDIENTE: comprobar el anuncio en el servidor) */
-  'ruleta.anuncio': (s, [index, bonus], c) => {
+  'ruleta.anuncio': (s, [index, bonus, matchId], c) => {
     const x = flag(bonus);
-    const i = spinIdx(index, x);
+    const i = spinOf(s, spinIdx(index, x), x, matchId);
     if (i === null) return bad();
     const r = wheel.claimAdBonus(s, i, c.now, x);
     return r.ok ? { ok: true, state: r.state, out: { given: r.given } } : bad(r.error);

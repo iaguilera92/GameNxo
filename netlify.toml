@@ -11,3 +11,10 @@
   VITE_FACEBOOK_APP_ID = "2733824850400311"
   # (10-12-2026) Google Login (Google Identity Services): ID de cliente WEB de Google Cloud. No es secreto
   VITE_GOOGLE_CLIENT_ID = "680932481592-7bhpudn665unjblpc3oa0ah23h15qsnl.apps.googleusercontent.com"
+
+# (cambio 881) Google Identity Services / Facebook: la ventana de inicio de sesión puede avisar a la página (postMessage) sin que la política
+# Cross-Origin-Opener-Policy lo bloquee (aviso 'COOP policy would block the window.postMessage call' en la consola)
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin-allow-popups"

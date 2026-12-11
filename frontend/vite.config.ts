@@ -65,6 +65,8 @@ export default defineConfig({
   base: './',
   plugins: [trimSourceArt(), devLog()],
   server: {
+    // (cambio 881) Google Identity Services: la ventana de Google puede avisar a la página (postMessage) sin que la política COOP lo corte
+    headers: { 'Cross-Origin-Opener-Policy': 'same-origin-allow-popups' },
     fs: {
       allow: [
         searchForWorkspaceRoot(fileURLToPath(new URL('.', import.meta.url))),

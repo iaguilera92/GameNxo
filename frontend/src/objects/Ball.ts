@@ -4,6 +4,7 @@ import { C } from '../ui/theme';
 import { project } from '../view/projection';
 import type { SmashPower } from '../domain/smashPowers';
 import { SMASH_LOOK } from '../fx/smashFx';
+import { SPIN_SERVE_FX } from '../fx/shotFx';
 import { type TrailFx, type TrailLook, TrailParticles, drawRibbon } from '../fx/ballTrailFx';
 import { shapeDisc, shapeStar } from '../fx/shapeTex';
 
@@ -259,6 +260,8 @@ const TRAIL_COLOR: Record<ShotKind, number> = {
   power: 0xff7a1e, // smash: naranja
 };
 const COMBO_SPIN_COLOR = 0x63ffc2;
+/** Verde de la pasiva de efecto, también usado por el saque con efecto. */
+const SPIN_SERVE_COLOR = 0x63ffc2;
 /** (02-12-2026) estela del COMBO de FUERZA (rojo de la pasiva) */
 const COMBO_STRENGTH_COLOR = 0xff4d5e;
 /** (03-12-2026) estela del COMBO de PRECISIÓN: el morado de su pasiva (characterPassives) */
@@ -382,6 +385,8 @@ export class Ball {
   /** giro extra del fieltro (rad/s) aunque la pelota esté quieta (DUELO RED: la pelota del aro gira en el sitio) */
   spinExtra = 0;
   private comboSpinDirection = 0;
+  private spinServeTrail = false;
+  private spinServeOrbit?: Phaser.GameObjects.Image;
   private comboSpinRings: Phaser.GameObjects.Graphics;
   /** (02-12-2026, usuario) COMBO de FUERZA: estela roja el DOBLE de ancha, brasas y la pelota algo más grande (hasta el próximo golpe) */
   private comboStrength = false;
@@ -424,7 +429,12 @@ export class Ball {
     this.maxHalo = scn.add.circle(0, 0, 17, 0xfff6b8, 0.7).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.maxShine = scn.add.circle(0, 0, 9.8, 0xffffff, 0.7).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.maxBolts = scn.add.graphics().setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
-    this.sprite.add([this.maxGlow, this.maxHalo, outline, this.felt, this.core, shade, this.comboSpinRings, this.maxShine, this.maxBolts]);
+    if (scn.textures.exists(SPIN_SERVE_FX.key)) {
+      this.spinServeOrbit = scn.add.image(0, 0, SPIN_SERVE_FX.key).setDisplaySize(66, 66).setAlpha(0.72).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
+    }
+    const visuals: Phaser.GameObjects.GameObject[] = [this.maxGlow, this.maxHalo, outline, this.felt, this.core, shade, this.comboSpinRings, this.maxShine, this.maxBolts];
+    if (this.spinServeOrbit) visuals.splice(2, 0, this.spinServeOrbit);
+    this.sprite.add(visuals);
   }
   /**
    * (09-12-2026, usuario) SEÑAL DEL SAQUE MÁXIMO: la pelota se pone BLANCA mientras está en lo más alto del lanzamiento (0,5 s); si golpea
@@ -511,6 +521,7 @@ export class Ball {
     this.setComboSpin(false);
     this.setComboStrength(false);
     this.setComboPrecision(false);
+    this.setSpinServeTrail(false);
     this.kind = k;
     this.charged = charged;
     this.look = look ?? null;
@@ -523,6 +534,12 @@ export class Ball {
     if (on !== this.comboSpinActive) this.history = [];
     this.comboSpinDirection = on ? Math.sign(this.s.ay || this.s.vx || 1) : 0;
     this.comboSpinRings.setVisible(on);
+  }
+
+  setSpinServeTrail(on: boolean) {
+    if (on !== this.spinServeTrail) this.history = [];
+    this.spinServeTrail = on;
+    this.spinServeOrbit?.setVisible(on);
   }
 
   private drawComboSpin() {
@@ -639,6 +656,10 @@ export class Ball {
     const spinSpeed = this.comboSpinActive ? 26 : Math.min(v, 1600) / 70;
     this.felt.rotation += (spinDir * spinSpeed + this.spinExtra) * dt;
     if (this.comboSpinActive) this.drawComboSpin();
+    if (this.spinServeOrbit) {
+      this.spinServeOrbit.setVisible(this.spinServeTrail && z > 8);
+      if (this.spinServeTrail) this.spinServeOrbit.rotation += spinDir * 8 * dt;
+    }
     const depth = ground.sy + 2 + this.depthBoost;
     if (this.sprite.depth !== depth) this.sprite.setDepth(depth);
     if (this.trail.depth !== depth - 1) this.trail.setDepth(depth - 1);
@@ -678,7 +699,7 @@ export class Ball {
     const styled = this.look && (this.kind === 'normal' || this.kind === 'side') ? this.look.trail : null;
     // golpe NORMAL y CRUZADO (izquierda / derecha) sin estilo equipado (POR DEFECTO): sin estela. (09-12-2026, usuario) el cruzado ya no deja
     // su estela azul por defecto: el azul es la ESTELA AZUL (style:blue), premio sorpresa del Pase
-    if (!this.power && (this.kind === 'normal' || this.kind === 'side') && !this.look && !this.comboSpinActive && !this.comboStrength && !this.comboPrecision) {
+    if (!this.power && (this.kind === 'normal' || this.kind === 'side') && !this.look && !this.comboSpinActive && !this.comboStrength && !this.comboPrecision && !this.spinServeTrail) {
       this.history = [];
       this.trail.clear();
       this.fxParts.tick(null, air.sx, sy, scale, dt); // deja que se apaguen solas las partículas del golpe anterior
@@ -687,14 +708,14 @@ export class Ball {
     }
     // globo y cortita conservan SIEMPRE su color (el refuerzo del golpe solo ensancha la estela, no la tiñe)
     const fixed = !this.power && (this.kind === 'lob' || this.kind === 'drop');
-    const col = this.comboStrength ? COMBO_STRENGTH_COLOR : this.comboPrecision ? COMBO_PRECISION_COLOR : this.comboSpinActive ? COMBO_SPIN_COLOR : fixed ? TRAIL_COLOR[this.kind] : this.boost > 0.2 ? this.boostColor : this.power ? SMASH_LOOK[this.el].ball.trail : styled ?? TRAIL_COLOR[this.kind];
+    const col = this.comboStrength ? COMBO_STRENGTH_COLOR : this.comboPrecision ? COMBO_PRECISION_COLOR : this.comboSpinActive ? COMBO_SPIN_COLOR : this.spinServeTrail ? SPIN_SERVE_COLOR : fixed ? TRAIL_COLOR[this.kind] : this.boost > 0.2 ? this.boostColor : this.power ? SMASH_LOOK[this.el].ball.trail : styled ?? TRAIL_COLOR[this.kind];
     if (this.look?.sparkle && !this.power && this.sprite.visible) this.emitSparks(dt, air.sx, sy, scale, ground.sy);
     this.history.push({ x: air.sx, y: sy, col });
     if (this.history.length > 20) this.history.shift();
     this.trail.clear();
     // efecto de pelota del estilo equipado (fx/ballTrailFx.ts): solo en los golpes normales con estilo, no en globos ni poderes
     const fx: TrailFx = styled !== null && !fixed && !this.power && !this.comboSpinActive && !this.comboStrength && !this.comboPrecision ? this.look?.fx ?? 'plain' : 'plain';
-    const boost = this.comboStrength ? Math.max(this.boost, 0.9) : this.comboPrecision ? Math.max(this.boost, 0.8) : this.comboSpinActive ? Math.max(this.boost, 0.78) : this.boost;
+    const boost = this.comboStrength ? Math.max(this.boost, 0.9) : this.comboPrecision ? Math.max(this.boost, 0.8) : this.comboSpinActive ? Math.max(this.boost, 0.78) : this.spinServeTrail ? Math.max(this.boost, 0.78) : this.boost;
     // FUERZA: el doble de ancha
     drawRibbon(this.trail, this.history, { scale: scale * (this.comboStrength ? 2 : 1), charged: this.charged, boost, fx, now: this.scn.time.now });
     if (this.comboStrength && this.sprite.visible) this.emitStrength(dt, air.sx, sy, scale, ground.sy);

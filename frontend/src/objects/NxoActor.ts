@@ -2400,6 +2400,10 @@ export class NxoActor {
       }
       // latigazo: el cuerpo gira un poco hacia donde va la raqueta y vuelve
       this.scene.tweens.add({ targets: this.sprite, angle: (power ? -6 : -4) * this.facing, duration: 70, yoyo: true, ease: 'Quad.easeOut' });
+      if (power) {
+        // vibración breve de la raqueta en los golpes fuertes, integrada en el sprite
+        this.scene.tweens.add({ targets: this.sprite, x: { from: -1.8, to: 1.8 }, duration: 28, yoyo: true, repeat: 1, ease: 'Sine.easeInOut' });
+      }
       if (!this.swingInferno) this.playSwoosh(power);
       // (20-11-2026, usuario) ESPECIAL: se queda en el frame del golpe `impactHoldMs` (holdImpact) y luego sigue
       const isAlt = anim?.key === hitKey(ALT_FOREHAND, this.P.key);

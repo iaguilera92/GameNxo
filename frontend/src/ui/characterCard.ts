@@ -13,7 +13,7 @@ const CARD_HUE: Record<string, [number, number, number]> = {
   net: [275, 0.95, 1.1], // morado
   isa: [315, 1, 1.05], // fucsia (su raqueta)
   rin: [195, 0.95, 1.3], // celeste
-  flo: [178, 0.85, 0.95], // verde azulado (su raqueta)
+  flo: [20, 1.15, 1.25], // (cambio 872, usuario) NARANJA FUERTE (antes verde azulado de su raqueta); más rojizo y saturado que el de JUN
 };
 
 /**

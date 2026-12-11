@@ -201,6 +201,8 @@ export interface HitMsg {
   /** remate con salto (SMASH o remate del globo en el círculo) y choque eléctrico de la carga al 100 %: el receptor los repite */
   special?: boolean;
   shock?: boolean;
+  /** impacto visual especial de la carga completa en el contacto (incluye DROP SHOT 0) */
+  chargePerfect?: boolean;
   /** La devolución usa el combo de la pasiva del actor. */
   combo?: boolean;
   spinCombo?: boolean;

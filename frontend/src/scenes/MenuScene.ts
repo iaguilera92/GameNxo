@@ -155,8 +155,20 @@ export class MenuScene extends Phaser.Scene {
   }
   /** (26-11-2026) se está abriendo una ruleta del tutorial pendiente (la guía espera) */
   private pendingWheelOpening = false;
+  /** (cambio 879, usuario) hasta cuándo se ve la BIENVENIDA del nivel 1: la guía (EMPECEMOS EL TUTORIAL) sale después, no a la vez */
+  private welcomeUntil = 0;
+  /** (cambio 886) capa que bloquea los toques del menú entre la bienvenida y la guía */
+  private welcomeBlock?: Phaser.GameObjects.Zone;
   private refreshGuide() {
     if (this.rewardsBusy) return;
+    const wait = this.welcomeUntil - this.time.now;
+    if (wait > 0) {
+      this.time.delayedCall(wait + 30, () => this.sys.isActive() && this.refreshGuide());
+      return;
+    }
+    // (cambio 886) la guía ya se dibuja (o no hay): se quita el bloqueo de toques de la bienvenida
+    this.welcomeBlock?.destroy();
+    this.welcomeBlock = undefined;
     this.guideOverlay?.destroy();
     this.guideOverlay = undefined;
     this.gearBtn?.setDepth(0);
@@ -193,14 +205,14 @@ export class MenuScene extends Phaser.Scene {
     }
     const l11First = step === 'l11' && !this.l11IntroDone;
     if (step === 'l11') this.l11IntroDone = true;
-    const labels = { l11: '¡2v2 DESBLOQUEADO!', play: 'EMPECEMOS EL TUTORIAL', defensive: 'ABRIR PERSONALIZAR PERSONAJE', profile: 'TOCA TU PERFIL', spin: 'TOCA PARA CONTINUAR', daily: 'ABRE TU PREMIO DIARIO', l3: 'TOCA PARA CONTINUAR', special: '¡ESPECIAL DESBLOQUEADO!', ulti: '¡ULTI DESBLOQUEADA!', zone: '¡ZONA DESBLOQUEADA!', l6: 'TOCA PARA CONTINUAR', l7: 'TOCA PARA CONTINUAR', l4: 'TOCA PARA CONTINUAR', pass: 'COBRA TUS PREMIOS DEL PASE', shop: 'ABRE LA TIENDA', friends: 'YA PUEDES JUGAR CON TUS AMIGOS', doubles: '¡2v2 DESBLOQUEADO!', charge: '¡DISEÑOS DE CARGA DISPONIBLES!', bet: '¡APOSTAR!' };
+    const labels = { l11: '¡2v2 DESBLOQUEADO!', play: 'EMPECEMOS EL TUTORIAL', defensive: 'TOCA PERSONAJE', profile: 'TOCA TU PERFIL', spin: 'TOCA PARA CONTINUAR', daily: 'ABRE TU PREMIO DIARIO', l3: 'TOCA PARA CONTINUAR', special: '¡ESPECIAL DESBLOQUEADO!', ulti: '¡ULTI DESBLOQUEADA!', zone: '¡ZONA DESBLOQUEADA!', l6: 'TOCA PARA CONTINUAR', l7: 'TOCA PARA CONTINUAR', l4: 'TOCA PARA CONTINUAR', pass: 'COBRA TUS PREMIOS DEL PASE', shop: 'ABRE LA TIENDA', friends: 'YA PUEDES JUGAR CON TUS AMIGOS', doubles: '¡2v2 DESBLOQUEADO!', charge: '¡DISEÑOS DE CARGA DISPONIBLES!', bet: '¡APOSTAR!' };
     const focus = step === 'play' || step === 'bet' ? { ...target, h: target.h + 24 } : target;
     // (03-12-2026, usuario) nivel 10: JUGAR con APOSTAR grande en amarillo y la explicación en blanco debajo
     this.guideOverlay = guideFocus(this, focus, labels[step], {
       centerText: toCustomize || step === 'daily' || step === 'shop' || step === 'friends' || step === 'bet' || step === 'l11', // (25-11-2026, usuario) centrado: no choca con el personaje ni la mano
       ...(step === 'bet' ? { big: true, sub: 'Si ganas recibes monedas', subSize: 32, textUp: 18 } : {}), // (04-12-2026, usuario) un poco más arriba y la explicación más grande (menos que APOSTAR)
       ...(step === 'l11' ? { big: true, sub: 'Toca para jugar', subSize: 32, textUp: 18 } : {}),
-      ...(step === 'play' ? { textSize: 40, textColor: '#ffffff' } : step === 'daily' ? { textSize: 40 } : step === 'shop' ? { textSize: 48, textUp: 14, textDy: -14 } : {}), // (10-12-2026) inicio del tutorial más visible; (09-12-2026) diario y tienda
+      ...(step === 'play' ? { textSize: 40, textColor: '#ffffff' } : step === 'daily' ? { textSize: 40 } : step === 'defensive' ? { textSize: 40 } : step === 'shop' ? { textSize: 48, textUp: 14, textDy: -14 } : {}), // (10-12-2026) inicio del tutorial más visible; (09-12-2026) diario y tienda
     });
     if (l11First) this.time.delayedCall(350, () => this.sys.isActive() && this.profileEquipFx(target, this.doublesSmallBtn ?? undefined)); // el efecto de desbloqueo sobre el botón
     // (26-11-2026, usuario) AMIGOS aún no está listo: solo se avisa (3 s) y la guía sigue
@@ -265,6 +277,22 @@ export class MenuScene extends Phaser.Scene {
   private welcomeIntro() {
     const W = this.scale.width;
     const H = this.scale.height;
+    // (cambio 879) la bienvenida dura 3,2 s (se desvanece a los 2,6 s en 0,6 s): hasta entonces no sale la guía
+    this.welcomeUntil = this.time.now + 3200;
+    // (cambio 886, usuario: "me permitió presionar la card del perfil y la de personaje antes de EMPECEMOS EL TUTORIAL") desde la bienvenida
+    // hasta que aparece la guía, NADA del menú responde (una capa invisible encima de todo); la quita refreshGuide al dibujar la guía.
+    // Por seguridad se quita sola a los 10 s
+    this.welcomeBlock?.destroy();
+    const block = this.add.zone(0, 0, W, H).setOrigin(0).setDepth(8990).setInteractive();
+    this.welcomeBlock = block;
+    this.time.delayedCall(10_000, () => {
+      if (this.welcomeBlock === block) {
+        block.destroy();
+        this.welcomeBlock = undefined;
+      }
+    });
+    this.guideOverlay?.destroy();
+    this.guideOverlay = undefined;
     const dim = this.add.rectangle(0, 0, W, H, 0x02060f, 0.75).setOrigin(0).setDepth(9000).setAlpha(0).setInteractive();
     const t = this.add.text(W / 2, H * 0.42, '¡BIENVENIDO!', { ...textStyle(76, '#ffd23f'), stroke: '#2a1600', strokeThickness: 10 }).setOrigin(0.5).setDepth(9001).setScale(0.3).setAlpha(0);
     const sub = this.add.text(W / 2, H * 0.42 + 92, 'TU PRIMER RIVAL TE ESPERA', { ...textStyle(40, '#ffffff'), stroke: '#0a1638', strokeThickness: 8 }).setOrigin(0.5).setDepth(9001).setAlpha(0);
@@ -447,6 +475,8 @@ export class MenuScene extends Phaser.Scene {
 
   create() {
     this.leavingToPlay = false;
+    this.welcomeUntil = 0; // (cambio 879) la escena se reutiliza: sin la espera de una bienvenida anterior
+    this.welcomeBlock = undefined; // (cambio 886)
     // Precarga no bloqueante: mientras el jugador está en el menú dejamos listo su personaje para la próxima partida.
     // El rival/compañero se carga después del emparejamiento, cuando ya conocemos exactamente qué skin se usará.
     this.time.delayedCall(0, () => {
@@ -2582,9 +2612,8 @@ export class MenuScene extends Phaser.Scene {
       const unlocked = isUnlocked('pass', getPlayer().level);
       if (unlocked && !hit.input?.enabled) hit.setInteractive({ useHandCursor: true });
       else if (!unlocked && hit.input?.enabled) hit.disableInteractive();
-      sub.setText(!unlocked
-        ? `SE DESBLOQUEA EN EL NIVEL ${UNLOCK_LEVEL.pass}`
-        : dn ? 'COMPLETADO' : `NIVEL ${b.level + 1} DE ${BP_TIERS}`);
+      // (cambio 884, usuario) bloqueado: sin el texto "SE DESBLOQUEA EN EL NIVEL N" (lo dicen el candado y la píldora NIVEL N, como el 2v2)
+      sub.setText(!unlocked ? '' : dn ? 'COMPLETADO' : `NIVEL ${b.level + 1} DE ${BP_TIERS}`);
       fitText(sub, tw);
       bar.clear();
       const r2 = rh / 2;
@@ -2647,9 +2676,39 @@ export class MenuScene extends Phaser.Scene {
       c.add(st);
       this.tweens.add({ targets: st, scale: 1, angle: 90, duration: 380, yoyo: true, repeat: -1, repeatDelay: 1700, delay, ease: 'Sine.easeInOut' });
     };
-    star(w * 0.62, 12, 9, 0);
-    star(bx0 + 22, h / 2 - 22, 7, 700);
-    star(w - 48, h - 16, 8, 1300);
+    const passLocked = !isUnlocked('pass', getPlayer().level);
+    if (!passLocked) {
+      star(w * 0.62, 12, 9, 0);
+      star(bx0 + 22, h / 2 - 22, 7, 700);
+      star(w - 48, h - 16, 8, 1300);
+    } else {
+      // (cambio 884, usuario) BLOQUEADO como el botón 2v2: la card APAGADA (velo gris encima, sin brillo ni destellos), candado arriba a la
+      // derecha y la píldora dorada "NIVEL N" abajo
+      shine.setVisible(false);
+      this.tweens.killTweensOf(shine);
+      const veil = this.add.graphics();
+      veil.fillStyle(0x1b2338, 0.62).fillRoundedRect(0, 0, w, h, 20);
+      c.add(veil);
+      // (cambio 889-890, usuario) candado y NIVEL N juntos en UNA fila, al CENTRO de la card; sin el título ni la barra debajo (se veían por el velo)
+      title.setVisible(false);
+      sub.setVisible(false);
+      bar.setVisible(false);
+      const lk = this.add.graphics({ x: 0, y: -4 });
+      lk.fillStyle(0x0a1638, 1).fillCircle(0, 2, 19);
+      lk.lineStyle(4, 0xffd23f, 1).beginPath().arc(0, -2, 7, Math.PI, 0).strokePath();
+      lk.lineBetween(-7, -2, -7, 3).lineBetween(7, -2, 7, 3);
+      lk.fillStyle(0xffd23f, 1).fillRoundedRect(-10, 2, 20, 14, 3);
+      lk.fillStyle(0x0a1638, 1).fillCircle(0, 8, 2.5);
+      const lt = this.add.text(0, 0, `NIVEL ${UNLOCK_LEVEL.pass}`, { fontFamily: FONT, fontSize: '17px', color: '#0a1638' }).setOrigin(0.5).setLetterSpacing(1);
+      const lpw = lt.width + 26;
+      const pill = this.add.graphics();
+      pill.fillStyle(0x0a1638, 1).fillRoundedRect(-lpw / 2 - 2, -15, lpw + 4, 30, 15);
+      pill.fillStyle(0xffd23f, 1).fillRoundedRect(-lpw / 2, -13, lpw, 26, 13);
+      const total = 40 + 12 + lpw;
+      lk.setX(-total / 2 + 20);
+      const tag = this.add.container(-total / 2 + 52 + lpw / 2, 0, [pill, lt]);
+      c.add(this.add.container(w / 2, h / 2, [lk, tag]).setScale(1.15));
+    }
     if (ready > 0) {
       const badge = this.add.container(w - 10, 8);
       const bg = this.add.graphics();

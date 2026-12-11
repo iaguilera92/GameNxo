@@ -127,7 +127,7 @@ export interface MatchEndData {
 }
 
 const NAVY = 0x0b1733;
-type MatchWheelData = { _matchId?: string; _wheel?: number | null; _playedId?: string; _tutWheel?: number };
+type MatchWheelData = { _matchId?: string; _wheel?: number | null; _playedId?: string; _tutWheel?: number; _tutWheelId?: string };
 const NEON = 0x3a7bff;
 const GOLD = 0xffc42e;
 const duelCoinIndex = (rank: RankId, tutorial: boolean) => tutorial ? 2 : rank === 'bronze' ? 4 : rank === 'silver' ? 3 : rank === 'gold' ? 4 : 5;
@@ -390,9 +390,13 @@ export class MatchEndScene extends Phaser.Scene {
           // Una ruleta por nivel superado con sus misiones, fuera del tope diario.
           const allM = !d.missionsRequired || !d.missionList || d.missionList.every((id) => d.missions?.includes(id));
           if (allM) {
-            const index = grantTutorialSpin(d.guide === 'first' ? GUIDE_FIRST_WHEEL : `tutorial-level:${getPlayer().level}`);
+            const tutId = d.guide === 'first' ? GUIDE_FIRST_WHEEL : `tutorial-level:${getPlayer().level}`;
+            const index = grantTutorialSpin(tutId);
             const spin = index >= 0 ? wheelSpin(index, true) : null;
-            if (spin && !spin.claimed) wstore._tutWheel = index;
+            if (spin && !spin.claimed) {
+              wstore._tutWheel = index;
+              wstore._tutWheelId = tutId; // (cambio 888) para encontrarla aunque su posición cambie con el perfil del servidor
+            }
           }
         } else {
           wstore._wheel = recordMatchWin(wstore._matchId);
@@ -430,7 +434,8 @@ export class MatchEndScene extends Phaser.Scene {
   // ---------------------------------------------------------------- anuncio
   private banner(W: number, win: boolean) {
     const cx = W / 2;
-    const y = 182; // corona + VICTORIA / DERROTA + nombre del ganador: 32 px más abajo (antes 150)
+    // corona + VICTORIA / DERROTA + nombre del ganador: 32 px más abajo (antes 150); (cambio 877, usuario) los 3 juntos, un 2 % del alto más abajo
+    const y = 182 + Math.round(this.scale.height * 0.02);
     const c = this.add.container(cx, y);
 
     // (15-11-2026) sin los rayos giratorios: AURA dorada suave detrás de la insignia y del título (late despacio)
@@ -1591,6 +1596,9 @@ export class MatchEndScene extends Phaser.Scene {
     const coinArt = dbl ? coin2v2Image : coinIcon;
     const gold = dbl ? '#d2b0ff' : '#ffd23f';
     const gained = (this.d as MatchEndData & { _missionCoins?: number })._missionCoins ?? missionCoins(done, dbl);
+    // (cambio 876, usuario) misiones cumplidas pero SIN cobrar (perdiste el partido del tutorial, o el 2v2 del nivel 11 sin monedas): se ven
+    // con su ✓, pero sus monedas no vuelan ni suman (el premio de las misiones se da al GANAR; el servidor ya no las pagó)
+    const unpaid = gained <= 0;
     const sec = this.add.container(0, 0).setAlpha(0);
     c.add(sec);
     // separador + cabecera: ADICIONALES · +N (moneda)
@@ -1602,7 +1610,7 @@ export class MatchEndScene extends Phaser.Scene {
     const hy = y0 + 34;
     const head = this.add.text(-w / 2 + 26, hy, 'ADICIONALES', { fontFamily: FONT, fontSize: '22px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0, 0.5).setLetterSpacing(2);
     const completed = missions.filter(m => done.includes(m.id)).length;
-    const sub = this.add.text(head.x + head.width + 12, hy + 1, `${completed}/${missions.length} MISIONES`, { fontFamily: FONT, fontSize: '14px', color: '#9fb3d9' }).setOrigin(0, 0.5).setLetterSpacing(1);
+    const sub = this.add.text(head.x + head.width + 12, hy + 1, unpaid && completed > 0 && !this.d.win ? `${completed}/${missions.length} · GANA PARA COBRARLAS` : `${completed}/${missions.length} MISIONES`, { fontFamily: FONT, fontSize: '14px', color: '#9fb3d9' }).setOrigin(0, 0.5).setLetterSpacing(1);
     const total = this.add.text(w / 2 - 26, hy, '+0', { fontFamily: FONT, fontSize: '30px', color: gained > 0 ? gold : '#7f93bf', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(1, 0.5);
     const tCoin = this.add.container(total.x - total.width - 24, hy, [coinArt(this, 0, 0, 16)]);
     sec.add([head, sub, total, tCoin]);
@@ -1647,10 +1655,10 @@ export class MatchEndScene extends Phaser.Scene {
       // (18-11-2026, usuario) premio más grande y CENTRADO en la card (moneda + cifra como un solo bloque)
       const py = ch / 2 - 22;
       const cr = 12; // radio de la moneda
-      const val = this.add.text(0, py, `+${reward(m)}`, { fontFamily: FONT, fontSize: '26px', color: ok ? gold : '#5d6f96', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0, 0.5);
+      const val = this.add.text(0, py, `+${reward(m)}`, { fontFamily: FONT, fontSize: '26px', color: ok && !unpaid ? gold : '#5d6f96', stroke: '#0a1638', strokeThickness: 5 }).setOrigin(0, 0.5);
       const left = -(cr * 2 + 6 + val.width) / 2;
       val.setX(left + cr * 2 + 6);
-      const coin = this.add.container(left + cr, py, [coinArt(this, 0, 0, cr)]).setAlpha(ok ? 1 : 0.35);
+      const coin = this.add.container(left + cr, py, [coinArt(this, 0, 0, cr)]).setAlpha(ok && !unpaid ? 1 : 0.35);
       cont.add([title, coin, val]);
       if (!ok) title.setAlpha(0.8);
       // destello al entrar (como las cards de arriba)
@@ -1674,6 +1682,7 @@ export class MatchEndScene extends Phaser.Scene {
           if (!cd.ok) return;
           sfx(this, 'recolectar-exp', 0.7);
           this.tweens.add({ targets: cd.badge, scale: { from: 1.6, to: 1 }, duration: 320, ease: 'Back.easeOut' });
+          if (unpaid) return; // (cambio 876) cumplida pero sin premio: no vuelan monedas
           // (18-11-2026, usuario) las monedas de la card VUELAN al total de la cabecera (más monedas y más grandes) y el total sube al llegar cada una
           const from = acc;
           acc += reward(missions[i]);
@@ -1691,7 +1700,7 @@ export class MatchEndScene extends Phaser.Scene {
       });
       if (gained > 0) this.time.delayedCall(200 + cards.length * 220 + 400, () => sfx(this, 'recolectar-monedas', 0.8));
     });
-    const lastScoredCard = Math.max(-1, ...cards.map((cd, i) => cd.ok && reward(missions[i]) > 0 ? i : -1));
+    const lastScoredCard = unpaid ? -1 : Math.max(-1, ...cards.map((cd, i) => cd.ok && reward(missions[i]) > 0 ? i : -1));
     const allCardsDoneMs = 200 + Math.max(0, cards.length - 1) * 220 + 360;
     const lastCoinsArriveMs = lastScoredCard >= 0 ? 200 + lastScoredCard * 220 + 360 + 8 * 70 + 560 : 0;
     this.time.delayedCall(startMs + Math.max(allCardsDoneMs, lastCoinsArriveMs), () => onComplete?.());
@@ -1809,7 +1818,10 @@ export class MatchEndScene extends Phaser.Scene {
         this.registry.set('menu.masteryProgress', [...progress, gain]);
       }
       const bonus = d._tutWheel !== undefined;
-      const wheelIndex = d._tutWheel ?? d._wheel ?? -1;
+      // (cambio 888, usuario: "gané y no se abrió la ruleta") la del tutorial se busca por su id: si mientras tanto llegó el perfil del servidor
+      // (giro anticipado), su posición en la lista pudo cambiar y con el índice viejo no se encontraba (o salía otra, ya presentada)
+      const tutIdx = bonus && d._tutWheelId ? getPlayer().wheel.bonusSpins.findIndex((sp) => sp.matchId === d._tutWheelId) : -1;
+      const wheelIndex = tutIdx >= 0 ? tutIdx : d._tutWheel ?? d._wheel ?? -1;
       const spin = wheelIndex >= 0 ? wheelSpin(wheelIndex, bonus) : null;
       const presentWheel = !!spin && !spin.claimed && !spin.presented && (bonus || spin.matchId === d._matchId);
       if (rematch && !presentWheel && !leveledUp) {

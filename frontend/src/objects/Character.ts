@@ -862,6 +862,7 @@ export class Character extends Phaser.GameObjects.Container {
       tweens: [
         { angle: prep, duration: 60, ease: 'Quad.easeOut' },
         { angle: hit, duration: power ? 120 : 100, ease: 'Quad.easeIn' },
+        ...(power ? [{ angle: hit + (this._facing >= 0 ? 7 : -7), duration: 24, ease: 'Sine.easeOut' }, { angle: hit, duration: 24, ease: 'Sine.easeInOut' }] : []),
         { angle: this.restAngle, duration: 280, ease: 'Back.easeOut' },
       ],
       onComplete: () => (this.swinging = false),

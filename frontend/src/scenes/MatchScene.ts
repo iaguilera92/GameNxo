@@ -57,7 +57,7 @@ import { type BotServePlan, ServeAI } from '../logic/ServeAI';
 import { NEON, ServeButton } from '../ui/ServeButton';
 import { ChargeMeter } from '../ui/ChargeMeter';
 import { BUTTON_ART, defButtonKey, queueButtonArt, queueDefButtonArt } from '../ui/buttonArt';
-import { ChargeAura, ChargeSparks, TIER_TRAIL, playImpact, playPowerServeFx, playServeImpact, queueHitFx, shockFx, tierOf } from '../fx/shotFx';
+import { ChargeAura, ChargeSparks, TIER_TRAIL, playChargePerfectImpact, playImpact, playPowerServeFx, playServeImpact, queueHitFx, serveSpeedStrips, shockFx, tierOf } from '../fx/shotFx';
 import { getProfile } from '../logic/Profile';
 import { type ChargeFxId, chargeFxOf, CHARGE_FULL_BURST } from '../domain/chargeFx';
 import { CHARGE_FOREHAND_DX, ChargeSpriteFx, chargeFxReady, isSpriteCharge, queueChargeFxArt } from '../fx/chargeFx';
@@ -112,6 +112,7 @@ import { applyCharColor, devCharColor } from '../fx/CharColorFx';
 import { charColorOf } from '../domain/charColors';
 import { type UnlockKey, isUnlocked, unlockLabel } from '../domain/unlocks';
 import { queueAmbientBird, spawnAmbientBird } from '../fx/AmbientBird';
+import { racketSwingFx } from '../fx/racketSwingFx';
 /** (18-11-2026) el REMATE del bot empieza su golpe este tiempo (s de juego) antes del contacto: la raqueta llega justo cuando sale la pelota */
 // (25-11-2026, docs/ANALISIS-PRECISION-GOLPES.md P8) 0,13 -> 0,05: el smash-power llega al impacto en ~48 ms (2 cuadros a 14 fps × 3) y con
 // 0,13 la raqueta pasaba ~80 ms ANTES que la pelota. Si aún le falta al golpear, botRemateHit retrasa el impacto visible (msToImpact).
@@ -507,6 +508,8 @@ const L1_AIM_TEXT = 'APUNTA A UNA DE LAS 6 ZONAS';
 /** (cambio 831, usuario) nivel 1, P3: el texto del destello más abajo (alto de pantalla) para no tapar la pelota; su reloj va debajo */
 const L1_CUE_Y = 0.52; // (cambio 834) un poco más arriba (antes 0,56)
 /** (cambio 834, usuario) nivel 1, P2: el texto de las 6 zonas más arriba (no choca con la pelota) y más grande */
+/** (cambio 878, usuario) cuánto sube (px en pantalla, de cerca) el impacto del DEFENSIVO: de la pelota a la raqueta del golpe */
+const DEF_FX_LIFT = 46;
 const L1_AIM_Y = 0.36;
 /** (cambio 840, usuario) nivel 1, P1: DERECHA, VE A LA PELOTA, IZQUIERDA y ARRIBA todos a la misma altura, 7 % más arriba (antes 0,46; el VE A LA PELOTA del saque iba a 0,34) */
 const L1_P1_TEXT_Y = 0.39;
@@ -1889,7 +1892,7 @@ export class MatchScene extends Phaser.Scene {
   /** lanzamiento del rival que llegó antes de que aquí empezara el punto */
   private netPendingToss: string | null = null;
   /** datos REALES del golpe propio que se enviarán en game:hit (los rellenan playerHit / executeServe / playerLunge / playerImpact) */
-  private netHit: Partial<Pick<HitMsg, 'charged' | 'overhead' | 'volley' | 'serveSpin' | 'serveExact' | 'lunge' | 'impact' | 'special' | 'shock' | 'defensive' | 'combo'>> = {};
+  private netHit: Partial<Pick<HitMsg, 'charged' | 'overhead' | 'volley' | 'serveSpin' | 'serveExact' | 'lunge' | 'impact' | 'special' | 'shock' | 'chargePerfect' | 'defensive' | 'combo'>> = {};
   /** cinemática del rival en curso (SMASH / INFERNO vista desde este teléfono): su golpe llegará al terminar */
   private netRemoteCine = false;
   private netFlashSwing?: { actor: Actor; at: number };
@@ -2545,6 +2548,7 @@ export class MatchScene extends Phaser.Scene {
     this.g8DescTitle = undefined;
     this.guideZone = undefined;
     this.guideDim = undefined;
+    this.guideUiDim = undefined; // (cambio 885) la escena se reutiliza
     this.slowDim = undefined; // (09-12-2026) TIEMPO LENTO
     this.slowDimA = 0;
     this.slowDash = false;
@@ -10123,6 +10127,7 @@ export class MatchScene extends Phaser.Scene {
     }
     if (safeAllyServe) this.keepIntroAllyShotIn(tx, ty, true);
     this.ball.setKind(kind === 'spin' ? 'side' : 'normal', quality === 'perfect', who === 'player' ? this.trailLook : undefined);
+    this.ball.setSpinServeTrail(kind === 'spin');
     this.lastHitter = who;
     // (29-11-2026, usuario) el SAQUE de quien está en ZONA también derriba al que lo devuelve (zonePush)
     if (!this.net && !this.doubles && (who === 'player' || who === 'bot')) this.zonePushOn = this.zone.active(who) ? (who === 'player' ? 'bot' : 'player') : null;
@@ -10208,12 +10213,10 @@ export class MatchScene extends Phaser.Scene {
 
   /** Efecto del saque perfecto: anillo azul neón y texto (dorado y más fuerte si es DIRECTO). */
   private perfectFx(bx: number, by: number, bz: number, direct = false, bigSpin = false, red = true) {
+    const up = this.srvActor().x < NET_X;
     if (direct) {
       const p = project(bx, by, bz);
-      for (const [col, size, delay] of [[0xffd23f, 4.6, 0], [NEON, 5.6, 60]] as const) {
-        const r = this.add.circle(p.sx, p.sy, 16, col, 0).setStrokeStyle(7, col).setDepth(3500).setBlendMode(Phaser.BlendModes.ADD);
-        this.tweens.add({ targets: r, scale: size, alpha: 0, delay, duration: 420, onComplete: () => r.destroy() });
-      }
+      serveSpeedStrips(this, p.sx, p.sy, p.s, up, [0xffd23f, NEON], 3500);
       this.ball.setImpactTrail(1, 0xffd23f);
       this.cameras.main.flash(110, 255, 220, 120);
       this.cameras.main.shake(120, 0.006);
@@ -10229,8 +10232,7 @@ export class MatchScene extends Phaser.Scene {
     // (cambio 824, usuario) el saque del RIVAL solo con su hoja saque-impacto (hitFx): sin el anillo cian dibujado por código encima
     if (this.server !== 'player') return;
     const p = project(bx, by, bz);
-    const ring = this.add.circle(p.sx, p.sy, 16, NEON, 0).setStrokeStyle(7, NEON).setDepth(3500).setBlendMode(Phaser.BlendModes.ADD);
-    this.tweens.add({ targets: ring, scale: 4.2, alpha: 0, duration: 420, onComplete: () => ring.destroy() });
+    serveSpeedStrips(this, p.sx, p.sy, p.s, up, [NEON, 0xffffff], 3500);
     if (this.server !== 'player' || this.g9cPoint() || !red) return; // el rival solo muestra el anillo // (02-12-2026) nivel 9, P1: sin texto // (09-12-2026) sin aviso rojo: solo el anillo
     this.cameras.main.flash(100, 120, 230, 255);
     this.popText(p.sx, p.sy - 50, bigSpin ? '¡SUPER EFECTO!' : '¡SAQUE PERFECTO!', '#7ff0ff', 38);
@@ -12215,7 +12217,7 @@ export class MatchScene extends Phaser.Scene {
       : swingPlayed ? 0 : this.player.ch.swing(power || charged || remate || highBall, overhead, (power && overhead) || (remate && lobRemate), netVolley && !overhead, false, comboStroke, power && !inferno);
     if (power && !inferno && !swingPlayed) this.player.ch.holdFollowThrough(SPECIAL_HOLD_FRAME, SPECIAL_IMPACT_HOLD_MS); // (21-11-2026, usuario) ESPECIAL: 0,8 s en el cuadro 8 (final del golpe)
     // en red: los datos REALES de este golpe (el rival repite exactamente la misma animación); `charged` = carga o remate
-    if (this.net) this.netHit = { charged: charged || remate, overhead, volley: netVolley && !overhead, special: (power && overhead) || (remate && lobRemate), shock: charged && !power && c >= 0.995 && comboKind !== 'spin', combo: !!comboKind, defensive: aerialDefensive };
+    if (this.net) this.netHit = { charged: charged || remate, overhead, volley: netVolley && !overhead, special: (power && overhead) || (remate && lobRemate), shock: charged && !power && c >= 0.995 && comboKind !== 'spin', chargePerfect: charged && !power && c >= 0.995, combo: !!comboKind, defensive: aerialDefensive };
 
     const depth = (a: number, b: number) => NET_X + (COURT.right - NET_X) * rand(a, b);
     const lat = (k: number) => LAT_C + clamp(k, -1, 1) * (HALF_W - 30);
@@ -12562,7 +12564,7 @@ export class MatchScene extends Phaser.Scene {
     this.ai.onPlayerHit(power || remate);
     const comboSound = comboKind === 'strength' ? 'ball-saque-2' : this.comboResponseSoundPending && !waitingForCombo ? 'ball-saque-1' : undefined;
     if (!waitingForCombo) this.comboResponseSoundPending = false;
-    this.hitFxAt(fxDelay, s.x, s.y, s.z, power, charged ? c : remate ? 1 : 0.15, this.infernoPending, this.infernoPending ? getProfile().inferno : power ? this.smashEl : undefined, comboSound ?? (remate && lobRemate && !power ? 'ball-saque-2' : undefined)); // Combo: sonido de saque perfecto; REMATE: ball-saque-2
+    this.hitFxAt(fxDelay, s.x, s.y, s.z, power, charged ? c : remate ? 1 : 0.15, this.infernoPending, this.infernoPending ? getProfile().inferno : power ? this.smashEl : undefined, comboSound ?? (remate && lobRemate && !power ? 'ball-saque-2' : undefined), charged && !power && c >= 0.995); // Combo: sonido de saque perfecto; REMATE: ball-saque-2
     if (charged && !power && c >= 0.995) {
       const pc = project(s.x, s.y, s.z);
       this.time.delayedCall(fxDelay, () => {
@@ -13080,7 +13082,7 @@ export class MatchScene extends Phaser.Scene {
     this.brain.onShot(shot); // se recoloca según su golpe (recuperación táctica)
     // (27-11-2026, usuario) su impacto en la pelota se nota según la fuerza del golpe (antes siempre el más suave)
     const botLv = power ? 0.15 : clamp(0.25 + (shotSpeed / SHOT_SPEED - 0.8) * 0.6, 0.2, 0.75);
-    this.hitFxAt(fxDelay, s.x, s.y, s.z, power, botLv, ulti, ulti ? el : power ? this.botKit.smash : undefined, botCombo === 'strength' ? 'ball-saque-2' : undefined);
+    this.hitFxAt(fxDelay, s.x, s.y, s.z, power, botLv, ulti, ulti ? el : power ? this.botKit.smash : undefined, botCombo === 'strength' ? 'ball-saque-2' : undefined, !!shot.dropZero && !power);
     const h = this.headPos(this.bot);
     if (ulti) {
       // ULTI: esfera de fuego en vuelo, explosión, sacudida y sonido (los mismos que cuando la lanza el jugador)
@@ -13101,7 +13103,7 @@ export class MatchScene extends Phaser.Scene {
    * Efecto de golpe sincronizado con el frame de impacto de la raqueta. La física ya se aplicó;
    * el destello, las partículas y la estela salen cuando la raqueta "toca" la pelota (en el punto de contacto).
    */
-  private hitFxAt(delayMs: number, bx: number, by: number, bz: number, power: boolean, level = 0.15, silent = false, el?: FxElement, snd?: string) {
+  private hitFxAt(delayMs: number, bx: number, by: number, bz: number, power: boolean, level = 0.15, silent = false, el?: FxElement, snd?: string, chargePerfect = false) {
     this.hitDbg?.hit(delayMs, bx, by, bz, this.ball.s.vx); // (diagnóstico dev.hitDebug)
     // (25-11-2026, P5) el que saltó a la pelota en ESTE frame llega con el dibujo justo en el frame de impacto de su raqueta
     for (const a of this.everyone()) {
@@ -13109,8 +13111,8 @@ export class MatchScene extends Phaser.Scene {
       if (v && v.t0 === this.time.now) v.ms = clamp(delayMs, SNAP_VIS_MIN_MS, SNAP_VIS_MAX_MS);
     }
     this.ball.holdVisual(delayMs, bx, by, bz); // (03-12-2026) sin ancla a la raqueta: la pelota no se corre de su camino
-    if (delayMs <= 0) this.hitFx(bx, by, bz, power, level, silent, el, snd);
-    else this.time.delayedCall(delayMs, () => this.hitFx(bx, by, bz, power, level, silent, el, snd));
+    if (delayMs <= 0) this.hitFx(bx, by, bz, power, level, silent, el, snd, chargePerfect);
+    else this.time.delayedCall(delayMs, () => this.hitFx(bx, by, bz, power, level, silent, el, snd, chargePerfect));
   }
 
   // ---------------------------------------------------------------- efectos
@@ -13125,13 +13127,16 @@ export class MatchScene extends Phaser.Scene {
     return Math.max(0, ...side.map((a) => a?.depthBoost ?? 0));
   }
 
-  private hitFx(bx: number, by: number, bz: number, power: boolean, level = 0.15, silent = false, el?: FxElement, snd?: string) {
+  private hitFx(bx: number, by: number, bz: number, power: boolean, level = 0.15, silent = false, el?: FxElement, snd?: string, chargePerfect = false) {
     // (cambio 825, usuario) en el tutorial el impacto va a la altura de QUIEN GOLPEA: iluminado (sobre el oscurecido) si él lo está, opacado si no
     const boost = this.fxBoostAt(bx);
     if (!power && this.time.now < this.defensiveFxUntil) {
       this.defensiveFxUntil = 0;
       const dp = project(bx, by, bz);
-      defensiveImpactFx(this, dp.sx, dp.sy, dp.s, 11250 + boost); // (defensivo-impact) golpe del DEFENSIVO
+      // (cambio 878, usuario) el centro del impacto en la RAQUETA (frame del golpe), no en el centro del personaje: se sube DEF_FX_LIFT
+      // (en pantalla, con la perspectiva: el del rival, lejos, sube menos)
+      const lift = DEF_FX_LIFT * (dp.s / 1.45);
+      defensiveImpactFx(this, dp.sx, dp.sy - lift, dp.s, 11250 + boost); // (defensivo-impact) golpe del DEFENSIVO
     }
     const ulti = power && silent; // (ulti-impact) la ULTI llega con silent (su sonido va aparte); se mira antes de que el DRAGÓN lo cambie
     // (20-11-2026, usuario) golpe del ESPECIAL DRAGÓN (legendaria): ulti-fuego recortado como en la ULTI (usuario, bot y rival online)
@@ -13146,6 +13151,8 @@ export class MatchScene extends Phaser.Scene {
     const p = project(bx, by, bz);
     const x = p.sx;
     const y = p.sy;
+    if (chargePerfect && !power) playChargePerfectImpact(this, x, y, p.s, 3502 + boost);
+    if (!power) racketSwingFx(this, x, y, p.s, bx < NET_X ? 1 : -1, 3500 + boost);
     if (power) {
       if ((el === 'kraken' || el === 'dragon' || el === 'lava' || el === 'paint' || el === 'prism' || el === 'comet') && smashStrikeFx(this, el, x, y, p.s, 3500 + boost)) {
         this.cameras.main.shake(90, 0.005);
@@ -13775,7 +13782,7 @@ export class MatchScene extends Phaser.Scene {
     this.tweens.add({ targets: t, scale: 1, duration: 300, ease: 'Back.easeOut' });
     this.tweens.add({ targets: t, alpha: 0, y: t.y - 30, delay: 1900, duration: 400, onComplete: () => t.destroy() });
     // (04-12-2026, usuario) debajo, chico y en blanco: las misiones del partido premian lo aprendido
-    const s = this.add.text(this.scale.width / 2, t.y + 52, 'Usa lo aprendido y habrá recompensas', { ...textStyle(30, '#ffffff'), align: 'center', wordWrap: { width: this.scale.width - 60 } })
+    const s = this.add.text(this.scale.width / 2, t.y + 52, 'Utiliza lo aprendido' /* (cambio 875, usuario) antes 'Usa lo aprendido y habrá recompensas' */, { ...textStyle(30, '#ffffff'), align: 'center', wordWrap: { width: this.scale.width - 60 } })
       .setOrigin(0.5, 0).setScrollFactor(0).setDepth(6080).setAlpha(0);
     this.tweens.add({ targets: s, alpha: 1, delay: 200, duration: 250 });
     this.tweens.add({ targets: s, alpha: 0, y: s.y - 30, delay: 1900, duration: 400, onComplete: () => s.destroy() });
@@ -17391,6 +17398,23 @@ export class MatchScene extends Phaser.Scene {
    * (25-11-2026, usuario) NIVEL 1 (guía 'first'), con un aviso en pantalla: todo se oscurece menos tu personaje, el cuadro al que tienes que ir,
    * la pelota y el joystick (y el botón de saque en la lección del saque directo). Solo el usuario: el rival bot queda oscurecido.
    */
+  /**
+   * (cambio 885, usuario: "en la nieve el opaco no funciona donde están el joystick y los botones") el oscurecido del tutorial vive en la cámara
+   * del MUNDO; la franja de los controles (controlsBackdrop, en la cámara de interfaz) quedaba encima sin oscurecer: en la nieve es clara y
+   * opaca. Este velo, también de interfaz, la oscurece igual (bajo los controles: depth 4950).
+   */
+  private guideUiDim?: Phaser.GameObjects.Graphics;
+  private tickGuideUiDim(on: boolean) {
+    if (!on) {
+      this.guideUiDim?.setVisible(false);
+      return;
+    }
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const footerH = Math.min(360, H * 0.3);
+    this.guideUiDim ??= this.add.graphics().setScrollFactor(0).setDepth(4950);
+    this.guideUiDim.clear().fillStyle(0x02060f, 0.6).fillRect(0, H - footerH - 2, W, footerH + 4).setVisible(true);
+  }
   private tickGuideDim(text: string) {
     // (25-11-2026, usuario) siempre que se enseña algo: oscuro salvo tu personaje, el rival y la pelota (nivel 2: el saque y la pausa del DEFENSIVO)
     // (25-11-2026, usuario) nivel 2: oscuro en los 3 saques guiados (directo, el del DEFENSIVO, con efecto) y en la pelota quieta del DEFENSIVO
@@ -17410,6 +17434,7 @@ export class MatchScene extends Phaser.Scene {
       r.mark.setDepth(g9 ? 6008 : sy - 0.5);
     }
     const on = (this.guide === 'first' && !!text) || l2 || sp || g4 || g6 || g7 || g8 || g9;
+    this.tickGuideUiDim(on);
     if (!on) {
       if (this.guideDim?.visible) {
         this.guideDim.setVisible(false);
@@ -17429,12 +17454,14 @@ export class MatchScene extends Phaser.Scene {
     if (!this.guideDim.visible) this.guideDim.setVisible(true);
     // (25-11-2026, usuario) nivel 2, el reloj de la pausa del saque (1 s): oscuro TODO menos el texto y el reloj; luego el oscurecido normal
     if (this.l2AimPause === 'on') {
+      // Nivel 1, P3: durante "¡GOLPEA CON ALTURA MÁXIMA!" también deben quedar visibles el personaje y la pelota.
+      const l1MaxHeightPause = this.guide === 'first' && this.guideServeLesson() === 'direct';
       this.joy.setSpotlight(false);
       this.serveNormalBtn.setDepth(this.guideServeLesson() === 'direct' ? 5610 : 5000); // (25-11-2026, usuario) se ve en GRIS (bloqueado) sobre el oscuro
       this.serveSpinBtn.setDepth(5000);
       this.serveTag.setFront(false);
-      this.player.depthBoost = 0;
-      this.ball.depthBoost = 0;
+      this.player.depthBoost = l1MaxHeightPause ? 6000 : 0;
+      this.ball.depthBoost = l1MaxHeightPause ? 6000 : 0;
       this.bot.depthBoost = 0;
       const v0 = this.cameras.main.worldView;
       this.guideDim.clear().fillStyle(0x02060f, 0.6).fillRect(v0.x - 4, v0.y - 4, v0.width + 8, v0.height + 8);
@@ -20779,6 +20806,7 @@ export class MatchScene extends Phaser.Scene {
     if (h.power && !h.inferno) this.setSmashFlight(elSmash);
     this.ball.setPower(h.power || h.inferno);
     this.ball.setKind(h.shotKind as ShotKind, h.charged);
+    this.ball.setSpinServeTrail(h.kind === 'serve' && !!h.serveSpin);
     this.ball.setComboSpin(!!h.spinCombo);
     const comboPassive = h.combo ? passiveOf(this.skinOf(actor))?.id : undefined;
     if (comboPassive === 'precision') this.ball.setComboPrecision(true);
@@ -20819,7 +20847,7 @@ export class MatchScene extends Phaser.Scene {
     if (h.combo) this.netComboHitFx(actor, h, fx);
     const fxEl = h.inferno ? elUlti : h.power ? elSmash : undefined;
     if (h.defensive && !h.power && !h.inferno) this.defensiveFxUntil = this.time.now + 1500;
-    if (fx >= 0) this.hitFxAt(fx, h.ball.x, h.ball.y, h.ball.z, h.power || h.inferno, 0.15, !!h.inferno, fxEl, h.kind === 'serve' ? 'ball-saque-1' : undefined);
+    if (fx >= 0) this.hitFxAt(fx, h.ball.x, h.ball.y, h.ball.z, h.power || h.inferno, 0.15, !!h.inferno, fxEl, h.kind === 'serve' ? 'ball-saque-1' : undefined, !!h.chargePerfect);
     if (fx >= 0 && h.kind === 'serve' && h.serveExact) this.time.delayedCall(fx, () => this.powerServeFx(h.ball.x, h.ball.y, h.ball.z, actor === this.ally)); // (08-12-2026) saque EXACTO
     if (h.inferno) {
       // ULTI: esfera de fuego en vuelo, explosión, sacudida y sonido (los mismos que ve quien la lanza)
@@ -21042,6 +21070,7 @@ export class MatchScene extends Phaser.Scene {
     this.ball.setPower(h.power || h.inferno);
     if (h.power) this.netRivalArmed = false; // su ESPECIAL ya salió
     this.ball.setKind(h.shotKind as ShotKind, h.charged);
+    this.ball.setSpinServeTrail(h.kind === 'serve' && !!h.serveSpin);
     this.ball.setComboSpin(!!h.spinCombo);
     this.ball.setMaxCharge(!!h.shock && !h.power && !h.inferno); // su golpe cargado al máximo se ve igual aquí
     if (h.shock && !h.power && !h.inferno && h.shotKind === 'lob') {
@@ -21097,7 +21126,7 @@ export class MatchScene extends Phaser.Scene {
     const netSnd = h.kind === 'serve' ? 'ball-saque-1' : h.special && h.overhead && !h.power && !h.inferno ? 'ball-saque-2' : undefined;
     const { x: contactX, y: contactY, z: contactZ } = h.ball;
     if (h.defensive && !h.power && !h.inferno) this.defensiveFxUntil = this.time.now + 1500;
-    if (fx >= 0) this.hitFxAt(fx, contactX, contactY, contactZ, h.power || h.inferno, 0.15, !!h.inferno, h.inferno ? infernoElementFor(this.vsOpp?.skin, this.netRivalInferno) : h.power ? this.netRivalSmashEl : undefined, netSnd);
+    if (fx >= 0) this.hitFxAt(fx, contactX, contactY, contactZ, h.power || h.inferno, 0.15, !!h.inferno, h.inferno ? infernoElementFor(this.vsOpp?.skin, this.netRivalInferno) : h.power ? this.netRivalSmashEl : undefined, netSnd, !!h.chargePerfect);
     if (fx >= 0 && h.kind === 'serve' && h.serveExact) this.time.delayedCall(fx, () => this.powerServeFx(contactX, contactY, contactZ, false)); // (08-12-2026) su saque EXACTO
     // (20-11-2026, usuario) remate normal del rival (sin globo ni poder): el mismo impacto que ve él
     if (fx >= 0 && h.overhead && h.charged && !h.power && !h.inferno && !h.special && !this.netRemateGrade) {

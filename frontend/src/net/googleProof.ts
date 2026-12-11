@@ -86,21 +86,88 @@ export function preloadGoogle(): Promise<GisId | null> {
 function buttonModal(id: GisId): Promise<string | null> {
   return new Promise((resolve) => {
     const back = document.createElement('div');
-    back.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(2,6,15,.8);display:flex;align-items:center;justify-content:center;font-family:sans-serif';
+    // (cambio 860, usuario) diseño del recuadro como los del juego: fondo oscurecido y desenfocado, tarjeta azul noche con franja de arriba y
+    // borde neón, título con la letra del juego y CANCELAR como botón (el botón de Google con su círculo queda igual)
+    back.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(2,6,15,.72);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;font-family:"Lilita One","Arial Black",sans-serif;opacity:0;transition:opacity .2s ease';
     const card = document.createElement('div');
-    card.style.cssText = 'background:#0a1638;border:3px solid #38e8ff;border-radius:20px;padding:24px 28px;text-align:center;color:#fff;max-width:90vw';
+    card.style.cssText = 'position:relative;overflow:hidden;background:linear-gradient(180deg,#16296b 0,#16296b 70px,#0a1638 70px);border:3px solid #38e8ff;border-radius:24px;padding:20px 18px 22px;text-align:center;color:#fff;max-width:90vw;box-shadow:0 10px 0 rgba(0,0,0,.35),0 0 24px rgba(56,232,255,.25);transform:scale(.88);transition:transform .22s cubic-bezier(.2,1.4,.4,1)'; // (cambio 855) más alta; (cambio 856) más angosta
     const title = document.createElement('div');
-    title.textContent = 'Continúa con Google';
-    title.style.cssText = 'font-size:20px;font-weight:700;margin-bottom:16px';
+    title.textContent = 'Iniciar sesión'; // (cambio 857, usuario) 'Continúa con Google' ya lo dice el botón de abajo
+    title.style.cssText = 'font-size:24px;letter-spacing:1px;color:#fff;text-shadow:0 2px 0 #0a1638,0 0 10px rgba(56,232,255,.3);margin:0 0 30px'; // (cambio 861) más chico
+    const line = document.createElement('div');
+    line.style.cssText = 'position:absolute;left:0;right:0;top:67px;height:3px;background:#38e8ff;opacity:.9';
+    card.append(line);
+    // (cambio 854, usuario) mientras Google busca la cuenta: un círculo blanco con la G que gira su aro; cuando el botón de Google ya cargó,
+    // el círculo se va hacia la derecha y aparece el botón (con la cuenta que encontró)
+    const stage = document.createElement('div');
+    stage.style.cssText = 'position:relative;width:276px;max-width:80vw;height:68px;margin:22px auto 0'; // (cambio 862) un poco más abajo; (cambio 864) más separada del título
+    /** (cambio 858) ancho del círculo de la G a la izquierda del botón de Google (botón 'large', 40 px de alto) */
+    const G_HIDE = 40;
+    /** (cambio 859) ancho visible de la píldora (el botón de Google la cubre entera: se puede tocar en cualquier parte, también en el círculo) */
+    const BTN_W = 276;
     const slot = document.createElement('div');
-    slot.style.cssText = 'display:flex;justify-content:center;min-height:44px';
+    slot.style.cssText = `position:absolute;top:6px;height:56px;left:0;right:0;display:flex;align-items:center;overflow:hidden;border-radius:999px;background:#1a73e8;opacity:0;transition:opacity .35s ease .12s`; // (cambio 859) UNA sola píldora: el botón de Google a lo ancho y nuestro círculo dentro, a la derecha
+    // (cambio 858, usuario) sin el círculo de la G que el botón de Google trae a la IZQUIERDA: el recuadro recorta esos G_HIDE px (la G
+    // queda en nuestro círculo de la derecha)
+    const inner = document.createElement('div');
+    // (cambio 862, usuario) el botón de Google (texto incluido) un poco más grande: se escala BTN_SCALE (su tamaño máximo es 'large', 40 px)
+    const BTN_SCALE = 1.15;
+    const btnW = Math.round((BTN_W + G_HIDE * BTN_SCALE) / BTN_SCALE);
+    inner.style.cssText = `margin-left:-${G_HIDE * BTN_SCALE}px;width:${btnW}px;transform:scale(${BTN_SCALE});transform-origin:left center`;
+    slot.append(inner);
+    const loader = document.createElement('div');
+    loader.style.cssText = 'position:absolute;left:calc(50% - 24px);top:50%;width:48px;height:48px;margin:-24px 0 0 0;border-radius:50%;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:2;pointer-events:none;transition:transform .45s cubic-bezier(.5,0,.3,1),box-shadow .3s ease'; // (cambio 859) sin tapar el toque: llega al botón de Google de abajo
+    loader.innerHTML =
+      '<svg width="30" height="30" viewBox="0 0 26 26" aria-hidden="true">' +
+      '<path d="M13 4.5a8.5 8.5 0 0 1 5.9 2.4" fill="none" stroke="#ea4335" stroke-width="4"/>' +
+      '<path d="M7.1 6.9A8.5 8.5 0 0 0 4.5 13" fill="none" stroke="#fbbc05" stroke-width="4"/>' +
+      '<path d="M4.5 13a8.5 8.5 0 0 0 14.6 5.9" fill="none" stroke="#34a853" stroke-width="4"/>' +
+      '<path d="M19.1 18.9A8.5 8.5 0 0 0 21.5 13H13" fill="none" stroke="#4285f4" stroke-width="4"/>' +
+      '</svg>';
+    const ring = document.createElement('div');
+    ring.style.cssText = 'position:absolute;inset:-5px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#fff;animation:rf-gspin .8s linear infinite';
+    loader.append(ring);
+    if (!document.getElementById('rf-gspin-style')) {
+      const st = document.createElement('style');
+      st.id = 'rf-gspin-style';
+      st.textContent = '@keyframes rf-gspin{to{transform:rotate(360deg)}}';
+      document.head.appendChild(st);
+    }
+    stage.append(slot, loader);
+    let shown = false;
+    const showButton = () => {
+      if (shown) return;
+      shown = true;
+      ring.style.animation = 'none';
+      ring.style.opacity = '0';
+      // (cambio 855, usuario) el círculo se corre al lado DERECHO del botón y se queda ahí (ya no se va)
+      const dx = stage.clientWidth - 6 - 23 - stage.clientWidth / 2; // (cambio 862) círculo de 46 px // (cambio 861) círculo de 40 px dentro de la píldora más alta // (cambio 859) DENTRO de la píldora, a la derecha (círculo de 36 px, 2 px de margen)
+      loader.style.transform = `translateX(${dx}px) scale(.96)`;
+      loader.style.boxShadow = 'none'; // dentro de la píldora, plano como el de Google
+      slot.style.opacity = '1';
+      slot.style.transform = 'translateX(0)';
+    };
+    // el botón de Google es un iframe: se muestra cuando terminó de cargar (o, si tarda, a los 4 s igual)
+    const watch = new MutationObserver(() => {
+      const f = slot.querySelector('iframe');
+      if (!f) return;
+      watch.disconnect();
+      f.addEventListener('load', () => setTimeout(showButton, 150), { once: true });
+    });
+    watch.observe(slot, { childList: true, subtree: true });
+    setTimeout(showButton, 4000);
     const cancel = document.createElement('button');
-    cancel.textContent = 'Cancelar';
-    cancel.style.cssText = 'margin-top:18px;background:none;border:0;color:#9fb4e0;font-size:16px;cursor:pointer;text-decoration:underline';
-    card.append(title, slot, cancel);
+    cancel.textContent = 'CANCELAR';
+    cancel.style.cssText = 'margin-top:18px;padding:11px 26px;border:0;border-radius:999px;background:#24356e;color:#c9d6ff;font-family:inherit;font-size:15px;letter-spacing:1px;cursor:pointer;box-shadow:0 4px 0 #0b1636;transition:transform .08s ease,background .15s ease';
+    cancel.onpointerdown = () => (cancel.style.transform = 'translateY(2px)');
+    cancel.onpointerup = cancel.onpointerleave = () => (cancel.style.transform = '');
+    cancel.onpointerenter = () => (cancel.style.background = '#2d4286');
+    cancel.onmouseleave = () => (cancel.style.background = '#24356e');
+    card.append(title, stage, cancel);
     back.append(card);
     const done = (t: string | null) => {
       waiting = null;
+      watch.disconnect();
       back.remove();
       resolve(t);
     };
@@ -110,8 +177,12 @@ function buttonModal(id: GisId): Promise<string | null> {
       if (e.target === back) done(null);
     };
     document.body.appendChild(back);
+    requestAnimationFrame(() => {
+      back.style.opacity = '1';
+      card.style.transform = 'scale(1)';
+    });
     try {
-      id.renderButton(slot, { type: 'standard', theme: 'filled_blue', size: 'large', text: 'continue_with', shape: 'pill', locale: 'es', width: 280 });
+      id.renderButton(inner, { type: 'standard', theme: 'filled_blue', size: 'large', text: 'continue_with', shape: 'pill', locale: 'es', width: btnW });
     } catch {
       done(null);
     }

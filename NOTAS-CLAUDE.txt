@@ -3817,3 +3817,81 @@ cambio 853 (giro anticipado de TODAS las ruletas: diarias, del pase y del tutori
 - logic/Wheels.ts: prefetchWheels() gira en el servidor, en segundo plano, cada ruleta disponible y sin girar ('ruleta.extra' si es extra + 'ruleta.girar'; ninguna da dos veces). Se llama: al ganar (MatchEndScene, después de 'ruleta.victoria' y 'partido.fin', que van antes en la cola), al abrir el menú (MenuScene) y cada vez que llega el perfil del servidor (gameOps.onServerPerfil: p. ej. una ruleta del pase recién desbloqueada). Un giro anticipado que falla no se reintenta antes de 60 s (sin bucles) y esa ruleta se gira al tocar, como antes.
 - Las giradas así que el jugador no vio girar se guardan en el teléfono por cuenta (localStorage gamenxo.wheel.unseen.<cuenta>): WheelScene las presenta para girar (isPrespunUnseen) aunque la app se haya cerrado; al tocar, spinWheelServer devuelve el premio ya guardado en el perfil (o espera el pedido en curso). Toques 2.º a 4.º y cobro, sin cambios.
 - net/gameOps.ts: onServerPerfil(cb) y applied() (aplica el perfil y avisa). Modo desarrollo: sin servidor (serverMode false), no se hace nada. SIN PROBAR con el servidor.
+
+cambio 854 (Google en la web: cargando del recuadro 'Continúa con Google'): net/googleProof.ts buttonModal. Mientras Google busca la cuenta se ve un círculo blanco con la G y un aro que gira; cuando el iframe del botón oficial terminó de cargar (MutationObserver + load; o a los 4 s igual), el círculo se va hacia la derecha y aparece el botón con la cuenta encontrada. Solo la web (la APK usa el selector nativo). SIN PROBAR.
+
+cambio 855 (Google en la web, recuadro): más alto (padding 34/30, zona del botón 64 px), el botón de Google a la izquierda (230 px) y el círculo blanco con la G, al cargar, se corre al lado DERECHO del botón y se queda ahí (antes se iba y desaparecía). SIN PROBAR.
+
+cambio 856 (Google en la web, recuadro): más angosto (padding lateral 18, zona 276 px) y el círculo de la derecha al tamaño del círculo de la G del botón de Google (escala 0,8). El círculo de la IZQUIERDA es parte del botón oficial de Google (iframe): no se puede quitar desde el juego y sus normas piden el logo en el botón. SIN PROBAR.
+
+cambio 857 (Google en la web, recuadro): el título dice 'Iniciar sesión' (antes 'Continúa con Google', que ya lo dice el botón de Google). SIN PROBAR.
+
+cambio 858 (Google en la web: sin el círculo de la G de la IZQUIERDA del botón): net/googleProof.ts. El botón oficial (iframe) se dibuja dentro de un recuadro de 190 px con bordes de píldora y overflow oculto, corrido G_HIDE = 40 px a la izquierda: esa G no se ve y la G queda en nuestro círculo de la derecha. Si se ve un pedazo de la G o se corta el texto, ajustar G_HIDE. Ojo: las normas de Google piden su logo en el botón; aquí queda en el círculo de al lado. SIN PROBAR.
+
+cambio 859 (Google en la web: el círculo de la G DENTRO de la píldora, a la derecha): una sola píldora azul (#1a73e8) de 276 px con el botón oficial de Google a lo ancho (BTN_W + G_HIDE, corrido 40 px para esconder su G de la izquierda) y nuestro círculo blanco con la G encima, al lado derecho (36 px, 2 px de margen, sin sombra, pointer-events none: tocarlo también toca el botón). Antes el círculo quedaba fuera, al lado. SIN PROBAR.
+
+cambio 860 (Google en la web: diseño del recuadro): fondo oscurecido con desenfoque y aparición suave; tarjeta azul noche con franja de arriba más clara y línea neón, borde neón con brillo y entrada con rebote; título 'Iniciar sesión' con la letra del juego (Lilita One, 32 px) y sombra; CANCELAR como botón redondeado (azul, con sombra y hundimiento al tocar). La píldora de Google con su círculo, igual. SIN PROBAR.
+
+cambio 861 (Google en la web, recuadro): título 'Iniciar sesión' más chico (24 px; antes 32) y franja de arriba más baja (70 px); CANCELAR más chico (15 px, padding 7/24); la píldora de Google más alta: 56 px (antes 40) con fondo azul de Google y el botón oficial centrado adentro; el círculo de la G a 40 px, dentro a la derecha. SIN PROBAR.
+
+cambio 862 (Google en la web, recuadro): el botón oficial (y su texto) escalado BTN_SCALE 1,15 dentro de la píldora (Google no da más de 40 px: se agranda con CSS; el toque sigue funcionando); se esconde su G con G_HIDE x escala. Círculo de la G a 46 px y su ícono a 30 px. La píldora 10 px más abajo. CANCELAR más alto (padding 11/26). SIN PROBAR.
+
+cambio 863 (INICIAR SESIÓN: avisos sin spam): LoginScene.toast deja UN solo aviso a la vez; el mismo texto mientras se ve no se repite (tocar APPLE o GOOGLE PLAY muchas veces ya no apila 'próximamente') y uno distinto reemplaza al anterior. VINCULAR CUENTA (SettingsDialog) ya reemplazaba el suyo. SIN PROBAR.
+
+cambio 864 (Google en la web, recuadro): la píldora 'Continuar con Google' más separada del título (margen de arriba 22 px; antes 10). SIN PROBAR.
+
+cambio 865 (ELEGIR PERSONAJE, diálogo de confirmar): botones CONFIRMO y VOLVER con los lados rectos (flat: redondeados, sin la forma inclinada). '¡Este será tu personaje para empezar!' en su propia fila, más grande (32 px, se achica para caber en una fila) y debajo 'Los demás los podrás ir desbloqueando en la Tienda.' (Tienda en amarillo). ConfirmDialog: nueva opción lead; el panel 30 px más alto para que el personaje no choque con el texto. SIN PROBAR.
+
+cambio 866 (ELIGE TU PERSONAJE, aviso de arriba): '¡ATENCIÓN! Solo eliges UNO gratis.' (¡ATENCIÓN! y UNO en amarillo; antes 'Solo puedes elegir UNO: es gratis y queda guardado en tu cuenta.') y 'Más personajes te esperan en la Tienda.' (Tienda en amarillo; antes 'Los demás los desbloqueas después en la Tienda.'). SIN PROBAR.
+
+cambio 867 (ELIGE TU PERSONAJE, ficha de la pasiva): FLO más a la derecha (FACE_SHIFT 0,2 -> 0,28: se cortaba el pelo); RIN un poco más chica (FACE_SCALE 0,9). SIN PROBAR.
+
+cambio 868 (ELIGE TU PERSONAJE, ficha de la pasiva): NET y GUS un poco más chicos (FACE_SCALE 0,9, como RIN); RIN más a la derecha (FACE_SHIFT 0,2 -> 0,25) para que se vea su pelo del lado izquierdo. SIN PROBAR.
+
+cambio 869 (ELIGE TU PERSONAJE, ficha de la pasiva): ZAC y MAI más a la derecha (FACE_SHIFT 0,1; antes 0) para que se vea su lado izquierdo. SIN PROBAR.
+
+cambio 870 (ELIGE TU PERSONAJE, ficha de la pasiva): ZAC y MAI vuelven a su lugar (sin FACE_SHIFT) y RIN a 0,2. Lo que faltaba era ver más del lado IZQUIERDO: la zona visible (máscara) ahora empieza en P(14) en vez de P(60) de la ficha, para todos; los personajes no se mueven (siguen centrados en faceA..faceB) y el desvanecido de la derecha empieza donde siempre (fadeAt). SIN PROBAR.
+
+cambio 871 (ELIGE TU PERSONAJE): sin el check amarillo arriba a la derecha de la card elegida (se nota por el marco dorado y el brillo). Ficha de la pasiva: RIN un poco más a la derecha (FACE_SHIFT 0,2 -> 0,26) para que no se corte su pelo a la izquierda; GUS más chico (FACE_SCALE 0,9 -> 0,82). SIN PROBAR.
+
+cambio 872 (ELIGE TU PERSONAJE, ficha de la pasiva): la ficha de FLO en NARANJA FUERTE (CARD_HUE flo [20, 1,15, 1,25]; antes verde azulado), distinta del naranja de JUN; RIN más a la izquierda (FACE_SHIFT 0,26 -> 0,18): su cara entraba en el desvanecido de la derecha. SIN PROBAR.
+
+cambio 873 (ELIGE TU PERSONAJE: textos de la pasiva y el combo más grandes): ficha de la pasiva, descripción y combo 25 px (antes 20) en sus 2 filas, con más ancho ((1960 - 745) x k; antes 1640) para que no se achiquen; en el diálogo de confirmar, 20 px (antes 17). RIN algo más chica (FACE_SCALE 0,85) y un poco a la derecha (FACE_SHIFT 0,21): se ve su lado izquierdo sin entrar en el desvanecido. SIN PROBAR.
+
+cambio 874 (ELIGE TU PERSONAJE, ficha de la pasiva): 'Combo: <descripción>' (antes 'Combo · '). El texto de la pasiva y del combo con el MISMO tamaño para todos: el de NXO, salvo que con ese tamaño otro no quepa en la ficha (entonces todos al que cabe: setPickBenefits mide todas las pasivas). Vale también para el diálogo de confirmar. SIN PROBAR.
+
+cambio 875 (tutorial, al empezar los puntos que cuentan): bajo 'GANA N PUNTOS' ahora dice 'Utiliza lo aprendido' (antes 'Usa lo aprendido y habrá recompensas'). Es el mismo aviso en todos los niveles del tutorial (nivel 1 P4 incluido). SIN PROBAR.
+
+cambio 876 (ADICIONALES del tutorial al PERDER): el PAGO ya estaba bien (matchRewards.finishMatch: tutLoss -> 0 monedas de misiones, en el teléfono y en el servidor). Lo que se veía mal era la pantalla: las misiones cumplidas mostraban '+10' en dorado y sus monedas volaban al total aunque no se pagaban. MatchEndScene.missionCards: si no se cobró nada (unpaid), las cumplidas conservan su ✓ pero el premio va en gris, sin monedas que vuelen ni total que suba, y al perder la cabecera dice 'N/M · GANA PARA COBRARLAS'. SIN PROBAR.
+
+cambio 877 (pantalla de victoria / derrota): la insignia (trofeo / corona), VICTORIA o DERROTA y el nombre del personaje bajan juntos un 2 % del alto de la pantalla (MatchEndScene.banner: y = 182 + 0,02 x alto). SIN PROBAR.
+
+cambio 878 (impacto del DEFENSIVO más arriba): MatchScene.hitFx dibuja defensivo-impact DEF_FX_LIFT = 46 px (de cerca; escala con la perspectiva) más arriba que la pelota, para que su centro salga de la raqueta en el frame del golpe y no del centro del personaje. Los tres casos (tú, bot, rival online) pasan por hitFx. SIN PROBAR.
+
+cambio 879 (menú, nivel 1: bienvenida antes de la guía): '¡BIENVENIDO! / TU PRIMER RIVAL TE ESPERA' se ve SOLA; la guía 'EMPECEMOS EL TUTORIAL' sale recién cuando termina (MenuScene.welcomeUntil = 3,2 s: refreshGuide espera y vuelve a llamarse). Antes salían las dos a la vez. Se reinicia en create. SIN PROBAR.
+
+cambio 880 (INICIAR SESIÓN: cargando del botón GOOGLE): el círculo de cargando que gira en el botón tocado va en gris oscuro (#3c4043) en GOOGLE (botón blanco); en FACEBOOK sigue blanco. Ya salía en el botón tocado (cambio 815): solo cambia el color. SIN PROBAR.
+
+cambio 881 (aviso 'Cross-Origin-Opener-Policy policy would block the window.postMessage call' al entrar con Google): el juego no ponía ninguna cabecera COOP; el aviso lo da la ventana / iframe de Google. Se agrega la que Google recomienda para su inicio de sesión: Cross-Origin-Opener-Policy: same-origin-allow-popups (netlify.toml [[headers]] para /* y vite.config.ts server.headers en desarrollo). Si la cuenta igual se creó, el aviso era solo informativo. SIN PROBAR (se ve tras el deploy de Netlify).
+
+cambio 882 (partido: aviso ¡MISIÓN CUMPLIDA!): fx/missionAlert.ts sin el halo dorado que latía alrededor de la placa (queda la entrada con rebote y el destello del borde).
+cambio 883 (ruleta del tutorial 'ganada sin cobrar' aunque ya se giró y cobró)
+- Causa probable: con el pago del tutorial faltando en el servidor (cambio 864) el perfil del servidor NO se aplicaba en el teléfono, así que el giro y el cobro hechos en el servidor no llegaban y la card RULETA GANADA seguía; además el teléfono y el servidor podían tener las ruletas extra en otro orden y, con solo el índice, operar sobre otra.
+- domain/serverOps.ts: ruleta.girar / toque / cobrar / anuncio aceptan la PARTIDA (matchId) como último argumento opcional (spinOf): cada lado opera sobre la misma ruleta. logic/Wheels.ts la manda siempre y usa el índice del teléfono. net/gameOps.ts: si el perfil no se aplica por el pago del tutorial, igual se toman sus ruletas (applyWheelsOnly).
+- Server rules regeneradas (npx tsx tools/build-server-rules.mjs, huella 1fb5a17dc9fb2e18); backend tsc OK y npm test 136/0. FALTA desplegar el servidor. tsc del frontend: 1 error ajeno en objects/Ball.ts:435 (otro cambio en curso). SIN PROBAR.
+
+cambio 884 (menú: PASE DE TEMPORADA bloqueado como el 2v2): sin el texto 'SE DESBLOQUEA EN EL NIVEL N'; la card queda APAGADA (velo gris encima, sin el brillo que cruza ni los destellos), con el candado dorado arriba a la derecha y la píldora 'NIVEL N' (UNLOCK_LEVEL.pass) abajo, igual que el lockTag del botón 2v2. Desbloqueado, igual que antes. SIN PROBAR.
+
+cambio 885 (tutorial: oscurecido sobre la franja de los controles, sobre todo en la NIEVE): el oscurecido de las pausas vive en la cámara del mundo y la franja de detrás de los controles (controlsBackdrop, cámara de interfaz; en ambiente-4 clara y opaca) quedaba encima sin oscurecer. MatchScene.tickGuideUiDim: un velo oscuro de interfaz (0x02060f, 0,6; depth 4950, bajo los controles) sobre esa franja mientras dure el oscurecido. Vale para todos los ambientes y niveles del tutorial. SIN PROBAR.
+
+cambio 886 (menú, nivel 1: nada se puede tocar antes de EMPECEMOS EL TUTORIAL): desde que empieza la bienvenida hasta que se dibuja la guía, una capa invisible encima de todo (MenuScene.welcomeBlock, depth 8990) bloquea los toques del menú (perfil, personaje, etc.). La quita refreshGuide al dibujar la guía; por seguridad, sola a los 10 s. La guía (guideFocus) ya bloqueaba todo menos lo que hay que tocar. SIN PROBAR.
+
+cambio 887 (tutorial: el primer mapa siempre ambiente-2): view/CourtView.ts firstTutorialMap(): en el partido del tutorial del NIVEL 1 (sin modo desarrollo ni red) pickAmbiente y resolveAmbiente eligen ambiente-2 y lo anotan como visto (fx/tutorialVariety.markSeen), así el nivel 2 en adelante sale otro mapa (sorteo sin repetir de siempre). dev.ambiente sigue pudiendo forzar otro. SIN PROBAR.
+
+cambio 888 (la cola de operaciones NO se mandaba: por eso el servidor nunca recibía 'partido.fin' del tutorial)
+- net/gameOps.ts flush(): con la cola vacía, la función async terminaba en el acto y su finally (flushing = null) corría ANTES de que 'flushing ??=' guardara la promesa: quedaba guardada una promesa ya resuelta en true y todos los envíos siguientes la devolvían sin mandar nada (log del usuario: 'cola vacía' con operaciones pendientes en 0-40 ms y ningún POST de partido.fin; servidor nivel 1 y sin partidos pagados). Ahora la promesa se guarda primero y se suelta al terminar.
+- MatchEndScene: la ruleta del tutorial ganada se busca por su id (_tutWheelId) al volver al menú, no solo por su índice (con el perfil del servidor su posición puede cambiar): se abre sola otra vez.
+- Quitados los logs de diagnóstico (cambios 850-853): [juego-red], los de la cola y los [ruleta]. Quedan solo los avisos de error.
+cambio 889 (menú: PASE bloqueado): el candado y la píldora NIVEL N juntos al CENTRO de la card (antes candado arriba a la derecha y la píldora abajo). SIN PROBAR.
+
+cambio 890 (menú: PASE bloqueado, más limpio): el candado y la píldora NIVEL N en UNA fila, juntos y al CENTRO de la card (un poco más grandes, x1,15); sin el título PASE DE TEMPORADA ni la barra debajo mientras está bloqueado (se veían a través del velo). SIN PROBAR.

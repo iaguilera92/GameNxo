@@ -13,6 +13,8 @@ import { arcadeButton } from './modeButtons';
 export interface ConfirmOpts {
   title: string;
   message: string;
+  /** (cambio 865, usuario) frase destacada, en su propia fila a todo el ancho, más grande y encima del mensaje */
+  lead?: string;
   detail?: string;
   confirmLabel: string;
   cancelLabel: string;
@@ -99,6 +101,12 @@ export function showConfirm(scene: Phaser.Scene, o: ConfirmOpts): Phaser.GameObj
   const msgStyle = { fontFamily: FONT, fontSize: '24px', color: '#dbe5ff', align: 'center', wordWrap: { width: pw - 70 } };
   const msg = scene.add.text(0, y + 182, o.message, msgStyle).setOrigin(0.5);
   panel.add(msg);
+  if (o.lead) {
+    const lead = scene.add.text(0, y + 162, o.lead, { fontFamily: FONT, fontSize: '32px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6, align: 'center' }).setOrigin(0.5);
+    if (lead.width > pw - 50) lead.setScale((pw - 50) / lead.width); // una sola fila, a lo ancho del panel
+    panel.add(lead);
+    msg.y = lead.y + lead.displayHeight / 2 + 14 + msg.height / 2;
+  }
   if (o.highlight) {
     // la palabra en amarillo, encima de la suya (mismo tipo de letra: calza exacto)
     const lines = msg.getWrappedText();

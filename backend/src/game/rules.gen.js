@@ -1,5 +1,5 @@
 // GENERADO por frontend/tools/build-server-rules.mjs (cambio 830): NO editar. Reglas del juego para el servidor.
-// huella: 220340b058115eb1
+// huella: 1fb5a17dc9fb2e18
 // archivos: ../backend/src/friends/playerName.ts src/characters/catalog.ts src/config.ts src/domain/account.ts src/domain/battlePass.ts src/domain/battlePassConfig.ts src/domain/battlePassState.ts src/domain/charColors.ts src/domain/characterPassives.ts src/domain/chargeFx.ts src/domain/chest.ts src/domain/coins2v2.ts src/domain/dailyLogin.ts src/domain/dailyWheel.ts src/domain/defensivePowers.ts src/domain/earnings.ts src/domain/emotes.ts src/domain/friends.ts src/domain/infernoPowers.ts src/domain/league2v2.ts src/domain/league2v2State.ts src/domain/matchMissions.ts src/domain/matchRewards.ts src/domain/matchStats.ts src/domain/migrate.ts src/domain/operations.ts src/domain/pets.ts src/domain/player.ts src/domain/profileFrames.ts src/domain/profileWire.ts src/domain/ranked.ts src/domain/rankedBots.ts src/domain/rankedConfig.ts src/domain/rankedState.ts src/domain/riskMode.ts src/domain/serverBundle.ts src/domain/serverOps.ts src/domain/shopCatalog.ts src/domain/shopGift.ts src/domain/shopRotation.ts src/domain/smashPowers.ts src/domain/timeSource.ts src/domain/tutorial.ts src/domain/tutorialMatch.ts src/domain/tutorialMissions.ts src/domain/unlocks.ts src/domain/wheelConfig.ts src/domain/wheelState.ts src/domain/zoneProgress.ts
 // src/config.ts
 var MAX_LEVEL = 20;
@@ -3426,6 +3426,15 @@ var idx = (v, max) => typeof v === "number" && Number.isInteger(v) && v >= 0 && 
 var flag = (v) => v === true;
 var id = (v, max = 80) => typeof v === "string" && v.length > 0 && v.length <= max && /^[\w:.\-]+$/.test(v) ? v : null;
 var spinIdx = (v, bonus) => idx(v, bonus ? 100 : 5);
+function spinOf(s, i, bonus, matchId) {
+  if (i === null) return null;
+  const m = id(matchId);
+  if (!m) return i;
+  const list = bonus ? s.wheel.bonusSpins : s.wheel.spins;
+  if (list[i]?.matchId === m) return i;
+  const j = list.findIndex((sp) => sp.matchId === m);
+  return j >= 0 ? j : i;
+}
 var BONUS_ID = /^(battle-pass:[\w.\-]{1,40}|tutorial-level:([1-9]|1\d|20))$/;
 var OPS = {
   // ---------------------------------------------------------------- ruleta (domain/dailyWheel.ts)
@@ -3457,17 +3466,17 @@ var OPS = {
     return { ok: true, state: g.state, out: { index: g.index } };
   },
   /** GIRAR: sortea el premio y la semilla de los toques (lo decide el servidor) */
-  "ruleta.girar": (s, [index, bonus], c) => {
+  "ruleta.girar": (s, [index, bonus, matchId], c) => {
     const x = flag(bonus);
-    const i = spinIdx(index, x);
+    const i = spinOf(s, spinIdx(index, x), x, matchId);
     if (i === null) return bad();
     const r = spin(s, i, c.now, c.rng, x);
     return r.ok ? { ok: true, state: r.state, out: { slot: r.slot.id, reward: r.reward, tier: r.tier, repeated: r.repeated } } : bad(r.error);
   },
   /** un toque más (2.º a 4.º): `tap` = el número de toque; si ya se jugó, no hace nada (la cola puede reintentar) */
-  "ruleta.toque": (s, [index, bonus, tap], c) => {
+  "ruleta.toque": (s, [index, bonus, tap, matchId], c) => {
     const x = flag(bonus);
-    const i = spinIdx(index, x);
+    const i = spinOf(s, spinIdx(index, x), x, matchId);
     const t = idx(tap, 10);
     if (i === null || t === null) return bad();
     const sp = (x ? s.wheel.bonusSpins : s.wheel.spins)[i];
@@ -3476,17 +3485,17 @@ var OPS = {
     const r = boost(s, i, c.now, c.rng, x);
     return r.ok ? { ok: true, state: r.state, out: { reward: r.reward, tier: r.tier, upgraded: r.upgraded } } : bad(r.error);
   },
-  "ruleta.cobrar": (s, [index, bonus], c) => {
+  "ruleta.cobrar": (s, [index, bonus, matchId], c) => {
     const x = flag(bonus);
-    const i = spinIdx(index, x);
+    const i = spinOf(s, spinIdx(index, x), x, matchId);
     if (i === null) return bad();
     const r = claim(s, i, c.now, x);
     return r.ok ? { ok: true, state: r.state, out: { given: r.given, already: r.already } } : bad(r.error);
   },
   /** x2 con anuncio (PENDIENTE: comprobar el anuncio en el servidor) */
-  "ruleta.anuncio": (s, [index, bonus], c) => {
+  "ruleta.anuncio": (s, [index, bonus, matchId], c) => {
     const x = flag(bonus);
-    const i = spinIdx(index, x);
+    const i = spinOf(s, spinIdx(index, x), x, matchId);
     if (i === null) return bad();
     const r = claimAdBonus(s, i, c.now, x);
     return r.ok ? { ok: true, state: r.state, out: { given: r.given } } : bad(r.error);

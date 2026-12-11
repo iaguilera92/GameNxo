@@ -110,8 +110,10 @@ export class LoginScene extends Phaser.Scene {
       const x = tapped.x + this.spotDx;
       const y = tapped.y;
       const g = this.add.graphics({ x, y });
-      g.lineStyle(5, 0xffffff, 0.3).strokeCircle(0, 0, 17);
-      g.lineStyle(5, 0xffffff, 1).beginPath().arc(0, 0, 17, -Math.PI / 2, Math.PI * 0.25, false).strokePath();
+      // (cambio 880, usuario) en el botón de GOOGLE (blanco) el cargando va en gris oscuro; en FACEBOOK (azul), blanco como siempre
+      const spin = p === 'google' ? 0x3c4043 : 0xffffff;
+      g.lineStyle(5, spin, 0.25).strokeCircle(0, 0, 17);
+      g.lineStyle(5, spin, 1).beginPath().arc(0, 0, 17, -Math.PI / 2, Math.PI * 0.25, false).strokePath();
       layer.add(g);
       this.tweens.add({ targets: g, angle: 360, duration: 800, repeat: -1 });
     }
@@ -156,8 +158,20 @@ export class LoginScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * (cambio 863, usuario: "que no se pueda spamear") UN solo aviso a la vez: el mismo texto mientras se ve no se repite (tocar APPLE o
+   * GOOGLE PLAY muchas veces ya no apila "próximamente"); uno distinto reemplaza al anterior.
+   */
+  private lastToast?: Phaser.GameObjects.Text;
   private toast(msg: string) {
+    const prev = this.lastToast;
+    if (prev?.active && prev.text === msg && prev.alpha > 0.5) return;
+    if (prev?.active) {
+      this.tweens.killTweensOf(prev);
+      prev.destroy();
+    }
     const t = this.add.text(this.scale.width / 2, this.scale.height - 120, msg, { fontFamily: FONT, fontSize: '24px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5).setDepth(50);
+    this.lastToast = t;
     this.tweens.add({ targets: t, alpha: 0, delay: 3000, duration: 400, onComplete: () => t.destroy() }); // (cambio 806) 3 s (antes 1,3)
   }
 }

@@ -101,21 +101,19 @@ function prespinWheel(bonus: boolean, index: number, matchId: string) {
   setUnseen(key, true); // antes del pedido: si la ruleta se abre mientras tanto, se ve para girar
   const p = (async (): Promise<SpinOut | null> => {
     let i = index;
+    const girarMid = matchId;
     if (bonus) {
       const g = await awaitOp('ruleta.extra', [matchId]);
       const gi = g.ok ? (g.out as { index?: unknown } | undefined)?.index : undefined;
       if (typeof gi !== 'number' || !Number.isInteger(gi) || gi < 0) return null;
       i = gi;
     }
-    const r = await awaitOp('ruleta.girar', [i, bonus]);
-    if (!r.ok) {
-      console.info('[ruleta] giro anticipado: no se pudo', { key, error: r.error });
-      return null;
-    }
+    const r = await awaitOp('ruleta.girar', [i, bonus, ...(girarMid ? [girarMid] : [])]); // (cambio 883) con su partida
+    if (!r.ok) return null;
     const o = r.out as { slot: string; reward: WheelReward; tier: WheelTier; repeated: boolean };
     const slot = wheel.slotById(o.slot);
-    console.info('[ruleta] giro anticipado listo', { key, index: i, sector: o.slot, rareza: o.tier });
-    return slot ? { slot, reward: o.reward, tier: o.tier, repeated: o.repeated, index: i } : null;
+    // (cambio 883) el índice del TELÉFONO: las operaciones siguientes van con su partida y cada lado encuentra la suya
+    return slot ? { slot, reward: o.reward, tier: o.tier, repeated: o.repeated, index } : null;
   })();
   prespun.set(key, p);
   void p.then((res) => {
@@ -155,14 +153,12 @@ export async function spinWheelServer(index: number, bonus = false): Promise<{ s
       prespun.delete(key);
       const res = await pre;
       setUnseen(key, false);
-      console.info('[ruleta] GIRAR con el giro anticipado', res ? { sector: res.slot.id, rareza: res.tier } : 'no llegó: se pide ahora');
       if (res) return res;
     } else if (loadUnseen().has(key)) {
       // girada antes de cerrar la app: el premio ya está en el perfil (lo guardó el servidor)
       setUnseen(key, false);
       const slot = sp0?.slot ? wheel.slotById(sp0.slot) : undefined;
       if (slot && sp0?.reward) {
-        console.info('[ruleta] GIRAR con el giro anticipado guardado', { sector: slot.id, rareza: sp0.tier ?? 'normal' });
         return { slot, reward: sp0.reward, tier: sp0.tier ?? 'normal', repeated: false, index };
       }
     }
@@ -172,30 +168,24 @@ export async function spinWheelServer(index: number, bonus = false): Promise<{ s
   // (si su lista no era igual a la del teléfono, con el índice del teléfono giraba otra o ninguna)
   let i = index;
   const id = bonus ? getPlayer().wheel.bonusSpins[index]?.matchId : undefined;
-  // (cambio 850, usuario) diagnóstico: cada paso del giro con su tiempo (consola, prefijo [ruleta])
-  const t = () => Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - start);
-  const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  console.info('[ruleta] GIRAR (sin giro anticipado)', { index, bonus, extraId: id ?? null });
+  const girarMid = sp0?.matchId;
   for (let attempt = 0; attempt < 2; attempt++) {
     if (id) {
       const g = await awaitOp('ruleta.extra', [id]);
       const gi = g.ok ? (g.out as { index?: unknown } | undefined)?.index : undefined;
       if (typeof gi === 'number' && Number.isInteger(gi) && gi >= 0) i = gi;
-      console.info(`[ruleta] ruleta.extra a los ${t()} ms`, g.ok ? { ok: true, index: gi ?? null } : { ok: false, error: g.error });
     }
-    const r = await awaitOp('ruleta.girar', [i, bonus]);
-    console.info(`[ruleta] ruleta.girar (intento ${attempt + 1}) a los ${t()} ms`, r.ok ? { ok: true } : { ok: false, error: r.error });
+    const r = await awaitOp('ruleta.girar', [i, bonus, ...(girarMid ? [girarMid] : [])]); // (cambio 883) con su partida
     if (r.ok) {
       const o = r.out as { slot: string; reward: WheelReward; tier: WheelTier; repeated: boolean };
       const slot = wheel.slotById(o.slot);
       if (!slot) console.warn('[ruleta] el servidor devolvió un sector que el teléfono no conoce:', o.slot);
-      return slot ? { slot, reward: o.reward, tier: o.tier, repeated: o.repeated, index: i } : null;
+      return slot ? { slot, reward: o.reward, tier: o.tier, repeated: o.repeated, index } : null; // (cambio 883) índice del teléfono
     }
     // la sesión venció: se renueva y se intenta una vez más; sin conexión o rechazado, se vuelve a tocar
     if (r.error !== 'sesion') break;
     await startSession();
   }
-  console.warn(`[ruleta] NO giró (total ${t()} ms)`);
   return null;
 }
 
@@ -203,7 +193,8 @@ export async function spinWheelServer(index: number, bonus = false): Promise<{ s
 export function boostWheel(index: number, bonus = false): { reward: WheelReward; tier: WheelTier; upgraded: boolean } | null {
   // (cambio 830) el toque lleva su número: el servidor lo hace una sola vez y con la semilla del giro (sale lo mismo que aquí)
   const sp = (bonus ? getPlayer().wheel.bonusSpins : getPlayer().wheel.spins)[index];
-  const res = playOp('ruleta.toque', [index, bonus, (sp?.taps ?? 0) + 1]);
+  // (cambio 883) con su partida: el servidor opera sobre la MISMA ruleta aunque tenga su lista en otro orden
+  const res = playOp('ruleta.toque', [index, bonus, (sp?.taps ?? 0) + 1, ...(sp?.matchId ? [sp.matchId] : [])]);
   const o = res.ok ? (res.out as { reward: WheelReward; tier: WheelTier; upgraded: boolean } | undefined) : undefined;
   if (res.ok && !o && sp?.reward) return { reward: sp.reward, tier: sp.tier ?? 'normal', upgraded: false }; // ya no quedaban toques
   return o ?? null;
@@ -211,12 +202,14 @@ export function boostWheel(index: number, bonus = false): { reward: WheelReward;
 
 /** Cobra el premio (idempotente). `given` = lo entregado (null si ya estaba cobrado). */
 export function claimWheel(index: number, bonus = false): { given: WheelReward | null; already: boolean } | null {
-  const res = playOp('ruleta.cobrar', [index, bonus]);
+  const mid = (bonus ? getPlayer().wheel.bonusSpins : getPlayer().wheel.spins)[index]?.matchId;
+  const res = playOp('ruleta.cobrar', [index, bonus, ...(mid ? [mid] : [])]); // (cambio 883) con su partida
   return res.ok ? (res.out as { given: WheelReward | null; already: boolean }) : null;
 }
 
 export function claimWheelAdBonus(index: number, bonus = false) {
-  const res = playOp('ruleta.anuncio', [index, bonus]);
+  const mid = (bonus ? getPlayer().wheel.bonusSpins : getPlayer().wheel.spins)[index]?.matchId;
+  const res = playOp('ruleta.anuncio', [index, bonus, ...(mid ? [mid] : [])]); // (cambio 883) con su partida
   return res.ok ? (res.out as { given: WheelReward | null }).given : null;
 }
 

@@ -76,10 +76,54 @@ const HIT_FX_SCALE: Record<ImpactTier, number> = { soft: 0.8, medium: 1, strong:
  * (hacia quien recibe visto desde arriba): para tu saque (va hacia arriba de la pantalla) se voltea en vertical.
  */
 export const SERVE_FX = { key: 'fx-saque', file: 'assets/fx/saque-impacto.webp', frame: 320, frames: 8, fps: 24, scale: 1 } as const;
+export const SPIN_SERVE_FX = { key: 'fx-saque-spin-orbit', file: 'assets/fx/saque-spin-orbit.png' } as const;
+export const CHARGE_PERFECT_FX = { key: 'fx-carga-perfecta-impacto', file: 'assets/fx/carga-perfecta-impacto.png' } as const;
 
 export function queueHitFx(load: Phaser.Loader.LoaderPlugin) {
   if (!load.textureManager.exists(HIT_FX.key)) load.spritesheet(HIT_FX.key, HIT_FX.file, { frameWidth: HIT_FX.frame, frameHeight: HIT_FX.frame });
   if (!load.textureManager.exists(SERVE_FX.key)) load.spritesheet(SERVE_FX.key, SERVE_FX.file, { frameWidth: SERVE_FX.frame, frameHeight: SERVE_FX.frame });
+  if (!load.textureManager.exists(SPIN_SERVE_FX.key)) load.image(SPIN_SERVE_FX.key, SPIN_SERVE_FX.file);
+  if (!load.textureManager.exists(CHARGE_PERFECT_FX.key)) load.image(CHARGE_PERFECT_FX.key, CHARGE_PERFECT_FX.file);
+}
+
+/** Impacto compacto de la carga completa, incluido el DROP SHOT 0. */
+export function playChargePerfectImpact(scene: Phaser.Scene, x: number, y: number, persp = 1.45, depth = 3602) {
+  if (!scene.textures.exists(CHARGE_PERFECT_FX.key) || active > MAX_ACTIVE) return false;
+  const k = Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
+  const sp = scene.add.image(x, y, CHARGE_PERFECT_FX.key)
+    .setDepth(depth)
+    .setScale(0.1 * k)
+    .setRotation(Phaser.Math.FloatBetween(-0.15, 0.15))
+    .setBlendMode(Phaser.BlendModes.ADD);
+  active++;
+  scene.tweens.add({
+    targets: sp,
+    scale: 0.125 * k,
+    alpha: 0,
+    duration: 280,
+    ease: 'Cubic.easeOut',
+    onComplete: () => { active--; sp.destroy(); },
+  });
+  return true;
+}
+
+/** Tiras de velocidad para un saque perfecto; reemplazan el aro circular del impacto. */
+export function serveSpeedStrips(scene: Phaser.Scene, x: number, y: number, persp: number, up: boolean, colors: readonly number[], depth = 3601) {
+  ensureGlow(scene);
+  if (active > MAX_ACTIVE) return;
+  const k = Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
+  const dir = up ? -Math.PI / 2 : Math.PI / 2;
+  for (let i = 0; i < 8; i++) {
+    const a = dir + (i - 3.5) * 0.18 + Phaser.Math.FloatBetween(-0.08, 0.08);
+    const d = Phaser.Math.FloatBetween(55, 105) * k;
+    const im = scene.add.image(x, y, 'fx-glow')
+      .setTint(colors[i % colors.length])
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(depth)
+      .setScale(0.12 * k, Phaser.Math.FloatBetween(0.55, 0.95) * k)
+      .setRotation(a + Math.PI / 2);
+    fxTween(scene, im, { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, scaleY: 0.08, alpha: 0 }, Phaser.Math.FloatBetween(180, 280));
+  }
 }
 
 /**
@@ -107,9 +151,8 @@ export function playPowerServeFx(scene: Phaser.Scene, x: number, y: number, pers
     const im = scene.add.image(x, y, 'fx-glow').setTint(i % 2 ? 0xfff1b8 : 0xffb020).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth + 1).setScale(0.22 * k);
     fxTween(scene, im, { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.7, scale: 0.04, alpha: 0 }, 320 + Math.random() * 140);
   }
-  // aro aplastado que se abre y destello central
-  const ring = scene.add.ellipse(x, y, 60 * k, 34 * k).setStrokeStyle(5 * k, 0xffd080, 0.95).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth);
-  fxTween(scene, ring, { scale: 4.2, alpha: 0 }, 330);
+  // tiras de velocidad hacia la trayectoria, sin aro circular
+  serveSpeedStrips(scene, x, y, persp, up, [0xffd080, 0xffffff], depth);
   const core = scene.add.image(x, y, 'fx-glow').setTint(0xffffff).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth).setScale(0.8 * k);
   fxTween(scene, core, { scale: 2.8 * k, alpha: 0 }, 220);
 }

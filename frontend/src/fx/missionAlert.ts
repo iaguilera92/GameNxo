@@ -90,9 +90,7 @@ function draw(scene: Phaser.Scene, title: string, coins: number) {
   const lx = (x: number) => (x - A.w / 2) * k;
   const ly = (y: number) => (y - A.midY) * k;
 
-  // halo dorado que late + la imagen (la medalla con estrella y la moneda ya vienen en el arte)
-  const halo = scene.add.graphics();
-  halo.lineStyle(12, GOLD, 0.22).strokeRoundedRect(-w / 2 - 2, -h / 2 - 2, w + 4, h + 4, r + 2);
+  // la imagen (la medalla con estrella y la moneda ya vienen en el arte). (cambio 882, usuario) sin el halo dorado que latía alrededor
   let plate: Phaser.GameObjects.GameObject;
   if (scene.textures.exists(A.key)) plate = scene.add.image(0, 0, A.key).setDisplaySize(w, h);
   else plate = scene.add.graphics().fillStyle(0x0b1733, 0.97).fillRoundedRect(-w / 2, -h / 2, w, h, r).lineStyle(3, GOLD, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, r); // sin la imagen cargada
@@ -121,13 +119,12 @@ function draw(scene: Phaser.Scene, title: string, coins: number) {
   const flash = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
   flash.lineStyle(5, 0xffffff, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, r);
 
-  c.add([halo, plate, head, name, val, flash]);
+  c.add([plate, head, name, val, flash]);
 
-  // entrada: rebote + destello del borde + halo que late
+  // entrada: rebote + destello del borde
   c.setScale(0.5).setAlpha(0);
   scene.tweens.add({ targets: c, scale: 1, alpha: 1, duration: 360, ease: 'Back.easeOut', easeParams: [2.2] });
   scene.tweens.add({ targets: flash, alpha: { from: 1, to: 0 }, duration: 520, delay: 300, ease: 'Quad.easeOut' });
-  scene.tweens.add({ targets: halo, alpha: { from: 1, to: 0.4 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   sfx(scene, 'power-up', 0.8);
   return c;
 }

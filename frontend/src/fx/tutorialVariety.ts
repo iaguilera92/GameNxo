@@ -7,6 +7,17 @@ import { getPlayer } from '../domain/playerStore';
  */
 export const TUT_VARIETY_MAX_LEVEL = 5;
 
+/** (cambio 887) anota como ya visto un mapa o canción elegido a mano (p. ej. el primer mapa del tutorial), para no repetirlo enseguida */
+export function markSeen(kind: 'map' | 'music', option: string) {
+  const key = `tut.seen.${kind}`;
+  try {
+    const seen = JSON.parse(localStorage.getItem(key) ?? '[]') as string[];
+    if (!seen.includes(option)) localStorage.setItem(key, JSON.stringify([...seen, option]));
+  } catch {
+    /* sin almacenamiento */
+  }
+}
+
 export function freshPick(kind: 'map' | 'music', options: string[], fallback: () => string): string {
   if (!options.length || getPlayer().level > TUT_VARIETY_MAX_LEVEL) return fallback();
   const key = `tut.seen.${kind}`;

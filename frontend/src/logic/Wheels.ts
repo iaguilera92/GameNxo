@@ -3,8 +3,8 @@ import { gameClock } from '../domain/timeSource';
 import * as wheel from '../domain/dailyWheel';
 import type { WheelReward, WheelTier } from '../domain/wheelState';
 import type { WheelSlot } from '../domain/wheelConfig';
-import { awaitOp, playOp, serverMode, type OpReply } from '../net/gameOps';
-import { startSession } from '../net/session';
+import { awaitOp, onServerPerfil, playOp, serverMode } from '../net/gameOps';
+import { currentSession, startSession } from '../net/session';
 
 /**
  * Fachada de las ruletas diarias para las escenas: aplica las operaciones puras de
@@ -47,24 +47,126 @@ export function spinWheel(index: number, bonus = false, forceSlot?: string): { s
  * queda sin girar: se puede tocar otra vez). Sin servidor (modo desarrollo, sin cuenta) se gira aquí.
  */
 /**
- * (cambio 849, usuario) la ruleta extra (tutorial, pase) se le pide al servidor apenas termina el partido, no al tocar GIRAR: al tocar queda
- * un solo viaje (el giro). 'ruleta.extra' no da dos veces, así que pedirla antes es seguro.
+ * (cambio 852-853, usuario: "fluidez total") GIRO ANTICIPADO de TODAS las ruletas (diarias, del pase y del tutorial): apenas una queda
+ * disponible y sin girar (al ganar el partido que la desbloquea, al llegar el perfil del servidor con una del pase nueva, al abrir el menú),
+ * se gira EN EL SERVIDOR en segundo plano ('ruleta.extra' si es extra + 'ruleta.girar'; ninguna da dos veces). El servidor sortea el premio
+ * y la rareza inicial como siempre. Al tocar la ruleta gira al instante hacia ese premio. Los toques 2.º a 4.º siguen subiendo la rareza con
+ * la semilla del servidor y el premio se entrega al COBRAR, una vez. Si el giro anticipado falla, se gira al tocar, como antes.
+ * Con el MODO DESARROLLO no hay servidor (serverMode false): no se hace nada de esto.
  */
-const extraAsked = new Map<string, Promise<OpReply>>();
-export function prefetchWheelExtras() {
-  if (!serverMode()) return;
-  for (const sp of getPlayer().wheel.bonusSpins) {
-    const id = sp?.matchId;
-    if (!id || sp.reward || sp.claimed || extraAsked.has(id)) continue;
-    const p = awaitOp('ruleta.extra', [id]);
-    extraAsked.set(id, p);
-    void p.then((r) => {
-      if (!r.ok) extraAsked.delete(id); // sin conexión: se pide otra vez al girar
-    });
+type SpinOut = { slot: WheelSlot; reward: WheelReward; tier: WheelTier; repeated: boolean; index: number };
+const wheelKey = (bonus: boolean, matchId: string) => `${bonus ? 'b' : 'd'}:${matchId}`;
+const prespun = new Map<string, Promise<SpinOut | null>>();
+/** un giro anticipado que falló no se reintenta antes de esto (sin bucles de pedidos) */
+const PRESPIN_RETRY_MS = 60_000;
+const prespinFailedAt = new Map<string, number>();
+/**
+ * ruletas giradas en el servidor que el jugador todavía NO vio girar: se presentan para girarlas (no como "ya girada"). Se guardan en el
+ * teléfono (por cuenta): si la app se cierra antes, al volver la ruleta se ve normal y el toque la gira hacia su premio.
+ */
+const unseenStore = () => `gamenxo.wheel.unseen.${currentSession().account?.id ?? 'sin-cuenta'}`;
+function loadUnseen(): Set<string> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(unseenStore()) ?? '[]') as unknown;
+    return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : []);
+  } catch {
+    return new Set();
   }
 }
+function saveUnseen(s: Set<string>) {
+  try {
+    if (s.size) localStorage.setItem(unseenStore(), JSON.stringify([...s].slice(-20)));
+    else localStorage.removeItem(unseenStore());
+  } catch {
+    /* sin almacenamiento: dura lo que dure la app abierta */
+  }
+}
+function setUnseen(key: string, on: boolean) {
+  const s = loadUnseen();
+  if (on === s.has(key)) return;
+  if (on) s.add(key);
+  else s.delete(key);
+  saveUnseen(s);
+}
+/** WheelScene: ¿esta ruleta ya girada en el servidor todavía no se vio girar? */
+export function isPrespunUnseen(matchId: string | undefined, bonus = false) {
+  return !!matchId && loadUnseen().has(wheelKey(bonus, matchId));
+}
+
+function prespinWheel(bonus: boolean, index: number, matchId: string) {
+  const key = wheelKey(bonus, matchId);
+  if (prespun.has(key)) return;
+  const failed = prespinFailedAt.get(key);
+  if (failed !== undefined && Date.now() - failed < PRESPIN_RETRY_MS) return;
+  setUnseen(key, true); // antes del pedido: si la ruleta se abre mientras tanto, se ve para girar
+  const p = (async (): Promise<SpinOut | null> => {
+    let i = index;
+    if (bonus) {
+      const g = await awaitOp('ruleta.extra', [matchId]);
+      const gi = g.ok ? (g.out as { index?: unknown } | undefined)?.index : undefined;
+      if (typeof gi !== 'number' || !Number.isInteger(gi) || gi < 0) return null;
+      i = gi;
+    }
+    const r = await awaitOp('ruleta.girar', [i, bonus]);
+    if (!r.ok) {
+      console.info('[ruleta] giro anticipado: no se pudo', { key, error: r.error });
+      return null;
+    }
+    const o = r.out as { slot: string; reward: WheelReward; tier: WheelTier; repeated: boolean };
+    const slot = wheel.slotById(o.slot);
+    console.info('[ruleta] giro anticipado listo', { key, index: i, sector: o.slot, rareza: o.tier });
+    return slot ? { slot, reward: o.reward, tier: o.tier, repeated: o.repeated, index: i } : null;
+  })();
+  prespun.set(key, p);
+  void p.then((res) => {
+    if (res) return;
+    prespun.delete(key); // falló: al tocar se gira con el servidor como antes
+    prespinFailedAt.set(key, Date.now());
+    setUnseen(key, false);
+  });
+}
+
+/**
+ * Gira en el servidor, en segundo plano, cada ruleta disponible que aún no esté girada (del día, del pase y del tutorial). Se puede llamar
+ * seguido: cada una se pide una sola vez.
+ */
+export function prefetchWheels() {
+  if (!serverMode()) return;
+  const w = wheel.syncCycle(getPlayer() as never, now()).wheel;
+  w.spins.forEach((sp, i) => {
+    if (sp?.matchId && !sp.slot && !sp.claimed) prespinWheel(false, i, sp.matchId);
+  });
+  w.bonusSpins.forEach((sp, i) => {
+    if (sp?.matchId && !sp.slot && !sp.claimed) prespinWheel(true, i, sp.matchId);
+  });
+}
+/** (cambio 849) nombre anterior (MatchEndScene) */
+export const prefetchWheelExtras = prefetchWheels;
+// (cambio 853) cada vez que llega el perfil del servidor (p. ej. con una ruleta del pase recién desbloqueada): se gira en segundo plano
+onServerPerfil(() => prefetchWheels());
 
 export async function spinWheelServer(index: number, bonus = false): Promise<{ slot: WheelSlot; reward: WheelReward; tier: WheelTier; repeated: boolean; index: number } | null> {
+  // (cambio 852-853) ya girada en el servidor (giro anticipado): al instante (o en cuanto llegue)
+  const sp0 = (bonus ? getPlayer().wheel.bonusSpins : getPlayer().wheel.spins)[index];
+  const key = sp0?.matchId ? wheelKey(bonus, sp0.matchId) : undefined;
+  if (key) {
+    const pre = prespun.get(key);
+    if (pre) {
+      prespun.delete(key);
+      const res = await pre;
+      setUnseen(key, false);
+      console.info('[ruleta] GIRAR con el giro anticipado', res ? { sector: res.slot.id, rareza: res.tier } : 'no llegó: se pide ahora');
+      if (res) return res;
+    } else if (loadUnseen().has(key)) {
+      // girada antes de cerrar la app: el premio ya está en el perfil (lo guardó el servidor)
+      setUnseen(key, false);
+      const slot = sp0?.slot ? wheel.slotById(sp0.slot) : undefined;
+      if (slot && sp0?.reward) {
+        console.info('[ruleta] GIRAR con el giro anticipado guardado', { sector: slot.id, rareza: sp0.tier ?? 'normal' });
+        return { slot, reward: sp0.reward, tier: sp0.tier ?? 'normal', repeated: false, index };
+      }
+    }
+  }
   // (11-12-2026, usuario, cambio 863) "la primera ruleta no me la permitió el servidor": una ruleta EXTRA (tutorial, pase) se pide por su id
   // antes de girar ('ruleta.extra' no da dos veces): así el servidor la tiene aunque se le haya perdido el pedido, y se gira con SU índice
   // (si su lista no era igual a la del teléfono, con el índice del teléfono giraba otra o ninguna)
@@ -73,15 +175,13 @@ export async function spinWheelServer(index: number, bonus = false): Promise<{ s
   // (cambio 850, usuario) diagnóstico: cada paso del giro con su tiempo (consola, prefijo [ruleta])
   const t = () => Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - start);
   const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  console.info('[ruleta] GIRAR', { index, bonus, extraId: id ?? null, extraYaPedida: !!(id && extraAsked.has(id)) });
+  console.info('[ruleta] GIRAR (sin giro anticipado)', { index, bonus, extraId: id ?? null });
   for (let attempt = 0; attempt < 2; attempt++) {
     if (id) {
-      const asked = attempt === 0 ? extraAsked.get(id) : undefined; // (cambio 849) la que se pidió al terminar el partido
-      extraAsked.delete(id);
-      const g = await (asked ?? awaitOp('ruleta.extra', [id]));
+      const g = await awaitOp('ruleta.extra', [id]);
       const gi = g.ok ? (g.out as { index?: unknown } | undefined)?.index : undefined;
       if (typeof gi === 'number' && Number.isInteger(gi) && gi >= 0) i = gi;
-      console.info(`[ruleta] ruleta.extra (${asked ? 'pedida antes' : 'pedida ahora'}) a los ${t()} ms`, g.ok ? { ok: true, index: gi ?? null } : { ok: false, error: g.error });
+      console.info(`[ruleta] ruleta.extra a los ${t()} ms`, g.ok ? { ok: true, index: gi ?? null } : { ok: false, error: g.error });
     }
     const r = await awaitOp('ruleta.girar', [i, bonus]);
     console.info(`[ruleta] ruleta.girar (intento ${attempt + 1}) a los ${t()} ms`, r.ok ? { ok: true } : { ok: false, error: r.error });

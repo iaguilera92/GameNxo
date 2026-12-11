@@ -43,9 +43,9 @@ export function shopCashIcon(scene: Phaser.Scene, x: number, y: number, size: nu
   return g;
 }
 
-export function shopCashButton(scene: Phaser.Scene, y: number, w: number, price: number, dim: boolean, onClick: () => void, big = false) {
+export function shopCashButton(scene: Phaser.Scene, y: number, w: number, price: number, dim: boolean, onClick: () => void, big = false, height = 48) {
   const c = scene.add.container(0, y);
-  const h = 48;
+  const h = height;
   const g = scene.add.graphics();
   g.fillStyle(0x0a1638, 1).fillRoundedRect(-w / 2 - 3, -h / 2 - 3, w + 6, h + 6, 16);
   g.fillStyle(dim ? 0x5a4a20 : 0xf29a0c, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 14);

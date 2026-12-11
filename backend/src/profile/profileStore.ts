@@ -42,6 +42,13 @@ function mergeGiro(o: GiroPerfil | undefined, n: GiroPerfil): GiroPerfil {
   m.partida_id = n.partida_id ?? o.partida_id;
   return m;
 }
+/** (cambio 851) ¿cambió alguna de estas partes respecto del perfil anterior? Sin anterior: todo cambió (se escribe todo) */
+type Diff = (...keys: (keyof Perfil)[]) => boolean;
+const ALL_CHANGED: Diff = () => true;
+function changedOf(p: Perfil, prev?: Perfil): Diff {
+  if (!prev) return ALL_CHANGED;
+  return (...keys) => keys.some((k) => JSON.stringify(p[k] ?? null) !== JSON.stringify(prev[k] ?? null));
+}
 /** origen de los ítems que llegan al sincronizar el inventario entero desde la app (cuando el servidor haga cada compra, el suyo) */
 const ORIGEN_SYNC = 'inicio';
 
@@ -94,9 +101,11 @@ export class SupabaseProfileStore implements ProfileStore {
 
   async read(usuarioId: string): Promise<PerfilRespuesta | null> {
     const id = eq('usuario_id', usuarioId);
-    const [u] = await this.db.select<Row>('usuarios', `select=${USUARIO}&${eq('id', usuarioId)}`);
-    if (!u) return null;
-    const [items, [equipo], reacciones, personajes, [zona], tutorial, [ranked], [liga2], semanas, pendientes, pases, cobrados, ganancias, [ruleta], giros, [cofre], [login], maestria, cambios, estadisticas, pagadas] = await Promise.all([
+    // (cambio 851, usuario: la ruleta tardaba >2 s) TODO en un solo viaje en paralelo: antes el usuario iba primero y la temporada activa
+    // del pase al final (3 viajes seguidos a Supabase)
+    const [[u], [activa], items, [equipo], reacciones, personajes, [zona], tutorial, [ranked], [liga2], semanas, pendientes, pases, cobrados, ganancias, [ruleta], giros, [cofre], [login], maestria, cambios, estadisticas, pagadas] = await Promise.all([
+      this.db.select<Row>('usuarios', `select=${USUARIO}&${eq('id', usuarioId)}`),
+      this.db.select<{ id: string }>('pase_temporadas', 'select=id&activa=is.true&limit=1'),
       this.db.select<{ item_id: string }>('usuarios_items', `select=item_id&${id}&order=obtenido_en`),
       this.db.select<EquipamientoPerfil>('usuarios_equipamiento', `select=${EQUIPO}&${id}`),
       this.db.select<ReaccionPerfil>('usuarios_reacciones', `select=personaje_id,posicion,reaccion_id&${id}&order=personaje_id,posicion`),
@@ -119,9 +128,9 @@ export class SupabaseProfileStore implements ProfileStore {
       this.db.select<EstadisticaPerfil>('usuarios_estadisticas', `select=${ESTADISTICA}&${id}&order=modo`),
       this.db.select<{ partida_id: string; pagada_en: string }>('usuarios_partidas_pagadas', `select=partida_id,pagada_en&${id}&order=pagada_en`),
     ]);
+    if (!u) return null;
     const semanaCambios = cambios[0]?.semana;
     // el pase de la temporada activa (o, si no hay activa guardada, el último que tenga)
-    const [activa] = await this.db.select<{ id: string }>('pase_temporadas', 'select=id&activa=is.true&limit=1');
     const pase = pases.find((x) => x.temporada_id === activa?.id) ?? pases[pases.length - 1];
     return {
       perfil: {
@@ -160,26 +169,42 @@ export class SupabaseProfileStore implements ProfileStore {
     };
   }
 
-  async write(usuarioId: string, p: Perfil): Promise<void> {
+  /**
+   * (cambio 851, usuario: "fluidez total; que el servidor no se sobrecargue de consultas") `prev` = el perfil que se acaba de LEER en la misma
+   * operación (cola de la cuenta): solo se escriben las partes que cambiaron, y cada tabla en paralelo (antes, todas una tras otra: ~2 s).
+   * Sin `prev` (el perfil que sube la app), se escribe todo como siempre.
+   */
+  async write(usuarioId: string, p: Perfil, prev?: Perfil): Promise<void> {
     const id = eq('usuario_id', usuarioId);
+    const diff = changedOf(p, prev);
     const { nombre, nivel, xp, monedas, monedas_2v2, dinero, regalo_tienda_dia, onboarding_listo, mascotas_desbloqueadas } = p;
-    await this.db.update('usuarios', eq('id', usuarioId), { nombre, nivel, xp, monedas, monedas_2v2, dinero, regalo_tienda_dia, onboarding_listo, mascotas_desbloqueadas }, 'id');
+    const tasks: Promise<unknown>[] = [];
+    if (diff('nombre', 'nivel', 'xp', 'monedas', 'monedas_2v2', 'dinero', 'regalo_tienda_dia', 'onboarding_listo', 'mascotas_desbloqueadas')) {
+      tasks.push(this.db.update('usuarios', eq('id', usuarioId), { nombre, nivel, xp, monedas, monedas_2v2, dinero, regalo_tienda_dia, onboarding_listo, mascotas_desbloqueadas }, 'id'));
+    }
     // ítems: agrega los nuevos y quita los que ya no están
-    await this.syncSet('usuarios_items', 'item_id', usuarioId, p.items, (item_id) => ({ usuario_id: usuarioId, item_id, origen: ORIGEN_SYNC }));
-    if (p.equipamiento) await this.db.upsert('usuarios_equipamiento', { usuario_id: usuarioId, ...p.equipamiento }, 'usuario_id', 'usuario_id');
+    if (diff('items')) tasks.push(this.syncSet('usuarios_items', 'item_id', usuarioId, p.items, (item_id) => ({ usuario_id: usuarioId, item_id, origen: ORIGEN_SYNC })));
+    if (p.equipamiento && diff('equipamiento')) tasks.push(this.db.upsert('usuarios_equipamiento', { usuario_id: usuarioId, ...p.equipamiento }, 'usuario_id', 'usuario_id'));
     // reacciones: pocas filas; se reemplazan enteras
-    await this.db.remove('usuarios_reacciones', id);
-    if (p.reacciones.length) await this.db.insert('usuarios_reacciones', p.reacciones.map((r) => ({ usuario_id: usuarioId, ...r })), 'usuario_id');
+    if (diff('reacciones')) {
+      tasks.push((async () => {
+        await this.db.remove('usuarios_reacciones', id);
+        if (p.reacciones.length) await this.db.insert('usuarios_reacciones', p.reacciones.map((r) => ({ usuario_id: usuarioId, ...r })), 'usuario_id');
+      })());
+    }
     // por personaje: actualiza los que vienen y quita los que ya no están
-    const keep = new Set(p.personajes.map((r) => r.personaje_id));
-    const old = (await this.db.select<{ personaje_id: string }>('usuarios_personajes', `select=personaje_id&${id}`)).map((r) => r.personaje_id).filter((pj) => !keep.has(pj));
-    if (p.personajes.length) await this.db.upsert('usuarios_personajes', p.personajes.map((r) => ({ usuario_id: usuarioId, ...r })), 'usuario_id,personaje_id', 'usuario_id');
-    if (old.length) await this.db.remove('usuarios_personajes', `${id}&${inList('personaje_id', old)}`);
-    await this.db.upsert('usuarios_zona', { usuario_id: usuarioId, rayos: p.rayos }, 'usuario_id', 'usuario_id');
-    await this.syncSet('usuarios_tutorial', 'aviso_id', usuarioId, p.tutorial, (aviso_id) => ({ usuario_id: usuarioId, aviso_id }));
-    await this.writeLigas(usuarioId, p);
-    await this.writePaseGanancias(usuarioId, p);
-    await this.writeDiarios(usuarioId, p);
+    if (diff('personajes')) {
+      tasks.push((async () => {
+        const keep = new Set(p.personajes.map((r) => r.personaje_id));
+        const old = (await this.db.select<{ personaje_id: string }>('usuarios_personajes', `select=personaje_id&${id}`)).map((r) => r.personaje_id).filter((pj) => !keep.has(pj));
+        if (p.personajes.length) await this.db.upsert('usuarios_personajes', p.personajes.map((r) => ({ usuario_id: usuarioId, ...r })), 'usuario_id,personaje_id', 'usuario_id');
+        if (old.length) await this.db.remove('usuarios_personajes', `${id}&${inList('personaje_id', old)}`);
+      })());
+    }
+    if (diff('rayos')) tasks.push(this.db.upsert('usuarios_zona', { usuario_id: usuarioId, rayos: p.rayos }, 'usuario_id', 'usuario_id'));
+    if (diff('tutorial')) tasks.push(this.syncSet('usuarios_tutorial', 'aviso_id', usuarioId, p.tutorial, (aviso_id) => ({ usuario_id: usuarioId, aviso_id })));
+    tasks.push(this.writeLigas(usuarioId, p, diff), this.writePaseGanancias(usuarioId, p, diff), this.writeDiarios(usuarioId, p, diff));
+    await Promise.all(tasks);
   }
 
   /**
@@ -188,9 +213,9 @@ export class SupabaseProfileStore implements ProfileStore {
    * y un giro ya girado conserva su premio; un premio de maestría cobrado sigue cobrado. Sin el campo (o null) no se borra nada,
    * salvo el cofre (null = ya se abrió).
    */
-  private async writeDiarios(usuarioId: string, p: Perfil) {
+  private async writeDiarios(usuarioId: string, p: Perfil, diff: Diff = ALL_CHANGED) {
     const id = eq('usuario_id', usuarioId);
-    if (p.ruleta) {
+    if (p.ruleta && diff('ruleta')) {
       const q = p.ruleta;
       const [old] = await this.db.select<{ ciclo: string | null; victorias: number }>('usuarios_ruleta', `select=ciclo,victorias&${id}`);
       const stale = !!(old?.ciclo && q.ciclo && q.ciclo < old.ciclo) || (!!old?.ciclo && !q.ciclo);
@@ -208,11 +233,11 @@ export class SupabaseProfileStore implements ProfileStore {
         if (rows.length) await this.db.insert('usuarios_ruleta_giros', rows, 'usuario_id');
       }
     }
-    if (p.cofre !== undefined) {
+    if (p.cofre !== undefined && diff('cofre')) {
       if (p.cofre) await this.db.upsert('usuarios_cofre', { usuario_id: usuarioId, ...p.cofre }, 'usuario_id', 'usuario_id');
       else await this.db.remove('usuarios_cofre', id);
     }
-    if (p.login_diario) {
+    if (p.login_diario && diff('login_diario')) {
       const q = p.login_diario;
       const [old] = await this.db.select<LoginPerfil>('usuarios_login_diario', `select=${LOGIN}&${id}`);
       const stale = !!(old?.semana && q.semana && q.semana < old.semana) || (!!old?.semana && !q.semana);
@@ -226,7 +251,7 @@ export class SupabaseProfileStore implements ProfileStore {
       }
     }
     // (cambio 823) CAMBIO de ofertas: una semana más vieja se ignora; en la misma se suman las categorías; las semanas viejas se borran
-    if (p.tienda_cambios) {
+    if (p.tienda_cambios && diff('tienda_cambios')) {
       const q = p.tienda_cambios;
       const old = await this.db.select<{ semana: string; tipo: string }>('usuarios_tienda_cambios', `select=semana,tipo&${id}`);
       const last = old.reduce<string | null>((m, r) => maxDay(m, r.semana), null);
@@ -238,7 +263,7 @@ export class SupabaseProfileStore implements ProfileStore {
       }
     }
     // (cambio 824) ESTADÍSTICAS contra bots (las online no llegan de la app): el mayor de cada contador, nunca bajan
-    if (p.estadisticas?.length) {
+    if (p.estadisticas?.length && diff('estadisticas')) {
       const before = new Map((await this.db.select<EstadisticaPerfil>('usuarios_estadisticas', `select=${ESTADISTICA}&${id}`)).map((e) => [e.modo, e]));
       const rows = p.estadisticas.flatMap((e) => {
         const b = before.get(e.modo);
@@ -252,7 +277,7 @@ export class SupabaseProfileStore implements ProfileStore {
       if (rows.length) await this.db.upsert('usuarios_estadisticas', rows, 'usuario_id,modo', 'usuario_id');
     }
     // (cambio 835) PARTIDOS PAGADOS: solo se agregan (la app no puede borrar uno para cobrarlo otra vez); quedan los últimos 30
-    if (p.partidas_pagadas?.length) {
+    if (p.partidas_pagadas?.length && diff('partidas_pagadas')) {
       const have = await this.db.select<{ partida_id: string; pagada_en: string }>('usuarios_partidas_pagadas', `select=partida_id,pagada_en&${id}`);
       const known = new Set(have.map((x) => x.partida_id));
       const add = p.partidas_pagadas.filter((x) => !known.has(x.partida_id));
@@ -261,7 +286,7 @@ export class SupabaseProfileStore implements ProfileStore {
       const old = all.slice(0, Math.max(0, all.length - PARTIDAS_PAGADAS_MAX)).map((x) => x.partida_id);
       if (old.length) await this.db.remove('usuarios_partidas_pagadas', `${id}&${inList('partida_id', old)}`);
     }
-    if (p.maestria_premios?.length) {
+    if (p.maestria_premios?.length && diff('maestria_premios')) {
       const before = new Map((await this.db.select<{ personaje_id: string; nivel: number; cobrado_en: string | null; duplicado_anuncio: boolean }>('usuarios_maestria_premios', `select=personaje_id,nivel,cobrado_en,duplicado_anuncio&${id}`))
         .map((r) => [`${r.personaje_id}/${r.nivel}`, r]));
       const now = new Date().toISOString();
@@ -277,9 +302,9 @@ export class SupabaseProfileStore implements ProfileStore {
   }
 
   /** (cambio 821) el PASE (los niveles cobrados solo se agregan: un premio cobrado no vuelve a quedar por cobrar) y LO GANADO (el mayor) */
-  private async writePaseGanancias(usuarioId: string, p: Perfil) {
+  private async writePaseGanancias(usuarioId: string, p: Perfil, diff: Diff = ALL_CHANGED) {
     const id = eq('usuario_id', usuarioId);
-    if (p.pase) {
+    if (p.pase && diff('pase')) {
       const { recompensas, ...pase } = p.pase;
       await this.db.upsert('usuarios_pase', { usuario_id: usuarioId, ...pase }, 'usuario_id,temporada_id', 'usuario_id');
       const have = new Set((await this.db.select<{ nivel: number; linea: string }>('usuarios_pase_recompensas', `select=nivel,linea&${id}&${eq('temporada_id', pase.temporada_id)}`))
@@ -287,7 +312,7 @@ export class SupabaseProfileStore implements ProfileStore {
       const add = recompensas.filter((r) => !have.has(`${r.nivel}/${r.linea}`));
       if (add.length) await this.db.insert('usuarios_pase_recompensas', add.map((r) => ({ usuario_id: usuarioId, temporada_id: pase.temporada_id, ...r })), 'usuario_id');
     }
-    if (p.ganancias?.length) {
+    if (p.ganancias?.length && diff('ganancias')) {
       const before = new Map((await this.db.select<GananciaPerfil>('usuarios_ganancias', `select=${GANANCIA}&${id}`)).map((g) => [g.origen, g]));
       const now = new Date().toISOString();
       const rows = p.ganancias.flatMap((g) => {
@@ -302,11 +327,11 @@ export class SupabaseProfileStore implements ProfileStore {
   }
 
   /** (cambio 814) la LIGA 1v1 y 2v2: cada parte solo si vino en el perfil (una app sin ellas no la borra) */
-  private async writeLigas(usuarioId: string, p: Perfil) {
+  private async writeLigas(usuarioId: string, p: Perfil, diff: Diff = ALL_CHANGED) {
     const id = eq('usuario_id', usuarioId);
-    if (p.ranked) await this.db.upsert('usuarios_ranked', { usuario_id: usuarioId, ...p.ranked }, 'usuario_id', 'usuario_id');
-    if (p.liga_2v2) await this.db.upsert('usuarios_liga_2v2', { usuario_id: usuarioId, ...p.liga_2v2 }, 'usuario_id', 'usuario_id');
-    if (p.ranking_semanal) {
+    if (p.ranked && diff('ranked')) await this.db.upsert('usuarios_ranked', { usuario_id: usuarioId, ...p.ranked }, 'usuario_id', 'usuario_id');
+    if (p.liga_2v2 && diff('liga_2v2')) await this.db.upsert('usuarios_liga_2v2', { usuario_id: usuarioId, ...p.liga_2v2 }, 'usuario_id', 'usuario_id');
+    if (p.ranking_semanal && diff('ranking_semanal')) {
       // pocas filas: se reemplazan enteras; una semana ya cobrada conserva cuándo se cobró
       const before = new Map((await this.db.select<{ modo: string; semana: string; cobrado_en: string | null }>('ranking_semanal', `select=modo,semana,cobrado_en&${id}`))
         .map((r) => [`${r.modo}/${r.semana}`, r.cobrado_en]));
@@ -318,7 +343,7 @@ export class SupabaseProfileStore implements ProfileStore {
         })), 'usuario_id');
       }
     }
-    if (p.partidas_pendientes) {
+    if (p.partidas_pendientes && diff('partidas_pendientes')) {
       await this.db.remove('partidas_pendientes', id);
       if (p.partidas_pendientes.length) await this.db.insert('partidas_pendientes', p.partidas_pendientes.map((x) => ({ usuario_id: usuarioId, ...x })), 'usuario_id');
     }

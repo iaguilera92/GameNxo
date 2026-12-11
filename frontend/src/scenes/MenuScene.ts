@@ -62,7 +62,7 @@ import { chestImage } from '../ui/wheelArt';
 import { uiSound } from '../fx/uiSound';
 import { sfx } from '../fx/sfx';
 import { startIntroMusic } from '../fx/introMusic';
-import { markTutorialWheelPresented, syncWheels, tutorialWheelToPresent, unclaimedTutorialWheel } from '../logic/Wheels';
+import { markTutorialWheelPresented, prefetchWheels, syncWheels, tutorialWheelToPresent, unclaimedTutorialWheel } from '../logic/Wheels';
 
 /** (25-11-2026, usuario) nivel desde el que se ve el botón DIARIO (premio por iniciar sesión) */
 const DAILY_LOGIN_LEVEL = 3;
@@ -454,6 +454,7 @@ export class MenuScene extends Phaser.Scene {
       const skin = getPlayer().equipped?.skin ?? getProfile().skin;
       queueNxoSpriteLoads(this.load, sheetsOf([[skin, 'back'], [skin, 'front']]));
       if (!this.load.isLoading() && this.load.list.size) this.load.start();
+      prefetchWheels(); // (cambio 853) ruletas disponibles sin girar (del día, del pase): se giran en el servidor en segundo plano
     });
     // (25-11-2026, usuario) los personajes del partido que terminó se liberan (solo queda el tuyo); nunca con un partido abierto
     registerNxoAnims(this);

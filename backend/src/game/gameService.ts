@@ -86,7 +86,7 @@ export class GameService {
         // lo equipado no cuadra con lo que tiene de verdad: queda lo guardado (con los avisos nuevos)
         perfil = validatePerfil({ ...base, tutorial: merged.tutorial }, cat).perfil;
       }
-      await this.store.write(usuarioId, perfil);
+      await this.store.write(usuarioId, perfil, saved.perfil); // (cambio 851) solo lo que cambió
       return perfil;
     });
   }
@@ -119,7 +119,7 @@ export class GameService {
     if (!changed) return { results, perfil: saved.perfil };
     // lo que sale de las reglas pasa por la misma revisión que el perfil que sube la app
     const { perfil } = validatePerfil(toPerfil(state), await this.catalog());
-    await this.store.write(usuarioId, perfil);
+    await this.store.write(usuarioId, perfil, saved.perfil); // (cambio 851) solo lo que cambió
     return { results, perfil };
   }
 }

@@ -9,9 +9,10 @@ import { slideAlert } from './slideAlert';
 import { FONT } from './theme';
 
 const DEPTH = 9700;
-const HEIGHT = 438;
+const HEIGHT = 460;
 const FIELD_Y = -91;
 const FIELD_H = 56;
+const BUTTON_H = 58;
 
 export function openRenameDialog(scene: Phaser.Scene, onChanged: () => void) {
   const W = scene.scale.width;
@@ -95,10 +96,10 @@ export function openRenameDialog(scene: Phaser.Scene, onChanged: () => void) {
     else root.destroy();
   };
 
-  panel.add(shopCashButton(scene, 33, bw, RENAME_PRICE.cash, getPlayer().gems < RENAME_PRICE.cash, openConfirmation));
-  panel.add(arcadeButton(scene, 0, 102, bw, 52, clpLabel(RENAME_PRICE.clp),
-    () => slideAlert(scene, 'El pago con dinero real llega pronto', DEPTH + 2), { palette: 'green' }));
-  panel.add(arcadeButton(scene, 0, 169, Math.min(240, bw), 60, 'CANCELAR', () => root.destroy(), { palette: 'blue' }));
+  panel.add(shopCashButton(scene, 35, bw, RENAME_PRICE.cash, getPlayer().gems < RENAME_PRICE.cash, openConfirmation, false, BUTTON_H));
+  panel.add(arcadeButton(scene, 0, 107, bw, BUTTON_H, clpLabel(RENAME_PRICE.clp),
+    () => slideAlert(scene, 'El pago con dinero real llega pronto', DEPTH + 2), { palette: 'green', shape: 'rounded' }));
+  panel.add(arcadeButton(scene, 0, 179, bw, BUTTON_H, 'CANCELAR', () => root.destroy(), { palette: 'blue', shape: 'rounded' }));
   input.addEventListener('input', () => error.setText(''));
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') input.blur();

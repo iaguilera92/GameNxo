@@ -575,7 +575,7 @@ function profileInfo(scene: Phaser.Scene, root: Phaser.GameObjects.Container, on
   const box = scene.add.container(0, 0);
   const dim = scene.add.rectangle(0, 0, W, H, 0x03091a, 0.72).setOrigin(0).setInteractive();
   const cw = Math.min(460, W - 60);
-  const ch = 330;
+  const ch = 360;
   const cx = W / 2;
   const cy = H / 2;
   const g = scene.add.graphics();
@@ -585,7 +585,7 @@ function profileInfo(scene: Phaser.Scene, root: Phaser.GameObjects.Container, on
   const items = ['TU NIVEL', 'TUS PARTIDAS', 'TU COLECCIÓN'].map((t, i) =>
     scene.add.text(cx - cw / 2 + 70, cy - ch / 2 + 115 + i * 52, `•  ${t}`, { fontFamily: FONT, fontSize: '28px', color: '#ffffff', stroke: '#071332', strokeThickness: 6 }).setOrigin(0, 0.5).setAlpha(0));
   // (25-11-2026, usuario) se cierra solo a los 3 s: el reloj (como el de BIENVENID@) se vacía
-  const hint = clockTimer(scene, cx, cy + ch / 2 - 40, PROFILE_INFO_MS);
+  const hint = clockTimer(scene, cx, cy + ch / 2 - 72, PROFILE_INFO_MS);
   box.add([dim, g, title, ...items, hint]);
   root.add(box);
   items.forEach((t, i) => scene.tweens.add({ targets: t, alpha: 1, x: { from: t.x + 30, to: t.x }, delay: 250 + i * 180, duration: 260, ease: 'Back.easeOut' }));
@@ -596,6 +596,7 @@ function profileInfo(scene: Phaser.Scene, root: Phaser.GameObjects.Container, on
     commit((s) => markTutorialSeen(s, PROFILE_INFO));
     scene.tweens.add({ targets: box, alpha: 0, duration: 200, onComplete: () => { box.destroy(); onDone(); } });
   };
-  dim.once('pointerup', finish);
+  // La capa sigue siendo interactiva para bloquear la card y el fondo, pero no permite cerrar
+  // antes de que termine el reloj: primero hay que leer la explicación completa.
   scene.time.delayedCall(PROFILE_INFO_MS, finish);
 }

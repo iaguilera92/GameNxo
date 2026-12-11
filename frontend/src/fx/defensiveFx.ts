@@ -98,7 +98,7 @@ export function superSmashTakeoff(scene: Phaser.Scene, x: number, y: number, cha
 }
 
 /** Polvo del salto del saque: misma hoja que SUPER SMASH, pero más pequeño y discreto. */
-export const SERVE_TAKEOFF_DUST = { key: SUPER_SMASH_DUST.key, file: SUPER_SMASH_DUST.file, w: SUPER_SMASH_DUST.w, h: SUPER_SMASH_DUST.h, frames: SUPER_SMASH_DUST.frames, frameMs: 100, size: 0.46 } as const;
+export const SERVE_TAKEOFF_DUST = { key: SUPER_SMASH_DUST.key, file: SUPER_SMASH_DUST.file, w: SUPER_SMASH_DUST.w, h: SUPER_SMASH_DUST.h, frames: SUPER_SMASH_DUST.frames, frameMs: 100, size: 0.34 } as const;
 
 export function serveTakeoff(scene: Phaser.Scene, x: number, y: number, charDepth?: number) {
   const a = SERVE_TAKEOFF_DUST;

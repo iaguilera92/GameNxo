@@ -144,11 +144,30 @@ function requeueTutorialPays(p: Perfil, opsKey: string): boolean {
   const again = left.map((x) => ({ ...x, tries: x.tries + 1 }));
   saveTutPays(k, again);
   if (!again.length) return false;
-  console.info('[juego] el servidor no tiene el partido del tutorial: se manda otra vez', again.map((x) => x.id));
+  // (cambio 851) diagnóstico: qué partidos pagados tiene el servidor y en qué nivel está (para ver por qué no tiene el del tutorial)
+  console.info('[juego] el servidor no tiene el partido del tutorial: se manda otra vez', again.map((x) => `${x.id} (intento ${x.tries}, nivel esperado ${x.level})`), {
+    nivelServidor: p.nivel ?? null,
+    pagadosEnServidor: (p.partidas_pagadas ?? []).map((x) => x.partida_id),
+  });
   saveQueue([...loadQueue(opsKey), ...again.map((x) => ({ op: 'partido.fin', args: [x.id, x.report] }))], opsKey);
   return true;
 }
 
+/** (cambio 853) quien quiera enterarse de que llegó el perfil del servidor (p. ej. Wheels: girar en segundo plano una ruleta nueva del pase) */
+const perfilListeners: (() => void)[] = [];
+export function onServerPerfil(cb: () => void) {
+  perfilListeners.push(cb);
+}
+function applied(p: Perfil) {
+  applyServerPerfil(p);
+  for (const cb of perfilListeners) {
+    try {
+      cb();
+    } catch (e) {
+      console.warn('[juego] aviso de perfil:', e);
+    }
+  }
+}
 let flushing: Promise<boolean> | null = null;
 /** (cambio 849) por qué no quedó vacía la cola en el último envío: red (sin respuesta, 429, 5xx), sesión vencida (401) o el partido del tutorial re-enviado */
 let lastFail: 'red' | 'sesion' | 'tutorial' | null = null;
@@ -186,7 +205,7 @@ export function flush(): Promise<boolean> {
             lastFail = 'tutorial';
             return false;
           }
-          applyServerPerfil(r.body.perfil);
+          applied(r.body.perfil);
         }
       }
     } finally {
@@ -214,7 +233,7 @@ export async function awaitOp(op: string, args: unknown[]): Promise<OpReply> {
   if (!r || r.status !== 200 || !r.body.results?.[0]) return { ok: false, error: r?.status === 401 ? 'sesion' : 'sin_conexion' };
   if (r.body.perfil) {
     if (requeueTutorialPays(r.body.perfil, queueKey())) void flush(); // (cambio 864) primero el partido del tutorial que le falta
-    else applyServerPerfil(r.body.perfil);
+    else applied(r.body.perfil);
   }
   return r.body.results[0];
 }

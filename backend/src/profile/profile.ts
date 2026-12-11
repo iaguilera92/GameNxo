@@ -271,7 +271,8 @@ export interface ProfileStore {
   loadCatalog(): Promise<Catalog>;
   read(usuarioId: string): Promise<PerfilRespuesta | null>;
   /** reemplaza el perfil guardado por `p` (ya validado) */
-  write(usuarioId: string, p: Perfil): Promise<void>;
+  /** (cambio 851) `prev`: el perfil recién leído en la misma operación; solo se escribe lo que cambió */
+  write(usuarioId: string, p: Perfil, prev?: Perfil): Promise<void>;
 }
 
 export class ProfileError extends Error {

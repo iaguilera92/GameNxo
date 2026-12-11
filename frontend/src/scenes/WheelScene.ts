@@ -7,7 +7,7 @@ import { scaleReward, slotById } from '../domain/dailyWheel';
 import { CHEST } from '../domain/chest';
 import { playChestEvolve } from '../ui/chestEvolve';
 import { getPlayer } from '../domain/playerStore';
-import { boostWheel, claimWheel, claimWheelAdBonus, spinWheel, spinWheelServer, wheelSpin } from '../logic/Wheels';
+import { boostWheel, claimWheel, claimWheelAdBonus, isPrespunUnseen, spinWheel, spinWheelServer, wheelSpin } from '../logic/Wheels';
 import { serverMode } from '../net/gameOps';
 import { wheelClaim, wheelStart, wheelTick, wheelWin } from '../fx/wheelSound';
 import { showRewarded } from '../ads/ads';
@@ -196,7 +196,9 @@ export class WheelScene extends Phaser.Scene {
 
     const sp = wheelSpin(this.index, this.bonus);
     const slot = sp?.slot ? slotById(sp.slot) : undefined;
-    if (sp?.reward && slot) {
+    // (cambio 852) la del tutorial girada en el servidor al terminar el partido, sin verla girar: se presenta para girarla (el toque la gira
+    // al instante hacia ese premio)
+    if (sp?.reward && slot && !isPrespunUnseen(sp.matchId, this.bonus)) {
       // ya girada (cerrada antes de cobrar / app cerrada a mitad): se muestra el premio directamente
       this.phase = 'result';
       this.applyTier(sp.tier ?? 'normal', false);
@@ -545,10 +547,20 @@ export class WheelScene extends Phaser.Scene {
         if (this.spinPending) return void console.info('[ruleta] toque ignorado: ya se espera la respuesta del servidor');
         console.info('[ruleta] toque: se pide el giro al servidor', { index: this.index, bonus: this.bonus });
         this.spinPending = true;
+        // (cambio 851, usuario) la ruleta empieza a GIRAR con el toque, mientras el servidor decide el premio: al llegar, sigue girando desde
+        // donde va y frena en el sector del premio. Así la espera no se nota (antes quedaba quieta 2 s y parecía pegada)
+        this.startPreSpin(p);
         void spinWheelServer(this.index, this.bonus).then((res) => {
           this.spinPending = false;
-          if (!this.sys.isActive() || this.phase !== 'idle') return void console.info('[ruleta] respuesta tarde: la ruleta ya se cerró o cambió', { activa: this.sys.isActive(), fase: this.phase });
-          if (!res) return this.offlineNote();
+          if (!this.sys.isActive() || this.phase !== 'idle') {
+            this.stopPreSpin();
+            return void console.info('[ruleta] respuesta tarde: la ruleta ya se cerró o cambió', { activa: this.sys.isActive(), fase: this.phase });
+          }
+          if (!res) {
+            this.stopPreSpin(true);
+            return this.offlineNote();
+          }
+          this.stopPreSpin();
           this.index = res.index; // (cambio 863) el índice del servidor (su perfil ya llegó al teléfono)
           this.beginSpin(res, p);
         });
@@ -568,6 +580,47 @@ export class WheelScene extends Phaser.Scene {
       this.tierLockUntil = this.time.now + TIER_LOCK_MS;
     }
     this.afterTap(p);
+  }
+
+  /** (cambio 851) giro de espera mientras responde el servidor (vuelta y media por segundo, con su tic en cada sector) */
+  private preSpin?: Phaser.Tweens.Tween;
+  private startPreSpin(p: Phaser.Input.Pointer) {
+    this.busy = true;
+    this.closeBtn.setVisible(false);
+    this.tweens.killTweensOf(this.wheel);
+    this.wheel.setScale(1).setAlpha(1);
+    wheelStart(this);
+    this.tapFx(p);
+    this.lastSector = Math.floor((this.wheel.rotation + SECTOR / 2) / SECTOR);
+    const st = { v: this.wheel.rotation };
+    const TURNS = 60; // de sobra: el servidor responde antes (si no, el tiempo agotado de la red lo corta)
+    this.preSpin?.stop();
+    this.preSpin = this.tweens.add({
+      targets: st,
+      v: st.v + Math.PI * 2 * TURNS,
+      duration: (TURNS / 1.5) * 1000,
+      ease: 'Linear',
+      onUpdate: () => {
+        this.wheel.setRotation(st.v);
+        const sec = Math.floor((st.v + SECTOR / 2) / SECTOR);
+        if (sec !== this.lastSector) {
+          this.lastSector = sec;
+          wheelTick(this, 1.15);
+          this.flapPointer();
+        }
+      },
+    });
+  }
+  /** `failed`: no llegó el premio: la ruleta frena sola y se puede volver a tocar o cerrar */
+  private stopPreSpin(failed = false) {
+    if (!this.preSpin) return;
+    this.preSpin.stop();
+    this.preSpin = undefined;
+    if (!failed) return;
+    this.busy = false;
+    this.closeBtn.setVisible(true);
+    const st = { v: this.wheel.rotation };
+    this.tweens.add({ targets: st, v: st.v + Math.PI, duration: 700, ease: 'Cubic.easeOut', onUpdate: () => this.wheel.setRotation(st.v) });
   }
 
   /** (cambio 830) sin conexión con el servidor: no se puede girar (el giro queda para después) */

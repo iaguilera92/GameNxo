@@ -367,3 +367,6 @@
 
 ===== 11-12-2026, 10:43:10 a. m. · partido vs bot · DEFENSIVO del bot: dash · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
 [10:43:10 a. m.] punto 2-0 · DECIDE sin-habilidades · a su velocidad le faltan 0.73s (umbral 0,62) · velocidad 316 · objetivo (1030, 175) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1155, 369) · pelota (534, 411, z 181) v (946, -466, -493) · dist 608 · botes 0
+
+===== 11-12-2026, 11:05:39 a. m. · partido vs bot · DEFENSIVO del bot: dash · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
+[11:05:39 a. m.] punto 3-0 · DECIDE sin-habilidades · a su velocidad le faltan 0.62s (umbral 0,62) · velocidad 316 · objetivo (1054, 619) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1155, 451) · pelota (592, 510, z 138) v (969, 176, -585) · dist 553 · botes 0

@@ -73,15 +73,24 @@ export function playOp(op: string, args: unknown[]): OpOk | OpFail {
   return r;
 }
 
+/** (cambio 850, usuario) diagnóstico de la ruleta: tiempos y respuesta de cada envío a /api/juego (consola, prefijo [juego-red]) */
+const t0 = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+export const opsLog = (...a: unknown[]) => console.info('[juego-red]', ...a);
 async function post(ops: Queued[]): Promise<{ status: number; body: { results?: OpReply[]; perfil?: Perfil; error?: string } } | null> {
   const base = serverUrl();
   if (!base) return null;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  const start = t0();
+  const names = ops.map((o) => o.op).join(', ');
   try {
     const res = await fetch(`${base}/api/juego`, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', ...authHeader() }, body: JSON.stringify({ ops }) });
-    return { status: res.status, body: await res.json().catch(() => ({})) };
-  } catch {
+    const body = (await res.json().catch(() => ({}))) as { results?: OpReply[]; perfil?: Perfil; error?: string };
+    const fails = (body.results ?? []).map((x, i) => (x.ok ? null : `${ops[i]?.op}: ${x.error}`)).filter(Boolean);
+    opsLog(`POST [${names}] -> ${res.status} en ${Math.round(t0() - start)} ms`, { rechazadas: fails, error: body.error ?? null, nivel: body.perfil?.nivel ?? null });
+    return { status: res.status, body };
+  } catch (e) {
+    opsLog(`POST [${names}] SIN RESPUESTA tras ${Math.round(t0() - start)} ms`, ctl.signal.aborted ? '(tiempo agotado: 8 s)' : String(e));
     return null;
   } finally {
     clearTimeout(timer);
@@ -197,7 +206,10 @@ export async function awaitOp(op: string, args: unknown[]): Promise<OpReply> {
   // -> se renueva y se vuelve a mandar en seguida (antes fallaba como 'sin conexión' y esperaba 15 s); el partido del tutorial re-enviado no
   // frena lo que se sortea (la ruleta extra la pide 'ruleta.extra' por su id)
   const sent = await ensureFlushed();
-  if (sent === 'red' || sent === 'sesion') return { ok: false, error: sent === 'sesion' ? 'sesion' : 'sin_conexion' };
+  if (sent === 'red' || sent === 'sesion') {
+    opsLog(`${op}: NO se manda (la cola falló: ${sent})`);
+    return { ok: false, error: sent === 'sesion' ? 'sesion' : 'sin_conexion' };
+  }
   const r = await post([{ op, args }]);
   if (!r || r.status !== 200 || !r.body.results?.[0]) return { ok: false, error: r?.status === 401 ? 'sesion' : 'sin_conexion' };
   if (r.body.perfil) {
@@ -209,8 +221,12 @@ export async function awaitOp(op: string, args: unknown[]): Promise<OpReply> {
 
 /** (cambio 849) manda la cola y, si la sesión venció, la renueva y vuelve a mandar; si no hubo red, reintenta una vez a los 0,6 s */
 export async function ensureFlushed(): Promise<'ok' | 'red' | 'sesion' | 'tutorial'> {
+  const start = t0();
   for (let i = 0; i < 3; i++) {
-    if (await flush()) return 'ok';
+    const pend = loadQueue().map((o) => o.op);
+    const ok = await flush();
+    opsLog(`cola, intento ${i + 1}: ${ok ? 'vacía' : `NO quedó vacía (${lastFail})`}`, { teniaPendientes: pend, ms: Math.round(t0() - start), sesion: !!currentSession().token });
+    if (ok) return 'ok';
     const why = lastFail ?? 'red';
     if (why === 'tutorial') return 'tutorial';
     if (why === 'sesion') await startSession();

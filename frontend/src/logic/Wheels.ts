@@ -70,6 +70,10 @@ export async function spinWheelServer(index: number, bonus = false): Promise<{ s
   // (si su lista no era igual a la del teléfono, con el índice del teléfono giraba otra o ninguna)
   let i = index;
   const id = bonus ? getPlayer().wheel.bonusSpins[index]?.matchId : undefined;
+  // (cambio 850, usuario) diagnóstico: cada paso del giro con su tiempo (consola, prefijo [ruleta])
+  const t = () => Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - start);
+  const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  console.info('[ruleta] GIRAR', { index, bonus, extraId: id ?? null, extraYaPedida: !!(id && extraAsked.has(id)) });
   for (let attempt = 0; attempt < 2; attempt++) {
     if (id) {
       const asked = attempt === 0 ? extraAsked.get(id) : undefined; // (cambio 849) la que se pidió al terminar el partido
@@ -77,17 +81,21 @@ export async function spinWheelServer(index: number, bonus = false): Promise<{ s
       const g = await (asked ?? awaitOp('ruleta.extra', [id]));
       const gi = g.ok ? (g.out as { index?: unknown } | undefined)?.index : undefined;
       if (typeof gi === 'number' && Number.isInteger(gi) && gi >= 0) i = gi;
+      console.info(`[ruleta] ruleta.extra (${asked ? 'pedida antes' : 'pedida ahora'}) a los ${t()} ms`, g.ok ? { ok: true, index: gi ?? null } : { ok: false, error: g.error });
     }
     const r = await awaitOp('ruleta.girar', [i, bonus]);
+    console.info(`[ruleta] ruleta.girar (intento ${attempt + 1}) a los ${t()} ms`, r.ok ? { ok: true } : { ok: false, error: r.error });
     if (r.ok) {
       const o = r.out as { slot: string; reward: WheelReward; tier: WheelTier; repeated: boolean };
       const slot = wheel.slotById(o.slot);
+      if (!slot) console.warn('[ruleta] el servidor devolvió un sector que el teléfono no conoce:', o.slot);
       return slot ? { slot, reward: o.reward, tier: o.tier, repeated: o.repeated, index: i } : null;
     }
     // la sesión venció: se renueva y se intenta una vez más; sin conexión o rechazado, se vuelve a tocar
     if (r.error !== 'sesion') break;
     await startSession();
   }
+  console.warn(`[ruleta] NO giró (total ${t()} ms)`);
   return null;
 }
 

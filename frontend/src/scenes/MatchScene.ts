@@ -431,8 +431,8 @@ interface Actor {
    * lógica ya saltó: no cambia el alcance ni el golpe.
    */
   snapVis?: { dx: number; dy: number; t0: number; ms: number };
-  /** polvo y rastro de la carrera: última posición, distancia y tiempos de los efectos */
-  dust?: { x: number; y: number; at: number; acc: number; last: number; trailAt: number; dir: 1 | -1 };
+  /** polvo de la carrera: última posición, distancia recorrida y hora de la última nube */
+  dust?: { x: number; y: number; at: number; acc: number; last: number; dir: 1 | -1 };
 }
 
 const LAT_C = (COURT.top + COURT.bottom) / 2;
@@ -2030,8 +2030,6 @@ export class MatchScene extends Phaser.Scene {
   /** DASH sprint en curso (src/logic/DashSprint.ts): mueve al jugador en arranque / sprint / frenada */
   private dashRun: DashRun | null = null;
   private dashFx!: DashFx;
-  /** Rastro corporal sutil de la carrera normal (afterimages, separado del DASH). */
-  private runTrail!: DashFx;
   /** (21-11-2026, usuario) efecto de VELOCIDAD de la carrera a la T del HURACÁN: sombras, destello y estela en dorado (fx/dashFx.ts) */
   private hurDash!: DashFx;
   /** pared del fondo del rival tal como está dibujada (src/logic/BackWall.ts); la calcula drawCourt */
@@ -2647,14 +2645,6 @@ export class MatchScene extends Phaser.Scene {
     stopMotion(this.motion);
     this.dashRun = null;
     this.dashFx = new DashFx(this, DASH);
-    this.runTrail = new DashFx(this, {
-      ...DASH,
-      ghosts: 1,
-      ghostAlpha: [0.16],
-      ghostTint: 0x9acbff,
-      ghostHoldMs: 0,
-      ghostFadeMs: 180,
-    });
     this.hurDash = new DashFx(this, { ...DASH, ghostTint: HURRICANE_RUN_TINT });
     this.wallFx = new WallFx(this);
     this.simClock = 0;
@@ -13470,7 +13460,7 @@ export class MatchScene extends Phaser.Scene {
    */
   private runDust(a: Actor, p: { sx: number; sy: number; s: number }) {
     const now = this.time.now;
-    const d = a.dust ?? (a.dust = { x: a.x, y: a.y, at: now, acc: 0, last: 0, trailAt: 0, dir: 1 });
+    const d = a.dust ?? (a.dust = { x: a.x, y: a.y, at: now, acc: 0, last: 0, dir: 1 });
     const dt = (now - d.at) / 1000;
     const dx = a.x - d.x;
     const dy = a.y - d.y;
@@ -13490,12 +13480,6 @@ export class MatchScene extends Phaser.Scene {
     if (speed < 140) {
       d.acc = 0;
       return;
-    }
-    // Rastro corporal: una copia translúcida del personaje, no una nube de polvo.
-    // Sale con menos frecuencia y dura poco para acompañar la carrera sin parecer un DASH.
-    if (now - d.trailAt >= 115) {
-      d.trailAt = now;
-      this.runTrail.ghost(a.ch, 0, a.ch.depth);
     }
     d.acc += dist;
     if (d.acc < 55 || now - d.last < 90) return;
@@ -17459,8 +17443,11 @@ export class MatchScene extends Phaser.Scene {
     this.joy.setSpotlight(true);
     // Los controles viven en la cámara UI, fuera del oscuro del mundo: se atenúan explícitamente.
     this.setControlsDim(0.35);
-    this.serveNormalBtn.setDepth(this.guideServeLesson() === 'direct' && this.meServes ? 5610 : 5000);
-    this.serveSpinBtn.setDepth(this.guideServeLesson() === 'spin' && this.meServes ? 5610 : 5000);
+    const serveLesson = this.guideServeLesson();
+    const serveNormalFocus = serveLesson === 'direct' && this.meServes;
+    const serveSpinFocus = serveLesson === 'spin' && this.meServes;
+    this.serveNormalBtn.setDepth(serveNormalFocus ? 5610 : 5000).setAlpha(serveNormalFocus ? 1 : 0.35);
+    this.serveSpinBtn.setDepth(serveSpinFocus ? 5610 : 5000).setAlpha(serveSpinFocus ? 1 : 0.35);
     this.serveTag.setFront(true);
     // tu personaje (solo sus sprites, sin recuadro) por encima del oscurecido
     const g9cIntro = text === G9C_TEXT.intro; // (02-12-2026, usuario) nivel 9, P1: en ¡COMBO PASIVA! tu personaje también opaco (solo la barra)

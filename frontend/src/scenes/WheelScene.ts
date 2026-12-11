@@ -541,11 +541,13 @@ export class WheelScene extends Phaser.Scene {
     if (this.phase === 'idle') {
       // (cambio 830) con el servidor, ÉL sortea el premio: se espera su respuesta (sin conexión la ruleta queda sin girar)
       if (!this.test && serverMode()) {
-        if (this.spinPending) return;
+        // (cambio 850, usuario) diagnóstico: cada toque en la ruleta (consola, prefijo [ruleta])
+        if (this.spinPending) return void console.info('[ruleta] toque ignorado: ya se espera la respuesta del servidor');
+        console.info('[ruleta] toque: se pide el giro al servidor', { index: this.index, bonus: this.bonus });
         this.spinPending = true;
         void spinWheelServer(this.index, this.bonus).then((res) => {
           this.spinPending = false;
-          if (!this.sys.isActive() || this.phase !== 'idle') return;
+          if (!this.sys.isActive() || this.phase !== 'idle') return void console.info('[ruleta] respuesta tarde: la ruleta ya se cerró o cambió', { activa: this.sys.isActive(), fase: this.phase });
           if (!res) return this.offlineNote();
           this.index = res.index; // (cambio 863) el índice del servidor (su perfil ya llegó al teléfono)
           this.beginSpin(res, p);

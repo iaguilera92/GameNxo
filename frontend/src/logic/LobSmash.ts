@@ -166,8 +166,8 @@ export class LobTracker {
       if (!p) return this.endAndReturn();
       // trayectoria cambiada (p. ej. rozó algo): ya no vale
       if (Math.hypot(p.x - st.x, p.y - st.y) > LOB_SMASH.maxDrift) return this.endAndReturn();
-      st.x = p.x;
-      st.y = p.y;
+      // El círculo queda anclado al primer punto previsto. Replanear solo valida
+      // que el globo siga siendo alcanzable y actualiza el tiempo restante.
       st.timeToLand = p.t;
       st.inCourt = isInCourt(p.x, p.y);
     }

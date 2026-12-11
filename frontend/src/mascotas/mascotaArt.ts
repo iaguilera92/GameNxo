@@ -50,16 +50,14 @@ const A = (f: string) => `assets/mascotas/${f}.webp`;
 export const PET_ART: Record<MascotaId, PetArt> = {
   perro: {
     perfil: MASCOTA_PERRO_PERFIL, corriendo: MASCOTA_PERRO_CORRIENDO, quieto: MASCOTA_PERRO_QUIETO, patitas: MASCOTA_PERRO_PATITAS,
-    sorprendido: MASCOTA_PERRO_SORPRENDIDO, celebrando: MASCOTA_PERRO_CELEBRANDO, dash: MASCOTA_PERRO_CORRIENDO, golpe: 'mascota-perro-coletazo',
-    files: { perfil: A('perro-perfil'), corriendo: A('perro-corriendo'), quieto: A('perro-quieto'), patitas: A('perro-patitas'), sorprendido: A('perro-sorprendido'), celebrando: A('perro-celebrando'), dash: A('perro-corriendo'), golpe: A('perro-coletazo') },
+    sorprendido: MASCOTA_PERRO_SORPRENDIDO, celebrando: MASCOTA_PERRO_CELEBRANDO, dash: 'mascota-perro-dash', golpe: 'mascota-perro-coletazo-v2',
+    files: { perfil: A('perro-perfil'), corriendo: A('perro-corriendo'), quieto: A('perro-quieto'), patitas: A('perro-patitas'), sorprendido: A('perro-sorprendido'), celebrando: A('perro-celebrando'), dash: A('perro-dash'), golpe: A('perro-coletazo-v2') },
     anim: { run: MASCOTA_PERRO_ANIM, idle: MASCOTA_PERRO_IDLE_ANIM, patitas: MASCOTA_PERRO_PATITAS_ANIM, sorprendido: MASCOTA_PERRO_SORPRENDIDO_ANIM, celebrando: MASCOTA_PERRO_CELEBRANDO_ANIM },
     patitasFrames: 4,
     dashPace: { speed: 680, fps: 16 },
-    // (10-12-2026) el DEFENSIVO usa la hoja nueva de CORRIENDO; su pie ya está
-    // alineado en la celda de 192 px, sin la hoja antigua de dash.
-    dashSheet: { scale: 1, originY: 0.94 },
+    // El defensivo usa perro-dash.webp hasta comenzar el coletazo.
     trail: 0xf0a94a, // dorado
-    hit: { x: 0.39, y: 0.45 }, // punta de la cola con la estrella (perro-coletazo.webp, cuadro 5: x 0,89 · y 0,55 desde arriba)
+    hit: { x: 0.39, y: 0.45 }, // punto de contacto: estrella y pelota del cuadro 5 de perro-coletazo-v2.webp
   },
   flaca: {
     perfil: 'mascota-flaca-perfil', corriendo: 'mascota-flaca-corriendo', quieto: 'mascota-flaca-quieto', patitas: 'mascota-flaca-aseo',
@@ -187,12 +185,10 @@ export function queueMascotaQuieto(load: Phaser.Loader.LoaderPlugin, id?: Mascot
 }
 
 /**
- * (usuario) DEFENSIVO del PERRO: carrera (perro-dash, 8 cuadros en bucle) y golpe (8 cuadros una vez). 4 × 2 de 192 px, mirando a la derecha.
- * (09-12-2026, usuario) el golpe ya NO es el cabezazo (perro-embestida.webp queda sin uso): es el COLETAZO (art/mascotas/perro-coletazo.png ->
- * assets/mascotas/perro-coletazo.webp con tools/build-pet-sheet.py): frena, gira, golpea la pelota con la COLA en el cuadro 5 y sigue corriendo.
- * La animación de impacto usa COLETAZO; la hoja antigua de EMBESTIDA ya no se carga.
+ * DEFENSIVO del PERRO: usa perro-dash durante la aproximación y luego el coletazo de 8 cuadros.
+ * Ambas hojas son 4 × 2 de 192 px y miran a la derecha.
  */
-export const MASCOTA_PERRO_DASH = MASCOTA_PERRO_CORRIENDO;
+export const MASCOTA_PERRO_DASH = 'mascota-perro-dash';
 /** (09-12-2026) hojas del DEFENSIVO de la mascota `id` (sin id: las de todas, p. ej. para ver el del rival online) */
 export function queueMascotaDefensivo(load: Phaser.Loader.LoaderPlugin, id?: MascotaId) {
   for (const p of id ? [id] : MASCOTA_IDS) {
@@ -209,6 +205,13 @@ export const petDefReady = (scene: Phaser.Scene, id?: string) => scene.textures.
  * que diga DOG_BUTT_MS), con el contacto al empezar el cuadro `hitFrame` (el 4.º: el del golpe de cabeza).
  */
 // (09-12-2026, usuario) COLETAZO: el contacto es el cuadro 5 (hitFrame 4: la cola golpea con la estrella)
+/**
+ * (usuario) el PERSONAJE en el DEFENSIVO de mascota (EN ACCIÓN de PERSONALIZAR y el partido, igual en los dos): va hacia la pelota con su
+ * CARRERA NORMAL (setMoving, no el sprint del DASH), a velocidad fija speed (unidades de cancha / s), con la animación a nim de su ritmo,
+ * y se para al llegar (o al golpear la mascota) en reposo. Queda ack unidades al lado de la pelota (del lado del que venía) y head
+ * unidades más atrás en x. La mascota (DOG_DEFENSIVE.speed 520) siempre llega antes.
+ */
+export const DOG_DEF_PJ = { speed: 240, anim: 0.24, back: 95, ahead: 28 } as const;
 export const DOG_DEFENSIVE = { speed: 520, minRunMs: 260, maxRunMs: 1700, dashFps: 11, hitFrame: 4, buttFrames: 8, dashFrames: 8 } as const;
 /**
  * (usuario: "que tarde 1 s más antes de golpear, para que se aprecie" y "no veo bien el impacto") ms de cada cuadro del cabezazo: el 1.º
@@ -274,7 +277,7 @@ export const DOG_POST_RUN = 0.55;
 /**
  * (usuario: "con el sprite baja mucho el tamaño") en perro-dash y perro-embestida el perro ocupa menos del cuadro y queda más arriba que en las
  * hojas de siempre (corriendo/quieto): se dibuja a `scale` y con el pie del cuadro en `originY` (los pies tocan el suelo).
- * Medido en art/mascotas: dash ≈ 85 de 443 px vacíos bajo los pies; embestida (cuadro 1) ≈ 38.
+ * Medido en art/mascotas: dash ≈ 85 de 443 px vacíos bajo los pies; coletazo (cuadro 1) ≈ 38.
  */
 // (09-12-2026) por tipo de hoja (las de FLACA se hicieron con la escala y los pies de las del perro)
 export const DOG_DEF_SHEET: Record<'dash' | 'golpe', { scale: number; originY: number }> = {
@@ -319,12 +322,13 @@ export function petDashFx(add: Phaser.GameObjects.GameObjectFactory, tweens: Pha
   if (now - (ghostAt.get(spr) ?? 0) < 48) return; // (09-12-2026, usuario: "se ve mucho el rastro") menos seguidas
   ghostAt.set(spr, now);
   const g = add.sprite(spr.x, spr.y, spr.texture.key, spr.frame.name).setOrigin(spr.originX, spr.originY).setScale(spr.scaleX, spr.scaleY)
-    .setFlipX(spr.flipX).setDepth(spr.depth - 0.05).setAlpha(0.38).setTintFill(col);
-  tweens.add({ targets: g, alpha: 0, x: g.x - dir * 10, duration: 220, ease: 'Quad.easeOut', onComplete: () => g.destroy() });
+    .setFlipX(spr.flipX).setDepth(spr.depth - 0.05).setAlpha(0.32).setTintFill(col);
+  // (10-12-2026, usuario: "que no dure tanto") la silueta se apaga antes: 130 ms (antes 220) y algo más tenue al salir (0,32)
+  tweens.add({ targets: g, alpha: 0, x: g.x - dir * 8, duration: 130, ease: 'Quad.easeOut', onComplete: () => g.destroy() });
   const h = spr.displayHeight;
   const ln = add.rectangle(spr.x - dir * spr.displayWidth * 0.3, spr.y - h * (0.1 + Math.random() * 0.5), h * (0.35 + Math.random() * 0.3), Math.max(2, h * 0.03), col, 0.75)
     .setOrigin(dir > 0 ? 1 : 0, 0.5).setDepth(spr.depth - 0.04);
-  tweens.add({ targets: ln, alpha: 0, scaleX: 0.2, x: ln.x - dir * h * 0.4, duration: 240, onComplete: () => ln.destroy() });
+  tweens.add({ targets: ln, alpha: 0, scaleX: 0.2, x: ln.x - dir * h * 0.4, duration: 150, onComplete: () => ln.destroy() });
 }
 
 export function dogDefHitMs(runMs: number, petId?: string) {

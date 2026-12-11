@@ -98,8 +98,9 @@ const SETS: Record<string, WalkSet> = {
   'ambiente-4': {
     key: 'snow-walkers',
     meta: SNOW,
-    // Los pies siguen la nieve plana por detrás de los postes de la reja.
-    path: { feetY: 275, x0: -90, x1: 1626, adultH: 56 },
+    // Pasillo nevado sobre la reja (y ≈ 220–230 en ambiente-4, 1254 px). Antes
+    // y=275 ponía los pies dentro de la malla y parecía que caminaban sobre ella.
+    path: { feetY: 225, x0: -90, x1: 1626, adultH: 56 },
     walkers: [
       { speed: 34, fps: 8 }, // persona con bufanda
       { speed: 30, fps: 8 }, // chica con husky

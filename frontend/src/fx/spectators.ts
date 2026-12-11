@@ -47,18 +47,11 @@ const SETS: Record<string, SpectatorSet> = {
     h: 52,
     seated: 0.8, // (22-11-2026, usuario) un poco más grandes que el rival a esa distancia (antes 0.7); además crecen solos al bajar (rivalHeightAt)
     fps: 6,
-    // (22-11-2026, usuario) los 4 en el escalón de abajo, lo más hacia el centro de la pantalla que entra (borde (310,261)->(240,309) de la imagen v5 de 1254, tal cual la dio ChatGPT, sin enderezar).
-    // Imagen de ChatGPT con las gradas ENDEREZADAS (_temp/warp-gradas.mjs): corren paralelas a la cancha. Pies sobre el
-    // borde iluminado del escalón donde se sientan (px de la imagen de 1536). Grada izquierda: escalón de abajo (401,358)->(220,588), el de encima
-    // (352,337)->(220,472); grada derecha: escalón de abajo (1133,358)->(1323,576). En pantalla se ve de x ~284 a ~1252 (y la cámara se mueve un poco)
-    // (22-11-2026, usuario) bajados ~15 px por el mismo escalón (borde (380,320)->(294,378) en 1536); el de más abajo queda a ~25 px del borde de la pantalla
+    // Coordenadas de la versión panorámica (1525 × 1031); los asientos quedan en las gradas de ambos costados que entran en cámara.
     seats: [
-      // (23-11-2026) imagen v6 (gradas más abiertas): cada uno se corre hacia afuera lo mismo que se movió el borde de su grada a su altura
-      // (niño 238 -> 205, niña 120 -> 108, abuelo 1378 -> 1404), misma y
-      { row: 0, x: 225, y: 412, flip: false, every: [5000, 11000], size: 1.25 }, // niño: un poco más arriba y a la izquierda, sobre el escalón. (23-11-2026, usuario) 205 -> 225, un poco más a la derecha
-      { row: 1, x: 108, y: 520, flip: false, every: [4000, 9000], size: 1.35 }, // niña: más a la izquierda y algo más pequeña
-      // (22-11-2026, usuario) sin el niño repetido junto al abuelo (el niño que mira el partido queda solo en la grada izquierda)
-      { row: 2, x: 1384, y: 469, flip: true, every: [10000, 20000], size: 1.35 }, // abuelo: más a la derecha y algo más pequeño, sobre el escalón. (23-11-2026, usuario) 1404 -> 1384, un poco más a la izquierda
+      { row: 0, x: 450, y: 380, flip: false, every: [5000, 11000], size: 1.25 }, // niño, grada izquierda
+      { row: 1, x: 1080, y: 425, flip: true, every: [4000, 9000], size: 1.35 }, // niña, escalón inferior de la grada derecha
+      { row: 2, x: 1030, y: 365, flip: true, every: [10000, 20000], size: 1.35 }, // abuelo, escalón superior de la grada derecha
     ],
   },
   // (22-11-2026, usuario) ARCILLA (ambiente-2): hoja ambiente-2-figuras (4 filas x 8, fondo de tablero quitado con _temp/prep-figuras.mjs y

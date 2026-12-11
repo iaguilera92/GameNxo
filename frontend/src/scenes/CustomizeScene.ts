@@ -233,6 +233,8 @@ export class CustomizeScene extends Phaser.Scene {
   }
 
   preload() {
+    // Configure before queuing files: Phaser completes this preload before create().
+    this.load.maxParallelDownloads = 2;
     releaseSceneTexturesOnExit(this); // (25-11-2026) sus imágenes propias se liberan al salir (ui/sceneTextures.ts)
     queuePowerDemoFx(this.load); // (09-12-2026) efectos del partido que dibujan las demostraciones EN ACCIÓN (fx/powerDemo.ts)
     // La vitrina usa el retrato. Solo necesita la hoja frontal si falta el retrato.
@@ -260,7 +262,6 @@ export class CustomizeScene extends Phaser.Scene {
 
   create(data?: { characterChanged?: boolean }) {
     registerNxoAnims(this);
-    this.load.maxParallelDownloads = 2;
     const selectedSkin = getProfile().skin;
     loadBackViewLater(this, selectedSkin);
     // La demo de ZONA usa el personaje de frente, al igual que MAI; carga esa vista si existe.

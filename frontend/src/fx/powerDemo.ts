@@ -38,7 +38,7 @@ import type { DemoRect, PowerDemo } from '../ui/PowerDialog';
 import { type TrailFx, type TrailLook, TrailParticles, drawRibbon } from './ballTrailFx';
 import { EnergyDemo } from './energyDemo';
 import { HELICOPTER } from '../logic/EnergyRally';
-import { dogDefHitMs, dogDefLayout, dogDefPose, dogDefRunMs, ensurePetAnims, petArt, petDashFx, petDefReady } from '../mascotas/mascotaArt';
+import { DOG_DEF_PJ, dogDefHitMs, dogDefLayout, dogDefPose, dogDefRunMs, ensurePetAnims, petArt, petDashFx, petDefReady } from '../mascotas/mascotaArt';
 import { isDefensivePower, petOfDefensive } from '../domain/defensivePowers';
 import type { MascotaId } from '../domain/player';
 import { FONT } from '../ui/theme';
@@ -48,7 +48,7 @@ const DEMO_PET_SIDE_Y = 58;
  * (09-12-2026, usuario) DEFENSIVO DE MASCOTA en EN ACCIÓN: el personaje CAMINA hacia la pelota a velocidad fija (igual a izquierda y derecha, unidades de
  * cancha por segundo) con su animación de moverse más lenta (`anim`), y queda un poco detrás de la mascota, del lado del que viene (`back`)
  */
-const DOG_PJ = { speed: 240, anim: 0.24, back: 95 }; // (09-12-2026, usuario) mascota más lenta (520) pero siempre antes que él; su carrera más lenta
+const DOG_PJ = DOG_DEF_PJ; // (09-12-2026, usuario) mascota más lenta (520) pero siempre antes que él; su carrera más lenta (el partido usa el mismo)
 /** cámara de la EMBESTIDA: se acerca a la pelota y vuelve (zoom extra y cuánto se centra en ella), penumbra y estela ancha de la devolución */
 const DOG_CAM = { zoom: 0.55, center: 0.75, dark: 0.55, trailK: 1.9 };
 
@@ -1143,7 +1143,7 @@ class DefensiveDemo implements PowerDemo {
           // (usuario) el personaje también va hacia la pelota, CAMINANDO y más lento que la mascota: queda a su lado, un poco detrás
           pjFrom = { x: this.pa.x, y: this.pa.y };
           const side = Math.sign(ball.y - this.pa.y) || 1;
-          pjTo = { x: clamp(ball.x - 28, P_X[0], P_X[1]), y: clamp(ball.y - side * DOG_PJ.back, Y_MIN, Y_MAX) };
+          pjTo = { x: clamp(ball.x - DOG_PJ.ahead, P_X[0], P_X[1]), y: clamp(ball.y - side * DOG_PJ.back, Y_MIN, Y_MAX) };
           pjDir = Math.sign(pjTo.y - pjFrom.y) || 1;
           pjRunMs = Math.max(1, (Math.hypot(pjTo.x - pjFrom.x, pjTo.y - pjFrom.y) / DOG_PJ.speed) * 1000);
           pjWalk = true;

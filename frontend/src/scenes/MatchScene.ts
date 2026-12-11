@@ -71,11 +71,11 @@ import { ComboHud } from '../ui/ComboHud';
 import { COMBO, applyComboSpin, chargeCombo, comboMasteryMultiplier, consumeCombo, newCombo, precisionTargets, type ComboHit, type ComboKind, type ComboState, type PrecisionTarget } from '../logic/Combo';
 import { showConfirm } from '../ui/ConfirmDialog';
 import { AbilityButton } from '../ui/AbilityButton';
-import { Emotes, queueEmoteArt } from '../ui/Emotes';
+import { Emotes, hasEmoteArt, queueEmoteArt } from '../ui/Emotes';
 import { COMMON_EMOTE_VARIANTS, type EmoteKind, equippedEmotes, hasEmoteVariant } from '../domain/emotes';
 import { commit, getPlayer } from '../domain/playerStore';
 import { ensurePetAnims, isMascotaId, petArt, petDefReady, queueMascotaCorriendo, queueMascotaPatitas, queueMascotaQuieto, queueMascotaReacciones } from '../mascotas/mascotaArt';
-import { dogDefHitMs, dogDefLayout, dogDefPose, dogDefRunMs, petDashFx, queueMascotaDefensivo } from '../mascotas/mascotaArt';
+import { DOG_DEF_PJ, dogDefHitMs, dogDefLayout, dogDefPose, dogDefRunMs, petDashFx, queueMascotaDefensivo } from '../mascotas/mascotaArt';
 import { petOfDefensive } from '../domain/defensivePowers';
 import type { MascotaId } from '../domain/player';
 import { METEOR, applySuperJump, meteorLand, meteorPose, meteorTakeoff, meteorTrail } from '../fx/meteorFx';
@@ -2681,7 +2681,7 @@ export class MatchScene extends Phaser.Scene {
     // El ambiente nevado no cubre toda la altura útil de la pantalla: cualquier
     // hueco entre la imagen y los controles debe continuar el azul de la nieve,
     // nunca mostrar el fondo negro por defecto de la cámara.
-    if (this.ambienteKey === 'ambiente-4') this.cameras.main.setBackgroundColor(0xa8cef7);
+    if (this.ambienteKey === 'ambiente-4') this.cameras.main.setBackgroundColor(footerColor(this.ambienteKey));
     // (08-12-2026) EVENTOS: la lava va sobre la cancha (bajo los personajes) y la ficha de RETOS
     if (this.evMap) {
       this.ev = new EventosRun(this.evMap);
@@ -3343,7 +3343,7 @@ export class MatchScene extends Phaser.Scene {
     if (this.ambienteKey === 'ambiente-4') {
       // La nieve necesita una franja opaca: el degradado transparente dejaba ver el fondo negro de la escena arriba de los controles.
       this.controlsBackdrop
-        .fillGradientStyle(0xa8cef7, 0xa8cef7, 0x8fb5e8, 0x8fb5e8, 1, 1, 1, 1)
+        .fillGradientStyle(footerColor(this.ambienteKey), footerColor(this.ambienteKey), 0x86afe9, 0x86afe9, 1, 1, 1, 1)
         .fillRect(0, H - footerH, W, footerH);
     } else {
       // (22-11-2026, usuario) del color del pie del ambiente, oscurecido (en el 2v2, verde como el pasto; en los demás, el azul de siempre)
@@ -4408,6 +4408,7 @@ export class MatchScene extends Phaser.Scene {
     for (const sp of pause.frozen) sp.anims.pause();
     if (passive === 'strength') {
       pause.cleanup = this.strengthChargeFx(actor, total);
+      sfx(this, 'cargando', 0.6);
       this.strengthBallAhead(actor);
       // (02-12-2026, usuario) se acerca un poco (menos que RESISTENCIA). Antes la línea de RESISTENCIA lo pisaba con 0 (no se acercaba)
       if (actor === this.player) pause.zoomPlayer = STRENGTH_COMBO.zoomK;
@@ -5843,23 +5844,41 @@ export class MatchScene extends Phaser.Scene {
     // a la pelota (a su izquierda: la mascota, en la pelota, sigue a su derecha) y ahí sigue tras la devolución. Sin ventaja de posición
     // (09-12-2026, online) el rival online ve lo MISMO: su personaje (aquí `bot`) corre junto a la pelota, en espejo (antes se quedaba quieto y al
     // terminar la cinemática aparecía de golpe allí con su posición de red)
+    // (10-12-2026, usuario: "en el partido va mucho más rápido y usa otros sprites") IGUAL que EN ACCIÓN de PERSONALIZAR (powerDemo.execDog):
+    // su CARRERA NORMAL (setMoving, no el sprint del DASH) a velocidad fija DOG_DEF_PJ.speed con la animación más lenta (DOG_DEF_PJ.anim); se
+    // para al llegar o al golpear la mascota y queda en reposo, al lado de la pelota (DOG_DEF_PJ.back) del lado del que venía. El rival, en espejo
     const pl = who === 'player' ? this.player : this.bot;
     const plFrom = { x: pl.x, y: pl.y };
+    const plSide = Math.sign(ball.y - pl.y) || 1;
     const plTo = who === 'player'
-      ? { x: clamp(ball.x - 12, P_X[0], P_X[1]), y: clamp(ball.y - PET_SIDE_Y * 0.6, Y_MIN, Y_MAX) }
-      : { x: clamp(ball.x + 12, B_X[0], B_X[1]), y: clamp(ball.y + PET_SIDE_Y * 0.6, Y_MIN, Y_MAX) };
-    const plRun = Math.hypot(plTo.x - plFrom.x, plTo.y - plFrom.y) > 6;
+      ? { x: clamp(ball.x - DOG_DEF_PJ.ahead, P_X[0], P_X[1]), y: clamp(ball.y - plSide * DOG_DEF_PJ.back, Y_MIN, Y_MAX) }
+      : { x: clamp(ball.x + DOG_DEF_PJ.ahead, B_X[0], B_X[1]), y: clamp(ball.y - plSide * DOG_DEF_PJ.back, Y_MIN, Y_MAX) };
+    const plDist = Math.hypot(plTo.x - plFrom.x, plTo.y - plFrom.y);
+    const plRun = plDist > 6;
+    const plRunMs = Math.max(1, (plDist / DOG_DEF_PJ.speed) * 1000);
+    const plDir = Math.sign(plTo.y - plFrom.y) || 1;
     const plSprites = spritesIn(pl.ch);
-    if (plRun) pl.ch.setSprint(true, Math.sign(plTo.y - plFrom.y) || 1);
-    const placePl = (u: number) => {
+    const plAnimRate = (r: number) => plSprites.forEach((sp) => sp.anims && (sp.anims.timeScale = r));
+    let plWalking = plRun;
+    const stopPl = () => {
+      if (!plWalking) return;
+      plWalking = false;
+      pl.ch.setMoving(false, 0);
+      plAnimRate(1);
+    };
+    if (plRun) {
+      pl.ch.setReady(false);
+      pl.ch.setMoving(true, plDir);
+      plAnimRate(DOG_DEF_PJ.anim);
+    }
+    const placePl = (ms: number) => {
       if (!plRun) return;
-      const k = 1 - (1 - u) * (1 - u);
-      const ox = pl.x;
-      const oy = pl.y;
+      const k = Math.min(1, ms / plRunMs);
       pl.x = plFrom.x + (plTo.x - plFrom.x) * k;
       pl.y = plFrom.y + (plTo.y - plFrom.y) * k;
-      this.snapVisFrom(pl, ox, oy);
+      pl.snapVis = undefined;
       this.renderActorPose(pl);
+      if (k >= 1) stopPl();
     };
     this.legendFade = false;
     this.cine.start({
@@ -5871,7 +5890,7 @@ export class MatchScene extends Phaser.Scene {
       focus: () => ({ x: bs.sx, y: bs.sy, s: bs.s, depth: spr.depth, racketX: bs.sx, racketY: bs.sy }),
       onFrame: (e) => {
         this.tickDogDef();
-        placePl(clamp(e / Math.max(1, Math.min(runMs, hitMs)), 0, 1));
+        placePl(e);
         this.energyCine.drawDark(DOG_DEF_FX.dark, 0.016);
         const k = Math.sin(Math.PI * clamp(e / hitMs, 0, 1));
         cam.setZoom(cam0.zoom * (1 + DOG_DEF_FX.zoom * k));
@@ -5880,8 +5899,7 @@ export class MatchScene extends Phaser.Scene {
       },
       onHit: () => {
         restoreCam();
-        placePl(1);
-        if (plRun) pl.ch.setSprint(false, Math.sign(plTo.y - plFrom.y) || 1, true);
+        stopPl(); // (como EN ACCIÓN) al golpear la mascota se queda quieto donde está
         this.legendFade = true; // la penumbra se va sola (update)
         // el cabezazo: el impacto del SMASH normal (sprite del saque) y la pelota sale con la estela algo más ancha que un golpe normal
         // (usuario: "no veo bien el impacto") el del saque, más grande y por encima de todo; sin su hoja, el impacto de siempre
@@ -5892,7 +5910,7 @@ export class MatchScene extends Phaser.Scene {
       },
       onCancel: () => {
         restoreCam();
-        if (plRun) pl.ch.setSprint(false, 0);
+        stopPl();
         this.legendFade = true;
         this.endDogDef();
         cb.cancel?.();
@@ -9305,6 +9323,7 @@ export class MatchScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- puntos
   private placeForServe() {
+    const playerBefore = { x: this.player.x, y: this.player.y };
     this.serveReceiver = null; // 2v2: se vuelve a fijar abajo con la formación de este saque
     this.serveFormation.clear();
     this.remateRescue = null;
@@ -9487,6 +9506,15 @@ export class MatchScene extends Phaser.Scene {
       const oy = prevBot.y - this.bot.y;
       const d = Math.hypot(ox, oy);
       this.netSnap = d > 6 && d < 520 ? { x: ox, y: oy, at: performance.now(), ms: NET_POINT_SLIDE_MS } : null;
+    }
+    // Al terminar el punto el jugador reaparece directamente en su posición de saque.
+    // Haz lo mismo con su mascota solo cuando el jugador sí cambió de lugar.
+    if (Math.hypot(this.player.x - playerBefore.x, this.player.y - playerBefore.y) > 5) {
+      const pet = this.petOf('player');
+      if (pet) {
+        pet.pos.x = clamp(this.player.x, P_X[0], P_X[1]);
+        pet.pos.y = clamp(this.player.y + PET_SIDE_Y, Y_MIN - 20, Y_MAX + 60);
+      }
     }
     this.holdBall();
   }
@@ -10507,13 +10535,13 @@ export class MatchScene extends Phaser.Scene {
     let art = own;
     if (!this.tutorial) {
       const mood: readonly EmoteKind[] = kind === 'happy' ? ['happy', 'laugh2', 'cool'] : ['wow', 'cry', 'furious', 'nervous', 'heartbreak'];
-      const pool = COMMON_EMOTE_VARIANTS.filter((v) => mood.includes(v.kind));
+      const pool = COMMON_EMOTE_VARIANTS.filter((v) => mood.includes(v.kind) && hasEmoteArt(this, v.kind, v.skin));
       if (pool.length) {
         const v = Phaser.Utils.Array.GetRandom(pool);
         k = v.kind;
         art = v.skin;
       }
-    } else if (!hasEmoteVariant(kind, own)) return; // su personaje no tiene esa reacción
+    } else if (!hasEmoteVariant(kind, own) || !hasEmoteArt(this, kind, own)) return; // no tiene la reacción o su textura aún no cargó
     // un instante después del punto, como una reacción
     this.time.delayedCall(Phaser.Math.Between(500, 1100), () => {
       if (this.sys.isActive()) this.emotes.showRemote(k, () => this.headPos(this.bot), art);
@@ -10534,7 +10562,7 @@ export class MatchScene extends Phaser.Scene {
   private tutorialBotNervousAtMatchPoint(secondServe: boolean) {
     if (secondServe || !this.tutorialPlayerMatchPoint()) return;
     const own = this.skinOf(this.bot);
-    if (!hasEmoteVariant('nervous', own)) return;
+    if (!hasEmoteVariant('nervous', own) || !hasEmoteArt(this, 'nervous', own)) return;
     this.time.delayedCall(320, () => {
       if (this.sys.isActive() && this.phase !== 'over') this.emotes.showRemote('nervous', () => this.headPos(this.bot), own);
     });
@@ -10542,7 +10570,7 @@ export class MatchScene extends Phaser.Scene {
 
   /** (10-12-2026) Reacción inmediata del rival al recibir un smash en el tutorial. */
   private tutorialBotSurprisedBySmash() {
-    if (!this.tutorial || getPlayer().level > 12 || !hasEmoteVariant('wow', this.skinOf(this.bot))) return;
+    if (!this.tutorial || getPlayer().level > 12 || !hasEmoteVariant('wow', this.skinOf(this.bot)) || !hasEmoteArt(this, 'wow', this.skinOf(this.bot))) return;
     const own = this.skinOf(this.bot);
     this.time.delayedCall(120, () => {
       if (this.sys.isActive() && this.phase === 'rally') this.emotes.showRemote('wow', () => this.headPos(this.bot), own);
@@ -11366,7 +11394,15 @@ export class MatchScene extends Phaser.Scene {
         this.bounces = 1;
       }
     } else {
+      const poweredShot = this.ball.power || this.infernoFlight;
       this.pointTo(hitter, hitter === 'player' ? '¡PUNTO!' : 'Punto rival', hitter === 'player' ? '#8fd0ff' : '#ff9aa3');
+      // Los tiros de poder solo pueden completar un bote en la cancha rival; al
+      // siguiente contacto se decide el punto y la pelota deja de acumular botes visibles.
+      if (poweredShot) {
+        s.vx = 0;
+        s.vy = 0;
+        s.vz = 0;
+      }
     }
   }
 
@@ -12473,7 +12509,8 @@ export class MatchScene extends Phaser.Scene {
     if (pushed && !remate) this.maxPush(this.player);
     // (29-11-2026, usuario) ZONA: tu golpe (salvo la cortita y los poderes) arrastra hacia atrás al rival cuando lo devuelva; y si te la tiró él en ZONA, a ti
     if (!maxSide && !this.net && !this.doubles && this.zone.active('player') && kind !== 'drop' && !power && !inferno) this.zonePushOn = 'bot';
-    if (zonePushed && !remate) this.zonePush(this.player, false, zonePushLong ? STRENGTH_COMBO.pushExtraMs : 0);
+    // Las secuencias de golpe de ESPECIAL y ULTI deben terminar completas.
+    if (zonePushed && !remate && !power && !inferno) this.zonePush(this.player, false, zonePushLong ? STRENGTH_COMBO.pushExtraMs : 0);
     // CORTITA cargada: solo su aviso "CORTITA" (es peligrosa y tiene que leerse); sin BIEN / PERFECTO encima
     if (timed && timed.grade !== 'none' && !(charged && kind === 'drop')) {
       const grade = timed.grade;
@@ -12523,7 +12560,7 @@ export class MatchScene extends Phaser.Scene {
     if (comboKind) this.comboImpact(s.x, s.y, s.z, fxDelay);
     this.bounces = 0;
     this.ai.onPlayerHit(power || remate);
-    const comboSound = this.comboResponseSoundPending && !waitingForCombo ? 'ball-saque-1' : undefined;
+    const comboSound = comboKind === 'strength' ? 'ball-saque-2' : this.comboResponseSoundPending && !waitingForCombo ? 'ball-saque-1' : undefined;
     if (!waitingForCombo) this.comboResponseSoundPending = false;
     this.hitFxAt(fxDelay, s.x, s.y, s.z, power, charged ? c : remate ? 1 : 0.15, this.infernoPending, this.infernoPending ? getProfile().inferno : power ? this.smashEl : undefined, comboSound ?? (remate && lobRemate && !power ? 'ball-saque-2' : undefined)); // Combo: sonido de saque perfecto; REMATE: ball-saque-2
     if (charged && !power && c >= 0.995) {
@@ -12980,7 +13017,7 @@ export class MatchScene extends Phaser.Scene {
     this.zonePushLong = false;
     this.zonePushOn = !this.net && !this.doubles && this.zone.active('bot') && shot.kind !== 'drop' && !power && !ulti ? 'player' : null;
     const showZonePush = zonePushed && !power && this.g8Point() === 0 && !this.g8PushShown;
-    if (zonePushed && !power && !showZonePush) this.zonePush(this.bot, false, zonePushLong ? STRENGTH_COMBO.pushExtraMs : 0);
+    if (zonePushed && !power && !ulti && !showZonePush) this.zonePush(this.bot, false, zonePushLong ? STRENGTH_COMBO.pushExtraMs : 0);
     // SMASH del rival: golpe fuerte (remate si la pelota viene alta) y bola de fuego
     // ESPECIAL del rival: golpe fuerte de derecha / revés (sin el remate con salto), igual que el tuyo
     // (la ULTI del rival conserva el remate por arriba si la pelota viene alta)
@@ -13043,7 +13080,7 @@ export class MatchScene extends Phaser.Scene {
     this.brain.onShot(shot); // se recoloca según su golpe (recuperación táctica)
     // (27-11-2026, usuario) su impacto en la pelota se nota según la fuerza del golpe (antes siempre el más suave)
     const botLv = power ? 0.15 : clamp(0.25 + (shotSpeed / SHOT_SPEED - 0.8) * 0.6, 0.2, 0.75);
-    this.hitFxAt(fxDelay, s.x, s.y, s.z, power, botLv, ulti, ulti ? el : power ? this.botKit.smash : undefined);
+    this.hitFxAt(fxDelay, s.x, s.y, s.z, power, botLv, ulti, ulti ? el : power ? this.botKit.smash : undefined, botCombo === 'strength' ? 'ball-saque-2' : undefined);
     const h = this.headPos(this.bot);
     if (ulti) {
       // ULTI: esfera de fuego en vuelo, explosión, sacudida y sonido (los mismos que cuando la lanza el jugador)
@@ -18056,7 +18093,9 @@ export class MatchScene extends Phaser.Scene {
     this.smashBtn.setHint((canSuper && this.smashBtn.ready && !this.smashArmed) || (this.superArmed && canSuper));
     // en el REMATE (tuyo o del rival en red) ya se está en el aire: fuera el círculo del suelo
     // (21-11-2026, usuario) el círculo reacciona (giro + se agranda) cuando entra quien recibe: tú, el rival bot o el rival online (su posición real / interpolada)
-    const marker = botSpot ? { ...lob, x: botSpot.x, y: botSpot.y } : lob;
+    // El círculo es el punto original de caída del globo; botSpot es solo el
+    // objetivo de movimiento del rival y nunca debe mover el indicador.
+    const marker = lob;
     const insideRival = lob.receiver === 'bot' && (botSpot
       ? Math.hypot(this.bot.x - botSpot.x, (this.bot.y - botSpot.y) * 1.25) <= LOB_SMASH.radius
       : this.lob.contains(this.bot.x, this.bot.y));

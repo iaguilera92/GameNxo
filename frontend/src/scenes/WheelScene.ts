@@ -10,7 +10,7 @@ import { getPlayer } from '../domain/playerStore';
 import { boostWheel, claimWheel, claimWheelAdBonus, spinWheel, spinWheelServer, wheelSpin } from '../logic/Wheels';
 import { serverMode } from '../net/gameOps';
 import { wheelClaim, wheelStart, wheelTick, wheelWin } from '../fx/wheelSound';
-import { rewardedAdsConfigured, showRewarded } from '../ads/ads';
+import { showRewarded } from '../ads/ads';
 import { arcadeButton } from '../ui/modeButtons';
 import { tapHint } from '../ui/guideFocus';
 import { clockTimer } from '../ui/TutorialDialog';
@@ -941,8 +941,8 @@ export class WheelScene extends Phaser.Scene {
 
     // x2 con anuncio: monedas, monedas 2V2, EXP y DINERO (cofre y cosméticos no se duplican), mientras el giro no haya usado su bonus.
     // (27-11-2026, usuario) sale SIEMPRE que la app tenga anuncios, aunque el anuncio aún no esté cargado (al tocarlo, si no está, avisa).
-    // Igual que el x2 del PREMIO DIARIO: solo aparece si hay anuncios (app con AdMob, o dev.adsSim en localhost);
-    // si el anuncio falla, avisa y el premio queda igual.
+    // El botón aparece para que el jugador pueda intentar el anuncio aunque el SDK aún no esté listo;
+    // si el anuncio falla o no está configurado, avisa y conserva el premio original.
     // Completar el anuncio entrega otra vez el mismo premio (domain/dailyWheel.claimAdBonus).
     const savedSpin = wheelSpin(this.index, this.bonus);
     /** (25-11-2026, usuario) PRIMERA ruleta (nivel 1, tras ganar el 1.er partido): se explica el x2, como en el PREMIO DIARIO */
@@ -950,9 +950,9 @@ export class WheelScene extends Phaser.Scene {
     // (07-12-2026, usuario) el x2 sale SIEMPRE al final del premio (ruleta normal, especial o épica), también si tocó un cosmético o el cofre:
     // ahí no se duplica el objeto, se suman las monedas de compensación (dailyWheel.claimAdBonus)
     // (08-12-2026, usuario) SIEMPRE el x2, salvo con COFRE o REGALO (cosmético): ahí no hay botón
-    if (savedSpin?.claimed && !savedSpin.adBonusClaimed && !textOnly && rewardedAdsConfigured()) {
+    if (savedSpin?.claimed && !savedSpin.adBonusClaimed && !textOnly) {
       const bx = cx;
-      const by = label.y + (note ? 118 : textOnly ? 108 : 92);
+      const by = Math.min(label.y + (note ? 118 : textOnly ? 108 : 92), H - 52);
       let busy = false;
       let msg: Phaser.GameObjects.Text | undefined;
       const x2 = adDoubleButton(this, bx, by, () => {

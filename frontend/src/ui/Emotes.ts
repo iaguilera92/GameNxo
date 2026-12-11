@@ -160,6 +160,13 @@ export function emoteTexture(scene: Phaser.Scene, kind: EmoteKind, skin = 'nxo')
   return key && scene.textures.exists(key) ? key : EMOTE_TEXTURE[kind] ?? EMOTE_TEXTURE.happy;
 }
 
+/** True only when this exact character variant is loaded; unlike emoteTexture, this does not accept the NXO fallback. */
+export function hasEmoteArt(scene: Phaser.Scene, kind: EmoteKind, skin: string): boolean {
+  const id = skin.startsWith('mai') ? 'mai' : skin.replace(/-front$/, '');
+  const key = CHARACTER_EMOTES[id]?.[kind];
+  return !!key && scene.textures.exists(key);
+}
+
 /** Encola las miniaturas de los emotes que falten (partido, Pase de Batalla). */
 export function queueEmoteArt(load: Phaser.Loader.LoaderPlugin, skins?: readonly string[]) {
   for (const [skin, art] of Object.entries(CHARACTER_EMOTES)) {

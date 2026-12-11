@@ -3,7 +3,7 @@ import { gameClock } from '../domain/timeSource';
 import * as wheel from '../domain/dailyWheel';
 import type { WheelReward, WheelTier } from '../domain/wheelState';
 import type { WheelSlot } from '../domain/wheelConfig';
-import { awaitOp, playOp } from '../net/gameOps';
+import { awaitOp, playOp, serverMode, type OpReply } from '../net/gameOps';
 import { startSession } from '../net/session';
 
 /**
@@ -46,6 +46,24 @@ export function spinWheel(index: number, bonus = false, forceSlot?: string): { s
  * (cambio 830) GIRAR con el servidor: él sortea el premio (y la semilla de los toques). null = sin conexión o no se pudo (la ruleta
  * queda sin girar: se puede tocar otra vez). Sin servidor (modo desarrollo, sin cuenta) se gira aquí.
  */
+/**
+ * (cambio 849, usuario) la ruleta extra (tutorial, pase) se le pide al servidor apenas termina el partido, no al tocar GIRAR: al tocar queda
+ * un solo viaje (el giro). 'ruleta.extra' no da dos veces, así que pedirla antes es seguro.
+ */
+const extraAsked = new Map<string, Promise<OpReply>>();
+export function prefetchWheelExtras() {
+  if (!serverMode()) return;
+  for (const sp of getPlayer().wheel.bonusSpins) {
+    const id = sp?.matchId;
+    if (!id || sp.reward || sp.claimed || extraAsked.has(id)) continue;
+    const p = awaitOp('ruleta.extra', [id]);
+    extraAsked.set(id, p);
+    void p.then((r) => {
+      if (!r.ok) extraAsked.delete(id); // sin conexión: se pide otra vez al girar
+    });
+  }
+}
+
 export async function spinWheelServer(index: number, bonus = false): Promise<{ slot: WheelSlot; reward: WheelReward; tier: WheelTier; repeated: boolean; index: number } | null> {
   // (11-12-2026, usuario, cambio 863) "la primera ruleta no me la permitió el servidor": una ruleta EXTRA (tutorial, pase) se pide por su id
   // antes de girar ('ruleta.extra' no da dos veces): así el servidor la tiene aunque se le haya perdido el pedido, y se gira con SU índice
@@ -54,7 +72,9 @@ export async function spinWheelServer(index: number, bonus = false): Promise<{ s
   const id = bonus ? getPlayer().wheel.bonusSpins[index]?.matchId : undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
     if (id) {
-      const g = await awaitOp('ruleta.extra', [id]);
+      const asked = attempt === 0 ? extraAsked.get(id) : undefined; // (cambio 849) la que se pidió al terminar el partido
+      extraAsked.delete(id);
+      const g = await (asked ?? awaitOp('ruleta.extra', [id]));
       const gi = g.ok ? (g.out as { index?: unknown } | undefined)?.index : undefined;
       if (typeof gi === 'number' && Number.isInteger(gi) && gi >= 0) i = gi;
     }

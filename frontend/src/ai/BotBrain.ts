@@ -357,7 +357,6 @@ export class BotBrain {
     this.dashDecided = false;
     this.dashBall = false;
     this.dashHopeless = false;
-    if (devFlag('dev.botDebug') === '1') console.info(`[rival] punto ${points.join('-')}${key ? ' (clave)' : ''}: modo ${mode}, dificultad ${this.ai.d.toFixed(2)}`);
   }
 
   /** (09-12-2026) s que tarda el sprint del DASH (DASH_AI.mult durante DASH_AI.time y luego su velocidad normal) en ir de `from` a `to`. */

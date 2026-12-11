@@ -97,6 +97,34 @@ export function superSmashTakeoff(scene: Phaser.Scene, x: number, y: number, cha
   }).setTimeScale(1 / Math.max(0.05, scene.tweens.timeScale));
 }
 
+/** Polvo del salto del saque: misma hoja que SUPER SMASH, pero más pequeño y discreto. */
+export const SERVE_TAKEOFF_DUST = { key: SUPER_SMASH_DUST.key, file: SUPER_SMASH_DUST.file, w: SUPER_SMASH_DUST.w, h: SUPER_SMASH_DUST.h, frames: SUPER_SMASH_DUST.frames, frameMs: 100, size: 0.46 } as const;
+
+export function serveTakeoff(scene: Phaser.Scene, x: number, y: number, charDepth?: number) {
+  const a = SERVE_TAKEOFF_DUST;
+  if (!scene.textures.exists(a.key)) {
+    dust(scene, x, y);
+    return;
+  }
+  const p = project(x, y);
+  const total = a.frames * a.frameMs;
+  const puff = scene.add.image(p.sx, p.sy + 3 * p.s, a.key, 0)
+    .setOrigin(0.5, 0.92)
+    .setScale(p.s * VIEW.CHAR_K * a.size)
+    .setDepth(Math.min(p.sy, charDepth ?? p.sy) - 1);
+  scene.tweens.addCounter({
+    from: 0,
+    to: total,
+    duration: total,
+    onUpdate: (tween) => {
+      const ms = tween.getValue() ?? 0;
+      const frame = Math.min(a.frames - 1, Math.floor(ms / a.frameMs));
+      puff.setFrame(frame).setAlpha(Math.min(1, (total - ms) / (a.frameMs * 2)));
+    },
+    onComplete: () => puff.destroy(),
+  });
+}
+
 function playTakeoffDust(scene: Phaser.Scene, x: number, y: number, elapsed: number, size: number, opacity: number) {
   const art = TORNADO_TAKEOFF_DUST;
   const duration = art.frames * art.frameMs;
@@ -118,10 +146,15 @@ function playTakeoffDust(scene: Phaser.Scene, x: number, y: number, elapsed: num
 }
 
 /** SUPERSALTO (aterrizaje): dos ondas de choque, polvo, grietas y trozos de cancha. */
-export function jumpLand(st: FxStage, x: number, y: number) {
+export function jumpLand(st: FxStage, x: number, y: number, landingSize = 0.78, impact = true) {
   const p = project(x, y);
   const k = p.s * VIEW.CHAR_K;
-  if (landingSprite(st, p.sx, p.sy, k, 0.78)) {
+  // El saque usa solo la hoja del aterrizaje: sin grietas, ondas ni trozos de cancha.
+  if (!impact) {
+    landingSprite(st, p.sx, p.sy, k, landingSize);
+    return;
+  }
+  if (landingSprite(st, p.sx, p.sy, k, landingSize)) {
     jumpCrack(st, p.sx, p.sy, k);
     return;
   }

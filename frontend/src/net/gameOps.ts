@@ -141,6 +141,8 @@ function requeueTutorialPays(p: Perfil, opsKey: string): boolean {
 }
 
 let flushing: Promise<boolean> | null = null;
+/** (cambio 849) por qué no quedó vacía la cola en el último envío: red (sin respuesta, 429, 5xx), sesión vencida (401) o el partido del tutorial re-enviado */
+let lastFail: 'red' | 'sesion' | 'tutorial' | null = null;
 /** manda la cola (de a BATCH). true = quedó vacía */
 export function flush(): Promise<boolean> {
   flushing ??= (async () => {
@@ -148,12 +150,17 @@ export function flush(): Promise<boolean> {
       for (;;) {
         const key = queueKey(); // (cambio 837) la cuenta de este envío, aunque cambie mientras tanto
         const q = loadQueue(key);
-        if (!q.length) return true;
+        if (!q.length) {
+          lastFail = null;
+          return true;
+        }
+        lastFail = 'red';
         if (!serverMode()) return false;
         const batch = q.slice(0, BATCH);
         const r = await post(batch);
         if (!r) return false; // sin conexión: se reintenta
         if (r.status === 401) {
+          lastFail = 'sesion';
           void startSession();
           return false;
         }
@@ -166,7 +173,10 @@ export function flush(): Promise<boolean> {
         // la cola vacía: lo del servidor es lo que vale (corrige cualquier diferencia del teléfono)
         if (!rest.length && r.body.perfil) {
           // (cambio 864) salvo que le falte un partido del TUTORIAL ganado: se manda otra vez y se espera (el teléfono no baja de nivel)
-          if (requeueTutorialPays(r.body.perfil, key)) return false;
+          if (requeueTutorialPays(r.body.perfil, key)) {
+            lastFail = 'tutorial';
+            return false;
+          }
           applyServerPerfil(r.body.perfil);
         }
       }
@@ -183,7 +193,11 @@ export async function awaitOp(op: string, args: unknown[]): Promise<OpReply> {
     const r = localOp(op, args);
     return r.ok ? { ok: true, out: r.out } : r;
   }
-  if (!(await flush())) return { ok: false, error: 'sin_conexion' };
+  // (cambio 849, usuario: la ruleta tardaba y daba error al terminar un partido del tutorial) se manda la cola con un reintento: sesión vencida
+  // -> se renueva y se vuelve a mandar en seguida (antes fallaba como 'sin conexión' y esperaba 15 s); el partido del tutorial re-enviado no
+  // frena lo que se sortea (la ruleta extra la pide 'ruleta.extra' por su id)
+  const sent = await ensureFlushed();
+  if (sent === 'red' || sent === 'sesion') return { ok: false, error: sent === 'sesion' ? 'sesion' : 'sin_conexion' };
   const r = await post([{ op, args }]);
   if (!r || r.status !== 200 || !r.body.results?.[0]) return { ok: false, error: r?.status === 401 ? 'sesion' : 'sin_conexion' };
   if (r.body.perfil) {
@@ -191,6 +205,24 @@ export async function awaitOp(op: string, args: unknown[]): Promise<OpReply> {
     else applyServerPerfil(r.body.perfil);
   }
   return r.body.results[0];
+}
+
+/** (cambio 849) manda la cola y, si la sesión venció, la renueva y vuelve a mandar; si no hubo red, reintenta una vez a los 0,6 s */
+export async function ensureFlushed(): Promise<'ok' | 'red' | 'sesion' | 'tutorial'> {
+  for (let i = 0; i < 3; i++) {
+    if (await flush()) return 'ok';
+    const why = lastFail ?? 'red';
+    if (why === 'tutorial') return 'tutorial';
+    if (why === 'sesion') await startSession();
+    else if (i === 0) await new Promise((res) => setTimeout(res, 600));
+    else break;
+  }
+  return lastFail === 'sesion' ? 'sesion' : 'red';
+}
+
+/** (cambio 849, usuario) al terminar un partido: conectar YA con el servidor (cola y sesión), así la ruleta responde en seguida al tocarla */
+export function warmUpServer() {
+  if (serverMode()) void ensureFlushed();
 }
 
 let started = false;

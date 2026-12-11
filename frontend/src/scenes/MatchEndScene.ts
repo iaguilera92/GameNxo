@@ -13,7 +13,7 @@ import { type RankId } from '../domain/ranks';
 import type { EventoMapId } from '../domain/eventosConfig';
 import type { EventosSummary } from '../logic/eventos/EventosRun';
 import { resetMatchEnd } from '../fx/matchEnd';
-import { grantTutorialSpin, markTutorialWheelPresented, markWheelPresented, recordMatchWin, wheelSpin, wheelStatuses } from '../logic/Wheels';
+import { grantTutorialSpin, markTutorialWheelPresented, markWheelPresented, prefetchWheelExtras, recordMatchWin, wheelSpin, wheelStatuses } from '../logic/Wheels';
 import { GUIDE_FIRST_WHEEL, type GuidedMatch } from '../domain/tutorial';
 import { openWheel, WheelScene } from './WheelScene';
 import type { MasteryGain } from './MasteryScene';
@@ -31,7 +31,7 @@ import { ambienteEdges, footerDark } from '../view/CourtView';
 import { tutorialBetLevel, xpToLevelUp } from '../domain/tutorialMatch';
 import { startTutorialBet, takeTutorialBet, type TutorialBetResult } from '../logic/tutorialBet';
 import type { MatchReport, MatchRewards } from '../domain/matchRewards';
-import { guardTutorialPay, playOp } from '../net/gameOps';
+import { guardTutorialPay, playOp, warmUpServer } from '../net/gameOps';
 import type { EndClip } from '../objects/NxoActor';
 import { addPortrait } from '../characters/portrait';
 import type { SkinId } from '../characters/skins';
@@ -400,6 +400,10 @@ export class MatchEndScene extends Phaser.Scene {
       }
     }
 
+    // (cambio 849, usuario) ya se sabe el resultado: conectar con el servidor YA (cola, sesión y la ruleta extra del tutorial) para que la
+    // ruleta responda al instante al tocarla, en vez de empezar la conexión recién en ese toque
+    warmUpServer();
+    if (win) prefetchWheelExtras();
     // oscurecido ligero (el partido sigue visible)
     const dim = this.add.rectangle(0, 0, W, H, 0x02060f, 0).setOrigin(0);
     this.tweens.add({ targets: dim, fillAlpha: win ? 0.28 : 0.38, duration: 500 });

@@ -431,8 +431,8 @@ interface Actor {
    * lógica ya saltó: no cambia el alcance ni el golpe.
    */
   snapVis?: { dx: number; dy: number; t0: number; ms: number };
-  /** polvo de la carrera (runDust): última posición y hora medidas, distancia recorrida desde la última nube y hora de la última */
-  dust?: { x: number; y: number; at: number; acc: number; last: number; dir: 1 | -1 };
+  /** polvo y rastro de la carrera: última posición, distancia y tiempos de los efectos */
+  dust?: { x: number; y: number; at: number; acc: number; last: number; trailAt: number; dir: 1 | -1 };
 }
 
 const LAT_C = (COURT.top + COURT.bottom) / 2;
@@ -1003,32 +1003,6 @@ export class MatchScene extends Phaser.Scene {
   /** (cambio 836, usuario) nivel 1, P1: sin joystick ni botones (y tu personaje parado) desde que empieza hasta la primera instrucción (DERECHA) */
   private l1HideControls() {
     return this.guide === 'first' && this.score.played === 0 && this.guideMove < 3 && !this.l1AtTop;
-  }
-  /** Diagnóstico temporal del rival en nivel 1 P1: movimientos, estado de animación y frame activo. */
-  private l1BotTraceLast = '';
-  private l1BotTraceX = Number.NaN;
-  private l1BotTraceY = Number.NaN;
-  private l1BotTrace(event: string, force = false) {
-    if (!this.tutorial || this.guide !== 'first' || getPlayer().level !== 1 || this.score.played !== 0) return;
-    const info = this.bot.ch.debugInfo();
-    const sprite = info ? `${info.state}|${info.anim}|f${info.frame}|${info.paused ? 'paused' : 'playing'}` : 'no-debug-info';
-    const moved = !Number.isFinite(this.l1BotTraceX) || Math.hypot(this.bot.x - this.l1BotTraceX, this.bot.y - this.l1BotTraceY) >= 2;
-    if (!force && !moved && sprite === this.l1BotTraceLast) return;
-    this.l1BotTraceX = this.bot.x;
-    this.l1BotTraceY = this.bot.y;
-    this.l1BotTraceLast = sprite;
-    console.info('[tutorial-l1-rival]', {
-      event,
-      ms: Math.round(this.time.now),
-      phase: this.phase,
-      guideMove: this.guideMove,
-      guideRally: this.guideRally.st,
-      actor: { x: Math.round(this.bot.x), y: Math.round(this.bot.y), sprite },
-      ball: { x: Math.round(this.ball.s.x), y: Math.round(this.ball.s.y), z: Math.round(this.ball.s.z), vx: Math.round(this.ball.s.vx), vy: Math.round(this.ball.s.vy), vz: Math.round(this.ball.s.vz) },
-      lastHitter: this.lastHitter,
-      shotsThisPoint: this.shotsThisPoint,
-      serve: { state: this.serveCtl.state, t: Number(this.serveCtl.t.toFixed(3)), pressAt: this.botPlan?.pressAt ?? null, contactDone: this.serveContactDone, serving: this.serving },
-    });
   }
   private guidePracticeStep = 0;
   /** (26-11-2026) nivel 1: el sprite del rival en pausa al empezar */
@@ -2056,6 +2030,8 @@ export class MatchScene extends Phaser.Scene {
   /** DASH sprint en curso (src/logic/DashSprint.ts): mueve al jugador en arranque / sprint / frenada */
   private dashRun: DashRun | null = null;
   private dashFx!: DashFx;
+  /** Rastro corporal sutil de la carrera normal (afterimages, separado del DASH). */
+  private runTrail!: DashFx;
   /** (21-11-2026, usuario) efecto de VELOCIDAD de la carrera a la T del HURACÁN: sombras, destello y estela en dorado (fx/dashFx.ts) */
   private hurDash!: DashFx;
   /** pared del fondo del rival tal como está dibujada (src/logic/BackWall.ts); la calcula drawCourt */
@@ -2671,6 +2647,14 @@ export class MatchScene extends Phaser.Scene {
     stopMotion(this.motion);
     this.dashRun = null;
     this.dashFx = new DashFx(this, DASH);
+    this.runTrail = new DashFx(this, {
+      ...DASH,
+      ghosts: 1,
+      ghostAlpha: [0.16],
+      ghostTint: 0x9acbff,
+      ghostHoldMs: 0,
+      ghostFadeMs: 180,
+    });
     this.hurDash = new DashFx(this, { ...DASH, ghostTint: HURRICANE_RUN_TINT });
     this.wallFx = new WallFx(this);
     this.simClock = 0;
@@ -9866,7 +9850,6 @@ export class MatchScene extends Phaser.Scene {
   /** Lanza la pelota en vertical y empieza la animación de saque (queda a la espera con el brazo arriba). */
   private beginToss(kind: ServeKind) {
     if (!this.serveCtl.startToss(kind)) return;
-    this.l1BotTrace(`begin-toss:${kind}`, true);
     this.phase = 'toss';
     this.tossFromDy = this.ball.s.y - this.srvActor().y; // de dónde sale la pelota (la mano / posición de espera)
     const tutRival = this.guideBotServeFrozen();
@@ -9893,11 +9876,9 @@ export class MatchScene extends Phaser.Scene {
     const srv = this.srvActor();
     // Un saque tiene un solo inicio de swing: después del primer contacto no se acepta otra orden visual o de IA.
     if (this.serveContactDone || this.phase !== 'toss' || this.serveCtl.state !== 'AIMING') {
-      this.l1BotTrace('begin-swing-ignored', true);
       return;
     }
     if (!this.serveCtl.pressHit(srv.ch.serveContactDelay())) return;
-    this.l1BotTrace('begin-swing', true);
     srv.ch.serveRelease();
     this.serveJump(srv, srv.ch.serveContactDelay());
     // en red el rival ve el golpe del saque a la vez (clip del golpe y salto), no al llegar la pelota
@@ -9926,6 +9907,7 @@ export class MatchScene extends Phaser.Scene {
     if (up <= 4 && Math.abs(dx) < 3) return;
     // avanza con el mismo reloj que el saque (update): la cima coincide con el contacto aunque bajen los FPS
     this.serveJumpState = { a, t: 0, up, rise: Math.max(0.08, t), dx };
+    defFx.serveTakeoff(this, a.x, a.y, a.ch.depth);
   }
 
   /** Avanza el salto del saque (subida hasta el contacto, breve pausa arriba y caída). */
@@ -9943,7 +9925,10 @@ export class MatchScene extends Phaser.Scene {
     else if (j.t < j.rise + hang + fall) {
       const q = (j.t - j.rise - hang) / fall;
       f = 1 - q * q;
-    } else this.serveJumpState = undefined;
+    } else {
+      this.serveJumpState = undefined;
+      defFx.jumpLand(this, j.a.x, j.a.y, 0.38, false);
+    }
     j.a.ch.rig.y = -j.up * f;
     j.a.ch.rig.x = j.dx * f;
   }
@@ -10002,7 +9987,6 @@ export class MatchScene extends Phaser.Scene {
     // si el flujo visual o una acción de red intenta resolver el mismo saque otra vez.
     if (this.serveContactDone) return;
     this.serveContactDone = true;
-    this.l1BotTrace('execute-serve', true);
     this.srvActor().ch.serveContact(); // (cambio 821) el frame del golpe (5) cae justo en el contacto: tú, el bot y el rival online
     this.ball.setServeCue(false); // (09-12-2026) por si golpeó con la pelota en blanco
     const who = this.server;
@@ -13486,7 +13470,7 @@ export class MatchScene extends Phaser.Scene {
    */
   private runDust(a: Actor, p: { sx: number; sy: number; s: number }) {
     const now = this.time.now;
-    const d = a.dust ?? (a.dust = { x: a.x, y: a.y, at: now, acc: 0, last: 0, dir: 1 });
+    const d = a.dust ?? (a.dust = { x: a.x, y: a.y, at: now, acc: 0, last: 0, trailAt: 0, dir: 1 });
     const dt = (now - d.at) / 1000;
     const dx = a.x - d.x;
     const dy = a.y - d.y;
@@ -13506,6 +13490,12 @@ export class MatchScene extends Phaser.Scene {
     if (speed < 140) {
       d.acc = 0;
       return;
+    }
+    // Rastro corporal: una copia translúcida del personaje, no una nube de polvo.
+    // Sale con menos frecuencia y dura poco para acompañar la carrera sin parecer un DASH.
+    if (now - d.trailAt >= 115) {
+      d.trailAt = now;
+      this.runTrail.ghost(a.ch, 0, a.ch.depth);
     }
     d.acc += dist;
     if (d.acc < 55 || now - d.last < 90) return;
@@ -17016,7 +17006,6 @@ export class MatchScene extends Phaser.Scene {
 
   /** ackhand (cambio 846): el golpe sale de su pose de carga de revés (golpe de revés cargado: el mismo sprite que la pausa) */
   private guideFeed(r: ReturnType<MatchScene['guideZoneRect']>, backhand = false) {
-    this.l1BotTrace('guide-feed', true);
     const s = this.ball.s;
     s.x = this.bot.x - 15;
     s.y = this.bot.y;
@@ -17081,7 +17070,6 @@ export class MatchScene extends Phaser.Scene {
   private tickGuide() {
     if (!this.guide) return;
     this.keepCheckBehind();
-    this.l1BotTrace('frame');
     // (26-11-2026, usuario) nivel 5, P3: con el reloj del ESPECIAL, joystick bloqueado
     this.joy.setLocked((this.l1PreServe() && !this.l1AtTop) || this.g9cLocked() || this.g9SpecialReady() || (this.guide === 'spin' && this.l2Lock) || this.spSpecialLock() || (this.g5Point() === 3 && (this.g5St === 'spwait' || this.g5St === 'spcine')) || (this.g6Point() === 1 && this.g6St === 'uwait') || (this.g6Point() === 2 && this.g6St === 'rpause')); // (27-11-2026) nivel 6, P3: quieto con el reloj de la raqueta
     // (26-11-2026, usuario) nivel 4, P2: sin DEFENSIVO ni ESPECIAL a la vista (solo se ve cómo funciona el CARGANDO)
@@ -17442,6 +17430,7 @@ export class MatchScene extends Phaser.Scene {
       if (this.guideDim?.visible) {
         this.guideDim.setVisible(false);
         this.joy.setSpotlight(false);
+        this.setControlsDim(1);
         this.serveNormalBtn.setDepth(5000);
         this.serveSpinBtn.setDepth(5000);
         this.serveTag.setFront(false);
@@ -17468,6 +17457,8 @@ export class MatchScene extends Phaser.Scene {
       return;
     }
     this.joy.setSpotlight(true);
+    // Los controles viven en la cámara UI, fuera del oscuro del mundo: se atenúan explícitamente.
+    this.setControlsDim(0.35);
     this.serveNormalBtn.setDepth(this.guideServeLesson() === 'direct' && this.meServes ? 5610 : 5000);
     this.serveSpinBtn.setDepth(this.guideServeLesson() === 'spin' && this.meServes ? 5610 : 5000);
     this.serveTag.setFront(true);

@@ -50,6 +50,8 @@ import { claimShopGiftAsync, shopGiftStatus } from '../logic/Ranked';
 import { drawGiftIcon, drawXpIcon } from '../ui/wheelArt';
 import { EMOTE_ANIM, ensureEmoteAnims, legendaryEmoteArt, queueEmoteArt, type LegendaryEmoteArt } from '../ui/Emotes';
 import { shopBlurb } from '../domain/shopBlurbs';
+import { passiveOf } from '../domain/characterPassives';
+import { drawPassiveIcon } from '../ui/passiveInfo';
 import { giftReveal } from '../ui/giftReveal';
 
 /**
@@ -1570,6 +1572,32 @@ export class ShopScene extends Phaser.Scene {
    * Tarjeta de un personaje con el marco tienda-pj (amarillo arriba con el nombre, azul con el retrato, verde abajo con los precios: dinero virtual a la
    * izquierda, CLP a la derecha).
    */
+  /**
+   * (cambio 922, usuario: "mostrar en la tienda qué pasiva tiene el personaje, ej. etiqueta de AGILIDAD") etiqueta con el icono y el nombre de la
+   * pasiva, del color de la pasiva. (cambio 923) Su borde DERECHO en `rx` (abajo a la derecha del retrato), centrada en `cy`, más chica.
+   * Solo se muestra (no se toca)
+   */
+  private passiveTag(c: Phaser.GameObjects.Container, rx: number, cy: number, w: number, skin: string) {
+    const def = passiveOf(skin);
+    if (!def) return;
+    const h = Math.max(22, w * 0.08); // (cambio 923) más chica (antes max(30, w x 0,11))
+    const ico = h * 0.36;
+    const label = this.add.text(0, cy, def.name, { fontFamily: FONT, fontSize: `${Math.round(h * 0.56)}px`, color: '#ffffff', stroke: '#0a1530', strokeThickness: 4 }).setOrigin(0, 0.5).setLetterSpacing(1);
+    fitText(label, w * 0.5);
+    const pw = Math.min(w * 0.7, label.displayWidth + ico * 2 + h * 0.9);
+    const cx = rx - pw / 2;
+    const g = this.add.graphics();
+    g.fillStyle(0x000000, 0.35).fillRoundedRect(cx - pw / 2 + 2, cy - h / 2 + 4, pw, h, h / 2); // sombra
+    g.fillStyle(0x0b1733, 0.92).fillRoundedRect(cx - pw / 2, cy - h / 2, pw, h, h / 2);
+    g.fillStyle(def.color, 0.28).fillRoundedRect(cx - pw / 2, cy - h / 2, pw, h, h / 2);
+    g.lineStyle(2.5, def.color, 1).strokeRoundedRect(cx - pw / 2, cy - h / 2, pw, h, h / 2);
+    const left = cx - pw / 2 + h * 0.35;
+    const icon = this.add.graphics({ x: left + ico, y: cy });
+    drawPassiveIcon(icon, def.id, ico, def.color);
+    label.setX(left + ico * 2 + h * 0.2);
+    c.add([g, icon, label]);
+  }
+
   private characterCard(x: number, y: number, w: number, h: number, hero: ShopItem | typeof GUS) {
     const s0 = getPlayer();
     // (02-12-2026) 100/120 según su pasiva; (03-12-2026, usuario) el CLP baja igual: $5.990 / $6.990
@@ -1598,6 +1626,8 @@ export class ShopScene extends Phaser.Scene {
       img.setCrop(0, 0, p.w, Math.min(p.h, cutRow));
       c.add(img);
     }
+    // (cambio 922, usuario) la PASIVA del personaje; (cambio 923) abajo a la DERECHA del retrato (no en la franja del precio) y más chica
+    this.passiveTag(c, x + w * 0.94, y + 1140 * k, w, skin);
     const gy = y + 1322 * k;
     if (!it) {
       c.add(this.pill(cx, gy, w * 0.82, 'PRÓXIMAMENTE', 0x24365f, '#dbe5ff'));

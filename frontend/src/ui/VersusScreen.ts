@@ -229,13 +229,14 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
     const petId = side.mascota;
     if (isMascotaId(petId)) {
       const perfil = petArt(petId).perfil;
-      // (09-12-2026, usuario: "muy lejos del pj") a la DERECHA del personaje, pegada a él y del alto rodilla-pie (como en el menú); entra con él
+      // En la mitad superior la mascota va a la IZQUIERDA: el sello VS tapa el lado derecho. Abajo conserva el lado derecho.
       const box = side.portraitSkin ? portraitDef(side.portraitSkin)?.box : undefined;
       const visW = box && portrait ? (box.x1 - box.x0) * portrait.scaleX : height * 0.55;
       const place = (enter: boolean) => {
         if (!scene.sys.isActive() || !scene.textures.exists(perfil)) return;
         const petPhoto = placePetBeside(scene.add.image(0, 0, perfil), x, feetY + 6, visW, height, W - 8)
           .setFlipX(petId === 'oddie').setDepth(7);
+        if (top) petPhoto.setX(Math.max(8 + petPhoto.displayWidth / 2, x - visW * 0.3 - petPhoto.displayWidth / 2));
         const petSh = addPetShadow(scene, petPhoto, 0x000000, 0.4); // (09-12-2026, usuario) su sombra, como la del personaje
         if (enter) {
           const dx = petPhoto.x - x;

@@ -1,16 +1,27 @@
 import Phaser from 'phaser';
 import { spritesIn } from './SmashCinematic';
 import type { PassiveId } from '../domain/characterPassives';
+/** mezcla dos colores (`k` = cuánto de `b`) */
+const mixColor = (a: number, b: number, k: number) => {
+  const ch = (s: number) => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k) << s;
+  return ch(16) | ch(8) | ch(0);
+};
 
 /**
  * (cambio 903, usuario) EFECTOS DE LA PAUSA DEL COMBO (los ~3 s de pantalla oscura antes del golpe; 10 s en el nivel 9). Solo dibujo: no
  * cambia la lógica del COMBO, el reconocimiento de figuras ni los tiempos. Se crea al empezar la pausa (MatchScene.startComboPause), se
  * actualiza en cada cuadro (tickComboPause) y se destruye al terminar (clearComboPause). Vale para quien usa el COMBO: tú, el rival bot y el
  * rival online. Todo va por encima del oscurecido de la pausa (5580) y del del tutorial (5600).
- *   EFECTO       líneas curvas que giran alrededor de la pelota (como las del DROP SHOT 0), del color de la pasiva; empiezan suaves y crecen
+ *   EFECTO       3 espirales finas alrededor de la pelota (cambio 927: sin aros) y el personaje brilla del color de la pasiva
  *   AGILIDAD     rastro corto de velocidad: imágenes residuales muy sutiles (se apagan en ~0,2 s, nunca un clon sólido) y rayitas verde-azuladas
  *   RESISTENCIA  escudo circular AZUL alrededor del personaje que se agranda despacio; un pulso al empezar y otro al completar la figura
- *   FUERZA y PRECISIÓN no dibujan aquí (FUERZA ya tiene su efecto; la mira de PRECISIÓN la mueve MatchScene)
+ *   FUERZA       (cambio 921) AURA ROJA detrás del personaje que crece y se enciende en la pausa, con lenguas que suben, y CHISPAS en la
+ *                raqueta (junto a la pelota), cada vez más; las líneas de velocidad, chispas y humo de los pies siguen en MatchScene.strengthChargeFx
+ *   PRECISIÓN    (cambio 924) LÁSERES finos desde la raqueta (la pelota) a cada X de la figura y ESQUINAS DE VISOR en los bordes de la vista
+ *                (solo tu COMBO: necesita `targets`); la mira la mueve MatchScene
+ * (cambio 924, usuario) extras: AGILIDAD chispas ELÉCTRICAS alrededor del cuerpo; FUERZA SUELO que se AGRIETA bajo los pies (grietas que
+ * brillan); EFECTO la pelota GIRA (costura que rota) y deja una ESTELA DE VIENTO en curva; RESISTENCIA HEXÁGONOS en el escudo que brillan
+ * donde pasa el dedo (`finger`)
  */
 export interface ComboPauseView {
   /** pies del personaje (pantalla del mundo) y alto aproximado del cuerpo */
@@ -24,11 +35,19 @@ export interface ComboPauseView {
   ballY: number;
   ballDepth: number;
   ballK: number;
+  /** (cambio 924) PRECISIÓN: dónde están las X de la figura (mundo); sin esto no hay láseres ni visor */
+  targets?: { x: number; y: number }[];
+  /** (cambio 924) RESISTENCIA: dónde está el dedo deslizando (mundo), para encender los hexágonos */
+  finger?: { x: number; y: number } | null;
 }
 
 const SHIELD_BLUE = 0x3d9bff;
 const SHIELD_LIGHT = 0xbfe2ff;
 const SPEED_COLS = [0x5ff0c8, 0x6ad7ff, 0x9dffe6];
+const AURA_COLS = [0xff2a1f, 0xff5a2a, 0xff8a3d];
+const SPARK_COLS = [0xffffff, 0xffe066, 0xffa23a, 0xff4d3a];
+const ELECTRIC_COLS = [0xffffff, 0x9be8ff, 0x5fd0ff];
+const CRACK_COLS = [0xff6a2a, 0xffb347];
 
 export class ComboPauseFx {
   private g: Phaser.GameObjects.Graphics;
@@ -38,6 +57,20 @@ export class ComboPauseFx {
   /** (AGILIDAD) rayitas de velocidad */
   private dashes: { x: number; y: number; dx: number; dy: number; len: number; age: number; life: number; col: number }[] = [];
   private lastFoot: { x: number; y: number } | null = null;
+  /** (FUERZA) segundo dibujo, sobre la pelota (las chispas de la raqueta); el aura va en `g`, detrás del personaje */
+  private g2: Phaser.GameObjects.Graphics | null = null;
+  /** (cambio 927, EFECTO) brillo del personaje, detrás de él */
+  private g3: Phaser.GameObjects.Graphics | null = null;
+  /** (FUERZA) lenguas del aura y chispas de la raqueta */
+  private flames: { x: number; y: number; vy: number; r: number; age: number; life: number; col: number }[] = [];
+  private sparks: { x: number; y: number; vx: number; vy: number; age: number; life: number; col: number }[] = [];
+  /** (cambio 924, AGILIDAD) arcos eléctricos vivos */
+  private bolts: { pts: { x: number; y: number }[]; age: number; life: number; col: number }[] = [];
+  private boltEvery = 0;
+  /** (cambio 924, FUERZA) grietas del suelo: ramas en unidades de `bodyH`, desde los pies (se generan una vez) */
+  private cracks: { x: number; y: number }[][] = [];
+  /** (cambio 924, RESISTENCIA) brillo de cada hexágono del escudo (índice -> 0..1) */
+  private hexGlow = new Map<number, number>();
   /** (RESISTENCIA) pulsos en curso: segundos desde que salieron */
   private pulses: number[] = [];
   private t = 0;
@@ -48,6 +81,9 @@ export class ComboPauseFx {
   constructor(private scene: Phaser.Scene, private kind: PassiveId, private ch: Phaser.GameObjects.Container, private color: number) {
     this.g = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
     if (kind === 'resistance') this.pulse();
+    if (kind === 'strength' || kind === 'agility' || kind === 'spin' || kind === 'precision') this.g2 = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
+    if (kind === 'strength') this.cracks = makeCracks();
+    if (kind === 'spin') this.g3 = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
   }
 
   /** (RESISTENCIA) onda de pulso: al activarse y al completar la figura */
@@ -63,36 +99,232 @@ export class ComboPauseFx {
     if (this.kind === 'spin') this.drawSpin(g, p, v);
     else if (this.kind === 'agility') this.drawAgility(g, dt, v);
     else if (this.kind === 'resistance') this.drawShield(g, dt, p, v);
+    else if (this.kind === 'strength') this.drawStrength(g, dt, p, v);
+    else if (this.kind === 'precision') this.drawPrecision(p, v);
+    if (this.kind === 'agility') this.drawElectric(dt, p, v);
+    if (this.kind === 'spin') this.drawSpinBall(p, v);
   }
 
-  /** EFECTO: aros y líneas curvas en espiral alrededor de la pelota; intensidad de ~25 % a 100 % a lo largo de la pausa */
-  private drawSpin(g: Phaser.GameObjects.Graphics, p: number, v: ComboPauseView) {
-    const k = Math.max(0.6, v.ballK) * 1.7; // (cambio 904, usuario) más grande, que se note
-    const I = 0.25 + 0.75 * Math.min(1, p);
-    const x = v.ballX;
-    const y = v.ballY;
-    g.setDepth(v.ballDepth + 1);
-    const spin = this.t * (5 + 9 * I);
-    // aros que se abren
-    for (let i = 0; i < 2; i++) {
-      const u = (this.t * (1.4 + 1.4 * I) + i / 2) % 1;
-      g.lineStyle((2.5 * (1 - u) + 0.6) * k, this.color, 0.55 * I * (1 - u)).strokeCircle(x, y, (12 + u * 34) * k);
+  /** (cambio 924) AGILIDAD: arcos eléctricos en zigzag que saltan alrededor del cuerpo (delante de él), cada vez más seguidos */
+  private drawElectric(dt: number, p: number, v: ComboPauseView) {
+    const g2 = this.g2;
+    if (!g2) return;
+    g2.clear().setDepth(v.actorDepth + 1);
+    const I = 0.4 + 0.6 * Math.min(1, p);
+    const cx = v.footX;
+    const cy = v.footY - v.bodyH * 0.5;
+    const rx = v.bodyH * 0.34;
+    const ry = v.bodyH * 0.55;
+    this.boltEvery -= dt;
+    if (this.boltEvery <= 0) {
+      this.boltEvery = 0.09 - 0.05 * I;
+      const a0 = Math.random() * Math.PI * 2;
+      const a1 = a0 + (0.6 + Math.random() * 0.9) * (Math.random() < 0.5 ? -1 : 1);
+      const n = 6;
+      const pts = Array.from({ length: n + 1 }, (_, i) => {
+        const a = a0 + ((a1 - a0) * i) / n;
+        const j = i === 0 || i === n ? 0 : (Math.random() - 0.5) * v.bodyH * 0.16;
+        return { x: cx + Math.cos(a) * (rx + j), y: cy + Math.sin(a) * (ry + j) };
+      });
+      this.bolts.push({ pts, age: 0, life: 0.09 + Math.random() * 0.06, col: ELECTRIC_COLS[Math.floor(Math.random() * ELECTRIC_COLS.length)] });
     }
-    // líneas curvas (espiral): más y más largas con la intensidad
-    const n = 3 + Math.round(4 * I);
+    for (let i = this.bolts.length - 1; i >= 0; i--) {
+      const b = this.bolts[i];
+      b.age += dt;
+      const u = b.age / b.life;
+      if (u >= 1) {
+        this.bolts.splice(i, 1);
+        continue;
+      }
+      g2.lineStyle(6, 0x5fd0ff, 0.3 * (1 - u)).strokePoints(b.pts, false);
+      g2.lineStyle(2.2, b.col, 1 - u).strokePoints(b.pts, false);
+      const e = b.pts[b.pts.length - 1];
+      g2.fillStyle(0xffffff, 0.8 * (1 - u)).fillCircle(e.x, e.y, 2.5);
+    }
+  }
+
+  /** (cambio 924) PRECISIÓN: láseres finos de la raqueta a cada X (con un punto que corre por ellos) y esquinas de visor en la vista */
+  private drawPrecision(p: number, v: ComboPauseView) {
+    const g2 = this.g2;
+    if (!g2) return;
+    g2.clear();
+    if (!v.targets?.length) return;
+    g2.setDepth(v.ballDepth + 1);
+    const cam = this.scene.cameras.main;
+    const z = cam.zoom || 1;
+    const I = 0.5 + 0.5 * Math.min(1, p);
+    for (const [i, t] of v.targets.entries()) {
+      g2.lineStyle(5 / z, this.color, 0.22 * I).lineBetween(v.ballX, v.ballY, t.x, t.y);
+      g2.lineStyle(1.6 / z, 0xffffff, 0.75 * I).lineBetween(v.ballX, v.ballY, t.x, t.y);
+      const u = (this.t * 1.6 + i * 0.5) % 1;
+      g2.fillStyle(0xffffff, 0.9 * I).fillCircle(v.ballX + (t.x - v.ballX) * u, v.ballY + (t.y - v.ballY) * u, 3 / z);
+      g2.lineStyle(2 / z, this.color, 0.8 * I).strokeCircle(t.x, t.y, (10 + 3 * Math.sin(this.t * 8 + i)) / z);
+    }
+    // esquinas de visor: en los bordes de lo que se ve (con el zoom de la pausa), con un leve latido
+    const wv = cam.worldView;
+    const m = (18 + 3 * Math.sin(this.t * 5)) / z;
+    const L = 46 / z;
+    const x0 = wv.x + m, y0 = wv.y + m, x1 = wv.right - m, y1 = wv.bottom - m;
+    g2.lineStyle(4 / z, this.color, 0.85 * I);
+    g2.lineBetween(x0, y0, x0 + L, y0).lineBetween(x0, y0, x0, y0 + L);
+    g2.lineBetween(x1, y0, x1 - L, y0).lineBetween(x1, y0, x1, y0 + L);
+    g2.lineBetween(x0, y1, x0 + L, y1).lineBetween(x0, y1, x0, y1 - L);
+    g2.lineBetween(x1, y1, x1 - L, y1).lineBetween(x1, y1, x1, y1 - L);
+  }
+
+  /** (cambio 924) EFECTO: costura de la pelota que GIRA y estela de viento: arcos blancos que pasan barriendo en curva alrededor de ella */
+  private drawSpinBall(p: number, v: ComboPauseView) {
+    const g2 = this.g2;
+    if (!g2) return;
+    g2.clear().setDepth(v.ballDepth + 2);
+    const k = Math.max(0.6, v.ballK);
+    const I = 0.35 + 0.65 * Math.min(1, p);
+    const rb = 9 * k;
+    const rot = this.t * (8 + 14 * I);
+    // costura en "S" que rota sobre la pelota
+    const seam = Array.from({ length: 17 }, (_, i) => {
+      const a = -Math.PI / 2 + (i / 16) * Math.PI;
+      const x = Math.sin(a) * rb * 0.85;
+      const y = Math.sin(2 * a) * rb * 0.35;
+      return { x: v.ballX + x * Math.cos(rot) - y * Math.sin(rot), y: v.ballY + x * Math.sin(rot) + y * Math.cos(rot) };
+    });
+    g2.lineStyle(2.2 * k, 0xffffff, 0.9).strokePoints(seam, false);
+    // estela de viento: 3 arcos largos que se afinan, girando alrededor de la pelota
+    for (let i = 0; i < 3; i++) {
+      const R = (26 + 9 * i) * k * (1 + 0.3 * I);
+      const a0 = rot * 0.35 + (i * Math.PI * 2) / 3;
+      const span = 1.1 + 0.6 * I;
+      const N = 10;
+      for (let j = 1; j <= N; j++) {
+        const f0 = (j - 1) / N;
+        const f1 = j / N;
+        const ax = a0 - span * f0;
+        const bx = a0 - span * f1;
+        // (cambio 927) estela BLANCA (con un toque del color de la pasiva en la cola), que destaque sobre las espirales
+        g2.lineStyle((3.4 * (1 - f0) + 0.6) * k, j < 6 ? 0xffffff : mixColor(0xffffff, this.color, 0.4), 0.9 * I * (1 - f0))
+          .lineBetween(v.ballX + Math.cos(ax) * R, v.ballY + Math.sin(ax) * R * 0.7, v.ballX + Math.cos(bx) * R, v.ballY + Math.sin(bx) * R * 0.7);
+      }
+    }
+  }
+
+  /** FUERZA: aura roja que crece (1 -> 1,35) y se enciende (30 % -> 100 %) a lo largo de la pausa, lenguas que suben, y chispas en la raqueta */
+  private drawStrength(g: Phaser.GameObjects.Graphics, dt: number, p: number, v: ComboPauseView) {
+    const I = 0.3 + 0.7 * Math.min(1, p);
+    const grow = 1 + 0.35 * Math.min(1, p);
+    const cx = v.footX;
+    const cy = v.footY - v.bodyH * 0.5;
+    const rx = v.bodyH * 0.4 * grow;
+    const ry = v.bodyH * 0.62 * grow;
+    const beat = 0.85 + 0.15 * Math.sin(this.t * (8 + 10 * I));
+    g.setDepth(v.actorDepth - 0.5);
+    // (cambio 924) SUELO que se AGRIETA bajo los pies: las grietas crecen con la pausa y brillan (naranja / amarillo), en perspectiva de suelo
+    const reach = Math.min(1, 0.15 + p * 1.1);
+    for (const [ci, br] of this.cracks.entries()) {
+      const n = Math.max(1, Math.ceil((br.length - 1) * reach));
+      const pts = br.slice(0, n + 1).map((q) => ({ x: v.footX + q.x * v.bodyH, y: v.footY + q.y * v.bodyH }));
+      g.lineStyle(6, CRACK_COLS[0], 0.25 * I).strokePoints(pts, false);
+      g.lineStyle(2.4, CRACK_COLS[ci % 2], 0.9 * I * (0.8 + 0.2 * Math.sin(this.t * 14 + ci))).strokePoints(pts, false);
+    }
+    g.fillStyle(CRACK_COLS[0], 0.35 * I).fillEllipse(v.footX, v.footY, v.bodyH * 0.5 * reach, v.bodyH * 0.14 * reach);
+    // (usuario: "quítale ese círculo rojo alrededor del personaje") sin el aura de elipses ni su borde; quedan las lenguas, grietas y chispas
+    void beat;
+    // lenguas que suben desde el contorno del aura
+    if (Math.random() < 0.5 + 0.5 * I) {
+      const a = Math.PI * (0.15 + 0.7 * Math.random());
+      this.flames.push({
+        x: cx + Math.cos(a) * rx * (Math.random() < 0.5 ? -1 : 1),
+        y: cy + Math.sin(a) * ry * 0.6,
+        vy: -(v.bodyH * (0.9 + 0.8 * I)),
+        r: v.bodyH * (0.05 + 0.04 * Math.random()) * grow,
+        age: 0,
+        life: 0.35 + 0.2 * Math.random(),
+        col: AURA_COLS[Math.floor(Math.random() * AURA_COLS.length)],
+      });
+    }
+    for (let i = this.flames.length - 1; i >= 0; i--) {
+      const f = this.flames[i];
+      f.age += dt;
+      const u = f.age / f.life;
+      if (u >= 1) {
+        this.flames.splice(i, 1);
+        continue;
+      }
+      f.y += f.vy * dt;
+      g.fillStyle(f.col, 0.55 * I * (1 - u)).fillCircle(f.x, f.y, f.r * (1 - 0.6 * u));
+    }
+    // chispas en la raqueta (junto a la pelota): saltan en todas direcciones, más con la pausa
+    const g2 = this.g2;
+    if (!g2) return;
+    g2.clear().setDepth(v.ballDepth + 1);
+    const k = Math.max(0.6, v.ballK);
+    const n = Math.random() < 0.4 + 0.6 * I ? 1 + Math.round(2 * I) : 0;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (90 + 160 * Math.random()) * k;
+      this.sparks.push({ x: v.ballX, y: v.ballY, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40 * k, age: 0, life: 0.18 + 0.14 * Math.random(), col: SPARK_COLS[Math.floor(Math.random() * SPARK_COLS.length)] });
+    }
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      const s = this.sparks[i];
+      s.age += dt;
+      const u = s.age / s.life;
+      if (u >= 1) {
+        this.sparks.splice(i, 1);
+        continue;
+      }
+      const x0 = s.x + s.vx * s.age;
+      const y0 = s.y + s.vy * s.age + 220 * k * s.age * s.age;
+      g2.lineStyle(2.2 * k, s.col, 1 - u).lineBetween(x0, y0, x0 - s.vx * 0.035, y0 - s.vy * 0.035);
+    }
+    // brillo de la raqueta cargándose
+    g2.fillStyle(0xff8a3d, 0.25 * I * beat).fillCircle(v.ballX, v.ballY, (14 + 10 * I) * k);
+  }
+
+  /**
+   * EFECTO: (cambio 927, usuario) sin los aros: solo 3 espirales FINAS y tenues alrededor de la pelota (lo que destaca es la costura que gira y la
+   * estela blanca, drawSpinBall) y el PERSONAJE BRILLA un poco del color de la pasiva (halo suave detrás de él, con latido)
+   */
+  private drawSpin(g: Phaser.GameObjects.Graphics, p: number, v: ComboPauseView) {
+    const I = 0.25 + 0.75 * Math.min(1, p);
+    // brillo del personaje (detrás)
+    const gb = this.g3;
+    if (gb) {
+      gb.clear().setDepth(v.actorDepth - 0.5);
+      const cx = v.footX;
+      const cy = v.footY - v.bodyH * 0.5;
+      const beat = 0.85 + 0.15 * Math.sin(this.t * 6);
+      for (let i = 0; i < 3; i++) {
+        const k = 1 - i * 0.2;
+        gb.fillStyle(i === 2 ? mixColor(this.color, 0xffffff, 0.3) : this.color, (0.08 + 0.05 * i) * (0.5 + 0.5 * I) * beat).fillEllipse(cx, cy, v.bodyH * 0.78 * k, v.bodyH * 1.18 * k);
+      }
+    }
+    // (usuario: "no está en el centro del personaje y le falta brillar del color de la pasiva") las rayas giran en el CENTRO DEL CUERPO,
+    // del color de la pasiva (centro claro del mismo color, no blanco), con un halo que late
+    const pulse = 1 + 0.1 * Math.sin(this.t * 9);
+    const k = Math.max(0.9, v.bodyH / 70) * 1.3 * pulse;
+    const x = v.footX;
+    const y = v.footY - v.bodyH * 0.5;
+    const light = mixColor(this.color, 0xffffff, 0.45);
+    g.setDepth(v.actorDepth + 0.5);
+    g.fillStyle(this.color, 0.16 * I * pulse).fillCircle(x, y, 30 * k);
+    g.fillStyle(light, 0.12 * I).fillCircle(x, y, 16 * k);
+    const spin = this.t * (5 + 9 * I);
+    // (cambio 936, usuario) vuelven las rayas del efecto (como las del DROP SHOT 0), MÁS: de 5 a 10 según la intensidad, de color con el
+    // centro blanco, más largas al crecer. Sin los aros (cambio 927)
+    const n = 5 + Math.round(5 * I);
     for (let b = 0; b < n; b++) {
       const a0 = spin + (b * Math.PI * 2) / n;
       const r0 = 13 * k;
-      const r1 = (24 + 20 * I) * k;
+      const r1 = (24 + 22 * I) * k;
       const pts: { x: number; y: number }[] = [];
-      for (let j = 0; j <= 7; j++) {
-        const u = j / 7;
+      for (let j = 0; j <= 8; j++) {
+        const u = j / 8;
         const r = r0 + (r1 - r0) * u;
-        const a = a0 + u * 1.25;
+        const a = a0 + u * 1.35;
         pts.push({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * r });
       }
-      g.lineStyle((4 + 3 * I) * k, this.color, 0.35 * I).strokePoints(pts, false);
-      g.lineStyle((1.6 + 1.2 * I) * k, 0xffffff, 0.8 * I).strokePoints(pts, false);
+      g.lineStyle((7 + 4 * I) * k, this.color, 0.22 * I).strokePoints(pts, false); // brillo
+      g.lineStyle((3.5 + 3 * I) * k, this.color, 0.55 * I).strokePoints(pts, false);
+      g.lineStyle((1.4 + 1.2 * I) * k, light, 0.85 * I).strokePoints(pts, false);
     }
   }
 
@@ -171,6 +403,26 @@ export class ComboPauseFx {
     g.lineStyle(12, SHIELD_BLUE, 0.28 * breath).strokeCircle(cx, cy, r + 3);
     g.lineStyle(5, SHIELD_BLUE, 0.95).strokeCircle(cx, cy, r);
     g.lineStyle(2, SHIELD_LIGHT, 0.9).strokeCircle(cx, cy, r - 5);
+    // (cambio 924) HEXÁGONOS en el escudo: tenues siempre; los que toca el dedo se encienden y se apagan solos
+    const hs = r / 4.2;
+    let hi = 0;
+    for (let qy = -5; qy <= 5; qy++) {
+      for (let qx = -5; qx <= 5; qx++) {
+        const hx = cx + hs * Math.sqrt(3) * (qx + (qy & 1 ? 0.5 : 0));
+        const hy = cy + hs * 1.5 * qy;
+        const idx = hi++;
+        if (Math.hypot(hx - cx, hy - cy) > r - hs * 0.7) continue;
+        let glow = Math.max(0, (this.hexGlow.get(idx) ?? 0) - dt * 2.2);
+        if (v.finger && Math.hypot(v.finger.x - hx, v.finger.y - hy) < hs * 1.3) glow = 1;
+        this.hexGlow.set(idx, glow);
+        const pts = Array.from({ length: 6 }, (_, k) => {
+          const a = Math.PI / 6 + (k * Math.PI) / 3;
+          return { x: hx + Math.cos(a) * hs * 0.92, y: hy + Math.sin(a) * hs * 0.92 };
+        });
+        if (glow > 0) g.fillStyle(SHIELD_LIGHT, 0.45 * glow).fillPoints(pts, true);
+        g.lineStyle(1.6 + 2 * glow, glow > 0 ? 0xffffff : SHIELD_LIGHT, 0.22 + 0.7 * glow).strokePoints(pts, true);
+      }
+    }
     // placas que giran por fuera
     for (let i = 0; i < 6; i++) {
       const a0 = this.t * 1.6 + (i / 6) * Math.PI * 2;
@@ -193,6 +445,33 @@ export class ComboPauseFx {
     for (const gh of this.ghosts) gh.img.destroy();
     this.ghosts.length = 0;
     this.dashes.length = 0;
+    this.flames.length = 0;
+    this.bolts.length = 0;
+    this.sparks.length = 0;
+    this.g2?.destroy();
+    this.g3?.destroy();
     this.g.destroy();
   }
+}
+
+/** (cambio 924) FUERZA: ramas de grietas desde los pies (unidades de alto del cuerpo; y aplastada, es el suelo) */
+function makeCracks(): { x: number; y: number }[][] {
+  const out: { x: number; y: number }[][] = [];
+  const n = 7;
+  for (let i = 0; i < n; i++) {
+    let a = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+    let x = 0;
+    let y = 0;
+    const br = [{ x, y }];
+    const segs = 4 + Math.floor(Math.random() * 2);
+    for (let j = 0; j < segs; j++) {
+      a += (Math.random() - 0.5) * 0.9;
+      const len = 0.08 + Math.random() * 0.07;
+      x += Math.cos(a) * len;
+      y += Math.sin(a) * len * 0.35;
+      br.push({ x, y });
+    }
+    out.push(br);
+  }
+  return out;
 }

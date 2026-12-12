@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { showSceneLoading } from '../ui/loadingOverlay';
 
 /**
  * Transición NEGRA entre pantallas. Casi todas las escenas ya se desvanecen a negro antes de cambiar; las que no
@@ -17,6 +18,9 @@ export function installBlackTransitions() {
   const orig = proto.start;
   proto.start = function (this: Phaser.Scenes.ScenePlugin, key?: string | Phaser.Scene, data?: object) {
     const sys = this.systems;
+    // (cambio 942, usuario) mientras la pantalla nueva carga y se arma: aviso "Cargando…" (sale solo si tarda)
+    const target = typeof key === 'string' ? key : key?.sys?.settings?.key;
+    if (target && sys?.game) showSceneLoading(sys.game, target);
     const cam = sys?.cameras?.main;
     const fx = cam?.fadeEffect;
     // escena sin cámara/no activa, o que ya se desvanece a negro (lo hizo ella): cambio inmediato, como antes

@@ -214,15 +214,16 @@
       "file": "combo-passive.webp",
       "frames": 8,
       "fps": 8,
+      "comboHold": 3,
       "loop": false,
       "impact": 4,
       "cell": {
-        "w": 176,
-        "h": 175
+        "w": 162,
+        "h": 188
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97714
+        "y": 0.97872
       }
     }
   }

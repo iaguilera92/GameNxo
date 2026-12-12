@@ -617,6 +617,10 @@ export class Character extends Phaser.GameObjects.Container {
     return this.nxo?.comboAgility(toRight, speed) ?? false;
   }
 
+  /** (usuario) ms hasta el cuadro sostenido del COMBO de AGILIDAD con secuencia propia (null = sin ella) */
+  comboAgilityReachMs(): number | null {
+    return this.nxo?.comboAgilityReachMs() ?? null;
+  }
   holdComboAgility(): boolean {
     return this.nxo?.holdComboAgility() ?? false;
   }
@@ -697,6 +701,10 @@ export class Character extends Phaser.GameObjects.Container {
     return this.nxo?.impactStun(kind, ms, throwRacket) ?? false;
   }
 
+  /** (usuario) fin del bloqueo de RESISTENCIA (tras devolver) */
+  endComboBlock() {
+    this.nxo?.endComboBlock();
+  }
   comboBlock(ms: number): boolean {
     return this.nxo?.comboBlock(ms) ?? false;
   }

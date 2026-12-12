@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Muestra de iconos · Pasivas GameNxo</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #0b1733; color: #edf3ff; padding: 24px; }
+    main { width: min(1440px, 100%); margin: 0 auto; }
+    h1 { font-size: 25px; margin: 0 0 6px; }
+    .intro { color: #aebcda; margin: 0 0 22px; font-size: 14px; }
+    .passive { border: 1px solid #26385e; border-radius: 14px; padding: 16px; margin: 14px 0; background: #0d1c3c; }
+    .passive-head { display: flex; align-items: center; gap: 9px; margin-bottom: 13px; }
+    .swatch { width: 11px; height: 11px; border-radius: 50%; }
+    .passive-head h2 { font-size: 16px; letter-spacing: .04em; margin: 0; }
+    .cards { display: grid; grid-template-columns: repeat(4, minmax(215px, 1fr)); gap: 10px; }
+    .card { min-width: 0; border-radius: 10px; background: #102247; padding: 11px; border: 1px solid #25385e; }
+    .card.current { background: #0d1b38; }
+    .card-title { font-size: 12px; font-weight: 750; color: #dce7ff; margin-bottom: 2px; }
+    .concept { font-size: 11px; color: #9fb0d2; min-height: 29px; line-height: 1.35; }
+    .sizes { display: flex; align-items: end; justify-content: space-between; gap: 4px; margin: 4px 0 8px; }
+    .sample { min-width: 0; flex: 1; text-align: center; color: #9aabcd; font-size: 10px; }
+    canvas.icon { display: block; width: 58px; height: 58px; margin: 0 auto 2px; }
+    .shop-label { color: #9aabcd; font-size: 10px; margin: 0 0 4px; }
+    .pill { height: 28px; min-width: 120px; width: max-content; max-width: 100%; border: 1.5px solid var(--passive-color); border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; padding: 0 9px 0 4px; color: #fff; background: #0b1733; white-space: nowrap; }
+    .pill canvas { display: block; width: 26px; height: 24px; flex: 0 0 26px; }
+    .pill span { font-size: 11px; line-height: 1; font-weight: 800; letter-spacing: .025em; }
+    footer { margin-top: 19px; font-size: 11px; color: #91a4c9; }
+    @media (max-width: 1000px) { .cards { grid-template-columns: repeat(2, minmax(220px, 1fr)); } }
+    @media (max-width: 560px) { body { padding: 13px; } .passive { padding: 10px; } .cards { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Iconos de pasivas · muestra para aprobar</h1>
+  <p class="intro">Actual y tres propuestas por pasiva. Cada icono se dibuja a r = 9, 16 y 21 con un color; las píldoras muestran el tamaño de tienda.</p>
+  <div id="board"></div>
+  <footer>Prototipo autónomo de Canvas 2D. Las propuestas usan formas simples y escalan sus trazos con el radio.</footer>
+</main>
+<script>
+const P = [
+  { id:'agility', name:'AGILIDAD', color:'#3b7bff', current:'3 chevrons', proposals:[
+    ['A','Rayo','Aceleración explosiva','bolt'], ['B','Doble chevron','Impulso hacia delante','chevron'], ['C','Flecha veloz','Velocidad y alcance','arrow']
+  ]},
+  { id:'precision', name:'PRECISIÓN', color:'#a66bff', current:'Mira doble', proposals:[
+    ['A','Mira simple','Aro y cruz central','reticle'], ['B','Cuatro esquinas','Blanco claro sin anillos','brackets'], ['C','Centro exacto','Anillos concéntricos y punto','bullseye']
+  ]},
+  { id:'strength', name:'FUERZA', color:'#ff4d5e', current:'Pesa', proposals:[
+    ['A','Flecha fuerte','Golpe que gana potencia','upArrow'], ['B','Mancuerna','Fuerza física','dumbbell'], ['C','Puño','Golpe potente','fist']
+  ]},
+  { id:'spin', name:'EFECTO', color:'#5be37a', current:'Flecha curva “)”', proposals:[
+    ['D','Pelota girando','Costuras curvas muestran la rotación','spinningBall'], ['E','Trayectoria en S','La pelota cambia de dirección en vuelo','sPath'], ['F','Órbita doble','Dos giros opuestos alrededor de la pelota','orbit']
+  ]},
+  { id:'resistance', name:'RESISTENCIA', color:'#ff8a4a', current:'Batería + rayo', proposals:[
+    ['A','Escudo','Defensa duradera','shield'], ['B','Escudo + check','Resistir el impacto','shieldCheck'], ['C','Placa reforzada','Aguante extra','shieldBars']
+  ]}
+];
+const RADII = [9,16,21];
+const board = document.getElementById('board');
+for (const p of P) {
+  const section = document.createElement('section');
+  section.className = 'passive';
+  section.innerHTML = `<div class="passive-head"><i class="swatch" style="background:${p.color}"></i><h2>${p.name}</h2></div><div class="cards"></div>`;
+  const cards = section.querySelector('.cards');
+  cards.append(makeCard(p, 'ACTUAL', p.current, 'current', 'current'));
+  for (const [letter,title,desc,type] of p.proposals) cards.append(makeCard(p, letter, title, desc, type));
+  board.append(section);
+}
+
+function makeCard(p, label, title, desc, type) {
+  const card = document.createElement('article');
+  card.className = 'card' + (type === 'current' ? ' current' : '');
+  card.innerHTML = `<div class="card-title">${label}${label === 'ACTUAL' ? '' : ' · PROPUESTA'}</div><div class="concept">${title}${label === 'ACTUAL' ? '' : ` — ${desc}`}</div><div class="sizes"></div>${type === 'current' ? '' : `<div class="shop-label">Etiqueta de tienda</div><div class="pill" style="--passive-color:${p.color}"><canvas width="52" height="48" data-id="${p.id}" data-r="18" data-color="${p.color}" data-type="${type}"></canvas><span>${p.name}</span></div>`}`;
+  const sizes = card.querySelector('.sizes');
+  for (const r of RADII) {
+    const cell = document.createElement('div');
+    cell.className = 'sample';
+    cell.innerHTML = `<canvas class="icon" width="58" height="58" data-id="${p.id}" data-r="${r}" data-color="${p.color}" data-type="${type}"></canvas>r = ${r}`;
+    sizes.append(cell);
+  }
+  return card;
+}
+
+function draw(canvas) {
+  const ctx = canvas.getContext('2d');
+  const r = Number(canvas.dataset.r), id = canvas.dataset.id, type = canvas.dataset.type;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.save(); ctx.translate(canvas.width/2,canvas.height/2);
+  ctx.strokeStyle = canvas.dataset.color; ctx.fillStyle = canvas.dataset.color;
+  ctx.lineWidth = Math.max(2.5,r*.25); ctx.lineCap='round'; ctx.lineJoin='round';
+  const line=(pts,w=ctx.lineWidth)=>{ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(pts[0][0]*r,pts[0][1]*r);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0]*r,pts[i][1]*r);ctx.stroke();};
+  const circle=(x,y,rr,fill=false,w=ctx.lineWidth)=>{ctx.lineWidth=w;ctx.beginPath();ctx.arc(x*r,y*r,rr*r,0,Math.PI*2);fill?ctx.fill():ctx.stroke();};
+  const poly=(pts)=>{ctx.beginPath();ctx.moveTo(pts[0][0]*r,pts[0][1]*r);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0]*r,pts[i][1]*r);ctx.closePath();ctx.fill();};
+  const roundRect=(x,y,w,h,rad)=>{ctx.beginPath();ctx.roundRect(x*r,y*r,w*r,h*r,rad*r);ctx.fill();};
+  if(type==='current' && id==='spin') drawProposal(ctx,'curveRight',r,line,circle,poly,roundRect);
+  else if(type==='current') drawCurrent(ctx,id,r,line,circle,poly,roundRect);
+  else drawProposal(ctx,type,r,line,circle,poly,roundRect);
+  ctx.restore();
+}
+
+function drawCurrent(ctx,id,r,line,circle,poly,roundRect) {
+  if(id==='agility') {
+    ctx.lineWidth=Math.max(2.5,r*.28);
+    for(const dx of [-.5,.05,.6]) line([[dx-.3,-.55],[dx+.25,0],[dx-.3,.55]]);
+  } else if(id==='precision') {
+    ctx.lineWidth=Math.max(2,r*.2); circle(0,0,.82,false); circle(0,0,.4,false);
+    line([[-1.05,0],[-.55,0]]); line([[.55,0],[1.05,0]]); line([[0,-1.05],[0,-.55]]); line([[0,.55],[0,1.05]]); circle(0,0,.14,true);
+  } else if(id==='strength') {
+    ctx.lineWidth=Math.max(2.5,r*.26); line([[-.7,0],[.7,0]]);
+    roundRect(-1.02,-.62,.36,1.24,.1); roundRect(.66,-.62,.36,1.24,.1);
+    roundRect(-.68,-.4,.22,.8,.08); roundRect(.46,-.4,.22,.8,.08);
+  } else if(id==='resistance') {
+    ctx.lineWidth=Math.max(2.5,r*.2); ctx.beginPath(); ctx.roundRect(-.95*r,-.55*r,1.7*r,1.1*r,.15*r); ctx.stroke();
+    ctx.fillRect(.78*r,-.25*r,.22*r,.5*r);
+    poly([[.1,-.45],[-.45,.08],[-.05,.08]]); poly([[-.15,.45],[.4,-.08],[0,-.08]]);
+  } else {
+    circle(.35,.1,.42,true); ctx.lineWidth=Math.max(2.5,r*.22);
+    ctx.beginPath(); ctx.arc(0,0,.95*r,Math.PI*.75,Math.PI*1.95,false); ctx.stroke();
+    poly([[.95,-.55],[1.05,.05],[.55,-.15]]);
+  }
+}
+
+function drawProposal(ctx,type,r,line,circle,poly,roundRect) {
+  if(type==='bolt') {
+    poly([[.14,-.94],[-.48,-.02],[-.08,-.02],[-.28,.94],[.55,-.18],[.12,-.18]]);
+  } else if(type==='chevron') {
+    ctx.lineWidth=Math.max(2.5,r*.32); line([[-.65,-.5],[-.15,0],[-.65,.5]]); line([[.12,-.5],[.62,0],[.12,.5]]);
+  } else if(type==='arrow') {
+    poly([[-.9,-.24],[.12,-.24],[.12,-.62],[.92,0],[.12,.62],[.12,.24],[-.9,.24]]);
+  } else if(type==='reticle') {
+    ctx.lineWidth=Math.max(2.5,r*.23); circle(0,0,.55,false);
+    line([[-.8,0],[-.68,0]]); line([[.68,0],[.8,0]]); line([[0,-.8],[0,-.68]]); line([[0,.68],[0,.8]]);
+    circle(0,0,.12,true);
+  } else if(type==='brackets') {
+    ctx.lineWidth=Math.max(2.5,r*.25);
+    for(const sx of [-1,1]) for(const sy of [-1,1]) line([[sx*.82,sy*.42],[sx*.82,sy*.82],[sx*.42,sy*.82]]);
+    circle(0,0,.14,true);
+  } else if(type==='bullseye') {
+    ctx.lineWidth=Math.max(2.5,r*.22); circle(0,0,.8,false); circle(0,0,.37,false); circle(0,0,.1,true);
+  } else if(type==='upArrow') {
+    poly([[-.22,.88],[-.22,-.2],[-.68,-.2],[0,-.94],[.68,-.2],[.22,-.2],[.22,.88]]);
+  } else if(type==='dumbbell') {
+    ctx.lineWidth=Math.max(2.5,r*.3); line([[-.62,0],[.62,0]]);
+    roundRect(-.94,-.62,.28,1.24,.08); roundRect(-.62,-.4,.18,.8,.06);
+    roundRect(.44,-.4,.18,.8,.06); roundRect(.66,-.62,.28,1.24,.08);
+  } else if(type==='fist') {
+    roundRect(-.52,-.05,.95,.82,.18); roundRect(-.35,-.55,.27,.62,.1); roundRect(-.08,-.62,.27,.67,.1); roundRect(.19,-.55,.27,.62,.1);
+    roundRect(.34,-.06,.48,.28,.1); roundRect(-.34,.58,.62,.23,.08);
+  } else if(type==='curveRight') {
+    ctx.lineWidth=Math.max(2.5,r*.26);
+    line([[0,.82],[.16,.52],[.27,.2],[.27,-.1],[.16,-.4],[0,-.62]]);
+    line([[-.3,-.3],[0,-.76],[.3,-.3]]);
+  } else if(type==='spinningBall') {
+    ctx.lineWidth=Math.max(2.5,r*.25); circle(0,0,.76,false);
+    ctx.beginPath();ctx.ellipse(0,0,.31*r,.68*r,-.35,0,Math.PI*2);ctx.stroke();
+    ctx.beginPath();ctx.ellipse(0,0,.31*r,.68*r,.35,0,Math.PI*2);ctx.stroke();
+  } else if(type==='sPath') {
+    ctx.lineWidth=Math.max(2.5,r*.27);ctx.beginPath();ctx.moveTo(-.68*r,.68*r);
+    ctx.bezierCurveTo(-.08*r,.68*r,.24*r,.28*r,-.1*r,0);
+    ctx.bezierCurveTo(-.48*r,-.32*r,-.12*r,-.7*r,.48*r,-.7*r);ctx.stroke();
+    circle(.48,-.7,.12,true);
+  } else if(type==='orbit') {
+    circle(0,0,.18,true);ctx.lineWidth=Math.max(2.5,r*.24);
+    ctx.beginPath();ctx.arc(0,0,.74*r,-Math.PI*.18,Math.PI*.72,false);ctx.stroke();
+    poly([[-.78,-.28],[-.46,-.62],[-.39,-.18]]);
+    ctx.beginPath();ctx.arc(0,0,.74*r,Math.PI*.82,Math.PI*1.72,false);ctx.stroke();
+    poly([[.78,.28],[.46,.62],[.39,.18]]);
+  } else if(type==='curveArrow') {
+    ctx.lineWidth=Math.max(2.5,r*.28); ctx.beginPath(); ctx.arc(-.12,0,.67*r,-Math.PI*.62,Math.PI*.62,false); ctx.stroke();
+    poly([[.6,-.62],[.99,-.38],[.5,-.2]]);
+  } else if(type==='ballTrail') {
+    ctx.lineWidth=Math.max(2.5,r*.22); circle(.28,0,.46,false);
+    ctx.beginPath();ctx.arc(-.12,-.08,.75*r,-Math.PI*.76,-Math.PI*.1,false);ctx.stroke();
+    ctx.beginPath();ctx.arc(-.12,.12,.75*r,Math.PI*.1,Math.PI*.76,false);ctx.stroke();
+    ctx.beginPath();ctx.arc(.28*r,0,.3*r,-Math.PI*.7,Math.PI*.7,false);ctx.stroke();
+  } else if(type==='swirl') {
+    ctx.lineWidth=Math.max(2.5,r*.28); ctx.beginPath();
+    for(let i=0;i<=45;i++){const t=i/45*Math.PI*1.65;const rr=(.08+.095*t)*r;const x=Math.cos(t)*rr,y=Math.sin(t)*rr;i?ctx.lineTo(x,y):ctx.moveTo(x,y);} ctx.stroke();
+    poly([[.64,-.62],[.98,-.48],[.67,-.25]]);
+  } else if(type==='shield') {
+    ctx.lineWidth=Math.max(2.5,r*.25); line([[-.7,-.53],[0,-.75],[.7,-.53],[.64,.06],[.42,.45],[0,.75],[-.42,.45],[-.64,.06],[-.7,-.53]]);
+  } else if(type==='shieldCheck') {
+    ctx.lineWidth=Math.max(2.5,r*.25); line([[-.7,-.53],[0,-.75],[.7,-.53],[.64,.06],[.42,.45],[0,.75],[-.42,.45],[-.64,.06],[-.7,-.53]]);
+    line([[-.38,0],[-.08,.3],[.42,-.28]],Math.max(2.5,r*.3));
+  } else if(type==='shieldBars') {
+    ctx.lineWidth=Math.max(2.5,r*.25); line([[-.7,-.53],[0,-.75],[.7,-.53],[.64,.06],[.42,.45],[0,.75],[-.42,.45],[-.64,.06],[-.7,-.53]]);
+    line([[-.38,-.2],[.38,-.2]]); line([[-.32,.1],[.32,.1]]); line([[-.2,.4],[.2,.4]]);
+  }
+}
+
+document.querySelectorAll('canvas[data-id]').forEach(draw);
+</script>
+</body>
+</html>

@@ -214,6 +214,7 @@
       "file": "combo-passive.webp",
       "frames": 8,
       "fps": 8,
+      "comboHold": 3,
       "loop": false,
       "impact": 4,
       "cell": {

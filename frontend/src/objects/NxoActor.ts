@@ -199,7 +199,7 @@ const WALK_MS = 500;
 const WALK_INTRO = 'walk-intro' as ExtraAnim;
 // (08-12-2026, usuario: "la caminata de GUS de rival al revés") gus-front camina hacia la DERECHA como zac-front y mai-front: fuera de la lista
 // (cambio 904, usuario: "FLO al entrar a la cancha llega al revés") su caminata de entrada también mira a la izquierda en la hoja: a la lista
-const LEFT_FACING_WALK_INTROS = new Set<SpriteCharId>(['isa', 'jun', 'mai', 'mat', 'nxo', 'zac', 'gus', 'flo']);
+const LEFT_FACING_WALK_INTROS = new Set<SpriteCharId>(['isa', 'jun', 'mai', 'mat', 'nxo', 'zac', 'gus', 'flo', 'rin']); // (usuario: "RIN entra al revés", como FLO)
 const RIGHT_HANDED_WALKS = new Set<SpriteCharId>(['net', 'net-front', 'zac', 'zac-front']);
 /** (18-11-2026, usuario) reacción TRISTE al perder un punto (`<pack>-extras-5`); se alterna con point-lost (enojado) si el pack la trae */
 const POINT_SAD = 'point-sad' as ExtraAnim;
@@ -229,6 +229,13 @@ const ORIGIN_OF = new Map<string, { x: number; y: number }>();
 /** (18-11-2026) retoque de tamaño por animación (`scale` en su entrada del JSON): p. ej. el aturdido se dibujó más chico que el reposo */
 const SCALE_OF = new Map<string, number>();
 const MATCH_CORRECTION_OF = new Map<string, number>();
+/**
+ * (usuario) COMBO de AGILIDAD con su sprite nuevo: ms de cada cuadro (1..8). El 6.º (null) se SOSTIENE con fuerza (temblor) hasta que se
+ * completa la figura; al soltarse, el 7.º (el golpe) y el 8.º van rápidos. Solo los packs de la lista; los demás, el clip de siempre.
+ */
+const COMBO_AGILITY_TIMING: Partial<Record<string, (number | null)[]>> = {
+  nxo: [90, 200, 90, 300, 90, null, 60, 80],
+};
 /** carga una tira con su celda (la propia de la animación o la del grupo) y recuerda su ancla propia */
 function loadStrip(load: Phaser.Loader.LoaderPlugin, id: SheetId, { key, url, info, group }: StripEntry) {
   const c = info.cell ?? group.cell;
@@ -1686,7 +1693,7 @@ export class NxoActor {
     return true;
   }
 
-  /** Reproduce el clip acrobático de AGILIDAD, con impacto en el 5.º cuadro. */
+  /** Reproduce el clip acrobático de AGILIDAD; se pausa en el cuadro 6 para completar la figura. */
   comboAgility(toRight: boolean, speed = 1): boolean {
     if (!this.v2 || this.state === 'victory' || !this.xr('combo-agility')) return false;
     this.stopShake();
@@ -1695,16 +1702,53 @@ export class NxoActor {
     this.sprite.setFlipX(toRight);
     // `emote` reproduce los ocho cuadros sin activar la recuperación automática de las estiradas normales.
     this.state = 'emote';
+    const timed = this.comboAgilityTimedKey();
+    if (timed) {
+      // (usuario) su secuencia: 1, 2 (0,2 s), 3, 4 (0,3 s), 5 y se queda en el 6 con fuerza hasta golpear (7 y 8 rápidos)
+      this.sprite.anims.timeScale = 1;
+      this.playClip(timed);
+      const onFrame = (_a: Phaser.Animations.Animation, fr: Phaser.Animations.AnimationFrame) => {
+        if (this.sprite.anims.currentAnim?.key !== timed) return void this.sprite.off(Phaser.Animations.Events.ANIMATION_UPDATE, onFrame);
+        if (fr.index !== 6) return;
+        this.sprite.off(Phaser.Animations.Events.ANIMATION_UPDATE, onFrame);
+        this.sprite.anims.pause();
+        if (!this.shake) this.shake = this.scene.tweens.add({ targets: this.sprite, x: { from: -2.2, to: 2.2 }, duration: 45, yoyo: true, repeat: -1 });
+      };
+      this.sprite.on(Phaser.Animations.Events.ANIMATION_UPDATE, onFrame);
+      return true;
+    }
     this.sprite.anims.timeScale = speed;
     this.playClip(this.xk('combo-agility'));
     return true;
   }
+  /** (usuario) ms desde que empieza el COMBO de AGILIDAD hasta su cuadro sostenido (el 6.º); null = este pack no tiene secuencia propia */
+  comboAgilityReachMs(): number | null {
+    const ms = COMBO_AGILITY_TIMING[this.P.key];
+    if (!ms) return null;
+    const hold = ms.indexOf(null);
+    return ms.slice(0, hold < 0 ? ms.length : hold).reduce<number>((a, b) => a + (b ?? 0), 0);
+  }
+  /** (usuario) el clip con los tiempos propios de cada cuadro (COMBO_AGILITY_TIMING), creado una vez; null = este pack no lo tiene */
+  private comboAgilityTimedKey(): string | null {
+    const ms = COMBO_AGILITY_TIMING[this.P.key];
+    const base = this.xk('combo-agility');
+    const src = ms && this.scene.anims.get(base);
+    if (!ms || !src) return null;
+    const key = `${base}-timed`;
+    if (!this.scene.anims.exists(key)) {
+      const frames = src.frames.map((f, i) => ({ key: f.textureKey, frame: f.textureFrame, duration: ms[i] ?? 0 }));
+      this.scene.anims.create({ key, frames, frameRate: 1000, repeat: 0 });
+      for (const m of [ORIGIN_OF, SCALE_OF, MATCH_CORRECTION_OF] as Map<string, unknown>[]) if (m.has(base)) m.set(key, m.get(base));
+    }
+    return key;
+  }
 
-  /** Congela AGILIDAD en el frame de preparación justo antes del contacto. */
+  /** Congela AGILIDAD en el frame 6 mientras se completa la figura. */
   holdComboAgility() {
     const anims = this.sprite.anims;
+    if (anims.currentAnim?.key === `${this.xk('combo-agility')}-timed`) return true; // (usuario) se sostiene solo, a su tiempo
     if (anims.currentAnim?.key !== this.xk('combo-agility')) return false;
-    const frame = anims.currentAnim.frames[4];
+    const frame = anims.currentAnim.frames[5];
     if (frame) anims.setCurrentFrame(frame);
     anims.pause();
     return true;
@@ -1713,8 +1757,16 @@ export class NxoActor {
   releaseComboAgility(): boolean {
     const anims = this.sprite.anims;
     const anim = anims.currentAnim;
+    if (anim?.key === `${this.xk('combo-agility')}-timed`) {
+      // (usuario) golpe: fuera el temblor y el 7.º y 8.º, rápidos
+      this.stopShake();
+      if (anim.frames[6]) anims.setCurrentFrame(anim.frames[6]);
+      anims.timeScale = 1;
+      anims.resume();
+      return true;
+    }
     if (anim?.key !== this.xk('combo-agility')) return false;
-    if (Number(anims.currentFrame?.textureFrame) < 4 && anim.frames[4]) anims.setCurrentFrame(anim.frames[4]);
+    if (anim.frames[6]) anims.setCurrentFrame(anim.frames[6]);
     anims.timeScale = 1;
     anims.resume();
     return true;
@@ -1833,6 +1885,10 @@ export class NxoActor {
     return true;
   }
 
+  /** (usuario) termina YA el bloqueo de RESISTENCIA (tras devolver): vuelve a su movimiento normal */
+  endComboBlock() {
+    if (this.sprite.anims.currentAnim?.key === this.xk('combo-block')) this.endBusy('stun');
+  }
   /** Tiempo hasta el primer cuadro de la ULTI recibida en el que ya no se dibuja la raqueta. */
   get racketReleaseMs() {
     const hit = this.P.inf.animations['ulti-hit'];

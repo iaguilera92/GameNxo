@@ -31,31 +31,44 @@ export function skinName(skin: string): string {
   return CATALOG.find((c) => c.id === skin)?.name ?? skin.charAt(0).toUpperCase() + skin.slice(1); // (Jun aún no está en el catálogo)
 }
 
-/** Icono de la pasiva centrado en (0, 0) del Graphics, de radio `r`: AGILIDAD = flechas de velocidad, PRECISIÓN = mira, FUERZA = pesa. */
+/** Iconos de pasiva centrados en (0, 0), escalados por `r`: rayo, mira simple, flecha de fuerza, flecha curva y escudo reforzado. */
 export function drawPassiveIcon(g: Phaser.GameObjects.Graphics, id: PassiveId, r: number, color: number) {
   if (id === 'agility') {
-    g.lineStyle(Math.max(2.5, r * 0.28), color, 1);
-    for (const dx of [-r * 0.5, r * 0.05, r * 0.6]) {
-      g.beginPath().moveTo(dx - r * 0.3, -r * 0.55).lineTo(dx + r * 0.25, 0).lineTo(dx - r * 0.3, r * 0.55).strokePath();
-    }
+    // AGILIDAD A: rayo sólido para comunicar aceleración inmediata.
+    g.fillPoints([
+      { x: r * 0.14, y: -r * 0.94 }, { x: -r * 0.48, y: -r * 0.02 }, { x: -r * 0.08, y: -r * 0.02 },
+      { x: -r * 0.28, y: r * 0.94 }, { x: r * 0.55, y: -r * 0.18 }, { x: r * 0.12, y: -r * 0.18 },
+    ], true);
+  } else if (id === 'precision') {
+    // PRECISIÓN A: un solo aro, cuatro marcas cardinales y un centro claro.
+    g.lineStyle(Math.max(2.5, r * 0.23), color, 1).strokeCircle(0, 0, r * 0.55);
+    g.lineStyle(Math.max(2.5, r * 0.23), color, 1)
+      .lineBetween(-r * 0.8, 0, -r * 0.68, 0).lineBetween(r * 0.68, 0, r * 0.8, 0)
+      .lineBetween(0, -r * 0.8, 0, -r * 0.68).lineBetween(0, r * 0.68, 0, r * 0.8);
+    g.fillStyle(color, 1).fillCircle(0, 0, r * 0.12);
   } else if (id === 'strength') {
-    // FUERZA: una pesa (barra con dos discos a cada lado)
-    g.lineStyle(Math.max(2.5, r * 0.26), color, 1).lineBetween(-r * 0.7, 0, r * 0.7, 0);
-    g.fillStyle(color, 1)
-      .fillRoundedRect(-r * 1.02, -r * 0.62, r * 0.36, r * 1.24, r * 0.1)
-      .fillRoundedRect(r * 0.66, -r * 0.62, r * 0.36, r * 1.24, r * 0.1)
-      .fillRoundedRect(-r * 0.68, -r * 0.4, r * 0.22, r * 0.8, r * 0.08)
-      .fillRoundedRect(r * 0.46, -r * 0.4, r * 0.22, r * 0.8, r * 0.08);
+    // FUERZA A: flecha ascendente gruesa, símbolo directo de potencia.
+    g.fillPoints([
+      { x: -r * 0.22, y: r * 0.88 }, { x: -r * 0.22, y: -r * 0.2 }, { x: -r * 0.68, y: -r * 0.2 },
+      { x: 0, y: -r * 0.94 }, { x: r * 0.68, y: -r * 0.2 }, { x: r * 0.22, y: -r * 0.2 }, { x: r * 0.22, y: r * 0.88 },
+    ], true);
   } else if (id === 'resistance') {
-    // RESISTENCIA: una batería que se recarga (con un rayo)
-    g.lineStyle(Math.max(2.5, r * 0.2), color, 1).strokeRoundedRect(-r * 0.95, -r * 0.55, r * 1.7, r * 1.1, r * 0.15);
-    g.fillStyle(color, 1).fillRect(r * 0.78, -r * 0.25, r * 0.22, r * 0.5);
-    g.fillTriangle(r * 0.1, -r * 0.45, -r * 0.45, r * 0.08, -r * 0.05, r * 0.08).fillTriangle(-r * 0.15, r * 0.45, r * 0.4, -r * 0.08, 0, -r * 0.08);
+    // RESISTENCIA C: escudo con bandas que sugieren una placa reforzada.
+    g.lineStyle(Math.max(2.5, r * 0.25), color, 1).beginPath()
+      .moveTo(-r * 0.7, -r * 0.53).lineTo(0, -r * 0.75).lineTo(r * 0.7, -r * 0.53)
+      .lineTo(r * 0.64, r * 0.06).lineTo(r * 0.42, r * 0.45).lineTo(0, r * 0.75)
+      .lineTo(-r * 0.42, r * 0.45).lineTo(-r * 0.64, r * 0.06).closePath().strokePath();
+    g.lineStyle(Math.max(2.5, r * 0.25), color, 1)
+      .lineBetween(-r * 0.38, -r * 0.2, r * 0.38, -r * 0.2)
+      .lineBetween(-r * 0.32, r * 0.1, r * 0.32, r * 0.1)
+      .lineBetween(-r * 0.2, r * 0.4, r * 0.2, r * 0.4);
   } else if (id === 'spin') {
-    // EFECTO: una pelota con una curva que la rodea
-    g.fillStyle(color, 1).fillCircle(r * 0.35, r * 0.1, r * 0.42);
-    g.lineStyle(Math.max(2.5, r * 0.22), color, 1).beginPath().arc(0, 0, r * 0.95, Math.PI * 0.75, Math.PI * 1.95, false).strokePath();
-    g.fillTriangle(r * 0.95, -r * 0.55, r * 1.05, r * 0.05, r * 0.55, -r * 0.15);
+    // EFECTO: flecha curva hacia arriba con forma de “)”, como la figura curveR del combo.
+    g.lineStyle(Math.max(2.5, r * 0.26), color, 1).beginPath()
+      .moveTo(0, r * 0.82).lineTo(r * 0.16, r * 0.52).lineTo(r * 0.27, r * 0.2)
+      .lineTo(r * 0.27, -r * 0.1).lineTo(r * 0.16, -r * 0.4).lineTo(0, -r * 0.62).strokePath();
+    g.lineStyle(Math.max(2.5, r * 0.26), color, 1)
+      .lineBetween(-r * 0.3, -r * 0.3, 0, -r * 0.76).lineBetween(r * 0.3, -r * 0.3, 0, -r * 0.76);
   } else {
     g.lineStyle(Math.max(2, r * 0.2), color, 1).strokeCircle(0, 0, r * 0.82);
     g.lineStyle(Math.max(2, r * 0.2), color, 1).strokeCircle(0, 0, r * 0.4);

@@ -1,0 +1,3 @@
+src/scenes/MatchScene.ts(8883,30): error TS2304: Cannot find name 'RESIST_RETURN_TRAIL'.
+src/scenes/MatchScene.ts(8884,62): error TS2304: Cannot find name 'RESIST_RETURN_TRAIL'.
+FIN  

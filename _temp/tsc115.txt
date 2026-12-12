@@ -1,0 +1,8 @@
+src/mascotas/mascotaArt.ts(335,16): error TS2445: Property 'scene' is protected and only accessible within class 'GameObjectFactory' and its subclasses.
+src/mascotas/mascotaArt.ts(343,16): error TS2445: Property 'scene' is protected and only accessible within class 'GameObjectFactory' and its subclasses.
+src/mascotas/mascotaArt.ts(352,49): error TS1361: 'Phaser' cannot be used as a value because it was imported using 'import type'.
+src/mascotas/mascotaArt.ts(356,24): error TS1361: 'Phaser' cannot be used as a value because it was imported using 'import type'.
+src/mascotas/mascotaArt.ts(360,19): error TS1361: 'Phaser' cannot be used as a value because it was imported using 'import type'.
+src/mascotas/mascotaArt.ts(361,10): error TS1361: 'Phaser' cannot be used as a value because it was imported using 'import type'.
+src/mascotas/mascotaArt.ts(361,68): error TS1361: 'Phaser' cannot be used as a value because it was imported using 'import type'.
+FIN  

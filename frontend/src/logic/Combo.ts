@@ -51,11 +51,16 @@ export const COMBO = {
 
 export type PrecisionTarget = { x: number; y: number };
 
-/** Aumenta la curva sin mover el primer bote calculado por aimShot. */
-export function applyComboSpin(ball: { x: number; y: number; vx: number; vy: number; ay?: number }, target: PrecisionTarget, effectiveness: number) {
+/**
+ * Aumenta la curva sin mover el primer bote calculado por aimShot. (usuario) `bulge` = hacia qué lado (+y / -y de la cancha) se ABRE la curva
+ * (la flecha ')' o '(' del gesto); sin él, como antes (la curva se abre al lado contrario del destino)
+ */
+export function applyComboSpin(ball: { x: number; y: number; vx: number; vy: number; ay?: number }, target: PrecisionTarget, effectiveness: number, bulge?: 1 | -1, maxBendK = 1) {
   const flight = (target.x - ball.x) / ball.vx;
   if (!Number.isFinite(flight) || flight <= 0) return;
-  const ay = Math.min(COMBO.spinAy * effectiveness, 8 * COMBO.spinMaxBend / (flight * flight)) * (Math.sign(target.y - ball.y) || 1);
+  // desvío respecto de la recta = ay·t·(t − T)/2: se abre hacia −signo(ay)
+  const sign = bulge ? -bulge : (Math.sign(target.y - ball.y) || 1);
+  const ay = Math.min(COMBO.spinAy * effectiveness, (8 * COMBO.spinMaxBend * maxBendK) / (flight * flight)) * sign;
   ball.vy = (target.y - ball.y) / flight - ay * flight / 2;
   ball.ay = ay;
 }

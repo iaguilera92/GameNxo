@@ -398,3 +398,9 @@
 ===== 11-12-2026, 3:07:08 p. m. · partido vs bot · DEFENSIVO del bot: dash · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
 [3:07:08 p. m.] punto 0-0 · DECIDE safeFeed · a su velocidad le faltan 1.47s (umbral 0,62) · velocidad 316 · objetivo (1338, 423) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (883, 374) · pelota (961, 409, z 107) v (359, -6, 334) · dist 103 · botes 1
 [3:07:30 p. m.] punto 0-0 · DECIDE safeFeed · a su velocidad le faltan 1.46s (umbral 0,62) · velocidad 316 · objetivo (1329, 403) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (874, 386) · pelota (947, 405, z 93) v (359, -24, 371) · dist 91 · botes 1
+
+===== 12-12-2026, 2:15:50 a. m. · partido vs bot · DEFENSIVO del bot: dash · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
+[2:15:50 a. m.] punto 0-0 · DECIDE safeFeed · a su velocidad le faltan 0.98s (umbral 0,62) · velocidad 271 · objetivo (960, 254) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1168, 418) · pelota (268, 451, z 191) v (473, -174, 274) · dist 886 · botes 0
+
+===== 12-12-2026, 2:43:43 a. m. · partido vs bot · DEFENSIVO del bot: dash · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
+[2:43:43 a. m.] punto 0-0 · DECIDE safeFeed · a su velocidad le faltan 0.66s (umbral 0,62) · velocidad 271 · objetivo (1180, 267) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1160, 443) · pelota (361, 467, z 152) v (821, -135, 187) · dist 784 · botes 0

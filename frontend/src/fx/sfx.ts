@@ -6,6 +6,7 @@ import Phaser from 'phaser';
  * Qué suena y dónde (MatchScene, salvo el último; todos para usuario, bot y rival online):
  *  ball-saque-1                  golpe del saque (normal y con efecto)
  *  ball-saque-2                  REMATE del globo (salto en el círculo)
+ *  disparo                       golpe del COMBO (cualquier pasiva)
  *  electricidad                  choque eléctrico del golpe cargado al 100 %
  *  dash-1 / dash-electirco-1     DEFENSIVO DASH (eléctrico si su ESPECIAL es el de rayo)
  *  dash-shadow / -jump / -destello   SOMBRA / SUPERSALTO / DESTELLO
@@ -65,6 +66,7 @@ export const SFX_FILES: Record<string, string> = {
   'ulti-sombra-luz': 'mp3/ulti-sombra-luz.mp3', // (18-11-2026) golpe de la ULTI de SOMBRA y de LUZ (InfernoFx.infernoSound.impact)
   'ulti-legendaria-1': 'mp3/ulti-legendaria-1.mp3',
   'ulti-legendaria-energia': 'mp3/ulti-legendaria-energia.mp3', // (18-11-2026) golpe final de la ULTI BOLA DE ENERGÍA (antes inferno.mp3) // (18-11-2026) smash final de la ULTI HURACÁN (InfernoFx.infernoSound.impact)
+  disparo: 'mp3/disparo.mp3', // (cambio 928, usuario) golpe del COMBO (todas las pasivas; tú, el bot y el rival online)
   'jump-super-smash': 'mp3/jump-super-smash.mp3', // (09-12-2026, peso: de .m4a 201 kbps a .mp3 96 kbps; original en _temp/respaldo_oficial/audio/) (09-12-2026, usuario) despegue del salto del SUPER SMASH (defensiveFx.superSmashTakeoff: tú, el bot y el rival online)
 };
 

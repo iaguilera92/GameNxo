@@ -1,0 +1,4 @@
+src/scenes/MatchScene.ts(664,7): error TS6133: 'G9C_SPIN_BEHIND_T' is declared but its value is never read.
+src/scenes/MatchScene.ts(667,7): error TS6133: 'G9C_SPIN_WALK' is declared but its value is never read.
+src/scenes/MatchScene.ts(4793,11): error TS6133: 'precision' is declared but its value is never read.
+FIN  

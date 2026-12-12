@@ -43,6 +43,11 @@ test('sanitizeHit: el indicador de Combo solo viaja en devoluciones', () => {
   assert.equal(sanitizeHit({ ...hit, combo: true })?.combo, undefined);
   assert.equal(sanitizeHit({ ...hit, kind: 'hit', combo: true, spinCombo: true })?.spinCombo, true);
   assert.equal(sanitizeHit({ ...hit, kind: 'hit', spinCombo: true })?.spinCombo, undefined);
+  // (cambio 932) empuje del COMBO: solo con combo y como mucho 2000 ms
+  assert.equal(sanitizeHit({ ...hit, kind: 'hit', combo: true, comboPush: 1500 })?.comboPush, 1500);
+  assert.equal(sanitizeHit({ ...hit, kind: 'hit', combo: true, comboPush: 99999 })?.comboPush, 2000);
+  assert.equal(sanitizeHit({ ...hit, kind: 'hit', comboPush: 1500 })?.comboPush, undefined);
+  assert.equal(sanitizeHit({ ...hit, kind: 'hit', combo: true, comboPush: -5 })?.comboPush, undefined);
 });
 
 test('sanitizeAction: tipo permitido y datos acotados', () => {

@@ -205,6 +205,8 @@ export interface HitMsg {
   chargePerfect?: boolean;
   /** La devolución usa el combo de la pasiva del actor. */
   combo?: boolean;
+  /** (cambio 932) COMBO: ms que el rival queda arrastrado al devolverlo (según la figura; 0..2000) */
+  comboPush?: number;
   spinCombo?: boolean;
   defensive?: boolean;
   rallyFault?: 'net' | 'out';

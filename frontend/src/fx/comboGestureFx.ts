@@ -4,10 +4,12 @@ import Phaser from 'phaser';
  * (cambio 895-896, usuario) FIGURAS DEL GESTO DEL COMBO hechas solo de CÍRCULOS (sin líneas): círculos rellenos del color de la pasiva que
  * bajan desde arriba, uno tras otro (165 ms entre uno y otro con 3; ~0,5 s en total), y se acomodan formando la figura con un pequeño pulso.
  * Al completarla, los círculos brillan y aparece la mira; si falla, se separan suavemente y se apagan (el COMBO sale debilitado).
- *   AGILIDAD: triángulo · PRECISIÓN: X · FUERZA: V invertida · RESISTENCIA: aro · EFECTO: cuadrado (cambio 910: antes PRECISIÓN cuadrado y EFECTO X) (cada figura, con varios círculos en su contorno)
+ *   AGILIDAD: rayo en zigzag (cambio 917; antes triángulo) · PRECISIÓN: X · FUERZA: flecha hacia arriba (cambio 914; antes V invertida) · RESISTENCIA: aro · EFECTO: flecha curva, ')' o '(' según tu lado (cambio 915; antes cuadrado) (cambio 910: antes PRECISIÓN cuadrado y EFECTO X) (cada figura, con varios círculos en su contorno)
  * Solo dibujo (Graphics que se redibuja mientras dura la pausa del COMBO); la lógica del gesto está en MatchScene.
  */
-export type GestureShape = 'x' | 'square' | 'v' | 'circle' | 'triangle';
+export type GestureShape = 'x' | 'square' | 'v' | 'circle' | 'triangle' | 'arrow' | 'curveR' | 'curveL' | 'bolt';
+/** (cambio 915) figuras de DOS deslizamientos (palo y cabeza), uno por trazo */
+export const isArrowShape = (s: GestureShape) => s === 'arrow' || s === 'curveR' || s === 'curveL';
 
 type Pt = { x: number; y: number };
 export interface ShapeLayout {
@@ -17,18 +19,27 @@ export interface ShapeLayout {
   strokes: Pt[][];
   /** radio de cada círculo */
   r: number;
+  /** (cambio 914) a qué trazos pertenece cada círculo (el vértice que comparten dos trazos, en los dos) */
+  dotStrokes: number[][];
 }
 
 /**
  * (cambio 898, usuario: "la idea es que sean VARIOS círculos que formen la figura, un poco más grande") los círculos van a lo largo de todo el
  * contorno de la figura, cada ~`gap` px (en cada esquina hay uno), no solo en las esquinas.
  */
-function dotsAlong(strokes: Pt[][], gap: number): Pt[] {
+function dotsAlong(strokes: Pt[][], gap: number): { dots: Pt[]; dotStrokes: number[][] } {
   const out: Pt[] = [];
+  const owners: number[][] = [];
+  let si = 0;
   const add = (p: Pt) => {
-    if (!out.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < gap * 0.5)) out.push(p);
+    const k = out.findIndex((q) => Math.hypot(q.x - p.x, q.y - p.y) < gap * 0.5);
+    if (k < 0) {
+      out.push(p);
+      owners.push([si]);
+    } else if (!owners[k].includes(si)) owners[k].push(si);
   };
-  for (const s of strokes) {
+  for (const [idx, s] of strokes.entries()) {
+    si = idx;
     for (let i = 1; i < s.length; i++) {
       const a = s[i - 1];
       const b = s[i];
@@ -37,7 +48,7 @@ function dotsAlong(strokes: Pt[][], gap: number): Pt[] {
     }
     add(s[s.length - 1]);
   }
-  return out;
+  return { dots: out, dotStrokes: owners };
 }
 
 /** `ringPx` (cambio 904): radio del ARO en px de pantalla (el del escudo de RESISTENCIA); sin él, el de siempre */
@@ -45,9 +56,9 @@ export function shapeLayout(shape: GestureShape, big = false, ringPx?: number): 
   const K = big ? 1.25 : 1;
   const r = Math.round(12 * K); // (cambio 902, usuario) círculos más grandes en todas las figuras (antes 9)
   const gap = 35 * K; // (cambio 900, usuario) un poco menos de círculos (antes 24); (cambio 902) 35 con los círculos más grandes
-  const make = (strokes: Pt[][]): ShapeLayout => {
+  const make = (strokes: Pt[][], g = gap): ShapeLayout => {
     const sc = strokes.map((s) => s.map((p) => ({ x: p.x * K, y: p.y * K })));
-    return { r, strokes: sc, dots: dotsAlong(sc, gap) };
+    return { r, strokes: sc, ...dotsAlong(sc, g) };
   };
   if (shape === 'triangle') {
     const h = 64;
@@ -61,6 +72,37 @@ export function shapeLayout(shape: GestureShape, big = false, ringPx?: number): 
   if (shape === 'v') {
     // V INVERTIDA (Λ): abajo a la izquierda, arriba al centro, abajo a la derecha
     return make([[{ x: -50, y: 42 }, { x: 0, y: -46 }, { x: 50, y: 42 }]]);
+  }
+  if (shape === 'arrow') {
+    // (cambio 914, usuario) FUERZA: FLECHA hacia arriba en DOS deslizamientos: el palo (de abajo a la punta) y la cabeza (Λ); la punta es de los dos
+    // (usuario) palo más largo, con los mismos círculos que la flecha curva de EFECTO (la cola baja hasta y 87)
+    const tip = { x: 0, y: -52 };
+    return make([[{ x: 0, y: 87 }, tip], [{ x: -40, y: -10 }, tip, { x: 40, y: -10 }]]);
+  }
+  if (shape === 'bolt') {
+    // (cambio 917, usuario) AGILIDAD: RAYO en zigzag (⚡), UN solo deslizamiento: de arriba a la derecha, baja a la izquierda, cruza a la
+    // derecha y baja a la punta de abajo a la izquierda
+    // (usuario: "le faltan círculos, se ve muy fácil") más grande y con los círculos más juntos (0,7 de la separación de siempre)
+    // (usuario) los círculos muy cerca pero sin tocarse: separación = 2 radios + 6 px
+    return make([[{ x: 26, y: -84 }, { x: -24, y: -6 }, { x: 24, y: 6 }, { x: -26, y: 84 }]], Math.max(gap * 0.7, 2 * r + 6));
+  }
+  if (shape === 'curveR' || shape === 'curveL') {
+    // (cambio 915, usuario) EFECTO: FLECHA CURVA, como irá el efecto: el palo se abre hacia afuera, ')' (curveR, tu personaje a la derecha) o
+    // '(' (curveL, a la izquierda), con la cabeza (Λ) en la punta, girada siguiendo la curva. Dos deslizamientos, como la flecha de FUERZA
+    const sg = shape === 'curveR' ? 1 : -1;
+    const B = 28;
+    const tip = { x: 0, y: -52 };
+    // (usuario: "la ')' quedó chueca") curva PAREJA de la cola (y 87, un círculo más) a la punta, sin el tramo recto de antes
+    const L = 139;
+    const shaft = Array.from({ length: 11 }, (_, i) => {
+      const t = i / 10;
+      return { x: sg * B * Math.sin(Math.PI * t), y: 87 - L * t };
+    });
+    shaft[10] = tip;
+    // la cabeza sigue en parte la dirección de la punta (del todo quedaría casi paralela al palo)
+    const a = Math.atan2(-sg * B * Math.PI, L) * 0.6;
+    const rot = (p: Pt) => ({ x: tip.x + p.x * Math.cos(a) - p.y * Math.sin(a), y: tip.y + p.x * Math.sin(a) + p.y * Math.cos(a) });
+    return make([shaft, [rot({ x: -42, y: 40 }), tip, rot({ x: 42, y: 40 })]]);
   }
   if (shape === 'circle') {
     // (cambio 904, usuario) del tamaño del escudo de RESISTENCIA si se pasa ringPx; tantos círculos como entren a la separación de siempre
@@ -112,13 +154,31 @@ export interface ShapeState {
   aim?: boolean;
   /** (cambio 901) ms desde que el dedo borró el círculo `j` (undefined = sigue) */
   eatenAgo?: (j: number) => number | undefined;
+  /** (usuario) soltó sin completar: los círculos vuelven en su sitio, con el color de la pasiva los acertados y en ROJO los que no (cambio 919); `sloppy` = garabato, todos rojos */
+  result?: { ago: number; sloppy: boolean };
 }
+const RESULT_MISS = 0xff4d5e;
 /** lo que tarda en desaparecer un círculo que tocó el dedo */
 const EAT_MS = 170;
 
 export function drawGestureShape(g: Phaser.GameObjects.Graphics, cx: number, cy: number, zoom: number, l: ShapeLayout, color: number, st: ShapeState) {
   const n = l.dots.length;
   const z = 1 / zoom;
+  if (st.result) {
+    const pop = easeOutBack(clamp01(st.result.ago / 220));
+    l.dots.forEach((d, i) => {
+      // (cambio 919, usuario) los acertados vuelven como eran (color de la pasiva) y los fallados IGUALES pero en ROJO, sin la X
+      const hit = !st.result!.sloppy && st.eatenAgo?.(i) !== undefined;
+      const col = hit ? color : RESULT_MISS;
+      const p = { x: cx + d.x * z, y: cy + d.y * z };
+      const r = l.r * (0.6 + 0.4 * pop) * z;
+      g.fillStyle(col, 0.22).fillCircle(p.x, p.y, r + 7 * z); // halo
+      g.fillStyle(col, 0.92).fillCircle(p.x, p.y, r);
+      g.lineStyle(4 * z, mixWhite(col, 0.45), 1).strokeCircle(p.x, p.y, r);
+      g.fillStyle(0xffffff, 0.35).fillCircle(p.x - r * 0.3, p.y - r * 0.32, r * 0.32); // brillo
+    });
+    return;
+  }
   const fk = st.fail !== undefined ? easeOut(clamp01(st.fail / 450)) : 0;
   const dk = st.done !== undefined ? clamp01(st.done / 260) : 0;
   const ok = st.other !== undefined ? clamp01(st.other / 250) : 0;

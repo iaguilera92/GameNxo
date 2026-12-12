@@ -82,6 +82,9 @@ export function sanitizeHit(d: unknown): HitMsg | null {
   if (d.shock === true) out.shock = true;
   if (d.kind === 'hit' && d.combo === true) out.combo = true;
   if (out.combo && d.spinCombo === true && !out.power && !out.inferno) out.spinCombo = true;
+  // (cambio 932) empuje del COMBO: solo con combo, entre 0 y 2000 ms (el doble del de la ZONA)
+  const comboPush = num(d.comboPush);
+  if (out.combo && comboPush !== null && comboPush > 0) out.comboPush = Math.min(2000, Math.round(comboPush));
   if (d.defensive === true) out.defensive = true;
   if (d.kind === 'hit' && (d.rallyFault === 'net' || d.rallyFault === 'out')) out.rallyFault = d.rallyFault;
   if (d.serveSpin === true) out.serveSpin = true;

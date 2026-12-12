@@ -123,7 +123,7 @@ export const CHARACTERS = {
       cutAt: { 3: { '2/7': 284, '5/4': 668, '5/5': 668 } },
       serveRacket: { normal: { dx: -10, z: 148 }, spin: { dx: -19, z: 146 } }, // hoja 2 del 12-11-2026 (raqueta a la izquierda de la imagen)
     },
-    ulti: {},
+    ulti: { hold: 3, preStrike: 4, impact: 6 }, // (usuario) carga = cuadro 4 (raqueta arriba), luego 5 y 6, contacto en el 7
   },
   mai: {
     view: 'back',
@@ -143,7 +143,7 @@ export const CHARACTERS = {
     view: 'front',
     dir: 'Mai/rival',
     prefix: 'pj-mai-rival',
-    ulti: { greenDetails: true },
+    ulti: { greenDetails: true, hold: 3, preStrike: 4, impact: 6 }, // (usuario) carga = cuadro 4, contacto en el 7
     serveRacket: { normal: { dx: -22, z: 127 }, spin: { dx: 20, z: 157 } }, // medido a ojo sobre serve.webp / serve-spin.webp HD, frame 5 (17-11-2026)
   },
 };

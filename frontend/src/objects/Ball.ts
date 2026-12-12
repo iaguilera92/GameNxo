@@ -266,6 +266,10 @@ const SPIN_SERVE_COLOR = 0x63ffc2;
 const COMBO_STRENGTH_COLOR = 0xff4d5e;
 /** (03-12-2026) estela del COMBO de PRECISIÓN: el morado de su pasiva (characterPassives) */
 const COMBO_PRECISION_COLOR = 0xa66bff;
+/** (usuario) el color del COMBO (la estrella): con la figura al 100 % el rastro es arcoíris sobre este dorado */
+const COMBO_STAR_COLOR = 0xfff6cf;
+/** (usuario: que se vea un poco más) rastro de la ESTRELLA: ancho (FUERZA = 2), brillo, tamaño y frecuencia de sus destellos (s) */
+const STAR_TRAIL = { width: 1.45, boost: 1.1, spark: 1.35, sparkEvery: 0.03 }; // (usuario: "más estrella, más blanco y brillo") casi blanco dorado
 
 /** Color base del fieltro (amarillo verdoso de pelota de tenis). */
 const BALL_FELT = 0xd7f53a;
@@ -397,6 +401,15 @@ export class Ball {
   }
 
   /** (03-12-2026, usuario) COMBO de PRECISIÓN: estela del color de su pasiva (morado) hasta el próximo golpe */
+  /**
+   * (usuario) rastro del golpe del COMBO: figura al 100 % = el de la ESTRELLA (arcoíris, el color del COMBO); si no, del color de la pasiva.
+   * Manda sobre los rastros propios de cada pasiva. Se quita con el siguiente golpe (setKind)
+   */
+  private comboTrail: { color: number; star: boolean } | null = null;
+  setComboTrail(color: number | null, star = false) {
+    this.history = [];
+    this.comboTrail = color === null ? null : { color, star };
+  }
   private comboPrecision = false;
   setComboPrecision(on: boolean) {
     if (on !== this.comboPrecision) this.history = [];
@@ -518,6 +531,7 @@ export class Ball {
    * sus golpes): tiñe la estela de los golpes normales y añade chispas si el estilo las tiene.
    */
   setKind(k: ShotKind, charged = false, look?: TrailLook) {
+    this.comboTrail = null;
     this.setComboSpin(false);
     this.setComboStrength(false);
     this.setComboPrecision(false);
@@ -699,7 +713,7 @@ export class Ball {
     const styled = this.look && (this.kind === 'normal' || this.kind === 'side') ? this.look.trail : null;
     // golpe NORMAL y CRUZADO (izquierda / derecha) sin estilo equipado (POR DEFECTO): sin estela. (09-12-2026, usuario) el cruzado ya no deja
     // su estela azul por defecto: el azul es la ESTELA AZUL (style:blue), premio sorpresa del Pase
-    if (!this.power && (this.kind === 'normal' || this.kind === 'side') && !this.look && !this.comboSpinActive && !this.comboStrength && !this.comboPrecision && !this.spinServeTrail) {
+    if (!this.power && (this.kind === 'normal' || this.kind === 'side') && !this.look && !this.comboSpinActive && !this.comboStrength && !this.comboPrecision && !this.spinServeTrail && !this.comboTrail) {
       this.history = [];
       this.trail.clear();
       this.fxParts.tick(null, air.sx, sy, scale, dt); // deja que se apaguen solas las partículas del golpe anterior
@@ -708,16 +722,22 @@ export class Ball {
     }
     // globo y cortita conservan SIEMPRE su color (el refuerzo del golpe solo ensancha la estela, no la tiñe)
     const fixed = !this.power && (this.kind === 'lob' || this.kind === 'drop');
-    const col = this.comboStrength ? COMBO_STRENGTH_COLOR : this.comboPrecision ? COMBO_PRECISION_COLOR : this.comboSpinActive ? COMBO_SPIN_COLOR : this.spinServeTrail ? SPIN_SERVE_COLOR : fixed ? TRAIL_COLOR[this.kind] : this.boost > 0.2 ? this.boostColor : this.power ? SMASH_LOOK[this.el].ball.trail : styled ?? TRAIL_COLOR[this.kind];
+    const col = this.comboTrail ? (this.comboTrail.star ? COMBO_STAR_COLOR : this.comboTrail.color) : this.comboStrength ? COMBO_STRENGTH_COLOR : this.comboPrecision ? COMBO_PRECISION_COLOR : this.comboSpinActive ? COMBO_SPIN_COLOR : this.spinServeTrail ? SPIN_SERVE_COLOR : fixed ? TRAIL_COLOR[this.kind] : this.boost > 0.2 ? this.boostColor : this.power ? SMASH_LOOK[this.el].ball.trail : styled ?? TRAIL_COLOR[this.kind];
     if (this.look?.sparkle && !this.power && this.sprite.visible) this.emitSparks(dt, air.sx, sy, scale, ground.sy);
     this.history.push({ x: air.sx, y: sy, col });
     if (this.history.length > 20) this.history.shift();
     this.trail.clear();
     // efecto de pelota del estilo equipado (fx/ballTrailFx.ts): solo en los golpes normales con estilo, no en globos ni poderes
-    const fx: TrailFx = styled !== null && !fixed && !this.power && !this.comboSpinActive && !this.comboStrength && !this.comboPrecision ? this.look?.fx ?? 'plain' : 'plain';
-    const boost = this.comboStrength ? Math.max(this.boost, 0.9) : this.comboPrecision ? Math.max(this.boost, 0.8) : this.comboSpinActive ? Math.max(this.boost, 0.78) : this.spinServeTrail ? Math.max(this.boost, 0.78) : this.boost;
+    // (usuario) la ESTRELLA: estrellitas en el rastro (no arcoíris) y destellos (emitSparks)
+    if (this.comboTrail?.star && this.sprite.visible) {
+      this.emitSparks(dt, air.sx, sy, scale * STAR_TRAIL.spark, ground.sy);
+      if (this.sparkTimer > 0) this.sparkTimer = Math.min(this.sparkTimer, STAR_TRAIL.sparkEvery); // (usuario) más destellos
+    }
+    const fx: TrailFx = this.comboTrail?.star ? 'stars' : styled !== null && !fixed && !this.power && !this.comboSpinActive && !this.comboStrength && !this.comboPrecision && !this.comboTrail ? this.look?.fx ?? 'plain' : 'plain';
+    const boost = this.comboTrail ? Math.max(this.boost, this.comboTrail.star ? STAR_TRAIL.boost : 0.9) : this.comboStrength ? Math.max(this.boost, 0.9) : this.comboPrecision ? Math.max(this.boost, 0.8) : this.comboSpinActive ? Math.max(this.boost, 0.78) : this.spinServeTrail ? Math.max(this.boost, 0.78) : this.boost;
     // FUERZA: el doble de ancha
-    drawRibbon(this.trail, this.history, { scale: scale * (this.comboStrength ? 2 : 1), charged: this.charged, boost, fx, now: this.scn.time.now });
+    // FUERZA: el doble de ancha; (usuario) la ESTRELLA, algo más ancha (sin llegar a la de FUERZA)
+    drawRibbon(this.trail, this.history, { scale: scale * (this.comboStrength ? 2 : this.comboTrail?.star ? STAR_TRAIL.width : 1), charged: this.charged, boost, fx, now: this.scn.time.now });
     if (this.comboStrength && this.sprite.visible) this.emitStrength(dt, air.sx, sy, scale, ground.sy);
     if (this.fxParts.g.depth !== depth) this.fxParts.g.setDepth(depth);
     this.fxParts.tick(fx !== 'plain' && this.sprite.visible ? fx : null, air.sx, sy, scale, dt);
@@ -782,6 +802,7 @@ export class Ball {
 
   clearTrail() {
     this.setComboSpin(false);
+    this.comboTrail = null;
     this.setComboStrength(false);
     this.setComboPrecision(false);
     this.history = [];

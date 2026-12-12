@@ -323,12 +323,43 @@ export function petDashFx(add: Phaser.GameObjects.GameObjectFactory, tweens: Pha
   ghostAt.set(spr, now);
   const g = add.sprite(spr.x, spr.y, spr.texture.key, spr.frame.name).setOrigin(spr.originX, spr.originY).setScale(spr.scaleX, spr.scaleY)
     .setFlipX(spr.flipX).setDepth(spr.depth - 0.05).setAlpha(0.32).setTintFill(col);
+  const g0x = g.x;
   // (10-12-2026, usuario: "que no dure tanto") la silueta se apaga antes: 130 ms (antes 220) y algo más tenue al salir (0,32)
-  tweens.add({ targets: g, alpha: 0, x: g.x - dir * 8, duration: 130, ease: 'Quad.easeOut', onComplete: () => g.destroy() });
+  // (usuario: "las sombras quedan sobre la mascota") la mascota se mueve y cambia de profundidad: el rastro se mantiene SIEMPRE debajo de ella
+  const below = (o: Phaser.GameObjects.Components.Depth, k: number) => () => {
+    if (spr.active && o.depth > spr.depth - k) o.setDepth(spr.depth - k);
+  };
+  // (usuario: en el partido el rastro no era igual que en EN ACCIÓN) en el partido el DEFENSIVO congela la escena (SmashCinematic pausa TODOS
+  // los tweens) y las siluetas se quedaban sin apagarse. Ahora se apagan con su propio reloj (tiempo real), igual en el partido y en la demo
+  void tweens;
+  fadeReal(g, 130, (k) => {
+    g.setAlpha(0.32 * (1 - k * (2 - k))).setX(g0x - dir * 8 * k);
+    below(g, 0.05)();
+  });
   const h = spr.displayHeight;
   const ln = add.rectangle(spr.x - dir * spr.displayWidth * 0.3, spr.y - h * (0.1 + Math.random() * 0.5), h * (0.35 + Math.random() * 0.3), Math.max(2, h * 0.03), col, 0.75)
     .setOrigin(dir > 0 ? 1 : 0, 0.5).setDepth(spr.depth - 0.04);
-  tweens.add({ targets: ln, alpha: 0, scaleX: 0.2, x: ln.x - dir * h * 0.4, duration: 150, onComplete: () => ln.destroy() });
+  const l0x = ln.x;
+  fadeReal(ln, 150, (k) => {
+    ln.setAlpha(0.75 * (1 - k)).setScale(1 - 0.8 * k, 1).setX(l0x - dir * h * 0.4 * k);
+    below(ln, 0.04)();
+  });
+}
+/** (usuario) anima `o` durante `ms` de tiempo REAL (aunque los tweens de la escena estén pausados) y lo destruye al terminar */
+function fadeReal(o: Phaser.GameObjects.GameObject, ms: number, step: (k: number) => void) {
+  const scene = o.scene;
+  const t0 = performance.now();
+  const tick = () => {
+    if (!o.active) return void scene.events.off('postupdate', tick);
+    const k = Math.min(1, (performance.now() - t0) / ms);
+    step(k);
+    if (k >= 1) {
+      scene.events.off('postupdate', tick);
+      o.destroy();
+    }
+  };
+  scene.events.on('postupdate', tick);
+  o.once('destroy', () => scene.events.off('postupdate', tick));
 }
 
 export function dogDefHitMs(runMs: number, petId?: string) {

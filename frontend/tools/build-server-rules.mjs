@@ -26,7 +26,8 @@ const r = await build({
 // huella: el contenido de cada archivo que entró al paquete (si cambia uno, hay que volver a generarlo)
 const inputs = Object.keys(r.metafile.inputs).map((f) => relative(front, join(process.cwd(), f)).replace(/\\/g, '/')).sort();
 const h = createHash('sha256');
-for (const f of inputs) h.update(f).update(readFileSync(join(front, f)));
+// (cambio 933) sin importar los finales de línea (Windows CRLF / servidor LF): si no, la huella no coincide entre máquinas
+for (const f of inputs) h.update(f).update(readFileSync(join(front, f), 'utf8').replace(/\r\n/g, '\n'));
 const hash = h.digest('hex').slice(0, 16);
 const code = r.outputFiles[0].text;
 if (/from ["']phaser["']/.test(code)) throw new Error('el paquete del servidor no puede usar Phaser');

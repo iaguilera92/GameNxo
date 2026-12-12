@@ -97,13 +97,13 @@
       }
     },
     "combo-agility": {
-      "file": "combo-agility.webp",
+      "file": "combo-agility-prueba.png",
       "frames": 8,
       "fps": 8,
       "loop": false,
       "cell": {
-        "w": 450,
-        "h": 420
+        "w": 384,
+        "h": 512
       },
       "origin": {
         "x": 0.5,

@@ -6,7 +6,7 @@ import { type InfernoPower, infernoPowerOf } from '../domain/infernoPowers';
 import type { CineProfile } from './SmashCinematic';
 import { DRAGON_BALL, KRAKEN_BALL, LAVA_BALL, PRISM_BALL, PAINT_BALL, SMASH_IMPACT_ART, DropZeroFx } from './smashElementFx';
 import { BarrageTrail, addBarragePreview, barrageFan, isShown } from './barrageFx';
-import { EnergyBallFx, addEnergyPreview, energyBurst, previewTicker } from './energyBallFx';
+import { EnergyBallFx, addEnergyPreview, previewTicker } from './energyBallFx';
 import { HurricaneBallFx, addHurricanePreview, hurricaneBurst } from './hurricaneFx';
 
 /**
@@ -1352,7 +1352,7 @@ export function infernoImpactFx(scene: Phaser.Scene, x: number, y: number, k: nu
     return;
   }
   if (el === 'energy') {
-    energyBurst(scene, x, y, k); // (17-11-2026) BOLA DE ENERGÍA: aros y rayos blancos y celestes
+    // (09-12-2026, usuario) BOLA DE ENERGÍA: sin los aros y rayos blancos y celestes; el golpe lo dibuja el sprite de la ULTI (ultiImpactFx, de quien llama) y aquí queda solo el brillo
     return;
   }
   if (el === 'hurricane') {

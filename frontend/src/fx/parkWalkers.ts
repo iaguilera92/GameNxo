@@ -60,8 +60,8 @@ interface WalkSet {
 const FARM_WALKERS: WalkSet = {
   key: 'farm-animals',
   meta: FARM,
-  // El pasto detrás de la valla queda por encima de los postes (y ~294).
-  path: { feetY: 281, x0: -100, x1: 1636, adultH: 94 },
+  // Sendero de pasto justo detrás de la valla en el lienzo lógico alto de 977 px.
+  path: { feetY: 179, x0: -64, x1: 1041, adultH: 60 },
   shadow: true,
   walkers: [
     { speed: 68, fps: 5 }, // vaca
@@ -80,12 +80,12 @@ const SETS: Record<string, WalkSet> = {
        * (19-11-2026, usuario) pies sobre el PASEO que cruza toda la imagen detrás del muro (vereda de y 274 a ~312): en y 284 quedan por encima
        * de las rejas de los costados (empiezan en y ~287), así se ven enteros de un borde al otro
        */
-      feetY: 277, // (23-11-2026) v14: borde del muro en y ~232 (1254), paseo encima; 267 -> 277. v13: 277 -> 267. (22-11-2026) imagen nueva: paseo de y ~213 a ~237 (en 1254) detrás del muro
+      feetY: 176, // Paseo superior detrás del muro en el lienzo lógico alto de 977 px.
       /** tramo que recorren: de fuera de la imagen por un lado a fuera por el otro (sin desaparecer) */
-      x0: -70,
-      x1: 1606,
+      x0: -45,
+      x1: 1022,
       /** alto de un adulto en px de la imagen (las bancas miden ~45) */
-      adultH: 90, // (23-11-2026, usuario) un poco más grandes otra vez: 78 -> 90 (+15 %); antes 66 -> 78 (+18 %). (22-11-2026) hoja nueva: el más alto es la niña en patines (casco + patines); la abuela queda en ~57 y la silla en ~52
+      adultH: 57,
     },
     walkers: [
       // (22-11-2026, usuario) hoja nueva de 8 cuadros por fila
@@ -98,15 +98,14 @@ const SETS: Record<string, WalkSet> = {
   'ambiente-4': {
     key: 'snow-walkers',
     meta: SNOW,
-    // Pasillo nevado sobre la reja (y ≈ 220–230 en ambiente-4, 1254 px). Antes
-    // y=275 ponía los pies dentro de la malla y parecía que caminaban sobre ella.
-    path: { feetY: 225, x0: -90, x1: 1626, adultH: 56 },
+    // Pasillo nevado sobre la reja: el recorrido cubre el ancho del lienzo lógico de 962 px.
+    path: { feetY: 168, x0: -70, x1: 1032, adultH: 56 },
     walkers: [
       { speed: 34, fps: 8 }, // persona con bufanda
       { speed: 30, fps: 8 }, // chica con husky
       { speed: 38, fps: 9 }, // niño con trineo
-      // Baja por debajo de las casas y se desvanece al llegar al pie de la ladera, antes del paseo.
-      { speed: 45, fps: 10, maxPlays: 2, slope: { x0: 1270, y0: 201, x1: 1020, y1: 264, adultH: 40 } },
+      // El esquiador cruza en diagonal la ladera superior derecha.
+      { speed: 45, fps: 10, maxPlays: 2, slope: { x0: 940, y0: 72, x1: 730, y1: 164, adultH: 40 } },
     ],
   },
   'ambiente-granja-1v1': FARM_WALKERS,
@@ -125,17 +124,17 @@ const SETS: Record<string, WalkSet> = {
     faceLeft: true,
     noFade: true,
     shadow: true,
-    front: { key: 'city-front', file: 'assets/ambientes/ambiente-3-frente.webp', x: 0, y: 183.73, w: 538.95, h: 330.72 },
-    path: { feetY: 316, x0: 416, x1: -245, adultH: 46 }, // (no se usa: todos van por `slope`)
+    front: { key: 'city-front', file: 'assets/ambientes/ambiente-3-frente.webp', x: 0, y: 170, w: 343, h: 210 },
+    path: { feetY: 201, x0: 265, x1: -156, adultH: 29 }, // (no se usa: todos van por `slope`)
     // (23-11-2026, usuario) hoja v2 de ChatGPT en el estilo del ambiente (contorno grueso, luz de atardecer, faros encendidos): 6 cuadros por fila
     // (23-11-2026, usuario) imagen v3: la calle tiene 2 carriles del mismo sentido (línea blanca discontinua al medio); van por el medio de
     // cada uno. Medidos en 1254 (_temp/carriles-a3.mjs): vereda de arriba de (340,216) a (10,237), línea discontinua de (335,239) a (37,310),
     // riel de la reja de (335,277) a (37,391). Pies: lejano justo sobre la línea, cercano justo sobre la reja (las ruedas de adelante del 3/4).
     lanes: [
-      { x0: 502, y0: 267, x1: -245, y1: 445, adultH: 28, adultH1: 112 },
-      { x0: 502, y0: 298, x1: -245, y1: 584, adultH: 34, adultH1: 135 },
+      { x0: 319, y0: 170, x1: -156, y1: 283, adultH: 18, adultH1: 71 },
+      { x0: 319, y0: 190, x1: -156, y1: 371, adultH: 22, adultH1: 86 },
     ],
-    walkers: [0, 1, 2, 3].map((i) => ({ speed: [125, 115, 120, 95][i], fps: 10, slope: { x0: 502, y0: 298, x1: -245, y1: 584, adultH: 34, adultH1: 135 } })),
+    walkers: [0, 1, 2, 3].map((i) => ({ speed: [125, 115, 120, 95][i], fps: 10, slope: { x0: 319, y0: 190, x1: -156, y1: 371, adultH: 22, adultH1: 86 } })),
   },
 };
 const MAX_AT_ONCE = 2;

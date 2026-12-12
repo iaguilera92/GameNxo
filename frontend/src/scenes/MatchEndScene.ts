@@ -160,6 +160,8 @@ const RESULT_PANEL_SIDE_PADDING = 0.02;
 const MAP_ZOOM_END = 0.74;
 /** (23-11-2026, usuario) cuánto MÁS cerca que "imagen entera en pantalla" queda el mapa en la pantalla de resultados */
 const MAP_FIT_CLOSER = 1.3;
+/** (09-12-2026) el alejamiento llega por lo menos a esta fracción del zoom con que empieza (siempre se nota) */
+const MAP_OUT_MIN = 0.75;
 
 // (17-11-2026) moneda: imagen moneda-1.webp — la moneda dibujada local (drawCoin) se quitó: ahora coinIcon (ui/wheelArt)
 
@@ -1738,7 +1740,11 @@ export class MatchEndScene extends Phaser.Scene {
     if (!fr || !cam) return false;
     // (23-11-2026, usuario) "no alejes tanto": antes la imagen entera cabía en la pantalla (en un teléfono alto quedaban franjas grandes
     // arriba y abajo). Ahora se aleja hasta 1,3× ese zoom (los costados los cubren las copias espejadas) sin pasar del que tenía.
-    const z = Math.min(cam.zoom, Math.min(cam.width / fr.w, cam.height / fr.h) * MAP_FIT_CLOSER);
+    // (09-12-2026, usuario: "no se fue alejando") el final ya no acerca a 0,9: se parte del zoom normal del partido (0,85) y, en muchos teléfonos, el
+    // 1,3× del encuadre quedaba MÁS cerca que eso (z = cam.zoom: no se movía). Ahora SIEMPRE se aleja (al menos hasta MAP_OUT_MIN del zoom de partida)
+    // y nunca más allá de que la imagen entera quepa en la pantalla
+    const fitFull = Math.min(cam.width / fr.w, cam.height / fr.h);
+    const z = Math.min(cam.zoom * 0.95, Math.max(fitFull, Math.min(cam.zoom * MAP_OUT_MIN, fitFull * MAP_FIT_CLOSER)));
     const ms = 4200;
     cam.pan(fr.cx, fr.cy, ms, 'Sine.easeInOut', true);
     cam.zoomTo(z, ms, 'Sine.easeInOut', true);
@@ -1777,7 +1783,7 @@ export class MatchEndScene extends Phaser.Scene {
     const feetY = ms?.player?.ch?.y;
     const cam = ms?.cameras?.main;
     if (feetY === undefined || !cam) return;
-    const zEnd = this.duel() ? MAP_ZOOM_END : 0.9; // el zoom al que termina el mapa (matchEnd.ts / duelo)
+    const zEnd = this.duel() ? MAP_ZOOM_END : Math.min(0.9, cam.zoom); // el zoom al que termina el mapa (matchEnd.ts / duelo)
     const target = panelTop - 30; // pies a 30 px sobre el panel
     // pantalla = (mundo - centro) * zoom + mitad de la pantalla  →  centro necesario para que los pies queden en `target`
     const mid = feetY - (target - cam.height / 2) / zEnd;

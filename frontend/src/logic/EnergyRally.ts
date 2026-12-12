@@ -59,6 +59,7 @@ export const ENERGY_MATCH_CINE: CineProfile = {
   releaseFromMs: ENERGY_CINE.releaseFromMs * ENERGY_MATCH_K,
   flashAtMs: ENERGY_CINE.flashAtMs * ENERGY_MATCH_K,
   flashMs: ENERGY_CINE.flashMs * ENERGY_MATCH_K,
+  ultiCharge: true, // (09-12-2026, usuario) sin aros ni rayos en la carga: el sprite de concentración de las demás ULTIS (en celeste)
 };
 
 /** (17-11-2026) carga del HURACÁN: la misma (1,8 s) con su color (oro y viento) */
@@ -173,7 +174,8 @@ export interface EnergyRallyPlan {
   /** (18-11-2026) HURACÁN: el que la lanza corre de `from` a `to` (detrás de la T) entre t0 y t1 */
   move?: { t0: number; t1: number; from: P2; to: P2 };
   /** (30-11-2026) HELICÓPTERO: desde la T salta en diagonal (adelante y a la derecha) hasta quedar bajo el globo, girando, entre t0 y t1 */
-  hop?: { t0: number; t1: number; spinAt: number; from: P2; to: P2 };
+  /** (09-12-2026) prepAt: en la T pasa del cuadro 1 al 2 (zoom y pausa HELICOPTER.prepHoldMs) antes de saltar en t0 */
+  hop?: { t0: number; t1: number; spinAt: number; prepAt: number; from: P2; to: P2 };
 }
 
 /**
@@ -199,6 +201,13 @@ export const HURRICANE = {
   downAfterMs: 260,
   /** (09-12-2026, usuario: "bajó muy rápido al suelo") lo que tarda en caer tras el smash, quieto en el frame 7 (antes ~640 ms, hasta el fin del guion) */
   fallMs: 1100,
+  /**
+   * (09-12-2026, usuario) como el TORNADO: en la T, golpes-8 cuadro 1 y luego el 2, que dura `prepHoldMs` (se agacha y se empieza a poner amarillo)
+   * con un zoom chico (`zoom`, entra en `zoomInMs`); salta con el cuadro 4.
+   */
+  prepHoldMs: 600,
+  zoom: 1.18,
+  zoomInMs: 600,
   /**
    * (18-11-2026, usuario) como en la demostración: `toTMs` después de su golpe se va corriendo (`runMs`) a un poco detrás de la T (`tDepth` del
    * campo desde la red) y desde ahí salta; el salto sube en `riseMs`; el TORNADO (hoja de 8 cuadros) dura `tornadoMs` (desde la mitad ya es la
@@ -280,15 +289,18 @@ export function planHurricane(a: P2, v: P2, seed: number, helicopter = false): E
       ? { t0: jump0, t1: arrival, down0: fin0 + HC.swing1Ms, down1: fin0 + HC.swing1Ms + HC.landingHoldMs, z: H.liftZ }
       : { t0: fin0 - H.tornadoMs - H.hoverMs, t1: fin0 - H.tornadoMs - H.hoverMs + H.riseMs, down0: fin0 + H.downAfterMs, down1: fin0 + H.downAfterMs + H.fallMs, z: H.liftZ },
     move,
-    ...(helicopter ? { hop: { t0: jump0, t1: arrival, spinAt, from: { ...spot }, to: { x: apex.x - 26, y: apex.y } } } : {}),
+    ...(helicopter ? { hop: { t0: jump0, t1: arrival, spinAt, prepAt: jump0 - HC.prepHoldMs, from: { ...spot }, to: { x: apex.x - 26, y: apex.y } } } : {}),
   };
 }
 
 /**
  * ULTI LEGENDARIA HELICÓPTERO (sobre el guion del HURACÁN). `hopX` / `hopY`: el globito cae adelante y a la
  * derecha de la T (hopY × medio ancho de la cancha) y el salto va en diagonal hasta él. `zoom`: acercamiento de la cámara mientras gira.
+ * (09-12-2026, usuario) NUEVA SECUENCIA: en la T, cuadro 1 y luego 2 de golpes-8 (zoom y pausa `prepHoldMs`); salta con el cuadro 4; el helicóptero
+ * (`spinMs`, giro más lento: `turnMs`) arranca en diagonal (`diagTilt`) y se va acomodando todo el giro hasta quedar volteado; el cuadro 5 pasa rápido (`frame5Ms`) y queda en el
+ * 6 (`windupMs`: aparece el aro y la pelota se carga); golpea en el 7 y cae en el 8.
  */
-export const HELICOPTER = { jumpLeadMs: 450, spinLeadMs: 220, spinMs: 2280, turnMs: 190, tiltMs: 70, windupMs: 220, swing1Ms: 35, landingHoldMs: 1000, flightMs: 560, hopX: 60, hopY: 0.5, zoom: 1.4, zoomInMs: 700, zoomOutMs: 450 } as const;
+export const HELICOPTER = { jumpLeadMs: 450, spinLeadMs: 220, spinMs: 1400, turnMs: 260, tiltMs: 70, windupMs: 700, swing1Ms: 35, prepHoldMs: 600, diagTilt: Math.PI / 4, frame5Ms: 80, landingHoldMs: 1000, flightMs: 560, hopX: 60, hopY: 0.5, zoom: 1.4, zoomInMs: 700, zoomOutMs: 450 } as const;
 export const HELICOPTER_GUARD_LEAD_MS = 120;
 
 function helicopterHopProgress(t: number, hop: NonNullable<EnergyRallyPlan['hop']>) {
@@ -308,15 +320,15 @@ export function helicopterPose(spinElapsedMs: number, uprightSheet = false): { f
     const impact = H.spinMs + H.windupMs;
     if (spinElapsedMs < H.spinMs) {
       const t = Math.max(0, spinElapsedMs);
-      // Durante las dos últimas vueltas inclina la cabeza hacia abajo para entrar al remate.
-      const rollMs = 2 * H.turnMs;
+      // (09-12-2026, usuario) arranca en diagonal (diagTilt) y se va acomodando durante TODO el giro hasta quedar volteado (cabeza abajo, PI)
       const remaining = H.spinMs - t;
-      const roll = clamp(1 - remaining / rollMs, 0, 1);
-      const tilt = Math.PI / 2 + Math.PI * (1 - Math.cos(roll * Math.PI)) / 4;
+      const u = clamp(t / H.spinMs, 0, 1);
+      const tilt = H.diagTilt + (Math.PI - H.diagTilt) * u * u * (3 - 2 * u);
       return { frame: helicopterSpinFrame(t), tilt, align: clamp(1 - remaining / 180, 0, 1) };
     }
     if (spinElapsedMs < impact) {
-      return { frame: spinElapsedMs < H.spinMs + H.windupMs / 2 ? 4 : 5, tilt: Math.PI, align: 1 };
+      // el cuadro 5 pasa rápido (frame5Ms); se queda en el 6 mientras aparece el aro
+      return { frame: spinElapsedMs < H.spinMs + H.frame5Ms ? 4 : 5, tilt: Math.PI, align: 1 };
     }
     if (spinElapsedMs < impact + H.swing1Ms) return { frame: 6, tilt: Math.PI, align: 1 };
     const roll = clamp((spinElapsedMs - impact - H.swing1Ms) / 260, 0, 1);

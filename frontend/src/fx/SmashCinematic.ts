@@ -723,10 +723,11 @@ export class SmashCinematic {
       [0.85, C.core, 0.26],
     ];
     // brillo suave (degradado sin bordes) pegado a la silueta: sin contornos circulares
-    aura.forEach(([s, col, a], i) => {
+    for (let i = 0; i < aura.length; i++) { // (rendimiento) for en vez de forEach: sin función ni arreglos nuevos por cuadro
+      const [s, col, a] = aura[i];
       const sc = s * throb * (0.75 + 0.25 * energy);
       const o = this.auraImgs[i];
-      if (!o) return;
+      if (!o) continue;
       const depth = f.depth - 0.5 - i * 0.01;
       if (o.depth !== depth) o.setDepth(depth);
       o.setTint(col)
@@ -734,7 +735,7 @@ export class SmashCinematic {
         .setDisplaySize(hh * 1.5 * sc, hh * 3 * sc)
         .setAlpha(Math.min(1, a * 2.6 * energy * G))
         .setVisible(true);
-    });
+    }
 
     // --- líneas de energía que NACEN lejos (bordes de la pantalla) y VIAJAN hacia el personaje:
     //     núcleo brillante + halo suave; se detienen antes del cuerpo para no taparlo

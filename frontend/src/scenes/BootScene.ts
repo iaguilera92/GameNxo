@@ -171,27 +171,35 @@ export class BootScene extends Phaser.Scene {
       fontFamily: FONT, fontSize: '40px', color: '#ffce62', stroke: '#050d2c', strokeThickness: 6,
     }).setOrigin(0.5);
     const state = { p: 0 };
+    // (09-12-2026, usuario: "la barra del 100 % está por encima de sus bordes") todo lo de la barra queda DENTRO del riel: relleno con 3 px de margen
+    // y el destello de la punta con el radio menor que la mitad del alto y el centro sin pasar de los extremos
+    const ix = bx + 3;
+    const iy = by + 3;
+    const iw = bw - 6;
+    const ih = bh - 6;
+    const ir = ih / 2;
     const drawBar = () => {
-      const fw = bw * state.p;
+      const fw = iw * state.p;
       bar.clear();
       if (fw > 0) {
-        bar.fillStyle(0xe99520, 1).fillRoundedRect(bx, by, fw, bh, Math.min(r, fw / 2));
-        bar.fillStyle(0xffd66b, 1).fillRoundedRect(bx, by, fw, r, Math.min(r / 2, fw / 2));
+        bar.fillStyle(0xe99520, 1).fillRoundedRect(ix, iy, fw, ih, Math.min(ir, fw / 2));
+        // (09-12-2026, usuario: "la de arriba queda fuera de los bordes") el brillo de arriba va DENTRO de la barra: más corto que ella por los dos lados
+        // (lo que mide su curva) y con esquinas redondas enteras, así no asoma por las puntas redondeadas
+        const hx = ix + ir * 0.55;
+        const hw = fw - ir * 1.1;
+        const hh = ir * 0.62;
+        if (hw > 2) bar.fillStyle(0xffd66b, 1).fillRoundedRect(hx, iy + ir * 0.16, hw, hh, Math.min(hh / 2, hw / 2));
       }
-      const x = bx + fw;
-      const y = by + r;
-      // Sin pelota: un destello blanco-dorado guía el avance de la carga.
-      const pulse = 1 + Math.sin(state.p * Math.PI * 8) * 0.14;
-      bar.fillStyle(0xffc84f, 0.12).fillCircle(x, y, 33 * pulse);
-      bar.fillStyle(0xffee91, 0.34).fillCircle(x, y, 20 * pulse);
-      bar.fillStyle(0xffffff, 0.92).fillCircle(x, y, 9 * pulse);
-      bar.fillStyle(0xfff4b0, 1).fillCircle(x, y, 4 * pulse);
-      bar.lineStyle(2, 0xffffff, 0.82);
-      bar.lineBetween(x - 18 * pulse, y, x + 18 * pulse, y);
-      bar.lineBetween(x, y - 18 * pulse, x, y + 18 * pulse);
+      // Sin pelota: un destello blanco-dorado guía el avance de la carga (sin salirse del riel).
+      const x = Phaser.Math.Clamp(ix + fw, ix + ir * 0.6, ix + iw - ir * 0.6);
+      const y = iy + ir;
+      const pulse = 1 + Math.sin(state.p * Math.PI * 8) * 0.08;
+      bar.fillStyle(0xffc84f, 0.14).fillCircle(x, y, (ir - 1) * pulse);
+      bar.fillStyle(0xffee91, 0.34).fillCircle(x, y, ir * 0.58 * pulse);
+      bar.fillStyle(0xffffff, 0.92).fillCircle(x, y, ir * 0.3 * pulse);
+      bar.fillStyle(0xfff4b0, 1).fillCircle(x, y, ir * 0.14 * pulse);
       pct.setText(`${Math.round(state.p * 100)}%`);
-    };
-    drawBar();
+    };    drawBar();
 
     const fontReady = document.fonts ? document.fonts.load(`40px "Lilita One"`).catch(() => undefined) : Promise.resolve();
     this.tweens.add({

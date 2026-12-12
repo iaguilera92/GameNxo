@@ -31,7 +31,9 @@ export function playMatchEnd(scene: Phaser.Scene, o: MatchEndOpts) {  // 1) sin 
   }
 
   // 2) cámara: zoom out suave (el mapa y los personajes siguen visibles)
-  scene.cameras.main.zoomTo(ZOOM, DURATION, 'Sine.easeInOut');
+  // (09-12-2026, usuario) sin acercar: el zoom NORMAL del partido se mantiene y la pantalla de resultados es la que se va alejando desde el centro del mapa
+  // (antes: 0,9, MÁS cerca que el normal 0,85); en mapas sin imagen de ambiente queda lo de siempre
+  scene.cameras.main.zoomTo(Math.min(ZOOM, scene.cameras.main.zoom), DURATION, 'Sine.easeInOut');
 
   // 3) poses
   // con hoja de sprites ya están en su pose final desde el último punto (no se reinician ni se encorvan)

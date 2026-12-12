@@ -1,0 +1,410 @@
+[TAILING] Tailing last 300 lines for [nxogames] process (change the value with --lines option)
+/home/aguileraignacio1992/.pm2/logs/nxogames-error.log last 300 lines:
+0|nxogames | 2026-12-10T22:12:23.855Z juego: Supabase 400 en usuarios_estadisticas: {"code":"42703","details":null,"hint":null,"message":"column usuarios_estadisticas.games_ganados does not exist"}
+0|nxogames | 2026-12-10T22:12:31.874Z perfil: Supabase 400 en usuarios_estadisticas: {"code":"42703","details":null,"hint":null,"message":"column usuarios_estadisticas.games_ganados does not exist"}
+0|nxogames | 2026-12-10T22:12:31.910Z juego: Supabase 404 en usuarios_partidas_pagadas: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.usuarios_partidas_pagadas' in the schema cache"}
+0|nxogames | 2026-12-10T22:12:32.486Z perfil: Supabase 404 en usuarios_partidas_pagadas: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.usuarios_partidas_pagadas' in the schema cache"}
+0|nxogames | 2026-12-10T22:12:37.540Z perfil: Supabase 400 en usuarios_estadisticas: {"code":"42703","details":null,"hint":null,"message":"column usuarios_estadisticas.games_ganados does not exist"}
+0|nxogames | 2026-12-10T22:12:37.915Z perfil: Supabase 404 en usuarios_partidas_pagadas: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.usuarios_partidas_pagadas' in the schema cache"}
+0|nxogames | 2026-12-10T22:12:46.960Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:12:46.971Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:12:46.979Z auth: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:12:51.397Z auth: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:12:51.506Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:13:01.961Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:13:17.042Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:13:32.047Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:13:46.951Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:13:46.953Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:14:01.986Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:14:16.282Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:14:16.284Z auth: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:14:16.290Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:14:20.163Z auth: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:14:20.257Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:14:26.933Z auth: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:14:26.937Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:14:26.939Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:14:30.799Z auth: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:14:30.897Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:14:42.002Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:14:56.982Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:15:11.979Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:15:26.973Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:15:26.982Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:15:41.999Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:15:56.967Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:16:12.028Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:16:26.918Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:16:26.943Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:16:42.031Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:16:56.844Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:16:56.846Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:16:56.854Z auth: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:17:00.781Z auth: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:17:00.889Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:17:11.950Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:17:26.841Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:17:41.886Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:17:56.839Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:17:56.842Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:18:11.914Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:18:26.878Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:18:41.888Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:18:56.889Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:18:56.909Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:19:11.883Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:19:26.886Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:19:42.064Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:19:56.872Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:19:56.903Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:20:11.888Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:20:26.837Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:20:41.879Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:20:56.849Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:20:56.871Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:21:11.884Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:21:26.873Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:21:41.897Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:21:57.398Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:21:57.399Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:22:12.452Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:22:27.437Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:22:42.414Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:22:57.388Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:23:27.418Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:23:51.594Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:23:57.468Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:23:57.469Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:24:11.852Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:24:26.846Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:24:41.973Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:24:56.834Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:24:56.897Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:24:58.486Z auth: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:24:58.607Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:24:59.856Z auth: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:24:59.949Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:25:04.813Z auth: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:25:04.915Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:25:11.850Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:25:23.305Z auth: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:25:23.307Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:25:23.333Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:25:28.458Z auth: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:25:28.596Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:25:38.329Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:25:53.358Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:26:08.297Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:26:14.889Z auth: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:26:14.998Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:26:16.040Z auth: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:26:16.130Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:26:23.306Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:26:23.308Z perfil: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:26:38.416Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:26:53.392Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+0|nxogames | 2026-12-10T22:27:08.428Z juego: Supabase 404 en sesiones: {"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.sesiones' in the schema cache"}
+
+/home/aguileraignacio1992/.pm2/logs/nxogames-out.log last 300 lines:
+0|nxogames | 2026-12-10T22:53:44.392Z sin partidos en curso: cerrando
+0|nxogames | 2026-12-10T22:53:45.031Z OJO reglas del juego desactualizadas: frontend/src/domain cambió: correr "npx tsx tools/build-server-rules.mjs" en frontend/
+0|nxogames | 
+0|nxogames | NxoGames backend escuchando en 0.0.0.0:3001
+0|nxogames |   CORS: * (cualquiera: solo para pruebas)  ·  trust proxy: sí
+0|nxogames | Direcciones IPv4 de este PC (usa la de tu WiFi en Ajustes > Servidor LAN del juego):
+0|nxogames |   ens4: http://10.194.0.2:3001
+0|nxogames | También puedes verla con "ipconfig" (Dirección IPv4 del adaptador WiFi).
+0|nxogames | 
+0|nxogames | 2026-12-10T22:53:45.050Z Facebook Login: activo
+0|nxogames | 2026-12-10T22:53:45.050Z Google Login: activo
+0|nxogames | 2026-12-10T22:53:45.643Z Supabase: conectado (592 ms)
+0|nxogames | 2026-12-10T23:01:14.643Z webhook-deploy: push a main, despliegue iniciado (log: /home/aguileraignacio1992/GameNxo/backend/deploy.log)
+0|nxogames | 2026-12-10T23:01:27.800Z SIGINT: apagando; sin búsquedas nuevas, esperando partidos en curso (máx. 120000 ms)
+0|nxogames | 2026-12-10T23:01:28.800Z sin partidos en curso: cerrando
+0|nxogames | 2026-12-10T23:01:29.387Z OJO reglas del juego desactualizadas: frontend/src/domain cambió: correr "npx tsx tools/build-server-rules.mjs" en frontend/
+0|nxogames | 
+0|nxogames | NxoGames backend escuchando en 0.0.0.0:3001
+0|nxogames |   CORS: * (cualquiera: solo para pruebas)  ·  trust proxy: sí
+0|nxogames | Direcciones IPv4 de este PC (usa la de tu WiFi en Ajustes > Servidor LAN del juego):
+0|nxogames |   ens4: http://10.194.0.2:3001
+0|nxogames | También puedes verla con "ipconfig" (Dirección IPv4 del adaptador WiFi).
+0|nxogames | 
+0|nxogames | 2026-12-10T23:01:29.406Z Facebook Login: activo
+0|nxogames | 2026-12-10T23:01:29.406Z Google Login: activo
+0|nxogames | 2026-12-10T23:01:30.175Z Supabase: conectado (769 ms)
+0|nxogames | 00:04:59 conectado 3p4SXi desde 190.22.189.186
+0|nxogames | 00:04:59 buscando 3p4SXi (Mai) sala 749d91 1/2
+0|nxogames | 00:05:04 búsqueda sin rival 3p4SXi (sala 749d91 borrada)
+0|nxogames | 00:07:06 desconectado 3p4SXi (transport close)
+0|nxogames | 00:18:19 conectado fnJRdc desde 190.22.189.186
+0|nxogames | 00:18:19 buscando fnJRdc (Mai) sala a429c1 1/2
+0|nxogames | 00:18:24 búsqueda sin rival fnJRdc (sala a429c1 borrada)
+0|nxogames | 00:19:41 desconectado fnJRdc (transport close)
+0|nxogames | 01:33:36 conectado 10-V9w desde 190.22.189.186
+0|nxogames | 01:33:36 buscando 10-V9w (Mai) sala 7a3d13 1/2
+0|nxogames | 01:33:41 búsqueda sin rival 10-V9w (sala 7a3d13 borrada)
+0|nxogames | 01:33:56 desconectado 10-V9w (transport close)
+0|nxogames | 01:35:01 conectado Lvifg0 desde 190.22.189.186
+0|nxogames | 01:35:01 buscando Lvifg0 (Mai) sala 9d639e 1/2
+0|nxogames | 01:35:06 búsqueda sin rival Lvifg0 (sala 9d639e borrada)
+0|nxogames | 01:35:13 desconectado Lvifg0 (transport close)
+0|nxogames | 01:42:53 conectado 0XeiUk desde 190.22.189.186
+0|nxogames | 01:42:53 buscando 0XeiUk (Mai) sala 4aced4 1/2
+0|nxogames | 01:42:58 búsqueda sin rival 0XeiUk (sala 4aced4 borrada)
+0|nxogames | 01:43:05 desconectado 0XeiUk (transport close)
+0|nxogames | 01:43:12 conectado mUodhM desde 190.22.189.186
+0|nxogames | 01:43:12 buscando mUodhM (Mai) sala 076491 1/2
+0|nxogames | 01:43:17 búsqueda sin rival mUodhM (sala 076491 borrada)
+0|nxogames | 01:44:47 desconectado mUodhM (transport close)
+0|nxogames | 01:44:58 conectado prT1MS desde 190.22.189.186
+0|nxogames | 01:44:58 buscando prT1MS (Mai) sala 1199ef 1/2
+0|nxogames | 01:45:03 búsqueda sin rival prT1MS (sala 1199ef borrada)
+0|nxogames | 01:45:11 desconectado prT1MS (transport close)
+0|nxogames | 01:45:18 conectado uZh7Rc desde 190.22.189.186
+0|nxogames | 01:45:18 buscando uZh7Rc (Mai) sala 7be9a7 1/2
+0|nxogames | 01:45:23 búsqueda sin rival uZh7Rc (sala 7be9a7 borrada)
+0|nxogames | 01:45:31 desconectado uZh7Rc (transport close)
+0|nxogames | 01:45:39 conectado IG7zkI desde 190.22.189.186
+0|nxogames | 01:45:39 buscando IG7zkI (Mai) sala 92773f 1/2
+0|nxogames | 01:45:44 búsqueda sin rival IG7zkI (sala 92773f borrada)
+0|nxogames | 01:45:46 desconectado IG7zkI (transport close)
+0|nxogames | 01:46:01 conectado 088vEq desde 190.22.189.186
+0|nxogames | 01:46:01 buscando 088vEq (Mai) sala f023cb 1/2
+0|nxogames | 01:46:06 búsqueda sin rival 088vEq (sala f023cb borrada)
+0|nxogames | 01:46:37 desconectado 088vEq (transport close)
+0|nxogames | 01:47:00 conectado ROpvNY desde 190.22.189.186
+0|nxogames | 01:47:00 buscando ROpvNY (Mai) sala 3ec964 1/2
+0|nxogames | 01:47:05 búsqueda sin rival ROpvNY (sala 3ec964 borrada)
+0|nxogames | 01:47:46 desconectado ROpvNY (transport close)
+0|nxogames | 01:48:20 conectado 2c6ryv desde 190.22.189.186
+0|nxogames | 01:48:20 buscando 2c6ryv (Mai) sala 7f0283 1/2
+0|nxogames | 01:48:25 búsqueda sin rival 2c6ryv (sala 7f0283 borrada)
+0|nxogames | 01:48:33 desconectado 2c6ryv (transport close)
+0|nxogames | 01:48:41 conectado kfXyBu desde 190.22.189.186
+0|nxogames | 01:48:41 buscando kfXyBu (Mai) sala 6c2726 1/2
+0|nxogames | 01:48:46 búsqueda sin rival kfXyBu (sala 6c2726 borrada)
+0|nxogames | 01:49:14 desconectado kfXyBu (transport close)
+0|nxogames | 01:49:29 conectado USAxC_ desde 190.22.189.186
+0|nxogames | 01:49:29 buscando USAxC_ (Mai) sala f55905 1/2
+0|nxogames | 01:49:34 búsqueda sin rival USAxC_ (sala f55905 borrada)
+0|nxogames | 01:50:07 desconectado USAxC_ (transport close)
+0|nxogames | 01:50:13 conectado rie-6V desde 190.22.189.186
+0|nxogames | 01:50:13 buscando rie-6V (Mai) sala 515501 1/2
+0|nxogames | 01:50:18 búsqueda sin rival rie-6V (sala 515501 borrada)
+0|nxogames | 01:50:40 desconectado rie-6V (transport close)
+0|nxogames | 01:50:47 conectado Lwb-42 desde 190.22.189.186
+0|nxogames | 01:50:47 buscando Lwb-42 (Mai) sala 692465 1/2
+0|nxogames | 01:50:52 búsqueda sin rival Lwb-42 (sala 692465 borrada)
+0|nxogames | 01:53:41 desconectado Lwb-42 (transport close)
+0|nxogames | 01:56:07 conectado nfNWVk desde 190.22.189.186
+0|nxogames | 01:56:07 buscando nfNWVk (Mai) sala 69cd50 1/2
+0|nxogames | 01:56:12 búsqueda sin rival nfNWVk (sala 69cd50 borrada)
+0|nxogames | 01:58:25 desconectado nfNWVk (transport close)
+0|nxogames | 02:00:06 conectado ifQTR2 desde 190.22.189.186
+0|nxogames | 02:00:06 buscando ifQTR2 (Mai) sala 4c5521 1/2
+0|nxogames | 02:00:11 búsqueda sin rival ifQTR2 (sala 4c5521 borrada)
+0|nxogames | 02:00:42 desconectado ifQTR2 (transport close)
+0|nxogames | 2026-12-11T02:02:13.953Z webhook-deploy: push a main, despliegue iniciado (log: /home/aguileraignacio1992/GameNxo/backend/deploy.log)
+0|nxogames | 2026-12-11T02:02:25.697Z SIGINT: apagando; sin búsquedas nuevas, esperando partidos en curso (máx. 120000 ms)
+0|nxogames | 2026-12-11T02:02:26.698Z sin partidos en curso: cerrando
+0|nxogames | 2026-12-11T02:02:27.370Z OJO reglas del juego desactualizadas: frontend/src/domain cambió: correr "npx tsx tools/build-server-rules.mjs" en frontend/
+0|nxogames | 
+0|nxogames | NxoGames backend escuchando en 0.0.0.0:3001
+0|nxogames |   CORS: * (cualquiera: solo para pruebas)  ·  trust proxy: sí
+0|nxogames | Direcciones IPv4 de este PC (usa la de tu WiFi en Ajustes > Servidor LAN del juego):
+0|nxogames |   ens4: http://10.194.0.2:3001
+0|nxogames | También puedes verla con "ipconfig" (Dirección IPv4 del adaptador WiFi).
+0|nxogames | 
+0|nxogames | 2026-12-11T02:02:27.389Z Facebook Login: activo
+0|nxogames | 2026-12-11T02:02:27.389Z Google Login: activo
+0|nxogames | 2026-12-11T02:02:27.709Z Supabase: conectado (319 ms)
+0|nxogames | 02:19:35 conectado _EW5IC desde 190.22.189.186
+0|nxogames | 02:19:35 buscando _EW5IC (Mai) sala cbf9af 1/2
+0|nxogames | 02:19:35 conectado l64i6P desde 190.22.189.186
+0|nxogames | 02:19:35 emparejados Mai vs Mai sala cbf9af 2/2 → PLAYING
+0|nxogames | 02:19:42 sala cbf9af: empieza el partido
+0|nxogames | 02:22:48 sala cbf9af terminada: gana host (score) 2-0
+0|nxogames | 02:23:15 desconectado l64i6P (transport close)
+0|nxogames | 02:23:45 buscando _EW5IC (Mai) sala 703af4 1/2
+0|nxogames | 02:23:46 conectado px7WmC desde 190.22.189.186
+0|nxogames | 02:23:46 emparejados Mai vs Mai sala 703af4 2/2 → PLAYING
+0|nxogames | 02:23:55 sala 703af4: empieza el partido
+0|nxogames | 02:28:47 sala 703af4 terminada: gana host (score) 2-0
+0|nxogames | 02:29:11 desconectado px7WmC (transport close)
+0|nxogames | 02:29:23 desconectado _EW5IC (ping timeout)
+0|nxogames | 02:41:10 conectado xWpxrT desde 190.22.189.186
+0|nxogames | 02:41:10 buscando xWpxrT (Mai) sala e2c62e 1/2
+0|nxogames | 02:41:15 búsqueda sin rival xWpxrT (sala e2c62e borrada)
+0|nxogames | 02:41:30 desconectado xWpxrT (transport close)
+0|nxogames | 02:41:42 conectado Q0CCdL desde 190.22.189.186
+0|nxogames | 02:41:42 buscando Q0CCdL (Mai) sala 5ad1c5 1/2
+0|nxogames | 02:41:47 búsqueda sin rival Q0CCdL (sala 5ad1c5 borrada)
+0|nxogames | 02:41:58 desconectado Q0CCdL (transport close)
+0|nxogames | 02:42:06 conectado Rs1U62 desde 190.22.189.186
+0|nxogames | 02:42:06 buscando Rs1U62 (Mai) sala d96b51 1/2
+0|nxogames | 02:42:11 búsqueda sin rival Rs1U62 (sala d96b51 borrada)
+0|nxogames | 02:42:26 desconectado Rs1U62 (transport close)
+0|nxogames | 02:42:35 conectado 7MUunD desde 190.22.189.186
+0|nxogames | 02:42:35 buscando 7MUunD (Mai) sala e4079b 1/2
+0|nxogames | 02:42:40 búsqueda sin rival 7MUunD (sala e4079b borrada)
+0|nxogames | 02:43:11 desconectado 7MUunD (ping timeout)
+0|nxogames | 02:43:32 conectado UUck37 desde 190.22.189.186
+0|nxogames | 02:43:32 buscando UUck37 (Mai) sala 21fd92 1/2
+0|nxogames | 02:43:37 búsqueda sin rival UUck37 (sala 21fd92 borrada)
+0|nxogames | 02:43:51 desconectado UUck37 (transport close)
+0|nxogames | 02:43:59 conectado rCYfvV desde 190.22.189.186
+0|nxogames | 02:43:59 buscando rCYfvV (Mai) sala 4e2ea8 1/2
+0|nxogames | 02:44:04 búsqueda sin rival rCYfvV (sala 4e2ea8 borrada)
+0|nxogames | 02:44:19 desconectado rCYfvV (transport close)
+0|nxogames | 02:44:26 conectado dif07M desde 190.22.189.186
+0|nxogames | 02:44:26 buscando dif07M (Mai) sala de9f01 1/2
+0|nxogames | 02:44:31 búsqueda sin rival dif07M (sala de9f01 borrada)
+0|nxogames | 02:45:47 desconectado dif07M (transport close)
+0|nxogames | 2026-12-11T03:46:05.774Z webhook-deploy: push a main, despliegue iniciado (log: /home/aguileraignacio1992/GameNxo/backend/deploy.log)
+0|nxogames | 2026-12-11T03:46:17.142Z SIGINT: apagando; sin búsquedas nuevas, esperando partidos en curso (máx. 120000 ms)
+0|nxogames | 2026-12-11T03:46:18.143Z sin partidos en curso: cerrando
+0|nxogames | 2026-12-11T03:46:18.694Z OJO reglas del juego desactualizadas: frontend/src/domain cambió: correr "npx tsx tools/build-server-rules.mjs" en frontend/
+0|nxogames | 
+0|nxogames | NxoGames backend escuchando en 0.0.0.0:3001
+0|nxogames |   CORS: * (cualquiera: solo para pruebas)  ·  trust proxy: sí
+0|nxogames | Direcciones IPv4 de este PC (usa la de tu WiFi en Ajustes > Servidor LAN del juego):
+0|nxogames |   ens4: http://10.194.0.2:3001
+0|nxogames | También puedes verla con "ipconfig" (Dirección IPv4 del adaptador WiFi).
+0|nxogames | 
+0|nxogames | 2026-12-11T03:46:18.708Z Facebook Login: activo
+0|nxogames | 2026-12-11T03:46:18.708Z Google Login: activo
+0|nxogames | 2026-12-11T03:46:19.384Z Supabase: conectado (675 ms)
+0|nxogames | 2026-12-11T14:00:56.437Z webhook-deploy: push a main, despliegue iniciado (log: /home/aguileraignacio1992/GameNxo/backend/deploy.log)
+0|nxogames | 2026-12-11T14:01:07.595Z SIGINT: apagando; sin búsquedas nuevas, esperando partidos en curso (máx. 120000 ms)
+0|nxogames | 2026-12-11T14:01:08.596Z sin partidos en curso: cerrando
+0|nxogames | 2026-12-11T14:01:09.137Z OJO reglas del juego desactualizadas: frontend/src/domain cambió: correr "npx tsx tools/build-server-rules.mjs" en frontend/
+0|nxogames | 
+0|nxogames | NxoGames backend escuchando en 0.0.0.0:3001
+0|nxogames |   CORS: * (cualquiera: solo para pruebas)  ·  trust proxy: sí
+0|nxogames | Direcciones IPv4 de este PC (usa la de tu WiFi en Ajustes > Servidor LAN del juego):
+0|nxogames |   ens4: http://10.194.0.2:3001
+0|nxogames | También puedes verla con "ipconfig" (Dirección IPv4 del adaptador WiFi).
+0|nxogames | 
+0|nxogames | 2026-12-11T14:01:09.152Z Facebook Login: activo
+0|nxogames | 2026-12-11T14:01:09.153Z Google Login: activo
+0|nxogames | 2026-12-11T14:01:09.455Z Supabase: conectado (302 ms)
+0|nxogames | 2026-12-11T14:11:10.849Z webhook-deploy: push a main, despliegue iniciado (log: /home/aguileraignacio1992/GameNxo/backend/deploy.log)
+0|nxogames | 2026-12-11T14:11:20.577Z SIGINT: apagando; sin búsquedas nuevas, esperando partidos en curso (máx. 120000 ms)
+0|nxogames | 2026-12-11T14:11:21.578Z sin partidos en curso: cerrando
+0|nxogames | 2026-12-11T14:11:22.007Z OJO reglas del juego desactualizadas: frontend/src/domain cambió: correr "npx tsx tools/build-server-rules.mjs" en frontend/
+0|nxogames | 
+0|nxogames | NxoGames backend escuchando en 0.0.0.0:3001
+0|nxogames |   CORS: * (cualquiera: solo para pruebas)  ·  trust proxy: sí
+0|nxogames | Direcciones IPv4 de este PC (usa la de tu WiFi en Ajustes > Servidor LAN del juego):
+0|nxogames |   ens4: http://10.194.0.2:3001
+0|nxogames | También puedes verla con "ipconfig" (Dirección IPv4 del adaptador WiFi).
+0|nxogames | 
+0|nxogames | 2026-12-11T14:11:22.022Z Facebook Login: activo
+0|nxogames | 2026-12-11T14:11:22.022Z Google Login: activo
+0|nxogames | 2026-12-11T14:11:22.254Z Supabase: conectado (231 ms)
+0|nxogames | 2026-12-11T14:49:59.437Z webhook-deploy: push a main, despliegue iniciado (log: /home/aguileraignacio1992/GameNxo/backend/deploy.log)
+0|nxogames | 2026-12-11T14:50:10.268Z SIGINT: apagando; sin búsquedas nuevas, esperando partidos en curso (máx. 120000 ms)
+0|nxogames | 2026-12-11T14:50:11.270Z sin partidos en curso: cerrando
+0|nxogames | 2026-12-11T14:50:11.777Z OJO reglas del juego desactualizadas: frontend/src/domain cambió: correr "npx tsx tools/build-server-rules.mjs" en frontend/
+0|nxogames | 
+0|nxogames | NxoGames backend escuchando en 0.0.0.0:3001
+0|nxogames |   CORS: * (cualquiera: solo para pruebas)  ·  trust proxy: sí
+0|nxogames | Direcciones IPv4 de este PC (usa la de tu WiFi en Ajustes > Servidor LAN del juego):
+0|nxogames |   ens4: http://10.194.0.2:3001
+0|nxogames | También puedes verla con "ipconfig" (Dirección IPv4 del adaptador WiFi).
+0|nxogames | 
+0|nxogames | 2026-12-11T14:50:11.793Z Facebook Login: activo
+0|nxogames | 2026-12-11T14:50:11.793Z Google Login: activo
+0|nxogames | 2026-12-11T14:50:12.228Z Supabase: conectado (435 ms)
+0|nxogames | 2026-12-11T16:52:13.121Z webhook-deploy: push a main, despliegue iniciado (log: /home/aguileraignacio1992/GameNxo/backend/deploy.log)
+0|nxogames | 2026-12-11T16:52:24.629Z SIGINT: apagando; sin búsquedas nuevas, esperando partidos en curso (máx. 120000 ms)
+0|nxogames | 2026-12-11T16:52:25.630Z sin partidos en curso: cerrando
+0|nxogames | 2026-12-11T16:52:26.198Z OJO reglas del juego desactualizadas: frontend/src/domain cambió: correr "npx tsx tools/build-server-rules.mjs" en frontend/
+0|nxogames | 
+0|nxogames | NxoGames backend escuchando en 0.0.0.0:3001
+0|nxogames |   CORS: * (cualquiera: solo para pruebas)  ·  trust proxy: sí
+0|nxogames | Direcciones IPv4 de este PC (usa la de tu WiFi en Ajustes > Servidor LAN del juego):
+0|nxogames |   ens4: http://10.194.0.2:3001
+0|nxogames | También puedes verla con "ipconfig" (Dirección IPv4 del adaptador WiFi).
+0|nxogames | 
+0|nxogames | 2026-12-11T16:52:26.215Z Facebook Login: activo
+0|nxogames | 2026-12-11T16:52:26.215Z Google Login: activo
+0|nxogames | 2026-12-11T16:52:26.658Z Supabase: conectado (442 ms)
+0|nxogames | 2026-12-11T19:26:56.579Z webhook-deploy: push a main, despliegue iniciado (log: /home/aguileraignacio1992/GameNxo/backend/deploy.log)
+0|nxogames | 2026-12-11T19:27:07.384Z SIGINT: apagando; sin búsquedas nuevas, esperando partidos en curso (máx. 120000 ms)
+0|nxogames | 2026-12-11T19:27:08.385Z sin partidos en curso: cerrando
+0|nxogames | 2026-12-11T19:27:08.962Z OJO reglas del juego desactualizadas: frontend/src/domain cambió: correr "npx tsx tools/build-server-rules.mjs" en frontend/
+0|nxogames | 
+0|nxogames | NxoGames backend escuchando en 0.0.0.0:3001
+0|nxogames |   CORS: * (cualquiera: solo para pruebas)  ·  trust proxy: sí
+0|nxogames | Direcciones IPv4 de este PC (usa la de tu WiFi en Ajustes > Servidor LAN del juego):
+0|nxogames |   ens4: http://10.194.0.2:3001
+0|nxogames | También puedes verla con "ipconfig" (Dirección IPv4 del adaptador WiFi).
+0|nxogames | 
+0|nxogames | 2026-12-11T19:27:08.982Z Facebook Login: activo
+0|nxogames | 2026-12-11T19:27:08.982Z Google Login: activo
+0|nxogames | 2026-12-11T19:27:09.610Z Supabase: conectado (628 ms)
+0|nxogames | 20:32:30 conectado enCV7o desde 186.40.6.82
+0|nxogames | 20:32:30 buscando enCV7o (Mai) sala 45b442 1/2
+0|nxogames | 20:32:31 búsqueda cancelada enCV7o
+0|nxogames | 20:33:09 buscando enCV7o (Mai) sala 9ee3cc 1/2
+0|nxogames | 20:33:09 conectado 8W_Bqa desde 186.174.19.118
+0|nxogames | 20:33:09 emparejados Mai vs Mai sala 9ee3cc 2/2 → PLAYING
+0|nxogames | 20:33:21 sala 9ee3cc: empieza el partido
+0|nxogames | 20:37:40 sala 9ee3cc terminada: gana guest (score) 0-2
+0|nxogames | 20:38:17 desconectado 8W_Bqa (ping timeout)
+0|nxogames | 20:38:26 desconectado enCV7o (transport close)
+0|nxogames | 20:51:23 conectado T6B7cC desde 186.174.19.118
+0|nxogames | 20:51:23 buscando T6B7cC (Mai) sala 7fec9a 1/2
+0|nxogames | 20:51:28 búsqueda sin rival T6B7cC (sala 7fec9a borrada)
+0|nxogames | 20:51:42 desconectado T6B7cC (transport close)
+0|nxogames | 20:54:28 conectado o_s3Q9 desde 186.174.19.118
+0|nxogames | 20:54:28 buscando o_s3Q9 (Mai) sala 8a1455 1/2
+0|nxogames | 20:54:33 búsqueda sin rival o_s3Q9 (sala 8a1455 borrada)
+0|nxogames | 20:59:09 desconectado o_s3Q9 (ping timeout)
+0|nxogames | 22:51:16 conectado BjP4vw desde 186.174.19.118
+0|nxogames | 22:51:16 buscando BjP4vw (Mai) sala 87c7ff 1/2
+0|nxogames | 22:51:19 búsqueda cancelada BjP4vw
+0|nxogames | 22:51:20 buscando BjP4vw (Mai) sala 4e5a7d 1/2
+0|nxogames | 22:51:24 búsqueda cancelada BjP4vw
+0|nxogames | 22:51:28 buscando BjP4vw (Mai) sala fff8a4 1/2
+0|nxogames | 22:51:28 conectado q6V-zB desde 181.42.20.57
+0|nxogames | 22:51:28 emparejados Mai vs Mai sala fff8a4 2/2 → PLAYING
+0|nxogames | 22:51:38 sala fff8a4: empieza el partido
+0|nxogames | 22:56:54 sala fff8a4 terminada: gana guest (score) 1-2
+0|nxogames | 22:57:06 desconectado q6V-zB (transport close)
+0|nxogames | 22:57:18 desconectado BjP4vw (ping timeout)
+0|nxogames | 2026-12-12T07:41:42.201Z webhook-deploy: push a main, despliegue iniciado (log: /home/aguileraignacio1992/GameNxo/backend/deploy.log)
+0|nxogames | 2026-12-12T07:41:58.848Z SIGINT: apagando; sin búsquedas nuevas, esperando partidos en curso (máx. 120000 ms)
+0|nxogames | 2026-12-12T07:41:59.852Z sin partidos en curso: cerrando
+0|nxogames | 
+0|nxogames | NxoGames backend escuchando en 0.0.0.0:3001
+0|nxogames |   CORS: * (cualquiera: solo para pruebas)  ·  trust proxy: sí
+0|nxogames | Direcciones IPv4 de este PC (usa la de tu WiFi en Ajustes > Servidor LAN del juego):
+0|nxogames |   ens4: http://10.194.0.2:3001
+0|nxogames | También puedes verla con "ipconfig" (Dirección IPv4 del adaptador WiFi).
+0|nxogames | 
+0|nxogames | 2026-12-12T07:42:00.505Z Facebook Login: activo
+0|nxogames | 2026-12-12T07:42:00.505Z Google Login: activo
+0|nxogames | 2026-12-12T07:42:01.005Z Supabase: conectado (500 ms)
+0|nxogames | 2026-12-12T07:45:37.448Z webhook-deploy: push a main, despliegue iniciado (log: /home/aguileraignacio1992/GameNxo/backend/deploy.log)
+0|nxogames | 2026-12-12T07:45:48.091Z SIGINT: apagando; sin búsquedas nuevas, esperando partidos en curso (máx. 120000 ms)
+0|nxogames | 2026-12-12T07:45:49.092Z sin partidos en curso: cerrando
+0|nxogames | 
+0|nxogames | NxoGames backend escuchando en 0.0.0.0:3001
+0|nxogames |   CORS: * (cualquiera: solo para pruebas)  ·  trust proxy: sí
+0|nxogames | Direcciones IPv4 de este PC (usa la de tu WiFi en Ajustes > Servidor LAN del juego):
+0|nxogames |   ens4: http://10.194.0.2:3001
+0|nxogames | También puedes verla con "ipconfig" (Dirección IPv4 del adaptador WiFi).
+0|nxogames | 
+0|nxogames | 2026-12-12T07:45:49.543Z Facebook Login: activo
+0|nxogames | 2026-12-12T07:45:49.544Z Google Login: activo
+0|nxogames | 2026-12-12T07:45:50.151Z Supabase: conectado (606 ms)
+0|nxogames | 17:18:16 conectado UQtz1d desde 190.22.189.186
+0|nxogames | 17:18:16 buscando UQtz1d (Mai) sala a21b76 1/2
+0|nxogames | 17:18:16 conectado ry8KX2 desde 190.22.189.186
+0|nxogames | 17:18:16 emparejados Mai vs Mai sala a21b76 2/2 → PLAYING
+0|nxogames | 17:18:22 sala a21b76: empieza el partido
+0|nxogames | 17:23:09 sala a21b76 terminada: gana guest (score) 0-2
+

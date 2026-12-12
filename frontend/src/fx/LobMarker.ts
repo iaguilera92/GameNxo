@@ -33,6 +33,9 @@ interface Ripple {
 
 /** Al entrar alguien en el círculo: el mismo círculo da un giro (spinS) y se agranda `grow` (x) en growS; al salir vuelve en shrinkS. */
 const ENTER = { spinS: 0.6, growS: 0.35, shrinkS: 0.3, grow: 0.16 };
+/** Al desaparecer: dura FADE_S y se agranda hasta (1 + EXPAND) veces su radio */
+const FADE_S = 0.4;
+const EXPAND = 0.9;
 
 export class LobMarker {
   private g: Phaser.GameObjects.Graphics;
@@ -44,6 +47,10 @@ export class LobMarker {
   private alpha = 0;
   private beatPhase = 0;
   private ripples: Ripple[] = [];
+  /** último estado con el círculo activo: al desaparecer se sigue dibujando ahí mientras se expande y se apaga (FADE_S) */
+  private last: LobState | null = null;
+  private lastInside = false;
+  private lastReady = false;
 
   constructor(scene: Phaser.Scene) {
     // justo encima del suelo de la cancha (la cancha horneada está en -10; la mira de saque en 0.8)
@@ -59,9 +66,20 @@ export class LobMarker {
   render(dt: number, st: LobState, inside: boolean, ready: boolean) {
     this.t += dt;
     const show = st.active;
-    this.alpha = Phaser.Math.Clamp(this.alpha + (show ? dt * 6 : -dt * 8), 0, 1);
+    // (09-12-2026, usuario) al desaparecer (p. ej. al despegar el SUPER SMASH) el círculo ya no se apaga de golpe: se EXPANDE mientras se desvanece
+    if (show) {
+      this.last = st;
+      this.lastInside = inside;
+      this.lastReady = ready;
+    } else if (this.last && this.alpha > 0) {
+      st = this.last;
+      inside = this.lastInside;
+      ready = this.lastReady;
+    }
+    this.alpha = Phaser.Math.Clamp(this.alpha + (show ? dt * 6 : -dt / FADE_S), 0, 1);
     this.g.clear();
     if (this.alpha <= 0) {
+      this.last = null;
       this.wasInside = false;
       this.inGrow = 0;
       this.spinT = 1;
@@ -76,7 +94,8 @@ export class LobMarker {
     this.wasInside = inside;
     this.spinT = Math.min(1, this.spinT + dt / ENTER.spinS);
     this.inGrow = Phaser.Math.Clamp(this.inGrow + (inside ? dt / ENTER.growS : -dt / ENTER.shrinkS), 0, 1);
-    const R = LOB_SMASH.radius * (1 + ENTER.grow * Phaser.Math.Easing.Back.Out(this.inGrow));
+    const spread = show ? 0 : Phaser.Math.Easing.Cubic.Out(1 - this.alpha); // 0 → 1 mientras se apaga
+    const R = LOB_SMASH.radius * (1 + ENTER.grow * Phaser.Math.Easing.Back.Out(this.inGrow)) * (1 + EXPAND * spread);
     const turn = Phaser.Math.Easing.Cubic.InOut(this.spinT) * Math.PI * 2;
     const a = this.alpha;
 
@@ -132,6 +151,7 @@ export class LobMarker {
 
   hide() {
     this.alpha = 0;
+    this.last = null;
     this.g.clear();
     this.wasInside = false;
     this.inGrow = 0;

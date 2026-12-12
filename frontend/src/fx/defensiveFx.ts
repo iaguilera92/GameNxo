@@ -91,7 +91,8 @@ export function superSmashTakeoff(scene: Phaser.Scene, x: number, y: number, cha
       // (09-12-2026, usuario) los cuadros 1 y 2 van DETRÁS del personaje (su profundidad es la de sus pies); del 3.º en adelante, delante como antes
       // (09-12-2026, usuario) el cuadro 1 seguía encima: se pone bajo la profundidad REAL del sprite del personaje (`charDepth`), no la de sus pies calculada aquí
       const behind = Math.min(p.sy, charDepth ?? p.sy) - 1;
-      puff.setFrame(frame).setAlpha(Math.min(1, (total - ms) / (a.frameMs * 2))).setDepth(frame === 0 ? behind : frame < 2 ? p.sy - 1 : p.sy + 1);
+      // (09-12-2026, usuario) TODO el polvo del salto va DETRÁS del personaje (él va encima): antes del 3.er cuadro en adelante pasaba por delante
+      puff.setFrame(frame).setAlpha(Math.min(1, (total - ms) / (a.frameMs * 2))).setDepth(behind);
     },
     onComplete: () => puff.destroy(),
   }).setTimeScale(1 / Math.max(0.05, scene.tweens.timeScale));

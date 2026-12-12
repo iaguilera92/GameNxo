@@ -26,6 +26,8 @@ export interface Ambiente {
   file: string;
   w: number;
   h: number;
+  /** densidad física del archivo respecto a las medidas lógicas `w`/`h` del escenario */
+  pixelScale?: number;
   /** borde inferior del muro del fondo en la imagen (px) */
   wallBottomY: number;
   /** borde superior del muro sólido y de la valla de malla que hay encima (px de imagen; medidos a ojo) */
@@ -52,9 +54,14 @@ export interface Ambiente {
   anchorY?: number;
   /** (22-11-2026, usuario) color del relleno bajo la imagen y detrás de los controles (por defecto SHARED_FOOTER, azul oscuro) */
   footer?: number;
+  /** true cuando el lienzo del ambiente continúa bajo los controles y no necesita una franja superpuesta */
+  coversControls?: boolean;
   surface: Surface;
   /** color medio de la fila de arriba de la imagen (cielo que la continúa al alejar la cámara) */
   sky?: number;
+  /** colores lejanos para prolongar cielo y piso con degradados al alejar mucho la cámara */
+  skyFar?: number;
+  floorFar?: number;
   /**
    * (23-11-2026, usuario) color medio de las 12 filas de ARRIBA y de ABAJO de la imagen (medido en la fuente 1254, _temp/edges.mjs):
    * relleno con degradado de la pantalla de resultados (MatchEndScene.fitMap), para que no se vea fuera de lugar
@@ -68,27 +75,27 @@ export interface Ambiente {
 
 // Los dos modos comparten el fondo y la geometría de la valla de madera.
 const FARM_AMBIENTE: Omit<Ambiente, 'key' | 'only'> = {
-  file: 'ambiente-granja-2v2.webp', w: 1536, h: 1536, scaleH: 1024,
-  courtDY: 12, zoom: 0.7, fixedScale: true, anchorY: 475,
-  wallBottomY: 386, wallTopY: 310, fenceTopY: 310,
-  surface: 'grass', sky: 0x27bcfe, footer: 0x43aa02, edges: { top: 0x27bcfe, bottom: 0x43aa02 },
+  file: 'ambiente-granja-alto-hd.png', w: 977, h: 1610, pixelScale: 2, scaleH: 1024,
+  courtDY: 12, zoom: 1.1, fixedScale: true, anchorY: 302,
+  wallBottomY: 246, wallTopY: 197, fenceTopY: 197,
+  surface: 'grass', sky: 0x27bcfe, footer: 0x43aa02, edges: { top: 0x27bcfe, bottom: 0x43aa02 }, coversControls: true,
 };
 
 /** Ambientes panorámicos optimizados en WebP, cargados aleatoriamente al iniciar cada partido. */
 export const AMBIENTES: Ambiente[] = [
-  // Ambiente-1 v2: lienzo cuadrado con la misma composición y las mismas medidas de muro que ambiente-2.
-  { key: 'ambiente-1', file: 'ambiente-1-v2.webp', w: 1536, h: 1536, scaleH: 1024, courtDY: 52, zoom: 0.6, wallBottomY: 396, wallTopY: 318, fenceTopY: 251, surface: 'hard', court: 'night', sky: 0x031d6b, footer: 0x153889, edges: { top: 0x102e81, bottom: 0x153889 } }, // (11-12-2026) composición y perspectiva alineadas a ambiente-2; conserva el estilo nocturno de barrio
+  // BARRIO nocturno: lienzo extendido con suelo continuo hasta los controles.
+  { key: 'ambiente-1', file: 'ambiente-1-v3-alto-hd.png', w: 977, h: 1610, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 251, wallTopY: 203, fenceTopY: 150, surface: 'hard', court: 'night', sky: 0x031d6b, footer: 0x153889, edges: { top: 0x102e81, bottom: 0x153889 }, coversControls: true },
   // (22-11-2026, usuario) ARCILLA nueva (1536 x 1536, estructura est�ndar): muro verde del fondo medido sobre la imagen (borde de arriba en y 318,
   // pie en y 396; postes de la malla hasta y ~251). Gradas a los dos costados: zoom 0.6 (con 0.7 casi no entraban en pantalla y los espectadores no se veian, 22-11-2026)
   // (23-11-2026, usuario) ambiente-2 v2 de ChatGPT: gradas abiertas siguiendo la cancha (pie de la grada izquierda (293,330)->(27,590) de 1254);
   // el muro verde no se movió (pie y 322 de 1254), mismos valores
-  { key: 'ambiente-2', file: 'ambiente-2.webp', w: 1536, h: 1536, scaleH: 1024, courtDY: 52, zoom: 0.6, wallBottomY: 396, wallTopY: 318, fenceTopY: 251, surface: 'clay', sky: 0x0c2e35, footer: 0xb5532c /* (26-11-2026, usuario) color ARCILLA tras los botones (antes azul oscuro) */, edges: { top: 0x7a57a0, bottom: 0xc52f06 } },
+  { key: 'ambiente-2', file: 'ambiente-2-alto-hd.png', w: 977, h: 1610, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 251, wallTopY: 203, fenceTopY: 150, surface: 'clay', sky: 0x0c2e35, footer: 0xb5532c, edges: { top: 0x7a57a0, bottom: 0xc52f06 }, coversControls: true },
   // (22-11-2026, usuario) CIUDAD nueva (1536 x 1536, estructura est�ndar): calle a la izquierda (pasar�n autos), gradas a la derecha. Muro azul
   // del fondo medido sobre la imagen (borde de arriba en y 317, pie en y 392; malla hasta y ~251). Sin cornisa: se posa en el borde del muro
   // (23-11-2026, usuario) imagen v2 de ChatGPT: a la derecha, reja y camino del parque en vez de gradas; muro y bordes del piso donde estaban (mismos valores)
-  { key: 'ambiente-3', file: 'ambiente-3.webp', w: 1536, h: 1536, scaleH: 1024, courtDY: 52, zoom: 0.7, wallBottomY: 392, wallTopY: 317, fenceTopY: 251, surface: 'hard', sky: 0x143d7e, edges: { top: 0x6854c1, bottom: 0x0a49ab } },
-  // Nieve: el pie del muro ancla la imagen respecto a la cancha; la colisión de la valla queda 20 px sobre el travesaño.
-  { key: 'ambiente-4', file: 'ambiente-4.png', w: 1254, h: 1254, scaleH: 1024, courtDY: 52, zoom: 0.7, fixedScale: true, wallBottomY: 403, wallTopY: 356, fenceTopY: 271, surface: 'hard', sky: 0x2a80e8, footer: 0x9fc6f5 }, // (10-12-2026) la imagen nueva es 1254x1254; mantener la resolución real evita huecos al mover la cámara
+  { key: 'ambiente-3', file: 'ambiente-3-alto-hd.png', w: 977, h: 1610, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 1.1, wallBottomY: 250, wallTopY: 200, fenceTopY: 150, surface: 'hard', sky: 0x143d7e, footer: 0x0a49ab, edges: { top: 0x6854c1, bottom: 0x0a49ab }, coversControls: true },
+  // Nieve: lienzo vertical extendido y zoom cercano; el cielo y el piso se prolongan con degradados al alejar mucho la cámara.
+  { key: 'ambiente-4', file: 'ambiente-4-alto-hd.png', w: 962, h: 1635, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.9, fixedScale: true, wallBottomY: 255, wallTopY: 228, fenceTopY: 180, surface: 'hard', sky: 0x63adf1, skyFar: 0x244b78, footer: 0x9fc6f5, floorFar: 0x527ba8, coversControls: true },
   // (19-11-2026, usuario) PARQUE con varias canchas: SOLO para el 2v2. Imagen con un PASEO de lado a lado detrás del muro (los paseantes
   // cruzan toda la pantalla). Muro del fondo medido sobre la imagen (borde de arriba en y 313, pie en y 397); no tiene valla encima:
   // fenceTopY = el alto de las vallas verdes del fondo (~236). Piso verde de la imagen y cancha azul (hard)
@@ -96,8 +103,8 @@ export const AMBIENTES: Ambiente[] = [
   // (08-12-2026, usuario) EVENTOS, CANCHA EXTREMA: volcán al fondo, ríos de lava y gradas a los lados (1254 -> 1536; original en
   // _temp/respaldo_oficial/ambientes/ambiente-evento-1-1254.png). Muro del fondo medido en la de 1254: valla y 190, borde del muro y 232,
   // pie y 268 (x 1,2249). Cancha de basalto (court 'volcano') con las líneas de halo naranja. Solo sale en EVENTOS (domain/eventosConfig.ts)
-  { key: 'ambiente-evento-1', file: 'ambiente-evento-1.webp', w: 1536, h: 1536, scaleH: 1024, courtDY: 52, zoom: 0.7, fixedScale: true, wallBottomY: 328, wallTopY: 284, fenceTopY: 233, surface: 'hard', court: 'volcano', sky: 0x2b1352, footer: 0x1d1b2b, edges: { top: 0x3a1a62, bottom: 0x1d1b2b }, only: 'evento' },
-  { key: 'ambiente-1-2v2', file: 'ambiente-1-2v2.webp', w: 1536, h: 1536, scaleH: 1024, courtDY: 52, zoom: 0.7, fixedScale: true, anchorY: 431, wallBottomY: 387, wallTopY: 285, fenceTopY: 184, surface: 'hard', court: 'green', sky: 0x2a7ba4, footer: 0x0caf36, edges: { top: 0x2e69c7, bottom: 0x02af3a }, only: '2v2' }, // footer = verde del pasto de abajo de la imagen
+  { key: 'ambiente-evento-1', file: 'ambiente-evento-1-alto-hd.png', w: 977, h: 1610, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 1.1, fixedScale: true, wallBottomY: 216, wallTopY: 180, fenceTopY: 151, surface: 'hard', court: 'volcano', sky: 0x2b1352, footer: 0x1d1b2b, edges: { top: 0x3a1a62, bottom: 0x1d1b2b }, coversControls: true, only: 'evento' },
+  { key: 'ambiente-1-2v2', file: 'ambiente-1-2v2-alto-hd.png', w: 977, h: 1610, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 1.1, fixedScale: true, anchorY: 274, wallBottomY: 246, wallTopY: 181, fenceTopY: 151, surface: 'hard', court: 'green', sky: 0x2a7ba4, footer: 0x0caf36, edges: { top: 0x2e69c7, bottom: 0x02af3a }, coversControls: true, only: '2v2' }, // footer = verde del pasto de abajo de la imagen
   { ...FARM_AMBIENTE, key: 'ambiente-granja-2v2', only: '2v2' },
   { ...FARM_AMBIENTE, key: 'ambiente-granja-1v1' },
 ];
@@ -168,6 +175,7 @@ export const SHARED_FOOTER = 0x07152f;
 /** (23-11-2026) colores de borde de arriba y abajo de la imagen de un ambiente (relleno de la pantalla de resultados) */
 export const ambienteEdges = (key?: string | null) => AMBIENTES.find((a) => a.key === key)?.edges ?? null;
 export const footerColor = (key?: string | null) => AMBIENTES.find((a) => a.key === key)?.footer ?? SHARED_FOOTER;
+export const ambienteCoversControls = (key?: string | null) => AMBIENTES.find((a) => a.key === key)?.coversControls ?? false;
 /** el mismo color oscurecido (franja de detrás de los controles y fondo de la presentación) */
 export const footerDark = (col: number, k = 0.5) => { const c = Phaser.Display.Color.IntegerToColor(col); return Phaser.Display.Color.GetColor(Math.round(c.red * k), Math.round(c.green * k), Math.round(c.blue * k)); };
 /** ancho mínimo a cubrir (la cámara sigue al jugador en lateral) */
@@ -223,12 +231,7 @@ export function ambienteForRoom(scene: Phaser.Scene, roomId: string, doubles = f
 export function pickAmbiente(scene: Phaser.Scene, doubles = false): string | null {
   const available = offlinePool(ambientesFor(scene, doubles)); // (cambio 833) sin la granja en el tutorial 1-3
   if (!available.length) return null;
-  let forced: string | null = null;
-  try {
-    forced = localStorage.getItem('dev.ambiente');
-  } catch {
-    /* sin almacenamiento */
-  }
+  const forced = selectedDevAmbiente() ?? (isDevMode() ? 'ambiente-4' : null);
   // (26-11-2026, usuario) tutorial: sin repetir mapa hasta conocerlos todos (fx/tutorialVariety.ts)
   return available.find((a) => a.key === forced)?.key ?? (!doubles ? firstTutorialMap(available) : null) ?? (doubles
     ? Phaser.Utils.Array.GetRandom(available).key
@@ -239,21 +242,29 @@ export function pickAmbiente(scene: Phaser.Scene, doubles = false): string | nul
 export function resolveAmbiente(scene: Phaser.Scene, preferred?: string | null, doubles = false): Ambiente | null {
   const loaded = AMBIENTES; // (25-11-2026) el elegido se carga aparte (queueAmbiente); drawCourtView no lo dibuja si falta
   const available = ambientesFor(scene, doubles);
-  let forced: string | null = null;
-  try {
-    forced = localStorage.getItem('dev.ambiente');
-  } catch {
-    /* sin almacenamiento */
-  }
+  const forced = selectedDevAmbiente();
   // (08-12-2026) los mapas de EVENTOS no entran en ningún sorteo: solo salen cuando su partido los pide
   const hit = loaded.find((a) => a.key === forced) ?? available.find((a) => a.key === preferred) ?? loaded.find((a) => a.only === 'evento' && a.key === preferred);
   if (hit) return hit;
+  if (!preferred && isDevMode()) {
+    const devDefault = available.find((a) => a.key === 'ambiente-4');
+    if (devDefault) return devDefault;
+  }
   const pool = offlinePool(available.length ? available : loaded); // (cambio 833) sin la granja en el tutorial 1-3
   if (doubles) return Phaser.Utils.Array.GetRandom(pool);
   const first = firstTutorialMap(pool); // (cambio 887) nivel 1: siempre el mismo mapa
   if (first) return pool.find((a) => a.key === first) ?? null;
   const k = freshPick('map', pool.map((a) => a.key), () => randomSinglesAmbiente(pool));
   return pool.find((a) => a.key === k) ?? null;
+}
+
+/** Ambiente de prueba predeterminado durante desarrollo; un valor manual en `dev.ambiente` sigue teniendo prioridad. */
+function selectedDevAmbiente(): string | null {
+  try {
+    return localStorage.getItem('dev.ambiente');
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -271,12 +282,15 @@ export function drawCourtView(scene: Phaser.Scene, preferred?: string | null, do
   const top = WALL_AT_Y - (amb.anchorY ?? amb.wallBottomY) * s;
   const wallAtY = top + amb.wallBottomY * s; // pie del muro en pantalla (= WALL_AT_Y sin anchorY)
   const imgBottom = top + amb.h * s;
-  // Relleno común bajo el escenario. La transición encima suaviza el borde inferior de cada imagen.
+  // El relleno sigue el color del ambiente; los degradados largos evitan cortes planos si la cámara se aleja mucho.
   const FOOT = amb.footer ?? SHARED_FOOTER;
-  scene.add.rectangle(-1000, imgBottom - 4, VIEW.W + 2000, Math.max(0, H - imgBottom) + 2400, FOOT).setOrigin(0).setDepth(-21);
+  const floor = scene.add.graphics().setDepth(-21);
+  const floorFar = amb.floorFar ?? footerDark(FOOT, 0.72);
+  floor.fillGradientStyle(FOOT, FOOT, floorFar, floorFar, 1, 1, 1, 1)
+    .fillRect(-1000, imgBottom - 4, VIEW.W + 2000, Math.max(0, H - imgBottom) + FLOOR_EXTENT);
   // '__BASE' explícito: los recortes del cielo (extendTop) se añaden como frames de esta misma textura y Phaser cambia su
   // primer frame al añadir uno: sin esto, desde el 2º partido el estadio se dibujaba con la franja de 3 px (todo negro)
-  scene.add.image(VIEW.W / 2, top, amb.key, '__BASE').setOrigin(0.5, 0).setScale(s).setDepth(-20);
+  scene.add.image(VIEW.W / 2, top, amb.key, '__BASE').setOrigin(0.5, 0).setScale(s / (amb.pixelScale ?? 1)).setDepth(-20);
   extendTop(scene, amb, top, s);
   const fade = scene.add.graphics().setDepth(-19);
   fade.fillGradientStyle(FOOT, FOOT, FOOT, FOOT, 0, 0, 1, 1)
@@ -302,23 +316,26 @@ export function drawCourtView(scene: Phaser.Scene, preferred?: string | null, do
  * fila de arriba de la imagen hacia arriba (continúa sus colores) y se funde con el color medio de esa fila, que cubre el resto.
  */
 function extendTop(scene: Phaser.Scene, amb: Ambiente, top: number, s: number) {
-  // (15-11-2026) sin estirar filas/columnas de la imagen: estirar 3 px dejaba LÍNEAS (rayas) arriba y a los lados al alejar la
-  // cámara. Ahora: color liso del cielo de cada ambiente y un degradado que se funde DENTRO del borde de la imagen (sin corte).
+  // El color del cielo entra en el borde de la imagen y se degrada hacia el color lejano del ambiente.
   const avg = amb.sky ?? 0x0b1530;
+  const far = amb.skyFar ?? footerDark(avg, 0.68);
   const W0 = -1500;
   const WW = VIEW.W + 3000;
-  scene.add.rectangle(W0, top + 2, WW, 2200, avg).setOrigin(0, 1).setDepth(-22);
+  const sky = scene.add.graphics().setDepth(-22);
+  sky.fillGradientStyle(far, far, avg, avg, 1, 1, 1, 1).fillRect(W0, top - SKY_EXTENT, WW, SKY_EXTENT);
   const fade = scene.add.graphics().setDepth(-19);
   fade.fillGradientStyle(avg, avg, avg, avg, 1, 1, 0, 0).fillRect(W0, top - 2, WW, SKY_BLEND);
   // COSTADOS (23-11-2026, usuario): antes, fondo oscuro liso y un degradado negro en el borde; al ir a un lado se veía un borde
   // negro. Ahora, la misma imagen espejada a cada lado: el borde empalma sin corte y al mover la cámara sigue el ambiente.
   const iw = amb.w * s;
   for (const side of [-1, 1] as const) {
-    scene.add.image(VIEW.W / 2 + side * iw, top, amb.key, '__BASE').setOrigin(0.5, 0).setScale(s).setFlipX(true).setDepth(-20);
+    scene.add.image(VIEW.W / 2 + side * iw, top, amb.key, '__BASE').setOrigin(0.5, 0).setScale(s / (amb.pixelScale ?? 1)).setFlipX(true).setDepth(-20);
   }
 }
 /** cuánto entra el degradado del cielo en el borde de arriba de la imagen (px de mundo) */
 const SKY_BLEND = 90;
+const SKY_EXTENT = 6400;
+const FLOOR_EXTENT = 6400;
 
 
 // ================================================================ utilidades de dibujo

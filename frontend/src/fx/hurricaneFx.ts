@@ -27,12 +27,14 @@ export function drawTornadoSpinLightning(scene: Phaser.Scene, actor: PoseActor, 
   const k = p.s * VIEW.CHAR_K;
   const frame = helicopterSpinFrame(elapsed);
   const [cx, cy] = TORNADO_SPIN_CENTERS[frame];
+  // (09-12-2026, usuario) el giro acompaña al cuerpo: el ángulo de siempre (con el cuerpo de lado, PI/2) más lo que el cuerpo se ha inclinado de más o de menos
+  const lean = (((actor.spin ?? 0) - (mirrored ? -1 : 1) * Math.PI / 2) * 180) / Math.PI;
   image ??= scene.add.image(0, 0, art.key, frame).setBlendMode(Phaser.BlendModes.ADD);
   return image.setFrame(frame)
     .setOrigin((mirrored ? art.w - cx : cx) / art.w, cy / art.h)
     .setPosition(p.sx, p.sy - HALF_BODY * k)
     .setScale(k * 0.34, k * 0.29)
-    .setAngle(mirrored ? 48 : -48)
+    .setAngle((mirrored ? 48 : -48) + lean)
     .setFlipX(mirrored)
     .setDepth(project(actor.x, actor.y).sy - 0.4);
 }

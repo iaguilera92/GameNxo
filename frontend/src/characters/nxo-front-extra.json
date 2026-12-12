@@ -96,21 +96,6 @@
         "y": 0.9799
       }
     },
-    "combo-agility": {
-      "file": "combo-agility.webp",
-      "frames": 8,
-      "fps": 8,
-      "loop": false,
-      "cell": {
-        "w": 204,
-        "h": 190
-      },
-      "origin": {
-        "x": 0.5,
-        "y": 0.97895
-      },
-      "scale": 0.56
-    },
     "stunned": {
       "file": "stunned.webp",
       "frames": 8,

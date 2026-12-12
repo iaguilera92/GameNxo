@@ -184,6 +184,18 @@ export class EnergyCineFx {
     }
   }
 
+  /**
+   * (09-12-2026, usuario) SOLO las partículas de la carga (orbes que nacen lejos y se meten en el cuerpo), sin halo, aros ni rayos:
+   * para el HURACÁN y el TORNADO, que ya traen su propio dibujo de carga. `e` = ms en la base de tiempo de drawCharge.
+   */
+  drawOrbs(e: number, f: EnergyFocus) {
+    const dt = Math.min(0.05, Math.max(0, (e - this.lastE) / 1000));
+    this.lastE = e;
+    const H = ENERGY_CINE.hitAtMs;
+    const v = this.scene.cameras.main.worldView;
+    this.stepOrbs(dt, f.x, f.y, Math.max(v.width, v.height) * 0.55, Math.min(1, e / 4800), f.s, e > 300 && e < H - 250);
+  }
+
   /** `n` rayos en zigzag desde un círculo de radio `r0` alrededor de (cx, cy) hasta dentro (radio `rin`). */
   private drawInBolts(n: number, cx: number, cy: number, r0: number, rin: number, k: number) {
     const b = this.bolts.clear();

@@ -1,4 +1,4 @@
-import Phaser from 'phaser';
+﻿import Phaser from 'phaser';
 import { COURT, NET_X, SHOT_SPEED } from '../config';
 import { VIEW, project } from '../view/projection';
 import type { Character } from '../objects/Character';
@@ -6,9 +6,9 @@ import type { Ball } from '../objects/Ball';
 import { HyperAura } from '../objects/HyperAura';
 import { type CineFocus, type CineProfile, type SmashCinematic, spritesIn } from './SmashCinematic';
 import { ENERGY_MATCH_CINE, ENERGY_MATCH_K, ENERGY_RALLY, HELICOPTER, HELICOPTER_GUARD_LEAD_MS, HURRICANE, HURRICANE_MATCH_CINE, attackerAt, attackerLiftAt, helicopterPose, planHurricane, shotAt, shotBallAt, type EnergyRallyPlan } from '../logic/EnergyRally';
-import { drawTornadoSpinLightning, HURRICANE_COL, TORNADO_ART, TornadoFx, TornadoSprite, WindSphereFx, sphereBreakFx, wallKnockFx, windShotFx } from './hurricaneFx';
+import { drawTornadoSpinLightning, ensureHurricaneFx, HURRICANE_COL, TORNADO_ART, TornadoFx, TornadoSprite, WindSphereFx, sphereBreakFx, wallKnockFx, windShotFx } from './hurricaneFx';
 import { SPECIAL_SERVE_K } from './powerDemo';
-import { EnergyCineFx } from './energyBallCine';
+import { EnergyCineFx, type EnergyFocus } from './energyBallCine';
 import { ENERGY_COL, EnergyImpactFx } from './energyBallFx';
 import { type InfernoFire, infernoImpactFx, infernoSound } from './InfernoFx';
 import { powerImpactFx, ultiImpactFx } from './ImpactFx';
@@ -21,6 +21,8 @@ import { getPlayer } from '../domain/playerStore';
 import type { PlayerState } from '../domain/player';
 import { zoneSkinOf } from '../domain/zoneSkins';
 import type { PoseActor } from './actorPose';
+import { HeliRingFx } from './heliRing';
+import { BodyTintFx } from './bodyTintFx';
 
 /**
  * (17-11-2026) DEMOSTRACIÓN "EN ACCIÓN" de la ULTI LEGENDARIA BOLA DE ENERGÍA (PERSONALIZAR → ULTI y Tienda → VER), dentro de
@@ -190,6 +192,15 @@ export class EnergyDemo {
   private power: 'energy' | 'hurricane' | 'helicopter' = 'energy';
   private helicopterPlan?: EnergyRallyPlan;
   private helicopterRigScale?: number;
+  /** (09-12-2026) TORNADO: 1 = cuadro 1 en la T, 2 = cuadro 2 (zoom y pausa); aro sobre la pelota y si ya quedó con energía */
+  private heliStage = 0;
+  private heliRing?: HeliRingFx;
+  private heliCharged = false;
+  /** HURACÁN: llegó a la T con los cuadros de golpes-8, ya está en el cuadro 2, zoom (0..1) y si el cuerpo está teñido de amarillo */
+  private hPoseOk = false;
+  private hStage2 = false;
+  private hZoom = 0;
+  private glow?: BodyTintFx;
   private helicopterCustom?: boolean;
   private helicopterLightning?: Phaser.GameObjects.Image;
   private readonly tornado: TornadoFx;
@@ -280,6 +291,7 @@ export class EnergyDemo {
     this.round = 0;
     this.t = 0;
     this.phase = 'serve';
+    if (this.hur) ensureHurricaneFx(this.h.st); // (09-12-2026, rendimiento) sus texturas se crean ahora (bajo la cortinilla), no en pleno golpe
     // (18-11-2026, rendimiento) la hoja del tornado se sube a la GPU ahora (tras la cortinilla), no al saltar
     if (this.power === 'hurricane') {
       const p = project(T_POS.x, T_POS.y);
@@ -306,6 +318,9 @@ export class EnergyDemo {
     this.tornadoSndStop(false);
     this.hAir = false;
     this.tornU = -1;
+    this.clearBodyTint();
+    this.hPoseOk = false;
+    this.setHZoom(0);
     this.darkOn = false;
     this.aura?.stop();
     this.aura?.setBoost(1);
@@ -341,9 +356,12 @@ export class EnergyDemo {
     this.aura?.destroy();
     this.aura = null;
     this.impact.destroy();
+    this.glow?.destroy();
+    this.glow = undefined;
   }
 
   update(dt: number) {
+    if (this.hZoom > 0 && this.phase !== 'lift') this.setHZoom(Math.max(0, this.hZoom - dt / 0.45)); // el zoom chico se va tras el golpe final
     this.stepSmoke(dt);
     if (this.h.cine.active) {
       this.h.cine.update();
@@ -498,7 +516,7 @@ export class EnergyDemo {
         const dt = Math.min(0.05, (now - this.lastCine) / 1000);
         this.lastCine = now;
         if (e >= cp.hitAtMs - 45) pl.infernoPre();
-        if (!cp.ultiCharge) this.cineFx.drawCharge(e / ENERGY_MATCH_K, { ...h.focus(), feetY: project(h.pa.x, h.pa.y).sy });
+        this.cineFx.drawOrbs(e / (ENERGY_MATCH_K * (cp === H_CINE ? H_CHARGE_K : 1)), this.orbFocus()); // (09-12-2026) partículas de la carga de ENERGÍA
         this.aura?.update(dt);
       },
       onHit: () => {
@@ -508,6 +526,7 @@ export class EnergyDemo {
         pl.infernoRelease();
         pl.setCharging(false);
         pl.facing = 1;
+        if (this.power === 'helicopter' && pl.infernoHold()) pl.infernoPre(); // (09-12-2026, usuario) TORNADO: el 1.er golpe con el swing de la ULTI (cuadros 5 a 8), no el smash
         pl.swing(false, true, false, false, true); // (cambio 868) desde la pose de carga, no remate: en la Tienda no está su clip y no golpeaba
         // (21-11-2026, usuario) HURACÁN, como en el partido: la raqueta arranca ENERGY_RALLY.swingLeadMs ANTES del contacto; la pelota y todos los efectos del
         // golpe salen en el contacto (antes salían a la vez que el swing, con la raqueta aún lejos)
@@ -518,6 +537,14 @@ export class EnergyDemo {
         } else this.strike();
       },
     });
+  }
+
+  /** (09-12-2026, rendimiento) el foco de las partículas, siempre el MISMO objeto (antes uno nuevo con spread en cada cuadro) */
+  private readonly orbFocusBuf: EnergyFocus = { x: 0, y: 0, racketX: 0, racketY: 0, s: 1, depth: 0, feetY: 0 };
+  private orbFocus(): EnergyFocus {
+    const o = Object.assign(this.orbFocusBuf, this.h.focus());
+    o.feetY = 0;
+    return o;
   }
 
   /** Aura de la ZONA del jugador (su ESTILO DE ZONA) más fuerte, como en el partido (legendZoneOn). */
@@ -603,7 +630,7 @@ export class EnergyDemo {
         // (21-11-2026, usuario) EXACTAMENTE el golpe del partido (MatchScene.legendHitFx): impacto de la pelota, choque eléctrico y destello de contacto, además del viento
         const FH = HURRICANE.firstHit;
         // (09-12-2026, usuario) TORNADO: el sprite del golpe de la ULTI, como en el partido
-        if (!(helicopter && ultiImpactFx(h.st, 'helicopter', p.sx, p.sy, p.s, 3502))) {
+        if (!ultiImpactFx(h.st, helicopter ? 'helicopter' : 'hurricane', p.sx, p.sy, p.s, 3502)) { // (09-12-2026, usuario) el sprite de la ULTI también en el HURACÁN, sin el rayo grande
           playImpact(h.st, p.sx, p.sy, 0.15);
           shockFx(h.st, p.sx, p.sy, p.s * FH.k);
           contactFlash(h.st, p.sx, p.sy, p.s * FH.k);
@@ -617,6 +644,8 @@ export class EnergyDemo {
           this.phase = 'helicopter';
           this.swung = false;
           this.jumped = false;
+          this.heliStage = 0;
+          this.heliCharged = false;
           this.helicopterCustom = undefined;
           return;
         }
@@ -627,10 +656,8 @@ export class EnergyDemo {
           h.pl.setMoving(true, Math.sign(T_POS.y - pa.y) || 1, 1); // a toda velocidad
           // (21-11-2026, usuario) como en el partido: destello en los pies, estela hacia la T y sombras doradas por el camino
           const a0 = project(pa.x, pa.y);
-          const a1 = project(T_POS.x, T_POS.y);
           const k0 = a0.s * VIEW.CHAR_K;
           h.speed.burst(a0.sx, a0.sy, k0, h.pl.depth);
-          h.speed.streak(a0.sx, a0.sy - 70 * k0, a1.sx, a1.sy - 70 * k0, k0, h.pl.depth);
           let gi = 0;
           const ghosts = h.scene.time.addEvent({ delay: 70, repeat: Math.floor((H_T.run * 1000) / 70) - 1, callback: () => (this.hur && this.phase !== 'idle' ? h.speed.ghost(gi++ % 3) : ghosts.remove()) });
           h.scene.tweens.add({
@@ -642,6 +669,8 @@ export class EnergyDemo {
             onComplete: () => {
               h.pl.setMoving(false, 0);
               h.pl.facing = 1;
+              h.pl.setCharging(false);
+              this.hPoseOk = h.pl.rematePose(0); // (09-12-2026, usuario) en la T: golpes-8 cuadro 1 (el 2 y el salto, en stepLift)
             },
           });
         });
@@ -653,6 +682,7 @@ export class EnergyDemo {
       rb.setPower(true);
       h.fire.setElement('energy');
       h.setBall(true, true);
+      ultiImpactFx(h.st, 'energy', p.sx, p.sy, p.s, 3502); // (09-12-2026, usuario) el sprite de la ULTI, sin los rayos
       infernoImpactFx(h.st, p.sx, p.sy, p.s, 'energy');
       infernoSound.impact(h.st, 'energy');
       h.flash(120, 0xf0fdff);
@@ -664,7 +694,7 @@ export class EnergyDemo {
       rb.setKind('normal');
       rb.setMaxCharge(true);
       h.setBall(true, false);
-      shockFx(h.st, p.sx, p.sy, p.s);
+      if (!ultiImpactFx(h.st, 'energy', p.sx, p.sy, p.s, 3502)) shockFx(h.st, p.sx, p.sy, p.s); // (09-12-2026, usuario) el sprite de la ULTI en vez de los rayos
       h.snd('electricidad', 0.6);
       h.snd('golpe-fuerte', 0.7);
       h.shake(4);
@@ -777,10 +807,9 @@ export class EnergyDemo {
     if (previous < move.t0 && t >= move.t0) {
       pl.setMoving(true, 1, 1);
       const from = project(pa.x, pa.y);
-      const to = project(move.to.x, move.to.y);
       const scale = from.s * VIEW.CHAR_K;
       h.speed.burst(from.sx, from.sy, scale, pl.depth, 0x7fc8ff);
-      h.speed.streak(from.sx, from.sy - 70 * scale, to.sx, to.sy - 70 * scale, scale, pl.depth, 0x7fc8ff);
+      // (09-12-2026, usuario) TORNADO: sin las líneas de luz hacia la T (solo el destello y las sombras)
     }
     if (t >= move.t0 && t < move.t1) {
       const ghost = Math.floor((t - move.t0) / 70);
@@ -796,9 +825,18 @@ export class EnergyDemo {
       h.rb.setKind('lob');
       h.setBall(true, false);
     }
+    // (09-12-2026, usuario) en la T: golpes-8 cuadro 1 (de pie) y, a prepAt, cuadro 2 (se agacha) con el zoom y la pausa
+    if (t >= move.t1 && t < lift.t0) {
+      const stage = t >= hop.prepAt ? 2 : 1;
+      if (this.heliStage < stage) {
+        this.heliStage = stage;
+        pl.setCharging(false);
+        if (!pl.rematePose(stage - 1) && stage === 1 && !pl.remateHold()) pl.setCharging(true);
+      }
+    }
     if (!this.jumped && t >= lift.t0) {
       this.jumped = true;
-      if (!pl.remateJump()) pl.remateHold();
+      if (!pl.rematePose(3) && !pl.remateJump()) pl.remateHold(); // despega con el cuadro 4
       superSmashTakeoff(h.st, hop.from.x, hop.from.y, pl.depth); // (09-12-2026, usuario) el polvo y el sonido del salto del SUPER SMASH
     }
     const spinAt = hop.spinAt;
@@ -835,7 +873,7 @@ export class EnergyDemo {
       }
     }
 
-    const zoomIn = Math.min(1, Math.max(0, (t - lift.t0) / HELICOPTER.zoomInMs));
+    const zoomIn = Math.min(1, Math.max(0, (t - hop.prepAt) / HELICOPTER.zoomInMs)); // el zoom empieza en la T, con el cuadro 2
     const zoomOut = Math.min(1, Math.max(0, (t - final.t0) / HELICOPTER.zoomOutMs));
     const u = Math.min(zoomIn, 1 - zoomOut);
     h.helicopterFocus(u * u * (3 - 2 * u));
@@ -846,6 +884,7 @@ export class EnergyDemo {
     }
     if (previous < final.t0 && t >= final.t0) {
       this.tornadoSndStop(true);
+      h.rb.setMaxCharge(false);
       h.rb.setPower(true);
       h.setBall(true, true);
       const p = project(final.from.x, final.from.y, final.from.z);
@@ -854,6 +893,19 @@ export class EnergyDemo {
       infernoSound.impact(h.st, 'helicopter');
       h.shake(8);
     }
+
+    // (09-12-2026, usuario) espera en los cuadros 5 y 6: el aro se cierra sobre la pelota y ésta queda con energía
+    const ringFrom = lob.t1 + HELICOPTER.frame5Ms; // el aro aparece ya en el cuadro 6
+    if (t >= ringFrom && t < final.t0) {
+      const u = (t - ringFrom) / Math.max(1, final.t0 - ringFrom);
+      const bp = project(final.from.x, final.from.y, final.from.z);
+      this.heliRing ??= new HeliRingFx(h.st);
+      this.heliRing.draw(u, bp.sx, bp.sy, bp.s, pl.depth - 0.5); // (09-12-2026, usuario) POR DETRÁS del personaje
+      if (u >= 0.7 && !this.heliCharged) {
+        this.heliCharged = true;
+        h.rb.setMaxCharge(true);
+      }
+    } else this.heliRing?.hide();
 
     const shot = shotAt(plan, t);
     const ball = shotBallAt(shot, t, this.pos);
@@ -884,6 +936,8 @@ export class EnergyDemo {
     if (!this.helicopterPlan) return;
     this.helicopterLightning?.destroy();
     this.helicopterLightning = undefined;
+    this.heliRing?.destroy();
+    this.heliRing = undefined;
     const { pa, pl } = this.h;
     pl.setHelicopterFrame();
     if (this.helicopterRigScale !== undefined) pl.rig.scaleX = this.helicopterRigScale;
@@ -926,6 +980,7 @@ export class EnergyDemo {
 
   private startLift() {
     this.hStage = 1;
+    this.hStage2 = false;
     // (21-11-2026, usuario) como en el partido: el globito sale del rival cuando éste ya está en el FONDO (tras HURRICANE.knockMs), no de donde recibió el golpe
     this.from.x = this.h.machineX + H_BACK_X;
     this.from.y = this.m[H_VIC].y;
@@ -948,6 +1003,25 @@ export class EnergyDemo {
     this.hAir = false;
     this.tornU = -1;
     this.sphereA = 0;
+  }
+
+  /** HURACÁN: pone el zoom chico de la cámara (0..1 → HURRICANE.zoom); la cámara de EN ACCIÓN usa el del TORNADO, así que se escala. */
+  private setHZoom(u: number) {
+    this.hZoom = u;
+    const k = u * u * (3 - 2 * u);
+    this.h.helicopterFocus((k * (HURRICANE.zoom - 1)) / (HELICOPTER.zoom - 1));
+  }
+
+  /** HURACÁN: el cuerpo se va poniendo AMARILLO entre `from` y `to` (s del guion de stepLift): silueta amarilla con opacidad creciente (fx/bodyTintFx.ts). */
+  private tintBody(t: number, from: number, to: number) {
+    if (t < from || t >= to) return this.glow?.hide();
+    const u = Math.min(1, (t - from) / Math.max(0.001, to - from));
+    this.glow ??= new BodyTintFx(this.h.st, HURRICANE_COL.gold);
+    this.glow.update(this.h.pl, 0.92 * u, this.h.pl.depth);
+  }
+
+  private clearBodyTint() {
+    this.glow?.hide();
   }
 
   /** Dibujo del tornado y de la esfera (cada fotograma mientras el personaje está en el aire). */
@@ -983,6 +1057,8 @@ export class EnergyDemo {
     const f = h.focus();
     const hh = f.hh ?? 60;
     sphereBreakFx(h.st, f.x, f.y - (feet.sy - lifted) - hh * SPHERE_UP, hh * SPHERE_R, f.depth);
+    this.clearBodyTint(); // sale de la esfera con sus colores
+    if (this.hPoseOk) h.pl.rematePose(2); // (09-12-2026, usuario) se le ve con el cuadro 3 de golpes-8; el golpe sigue en el 4 y el 5 (impacto)
     this.sphereA = 0;
     h.pl.setAlpha(1);
   }
@@ -1000,12 +1076,21 @@ export class EnergyDemo {
     // el globito espera en el fondo hasta que el rival termina de salir despedido (knockMs) y llega a la misma hora de siempre
     const kS = H_T.knockMs / 1000;
     this.placeBall(arcAt(this.from, hov, Math.max(0, (t - kS) / (H_T.fly - kS)), H_LOB_ARC, this.pos), this.from, hov, H_T.fly - kS);
+    // (09-12-2026, usuario) en la T, cuadro 2 de golpes-8 (se agacha) durante HURRICANE.prepHoldMs: zoom chico y empieza a ponerse amarillo
+    const prepAt = jumpAt - HURRICANE.prepHoldMs / 1000;
+    const coverAtS = H_T.tornado * (4 / TORNADO_ART.frames);
+    if (!this.hStage2 && t >= prepAt && !this.jumped) {
+      this.hStage2 = true;
+      if (this.hPoseOk) this.h.pl.rematePose(1);
+    }
+    this.tintBody(t, prepAt, jumpAt + coverAtS - 0.12);
+    this.setHZoom(Math.min(1, Math.max(0, (t - prepAt) / (HURRICANE.zoomInMs / 1000))));
     if (t >= jumpAt) {
       if (!this.jumped) {
         this.jumped = true;
         this.hAir = true;
         this.h.pl.facing = 1;
-        if (!this.h.pl.remateJump()) this.h.pl.setCharging(true);
+        if (!(this.hPoseOk && this.h.pl.rematePose(3)) && !this.h.pl.remateJump()) this.h.pl.setCharging(true); // despega con el cuadro 4
         this.tornadoSndStart(); // empieza el tornado (el mismo del partido): se corta en el golpe final
       }
       const j = t - jumpAt;

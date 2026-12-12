@@ -255,6 +255,8 @@ export class MasteryScene extends Phaser.Scene {
       track.add([badge, reward]);
       return { number, point, y, badge, badgeArt, badgeNumber, reward, rewardTitle, prizes, claimBackground, disabledVeil, border, lock, gold, shine, setPlateCollected, w, h };
     });
+    // El primer punto sube directamente al nivel 1. Dale un tramo visible antes de su insignia para que ese llenado no sea instantáneo.
+    const firstLevelStart = Math.max(0, rows[0].y - ROW_HEIGHT / 2);
     const sweep = { v: 0 };
     const shineTween = (pending.size > 0 || target.level > masteryLevel(gain.before)) ? this.tweens.add({
       targets: sweep, v: 1, duration: 2000, repeat: -1, repeatDelay: 1100, ease: 'Sine.easeInOut',
@@ -279,15 +281,16 @@ export class MasteryScene extends Phaser.Scene {
     }) : undefined;
 
     const unlockFrom = rows[target.level - 2]?.y ?? rows[0].y;
+    const masteryUnlockFrom = target.level === 1 ? firstLevelStart : unlockFrom;
     const unlockTo = rows[Math.max(0, target.level - 1)].y;
     const paintTrack = () => {
       const progress = masteryProgress(current.points);
-      const start = rows[0].y;
+      const start = firstLevelStart;
       const from = rows[progress.level - 1]?.y ?? start;
       const to = rows[progress.level]?.y ?? from;
       const base = rows[progress.level - 1]?.point ?? 0;
       const marker = unlockAnimating
-        ? Phaser.Math.Linear(unlockFrom, unlockTo, (current.points - gain.before) / (gain.after - gain.before))
+        ? Phaser.Math.Linear(masteryUnlockFrom, unlockTo, (current.points - gain.before) / (gain.after - gain.before))
         : Phaser.Math.Linear(from, to, progress.max ? 1 : (current.points - base) / progress.need);
       line.clear();
       const end = rows[rows.length - 1].y;
@@ -300,10 +303,10 @@ export class MasteryScene extends Phaser.Scene {
         line.fillStyle(CYAN, 1).fillRoundedRect(left, start, BAR_WIDTH, fillHeight, Math.min(6, fillHeight / 2));
         line.fillStyle(0xe5fffe, 0.72).fillRect(BAR_X - 1.5, start, 3, fillHeight);
       }
-      if (unlockAnimating && marker > unlockFrom) {
-        const length = marker - unlockFrom;
-        line.fillStyle(0x64eaff, 0.32).fillRoundedRect(BAR_X - 13, unlockFrom, 26, length, Math.min(12, length / 2));
-        line.fillStyle(0xf1ffff, 0.94).fillRoundedRect(BAR_X - 3, unlockFrom, 6, length, Math.min(3, length / 2));
+      if (unlockAnimating && marker > masteryUnlockFrom) {
+        const length = marker - masteryUnlockFrom;
+        line.fillStyle(0x64eaff, 0.32).fillRoundedRect(BAR_X - 13, masteryUnlockFrom, 26, length, Math.min(12, length / 2));
+        line.fillStyle(0xf1ffff, 0.94).fillRoundedRect(BAR_X - 3, masteryUnlockFrom, 6, length, Math.min(3, length / 2));
         line.fillStyle(0x58f4e6, 0.25).fillCircle(BAR_X, marker, 18);
         line.fillStyle(0xaffff9, 0.55).fillCircle(BAR_X, marker, 11);
         line.fillStyle(0xffffff, 1).fillCircle(BAR_X, marker, 5);
@@ -367,7 +370,7 @@ export class MasteryScene extends Phaser.Scene {
       const heightPx = viewportHeight * scale;
       maskShape.clear().fillRect(0, trackTop * scale, width, heightPx);
       viewport.setPosition(width / 2, 0).setSize(width, height - footerHeight * scale);
-      setScroll(unlockAnimating ? (unlockFrom + unlockTo - viewportHeight) / 2 : scroll);
+      setScroll(unlockAnimating ? (masteryUnlockFrom + unlockTo - viewportHeight) / 2 : scroll);
     };
     const back = () => {
       if (closing || reveal) return;

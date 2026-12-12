@@ -250,6 +250,7 @@ export type ActionKind =
   | 'remate-end'
   | 'precision-aim'
   | 'combo-pause'
+  | 'ball-hold' // (09-12-2026) su DEFENSIVO retiene la pelota (data.ms; 0 = soltar)
   | 'serve-swing'
   | 'lunge'
   | 'timing'

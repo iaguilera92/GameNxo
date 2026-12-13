@@ -50,6 +50,10 @@ export class Joystick {
     }
   }
   private hidden = false;
+  /** (09-12-2026) ¿está oculto? (el DUELO RED lo oculta y luego lo deja como estaba) */
+  get isHidden() {
+    return this.hidden;
+  }
 
   constructor(private scene: Phaser.Scene) {
     this.base = scene.add.container(0, 0).setScrollFactor(0).setDepth(5000);

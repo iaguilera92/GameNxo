@@ -5,7 +5,7 @@
  */
 import { serverUrl } from './config';
 import { isDevMode } from '../domain/devMode';
-import { authHeader, startSession } from './session';
+import { authHeader, currentSession, startSession } from './session';
 
 const KEY = 'gamenxo.deviceId';
 
@@ -32,14 +32,28 @@ export interface RiskServerReply {
   risk: unknown;
 }
 
+/**
+ * (09-12-2026, usuario: 401 de /api/risk-mode en la consola) sin sesión la consulta automática (GET) no se hace, y tras un 401 espera 30 s, 60 s… hasta
+ * 5 min (pide renovar la sesión una vez por espera). Activar (POST) se intenta siempre.
+ */
+let authUntil = 0;
+let authMs = 0;
 async function call(path: string, method: 'GET' | 'POST'): Promise<RiskServerReply | null> {
   const base = serverUrl();
   if (!base) return null;
+  if (method === 'GET' && (!currentSession().token || Date.now() < authUntil)) return null;
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), 6000);
   try {
     const res = await fetch(`${base}/api/risk-mode${path}`, { method, headers: authHeader(), signal: ctl.signal });
-    if (res.status === 401) void startSession(); // sesión vencida: se renueva y el próximo intento ya va con ella
+    if (res.status === 401) {
+      authMs = Math.min(300_000, authMs ? authMs * 2 : 30_000);
+      authUntil = Date.now() + authMs;
+      void startSession(); // sesión vencida: se renueva y el próximo intento ya va con ella
+    } else {
+      authMs = 0;
+      authUntil = 0;
+    }
     const body = (await res.json()) as RiskServerReply;
     return typeof body?.now === 'number' ? body : null;
   } catch {

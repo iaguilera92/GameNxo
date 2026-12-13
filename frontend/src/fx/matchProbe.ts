@@ -76,7 +76,42 @@ export class MatchProbe {
     this.frameDone();
   };
 
+  /**
+   * (09-12-2026) Graphics VISIBLES de la escena (también dentro de contenedores) con el largo de su lista de dibujo: Phaser los vuelve a triangular
+   * ENTEROS en cada cuadro aunque no cambien (memoria-2.heapprofile: ~80 % de la basura era GraphicsWebGLRenderer + earcut). `nombre` = el campo de la
+   * escena (o del objeto de la escena) que lo guarda. En la consola: __gfxReport()
+   */
+  gfxReport() {
+    const names = new Map<unknown, string>();
+    const sc = this.scene as unknown as Record<string, unknown>;
+    for (const k of Object.keys(sc)) {
+      if (PHASER_KEYS.has(k)) continue;
+      const v = sc[k] as Record<string, unknown> | null;
+      if (!v || typeof v !== 'object') continue;
+      names.set(v, k);
+      if (v instanceof Phaser.GameObjects.GameObject || Array.isArray(v)) continue;
+      for (const k2 of Object.keys(v)) {
+        const w = v[k2];
+        if (w && typeof w === 'object' && !names.has(w)) names.set(w, `${k}.${k2}`);
+      }
+    }
+    const rows: { nombre: string; comandos: number; profundidad: number; dentroDe: string }[] = [];
+    const walk = (o: Phaser.GameObjects.GameObject, parent: string, visible: boolean) => {
+      const x = o as unknown as { visible?: boolean; list?: Phaser.GameObjects.GameObject[]; commandBuffer?: unknown[]; depth?: number };
+      const vis = visible && x.visible !== false;
+      if (!vis) return;
+      if (o instanceof Phaser.GameObjects.Graphics) rows.push({ nombre: names.get(o) ?? '(sin nombre)', comandos: x.commandBuffer?.length ?? 0, profundidad: Math.round(x.depth ?? 0), dentroDe: parent });
+      if (Array.isArray(x.list)) for (const c of x.list) walk(c, names.get(o) ?? parent ?? '(contenedor)', vis);
+    };
+    for (const o of this.scene.children.list) walk(o, '', true);
+    rows.sort((a, b) => b.comandos - a.comandos);
+    console.log(`${LOG} Graphics visibles: ${rows.length} · comandos en total: ${rows.reduce((s, r) => s + r.comandos, 0)}`);
+    console.table(rows.slice(0, 30));
+    return rows;
+  }
+
   constructor(private readonly scene: Phaser.Scene) {
+    (window as unknown as { __gfxReport?: () => unknown }).__gfxReport = () => this.gfxReport();
     this.t0 = performance.now();
     const ev = scene.game.events;
     ev.on('prestep', this.onPreStep);

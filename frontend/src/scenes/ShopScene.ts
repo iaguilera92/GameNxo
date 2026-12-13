@@ -28,7 +28,7 @@ import { GUS } from '../characters/catalog';
 import { passHeroSkin, passPortrait, queuePassPortraits, rosterPortrait } from '../characters/passPortrait';
 import type { PlayerState } from '../domain/player';
 import { openCashConfirmation, playBoughtFx, shopCashButton, shopCashIcon, shopPurchasePanel } from '../ui/ShopPurchaseDialog';
-import { type ItemId, type ItemKind, type StyleId, owns } from '../domain/player';
+import { type ItemId, type ItemKind, type MascotaId, type StyleId, owns } from '../domain/player';
 import { drawRarityFrame } from '../ui/rarity';
 import { bakeGraphics, dropBaked } from '../ui/bakeGraphics';
 import { CASH_PACKS, LEGENDARY_EMOTE_CLP, RARITY_LABEL, TUTORIAL_DEFENSIVES, clpFor, clpLabel, priceFor, shopItem, type CashPack, type ItemRarity, type ShopItem } from '../domain/shopCatalog';
@@ -53,6 +53,8 @@ import { shopBlurb } from '../domain/shopBlurbs';
 import { passiveOf } from '../domain/characterPassives';
 import { drawPassiveIcon } from '../ui/passiveInfo';
 import { giftReveal } from '../ui/giftReveal';
+import { MASCOTA_IDS, petArt } from '../mascotas/mascotaArt';
+import { msToWeekEnd, weekIdAt } from '../domain/ranked';
 
 /**
  * TIENDA: todo se compra con DINERO (billetes); la cabecera solo muestra ese saldo.
@@ -108,6 +110,10 @@ const INFO = {
     title: 'ZONA',
     text: 'La ZONA se activa sola cuando vas perdiendo: corres más y golpeas mejor por unos puntos.\n\nEl ESTILO DE ZONA solo cambia cómo se ve. La ELÉCTRICA, disponible para todos, es el rayo de luz en los ojos. Los estilos de la Tienda suman un aura alrededor del personaje. Se muestran dos estilos y cambian cada 24 horas.',
   },
+  pets: {
+    title: 'MASCOTAS',
+    text: 'Se muestran dos cartas misteriosas y cambian cada lunes. Las mascotas se desbloquean al llegar a Liga Plata en 1v1 o 2v2; después puedes elegirlas desde PERSONALIZAR. Estas cartas no se pueden voltear.',
+  },
 } as const;
 type Info = (typeof INFO)[keyof typeof INFO];
 
@@ -151,6 +157,7 @@ export class ShopScene extends Phaser.Scene {
   /** cuenta atrás de las categorías que rotan y lo que mostraban al dibujarse (si cambia, se reconstruye) */
   private rotLabels: { t: Phaser.GameObjects.Text; kind: ItemKind }[] = [];
   private rotSig = '';
+  private petTimerLabel?: Phaser.GameObjects.Text;
 
   constructor() {
     super('Shop');
@@ -175,7 +182,7 @@ export class ShopScene extends Phaser.Scene {
     if (!this.textures.exists('oferta-efectos-pelota')) this.load.image('oferta-efectos-pelota', 'assets/oferta-efectos-pelota.webp');
     queueEmoteArt(this.load); // emotes legendarios animados de esa oferta
     queuePassPortraits(this); // retrato del personaje del Pase (tarjeta del Pase)
-    if (!this.textures.exists('shop-pj-card')) this.load.image('shop-pj-card', 'assets/tienda-pj.webp'); // (21-11-2026) marco de las tarjetas de PERSONAJES
+    if (!this.textures.exists('shop-pj-card')) this.load.image('shop-pj-card', 'assets/tienda-pj-violeta.png'); // (12-12-2026) encabezado violeta; cuerpo y franja inferior conservan sus colores
     queueDefButtonArt(this.load); // (09-12-2026) botones de los DEFENSIVOS
     queueAuraSmoke(this.load); // (09-12-2026) humo de la pose de carga del ESPECIAL (EN ACCIÓN)
     queueInfernoArt(this.load); // bolas de los poderes (vista previa)
@@ -293,6 +300,7 @@ export class ShopScene extends Phaser.Scene {
     // lo que rota (CARGANDO GOLPE, ESPECIAL, DEFENSIVO cada 12 h; ULTI cada 24 h): 3 a la vez, igual para todos (domain/shopRotation.ts)
     const now = Date.now();
     this.rotLabels = [];
+    this.petTimerLabel = undefined;
     this.rotSig = this.rotationSignature(now);
     const gap = 14;
     // 3 tarjetas por fila: si hay menos (no hay otros que mostrar), quedan centradas
@@ -410,6 +418,24 @@ export class ShopScene extends Phaser.Scene {
       this.reg(y, zh);
     });
     y += zh + 52;
+    // ---------------------------------------------------------------- MASCOTAS: bloqueadas hasta llegar a Plata (1v1 o 2v2)
+    this.sectionY.pets = y;
+    this.sectionTitle(W, y, 'MASCOTAS', INFO.pets, undefined, true); // título e icono a la izquierda (como las categorías con reloj)
+    this.petRotationPill(W, y, msToWeekEnd(now));
+    y += titleGap;
+    const petGap = 14;
+    const petW = (W - 60 - petGap) / 2;
+    const petH = 250;
+    const week = weekIdAt(now);
+    const weekNumber = Math.floor(Date.parse(`${week}T00:00:00Z`) / 86_400_000);
+    const petStart = ((weekNumber % MASCOTA_IDS.length) + MASCOTA_IDS.length) % MASCOTA_IDS.length;
+    const weeklyPets = [MASCOTA_IDS[petStart], MASCOTA_IDS[(petStart + 1) % MASCOTA_IDS.length]];
+    weeklyPets.forEach((id, i) => {
+      const px = 30 + i * (petW + petGap);
+      this.petCard(px, y, petW, petH, id, false); // (usuario) siempre GRIS con DESBLOQUEAR LIGA PLATA, también en modo desarrollo o con Plata
+      this.reg(y, petH);
+    });
+    y += petH + 52;
     // ---------------------------------------------------------------- dinero (se compra con CLP)
     this.cashY = y;
     this.sectionTitle(W, y, 'DINERO');
@@ -446,7 +472,7 @@ export class ShopScene extends Phaser.Scene {
       .map((k) => shopOffers(k, now, this.offerView()).map((i) => `${i.id}:${i.price}`).join(','));
     const player = getPlayer();
     const ownedLegendaryEmotes = this.shopEmoteArt.filter(({ item }) => owns(player, item)).map(({ item }) => item);
-    return [...offers, ...ownedLegendaryEmotes].join('|');
+    return [...offers, ...ownedLegendaryEmotes, weekIdAt(now)].join('|');
   }
 
   /** ancho de la píldora del contador de ofertas (a la derecha del título de las categorías que rotan) */
@@ -487,6 +513,40 @@ export class ShopScene extends Phaser.Scene {
     c.on('pointerup', this.tap(() => this.rerollDialog(kind)));
   }
 
+  /** Reloj de las dos cartas misteriosas de MASCOTAS: rotan automáticamente cada lunes. */
+  private petRotationPill(W: number, y: number, ms: number) {
+    const pw = 184;
+    const ph = 38;
+    const cx = W - 30 - pw / 2;
+    const c = this.add.container(cx, y);
+    const g = this.add.graphics();
+    g.fillStyle(0x000000, 0.35).fillRoundedRect(-pw / 2 + 2, -ph / 2 + 4, pw, ph, ph / 2);
+    g.fillStyle(0x0a1638, 1).fillRoundedRect(-pw / 2 - 3, -ph / 2 - 3, pw + 6, ph + 6, ph / 2 + 3);
+    g.fillStyle(0x5d626d, 1).fillRoundedRect(-pw / 2, -ph / 2, pw, ph, ph / 2);
+    g.fillStyle(0xffffff, 0.16).fillRoundedRect(-pw / 2 + 8, -ph / 2 + 3, pw - 16, ph * 0.38, ph / 4);
+    g.lineStyle(2, 0xb4b9c6, 1).strokeRoundedRect(-pw / 2, -ph / 2, pw, ph, ph / 2);
+    const ix = -pw / 2 + 22;
+    const clock = this.add.graphics({ x: ix, y: 0 });
+    clock.fillStyle(0xffffff, 1).fillCircle(0, 0, 11);
+    clock.fillStyle(0x5d626d, 1).fillCircle(0, 0, 8);
+    clock.lineStyle(2.5, 0xffffff, 1).lineBetween(0, 0, 0, -6).lineBetween(0, 0, 4.5, 2);
+    this.petTimerLabel = this.add.text(ix + 18, 1, '', { fontFamily: FONT, fontSize: '21px', color: '#ffffff', stroke: '#23262d', strokeThickness: 4 }).setOrigin(0, 0.5);
+    c.add([g, clock, this.petTimerLabel]);
+    this.body.add(c);
+    this.tweens.add({ targets: clock, scale: { from: 1, to: 1.15 }, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.setPetDaysText(this.petTimerLabel, ms);
+  }
+
+  /**
+   * (10-12-2026, usuario) el reloj de MASCOTAS en DÍAS, no en horas: las cartas cambian cada lunes, así que dice "2 DÍAS" / "1 DÍA" (los días que
+   * faltan para el lunes, redondeados hacia arriba: con menos de 24 h dice 1 DÍA)
+   */
+  private setPetDaysText(t: Phaser.GameObjects.Text, ms: number) {
+    const days = Math.max(1, Math.ceil(ms / 86_400_000));
+    t.setText(days === 1 ? '1 DÍA' : `${days} DÍAS`);
+    t.setColor(days === 1 ? '#ffe14d' : '#ffffff'); // el último día, en amarillo
+  }
+
   private setRotationText(t: Phaser.GameObjects.Text, ms: number) {
     const s = Math.max(0, Math.ceil(ms / 1000));
     const two = (n: number) => String(n).padStart(2, '0');
@@ -507,6 +567,7 @@ export class ShopScene extends Phaser.Scene {
       const ms = offersChangeIn(l.kind, now);
       if (ms !== null) this.setRotationText(l.t, ms);
     }
+    if (this.petTimerLabel?.active) this.setPetDaysText(this.petTimerLabel, msToWeekEnd(now));
   }
 
   /** Apunta la última tarjeta creada en el contenido con su franja vertical (para ocultarla fuera de pantalla). */
@@ -1194,10 +1255,11 @@ export class ShopScene extends Phaser.Scene {
     // emblema: rayos, orbe y ?
     const cy = h * 0.46;
     const R = Math.min(w * 0.33, h * 0.2);
+    const rayR = Math.min(R * 2, w / 2 - 6, cy - 6, h - cy - 6); // (usuario) los rayos giran: nunca pasan del borde de la carta
     const rays = this.add.graphics({ y: cy }).setBlendMode(Phaser.BlendModes.ADD);
     for (let i = 0; i < 12; i++) {
       const ang = (i / 12) * Math.PI * 2;
-      rays.fillStyle(i % 2 ? 0xb98cff : 0xffd36a, 0.16).slice(0, 0, R * 2, ang, ang + Math.PI / 14, false).fillPath();
+      rays.fillStyle(i % 2 ? 0xb98cff : 0xffd36a, 0.16).slice(0, 0, rayR, ang, ang + Math.PI / 14, false).fillPath();
     }
     loops.push(this.tweens.add({ targets: rays, angle: 360, duration: 9000, repeat: -1 }));
     const orb = this.add.graphics({ y: cy });
@@ -1312,8 +1374,8 @@ export class ShopScene extends Phaser.Scene {
   }
 
   /** (07-12-2026) fondo del reverso de la ULTI: degradado morado, rayas diagonales y marco interior con esquinas doradas (un canvas por tamaño). */
-  private ultiBackTex(w: number, h: number) {
-    const key = `ulti-back-${Math.round(w)}x${Math.round(h)}`;
+  private ultiBackTex(w: number, h: number, gray = false) {
+    const key = `ulti-back${gray ? '-gray' : ''}-${Math.round(w)}x${Math.round(h)}`;
     if (this.textures.exists(key)) return key;
     const W = Math.round(w);
     const H = Math.round(h);
@@ -1332,9 +1394,9 @@ export class ShopScene extends Phaser.Scene {
     };
     round(0, 0, W, H, r);
     const g = ctx.createLinearGradient(0, 0, W * 0.4, H);
-    g.addColorStop(0, '#6a3fd0');
-    g.addColorStop(0.45, '#2e1670');
-    g.addColorStop(1, '#0d0628');
+    g.addColorStop(0, gray ? '#7a7f8b' : '#6a3fd0');
+    g.addColorStop(0.45, gray ? '#444853' : '#2e1670');
+    g.addColorStop(1, gray ? '#1a1c22' : '#0d0628');
     ctx.fillStyle = g;
     ctx.fill();
     ctx.save();
@@ -1354,18 +1416,18 @@ export class ShopScene extends Phaser.Scene {
     ctx.globalAlpha = 1;
     // luz arriba al centro
     const glow = ctx.createRadialGradient(W / 2, H * 0.4, 6, W / 2, H * 0.4, W * 0.75);
-    glow.addColorStop(0, 'rgba(190,150,255,0.45)');
-    glow.addColorStop(1, 'rgba(190,150,255,0)');
+    glow.addColorStop(0, gray ? 'rgba(200,205,215,0.35)' : 'rgba(190,150,255,0.45)');
+    glow.addColorStop(1, gray ? 'rgba(200,205,215,0)' : 'rgba(190,150,255,0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
     ctx.restore();
     // marco interior y esquinas doradas
     ctx.lineWidth = 2;
-    ctx.strokeStyle = 'rgba(255,211,106,0.55)';
+    ctx.strokeStyle = gray ? 'rgba(190,195,206,0.5)' : 'rgba(255,211,106,0.55)';
     round(7, 7, W - 14, H - 14, r - 6);
     ctx.stroke();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = '#ffd36a';
+    ctx.strokeStyle = gray ? '#b4b9c6' : '#ffd36a';
     const L = 16;
     for (const [cx, cy, sx, sy] of [[10, 10, 1, 1], [W - 10, 10, -1, 1], [10, H - 10, 1, -1], [W - 10, H - 10, -1, -1]]) {
       ctx.beginPath();
@@ -1375,7 +1437,7 @@ export class ShopScene extends Phaser.Scene {
       ctx.stroke();
     }
     ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(190,160,255,0.85)';
+    ctx.strokeStyle = gray ? 'rgba(160,166,180,0.85)' : 'rgba(190,160,255,0.85)';
     round(1.5, 1.5, W - 3, H - 3, r);
     ctx.stroke();
     tex.refresh();
@@ -1562,6 +1624,45 @@ export class ShopScene extends Phaser.Scene {
     else if (it) c.add(this.buyButton(sx, by, bw, it, s.level < it.minLevel)); // (02-12-2026, usuario) COMPRAR: los precios en el diálogo
   }
 
+  /**
+   * Carta de MASCOTA siempre misteriosa (no se voltea ni lleva a ningún lado). (11-12-2026, usuario) Mismo diseño que el reverso de las cartas de ULTI
+   * (fondo con marco, orbe con "?" y píldora de abajo), pero GRIS mientras esté bloqueada (sin Liga Plata): la píldora dice DESBLOQUEAR LIGA PLATA.
+   */
+  private petCard(x: number, y: number, w: number, h: number, id: MascotaId, unlocked: boolean) {
+    const c = this.add.container(0, 0);
+    this.body.add(c);
+    const cx = x + w / 2;
+    const cy = y + h * 0.4;
+    const shadow = this.add.graphics();
+    shadow.fillStyle(0x000000, 0.35).fillRoundedRect(x + 3, y + 5, w, h, 20);
+    c.add(shadow);
+    c.add(this.add.image(x, y, this.ultiBackTex(w, h, !unlocked)).setOrigin(0).setDisplaySize(w, h));
+    const accent = unlocked ? petArt(id).trail : 0x9aa0ad;
+    // emblema: orbe con "?" (el de las ULTI; gris si está bloqueada)
+    const R = Math.min(w * 0.2, h * 0.2);
+    const orb = this.add.graphics({ x: cx, y: cy });
+    orb.fillStyle(0x000000, 0.35).fillCircle(2, 4, R);
+    orb.fillStyle(unlocked ? 0x2a1260 : 0x2c3038, 1).fillCircle(0, 0, R);
+    orb.fillStyle(unlocked ? 0x6a3fd0 : 0x6b707c, 0.85).fillCircle(0, 0, R * 0.86);
+    orb.fillStyle(unlocked ? 0x9a6cff : 0x9aa0ad, 0.55).fillCircle(-R * 0.14, -R * 0.18, R * 0.6);
+    orb.fillStyle(0xffffff, 0.3).fillEllipse(-R * 0.32, -R * 0.45, R * 0.5, R * 0.26);
+    orb.lineStyle(3, unlocked ? 0xffd36a : accent, 1).strokeCircle(0, 0, R);
+    const question = this.add.text(cx, cy + 2, '?', { fontFamily: FONT, fontSize: `${Math.round(R * 1.35)}px`, color: unlocked ? '#ffe066' : '#c3c7d0', stroke: unlocked ? '#3a1a00' : '#23262d', strokeThickness: 8 }).setOrigin(0.5);
+    question.setShadow(0, 4, unlocked ? '#1a0838' : '#14161a', 0, true, true);
+    if (unlocked) this.cardTweens.push(this.tweens.add({ targets: question, scale: { from: 0.94, to: 1.08 }, duration: 760, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }));
+    c.add([orb, question]);
+    // píldora de abajo (no es un botón: la carta no hace nada al tocarla)
+    const pillW = w - 40;
+    const pillY = y + h * 0.79;
+    const pg = this.add.graphics();
+    pg.fillStyle(0x000000, 0.35).fillRoundedRect(cx - pillW / 2 + 2, pillY - 15, pillW, 32, 16);
+    if (unlocked) pg.fillGradientStyle(0xffd36a, 0xffd36a, 0xd38a1a, 0xd38a1a, 1).fillRoundedRect(cx - pillW / 2, pillY - 17, pillW, 32, 16);
+    else pg.fillStyle(0x5d626d, 1).fillRoundedRect(cx - pillW / 2, pillY - 17, pillW, 32, 16);
+    pg.fillStyle(0xffffff, unlocked ? 0.25 : 0.12).fillRoundedRect(cx - pillW / 2 + 5, pillY - 14, pillW - 10, 10, 5);
+    const pt = this.add.text(cx, pillY - 1, unlocked ? 'DESBLOQUEADA' : 'DESBLOQUEAR LIGA PLATA', { fontFamily: FONT, fontSize: '16px', color: unlocked ? '#3a1a00' : '#e4e7ee' }).setOrigin(0.5).setLetterSpacing(1);
+    fitText(pt, pillW - 16);
+    c.add([pg, pt]);
+  }
   /** Personajes que la Tienda ofrece ahora (2 cada 24 h): nunca el del Pase; los que ya tienes solo con MODO DESARROLLO. */
   private shopCharacters(now: number): ShopItem[] {
     const s = getPlayer();
@@ -2526,10 +2627,10 @@ export class ShopScene extends Phaser.Scene {
 
   /** Título de sección con su línea a cada lado; con `info`, un (i) a la derecha del texto abre su explicación. */
   /** `rot`: categoría que rota → contador de las ofertas a la derecha, en la misma fila (si no hay otros que mostrar, no sale). */
-  private sectionTitle(W: number, y: number, label: string, info?: Info, rot?: { kind: ItemKind; now: number }) {
+  private sectionTitle(W: number, y: number, label: string, info?: Info, rot?: { kind: ItemKind; now: number }, pill = false) {
     const ms = rot ? offersChangeIn(rot.kind, rot.now) : null;
     // con contador, el título se centra en lo que queda a la izquierda de la píldora
-    const x1 = ms !== null ? W - 30 - ShopScene.ROT_PILL_W - 14 : W - 40;
+    const x1 = pill ? W - 30 - 184 - 14 : ms !== null ? W - 30 - ShopScene.ROT_PILL_W - 14 : W - 40;
     const t = this.add.text(W / 2, y, label, { fontFamily: FONT, fontSize: '28px', color: '#ffffff' }).setOrigin(0.5).setLetterSpacing(3);
     const iconGap = 12;
     const iconD = 32;
@@ -2538,7 +2639,7 @@ export class ShopScene extends Phaser.Scene {
     const room = x1 - 40 - extra - 24;
     if (t.width > room) t.setScale(room / t.width);
     // texto + icono centrados juntos; con contador a la derecha, el t?tulo parte a la IZQUIERDA (21-11-2026, usuario)
-    const left = ms !== null ? 40 : (40 + x1) / 2 - (t.displayWidth + extra) / 2;
+    const left = ms !== null || pill ? 40 : (40 + x1) / 2 - (t.displayWidth + extra) / 2;
     t.setX(left + t.displayWidth / 2);
     const right = left + t.displayWidth + extra;
     const g = this.add.graphics();

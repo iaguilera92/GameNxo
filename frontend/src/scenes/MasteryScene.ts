@@ -40,6 +40,12 @@ const FINAL_ROW_HEIGHT = 324;
 const EMOTE_ROW_HEIGHT = 248;
 const BAR_X = -262;
 const BAR_WIDTH = 13;
+/**
+ * (10-12-2026, usuario: "las monedas están encima del texto Nivel 6") en las cards de una sola fila, "Nivel N" va a la izquierda (x −181, hasta ~−136) y
+ * los premios en el resto de la card: centrados en PRIZE_CX, PRIZE_STEP entre ellos (con 3 premios el primero quedaba en −135, sobre el texto)
+ */
+const PRIZE_CX = 50;
+const PRIZE_STEP = 115;
 const CARD_WIDTH = 632;
 const CARD_TOP = 125;
 const CARD_SCALE = CARD_WIDTH / 2172;
@@ -100,11 +106,13 @@ export class MasteryScene extends Phaser.Scene {
       return icon;
     };
     const rewardTokens = (y: number, { coins, coins2v2, cash }: ReturnType<typeof masteryReward>) => {
-      const tokens = this.add.container(0, y);
+      // en la fila del título (y 0) los premios van a la derecha de "Nivel N"; debajo de él (emote, estilo final), centrados en la card
+      const inline = y === 0;
+      const tokens = this.add.container(inline ? PRIZE_CX : 0, y);
       // Cada premio es un grupo centrado de icono + cantidad. Espaciado uniforme para que
       // las monedas 1v1 y 2v2 no choquen cuando el nivel incluye también dinero.
       const count = cash ? 3 : 2;
-      const step = 135;
+      const step = inline && cash ? PRIZE_STEP : 135;
       const first = -((count - 1) * step) / 2;
       const rewardX = (index: number) => first + index * step;
       const amount = (value: number, color: string) => {
@@ -333,7 +341,10 @@ export class MasteryScene extends Phaser.Scene {
           badgeArt.fillStyle(0xffffff, 0.7).fillCircle(-8, -18, 3);
         }
         badgeNumber.setColor(next ? '#fff1ae' : claimable ? '#ddfffb' : collected ? '#bde2d9' : '#c1c8e3');
-        reward.setScale(next ? 1.052 : claimable ? 1.015 : collected ? 0.88 : 0.96);
+        // (10-12-2026, usuario: "la línea se va a la derecha mientras baja" / "las cards deben estar centradas") todas las cards del MISMO tamaño y
+        // centradas (antes 0,88 / 0,96 / 1,05 según su estado, desde el centro: los bordes quedaban a distinta distancia de la línea). El estado se lee
+        // por el color, el borde, el brillo y el candado
+        reward.setScale(1);
         reward.setAlpha(featured || collected ? 1 : 0.87);
         setPlateCollected(collected);
         rewardTitle.setColor(next ? '#ffe891' : claimable ? '#fff6c8' : '#d0d6ef');

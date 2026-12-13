@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import WebSocket from 'ws'; // Node 20 no expone WebSocket global; el proyecto ya incluye ws.
 
 const [inp, out, q = '0.92', tw] = process.argv.slice(2); // tw (opcional, 21-11-2026): ancho final en px; el alto sale proporcional
 if (!inp || !out) throw new Error('uso: node tools/convert-image.mjs <entrada> <salida.png|salida.webp> [calidad webp]');

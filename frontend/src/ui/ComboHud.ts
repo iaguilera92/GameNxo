@@ -2,8 +2,19 @@ import Phaser from 'phaser';
 import { COMBO } from '../logic/Combo';
 
 /** Barra silenciosa del Combo: solo se ve mientras se carga; al completarse su energía viaja al personaje. */
+/** (09-12-2026) tamaño de la textura de la barra: cabe la barra grande del tutorial (x2,3) con su halo */
+const VIEW_PAD = 14;
+const VIEW_W = Math.ceil(267 * 2.3 + VIEW_PAD * 2);
+const VIEW_H = Math.ceil(22 * 2.3 + VIEW_PAD * 2);
+
 export class ComboHud {
+  /** se dibuja aquí (fuera de la escena) y se copia a iew solo cuando cambia */
   private readonly bar: Phaser.GameObjects.Graphics;
+  /**
+   * (09-12-2026, rendimiento: __gfxReport, el 63 % de los trazos del partido) lo que se ve: una textura. Phaser vuelve a triangular un Graphics visible
+   * ENTERO en cada cuadro aunque no cambie; la barra (decenas de rectángulos redondeados) generaba la mayor parte de la basura de memoria.
+   */
+  private readonly view: Phaser.GameObjects.RenderTexture;
   /** Valor dibujado: llega de a poco al valor lógico de energía. */
   private visualEnergy = 0;
   private fillTween?: Phaser.Tweens.Tween;
@@ -35,7 +46,8 @@ export class ComboHud {
     this.fillTop = mix(color, 0xffffff, 0.6);
     this.fillMid = color;
     this.fillBottom = mix(color, 0x000000, 0.45);
-    this.bar = scene.add.graphics().setScrollFactor(0).setDepth(5520);
+    this.bar = scene.make.graphics({}, false);
+    this.view = scene.add.renderTexture(0, 0, VIEW_W, VIEW_H).setOrigin(0, 0).setScrollFactor(0).setDepth(5520);
     this.layout(scene.scale.width, scene.scale.height);
   }
 
@@ -90,13 +102,13 @@ export class ComboHud {
 
   /** (02-12-2026) por encima del oscuro del tutorial (nivel 9, P1) o en su lugar de siempre (5520) */
   setDepth(d: number) {
-    if (this.bar.depth !== d) this.bar.setDepth(d);
+    if (this.view.depth !== d) this.view.setDepth(d);
   }
 
   setVisible(on: boolean) {
     if (this.visible === on) return;
     this.visible = on;
-    this.bar.setVisible(on);
+    this.view.setVisible(on);
     if (on) this.draw();
   }
 
@@ -175,7 +187,7 @@ export class ComboHud {
     const h = 22 * this.big;
     const cx = this.x + this.w / 2;
     const cy = this.y - 9 + 11;
-    const d = this.bar.depth + 1;
+    const d = this.view.depth + 1;
     const flash = this.scene.add.rectangle(cx, cy, w, h, 0xffffff, 0.75).setScrollFactor(0).setDepth(d).setBlendMode(Phaser.BlendModes.ADD);
     this.scene.tweens.add({ targets: flash, alpha: 0, duration: 320, ease: 'Quad.easeOut', onComplete: () => flash.destroy() });
     const ring = this.scene.add.graphics().setScrollFactor(0).setDepth(d).setPosition(cx, cy);
@@ -192,7 +204,7 @@ export class ComboHud {
     const y = this.y - 9 - (h - 22) / 2;
     const a = x0 + w * k0;
     const b = x0 + w * Math.min(1, k1);
-    const d = this.bar.depth + 1;
+    const d = this.view.depth + 1;
     const flash = this.scene.add.rectangle((a + b) / 2, y + h / 2, Math.max(8, b - a), h + 6, 0xffffff, 0.9).setScrollFactor(0).setDepth(d).setBlendMode(Phaser.BlendModes.ADD);
     this.scene.tweens.add({ targets: flash, alpha: 0, scaleY: 1.6, duration: 260, ease: 'Quad.easeOut', onComplete: () => flash.destroy() });
     for (let i = 0; i < 6; i++) {
@@ -302,6 +314,7 @@ export class ComboHud {
     this.completeTween?.stop();
     this.readyTween?.stop();
     this.bar.destroy();
+    this.view.destroy();
   }
 
   private readyTween?: Phaser.Tweens.Tween;
@@ -328,6 +341,16 @@ export class ComboHud {
   private draw() {
     this.bar.clear();
     if (!this.visible) return;
+    this.drawBar();
+    // a la textura: su esquina en la de la caja de la barra (con el margen del halo)
+    const w0 = this.w * this.big;
+    const h0 = 22 * this.big;
+    const left = Math.floor(this.x - (w0 - this.w) / 2 - VIEW_PAD);
+    const top = Math.floor(this.y - 9 - (h0 - 22) / 2 - VIEW_PAD);
+    this.view.setPosition(left, top).clear().draw(this.bar, -left, -top);
+  }
+
+  private drawBar() {
     // (02-12-2026, usuario) `big`: más grande al presentarla en el tutorial (crece desde su centro)
     const w = this.w * this.big;
     const h = 22 * this.big; // +4 px: sigue compacta, pero se lee mejor bajo los controles.

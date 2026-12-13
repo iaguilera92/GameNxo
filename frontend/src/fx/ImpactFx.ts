@@ -47,6 +47,8 @@ const BLAST: Record<Exclude<InfernoElement, 'helicopter'>, { flash: number; tong
   light: { flash: 0xffffff, tongues: [0xffc94a, 0xffd86b, 0xffe9a0, 0xfffbea], puffs: [0xffd86b, 0xffe9a0, 0xfff8dc], wave: 0xffe48a, frags: [0xffffff, 0xfff1b8, 0xffd86b], ground: 0xffd86b, groundFlash: 0xfffbea },
   // (17-11-2026) ULTRA EFECTO: aire blanco y menta
   ultra: { flash: 0xffffff, tongues: [0x5fe0b8, 0x9cf5d8, 0xc8ffd8, 0xffffff], puffs: [0x9cf5d8, 0xc8ffd8, 0xf4fffa], wave: 0xe0fff0, frags: [0xffffff, 0xe0fff0, 0x9cf5d8], ground: 0x9cf5d8, groundFlash: 0xf4fffa },
+  acid: { flash: 0xd6ff9a, tongues: [0x57b81d, 0x7dff2e, 0xb8ff65, 0xd6ff9a], puffs: [0x57b81d, 0x7dff2e, 0x9bff57], wave: 0x7dff2e, frags: [0xd6ff9a, 0x7dff2e, 0x8a3dff], ground: 0x7dff2e, groundFlash: 0xd6ff9a },
+  meteor: { flash: 0xffd3a0, tongues: [0x8f2412, 0xd63a12, 0xff6a18, 0xffc27a], puffs: [0x9b2c12, 0xe64a16, 0xff8a24], wave: 0xff7a1a, frags: [0xfff0c2, 0xff9b3d, 0x9b2c12], ground: 0xd63a12, groundFlash: 0xffd3a0 },
   // (17-11-2026) RÁFAGA: amarillo lima y dorado de pelota de tenis
   barrage: { flash: 0xfbffe0, tongues: [0xb8e020, 0xd8ff3a, 0xeaff8a, 0xffffff], puffs: [0xd8ff3a, 0xeaff8a, 0xf8ffd8], wave: 0xeaff8a, frags: [0xffffff, 0xeaff8a, 0xd8ff3a], ground: 0xd8ff3a, groundFlash: 0xfbffe0 },
   // (17-11-2026) BOLA DE ENERGÍA (LEGENDARIA): lenguas de azul intenso a blanco
@@ -54,6 +56,89 @@ const BLAST: Record<Exclude<InfernoElement, 'helicopter'>, { flash: number; tong
   // (17-11-2026) HURACÁN (LEGENDARIA): lenguas de oro a blanco y viento menta
   hurricane: { flash: 0xffffff, tongues: [0xe0a400, 0xffd23f, 0xfff6b0, 0xe8fff0], puffs: [0xffd23f, 0xfff1a0, 0xe8fff0], wave: 0xfff6b0, frags: [0xffffff, 0xfff1a0, 0x9cf5c8], ground: 0xffd23f, groundFlash: 0xfff6c8 },
 };
+
+/** Charco cosmético y burbujeante; no participa en colisiones ni física. */
+function acidPuddle(scene: Phaser.Scene, x: number, y: number, k: number) {
+  const depth = y + 1;
+  // El charco nace como un pegote compacto y se abre en bordes irregulares.
+  for (let i = 0; i < 5; i++) {
+    const ox = i === 0 ? 0 : (i % 2 ? -1 : 1) * (18 + i * 10) * k;
+    const oy = i === 0 ? 0 : (i % 2 ? 2 : -2) * k;
+    const w = (i === 0 ? 114 : 42 + (i % 3) * 12) * k;
+    const h = (i === 0 ? 28 : 20 + (i % 2) * 6) * k;
+    const pool = scene.add.ellipse(x + ox, y + oy, w, h, i === 0 ? 0x398b16 : 0x57b81d, i === 0 ? 0.9 : 0.78).setDepth(depth + i * 0.01);
+    pool.setStrokeStyle(1.5 * k, 0xbaff76, 0.78);
+    pool.setScale(0.25, 0.5);
+    scene.tweens.add({ targets: pool, scaleX: i === 0 ? 1.3 : 1.05, scaleY: 1, duration: 260 + i * 24, delay: i * 25, ease: 'Back.easeOut' });
+    scene.tweens.add({ targets: pool, alpha: 0, delay: 625, duration: 190, onComplete: () => pool.destroy() });
+  }
+  // Reflejo líquido sobre el charco.
+  const sheen = scene.add.ellipse(x - 18 * k, y - 5 * k, 46 * k, 5 * k, 0xd6ff9a, 0.65).setDepth(depth + 0.2);
+  scene.tweens.add({ targets: sheen, alpha: 0, scaleX: 2.1, delay: 170, duration: 550, onComplete: () => sheen.destroy() });
+  for (let i = 0; i < 8; i++) {
+    const delay = i * 82;
+    const bx = x + Phaser.Math.Between(-45, 45) * k;
+    const by = y - 3 * k;
+    const r = Phaser.Math.FloatBetween(3, 5.5) * k;
+    const b = scene.add.circle(bx, by, r, i === 4 ? 0x8a3dff : 0xd6ff9a, 0.95).setDepth(depth + 1);
+    scene.tweens.add({ targets: b, y: by - Phaser.Math.Between(9, 16) * k, scale: 1.6, alpha: 0.4, delay, duration: 130, yoyo: true, onComplete: () => {
+      scene.tweens.add({ targets: b, scale: 0.1, alpha: 0, duration: 140, onComplete: () => b.destroy() });
+    } });
+  }
+  const smoke = scene.add.ellipse(x, y - 10 * k, 80 * k, 28 * k, 0x7dff2e, 0.12).setDepth(y - 1);
+  scene.tweens.add({ targets: smoke, y: smoke.y - 26 * k, scaleX: 1.8, alpha: 0, duration: 650, onComplete: () => smoke.destroy() });
+}
+
+/** Lanzamiento líquido desde el contacto: las gotas suben, se estiran y caen hacia el charco bajo el rival. */
+function acidSpillBurst(scene: Phaser.Scene, x: number, y: number, k: number, depth: number) {
+  const flash = scene.add.ellipse(x, y, 36 * k, 25 * k, 0xd6ff9a, 0.86).setDepth(depth + 2).setBlendMode(Phaser.BlendModes.ADD);
+  scene.tweens.add({ targets: flash, scaleX: 2.4, scaleY: 1.5, alpha: 0, duration: 150, onComplete: () => flash.destroy() });
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2 + Phaser.Math.FloatBetween(-0.12, 0.12);
+    const d = Phaser.Math.FloatBetween(38, 104) * k;
+    const arc = Phaser.Math.FloatBetween(22, 58) * k;
+    const w = Phaser.Math.FloatBetween(5, 10) * k;
+    const h = Phaser.Math.FloatBetween(9, 17) * k;
+    const drop = scene.add.ellipse(x, y, w, h, i % 6 === 0 ? 0x8a3dff : i % 3 === 0 ? 0xbaff76 : 0x7dff2e, 0.98)
+      .setRotation(a + Math.PI / 2).setDepth(depth + 3);
+    scene.tweens.add({
+      targets: drop,
+      x: x + Math.cos(a) * d * 0.58,
+      y: y + Math.sin(a) * d * 0.42 - arc,
+      scaleY: 1.35,
+      duration: 150 + i % 4 * 18,
+      ease: 'Quad.easeOut',
+      onComplete: () => scene.tweens.add({
+        targets: drop,
+        x: x + Math.cos(a) * d,
+        y: y + Math.sin(a) * d * 0.65 + arc * 0.48,
+        scaleX: 0.5,
+        scaleY: 0.7,
+        alpha: 0,
+        duration: 250 + i % 5 * 24,
+        ease: 'Cubic.easeIn',
+        onComplete: () => drop.destroy(),
+      }),
+    });
+  }
+}
+
+/** Bote de la bola: salpicadura rasante que rebota hacia los lados y cae en una marca ancha. */
+function acidGroundSplash(scene: Phaser.Scene, x: number, y: number, k: number) {
+  const depth = y + 3;
+  const ring = scene.add.ellipse(x, y, 28 * k, 8 * k).setStrokeStyle(3 * k, 0xbaff76, 0.95).setDepth(depth).setBlendMode(Phaser.BlendModes.ADD);
+  scene.tweens.add({ targets: ring, scaleX: 4.3, scaleY: 1.6, alpha: 0, duration: 300, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+  for (let i = 0; i < 16; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const a = Phaser.Math.FloatBetween(0.16, 0.92);
+    const d = Phaser.Math.FloatBetween(42, 112) * k;
+    const arc = Phaser.Math.FloatBetween(20, 46) * k;
+    const drop = scene.add.ellipse(x, y, Phaser.Math.FloatBetween(5, 9) * k, Phaser.Math.FloatBetween(8, 14) * k, i % 6 === 0 ? 0x8a3dff : 0x7dff2e, 0.98).setRotation(a * side).setDepth(depth + 1);
+    scene.tweens.add({ targets: drop, x: x + Math.sin(a) * d * side * 0.55, y: y - arc, scaleY: 1.3, duration: 130, ease: 'Quad.easeOut', onComplete: () => {
+      scene.tweens.add({ targets: drop, x: x + Math.sin(a) * d * side, y: y + Phaser.Math.FloatBetween(-2, 12) * k, scaleX: 0.55, scaleY: 0.65, alpha: 0, duration: 230, ease: 'Cubic.easeIn', onComplete: () => drop.destroy() });
+    } });
+  }
+}
 
 /**
  * Hoja del impacto de ATURDIR (assets/fx/aturdir-impact*.webp): 8 cuadros de 320 (4 × 2) sobre negro, sumada como luz (ADD).
@@ -71,7 +156,7 @@ type StunLook = keyof typeof STUN_SHEETS;
 /** Color del impacto de aturdir según el poder (SMASH: smashPowerOf(el); ULTI: el). Lo que no está aquí va en naranja. */
 const STUN_LOOK: Partial<Record<string, StunLook>> = {
   ice: 'blue', lightning: 'blue', energy: 'blue', kraken: 'blue',
-  wind: 'green', ultra: 'green',
+  wind: 'green', ultra: 'green', acid: 'green',
   shadow: 'violet', tulip: 'violet',
 };
 
@@ -102,9 +187,38 @@ export function comboImpactFx(scene: Phaser.Scene, x: number, y: number, persp: 
  * Fuente: frontend/art/ball-impact-suelo.png, recortada con tools/build-bounce-fx.py. Solo el suelo (no la pared). El suelo cae al 78 % del alto del cuadro.
  */
 const BOUNCE_FX = { key: 'fx-rebote-suelo', file: 'assets/fx/rebote-suelo.webp', w: 384, h: 139, frames: 8, fps: 24, scale: 0.3, groundY: 0.78 };
+const ACID_BOUNCE_FX = { key: 'fx-acid-bounce', file: 'assets/fx/acid-bounce.webp', w: 384, h: 192, frames: 8, fps: 24, scale: 0.48, groundY: 0.88 };
+const ACID_HIT_FX = { key: 'fx-acid-impact', file: 'assets/fx/acid-impact.webp', frame: 288, frames: 8, fps: 22, scale: 1.25 };
+const TULIP_ULTI_FX = { key: 'fx-tulip-ulti-impact', file: 'assets/fx/tulip-ulti-impact.png', frame: 256, frames: 8, fps: 14, scale: 1.15, impactY: 0.5 };
+
+function queueAcidHitFx(load: Phaser.Loader.LoaderPlugin) {
+  if (!load.textureManager.exists(ACID_HIT_FX.key)) load.spritesheet(ACID_HIT_FX.key, ACID_HIT_FX.file, { frameWidth: ACID_HIT_FX.frame, frameHeight: ACID_HIT_FX.frame });
+  if (!load.textureManager.exists(ACID_BOUNCE_FX.key)) load.spritesheet(ACID_BOUNCE_FX.key, ACID_BOUNCE_FX.file, { frameWidth: ACID_BOUNCE_FX.w, frameHeight: ACID_BOUNCE_FX.h });
+}
+
+function queueTulipUltiFx(load: Phaser.Loader.LoaderPlugin) {
+  if (!load.textureManager.exists(TULIP_ULTI_FX.key)) load.spritesheet(TULIP_ULTI_FX.key, TULIP_ULTI_FX.file, { frameWidth: TULIP_ULTI_FX.frame, frameHeight: TULIP_ULTI_FX.frame });
+}
+
+/** Tulipán que crece y florece sobre el punto de impacto de la ULTI. */
+function tulipUltiImpactSprite(scene: Phaser.Scene, x: number, y: number, persp: number, depth: number): boolean {
+  if (!lazySheet(scene, TULIP_ULTI_FX.key, TULIP_ULTI_FX.file, TULIP_ULTI_FX.frame)) return false;
+  const anim = `${TULIP_ULTI_FX.key}-play`;
+  if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(TULIP_ULTI_FX.key, { start: 0, end: TULIP_ULTI_FX.frames - 1 }), frameRate: TULIP_ULTI_FX.fps, repeat: 0 });
+  const k = TULIP_ULTI_FX.scale * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
+  const sp = scene.add.sprite(x, y, TULIP_ULTI_FX.key, 0).setOrigin(0.5, TULIP_ULTI_FX.impactY).setDepth(depth).setScale(k).setBlendMode(Phaser.BlendModes.ADD);
+  sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sp.destroy());
+  sp.play(anim);
+  return true;
+}
+
+function queueAcidBounceFx(load: Phaser.Loader.LoaderPlugin) {
+  if (!load.textureManager.exists(ACID_BOUNCE_FX.key)) load.spritesheet(ACID_BOUNCE_FX.key, ACID_BOUNCE_FX.file, { frameWidth: ACID_BOUNCE_FX.w, frameHeight: ACID_BOUNCE_FX.h });
+}
 
 export function queueBounceFx(load: Phaser.Loader.LoaderPlugin) {
   if (!load.textureManager.exists(BOUNCE_FX.key)) load.spritesheet(BOUNCE_FX.key, BOUNCE_FX.file, { frameWidth: BOUNCE_FX.w, frameHeight: BOUNCE_FX.h });
+  queueAcidBounceFx(load);
 }
 
 /** Rebote en (x, y) de pantalla; `persp` = project().s. false si falta la hoja (la escena dibuja el aro de siempre). */
@@ -114,6 +228,38 @@ export function bounceImpactFx(scene: Phaser.Scene, x: number, y: number, persp:
   if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(BOUNCE_FX.key, { start: 0, end: BOUNCE_FX.frames - 1 }), frameRate: BOUNCE_FX.fps, repeat: 0 });
   const k = BOUNCE_FX.scale * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
   const sp = scene.add.sprite(x, y, BOUNCE_FX.key, 0).setOrigin(0.5, BOUNCE_FX.groundY).setDepth(depth).setScale(k).setBlendMode(Phaser.BlendModes.ADD);
+  sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sp.destroy());
+  sp.play(anim);
+  return true;
+}
+
+/** Bote de la ULTI ÁCIDA. false para conservar el efecto de respaldo mientras falta la hoja. */
+function acidBounceSprite(scene: Phaser.Scene, x: number, y: number, persp: number, depth: number): boolean {
+  if (!scene.textures.exists(ACID_BOUNCE_FX.key)) return false;
+  const anim = `${ACID_BOUNCE_FX.key}-play`;
+  if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(ACID_BOUNCE_FX.key, { start: 0, end: ACID_BOUNCE_FX.frames - 1 }), frameRate: ACID_BOUNCE_FX.fps, repeat: 0 });
+  const k = ACID_BOUNCE_FX.scale * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
+  const sp = scene.add.sprite(x, y, ACID_BOUNCE_FX.key, 0).setOrigin(0.5, ACID_BOUNCE_FX.groundY).setDepth(depth).setScale(k).setBlendMode(Phaser.BlendModes.ADD);
+  sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sp.destroy());
+  sp.play(anim);
+  return true;
+}
+
+/** Impacto ilustrado de ácido; la escena conserva el derrame procedural si no está cargada la hoja. */
+function acidImpactSprite(scene: Phaser.Scene, x: number, y: number, persp: number, depth: number): boolean {
+  if (!scene.textures.exists(ACID_HIT_FX.key)) {
+    const last = requestedAt.get(ACID_HIT_FX.key);
+    if (scene.load && (last === undefined || scene.time.now - last >= 4000)) {
+      requestedAt.set(ACID_HIT_FX.key, scene.time.now);
+      queueAcidHitFx(scene.load);
+      if (!scene.load.isLoading()) scene.load.start();
+    }
+    return false;
+  }
+  const anim = `${ACID_HIT_FX.key}-play`;
+  if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(ACID_HIT_FX.key, { start: 0, end: ACID_HIT_FX.frames - 1 }), frameRate: ACID_HIT_FX.fps, repeat: 0 });
+  const k = ACID_HIT_FX.scale * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
+  const sp = scene.add.sprite(x, y, ACID_HIT_FX.key, 0).setDepth(depth).setScale(k).setBlendMode(Phaser.BlendModes.ADD);
   sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sp.destroy());
   sp.play(anim);
   return true;
@@ -201,7 +347,7 @@ const specialKey = (c: SpecialColor) => `fx-especial-impact-${c}`;
 const SPECIAL_LOOK: Partial<Record<string, SpecialColor>> = {
   fire: 'red',
   ice: 'blue', energy: 'blue',
-  wind: 'green', ultra: 'green',
+  wind: 'green', ultra: 'green', acid: 'green',
   shadow: 'violet', tulip: 'violet',
   lightning: 'white', helicopter: 'white', default: 'white',
   light: 'gold', hurricane: 'gold', barrage: 'gold',
@@ -238,7 +384,7 @@ const ultiKey = (c: SpecialColor) => `fx-ulti-impact-${c}`;
 const ULTI_LOOK: Partial<Record<string, SpecialColor>> = {
   fire: 'red',
   ice: 'blue', energy: 'blue',
-  wind: 'green', ultra: 'green',
+  wind: 'green', ultra: 'green', acid: 'green',
   shadow: 'violet', tulip: 'violet',
   lightning: 'white', helicopter: 'white',
   default: 'gold', light: 'gold', hurricane: 'gold', barrage: 'gold',
@@ -250,6 +396,8 @@ export function queueUltiImpactFx(load: Phaser.Loader.LoaderPlugin, els?: readon
   for (const c of colors) {
     if (!load.textureManager.exists(ultiKey(c))) load.spritesheet(ultiKey(c), `assets/fx/ulti-impact-${c}.webp`, { frameWidth: ULTI_FX.frame, frameHeight: ULTI_FX.frame });
   }
+  if (!els || els.includes('acid')) queueAcidHitFx(load);
+  if (!els || els.includes('tulip')) queueTulipUltiFx(load);
 }
 
 /** Golpe de la ULTI en (x, y) de pantalla, del color de su poder `el`; `persp` = project().s. false si falta la hoja. */
@@ -315,6 +463,7 @@ export function powerImpactFx(scene: Phaser.Scene, kind: PowerKind, x: number, y
   const s = Math.max(0.7, k);
   tutorialPowerImpactBoost(scene, kind, x, y, s, el);
   const sp = kind === 'smash' ? smashPowerOf(el) : null;
+  if (sp === 'pixel') sfx(scene, 'hit-pixel'); // (10-12-2026, usuario) ESPECIAL PIXEL: su golpe de 8 bits al alcanzar al rival (con el K.O.)
   // (aturdir-impact) estallido con estrellas al quedar aturdido, en todos los poderes; teñido por elemento y más grande en la ULTI
   stunImpactFx(scene, STUN_LOOK[sp ?? el] ?? 'orange', x, y, kind === 'inferno' ? s * STUN_FX.ultiScale : s, D + 3);
   const sh = POWER_IMPACT.shake[kind];
@@ -385,6 +534,16 @@ export function powerImpactFx(scene: Phaser.Scene, kind: PowerKind, x: number, y
     lightningBlast(scene, x, y, s, D);
   } else if (el === 'wind') {
     windBlast(scene, x, y, s, D);
+  } else if (el === 'acid') {
+    if (!acidImpactSprite(scene, x, y, s, D + 4)) acidSpillBurst(scene, x, y, s, D);
+    // El rival puede cortar el vuelo antes de que la pelota llegue al suelo. En ese caso
+    // mostramos el bote líquido en el punto de contacto; solo es visual, no cambia la trayectoria.
+    const spillY = feetY ?? y;
+    if (!acidBounceSprite(scene, x, spillY, s * 1.25, D + 2)) acidGroundSplash(scene, x, spillY, s * 1.25);
+    acidPuddle(scene, x, spillY, s * 1.25);
+  } else if (el === 'tulip') {
+    // La flor nace exactamente donde golpea la pelota y queda por encima del resto del impacto.
+    if (!tulipUltiImpactSprite(scene, x, y, s, D + 30)) ultiElementImpact(scene, 'tulip', x, y, s, D);
   } else if (el === 'ultra') {
     // (17-11-2026) ULTRA EFECTO: el estallido de la ULTI en blanco y menta + un ventilador de aire gigante que se abre girando
     infernoBlast(scene, x, y, s, D, 'ultra');
@@ -444,6 +603,7 @@ const AFTER: Record<SmashPower | 'tulip', { main: number; light: number; flash: 
   dragon: { main: 0xff3b1e, light: 0xffd23f, flash: null }, // (18-11-2026) DRAGÓN: dragonBlast ya da su destello
   kraken: { main: 0x16cbea, light: 0xc4ffff, flash: [100, 215, 255] },
   lava: { main: 0xff5a1a, light: 0xfff06a, flash: [255, 140, 60] }, // (09-12-2026) LAVA
+  pixel: { main: 0xff3bd0, light: 0xffe14a, flash: [255, 120, 220] }, // (10-12-2026) PIXEL
 };
 
 /** Elementos de la ULTI que dejan también la huella del ESPECIAL (suelo y cuerpo). Ultra efecto, ráfaga y energía tienen la suya propia. */
@@ -647,6 +807,7 @@ export function infernoGroundFx(scene: Phaser.Scene, x: number, y: number, k: nu
   // RAYO y VIENTO tienen su propio impacto (descarga eléctrica / torbellino), no las llamas teñidas
   if (el === 'lightning' || el === 'helicopter') return lightningGroundFx(scene, x, y, k, el === 'helicopter');
   if (el === 'wind') return windGroundFx(scene, x, y, k);
+  if (el === 'acid') { const kk = Math.max(0.7, k); if (!acidBounceSprite(scene, x, y, kk, y + 3)) acidGroundSplash(scene, x, y, kk); acidPuddle(scene, x, y, kk * 1.15); return; }
   // (17-11-2026) ULTRA EFECTO: el golpe de aire del DROP SHOT 0 en grande + ventilador que se abre, y debajo el impacto de
   // siempre en blanco y menta
   if (el === 'ultra') {

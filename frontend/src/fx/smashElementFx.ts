@@ -25,6 +25,8 @@ interface Part {
 }
 
 const MAX_PARTS = 90;
+/** (10-12-2026, usuario: "un poco el de cometa") el meteorito del COMETA en vuelo, un 10 % más grande (dibujo por código, drawMeteor) */
+const COMET_FLY_SCALE = 1.1;
 const TRAIL_HISTORY: Partial<Record<SmashPower, number>> = { prism: 8, paint: 12, comet: 18 };
 const METEOR_TAIL_LENGTH = 1.3;
 
@@ -43,6 +45,7 @@ const GLOW: Record<SmashPower, [number, number]> = {
   dragon: [0xd6201e, 0xffd23f], // (18-11-2026) DRAGÓN
   kraken: [0x087ab9, 0x9dfaff],
   lava: [0xd9261c, 0xffb03a], // (09-12-2026) LAVA
+  pixel: [0xff3bd0, 0xffe14a], // (10-12-2026) PIXEL
 };
 
 const R = Phaser.Math.FloatBetween;
@@ -52,12 +55,15 @@ const R = Phaser.Math.FloatBetween;
  * (tools/build-dragon-ball.mjs → public/assets/ball-dragon.webp, 8 frames en bucle). Se gira hacia donde vuela y lleva detrás el rastro de
  * fuego. `size` = alto en pantalla respecto a la escala de la pelota; `lead` = cuánto se adelanta la imagen para que la CABEZA quede en la pelota.
  */
-export const DRAGON_BALL = { key: 'ball-dragon', file: 'assets/ball-dragon.webp', cell: 288, frames: 8, fps: 14, anim: 'ball-dragon-fly', size: 73, lead: 0.28 };
-export const KRAKEN_BALL = { key: 'ball-kraken', file: 'assets/ball-kraken.webp', cell: 256, frames: 8, fps: 14, anim: 'ball-kraken-fly', size: 83, lead: 0.29 };
-export const PRISM_BALL = { key: 'prisma', file: 'assets/prisma.webp', cell: 256, frames: 4, fps: 10, anim: 'prisma-fly', size: 54, lead: 0 };
+export const DRAGON_BALL = { key: 'ball-dragon', file: 'assets/ball-dragon.webp', cell: 288, frames: 8, fps: 14, anim: 'ball-dragon-fly', size: 82, lead: 0.28 }; // (10-12-2026, usuario) 73 -> 82: el dibujo mide en pantalla lo mismo que la LAVA (~80)
+export const KRAKEN_BALL = { key: 'ball-kraken', file: 'assets/ball-kraken.webp', cell: 256, frames: 8, fps: 14, anim: 'ball-kraken-fly', size: 86, lead: 0.29 }; // (10-12-2026, usuario) 83 -> 86: del porte de la LAVA
+export const PRISM_BALL = { key: 'prisma', file: 'assets/prisma.webp', cell: 256, frames: 4, fps: 10, anim: 'prisma-fly', size: 65, lead: 0 }; // (10-12-2026, usuario) 54 -> 65 (+20 %): más grande en vuelo
 /** (09-12-2026, usuario) PELOTA LAVA (LEGENDARIA): art/especiales/lava.png → tools/build-lava-ball.py → ball-lava.webp, 8 cuadros de 320 con la pelota CENTRADA (lead 0) */
-export const LAVA_BALL = { key: 'ball-lava', file: 'assets/ball-lava.webp', cell: 320, frames: 8, fps: 14, anim: 'ball-lava-fly', size: 108, lead: 0, rotationOffset: -0.83 };
-export const PAINT_BALL = { key: 'pintura', file: 'assets/pintura.webp', cell: 256, frames: 4, fps: 12, anim: 'pintura-fly', size: 81, lead: 0, rotationOffset: -Math.PI / 5 };
+export const LAVA_BALL = { key: 'ball-lava', file: 'assets/ball-lava.webp', cell: 320, frames: 8, fps: 14, anim: 'ball-lava-fly', size: 124, lead: 0, rotationOffset: -0.83 }; // (10-12-2026, usuario) 108 -> 124 (+15 %)
+/** (10-12-2026, usuario) PELOTA PIXEL (ÉPICA): art/especiales/pixel.png → tools/build-pixel-ball.py → ball-pixel.webp, 8 cuadros de 320 con la pelota CENTRADA; la estela de
+ * cuadraditos viene en la hoja (eje a −36°: rotationOffset) */
+export const PIXEL_BALL = { key: 'ball-pixel', file: 'assets/ball-pixel.webp', cell: 320, frames: 8, fps: 12, anim: 'ball-pixel-fly', size: 108, lead: 0, rotationOffset: -0.63 };
+export const PAINT_BALL = { key: 'pintura', file: 'assets/pintura.webp', cell: 256, frames: 4, fps: 12, anim: 'pintura-fly', size: 97, lead: 0, rotationOffset: -Math.PI / 5 }; // (10-12-2026, usuario) 81 -> 97 (+20 %)
 const KRAKEN_IMPACT = { key: 'kraken-impact', file: 'assets/kraken-impact.webp', w: 384, h: 256, anchorY: 185 / 256, scale: 0.52 };
 const KRAKEN_PLAYER_HIT = { key: 'kraken-player-hit', file: 'assets/kraken-player-hit.webp', w: 384, h: 288, anchorY: 0.5, scale: 0.70 };
 const DRAGON_IMPACT = { key: 'dragon-impact', file: 'assets/dragon-impact.webp', w: 384, h: 256, anchorY: 185 / 256, scale: 0.58 };
@@ -65,7 +71,10 @@ const DRAGON_PLAYER_HIT = { key: 'dragon-player-hit', file: 'assets/dragon-playe
 // (09-12-2026, usuario) LAVA: bote e impacto propios, 8 cuadros de 320 (tools/build-lava-impacts.py); el contacto al 72 % (suelo) y al 62 % (rival)
 const LAVA_IMPACT = { key: 'lava-impact', file: 'assets/lava-impact.webp', w: 320, h: 320, anchorY: 0.727, scale: 0.63, animation: { key: 'lava-bounce', frames: [0, 1, 2, 3, 4, 5, 6, 7], fps: 15 } };
 const LAVA_PLAYER_HIT = { key: 'lava-player-hit', file: 'assets/lava-player-hit.webp', w: 320, h: 320, anchorY: 0.62, scale: 0.72, animation: { key: 'lava-player-hit', frames: [0, 1, 2, 3, 4, 5, 6, 7], fps: 16 } };
-export const SMASH_IMPACT_ART = [KRAKEN_IMPACT, KRAKEN_PLAYER_HIT, DRAGON_IMPACT, DRAGON_PLAYER_HIT, LAVA_IMPACT, LAVA_PLAYER_HIT];
+// (10-12-2026, usuario) PIXEL: bote y golpe al rival (con el "K.O.") en pixel art, 8 cuadros de 320 (tools/build-pixel-impacts.py); contacto al 74 % (suelo) y al 64 % (rival)
+const PIXEL_IMPACT = { key: 'pixel-impact', file: 'assets/pixel-impact.webp', w: 320, h: 320, anchorY: 0.74, scale: 0.63, animation: { key: 'pixel-bounce', frames: [0, 1, 2, 3, 4, 5, 6, 7], fps: 14 } };
+const PIXEL_PLAYER_HIT = { key: 'pixel-player-hit', file: 'assets/pixel-player-hit.webp', w: 320, h: 320, anchorY: 0.64, scale: 0.72, animation: { key: 'pixel-player-hit', frames: [0, 1, 2, 3, 4, 5, 6, 7], fps: 10 } }; // 10 fps: el K.O. se lee
+export const SMASH_IMPACT_ART = [KRAKEN_IMPACT, KRAKEN_PLAYER_HIT, DRAGON_IMPACT, DRAGON_PLAYER_HIT, LAVA_IMPACT, LAVA_PLAYER_HIT, PIXEL_IMPACT, PIXEL_PLAYER_HIT];
 const KRAKEN_STRIKE = {
   ...KRAKEN_PLAYER_HIT,
   scale: 0.32,
@@ -85,6 +94,7 @@ const STRIKE_ART: Partial<Record<SmashPower, SmashImpactArt>> = {
   dragon: DRAGON_STRIKE,
   lava: { ...LAVA_PLAYER_HIT, scale: 0.33, animation: { key: 'lava-strike', frames: [0, 1, 4, 5], fps: 20 } }, // (09-12-2026) LAVA: chispazo al golpear
   paint: { ...PAINT_IMPACT, scale: 0.36, animation: { key: 'pintura-strike', frames: [8, 9, 10, 11], fps: 20 } },
+  pixel: { ...PIXEL_IMPACT, scale: 0.3, animation: { key: 'pixel-strike', frames: [0, 1, 2, 3], fps: 20 } }, // (10-12-2026) PIXEL: estallido de píxeles al golpear (sin el K.O.)
   prism: { ...PRISM_IMPACT, scale: 0.36, animation: { key: 'prisma-strike', frames: [8, 9, 10, 11], fps: 20 } },
 };
 const COMET_STRIKE_STARS = [
@@ -103,6 +113,7 @@ const COMET_STRIKE_STAR_POINTS = Array.from({ length: 10 }, (_, i) => {
 const BOUNCE_ART: Partial<Record<SmashPower, SmashImpactArt>> = {
   dragon: DRAGON_IMPACT,
   lava: LAVA_IMPACT,
+  pixel: PIXEL_IMPACT,
   kraken: KRAKEN_IMPACT,
   prism: { ...PRISM_IMPACT, animation: { key: 'prisma-bounce', frames: [4, 5, 6, 7], fps: 11 } },
   paint: { ...PAINT_IMPACT, animation: { key: 'pintura-bounce', frames: [4, 5, 6, 7], fps: 11 } },
@@ -110,6 +121,7 @@ const BOUNCE_ART: Partial<Record<SmashPower, SmashImpactArt>> = {
 const PLAYER_HIT_ART: Partial<Record<SmashPower, SmashImpactArt>> = {
   dragon: DRAGON_PLAYER_HIT,
   lava: LAVA_PLAYER_HIT,
+  pixel: PIXEL_PLAYER_HIT,
   kraken: KRAKEN_PLAYER_HIT,
   prism: { ...PRISM_IMPACT, scale: 1.05, animation: { key: 'prisma-player-hit', frames: [8, 9, 10, 11], fps: 13 } },
   paint: { ...PAINT_IMPACT, scale: 1.05, animation: { key: 'pintura-player-hit', frames: [8, 9, 10, 11], fps: 13 } },
@@ -230,7 +242,7 @@ export class SmashElementFx {
       const S = strong ? 1.25 : 1;
       this.dark.setDepth(ground.sy + 2.9);
       this.drawGroundGlow(ground.sx, ground.sy, k * S, ball.z);
-      if (this.el !== 'fire' && this.el !== 'dragon') this.drawComet(k * S);
+      if (this.el !== 'fire' && this.el !== 'dragon' && this.el !== 'pixel') this.drawComet(k * S); // (10-12-2026) PIXEL: su estela de cuadraditos viene en la hoja
       if (this.el === 'ice') this.drawIce(bx, by, k * S, dx, dy, dt);
       else if (this.el === 'wind') this.drawWind(bx, by, k * S, dx, dy, dt);
       else if (this.el === 'shadow') this.drawShadow(bx, by, k * S, dx, dy, dt);
@@ -238,9 +250,10 @@ export class SmashElementFx {
       else if (this.el === 'fire') this.drawFire(bx, by, k * S, dx, dy, dt, strong);
       else if (this.el === 'default') {
         // (24-11-2026) ESPECIAL DEFAULT: solo el brillo del suelo y la cola blanca (drawComet), sin partículas propias
-      } else if (this.el === 'comet') this.drawMeteor(bx, by, k * S, dx, dy, dt, strong);
+      } else if (this.el === 'comet') this.drawMeteor(bx, by, k * S * COMET_FLY_SCALE, dx, dy, dt, strong);
       else if (this.el === 'prism') this.drawProjectile(PRISM_BALL, bx, by, k * S, dx, dy, ground.sy);
       else if (this.el === 'paint') this.drawProjectile(PAINT_BALL, bx, by, k * S, dx, dy, ground.sy);
+      else if (this.el === 'pixel') this.drawProjectile(PIXEL_BALL, bx, by, k * S, dx, dy, ground.sy);
       else if (this.el === 'dragon') {
         if (!this.drawDragonSprite(bx, by, k * S, dx, dy, dt, strong, ground.sy)) this.drawDragon(bx, by, k * S, dx, dy, dt, strong);
       } else if (this.el === 'lava') {

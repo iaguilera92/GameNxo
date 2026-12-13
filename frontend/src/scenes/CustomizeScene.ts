@@ -38,7 +38,7 @@ import { STYLE_LOOK, styleLook } from '../ui/styleLook';
 import { createTrailPreview, drawTrailStatic } from '../fx/ballTrailFx';
 import { RANKED } from '../domain/rankedConfig';
 import { LEAGUE_2V2 } from '../domain/league2v2';
-import { ZONE_STAT_KEYS, ZONE_STAT_MAX, type ZoneStatKey, zoneStatsOf } from '../domain/zoneProgress';
+import { ZONE_KNOCK_MAX, ZONE_RAY_BONUS, ZONE_STAT_KEYS, ZONE_STAT_MAX, type ZoneStatKey, zoneStatMax, zoneStatsOf } from '../domain/zoneProgress';
 import { INFERNO_POWERS, infernoOwned, infernoPowerDef, isLegendaryInferno, type InfernoPower } from '../domain/infernoPowers';
 import { addBallPreview, ensureBallAnims, queueInfernoArt } from '../fx/InfernoFx';
 import { queueAuraSmoke } from '../fx/SmashCinematic';
@@ -245,6 +245,8 @@ export class CustomizeScene extends Phaser.Scene {
     if (!this.textures.exists('icon-zona')) this.load.image('icon-zona', 'assets/icon-zona.webp');
     if (!this.textures.exists('personalizar-title')) this.load.image('personalizar-title', 'assets/personalizar-titulo.webp'); // (18-11-2026) título en imagen
     for (const k of ['estilos', 'efecto', 'cargando', 'mascotas']) if (!this.textures.exists(`personalizar-${k}`)) this.load.image(`personalizar-${k}`, `assets/personalizar-${k}.webp`);
+    if (!this.textures.exists('mascota-conejo-bloqueado')) this.load.image('mascota-conejo-bloqueado', 'assets/mascotas/conejo-bloqueado.png');
+    if (!this.textures.exists('mascota-tuga-bloqueada')) this.load.image('mascota-tuga-bloqueada', 'assets/mascotas/tuga-bloqueada.png');
     // (09-12-2026) JAMES y FLACA
     if (isDevMode() || isMascotaId(getPlayer().equipped.mascota) || petsUnlocked(getPlayer())) {
       for (const id of MASCOTA_IDS) { queueMascotaPerfil(this.load, id); queueMascotaQuieto(this.load, id); }
@@ -733,7 +735,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       bigTv: true,
       iconScale: 1.56, // (09-12-2026, usuario) mascotas 30 % más grandes en INFORMACIÓN (antes 1,2)
       pulse: 0.12,
-      slots: MASCOTA_IDS.map((id): PowerSlot => ({
+      slots: [...MASCOTA_IDS.map((id): PowerSlot => ({
         id,
         name: MASCOTA_NAME[id], // (09-12-2026, usuario) el perro se llama James; la gata, Flaca
         desc: `${DESC[id]} Su DEFENSIVO: ${defensivePowerDef(defOf(id)).name} (desliza para verlo).`,
@@ -755,7 +757,34 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
           defChanged = getPlayer().equipped.defensive === defOf(id);
           commit((state) => unequipMascota(state));
         },
-      })),
+      })), {
+        id: 'conejo-preview',
+        name: 'NEJO',
+        desc: 'Nueva mascota.',
+        lockedNote: 'Próximamente.',
+        owned: false,
+        equipped: false,
+        showLocked: true,
+        noDemo: true,
+        preview: (x, y, size) => {
+          // (usuario) el dibujo mira al otro lado que las demás mascotas: se espeja
+          const img = this.add.image(x, y, 'mascota-conejo-bloqueado').setFlipX(true);
+          return img.setScale((size * 0.9) / Math.max(img.width, img.height));
+        },
+      }, {
+        id: 'tuga-preview',
+        name: 'TUGA',
+        desc: 'Nueva mascota.',
+        lockedNote: 'Próximamente.',
+        owned: false,
+        equipped: false,
+        showLocked: true,
+        noDemo: true,
+        preview: (x, y, size) => {
+          const img = this.add.image(x, y, 'mascota-tuga-bloqueada');
+          return img.setScale((size * 0.9) / Math.max(img.width, img.height));
+        },
+      }],
       // (usuario) deslizando, EN ACCIÓN: tu personaje en la cancha con la mascota al lado, que hace su DEFENSIVO al llegar la pelota; abajo, COMPRAR
       // (dinero virtual o real) o, si ya la tienes, ASIGNAR / QUITAR el DEFENSIVO
       // la demostración sale cuando la mascota (carrera, reposo y DEFENSIVO) ya está cargada: sin aparecer de golpe
@@ -1202,15 +1231,31 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
           const shine = this.add.rectangle(item.x + w / 2, top + 72, w - 8, 26, 0xffffff, 0.1).setBlendMode(Phaser.BlendModes.ADD);
           this.tweens.add({ targets: shine, y: top + h - 16, alpha: { from: 0.16, to: 0 }, duration: 1400, repeat: -1, repeatDelay: 600, ease: 'Sine.easeIn' });
         }
-        const labels: Record<ZoneStatKey, string> = { strength: 'FUERZA', speed: 'VELOCIDAD', precision: 'PRECISIÓN', agility: 'AGILIDAD', resistance: 'RESISTENCIA' };
+        const labels: Record<ZoneStatKey, string> = { strength: 'FUERZA', speed: 'DERRIBAR', precision: 'PRECISIÓN', agility: 'AGILIDAD', resistance: 'RESISTENCIA' };
         // filas desde bajo la cabecera hasta el borde de abajo, repartidas en todo el alto
         const rowTop = top + 92;
         const step = (h - 92 - 24) / (ZONE_STAT_KEYS.length - 1);
-        ZONE_STAT_KEYS.forEach((key, index) => {
+        // (10-12-2026, usuario) DERRIBAR va ABAJO DE TODO (solo en la tarjeta: el orden de los datos, ZONE_STAT_KEYS, no cambia)
+        const rowKeys = [...ZONE_STAT_KEYS.filter((k) => k !== 'speed'), 'speed' as const];
+        rowKeys.forEach((key, index) => {
           const level = zoneLevels[key];
           const cy = rowTop + index * step;
+          const max = zoneStatMax(key);
+          // (09-12-2026, usuario) DERRIBAR (empuja al rival al recibir tus golpes en ZONA) se ve MÁS IMPORTANTE: nombre dorado, barra roja-dorada y tope de 10
+          // (10-12-2026, usuario) sin estrella y con un fondo que SOBRESALE, pero sin brillo: franja sólida rojo-oscuro con borde dorado, quieta (antes latía)
+          const knock = key === 'speed';
+          if (knock) {
+            const band = this.add.graphics();
+            // última fila: la franja no pasa del borde de abajo de la tarjeta (centrada en la fila hasta donde quepa)
+            const half = Math.min(step / 2 - 3, top + h - 8 - cy - 3);
+            const bx0 = item.x + 6, by0 = cy - half, bw0 = w - 12, bh0 = half * 2;
+            band.fillStyle(0x000000, 0.35).fillRoundedRect(bx0, by0 + 3, bw0, bh0, 10); // sombra: la franja se despega de la tarjeta
+            band.fillStyle(0x6a1f0c, 1).fillRoundedRect(bx0, by0, bw0, bh0, 10);
+            band.fillStyle(0x8a2d10, 1).fillRoundedRect(bx0 + 2, by0 + 2, bw0 - 4, bh0 / 2 - 2, { tl: 8, tr: 8, bl: 0, br: 0 });
+            band.lineStyle(2.5, 0xffc42e, 1).strokeRoundedRect(bx0, by0, bw0, bh0, 10);
+          }
           // fila: nombre | barra | n/20 | botón +, con aire entre columnas
-          const lab = this.add.text(item.x + 14, cy, labels[key], { fontFamily: FONT, fontSize: '15px', color: '#ffffff', stroke: '#061431', strokeThickness: 3 }).setOrigin(0, 0.5);
+          const lab = this.add.text(item.x + 14, cy, labels[key], { fontFamily: FONT, fontSize: knock ? '16px' : '15px', color: knock ? '#ffd23f' : '#ffffff', stroke: knock ? '#3a1500' : '#061431', strokeThickness: knock ? 4 : 3 }).setOrigin(0, 0.5);
           if (lab.width > 92) lab.setScale(92 / lab.width);
           const bx = item.x + 112;
           const bw = Math.max(38, w - 112 - 88);
@@ -1218,13 +1263,13 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
           bar.fillStyle(0x04132e, 1).fillRoundedRect(bx, cy - 8, bw, 16, 8);
           bar.lineStyle(1.5, 0x3472a2, 0.9).strokeRoundedRect(bx, cy - 8, bw, 16, 8);
           if (level > 0) {
-            const fw = Math.max(16, (bw * level) / ZONE_STAT_MAX);
-            bar.fillStyle(item.color, 1).fillRoundedRect(bx, cy - 8, fw, 16, 8);
+            const fw = Math.max(16, (bw * level) / max);
+            bar.fillStyle(knock ? 0xff6a2a : item.color, 1).fillRoundedRect(bx, cy - 8, fw, 16, 8);
             bar.fillStyle(0xffffff, 0.45).fillRoundedRect(bx + 4, cy - 5, Math.max(0, fw - 8), 4, 2);
           }
-          this.add.text(item.x + w - 46, cy, `${level}/20`, { fontFamily: FONT, fontSize: '13px', color: '#d8eeff' }).setOrigin(1, 0.5);
+          this.add.text(item.x + w - 46, cy, `${level}/${max}`, { fontFamily: FONT, fontSize: '13px', color: knock ? '#ffe27a' : '#d8eeff' }).setOrigin(1, 0.5);
           const plusX = item.x + w - 24;
-          const enabled = level < ZONE_STAT_MAX && canSpend;
+          const enabled = level < max && canSpend;
           const plus = this.add.graphics({ x: plusX, y: cy }).setAlpha(enabled ? 1 : 0.42);
           plus.fillStyle(enabled ? 0xffc42e : 0x54637d, 1).fillCircle(0, 0, 15);
           plus.lineStyle(3.5, enabled ? 0x3a2400 : 0xffffff, 0.95).lineBetween(-7, 0, 7, 0).lineBetween(0, -7, 0, 7);
@@ -1233,7 +1278,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
           const hit = this.add.zone(plusX, cy, 44, Math.max(32, step)).setInteractive({ useHandCursor: true });
           hit.on('pointerup', () => {
             const result = playOp('zona.mejorar', [key, zoneSkin]); // (cambio 836) el Rayo lo cobra el servidor
-            if (!result.ok) return this.toast(result.error === 'not_enough_rays' ? 'Gana Rayos en las recompensas semanales de la Liga' : 'Este atributo ya llegó al 20%');
+            if (!result.ok) return this.toast(result.error === 'not_enough_rays' ? 'Gana Rayos en las recompensas semanales de la Liga' : (knock ? 'DERRIBAR ya está al máximo (10)' : 'Este atributo ya llegó al 20%'));
             markSceneRestart(this);
     this.scene.restart();
           });
@@ -1276,18 +1321,129 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
 
   /** ZONA (i): qué es la Zona (estado de remontada), cuándo se activa y cómo se usan los Rayos. */
   private zoneInfoDialog() {
-    const text = [
-      'La ZONA es tu estado de REMONTADA.',
-      '',
-      `Se activa una vez por partido cuando vas perdiendo por ${ZONE.lead} puntos (con al menos ${ZONE.minPoints} ganados) o vas 0-40 en un juego. Dura ${ZONE.durationPoints} puntos.`,
-      '',
-      'En Zona eres más rápido, golpeas más fuerte, llegas más lejos y resistes el ESPECIAL rival.',
-      '',
-      'RAYOS: los ganas jugando (Pase de Temporada y recompensas semanales de Ranked). Cada Rayo sube un atributo un 1 % mientras estás en Zona, hasta un 20 %. ¡Úsalos con los botones +!',
-      '',
-      'La ZONA es POR PERSONAJE: los Rayos son de tu cuenta, pero cada atributo sube solo en el personaje que tengas elegido. Cambia de personaje para mejorar el otro.',
-    ].join('\n');
-    this.infoDialog('ZONA', '#75e7ff', 0x45d9ff, text);
+    // (10-12-2026, usuario: "mucha información y no hay diseño bonito") panel propio y VISUAL, con poco texto: cuándo se activa (3 fichas), lo que da
+    // (4 cifras grandes), una línea por atributo y DERRIBAR en su tarjeta roja y dorada (como en la tarjeta de la ZONA). Valores reales:
+    // logic/Zone.ts ZONE, domain/zoneProgress.ts y MatchScene (RESIST_STUN_MS, zonePush)
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const objs: Phaser.GameObjects.GameObject[] = [];
+    const close = () => objs.forEach((o) => o.destroy());
+    const shade = this.add.rectangle(0, 0, W, H, 0x02060f, 0.78).setOrigin(0).setDepth(8000).setInteractive();
+    shade.on('pointerup', close);
+    objs.push(shade);
+    const pw = Math.min(600, W - 40);
+    const ph = 900;
+    const panel = this.add.container(W / 2, H / 2).setDepth(8001);
+    objs.push(panel);
+    panel.add(this.add.rectangle(0, 0, pw, ph, 0x000000, 0.001).setInteractive()); // tocar el panel no cierra
+    const L = -pw / 2;
+    const T = -ph / 2;
+    const CYAN = 0x45d9ff;
+    const txt = (x: number, y: number, s: string, size: number, color = '#ffffff', ox = 0.5, stroke = 4) =>
+      this.add.text(x, y, s, { fontFamily: FONT, fontSize: `${size}px`, color, stroke: '#061431', strokeThickness: stroke }).setOrigin(ox, 0.5);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 0.45).fillRoundedRect(L + 4, T + 8, pw, ph, 26);
+    // (10-12-2026, usuario: "el fondo se desarma") colores LISOS en capas: fillGradientStyle solo sirve con rectángulos y triángulos (con esquinas
+    // redondeadas se dibujaba en pedazos)
+    bg.fillStyle(0x0a1c42, 1).fillRoundedRect(L, T, pw, ph, 26);
+    bg.fillStyle(0x10306a, 1).fillRoundedRect(L, T, pw, ph * 0.45, { tl: 26, tr: 26, bl: 0, br: 0 });
+    bg.fillStyle(CYAN, 0.16).fillRoundedRect(L, T, pw, 120, { tl: 26, tr: 26, bl: 0, br: 0 });
+    bg.lineStyle(3, CYAN, 1).strokeRoundedRect(L, T, pw, ph, 26);
+    panel.add(bg);
+    if (this.textures.exists('icon-zona')) {
+      const icon = this.add.image(L + 58, T + 60, 'icon-zona');
+      icon.setScale(64 / Math.max(icon.width, icon.height));
+      panel.add(icon);
+    }
+    panel.add(txt(0, T + 46, 'ZONA', 40, '#75e7ff', 0.5, 6).setLetterSpacing(3));
+    panel.add(txt(0, T + 88, 'Tu momento de REMONTADA', 20, '#dbe5ff', 0.5, 3));
+
+    // --- cuándo: 3 fichas
+    let y = T + 150;
+    const chips = [`Vas perdiendo por ${ZONE.lead}\no vas 0-40`, `Dura ${ZONE.durationPoints}\npuntos`, '1 vez por\npartido'];
+    const cw = (pw - 48 - 2 * 12) / 3;
+    chips.forEach((c, i) => {
+      const cx = L + 24 + i * (cw + 12);
+      const g = this.add.graphics();
+      g.fillStyle(0x0b2550, 1).fillRoundedRect(cx, y - 30, cw, 60, 14);
+      g.lineStyle(2, 0x2f6fb0, 1).strokeRoundedRect(cx, y - 30, cw, 60, 14);
+      panel.add(g);
+      panel.add(this.add.text(cx + cw / 2, y, c, { fontFamily: FONT, fontSize: '16px', color: '#cfe6ff', align: 'center', lineSpacing: 2 }).setOrigin(0.5));
+    });
+
+    // --- lo que da: 4 cifras grandes
+    y += 62;
+    panel.add(txt(0, y, 'EN ZONA', 22, '#75e7ff', 0.5, 4).setLetterSpacing(2));
+    y += 62;
+    const pct = (k: number) => `+${Math.round((k - 1) * 100)}%`;
+    const tiles: [string, string][] = [[pct(ZONE.speedMult), 'VELOCIDAD'], [pct(ZONE.shotMult), 'GOLPE'], [pct(ZONE.reachMult), 'ALCANCE'], ['1 s', 'ESPECIAL\nRIVAL']];
+    const tw = (pw - 48 - 3 * 10) / 4;
+    tiles.forEach(([big, small], i) => {
+      const tx = L + 24 + i * (tw + 10);
+      const g = this.add.graphics();
+      g.fillStyle(0x0f3d78, 1).fillRoundedRect(tx, y - 44, tw, 88, 16);
+      g.fillStyle(0xffffff, 0.08).fillRoundedRect(tx + 3, y - 41, tw - 6, 36, { tl: 13, tr: 13, bl: 0, br: 0 });
+      g.lineStyle(2, CYAN, 0.8).strokeRoundedRect(tx, y - 44, tw, 88, 16);
+      panel.add(g);
+      panel.add(txt(tx + tw / 2, y - 14, big, 30, '#ffffff', 0.5, 5));
+      panel.add(this.add.text(tx + tw / 2, y + 24, small, { fontFamily: FONT, fontSize: small.includes('\n') ? '12px' : '14px', color: '#9fdcff', align: 'center' }).setOrigin(0.5));
+    });
+
+    // --- atributos: una línea cada uno
+    y += 78;
+    panel.add(txt(0, y, `MEJORA CON RAYOS  ·  +${Math.round(ZONE_RAY_BONUS * 100)}% cada uno, hasta ${ZONE_STAT_MAX}%`, 18, '#ffe14a', 0.5, 4));
+    y += 44;
+    const attrs: [string, string, number][] = [
+      ['FUERZA', 'Golpes aún más rápidos', 0xff5a4a],
+      ['PRECISIÓN', 'Tus golpes se desvían menos', 0xa66bff],
+      ['AGILIDAD', 'Más alcance de raqueta', 0x3fe0a8],
+      ['RESISTENCIA', 'Los golpes rivales te llegan más lentos', 0x3d9bff],
+    ];
+    attrs.forEach(([name, desc, col]) => {
+      const g = this.add.graphics();
+      g.fillStyle(0x0b2550, 1).fillRoundedRect(L + 24, y - 22, pw - 48, 44, 12);
+      g.fillStyle(col, 1).fillRoundedRect(L + 24, y - 22, 8, 44, { tl: 12, tr: 0, bl: 12, br: 0 });
+      panel.add(g);
+      panel.add(txt(L + 46, y, name, 17, '#ffffff', 0, 3));
+      const d = this.add.text(L + 182, y, desc, { fontFamily: FONT, fontSize: '15px', color: '#cfe6ff' }).setOrigin(0, 0.5);
+      if (d.width > pw - 48 - 170) d.setScale((pw - 48 - 170) / d.width);
+      panel.add(d);
+      y += 52;
+    });
+
+    // --- DERRIBAR: su tarjeta roja y dorada (sin brillo), con la escala 0 · 1 · 10
+    y += 12;
+    const kh = 128;
+    const kg = this.add.graphics();
+    kg.fillStyle(0x000000, 0.35).fillRoundedRect(L + 24, y + 3, pw - 48, kh, 16);
+    kg.fillStyle(0x6a1f0c, 1).fillRoundedRect(L + 24, y, pw - 48, kh, 16);
+    kg.fillStyle(0x8a2d10, 1).fillRoundedRect(L + 26, y + 2, pw - 52, 40, { tl: 14, tr: 14, bl: 0, br: 0 });
+    kg.lineStyle(2.5, 0xffc42e, 1).strokeRoundedRect(L + 24, y, pw - 48, kh, 16);
+    panel.add(kg);
+    panel.add(txt(L + 44, y + 22, 'DERRIBAR', 22, '#ffd23f', 0, 4));
+    panel.add(txt(L + pw - 44, y + 22, `hasta ${ZONE_KNOCK_MAX}`, 16, '#ffe27a', 1, 3));
+    panel.add(this.add.text(L + 44, y + 56, 'Tu golpe en ZONA empuja al rival y lo frena un instante', { fontFamily: FONT, fontSize: '15px', color: '#ffe9d6' }).setOrigin(0, 0.5));
+    // escala: barra con las marcas 0 (no empuja), 1 (suave) y el tope (1 s)
+    const sx0 = L + 50;
+    const sw = pw - 100;
+    const sy = y + 90;
+    const sg = this.add.graphics();
+    sg.fillStyle(0x2a0a04, 1).fillRoundedRect(sx0, sy - 6, sw, 12, 6);
+    sg.fillStyle(0xff6a2a, 1).fillRoundedRect(sx0, sy - 6, sw, 12, 6);
+    sg.fillStyle(0xffc42e, 1).fillRoundedRect(sx0 + sw * 0.5, sy - 6, sw * 0.5, 12, { tl: 0, tr: 6, bl: 0, br: 6 }); // de naranja a dorado: más fuerte hacia el tope
+    for (const k of [0, 1 / ZONE_KNOCK_MAX, 1]) sg.fillStyle(0xffffff, 1).fillCircle(sx0 + sw * k, sy, 5);
+    panel.add(sg);
+    panel.add(txt(sx0, sy + 20, '0: nada', 13, '#ffd9b8', 0, 2));
+    panel.add(txt(sx0 + sw * (1 / ZONE_KNOCK_MAX) + 26, sy + 20, '1: suave', 13, '#ffd9b8', 0, 2));
+    panel.add(txt(sx0 + sw, sy + 20, `${ZONE_KNOCK_MAX}: máximo (1 s)`, 13, '#ffd9b8', 1, 2));
+
+    // --- Rayos (una línea) y botón
+    y += kh + 34;
+    panel.add(this.add.text(0, y, 'Rayos: Liga 1v1, Liga 2v2 y Pase. Se usan en el personaje elegido.', { fontFamily: FONT, fontSize: '14px', color: '#9fb6dd', align: 'center', wordWrap: { width: pw - 60 } }).setOrigin(0.5));
+    panel.add(arcadeButton(this, 0, ph / 2 - 56, Math.min(300, pw - 80), 70, 'ENTENDIDO', close, { palette: 'yellow' }));
+    const fit = Math.min(1, (H - 30) / (ph + 8), (W - 20) / (pw + 8));
+    panel.setScale(0.85 * fit).setAlpha(0);
+    this.tweens.add({ targets: panel, scale: fit, alpha: 1, duration: 220, ease: 'Back.easeOut' });
   }
 
   /** ULTI (i): cuándo se carga, cómo se activa y qué hace (valores de logic/InfernoDrive.ts). */
@@ -1309,7 +1465,8 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
   }
 
   /** Diálogo de información con el estilo de la ZONA: título, texto y ENTENDIDO; se cierra también tocando fuera. */
-  private infoDialog(title: string, titleCss: string, borderColor: number, text: string) {
+  /** `align` (10-12-2026): 'left' para textos con secciones y listas (ZONA); el resto, centrados como siempre */
+  private infoDialog(title: string, titleCss: string, borderColor: number, text: string, align: 'center' | 'left' = 'center') {
     const W = this.scale.width;
     const H = this.scale.height;
     const objs: Phaser.GameObjects.GameObject[] = [];
@@ -1318,7 +1475,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     shade.on('pointerup', close);
     objs.push(shade);
     const pw = Math.min(600, W - 60);
-    const body = this.add.text(0, 0, text, { fontFamily: FONT, fontSize: '19px', color: '#dbe5ff', align: 'center', lineSpacing: 4, wordWrap: { width: pw - 60 } }).setOrigin(0.5, 0);
+    const body = this.add.text(0, 0, text, { fontFamily: FONT, fontSize: '19px', color: '#dbe5ff', align, lineSpacing: 4, wordWrap: { width: pw - 60 } }).setOrigin(0.5, 0);
     const ph = 100 + body.height + 120;
     const panel = this.add.container(W / 2, H / 2).setDepth(8001);
     objs.push(panel);
@@ -1332,8 +1489,10 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     body.setPosition(0, -ph / 2 + 90);
     panel.add(body);
     panel.add(arcadeButton(this, 0, ph / 2 - 58, Math.min(300, pw - 80), 74, 'ENTENDIDO', close, { palette: 'yellow' }));
-    panel.setScale(0.85).setAlpha(0);
-    this.tweens.add({ targets: panel, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
+    // (10-12-2026) un texto largo (ZONA) en una pantalla baja: el panel se achica hasta caber, con margen arriba y abajo
+    const fit = Math.min(1, (H - 40) / (ph + 8));
+    panel.setScale(0.85 * fit).setAlpha(0);
+    this.tweens.add({ targets: panel, scale: fit, alpha: 1, duration: 220, ease: 'Back.easeOut' });
   }
   /**
    * ULTI: tarjeta especial con el poder EQUIPADO (bola animada en grande, con rayos de luz girando detrás, resplandor y
@@ -1519,7 +1678,9 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       this.guideOverlay?.destroy();
       this.guideOverlay = undefined;
     }
-    const slots: PowerSlot[] = INFERNO_POWERS.filter((d) => !guided || d.id === cur).map((d) => ({
+    const rarityOrder = ['default', 'especial', 'epica', 'legendaria'];
+    const orderedPowers = [...INFERNO_POWERS].sort((a, b) => rarityOrder.indexOf(itemRarity(`inferno:${a.id}`) ?? 'especial') - rarityOrder.indexOf(itemRarity(`inferno:${b.id}`) ?? 'especial'));
+    const slots: PowerSlot[] = orderedPowers.filter((d) => !guided || d.id === cur).map((d) => ({
       id: d.id,
       demoName: d.name,
       ...byDefault(d.id === 'default', d.name, `${d.ball}. ${d.desc}`),

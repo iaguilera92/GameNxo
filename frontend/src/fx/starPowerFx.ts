@@ -50,8 +50,11 @@ export function starPowerGlow(scene: Phaser.Scene, ch: Phaser.GameObjects.Contai
     let cy = ch.y;
     let H = 70;
     parts.forEach((o, i) => {
-      const r = (rim[i] ??= scene.add.image(0, 0, o.texture.key).setBlendMode(Phaser.BlendModes.ADD));
-      const l = (lit[i] ??= scene.add.image(0, 0, o.texture.key).setBlendMode(Phaser.BlendModes.ADD));
+      // (09-12-2026, log: "Cannot read properties of undefined (reading 'sys')" en setTexture) si otra cosa destruyó la copia (limpieza de la escena), se crea otra
+      if (!rim[i]?.active) rim[i] = scene.add.image(0, 0, o.texture.key).setBlendMode(Phaser.BlendModes.ADD);
+      if (!lit[i]?.active) lit[i] = scene.add.image(0, 0, o.texture.key).setBlendMode(Phaser.BlendModes.ADD);
+      const r = rim[i];
+      const l = lit[i];
       copy(r, o, 1.08);
       copy(l, o, 1);
       // aro exterior de arcoíris (colores distintos en cada esquina, cambiando) y cuerpo casi blanco con un velo de color
@@ -65,11 +68,12 @@ export function starPowerGlow(scene: Phaser.Scene, ch: Phaser.GameObjects.Contai
       }
     });
     for (let i = parts.length; i < lit.length; i++) {
-      lit[i].setVisible(false);
-      rim[i]?.setVisible(false);
+      if (lit[i]?.active) lit[i].setVisible(false);
+      if (rim[i]?.active) rim[i].setVisible(false);
     }
     // halo suave detrás del cuerpo (dos capas de colores que giran)
     halos.forEach((o, i) => {
+      if (!o.active) return;
       const size = H * (i ? 1.9 : 1.4) * (1 + 0.06 * Math.sin(now / 110 + i));
       if (o instanceof Phaser.GameObjects.Image) o.setDisplaySize(size * 0.8, size);
       else (o as Phaser.GameObjects.Arc).setRadius(size / 2);

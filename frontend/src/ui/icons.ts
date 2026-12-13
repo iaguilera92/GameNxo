@@ -148,7 +148,7 @@ export function drawSlowmoIcon(g: Phaser.GameObjects.Graphics, R: number) {
   g.fillStyle(0xffd23f).fillCircle(0, 0, R * 0.08);
 }
 
-/** (09-12-2026, usuario) Icono del METEORO (id 'slowmo'): bola de fuego que cae en diagonal con su cola de llamas y chispas. */
+/** Icono propio del botón METEORO: meteorito que cae en diagonal y golpea el suelo con una onda de impacto. */
 export function drawMeteorIcon(g: Phaser.GameObjects.Graphics, R: number) {
   // cola: tres llamas que se afinan hacia arriba a la derecha (de donde viene)
   // (contorno oscuro y colores claros: se lee sobre el disco naranja del poder)
@@ -164,8 +164,14 @@ export function drawMeteorIcon(g: Phaser.GameObjects.Graphics, R: number) {
   g.fillStyle(0xc8250a).fillCircle(-R * 0.22, R * 0.2, R * 0.36);
   g.fillStyle(0xff7a1a).fillCircle(-R * 0.26, R * 0.24, R * 0.26);
   g.fillStyle(0xffe68a).fillCircle(-R * 0.3, R * 0.28, R * 0.13);
-  // chispas
-  g.fillStyle(0xffe68a).fillCircle(R * 0.42, -R * 0.1, R * 0.07).fillCircle(R * 0.1, -R * 0.42, R * 0.06).fillCircle(-R * 0.62, -R * 0.12, R * 0.05);
+  // onda de choque bajo el punto de caída: le da una silueta distinta al botón de Relámpago.
+  g.lineStyle(R * 0.16 + 5, C.outline).beginPath().arc(-R * 0.3, R * 0.54, R * 0.48, Math.PI * 1.12, Math.PI * 1.88).strokePath();
+  g.lineStyle(R * 0.1, 0xffd23f).beginPath().arc(-R * 0.3, R * 0.54, R * 0.48, Math.PI * 1.12, Math.PI * 1.88).strokePath();
+  // chispas del impacto
+  for (const [x, y, size] of [[-0.78, 0.38, 0.08], [-0.58, 0.72, 0.06], [0.05, 0.58, 0.07], [0.42, -0.1, 0.07], [0.1, -0.42, 0.06]] as const) {
+    g.fillStyle(C.outline).fillRect(R * x - R * size * 0.7, R * y - R * size * 0.7, R * size * 1.4, R * size * 1.4);
+    g.fillStyle(0xffe68a).fillRect(R * x - R * size * 0.35, R * y - R * size * 0.35, R * size * 0.7, R * size * 0.7);
+  }
 }
 
 /** Icono de un poder del DEFENSIVO que no es el DASH (DESTELLO, SOMBRA, SUPERSALTO, VOLTERETA, PATINAJE, RELÁMPAGO, METEORO). */

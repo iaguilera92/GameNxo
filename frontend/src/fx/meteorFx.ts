@@ -34,9 +34,17 @@ export function meteorPose(from: { x: number; y: number }, to: { x: number; y: n
  * (09-12-2026, usuario) cuadro del SALTO del SUPER SMASH (clip smash-power, NxoActor.rematePose) a `k` (0..1) del vuelo: 1 = agachado (el arranque),
  * 2 = despegando / subiendo, 3 = en el aire hasta caer. Lo usan el METEORO y las ALAS DE FUEGO (tú, el rival online y la demo).
  */
-export function superJumpFrame(k: number): 1 | 2 | 3 {
-  return k < 0.1 ? 1 : k < 0.45 ? 2 : 3;
+export function superJumpFrame(k: number): 2 | 3 {
+  // (09-12-2026, usuario) en el aire: sube con el cuadro 4 de golpes-8 y, pasada la mitad (ya bajando hacia la pelota), el cuadro 3. Los cuadros 1 y 2
+  // (de pie y agachado) van ANTES de despegar (SUPER_JUMP_PREP) y el golpe sigue con los demás cuadros
+  return k < 0.5 ? 3 : 2;
 }
+/** (09-12-2026, usuario) antes de despegar: cuadro 1 (`f1Ms`) y el cuadro 2 quieto (`holdMs`, simula el salto); en s */
+export const SUPER_JUMP_PREP = { f1: 0.12, hold: 0.5 } as const;
+export const SUPER_JUMP_PREP_S = SUPER_JUMP_PREP.f1 + SUPER_JUMP_PREP.hold;
+/** (10-12-2026, usuario) METEORO: el cuadro 2 (agachado) se queda 0,3 s antes de despegar con el 4 (las ALAS siguen con SUPER_JUMP_PREP) */
+export const METEOR_PREP = { f1: 0.12, hold: 0.5 } as const; // (10-12-2026, usuario) el cuadro 2 se queda 0,5 s (antes 0,3), con zoom y pantalla oscura
+export const METEOR_PREP_S = METEOR_PREP.f1 + METEOR_PREP.hold;
 
 /** Pone en `ch` el cuadro del salto si cambió (`last` guarda el último); sin la hoja del SUPER SMASH no hace nada (queda la pose de siempre). */
 export function applySuperJump(ch: { rematePose(frame: number): boolean }, k: number, last: { f: number }) {

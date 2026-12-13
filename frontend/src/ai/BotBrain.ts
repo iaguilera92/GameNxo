@@ -77,6 +77,13 @@ export interface BotTickInput {
    * comprueba que llega a la pelota; si no llega, no lo gasta (la escena avisa NO LLEGÓ). Sin él, como antes.
    */
   defensiveEta?: (from: { x: number; y: number }, to: { x: number; y: number }) => number;
+  /**
+   * (09-12-2026, usuario: "lo activó antes y se fue para atrás") false = la pelota aún no llegó a la zona del DEFENSIVO (casi la mitad de su cuadro de
+   * saque): espera para decidir (allí la pelota se queda quieta y va a buscarla). Sin él (red / 2v2), como antes.
+   */
+  defReady?: boolean;
+  /** (09-12-2026, usuario: "se pausó y fue caminando") la pelota está retenida por su DEFENSIVO: sigue a la velocidad del DASH hasta llegar a ella */
+  keepDash?: boolean;
 }
 
 export interface BotTickResult {
@@ -388,9 +395,10 @@ export class BotBrain {
       this.dashHopeless = false;
     }
     this.wasReading = reading;
-    const forced = this.forceDash && !frozen && phase === 'rally' && inp.ball.vx > 0; // espera a que tu SMASH salga hacia él
+    // espera a que tu SMASH salga hacia él y (10-12-2026, usuario) a que pase la zona del DEFENSIVO (defReady), como el tuyo: no responde pegado a la red
+    const forced = this.forceDash && !frozen && phase === 'rally' && inp.ball.vx > 0 && inp.defReady !== false;
     if (forced) this.forceDash = false;
-    if (forced || (reading && !this.dashDecided && !frozen)) {
+    if (forced || (reading && !this.dashDecided && !frozen && inp.defReady !== false)) {
       this.dashDecided = true;
       const target = inp.chaseTarget ?? this.ai.target;
       const need = Math.hypot(target.x - body.x, target.y - body.y) / this.ai.speed;
@@ -418,6 +426,10 @@ export class BotBrain {
         this.ai.sharpen(inp.ball, body.x);
         sprint = 'start';
       }
+    }
+    if (inp.keepDash && this.dashBall && !frozen) {
+      this.dashT = Math.max(this.dashT, dt * 2);
+      if (!this.dashAnim && sprint !== 'start') this.dashAnim = true;
     }
     if (this.dashT > 0 && sprint !== 'start') {
       this.dashT -= dt;

@@ -76,7 +76,7 @@ const BASE_ITEMS: ShopItem[] = [
   { id: 'inferno:ice', kind: 'inferno', name: 'Hielo', price: 40, clp: 1490, minLevel: 1, available: true },
   { id: 'inferno:wind', kind: 'inferno', name: 'Viento', price: 60, clp: 1990, minLevel: 1, available: true },
   { id: 'inferno:lightning', kind: 'inferno', name: 'Rayo', price: 80, clp: 2490, minLevel: 1, available: true },
-  { id: 'inferno:tulip', kind: 'inferno', name: 'Tulipán', price: 80, clp: 2490, minLevel: 1, available: true },
+  { id: 'inferno:tulip', kind: 'inferno', name: 'Tulipán', price: 100, clp: 2790, minLevel: 1, available: true }, // (12-12-2026, usuario) ÉPICA: precio de las ULTIS épicas
   { id: 'inferno:shadow', kind: 'inferno', name: 'Sombra', price: 80, clp: 2490, minLevel: 1, available: true }, // (17-11-2026) ULTI de SOMBRA
   { id: 'inferno:light', kind: 'inferno', name: 'Luz', price: 80, clp: 2490, minLevel: 1, available: true }, // (17-11-2026) ULTI de LUZ
   // (17-11-2026) ULTI ULTRA EFECTO (sin hoja: pelota normal + ventilador de aire gigante). ÉPICA (decisión del usuario): por encima de las
@@ -84,6 +84,10 @@ const BASE_ITEMS: ShopItem[] = [
   { id: 'inferno:ultra', kind: 'inferno', name: 'Ultra Efecto', price: 100, clp: 2790, minLevel: 1, available: true },
   // (17-11-2026) ULTI RÁFAGA (sin hoja: pelota real + ráfaga visual de pelotas). ÉPICA y mismo precio que ULTRA EFECTO
   { id: 'inferno:barrage', kind: 'inferno', name: 'Ráfaga', price: 100, clp: 2790, minLevel: 1, available: true },
+  // (11-12-2026, usuario) ULTI BOLA DE ÁCIDO (sin hoja: esfera verde por código). ÉPICA, mismo precio que ULTRA EFECTO y RÁFAGA
+  { id: 'inferno:acid', kind: 'inferno', name: 'Bola de Ácido', price: 100, clp: 2790, minLevel: 1, available: true },
+  // (12-12-2026, usuario) ULTI METEORITOS (sin hoja: bola ardiente y rocas por código). ÉPICA, mismo precio que las otras épicas
+  { id: 'inferno:meteor', kind: 'inferno', name: 'Meteoritos', price: 100, clp: 2790, minLevel: 1, available: true },
   // (17-11-2026) ULTI BOLA DE ENERGÍA: la primera ULTI LEGENDARIA (cinemática extra: carga de 6 s, peloteo automático y bola gigante).
   // Por encima de las épicas ($2.790): 130 de dinero = 1 Fajo ($2.990), justo en la regla de precios. Solo dinero real y, como toda
   // legendaria no se veía en la Tienda; ESTA sí se VE (ShopScene LEGEND_VIEWABLE, 17-11-2026: demo con 4 máquinas)
@@ -102,6 +106,7 @@ const BASE_ITEMS: ShopItem[] = [
   { id: 'smash:comet', kind: 'smash', name: 'Cometa', price: 85, clp: 2490, minLevel: 1, available: true },
   { id: 'smash:prism', kind: 'smash', name: 'Prisma', price: 85, clp: 2490, minLevel: 1, available: true },
   { id: 'smash:paint', kind: 'smash', name: 'Pintura', price: 85, clp: 2490, minLevel: 1, available: true },
+  { id: 'smash:pixel', kind: 'smash', name: 'Pixel', price: 85, clp: 2490, minLevel: 1, available: true }, // (10-12-2026, usuario) ÉPICO
   // (18-11-2026) DRAGÓN: primer ESPECIAL LEGENDARIO (precio de toda legendaria: LEGENDARY_PRICE)
   { id: 'smash:dragon', kind: 'smash', name: 'Dragón', price: 130, clp: 2990, minLevel: 1, available: true },
   { id: 'smash:kraken', kind: 'smash', name: 'Kraken', price: 130, clp: 2990, minLevel: 1, available: true },
@@ -128,10 +133,10 @@ const BASE_ITEMS: ShopItem[] = [
   { id: 'defensive:skate', kind: 'defensive', name: 'Patinaje', price: 50, clp: 1490, minLevel: 1, available: true },
   // (18-11-2026) RELÁMPAGO: primer DEFENSIVO ÉPICO (solo dinero real; el price en dinero queda de referencia)
   { id: 'defensive:lightning', kind: 'defensive', name: 'Relámpago', price: 85, clp: 2490, minLevel: 1, available: true },
+  { id: 'defensive:wings', kind: 'defensive', name: 'Alas de Fuego', price: 85, clp: 2490, minLevel: 1, available: true }, // (12-12-2026) ÉPICO, junto a RELÁMPAGO
   // (18-11-2026) TIEMPO LENTO: primer DEFENSIVO LEGENDARIO (precio de toda legendaria: LEGENDARY_PRICE)
   { id: 'defensive:slowmo', kind: 'defensive', name: 'Meteoro', price: 130, clp: 2990, minLevel: 1, available: true }, // (09-12-2026) antes TIEMPO LENTO (mismo id)
-  { id: 'defensive:flash', kind: 'defensive', name: 'Flash', price: 130, clp: 2990, minLevel: 1, available: true },
-  { id: 'defensive:wings', kind: 'defensive', name: 'Alas de Fuego', price: 130, clp: 2990, minLevel: 1, available: true }, // (03-12-2026) LEGENDARIO
+  { id: 'defensive:flash', kind: 'defensive', name: 'Samurai', price: 130, clp: 2990, minLevel: 1, available: true },
   // (usuario) EMBESTIDA: DEFENSIVO ÉPICO del PERRO. Solo se vende en MASCOTAS (petOnly: fuera de la rotación de la Tienda y del Pase)
   { id: 'defensive:perro', kind: 'defensive', name: 'Embestida', price: 85, clp: 2490, minLevel: 1, available: true, petOnly: true },
   { id: 'defensive:flaca', kind: 'defensive', name: 'Coletazo', price: 85, clp: 2490, minLevel: 1, available: true, petOnly: true }, // (09-12-2026) el de FLACA
@@ -197,17 +202,18 @@ function withRarity(it: (typeof BASE_ITEMS)[number]): ShopItem {
   // (17-11-2026) BOLA DE ENERGÍA: primera ULTI LEGENDARIA
   if (it.kind === 'inferno') {
     const power = it.id.slice('inferno:'.length);
-    const rarity = isInfernoPower(power) && isLegendaryInferno(power) ? 'legendaria' : power === 'ultra' || power === 'barrage' ? 'epica' : 'especial';
+    const rarity = isInfernoPower(power) && isLegendaryInferno(power) ? 'legendaria' : power === 'tulip' || power === 'ultra' || power === 'barrage' || power === 'acid' || power === 'meteor' ? 'epica' : 'especial';
     return { ...base, rarity };
   }
   // (16-11-2026) ESTILOS DE ZONA (decisión del usuario): FUEGO épica, SOMBRA legendaria; las dos, solo dinero real
   if (it.kind === 'zone') return { ...base, rarity: it.id === 'zone:shadow' || it.id === 'zone:divine' ? ('legendaria' as const) : ('epica' as const) };
   // (14-11-2026) ESPECIAL y DEFENSIVO: todos especiales, menos el DESTELLO (normal)
   // (17-11-2026) COMETA: ÉPICA (solo dinero real)
-  if (it.id === 'defensive:slowmo' || it.id === 'defensive:flash' || it.id === 'defensive:wings') return { ...base, rarity: 'legendaria' as const, realMoneyOnly: true };
+  if (it.id === 'defensive:slowmo' || it.id === 'defensive:flash') return { ...base, rarity: 'legendaria' as const, realMoneyOnly: true };
   if (it.id === 'defensive:lightning') return { ...base, rarity: 'epica' as const }; // (18-11-2026) RELÁMPAGO
+  if (it.id === 'defensive:wings') return { ...base, rarity: 'epica' as const }; // (12-12-2026) ALAS DE FUEGO: ÉPICO
   if (it.id === 'defensive:perro' || it.id === 'defensive:flaca' || it.id === 'defensive:gorda' || it.id === 'defensive:oddie') return { ...base, rarity: 'epica' as const };
-  if (it.id === 'smash:comet' || it.id === 'smash:prism' || it.id === 'smash:paint') return { ...base, rarity: 'epica' as const };
+  if (it.id === 'smash:comet' || it.id === 'smash:prism' || it.id === 'smash:paint' || it.id === 'smash:pixel') return { ...base, rarity: 'epica' as const };
   if (it.id === 'smash:dragon' || it.id === 'smash:kraken' || it.id === 'smash:lava') return { ...base, rarity: 'legendaria' as const, realMoneyOnly: true };
   if (it.kind === 'smash' || it.kind === 'defensive') return { ...base, rarity: 'especial' as const }; // (24-11-2026) DESTELLO: de normal a especial
   // CARGANDO GOLPE: Fuego normal; Energía, Hielo, Rayo y Viento especiales; Glitch, Tulipán, Sombra y Luz épicos; Tiempo legendario.

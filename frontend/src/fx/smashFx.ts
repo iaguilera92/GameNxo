@@ -221,6 +221,25 @@ export const SMASH_LOOK: Record<SmashPower, SmashLook> = {
       flashTint: 0xffc6e5,
     },
   },
+  // (10-12-2026, usuario) PIXEL (ÉPICA): paleta retro de 8 bits (magenta, amarillo, cian y morado); la pelota y su estela de cuadraditos son la hoja
+  // fx/smashElementFx.ts PIXEL_BALL. Sin humo realista: casi transparente y en colores de la paleta
+  pixel: {
+    ball: { core: 0xffe14a, trail: 0xff3bd0, flames: [0xffe14a, 0xff8a1f, 0xff3b3b, 0xff3bd0], rise: 0, shards: true },
+    smoke: {
+      normal: { colors: [0x2a0f4a, 0x4a1f7a, 0xff3bd0], alpha: 0.18 },
+      strong: { colors: [0x2a0f4a, 0x4a1f7a, 0xff3bd0, 0x3be8ff], alpha: 0.24 },
+      sparks: [0xffe14a, 0xff3bd0, 0x3be8ff],
+      additive: true,
+    },
+    aura: { col: 0x4a1f7a, hot: 0xff3bd0, core: 0xffe14a },
+    blast: { flash: 0xffffff, core: 0xffe14a, ring: 0xff3bd0, lines: [0x3be8ff, 0xffe14a], sparks: [0xffe14a, 0xff3bd0, 0x3be8ff, 0xff3b3b] },
+    ring: 0xff3bd0,
+    cine: {
+      colors: { core: 0xffffff, gold: 0xffe14a, hot: 0xff3bd0, cyan: 0x3be8ff },
+      aura: [[1.3, 0x2a0f4a, 0.34], [1.08, 0xff3bd0, 0.3], [0.86, 0x3be8ff, 0.26]],
+      flashTint: 0xffc8f0,
+    },
+  },
   // (09-12-2026, usuario) LAVA (LEGENDARIA): magma naranja y rojo con humo oscuro (la pelota: fx/smashElementFx.ts LAVA_BALL)
   lava: {
     ball: { core: 0xfff06a, trail: 0xff5a1a, flames: [0xfff06a, 0xffb03a, 0xff5a1a, 0xa8160e], rise: -0.1, shards: false },

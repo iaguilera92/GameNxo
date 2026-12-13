@@ -11,13 +11,13 @@ const APPEAR_DELAY_S = 0.3;
 const SAFETY_MS = 20000;
 /**
  * (09-12-2026, usuario) Si la pantalla tarda más de SLOW_MS, debajo del título sale una línea chica que dice QUÉ está cargando (mensajes generales, según la pantalla de destino) y,
- * si sigue, va pasando al siguiente cada ROTATE_MS para que se vea que avanza. El título "Cargando" con sus puntos no cambia.
+ * si sigue, pasa al siguiente cada ROTATE_MS (cada uno una sola vez; se queda en el último). El título "Cargando" con sus puntos no cambia.
  */
 const SLOW_MS = 1000;
 const ROTATE_MS = 2000;
 const STEPS: Record<string, string[]> = {
-  Menu: ['Mascotas', 'Retratos', 'Marcos de liga', 'Tu personaje'],
-  Customize: ['Habilidades', 'Efectos de carga', 'Poderes de ULTI', 'Tu personaje'],
+  Menu: ['Mascotas', 'Retratos', 'Marcos de liga', 'Personajes'],
+  Customize: ['Personajes', 'Habilidades', 'Efectos de carga'], // (09-12-2026, usuario) los poderes de la ULTI van dentro de Habilidades
   Shop: ['Ofertas', 'Demostraciones', 'Emotes', 'El Pase'],
   Matchmaking: ['Buscando rival', 'Retratos', 'Pantalla VS'],
   Match: ['La cancha', 'Personajes', 'Mascotas', 'Emotes y botones'],
@@ -101,7 +101,15 @@ export function showSceneLoading(game: Phaser.Game, key: string) {
       let i = 0;
       info.textContent = steps[0];
       info.classList.add('on');
-      if (steps.length > 1) rotateTimer = setInterval(() => (info.textContent = steps[++i % steps.length]), ROTATE_MS);
+      // (09-12-2026, usuario: "sale Mascotas, pasa un rato y vuelve a salir") cada paso sale UNA vez y se queda en el último (antes volvía a empezar)
+      if (steps.length > 1) rotateTimer = setInterval(() => {
+        if (i >= steps.length - 1) {
+          if (rotateTimer) clearInterval(rotateTimer);
+          rotateTimer = null;
+          return;
+        }
+        info.textContent = steps[++i];
+      }, ROTATE_MS);
     }, SLOW_MS);
   }
   if (hooked) return;

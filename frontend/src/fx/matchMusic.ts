@@ -18,15 +18,17 @@ const VOLUME = 0.22;
 /**
  * (26-11-2026, usuario) La música del partido ya NO depende del ambiente: se sortea entre estas en cada partido (1v1 y 2v2). Contra el bot, al
  * azar; ONLINE sale del id de la sala (`trackForRoom`), así los dos (o los cuatro) teléfonos escuchan la MISMA canción.
- * Para sumar una canción: dejarla en public/mp3/<nombre>.mp3 (56 kbps) y añadir su nombre aquí.
+ * Para sumar una canción: dejarla en public/mp3/<nombre>.ogg (Opus 40 kbps desde el original, ver OPUS_TRACKS) y añadir su nombre aquí y en OPUS_TRACKS.
  */
-export const MATCH_TRACKS = ['soundtrack-1', 'soundtrack-2', 'soundtrack-3', 'soundtrack-6', 'soundtrack-7'];
+// (10-12-2026, usuario) soundtrack-4 NUEVO (otra canción que la de antes: original en _temp/respaldo_oficial/audio/soundtrack-4.m4a)
+export const MATCH_TRACKS = ['soundtrack-1', 'soundtrack-2', 'soundtrack-3', 'soundtrack-4', 'soundtrack-6', 'soundtrack-7'];
 /**
  * (09-12-2026, usuario, peso) estas van en Opus 40 kbps (public/mp3/<nombre>.ogg, aprobado de oído por el usuario): -24 % frente al mp3 de 56 kbps.
  * Se hacen desde el ORIGINAL (_temp/respaldo_oficial/audio/<nombre>.m4a): ffmpeg -i <original> -c:a libopus -b:a 40k <nombre>.ogg. Las demás
  * siguen en mp3 hasta tener su original (desde el mp3 de 56 kbps sonaría peor).
  */
-const OPUS_TRACKS = new Set(['soundtrack-6', 'soundtrack-7']);
+// (10-12-2026, usuario: "optimiza la música") TODAS en Opus 40 kbps, desde su original (_temp/respaldo_oficial/audio/<nombre>.mp3, 96 kbps): -21 %
+const OPUS_TRACKS = new Set(['soundtrack-1', 'soundtrack-2', 'soundtrack-3', 'soundtrack-4', 'soundtrack-6', 'soundtrack-7', 'soundtrack-victoria', 'soundtrack-derrota']);
 /** canción al azar */
 // (26-11-2026, usuario) tutorial: sin repetir canción hasta conocerlas todas (fx/tutorialVariety.ts)
 const randomTrack = () => freshPick('music', MATCH_TRACKS, () => MATCH_TRACKS[Math.floor(Math.random() * MATCH_TRACKS.length)]);

@@ -52,13 +52,27 @@ export function serverFriends(base: string, profile: () => FriendsProfile): Frie
    */
   let downUntil = 0;
   let downMs = 0;
+  /**
+   * (09-12-2026, usuario: la consola se llenaba de "GET …/friends/duel 401" en el menú) sin sesión válida las consultas automáticas (GET) no se hacen:
+   * sin token, ninguna; con un 401, se espera 30 s, luego 60… hasta 5 min (y se pide renovar la sesión una sola vez por espera). Las acciones (POST) siguen.
+   */
+  let authUntil = 0;
+  let authMs = 0;
   async function call(path: string, body?: unknown): Promise<{ status: number; data: Record<string, unknown> } | null> {
-    if (body === undefined && Date.now() < downUntil) return null;
+    if (body === undefined && (Date.now() < downUntil || Date.now() < authUntil || !currentSession().token)) return null;
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 6000);
     try {
       const res = await fetch(url(path), body === undefined ? { headers: authHeader(), signal: ctl.signal } : { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeader() }, body: JSON.stringify(body), signal: ctl.signal });
-      if (res.status === 401) void startSession(); // sesión vencida: se renueva
+      if (res.status === 401) {
+        // sesión vencida o sin cuenta: se renueva UNA vez y las consultas automáticas esperan (antes se repetían cada pocos segundos)
+        authMs = Math.min(300_000, authMs ? authMs * 2 : 30_000);
+        authUntil = Date.now() + authMs;
+        void startSession();
+      } else {
+        authMs = 0;
+        authUntil = 0;
+      }
       const data = (await res.json()) as Record<string, unknown>;
       downMs = 0;
       downUntil = 0;
@@ -98,6 +112,8 @@ export function serverFriends(base: string, profile: () => FriendsProfile): Frie
   const repo: FriendsRepository = {
     load: () => withTest(snap),
     refresh: async () => {
+      // (09-12-2026, usuario) /sync es automático (menú, pantalla de amigos): sin sesión válida o esperando tras un 401 no se pide (antes salía 401 una y otra vez)
+      if (!currentSession().token || Date.now() < authUntil || Date.now() < downUntil) return withTest(lost());
       const r = await call('/sync', profile());
       if (!r || r.data.ok !== true) return withTest(lost());
       return take(r.data.snap);

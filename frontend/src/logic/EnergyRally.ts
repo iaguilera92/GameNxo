@@ -206,6 +206,8 @@ export const HURRICANE = {
    * con un zoom chico (`zoom`, entra en `zoomInMs`); salta con el cuadro 4.
    */
   prepHoldMs: 600,
+  /** lo que se le ve de pie (cuadro 1) al llegar a la T antes de agacharse */
+  prepFrame1Ms: 150,
   zoom: 1.18,
   zoomInMs: 600,
   /**
@@ -264,7 +266,10 @@ export function planHurricane(a: P2, v: P2, seed: number, helicopter = false): E
   const jump0 = rallyEnd - HC.jumpLeadMs;
   const spinAt = jump0 + HC.spinLeadMs;
   // El salto y el globo completan su recorrido juntos al terminar el giro. En el cuadro 5 ya están quietos.
-  const arrival = helicopter ? spinAt + HC.spinMs : rallyEnd;
+  // (09-12-2026, usuario: "el salto no lo está haciendo bien") HURACÁN: tras llegar a la T tiene que caber el cuadro 1 (H.prepFrame1Ms) y el cuadro 2 quieto
+  // (H.prepHoldMs) ANTES de despegar; si el peloteo es corto, el globito llega más tarde (vuela más lento) y todo lo de después se corre igual
+  const hurExtra = helicopter ? 0 : Math.max(0, move.t1 + H.prepFrame1Ms + H.prepHoldMs + H.tornadoMs + H.hoverMs - (rallyEnd + R.growMs));
+  const arrival = helicopter ? spinAt + HC.spinMs : rallyEnd + hurExtra;
   const shots: RallyShot[] = [
     { by: 'att', from: { x: att.x + 18, y: att.y, z: R.zHit }, to: { x: vic.x - 12, y: vic.y, z: 52 }, t0, t1, arc: 26 },
     // el globito: rebota en el rival y sube despacio hasta quedar alto sobre el que la lanza

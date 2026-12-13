@@ -21,6 +21,15 @@ export interface ZoneProgress {
 }
 
 export const ZONE_STAT_MAX = 20;
+/**
+ * (09-12-2026, usuario) speed (columna zona_velocidad, el id no cambia) es ahora DERRIBAR: lo fuerte que EMPUJA al rival tu golpe en ZONA cuando lo recibe.
+ * 0 = no empuja; de 1 a ZONE_KNOCK_MAX empuja cada vez más. Tope propio: 10 puntos (los demás, 20).
+ */
+export const ZONE_KNOCK_MAX = 10;
+/** tope de cada atributo */
+export const zoneStatMax = (stat: ZoneStatKey) => (stat === 'speed' ? ZONE_KNOCK_MAX : ZONE_STAT_MAX);
+/** DERRIBAR: fuerza del empujón de la ZONA (0 = nada; 1 = el empujón completo, con 10 puntos) */
+export const zoneKnockK = (level: number) => Math.min(ZONE_KNOCK_MAX, Math.max(0, Math.floor(level))) / ZONE_KNOCK_MAX;
 export const ZONE_RAY_BONUS = 0.01;
 /** personaje al que pasan los atributos guardados antes de que la ZONA fuera por personaje (el inicial) */
 export const ZONE_LEGACY_SKIN = 'nxo';
@@ -40,11 +49,11 @@ export function cloneZoneProgress(z: ZoneProgress): ZoneProgress {
   return { rays: z.rays, stats };
 }
 
-const level = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(ZONE_STAT_MAX, Math.floor(value))) : 0);
+const level = (value: unknown, max = ZONE_STAT_MAX) => (typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(max, Math.floor(value))) : 0);
 
 function sanitizeLevels(raw: unknown): ZoneStatLevels {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  return { strength: level(r.strength), speed: level(r.speed), precision: level(r.precision), agility: level(r.agility), resistance: level(r.resistance) };
+  return { strength: level(r.strength), speed: level(r.speed, ZONE_KNOCK_MAX), precision: level(r.precision), agility: level(r.agility), resistance: level(r.resistance) };
 }
 
 /** Ids de personaje que se aceptan al leer lo guardado (letras, números, guion): evita claves raras. */

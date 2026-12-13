@@ -70,7 +70,7 @@ for (const f of (existsSync(SRC_DIR) ? readdirSync(SRC_DIR) : []).filter((n) => 
   const name = `emote-${f.replace(/\.png$/, '.webp')}`;
   const tmpPng = join(TMP, name.replace(/\.webp$/, '.png'));
   save(tmpPng, SIZE, SIZE, out);
-  const r = spawnSync(process.execPath, [join(ROOT, 'tools', 'convert-image.mjs'), tmpPng, join(OUT_DIR, name), '0.9'], { stdio: 'inherit' });
+  const r = spawnSync(process.execPath, [...process.execArgv, join(ROOT, 'tools', 'convert-image.mjs'), tmpPng, join(OUT_DIR, name), '0.9'], { stdio: 'inherit' });
   if (r.status !== 0) throw new Error(`${f}: no se pudo convertir a WebP`);
   console.log(`${f} (${w}x${h}) -> assets/emotes/${name} ${SIZE}x${SIZE}`);
 }

@@ -11,7 +11,7 @@ import { type ItemId, type PlayerState, type StyleId, clonePlayer, itemId, owns 
 import { priceFor, RENAME_PRICE, shopItem } from './shopCatalog';
 import { TUTORIAL_GIFTS } from './tutorial';
 import { bpAddXpInPlace } from './battlePassConfig';
-import { ZONE_STAT_MAX, type ZoneStatKey, zoneStatsOf } from './zoneProgress';
+import { type ZoneStatKey, zoneStatMax, zoneStatsOf } from './zoneProgress';
 import { MASTERY, MASTERY_MAX_POINTS, MASTERY_MYSTERY_DUP_CASH, MASTERY_MYSTERY_EMOTES, MASTERY_STYLE, masteryLevel, masteryReward, masteryStyleItem, passiveOf } from './characterPassives';
 import { type InfernoPower, infernoOwned, isInfernoPower } from './infernoPowers';
 import { type ChargeFxId, chargeFxOwned, isChargeFx } from './chargeFx';
@@ -184,7 +184,7 @@ export function spendCoins(s: PlayerState, amount: number): OpResult {
  */
 export function upgradeZoneStat(s: PlayerState, stat: ZoneStatKey, skin: string = s.equipped.skin): OpResult {
   if (s.zone.rays < 1) return fail('not_enough_rays');
-  if (zoneStatsOf(s.zone, skin)[stat] >= ZONE_STAT_MAX) return fail('stat_maxed');
+  if (zoneStatsOf(s.zone, skin)[stat] >= zoneStatMax(stat)) return fail('stat_maxed'); // (09-12-2026) DERRIBAR: 10
   const n = clonePlayer(s);
   n.zone.rays -= 1;
   const cur = zoneStatsOf(n.zone, skin);

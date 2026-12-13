@@ -80,7 +80,7 @@ import { ensurePetAnims, isMascotaId, petArt, petDefReady, queueMascotaCorriendo
 import { DOG_DEF_PJ, dogDefHitMs, dogDefLayout, dogDefPose, dogDefRunMs, petDashFx, queueMascotaDefensivo } from '../mascotas/mascotaArt';
 import { petOfDefensive } from '../domain/defensivePowers';
 import type { MascotaId } from '../domain/player';
-import { METEOR, applySuperJump, meteorLand, meteorPose, meteorTakeoff, meteorTrail } from '../fx/meteorFx';
+import { METEOR, METEOR_PREP, METEOR_PREP_S, SUPER_JUMP_PREP, SUPER_JUMP_PREP_S, applySuperJump, meteorLand, meteorPose, meteorTakeoff, meteorTrail } from '../fx/meteorFx';
 import { markTutorialSeen } from '../domain/operations';
 import type { PlayerState } from '../domain/player';
 import { PASSIVES, masteryLevel, passiveOf, type PassiveId } from '../domain/characterPassives';
@@ -90,7 +90,7 @@ import { drawCourtView, queueAmbiente, rememberSinglesAmbiente, resolveAmbiente,
 import { stopIntroMusic } from '../fx/introMusic';
 import { playMatchMusic, playResultMusic, stopMatchMusic, takePickedAmbiente } from '../fx/matchMusic';
 import { LOB_SMASH, LobTracker, REMATE, predictAtHeight } from '../logic/LobSmash';
-import { LobMarker, queueSuperSmashFx, superSmashFx } from '../fx/LobMarker';
+import { LobMarker, queueLobMarker, queueSuperSmashFx, superSmashFx } from '../fx/LobMarker';
 import { SmokeTrail } from '../fx/SmokeTrail';
 import { DropZeroFx, SmashElementFx, dropZeroBounceFx, smashBounceImpactFx, smashStrikeFx } from '../fx/smashElementFx';
 import { SMASH_CINE, SmashCinematic, type CineFocus, queueAuraSmoke, smashCineEnabled, spritesIn } from '../fx/SmashCinematic';
@@ -98,7 +98,7 @@ import { SMASH_LOOK, smashCine } from '../fx/smashFx';
 import { type SmashPower, isSmashPower, smashArmedGlow } from '../domain/smashPowers';
 import { elementTexture } from '../ui/AbilityButton';
 import { INFERNO, INFERNO_CINE, InfernoDrive, planInfernoContact } from '../logic/InfernoDrive';
-import { GhostTrail, INFERNO_LOOK, InfernoFire, infernoCine, infernoElementFor, infernoImpactFx, infernoShake, infernoSound, playUltiFile, queueInfernoArt, hitLookOf, type FxElement, type InfernoElement } from '../fx/InfernoFx';
+import { GhostTrail, INFERNO_LOOK, InfernoFire, infernoCine, infernoElementFor, infernoImpactFx, infernoShake, infernoSound, playUltiFile, specialUltiSound, queueInfernoArt, hitLookOf, type FxElement, type InfernoElement } from '../fx/InfernoFx';
 import { isInfernoPower, isLegendaryInferno } from '../domain/infernoPowers';
 import { HELICOPTER, HELICOPTER_GUARD_LEAD_MS, HURRICANE, HURRICANE_MATCH_CINE, attackerLiftAt, helicopterPose, planHurricane } from '../logic/EnergyRally';
 import { ENERGY_CINE, ENERGY_MATCH_CINE, ENERGY_MATCH_K, ENERGY_RALLY, attackerAt, mirrorP, planEnergyRally, shotAt, shotBallAt, victimAt, type EnergyRallyPlan, type P2, type P3, type RallyShot } from '../logic/EnergyRally';
@@ -154,9 +154,19 @@ const COMBO_PUSH_MIN_MS = 150;
 const BOT_DASH_REACH = 1.35;
 /** (09-12-2026) tope (ms) de la pelota retenida por el DEFENSIVO: si su golpe no llega, se suelta sola */
 const DEF_HOLD_MAX_MS = 3000;
+/** (09-12-2026, usuario) la pelota solo se retiene a una altura que se devuelve de pie (no un globo alto en la red) */
+const DEF_HOLD_MAX_Z = HIT_MAX_Z;
+/** (09-12-2026) peloteo de la BOLA DE ENERGÍA: golpes-3 entero desde su cuadro 1 llega a su impacto (cuadro 6 a 15 fps) en ~330 ms */
+const ENERGY_FULL_LEAD_MS = 330;
 /** (09-12-2026) la línea de saque está a esta fracción de la distancia red - fondo; la pelota se retiene desde DEF_HOLD_DEPTH de ella (un poco antes de la mitad del cuadro de saque) */
 const SERVICE_LINE_K = 0.538;
-const DEF_HOLD_DEPTH = 0.4;
+// (09-12-2026, usuario, con su marca en la cancha) el ALCANCE del DEFENSIVO empieza cuando la pelota ya pasó la red al lado de quien lo usa, en la franja
+// de la red al medio del cuadro de saque: desde el 20 % de esa distancia (antes 0,45: había que esperar demasiado; antes aún 0,4)
+// (10-12-2026, usuario: "lo usé demasiado cerca de la red") 0,2 -> 0,3
+const DEF_HOLD_DEPTH = 0.3;
+/** (10-12-2026, usuario) METEORO y SAMURAI: capa negra (defDim) sobre todo el mundo; lo que debe verse va por encima (depthBoost 6000 o los efectos de la habilidad) */
+const DEF_DIM_DEPTH = 5580;
+const DEF_DIM_ALPHA = 0.9;
 /** (09-12-2026) mascota SORPRENDIDA por un aturdimiento de ESPECIAL / ULTI: se queda en el cuadro 4 y sigue 0,2 s antes de salir */
 const PET_SURPRISE_HOLD_FRAME = 4;
 const PET_SURPRISE_LEAD_MS = 200;
@@ -175,6 +185,12 @@ const REMATE_RESCUE = { pickS: 0.05, defS: 0.3, minLeadS: 0.25 };
  * (el botón solo sirve con la pelota ya hacia ti). Antes salías justo cuando llegaba. Sin raqueta (su ULTI) no cambia.
  */
 const STUN_RESCUE = { leadS: 0.05 };
+/**
+ * (10-12-2026, usuario) SUPER SMASH del RIVAL (bot u online) contigo SIN RAQUETA (su ULTI): sales del aturdido con tiempo para correr a la raqueta,
+ * recogerla al vuelo y usar el DEFENSIVO (como el bot con REMATE_RESCUE, más margen porque reacciona una persona).
+ *  reactS  reacción al salir del aturdido (s)    defS  antelación del DEFENSIVO antes de que llegue la pelota (s)
+ */
+const PLAYER_RACKET_RESCUE = { reactS: 0.3, defS: 0.35 };
 /**
  * (03-12-2026, usuario: "el rival golpeó la pelota estando muy lejos de ella") cuánto MÁS ALLÁ de los límites laterales (Y_MIN / Y_MAX) corre el
  * bot del 1v1 a por una pelota abierta (saque a la esquina): antes se quedaba en el borde de la cancha y le pegaba con la pelota ya en el ambiente.
@@ -214,7 +230,7 @@ import { queueMissionAlertArt, showMissionAlert } from '../fx/missionAlert';
 import { queueGazeArt, showInfernoGaze } from '../fx/infernoGaze';
 import { ZONE, ZoneTracker, type Side as ZoneSide } from '../logic/Zone';
 import { ZoneFx } from '../fx/ZoneFx';
-import { drawWarningIcon } from '../ui/icons';
+import { drawDefensiveIcon, drawDisc, drawWarningIcon } from '../ui/icons';
 import type { MatchNet } from '../net/MatchNet';
 import type { ActionMsg, HitMsg, PointMsg, ScoreMsg, StateMsg } from '../net/protocol';
 import { mirrorX, mirrorY } from '../net/mirror';
@@ -242,7 +258,7 @@ import { placeActor } from '../fx/actorPose';
 import { StunFog } from '../fx/stunFog';
 import { SFX_SEEK, dashSfx, sfx } from '../fx/sfx';
 import { WALL, type WallGeom, wallFromArt, wallHit, wallOutcome } from '../logic/BackWall';
-import { type ZoneStatLevels, emptyZoneStats, zoneStatPercent } from '../domain/zoneProgress';
+import { type ZoneStatLevels, emptyZoneStats, zoneKnockK, zoneStatPercent } from '../domain/zoneProgress';
 import { WallFx } from '../fx/wallFx';
 import { ensureShapeTex, shapeRing, shapeStar } from '../fx/shapeTex';
 import { addRiskBadge } from '../ui/riskBadge';
@@ -642,7 +658,9 @@ const AGILITY_COMBO_HOLD_MS = 625;
 const RIVAL_COMBO_FIGURE_MS = 1700;
 const RIVAL_COMBO_SHOW_MS = RIVAL_COMBO_FIGURE_MS + GESTURE_DONE_MS;
 /** (cambio 938) brillo de estrella del rival desde que activa su COMBO hasta su golpe (se corta al golpear) */
-const RIVAL_COMBO_STAR_MS = 8000;
+// (10-12-2026, usuario: "no dura lo mismo el aura de estrella que al jugador") lo MISMO que el tuyo al activarlo (COMBO.gesturePauseMs, 3 s; antes 8 s el bot y
+// 1,2 s el rival online). Al llenar la barra, los dos 2,5 s (STAR_GLOW_MS). Se corta igual al usar el COMBO
+const RIVAL_COMBO_STAR_MS = COMBO.gesturePauseMs;
 /** (cambio 939) PRECISIÓN del rival: cuánto se acerca la cámara como mucho (encuadra al rival y tu cancha) */
 const RIVAL_PRECISION_ZOOM = 1.25;
 /** (cambio 940) EFECTO del rival: acercamiento de cámara (menos que PRECISIÓN) */
@@ -1170,6 +1188,29 @@ export class MatchScene extends Phaser.Scene {
     em?.setVisible(h.emotes);
     this.autoBtn?.setVisible(h.auto);
   }
+  /**
+   * (09-12-2026, usuario) DUELO RED: el JOYSTICK y los botones DEFENSIVO / ESPECIAL invisibles desde que empieza hasta que hay ganador y toca el GLOBO
+   * MÁXIMO (ahí vuelve el joystick para elegir el lado); los botones vuelven al terminar el duelo. Partido normal y online (cada teléfono los suyos).
+   */
+  private duelCtl: { joy: boolean; dash: boolean; smash: boolean } | null = null;
+  private duelControls(hide: boolean, joyOnly = false) {
+    if (hide) {
+      if (this.duelCtl) return;
+      this.duelCtl = { joy: !this.joy.isHidden, dash: this.dashBtn.visible, smash: this.smashBtn.visible };
+      this.joy.release();
+      this.joy.setHidden(true);
+      this.dashBtn.setVisible(false);
+      this.smashBtn.setVisible(false);
+      return;
+    }
+    const c = this.duelCtl;
+    if (!c) return;
+    if (c.joy) this.joy.setHidden(false);
+    if (joyOnly) return;
+    this.duelCtl = null;
+    if (c.dash) this.dashBtn.setVisible(true);
+    if (c.smash) this.smashBtn.setVisible(true);
+  }
   /** emotes del jugador (ui/Emotes.ts): 3 caritas, una cada 10 s */
   private emotes!: Emotes;
   private sideScoreMarker?: Phaser.GameObjects.Container;
@@ -1255,7 +1296,7 @@ export class MatchScene extends Phaser.Scene {
     // (09-12-2026, usuario) la ULTI es la habilidad más fuerte: si quien devuelve usa su ULTI, ANULA el empuje / aturdimiento de la ZONA o del golpe cargado
     // (el ESPECIAL y el DEFENSIVO siguen como estaban)
     if (v && !ulti && shove?.receiver === v && (!this.netApplying || !this.net || (hitter === this.ally && !this.allyRemote))) {
-      this.zonePush(hitter ?? (v === 'player' ? this.player : this.bot), false, shove.extraMs, true, shove.distanceK ?? 1);
+      this.zonePush(hitter ?? (v === 'player' ? this.player : this.bot), false, shove.extraMs, true, shove.distanceK ?? 1, shove.zone);
     }
     if (v === 'player' && defensive) this.tutMission('tDef'); // (24-11-2026) misión del tutorial
     // (24-11-2026, usuario) NIVEL 2: paso 0 = el juego te muestra el DEFENSIVO; paso 1 = lo usas tú (o, pasados 10 s, lo hace solo)
@@ -1642,6 +1683,8 @@ export class MatchScene extends Phaser.Scene {
     const brain = this.allyBrain;
     const key = `${this.score.played}-${this.shotsThisPoint}`;
     if (this.allyDefKey === key) return;
+    // (10-12-2026, usuario) como el tuyo y el del rival: no antes de que la pelota pase DEF_HOLD_DEPTH hacia tu línea de saque (se decide al llegar ahí)
+    if (this.ball.s.x > NET_X - (NET_X - COURT.left) * SERVICE_LINE_K * DEF_HOLD_DEPTH) return;
     this.allyDefKey = key;
     this.allyDashBall = false; // pelota nueva: el DEFENSIVO de la anterior ya no cuenta
     if (!brain || !this.doublesOffline || this.serveLock || a.racket || a.stun > 0 || a.vanished || this.netBotFly || this.allyDash || !brain.dashReady) return;
@@ -2002,7 +2045,7 @@ export class MatchScene extends Phaser.Scene {
   private botDashFx: { t: number; ghosts: number } | null = null;
   /** SOMBRA / SUPERSALTO del rival en curso (aviso 'defensive'): manda sobre su posición hasta terminar */
   /** (19-11-2026) `actor` = el que lo lanzó: en el 2v2 el rival activo (`this.bot`) cambia durante el punto y el recorrido movía al OTRO rival */
-  private netBotFly: { kind: 'shadow' | 'jump' | 'flip' | 'skate' | 'wings' | 'meteor'; wings?: FireWings; /** cuadros del salto del SUPER SMASH (METEORO, ALAS) */ jump?: { f: number }; from: { x: number; y: number }; to: { x: number; y: number }; t: number; dur: number; ghosts: number; puff: { t: number }; clone?: Character; mid?: boolean; trail?: IceTrail; actor?: Actor } | null = null;
+  private netBotFly: { kind: 'shadow' | 'jump' | 'flip' | 'skate' | 'wings' | 'meteor'; wings?: FireWings; /** cuadros del salto del SUPER SMASH (METEORO, ALAS) */ jump?: { f: number }; /** (10-12-2026) METEORO: preparación en el suelo antes del despegue (t empieza en −s) */ prep?: { s: number; f1: boolean }; /** (10-12-2026) bot con la pelota retenida: su destino ya se ajustó al punto del golpe */ aimed?: boolean; from: { x: number; y: number }; to: { x: number; y: number }; t: number; dur: number; ghosts: number; puff: { t: number }; clone?: Character; mid?: boolean; trail?: IceTrail; actor?: Actor } | null = null;
   /** lanzamiento del rival que llegó antes de que aquí empezara el punto */
   private netPendingToss: string | null = null;
   /** datos REALES del golpe propio que se enviarán en game:hit (los rellenan playerHit / executeServe / playerLunge / playerImpact) */
@@ -2133,7 +2176,7 @@ export class MatchScene extends Phaser.Scene {
   private lobCurve = false;
   private maxLobK = 0;
   /** DASH en curso: el jugador espera en el punto y la devolución se fuerza en `t` s si hace falta */
-  private dashHit: { t: number; elapsed: number; x: number; y: number; sprint?: true; blink?: true; flash?: true; dog?: true; slowmo?: { side: number; started: boolean; rate: number } } | null = null;
+  private dashHit: { t: number; elapsed: number; x: number; y: number; sprint?: true; blink?: true; smashHit?: true; flash?: true; dog?: true; slowmo?: { side: number; started: boolean; rate: number } } | null = null;
   /**
    * (usuario) EMBESTIDA del PERRO en curso (la tuya: 'player'; la del rival online: 'bot'). Partido congelado (cine) mientras corre y salta;
    * tras el cabezazo terminan sus cuadros con el partido ya en marcha. `t0` = performance.now() al empezar (tiempo real).
@@ -2333,7 +2376,7 @@ export class MatchScene extends Phaser.Scene {
   /** quién recibirá un golpe cargado al máximo (empujón leve al devolverlo). Se fija al golpear y se gasta al recibirlo; el fin del punto lo borra */
   private maxPushOn: Who | null = null;
   /** Arrastre pendiente al devolver un lateral al máximo o un golpe de Zona en 1v1 online. */
-  private returnShove: { receiver: Who; extraMs: number; distanceK?: number } | null = null;
+  private returnShove: { receiver: Who; extraMs: number; distanceK?: number; zone?: ZoneSide } | null = null;
   /** (29-11-2026, usuario) la pelota en juego la tiró alguien EN ZONA (no cortita): quien la devuelva es arrastrado hacia atrás 1 s (zonePush) */
   private zonePushOn: Who | null = null;
   /** (02-12-2026) el arrastre pendiente viene del COMBO de FUERZA: dura STRENGTH_COMBO.pushExtraMs más */
@@ -2561,6 +2604,7 @@ export class MatchScene extends Phaser.Scene {
     defFx.queueSuperSmashDust(this.load); // (08-12-2026, usuario) polvo del salto del SUPER SMASH (antes se usaba como impacto)
     queueScoreboardArt(this.load); // imagen del marcador (ui/ScoreBoard.ts; si falta, se dibuja por código)
     if (!this.textures.exists('ui-trofeo')) this.load.image('ui-trofeo', 'assets/ui/trofeo.webp'); // TROFEO junto al nombre del ganador en el marcador final (fx/matchFinale.ts; si falta, la corona)
+    queueLobMarker(this.load);
     queueSuperSmashFx(this.load); // (08-12-2026, usuario) hoja del impacto del SUPER SMASH (fx/LobMarker.ts)
     // (09-12-2026, memoria) solo los colores de TUS poderes equipados; los del rival se piden la primera vez que salen (fx/ImpactFx.ts lazySheet)
     const mine = [getProfile().smash, getProfile().inferno];
@@ -3044,8 +3088,14 @@ export class MatchScene extends Phaser.Scene {
     // (21-11-2026, usuario) el botón DEFENSIVO lleva SIEMPRE su arte (el corredor), sea cual sea el poder equipado (antes cambiaba al icono de la SOMBRA,
     // el DESTELLO…). El poder equipado sigue siendo el que se activa.
     // (09-12-2026, usuario) ahora con el botón de SU poder (btn-def-<id>); el DASH y el de la mascota, el de siempre
-    const defKey = defButtonKey(getProfile().defensive);
-    this.dashBtn.setArt(defKey && this.textures.exists(defKey) ? defKey : BUTTON_ART.dash.key);
+    const defId = getProfile().defensive;
+    const defKey = defButtonKey(defId);
+    if (defId === 'slowmo') {
+      this.dashBtn.setDrawnFace((g, R) => {
+        drawDisc(g, R, 0xff7a1a, 0x7b230b);
+        drawDefensiveIcon(g, defId, R);
+      });
+    } else this.dashBtn.setArt(defKey && this.textures.exists(defKey) ? defKey : BUTTON_ART.dash.key);
     this.smashEl = getProfile().smash;
     this.smashFlightEl = 'fire';
     this.netRivalSmashEl = 'fire';
@@ -4500,6 +4550,7 @@ export class MatchScene extends Phaser.Scene {
     // (cambio 931) PRUEBA del nivel 9: el rival usa el COMBO elegido en su próximo golpe (sin barra, también en el P1 guiado)
     if (actor === this.bot && this.rivalComboArmed && this.rivalComboTest) return this.rivalComboTest;
     if (this.g9cPoint()) return;
+    if (this.duel) return; // (10-12-2026, usuario) DUELO RED: el bot no usa su COMBO (tú tampoco puedes)
     const state = this.botCombos.get(actor);
     if (state && !state.used && state.energy >= COMBO.max) return this.passiveFor(actor)?.id;
   }
@@ -4714,6 +4765,7 @@ export class MatchScene extends Phaser.Scene {
   private tickRivalComboCue() {
     const bt = this.bot;
     if (this.net || this.doubles || this.phase !== 'rally' || this.lastHitter === 'bot' || this.starGlows.has(bt)) return;
+    if (this.duel) return; // (10-12-2026, usuario) en DUELO RED no se activa el COMBO (como el tuyo: comboCanTap)
     if (this.g9cPoint() && !this.rivalComboArmed) return;
     if (!this.readyBotCombo(bt)) return;
     const key = `${this.score.played}-${this.shotsThisPoint}`;
@@ -5001,6 +5053,10 @@ export class MatchScene extends Phaser.Scene {
     this.comboReadyBurstToken++;
     this.stopComboReadyGlow();
     this.clearComboWhite();
+    // (09-12-2026, usuario: "el bot completó el COMBO, terminó el punto sin usarlo y seguía con la estrella en el siguiente") las barras vuelven a 0: fuera el
+    // brillo de ESTRELLA de todos (bot, compañero, rival online y tú)
+    for (const a of [...this.starGlows.keys()]) this.stopStarGlow(a);
+    this.rivalCueKey = '';
     this.comboHud?.completeAbsorb(false);
     this.comboHud?.setVisible(true);
     this.comboHud?.setEnergy(0);
@@ -5289,7 +5345,10 @@ export class MatchScene extends Phaser.Scene {
       // (cambio 910, usuario) PRECISIÓN con X y EFECTO con cuadrado (antes al revés); dos X en las esquinas del fondo rival
       // (cambio 915, usuario) EFECTO: 2 FLECHAS CURVAS que se abren hacia tu lado: ')' si tu personaje está a la derecha, '(' a la izquierda
       // (usuario) EFECTO desde el medio (cerca del centro de la T): la de la derecha ')' y la de la izquierda '(' (cada una abre hacia su lado)
-      shapes: kind === 'spin' ? ['curveL', 'curveR'] // (usuario) siempre: la de tu izquierda '(' y la de tu derecha ')', como la curva del golpe : kind === 'precision' ? ['x', 'x']
+      // (usuario) EFECTO: siempre la de tu izquierda '(' y la de tu derecha ')', como la curva del golpe
+      // (10-12-2026, usuario) PRECISIÓN: un CÍRCULO (un deslizamiento, se juzga al dar la vuelta) y una X (dos deslizamientos). Antes la lista de
+      // PRECISIÓN había quedado dentro de un comentario: la 2.ª figura no tenía forma (se dibujaba como X por defecto) y se cerraba con el 1.er desliz
+      shapes: kind === 'spin' ? ['curveL', 'curveR'] : kind === 'precision' ? ['circle', 'x']
         : kind === 'strength' ? ['arrow', 'arrow'] : kind === 'agility' ? ['bolt', 'bolt'] : ['circle'], // (cambio 917) AGILIDAD: 2 rayos (antes triángulos)
       selected: null,
       completed: false,
@@ -5707,7 +5766,9 @@ export class MatchScene extends Phaser.Scene {
       const JOIN_MS = 200;
       const mk = Phaser.Math.Easing.Cubic.InOut(Math.min(1, e / MORPH_MS));
       const aim = this.comboPause?.aim;
-      const target = gesture.kind === 'precision' && aim ? aim.cursor : { x: m.cx, y: m.cy };
+      // (10-12-2026, usuario) PRECISIÓN ya sin mira propia: el trazo se cierra sobre su propia figura (antes se unía a la mira)
+      void aim;
+      const target = { x: m.cx, y: m.cy };
       const jk = Phaser.Math.Easing.Cubic.In(Math.min(1, Math.max(0, (e - MORPH_MS - 60) / JOIN_MS)));
       const pts = m.from.map((q, k) => {
         const px = q.x + (m.to[k].x - q.x) * mk;
@@ -5795,6 +5856,9 @@ export class MatchScene extends Phaser.Scene {
     const pulse = 0.5 + 0.5 * Math.sin(this.time.now / 140);
     const left = Math.max(0, Math.min(1, remaining / total));
     const quad = (x: number, y: number, h: number) => [this.P(x - h, y - h), this.P(x - h, y + h), this.P(x + h, y + h), this.P(x + h, y - h)];
+    // (10-12-2026, usuario) TU PRECISIÓN con figura (círculo / X): sin la mira que se mueve; quedan los láseres y los aros de cada X (ComboPauseFx).
+    // La mira sigue saliendo cuando el COMBO de PRECISIÓN lo usa el RIVAL (drawRivalAim), sobre tu cancha
+    if (reticleOnly) return;
     // (cambio 903) mientras haces la figura: solo la mira (sobre la pelota), sin los cuadros
     if (!reticleOnly) aim.targets.forEach(({ x, y }, i) => {
       const on = i === aim.selected;
@@ -6038,6 +6102,11 @@ export class MatchScene extends Phaser.Scene {
     this.starGlows.delete(a);
   }
 
+  /** Cierra las copias visuales del aura al cambiar de fase para evitar sprites residuales. */
+  private stopAllStarGlows() {
+    for (const a of [...this.starGlows.keys()]) this.stopStarGlow(a);
+  }
+
   private clearComboWhite() {
     this.comboWhiteToken++;
     for (const sp of spritesIn(this.player.ch)) sp.clearTint();
@@ -6146,6 +6215,11 @@ export class MatchScene extends Phaser.Scene {
   }
 
   private popText(x: number, y: number, text: string, color: string, size = 30) {
+    // (10-12-2026, usuario) DEFENSIVO activado: fuera el aviso de antes sobre ese personaje (tú, el bot o el rival online), que quedaba asomando
+    if (text === 'DEFENSIVO') for (const who of ['player', 'bot'] as const) {
+      const f = this.defFailText[who];
+      if (f?.active && Math.abs(f.x - x) < 200 && Math.abs(f.y - y) < 220) this.clearDefFail(who);
+    }
     const t = this.add.text(x, y, text, textStyle(size, color)).setOrigin(0.5).setDepth(4000).setScale(0.3);
     // (02-12-2026, prueba en el navegador) "¡RESISTENCIA!" de un jugador pegado a la banda salía cortado: el texto queda dentro de la pantalla
     const wv = this.cameras.main.worldView;
@@ -6190,6 +6264,16 @@ export class MatchScene extends Phaser.Scene {
    * sale cuando lo usó y no llegó a la pelota.
    */
   private defFailAt: Record<Who, number> = { player: -1e9, bot: -1e9 };
+  /** (10-12-2026, usuario) el aviso de DEFENSIVO no activado en pantalla: se quita si luego se activa (salía "ESPERA LA PELOTA" tapado por DEFENSIVO) */
+  private defFailText: Record<Who, Phaser.GameObjects.Text | null> = { player: null, bot: null };
+  /** quita el aviso de DEFENSIVO no activado (si sigue en pantalla): al activarse solo se lee DEFENSIVO */
+  private clearDefFail(who: Who) {
+    const t = this.defFailText[who];
+    this.defFailText[who] = null;
+    if (!t?.active) return;
+    this.tweens.killTweensOf(t);
+    t.destroy();
+  }
   private defFail(who: Who, code: string, remote = false) {
     const text = DEF_FAIL_TEXT[code];
     if (!text || this.phase === 'over') return;
@@ -6198,7 +6282,7 @@ export class MatchScene extends Phaser.Scene {
     this.defFailAt[who] = now;
     const a = who === 'player' ? this.player : this.bot;
     const h = this.headPos(a);
-    this.popText(h.x, h.y - 10, text, '#ff9aa3', 22);
+    this.defFailText[who] = this.popText(h.x, h.y - 10, text, '#ff9aa3', 22);
     if (who === 'player' && !remote && this.net && !this.net2) this.net.sendAction('def-fail', { c: code });
   }
   /** pausas del tutorial y momentos guiados en que el DEFENSIVO está bloqueado a propósito: sin aviso */
@@ -6210,7 +6294,8 @@ export class MatchScene extends Phaser.Scene {
   private dashPress(): boolean {
     const guided = this.defGuided();
     const pl = this.player;
-    const why = pl.racket ? 'racket' : this.serveLock ? 'serve' : this.phase !== 'rally' || this.lastHitter !== 'bot' || pl.vanished ? 'wait' : 'late';
+    const early = this.ball.s.x > NET_X - (NET_X - COURT.left) * SERVICE_LINE_K * DEF_HOLD_DEPTH; // la pelota aún no llegó a la mitad de tu cuadro de saque
+    const why = pl.racket ? 'racket' : this.serveLock ? 'serve' : this.phase !== 'rally' || this.lastHitter !== 'bot' || pl.vanished || early ? 'wait' : 'late';
     // (09-12-2026, usuario) CARGANDO GOLPE + DEFENSIVO: el DEFENSIVO manda; la carga se cancela ANTES (no cuenta como golpe para el Perfect Timing)
     if (this.charging && !guided) {
       this.stopCharge();
@@ -6218,6 +6303,7 @@ export class MatchScene extends Phaser.Scene {
     }
     const ok = this.activateDash();
     if (ok) this.ev?.mark('defensive');
+    if (ok) this.clearDefFail('player');
     if (!ok && !guided && !(this.net2 && petOfDefensive(getProfile().defensive))) this.defFail('player', why);
     return ok;
   }
@@ -6233,11 +6319,18 @@ export class MatchScene extends Phaser.Scene {
   private defHoldUntil = 0;
   /** (red) hasta cuándo (performance.now) se retiene la pelota porque el rival usó su DEFENSIVO; su golpe (o 'ball-hold' 0) la suelta */
   private netBallHoldUntil = 0;
+  /** (10-12-2026) ALAS DE FUEGO: hasta cuándo (performance.now) la pelota queda quieta mientras te preparas para saltar */
+  private prepBallHoldUntil = 0;
   private activateDash(): boolean {
+    if (!this.player.racket) this.skipPickup(this.player); // recogiendo la raqueta (ya no está en el suelo): el DEFENSIVO corta la recogida
     // (09-12-2026, usuario) solo se retiene si la pelota del rival ya pasó la red y avanzó hasta un poco antes de la mitad de tu cuadro de saque
     // (DEF_HOLD_DEPTH de la distancia red - línea de saque); antes de eso, el DEFENSIVO de siempre (previsión de su vuelo)
     const deep = this.ball.s.x <= NET_X - (NET_X - COURT.left) * SERVICE_LINE_K * DEF_HOLD_DEPTH;
-    this.defBallHold = !this.net2 && this.phase === 'rally' && this.lastHitter === 'bot' && !this.serving && this.ball.s.vx < 0 && deep && !!this.defContactNow(0);
+    // (09-12-2026, usuario: "me dejó activarlo muy antes") en el peloteo normal el DEFENSIVO no se activa hasta que la pelota del rival pasó la red y llegó
+    // casi a la mitad de TU cuadro de saque (los puntos guiados del tutorial llevan sus propias reglas en activateDashCore)
+    if (this.phase === 'rally' && this.lastHitter === 'bot' && !this.serving && !this.defGuided() && !deep) return false;
+    // (09-12-2026, usuario) con la pelota ALTA (sobre DEF_HOLD_MAX_Z) no se retiene: el DEFENSIVO va a donde va a caer (dashPlan) y la devuelve al bajar
+    this.defBallHold = !this.net2 && this.phase === 'rally' && this.lastHitter === 'bot' && !this.serving && this.ball.s.vx < 0 && deep && this.ball.s.z <= DEF_HOLD_MAX_Z && !!this.defContactNow(0);
     const ok = this.activateDashCore();
     if (ok && this.defBallHold && this.dashHit) {
       // se retiene lo que tarde su animación en llegar, con margen (si su golpe no sale, se suelta sola)
@@ -6248,6 +6341,44 @@ export class MatchScene extends Phaser.Scene {
     return ok;
   }
   /** ¿la pelota sigue retenida por tu DEFENSIVO? (mientras su golpe esté pendiente; si algo lo corta, se suelta sola) */
+  /**
+   * (09-12-2026, usuario: "el bot usa mucho el DEFENSIVO y casi siempre dice NO LLEGÓ") la misma pausa del DEFENSIVO para el BOT (solo contra el bot, sin
+   * red): con su DEFENSIVO usado para esta pelota, cuando la pelota llega casi a la mitad de SU cuadro de saque se queda quieta hasta que él llega y
+   * golpea (o pasan DEF_HOLD_MAX_MS). Mientras, el bot corre hasta ella (chaseTarget).
+   */
+  private botHoldUntil = 0;
+  private botHoldBall: BallState | null = null;
+  private botHoldZoneX() {
+    return NET_X + (COURT.right - NET_X) * SERVICE_LINE_K * DEF_HOLD_DEPTH;
+  }
+  private botDefHeld(): boolean {
+    const s = this.ball.s;
+    const can = !this.net && !this.doubles && this.phase === 'rally' && this.lastHitter === 'player' && !this.serving && this.brain.dashBall && !this.ball.power
+      && s.vx > 0 && s.x >= this.botHoldZoneX() && s.z <= DEF_HOLD_MAX_Z && this.bounces < 2 && !this.bot.racket && this.bot.stun <= 0;
+    if (!can) {
+      this.botHoldBall = null;
+      return false;
+    }
+    if (this.botHoldBall !== s) {
+      this.botHoldBall = s;
+      this.botHoldUntil = performance.now() + DEF_HOLD_MAX_MS;
+    }
+    return performance.now() < this.botHoldUntil;
+  }
+  /** ¿La pelota que viene llega a la zona de la pausa del bot (casi la mitad de su cuadro de saque) antes de su 2.º bote y a una altura que él alcanza? */
+  private botHoldReachable(): boolean {
+    if (this.net || this.doubles) return false;
+    const s = { ...this.ball.s };
+    let bounces = this.bounces;
+    const zx = this.botHoldZoneX();
+    for (let t = 0; t < 3; t += 1 / 60) {
+      const ev = stepBall(s, 1 / 60);
+      if (ev === 'net') return false;
+      if (ev === 'bounce' && s.x > NET_X && ++bounces >= 2) return false;
+      if (s.x >= zx && s.z <= DEF_HOLD_MAX_Z) return s.y >= Y_MIN - BOT_WIDE_RUN && s.y <= Y_MAX + BOT_WIDE_RUN && s.x <= B_X[1] + 40;
+    }
+    return false;
+  }
   private defHeld(): boolean {
     if (!this.defBallHold) return false;
     if (this.dashHit && performance.now() < this.defHoldUntil && this.phase === 'rally' && this.lastHitter === 'bot') return true;
@@ -6303,7 +6434,7 @@ export class MatchScene extends Phaser.Scene {
     // SOMBRA (clon que corre y cambio de lugar) y SUPERSALTO (salto hasta el punto)
     if (getProfile().defensive === 'shadow') return this.startShadow();
     if (getProfile().defensive === 'jump') return this.startJump();
-    if (getProfile().defensive === 'wings') return this.startWings(); // (03-12-2026) ALAS DE FUEGO (legendario)
+    if (getProfile().defensive === 'wings') return this.startWings(); // (12-12-2026) ALAS DE FUEGO (épico)
     // VOLTERETA (dos volteretas en arco, revés al caer) y PATINAJE (patinas dejando un camino de hielo)
     if (getProfile().defensive === 'flip') return this.startFlip();
     if (getProfile().defensive === 'skate') return this.startSkate();
@@ -6498,69 +6629,102 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /**
-   * (03-12-2026, usuario) ALAS DE FUEGO (DEFENSIVO LEGENDARIO): le salen alas de fuego, vuela en arco (más alto que el SUPERSALTO)
+   * (12-12-2026) ALAS DE FUEGO (DEFENSIVO ÉPICO): le salen alas de fuego, vuela en arco (más alto que el SUPERSALTO)
    * hasta la pelota soltando plumas encendidas y cae con una explosión de fuego. Devolución asegurada como el SUPERSALTO (dashHit).
    * El rival online ve lo mismo (aviso 'defensive' kind wings → netRemoteDefensive / net2Defensive). Efectos: fx/fireWings.ts.
    */
+  /**
+   * (09-12-2026, usuario) ALAS DE FUEGO y METEORO: antes de despegar, en el suelo, el cuadro 1 de golpes-8 y el cuadro 2 quieto (SUPER_JUMP_PREP: simula
+   * el salto); despega con el cuadro 4 y el polvo (y sonido) del SUPER SMASH; al pasar la mitad del vuelo, ya bajando, el cuadro 3; al llegar golpea con
+   * los cuadros que siguen (dashHit.smashHit). `fly` arranca el vuelo (lo hace cada defensivo). Sin la hoja del SUPER SMASH, despega al tiro.
+   */
+  /** devuelve los s de preparación (0 = sin la hoja del SUPER SMASH: despegó al tiro). `prep` = METEOR_PREP en el METEORO (cuadro 2 = 0,3 s) */
+  private superJumpPrep(fly: () => void, prep: { f1: number; hold: number } = SUPER_JUMP_PREP): number {
+    const pl = this.player;
+    if (!pl.ch.rematePose(0)) {
+      sfx(this, 'jump-super-smash', 0.55); // (10-12-2026, usuario) el sonido del salto del SUPER SMASH
+      fly();
+      return 0;
+    }
+    this.time.delayedCall(prep.f1 * 1000, () => {
+      if (pl.vanished) pl.ch.rematePose(1);
+    });
+    this.time.delayedCall((prep.f1 + prep.hold) * 1000, () => {
+      if (!pl.vanished || this.phase !== 'rally') return void pl.ch.releaseRemate();
+      pl.ch.rematePose(3);
+      defFx.superSmashTakeoff(this, pl.x, pl.y, pl.ch.depth);
+      fly();
+    });
+    return prep.f1 + prep.hold;
+  }
   private startWings(): boolean {
     const pl = this.player;
-    const plan = this.dashPlan(WINGS.airMin + 0.06);
+    // (10-12-2026, usuario) la pelota se QUEDA QUIETA mientras te preparas (cuadros 1 y 2 de golpes-8, el 2 quieto 0,5 s) y sigue al despegar: el vuelo se
+    // planea desde el despegue y el reloj del DEFENSIVO suma la preparación (dashHit.t). En 2v2 online no se congela (como la pausa del DEFENSIVO)
+    const freeze = !this.net2;
+    const prepS = SUPER_JUMP_PREP_S;
+    const plan = this.dashPlan(WINGS.airMin + 0.06 + (freeze ? 0 : prepS));
     if (!plan) return false;
     const tx = clamp(plan.x - 18, P_X[0], P_X[1]);
     const ty = clamp(plan.y, Y_MIN, Y_MAX);
-    const dur = clamp(plan.t - 0.06, WINGS.airMin, WINGS.airMax);
+    const dur = clamp(plan.t - 0.06 - (freeze ? 0 : prepS), WINGS.airMin, WINGS.airMax);
     this.stopCharge();
     stopMotion(this.motion);
     const from = { x: pl.x, y: pl.y };
-    pl.vanished = true; // en el aire: sin moverse ni golpe normal
+    pl.vanished = true; // preparándose y en el aire: sin moverse ni golpe normal
     pl.ch.setMoving(false, 0);
-    this.dashHit = { t: plan.t, elapsed: 0, x: tx, y: ty };
-    wingsTakeoff(this, pl.x, pl.y);
-    sfx(this, 'dash-jump');
+    this.dashHit = { t: plan.t + (freeze ? prepS : 0), elapsed: 0, x: tx, y: ty, smashHit: true };
     const h0 = this.headPos(pl);
     this.popText(h0.x, h0.y - 10, 'DEFENSIVO', '#ffb35a', 26);
     navigator.vibrate?.(25);
-    this.net?.sendAction('defensive', { kind: 'wings', x: from.x, y: from.y, tx, ty, ms: dur * 1000 });
-    const wings = attachFireWings(this, pl.ch, dur * 1000 + 80);
-    const st = { k: 0 };
-    const jump = { f: 0 }; // (09-12-2026, usuario) los cuadros del salto del SUPER SMASH
-    applySuperJump(pl.ch, 0, jump);
-    this.tweens.add({
-      targets: st,
-      k: 1,
-      duration: dur * 1000,
-      ease: 'Linear',
-      onUpdate: () => {
-        if (!pl.vanished) {
-          pl.ch.releaseRemate();
-          return void wings.stop(); // el punto terminó o se canceló
-        }
-        pl.x = from.x + (tx - from.x) * st.k;
-        pl.y = from.y + (ty - from.y) * st.k;
-        pl.lift = 4 * WINGS.height * st.k * (1 - st.k);
-        applySuperJump(pl.ch, st.k, jump);
-      },
-      onComplete: () => {
-        pl.lift = 0;
-        pl.ch.releaseRemate();
-        wings.stop();
-        if (!pl.vanished) return;
-        pl.x = tx;
-        pl.y = ty;
-        pl.vanished = false;
-        this.wingsLandFx(tx, ty, true, pl);
-      },
+    if (freeze) this.prepBallHoldUntil = performance.now() + prepS * 1000;
+    const realPrep = this.superJumpPrep(() => {
+      this.prepBallHoldUntil = 0; // despegó: la pelota sigue
+      wingsTakeoff(this, pl.x, pl.y); // (10-12-2026, usuario) suena el salto del SUPER SMASH (superJumpPrep)
+      // el rival ve el vuelo desde el despegue (la preparación no viaja)
+      this.net?.sendAction('defensive', { kind: 'wings', x: from.x, y: from.y, tx, ty, ms: dur * 1000 });
+      const wings = attachFireWings(this, pl.ch, dur * 1000 + 80, true); // (10-12-2026) de espaldas: delante del cuerpo
+      const st = { k: 0 };
+      const jump = { f: 3 };
+      this.tweens.add({
+        targets: st,
+        k: 1,
+        duration: dur * 1000,
+        ease: 'Linear',
+        onUpdate: () => {
+          if (!pl.vanished) {
+            pl.ch.releaseRemate();
+            return void wings.stop(); // el punto terminó o se canceló
+          }
+          pl.x = from.x + (tx - from.x) * st.k;
+          pl.y = from.y + (ty - from.y) * st.k;
+          pl.lift = 4 * WINGS.height * st.k * (1 - st.k);
+          applySuperJump(pl.ch, st.k, jump);
+        },
+        onComplete: () => {
+          pl.lift = 0;
+          wings.stop();
+          if (!pl.vanished) return void pl.ch.releaseRemate();
+          pl.x = tx;
+          pl.y = ty;
+          pl.vanished = false;
+          this.wingsLandFx(tx, ty, true, pl);
+        },
+      });
     });
+    if (freeze && realPrep > 0) this.net?.sendAction('ball-hold', { ms: Math.round(realPrep * 1000) }); // 1v1 online: el rival también la deja quieta
+    else if (freeze && this.dashHit) this.dashHit.t -= prepS; // sin la hoja del SUPER SMASH despega al tiro: no hubo preparación que esperar
     return true;
-  }
-
-  /**
+  }  /**
    * (09-12-2026, usuario) METEORO (DEFENSIVO LEGENDARIO, id 'slowmo'): salta MUY alto hasta quedar sobre la pelota y cae en picada envuelto en fuego
    * (fx/meteorFx.ts); la caída sacude la cancha. Devolución asegurada como el SUPERSALTO (dashHit). El rival online ve lo mismo (aviso 'defensive'
    * kind 'meteor' → netRemoteDefensive / net2Defensive). El bot no lo usa (legendario).
    */
   private startMeteor(): boolean {
     const pl = this.player;
+    if (this.cine.active) return false;
+    // (10-12-2026, usuario) la preparación congela el partido (cinemática): la pelota se queda QUIETA y el reloj del DEFENSIVO no corre. El vuelo se planea
+    // desde que despega (sin sumar la preparación): antes llegaba ~0,4 s antes y esperaba a la pelota
     const plan = this.dashPlan(METEOR.airMin + 0.06);
     if (!plan) return false;
     const tx = clamp(plan.x - 18, P_X[0], P_X[1]);
@@ -6569,50 +6733,119 @@ export class MatchScene extends Phaser.Scene {
     this.stopCharge();
     stopMotion(this.motion);
     const from = { x: pl.x, y: pl.y };
-    pl.vanished = true; // en el aire: sin moverse ni golpe normal
+    pl.vanished = true; // preparándose y en el aire: sin moverse ni golpe normal
     pl.ch.setMoving(false, 0);
-    this.dashHit = { t: plan.t, elapsed: 0, x: tx, y: ty };
-    meteorTakeoff(this, pl.x, pl.y);
-    sfx(this, 'dash-jump');
+    this.dashHit = { t: plan.t, elapsed: 0, x: tx, y: ty, smashHit: true };
     const h0 = this.headPos(pl);
     this.popText(h0.x, h0.y - 10, 'DEFENSIVO', '#ff9a4a', 26);
     navigator.vibrate?.(25);
-    this.net?.sendAction('defensive', { kind: 'meteor', x: from.x, y: from.y, tx, ty, ms: dur * 1000 });
-    const st = { k: 0 };
-    const jump = { f: 0 }; // (usuario) los cuadros del salto del SUPER SMASH
-    applySuperJump(pl.ch, 0, jump);
-    this.tweens.add({
-      targets: st,
-      k: 1,
-      duration: dur * 1000,
-      ease: 'Linear',
-      onUpdate: () => {
-        if (!pl.vanished) return void pl.ch.releaseRemate(); // el punto terminó o se canceló
-        const po = meteorPose(from, { x: tx, y: ty }, st.k);
-        pl.x = po.x;
-        pl.y = po.y;
-        pl.lift = po.lift;
-        applySuperJump(pl.ch, st.k, jump);
-        meteorTrail(this, po.x, po.y, po.lift, pl.ch.depth, po.falling);
+    const launch = () => {
+      meteorTakeoff(this, pl.x, pl.y);
+      defFx.superSmashTakeoff(this, pl.x, pl.y, pl.ch.depth); // (10-12-2026, usuario) el polvo (y el sonido) del salto del SUPER SMASH al despegar
+      const st = { k: 0 };
+      const jump = { f: 3 };
+      this.tweens.add({
+        targets: st,
+        k: 1,
+        duration: dur * 1000,
+        ease: 'Linear',
+        onUpdate: () => {
+          if (!pl.vanished) return void pl.ch.releaseRemate(); // el punto terminó o se canceló
+          const po = meteorPose(from, { x: tx, y: ty }, st.k);
+          pl.x = po.x;
+          pl.y = po.y;
+          pl.lift = po.lift;
+          applySuperJump(pl.ch, st.k, jump);
+          meteorTrail(this, po.x, po.y, po.lift, pl.ch.depth, po.falling);
+        },
+        onComplete: () => {
+          pl.lift = 0;
+          if (!pl.vanished) return void pl.ch.releaseRemate();
+          pl.x = tx;
+          pl.y = ty;
+          pl.vanished = false;
+          this.meteorLandFx(tx, ty, true, pl);
+        },
+      });
+    };
+    // Pausa cinematográfica breve para leer la preparación: solo el jugador y la pelota quedan iluminados.
+    const prepMs = METEOR_PREP_S * 1000;
+    const cam = this.cameras.main;
+    const cam0 = { zoom: cam.zoom, x: cam.scrollX, y: cam.scrollY };
+    const focusActors = this.everyone();
+    // (10-12-2026, usuario: "solo se ve personaje, rival, pelota y los efectos") el RIVAL queda a la vista (antes se apagaba al 18 %); solo se apaga tu compañero (2v2)
+    const alpha0 = focusActors.filter((a) => a !== pl && a === this.ally).map((a) => [a, a.ch.alpha] as const);
+    const playerBoost0 = pl.depthBoost ?? 0;
+    const ballBoost0 = this.ball.depthBoost;
+    const restorePrep = () => {
+      for (const [a, alpha] of alpha0) if (a.ch.active) a.ch.setAlpha(alpha);
+      pl.depthBoost = playerBoost0;
+      this.ball.depthBoost = ballBoost0;
+      cam.setZoom(cam0.zoom).setScroll(cam0.x, cam0.y);
+      this.defDim(false);
+    };
+    this.defDim(true); // (10-12-2026, usuario) pantalla NEGRA en la preparación: solo tú, el rival, la pelota y los efectos
+    for (const [a] of alpha0) a.ch.setAlpha(0.18);
+    pl.depthBoost = 6000;
+    this.ball.depthBoost = 6000;
+    pl.ch.rematePose(0);
+    const prepProfile = {
+      ...SMASH_CINE,
+      durationMs: prepMs,
+      hitAtMs: prepMs,
+      activateMs: 80,
+      focusMs: prepMs * 0.55,
+      peakMs: prepMs,
+      raysUntilMs: 0,
+      releaseFromMs: prepMs,
+      flashAtMs: prepMs,
+      flashMs: 0,
+      darken: 0.9, // (10-12-2026, usuario) pantalla NEGRA (antes 0,62): solo se ven los personajes, la pelota y los efectos
+      rays: 0,
+      particles: 0,
+      glow: 0,
+    };
+    const frozenSprites = focusActors.flatMap((a) => spritesIn(a.ch));
+    this.cine.start({
+      profile: prepProfile,
+      focus: () => this.cineFocus(pl),
+      freeze: frozenSprites,
+      executor: spritesIn(pl.ch),
+      leadMs: 0,
+      onFrame: (e) => {
+        const k = clamp(e / prepMs, 0, 1);
+        if (e >= METEOR_PREP.f1 * 1000) pl.ch.rematePose(1);
+        const smooth = k * k * (3 - 2 * k);
+        const zoom = 1 + 0.12 * smooth;
+        const pp = project(pl.x, pl.y);
+        cam.setZoom(cam0.zoom * zoom)
+          .setScroll(
+            cam0.x + (pp.sx - this.scale.width / 2) * (1 - 1 / zoom) / cam0.zoom,
+            cam0.y + (pp.sy - this.scale.height / 2) * (1 - 1 / zoom) / cam0.zoom,
+          );
       },
-      onComplete: () => {
-        pl.lift = 0;
-        pl.ch.releaseRemate();
-        if (!pl.vanished) return;
-        pl.x = tx;
-        pl.y = ty;
+      onHit: () => {
+        restorePrep();
+        pl.ch.rematePose(3);
+        launch();
+      },
+      onCancel: () => {
+        restorePrep();
         pl.vanished = false;
-        this.meteorLandFx(tx, ty, true, pl);
+        this.dashHit = null;
+        pl.ch.releaseRemate();
       },
     });
+    // (10-12-2026, usuario) el rival ve también la preparación (cuadros 1 y 2 de golpes-8): el aviso sale al empezarla, `prep` ms antes del despegue
+    this.net?.sendAction('defensive', { kind: 'meteor', x: from.x, y: from.y, tx, ty, ms: dur * 1000, prep: Math.round(prepMs) });
+    // (10-12-2026) 1v1 online: el rival también deja QUIETA su pelota mientras te preparas (aquí la congela la cinemática; allá, 'ball-hold')
+    if (!this.net2) this.net?.sendAction('ball-hold', { ms: Math.round(prepMs) });
     return true;
-  }
-
-  /** METEORO (caída): explosión de fuego, grietas, agachado, temblor fuerte y vibración. Usuario y rival online. */
+  }  /** METEORO (caída): explosión de fuego, grietas, agachado, temblor fuerte y vibración. Usuario y rival online. */
   private meteorLandFx(x: number, y: number, mine: boolean, a?: Actor) {
     meteorLand(this, x, y);
     if (a) this.landSquash(a);
-    this.cameras.main.shake(260, mine ? 0.016 : 0.01);
+    this.cameras.main.shake(180, mine ? 0.007 : 0.005);
     if (mine) navigator.vibrate?.([40, 20, 80]);
   }
 
@@ -7115,6 +7348,34 @@ export class MatchScene extends Phaser.Scene {
     return true;
   }
 
+  /**
+   * (10-12-2026, usuario: "la pantalla negra: todo menos la habilidad, el jugador, la pelota y las animaciones") METEORO y SAMURAI: capa NEGRA sobre todo
+   * el mundo (ambiente, gradas, gente, cancha) y por encima solo tú, el rival y la pelota (depthBoost 6000) y los efectos de la habilidad (van a
+   * DEF_DIM_FX_DEPTH o más). La interfaz (marcador, botones) va en su propia cámara y no se tapa. Solo en tu pantalla.
+   */
+  private defDimState: { rect: Phaser.GameObjects.Rectangle; boosts: [Actor, number][]; ball: number } | null = null;
+  private defDim(on: boolean) {
+    if (on) {
+      if (this.defDimState) return;
+      const v = this.cameras.main.worldView;
+      const rect = this.add.rectangle(v.centerX, v.centerY, v.width * 3 + 600, v.height * 3 + 600, 0x000000, 1).setDepth(DEF_DIM_DEPTH).setAlpha(0);
+      this.tweens.add({ targets: rect, alpha: DEF_DIM_ALPHA, duration: 120, ease: 'Sine.easeOut' });
+      const rivals = this.everyone().filter((a) => a !== this.player && a !== this.ally);
+      const boosts: [Actor, number][] = [this.player, ...rivals].map((a) => [a, a.depthBoost ?? 0]);
+      for (const [a] of boosts) a.depthBoost = 6000;
+      this.defDimState = { rect, boosts, ball: this.ball.depthBoost };
+      this.ball.depthBoost = 6000;
+      return;
+    }
+    const st = this.defDimState;
+    if (!st) return;
+    this.defDimState = null;
+    for (const [a, b] of st.boosts) a.depthBoost = b;
+    this.ball.depthBoost = st.ball;
+    this.tweens.killTweensOf(st.rect);
+    this.tweens.add({ targets: st.rect, alpha: 0, duration: 160, ease: 'Sine.easeIn', onComplete: () => st.rect.destroy() });
+  }
+
   private flashReturn() {
     if (this.cineLock) return false;
     const pl = this.player;
@@ -7125,6 +7386,7 @@ export class MatchScene extends Phaser.Scene {
     this.stopCharge();
     this.net?.sendAction('defensive', { kind: 'flash', x: pl.x, y: pl.y, tx: to.x, ty: to.y, aerial });
     this.flashCineActive = true;
+    this.defDim(true); // (10-12-2026, usuario) SAMURAI: pantalla negra mientras congela la jugada (solo tú, el rival, la pelota y su círculo de luz)
     playDefensiveFlash(this, this.cine, pl.ch, this.freezeSprites(), pl, ball, {
       appear: () => {
         pl.snapVis = undefined;
@@ -7133,9 +7395,13 @@ export class MatchScene extends Phaser.Scene {
       },
       hit: () => {
         this.flashCineActive = false;
+        this.defDim(false);
         if (this.phase === 'rally' && this.lastHitter === 'bot' && !this.serving) this.forcedHit(!aerial);
       },
-      cancel: () => { this.flashCineActive = false; },
+      cancel: () => {
+        this.flashCineActive = false;
+        this.defDim(false);
+      },
     }, aerial);
     return true;
   }
@@ -7468,7 +7734,12 @@ export class MatchScene extends Phaser.Scene {
     }
     if (this.defensiveContact(pl, s)) {
       this.dashHit = null;
-      this.forcedHit(false, !!d.blink);
+      // (09-12-2026, usuario) ALAS DE FUEGO / METEORO: el golpe sigue la hoja del SUPER SMASH (los cuadros tras el 4 del salto)
+      if (d.smashHit && pl.ch.rematePose(3)) {
+        pl.ch.swing(true, true, true);
+        pl.ch.holdFollowThrough(6, 300); // cuadro 7 durante 0,3 s tras impactar en el 5 y pasar por el 6
+        this.forcedHit(true, false);
+      } else this.forcedHit(false, !!d.blink);
     }
   }
 
@@ -8326,19 +8597,21 @@ export class MatchScene extends Phaser.Scene {
       if (this.legend !== run) return; // el golpe final pudo cerrarla
       const sh = plan.shots[i];
       const d = run.done[i];
-      if (sh.by === 'att' && !(d & 1) && t >= sh.t0 - R.swingLeadMs) {
+      // (09-12-2026, usuario: "no golpea en todas las pelotas") el 1.er golpe con el swing de la ULTI (ulti-1) y los demás del peloteo con golpes-3 (derecha
+      // fuerte) ENTERO desde su cuadro 1: arranca ENERGY_FULL_LEAD_MS antes del contacto (lo que tarda ese clip en llegar a su impacto) y cada pelota tiene su
+      // golpe aunque el anterior siga en curso (antes salía el revés en el 2.º y, con el golpe anterior sin terminar, a veces no golpeaba). El final, ulti-1
+      const firstAtt = plan.shots.findIndex((q) => q.by === 'att' && !q.final) === i;
+      const lead = sh.final || firstAtt ? R.swingLeadMs : ENERGY_FULL_LEAD_MS;
+      if (sh.by === 'att' && !(d & 1) && t >= sh.t0 - lead) {
         run.done[i] |= 1;
         if (sh.final) this.legendFinalSwing(run, sh);
         else {
           A.ch.setCharging(false);
-          // (21-11-2026, usuario) BOLA DE ENERGÍA: el SEGUNDO golpe del que la lanza es de REVÉS (los demás, de derecha). El lado lo da `facing` (+1 derecha, -1 revés);
-          // el golpe lo lee al arrancar, así que se vuelve a la derecha enseguida. Igual para ti y para el rival online (el rival se ve de frente en su clip de revés)
-          const back = plan.shots.slice(0, i).filter((q) => q.by === 'att' && !q.final).length === 1;
-          if (back) {
-            A.ch.facing = -1;
+          A.ch.facing = 1;
+          if (firstAtt && A.ch.infernoHold()) {
+            A.ch.infernoPre();
             A.ch.swing(true, false, false, false);
-            this.time.delayedCall(300, () => (A.ch.facing = 1));
-          } else A.ch.swing(true, false, false, false);
+          } else if (!A.ch.swingFull()) A.ch.swing(true, false, false, false);
         }
       }
       if (!(d & 2) && t >= sh.t0) {
@@ -9723,10 +9996,24 @@ export class MatchScene extends Phaser.Scene {
    * (29-11-2026, usuario) EMPUJÓN DE LA ZONA: el que devuelve una pelota de alguien EN ZONA (salvo la cortita) es ARRASTRADO hacia atrás durante
    * 1 s (pierde ese segundo: sin moverse ni golpear) con el sprite de recibir golpe y polvo; luego suelta. La carga máxima lateral usa el mismo empuje.
    */
-  private zonePush(a: Actor, alreadyOnGround = false, extraMs = 0, sync = false, distanceK = 1) {
+  /**
+   * (09-12-2026, usuario) DERRIBAR (atributo de ZONA, antes VELOCIDAD): lo fuerte que empuja el golpe en ZONA de side. 0 = nada; 1 = el empujón completo
+   * (10 puntos). El bot sin datos de su cuenta, a la mitad. En el tutorial, completo (enseña el empujón).
+   */
+  private zoneKnock(side: ZoneSide) {
+    if (this.tutorial) return 1;
+    if (side === 'bot' && !this.net && !this.vsOpp) return 0.5;
+    return zoneKnockK(this.zoneLevels[side].speed);
+  }
+  private zonePush(a: Actor, alreadyOnGround = false, extraMs = 0, sync = false, distanceK = 1, zoneBy?: ZoneSide) {
     if (a.vanished || a.racket || this.phase !== 'rally') return;
+    // empujón de la ZONA (no del COMBO): según el DERRIBAR de quien lo tiró; con 0, no empuja
+    const kk = zoneBy ? this.zoneKnock(zoneBy) : 1;
+    if (kk <= 0) return;
+    const kz = zoneBy ? 0.3 + 0.7 * kk : 1;
+    distanceK *= kz;
     const isPlayer = a === this.player;
-    const MS = ZONE_PUSH_MS + extraMs; // (02-12-2026, usuario) COMBO de FUERZA: como la ZONA, 1 s más (extraMs)
+    const MS = (ZONE_PUSH_MS + extraMs) * kz; // (02-12-2026, usuario) COMBO de FUERZA: como la ZONA, 1 s más (extraMs)
     a.stun = Math.max(a.stun, MS / 1000);
     // (29-11-2026, usuario) NO queda aturdido: sin las estrellas del mareo (softUntil las oculta) y el bloqueo termina justo al soltar
     a.softUntil = this.time.now + MS + 500;
@@ -9734,7 +10021,7 @@ export class MatchScene extends Phaser.Scene {
       if (a.stun > 0 && a.stun <= 0.3) a.stun = 0;
     });
     if (isPlayer) stopMotion(this.motion);
-    const DIST = 95 * Math.max(1, distanceK);
+    const DIST = 95 * (zoneBy ? distanceK : Math.max(1, distanceK));
     const to = a.dir > 0 ? clamp(a.x - DIST, P_X[0], P_X[1]) : knockbackX(a.x, B_X[1], DIST);
     this.tweens.add({ targets: a, x: to, duration: 800, ease: 'Cubic.easeOut' });
     this.playZoneShove(a, MS, alreadyOnGround);
@@ -9814,10 +10101,9 @@ export class MatchScene extends Phaser.Scene {
       this.dashHit !== null ||
       this.lungeAt > 0 ||
       this.infernoPending ||
-      this.inferno.armed ||
+      // (09-12-2026, usuario: "no se activó el DUELO RED en el online") tener el ESPECIAL o la ULTI ARMADOS (el tuyo o el del rival) ya no lo impide: solo
+      // lanzarlos. Con partidas largas casi siempre había uno armado y el duelo no salía nunca; tras el duelo siguen armados
       this.inferno.executing ||
-      this.smashArmed ||
-      (!!this.net && this.netRivalArmed) ||
       this.shadowRun !== null ||
       this.remateRecover > 0 ||
       this.remateFall !== null ||
@@ -9856,6 +10142,8 @@ export class MatchScene extends Phaser.Scene {
   /** Empieza el duelo. `remote` = lo que llegó en 'duel-start' (red: este teléfono no es el juez): posición del rival y plan de golpes. */
   private duelStart(receiver: Who, remote?: { pos: { x: number; y: number }; plan: number[] }) {
     if (this.duel || this.cineLock) return;
+    // Las copias blancas del brillo del combo no deben sobrevivir a la transición al duelo.
+    this.stopAllStarGlows();
     this.duelUsed = true;
     const pl = this.player;
     const bt = this.bot;
@@ -9928,6 +10216,7 @@ export class MatchScene extends Phaser.Scene {
     this.duel = d;
     if (this.cache.audio.exists('vs')) this.sound.play('vs', { volume: 0.7 }); // (27-11-2026, usuario) al aparecer las 2 miradas: sonido de aparición
     this.duelHideButtons(true); // (26-11-2026, usuario) sin RENDIRSE, EMOTES ni AUTO durante el duelo
+    this.duelControls(true); // (09-12-2026, usuario) ni joystick ni botones hasta el globo máximo
     this.duelZoomAmt = NET_DUEL.camZoom;
     this.duelCamMid = this.duelMid();
     this.syncAbilityLock(); // DEFENSIVO y ESPECIAL se ven bloqueados hasta que sale el globo
@@ -10368,6 +10657,7 @@ export class MatchScene extends Phaser.Scene {
     if (this.net && d.judge) this.net.sendAction('duel-result', { w: winner === 'player' ? 1 : 0 });
     d.stage = 'aim';
     d.aimAt = performance.now();
+    this.duelControls(false, true); // ya hay ganador: vuelve el joystick para elegir el lado del globo
     const s = this.ball.s;
     d.ballFrom = { x: s.x, y: s.y, z: s.z };
     this.duelAimStart(d);
@@ -10668,6 +10958,7 @@ export class MatchScene extends Phaser.Scene {
     if (!d) return;
     this.duel = null;
     this.duelHideButtons(false);
+    this.duelControls(false);
     for (const { actor, alpha, sprites, tweens } of d.spectators) {
       actor.ch.setAlpha(alpha);
       for (const sp of sprites) if (sp.active && sp.anims.isPaused) sp.anims.resume();
@@ -12198,6 +12489,7 @@ export class MatchScene extends Phaser.Scene {
     } // (24-11-2026) misiones del tutorial
     if (w === 'player' && reason === '¡DROP SHOT 0!') this.tutMission('tDrop0');
     this.duelAbort('point'); // punto decidido (también el que llega por red): el duelo en curso se cancela
+    this.stopAllStarGlows(); // respaldo: ninguna copia del aura queda viva al cerrar el punto
     this.releaseDuelActors();
     this.phase = 'pointover';
     this.resetRallyClock();
@@ -12946,7 +13238,10 @@ export class MatchScene extends Phaser.Scene {
   /** Solo permite el paso de ajuste si la pelota real ya está junto a la raqueta y a su altura. */
   private defensiveContact(a: Actor, s: BallState, backhand = false, approaching = false) {
     const maxZ = a === this.player ? this.defensiveMaxZ() : DEFENSIVE_CONTACT_Z;
-    if ((a.vanished && !approaching) || a.racket || a.stun > 0 || s.z > maxZ || this.reachDist(a, s) > HIT_RANGE * 0.8 || !this.atContact(a, s)) return null;
+    // (10-12-2026, usuario: "al llegar no golpeó, se quedó parado un segundo y quedó aturdido") con la pelota RETENIDA por tu DEFENSIVO no avanza:
+    // nunca llegaba a su punto más cercano (atContact) y el golpe esperaba a que se soltara (hasta ~0,9 s después). Quieta, basta con estar a su alcance
+    const held = a === this.player && this.defBallHold && performance.now() < this.defHoldUntil;
+    if ((a.vanished && !approaching) || a.racket || a.stun > 0 || s.z > maxZ || this.reachDist(a, s) > HIT_RANGE * 0.8 || (!held && !this.atContact(a, s))) return null;
     const facing = backhand ? -1 : s.y >= a.y ? 1 : -1;
     const yMargin = a === this.player ? 0 : BOT_WIDE_RUN;
     const x = clamp(s.x - a.dir * 12, a.dir > 0 ? P_X[0] : B_X[0], a.dir > 0 ? P_X[1] : this.rivalWallLimit());
@@ -13540,9 +13835,22 @@ export class MatchScene extends Phaser.Scene {
       if (!near && !smashReach && !contact && this.botAgilityDive(s)) return;
       if (near || smashReach) {
         if (this.botDefTrace) this.botDefLog(`GOLPEA: ${contact ? 'contacto del DEFENSIVO' : near ? 'golpe normal (sin contacto del DEFENSIVO)' : 'alcance del ESPECIAL'} · ${this.botDefPos(s)}`, true);
+        // (10-12-2026, usuario) DESTELLO con la pelota retenida: golpea cuando ya reapareció (antes podía golpear, y lanzar su ESPECIAL, a mitad del destello)
+        if (this.bot.vanished && this.brain.dashBall && this.botDefHeld()) return;
         if (contact) {
-          if (this.netBotFly?.actor === this.bot) {
-            this.netBotFly.to = { x: contact.x, y: contact.y };
+          const fly = this.netBotFly?.actor === this.bot ? this.netBotFly : null;
+          // (10-12-2026, usuario: "no se ejecutó por completo el defensivo porque usó inmediatamente el especial") con la pelota RETENIDA por su
+          // DEFENSIVO, el vuelo (SOMBRA, SUPERSALTO, VOLTERETA, PATINAJE) termina entero en el punto del golpe y recién entonces golpea (y, si le
+          // toca, su ESPECIAL con su cinemática). Sin la pelota retenida, como antes: corta el vuelo y golpea ya
+          if (fly && this.botDefHeld() && fly.t < fly.dur) {
+            if (!fly.aimed) {
+              fly.aimed = true;
+              fly.to = { x: contact.x, y: contact.y };
+            }
+            return;
+          }
+          if (fly) {
+            fly.to = { x: contact.x, y: contact.y };
             this.netEndBotFly(true);
           }
           this.alignDefensiveContact(this.bot, contact, !!this.brain.dashBall);
@@ -14105,7 +14413,7 @@ export class MatchScene extends Phaser.Scene {
     // (29-11-2026, usuario) ZONA: tu golpe (salvo la cortita y los poderes) arrastra hacia atrás al rival cuando lo devuelva; y si te la tiró él en ZONA, a ti
     if (!maxSide && !this.net && !this.doubles && this.zone.active('player') && kind !== 'drop' && !power && !inferno) this.zonePushOn = 'bot';
     // Las secuencias de golpe de ESPECIAL y ULTI deben terminar completas.
-    if (zonePushed && !remate && !power && !inferno) this.zonePush(this.player, false, zonePushLong ? STRENGTH_COMBO.pushExtraMs : 0, false, zonePushDistance);
+    if (zonePushed && !remate && !power && !inferno) this.zonePush(this.player, false, zonePushLong ? STRENGTH_COMBO.pushExtraMs : 0, false, zonePushDistance, zonePushLong ? undefined : 'bot');
     // CORTITA cargada: solo su aviso "CORTITA" (es peligrosa y tiene que leerse); sin BIEN / PERFECTO encima
     if (timed && timed.grade !== 'none' && !(charged && kind === 'drop')) {
       const grade = timed.grade;
@@ -14624,7 +14932,7 @@ export class MatchScene extends Phaser.Scene {
     const showZonePush = zonePushed && !power && this.g8Point() === 0 && !this.g8PushShown;
     // (cambio 920) con TU COMBO, el tiempo que dio la figura (zonePush suma extraMs a ZONE_PUSH_MS: puede ser negativo)
     const pushExtra = zonePushComboMs !== null ? zonePushComboMs - ZONE_PUSH_MS : zonePushLong ? STRENGTH_COMBO.pushExtraMs : 0;
-    if (zonePushed && !power && !ulti && !showZonePush) this.zonePush(this.bot, false, pushExtra, false, zonePushDistance);
+    if (zonePushed && !power && !ulti && !showZonePush) this.zonePush(this.bot, false, pushExtra, false, zonePushDistance, zonePushComboMs === null && !zonePushLong ? 'player' : undefined);
     // SMASH del rival: golpe fuerte (remate si la pelota viene alta) y bola de fuego
     // ESPECIAL del rival: golpe fuerte de derecha / revés (sin el remate con salto), igual que el tuyo
     // (la ULTI del rival conserva el remate por arriba si la pelota viene alta)
@@ -14746,7 +15054,9 @@ export class MatchScene extends Phaser.Scene {
     }
     const ulti = power && silent; // (ulti-impact) la ULTI llega con silent (su sonido va aparte); se mira antes de que el DRAGÓN lo cambie
     // (20-11-2026, usuario) golpe del ESPECIAL DRAGÓN (legendaria): ulti-fuego recortado como en la ULTI (usuario, bot y rival online)
-    if (!silent && !snd && power && el === 'dragon' && playUltiFile(this, 'ulti-fuego')) silent = true;
+    // (10-12-2026, usuario) LAVA suena igual que DRAGÓN (ulti-fuego) y KRAKEN con el de la ULTI de hielo (ulti-hielo)
+    const ultiSnd = power ? specialUltiSound(el) : '';
+    if (!silent && !snd && ultiSnd && playUltiFile(this, ultiSnd)) silent = true;
     if (!silent) {
       // (18-11-2026, usuario) golpe del ESPECIAL de SOMBRA o de LUZ: especial-sombra-luz (la ULTI llega silenciosa: no entra aquí)
       const own = snd ?? (power && (el === 'shadow' || el === 'light') ? 'especial-sombra-luz' : undefined);
@@ -14760,7 +15070,7 @@ export class MatchScene extends Phaser.Scene {
     if (chargePerfect && !power) playChargePerfectImpact(this, x, y, p.s, 3502 + boost);
     if (!power) racketSwingFx(this, x, y, p.s, bx < NET_X ? 1 : -1, 3500 + boost);
     if (power) {
-      if ((el === 'kraken' || el === 'dragon' || el === 'lava' || el === 'paint' || el === 'prism' || el === 'comet') && smashStrikeFx(this, el, x, y, p.s, 3500 + boost)) {
+      if ((el === 'kraken' || el === 'dragon' || el === 'lava' || el === 'pixel' || el === 'paint' || el === 'prism' || el === 'comet') && smashStrikeFx(this, el, x, y, p.s, 3500 + boost)) {
         this.cameras.main.shake(90, 0.005);
         return;
       }
@@ -19538,7 +19848,7 @@ export class MatchScene extends Phaser.Scene {
     }
     this.updateCharge(dt);
     // velocidad en pantalla (px/s): con inercia ligera (src/logic/PlayerMotion.ts) o instantánea (la de siempre)
-    const maxSp = PLAYER_SPEED * (1 + this.passiveAgility) * (positioning ? SERVE.positionSpeed : 1) * (this.zone.active('player') ? ZONE.speedMult * this.zoneStatMultiplier('player', 'speed') : 1) * this.evPlayerLava(dt); // (08-12-2026) EVENTOS: la lava frena
+    const maxSp = PLAYER_SPEED * (1 + this.passiveAgility) * (positioning ? SERVE.positionSpeed : 1) * (this.zone.active('player') ? ZONE.speedMult : 1) * this.evPlayerLava(dt); // (08-12-2026) EVENTOS: la lava frena
     const inertia = this.inertiaOn();
     let motionEvt: MotionEvent = null;
     const prevMotionVx = this.motion.vx;
@@ -19613,7 +19923,7 @@ export class MatchScene extends Phaser.Scene {
       // movimiento del rival: lo decide el cerebro (src/ai/BotBrain.ts); aquí solo se aplica
       // ZONA del rival: más rápido mientras dure (se restaura tras el paso)
       const aiSpeed = this.ai.speed;
-      if (this.zone.active('bot')) this.ai.speed = aiSpeed * ZONE.speedMult * this.zoneStatMultiplier('bot', 'speed');
+      if (this.zone.active('bot')) this.ai.speed = aiSpeed * ZONE.speedMult; // (09-12-2026) el atributo 'speed' es ahora DERRIBAR (empujón), no velocidad
     // (09-12-2026, usuario) tras su COMBO el rival vuelve a la T despacio: parte al 35 % de su velocidad y la recupera en BOT_COMBO_RECOVER_MS
     const comboSlow = this.botComboSlowUntil - this.time.now;
     if (comboSlow > 0) this.ai.speed *= 1 - 0.65 * Math.min(1, comboSlow / BOT_COMBO_RECOVER_MS);
@@ -19630,10 +19940,11 @@ export class MatchScene extends Phaser.Scene {
       // REMATE planeado: va a pararse en el círculo del globo (botRemateSteer)
       const steer = !duelFrozen && !this.entering && !rem && !fetch ? this.botRemateSteer(dt) : null;
       const s = this.ball.s;
-      const chaseTarget = this.phase === 'rally' && this.lastHitter === 'player' && !this.serving && this.rivalChasesOutside(s) ? {
+      const heldTarget = this.botDefHeld() ? { x: clamp(s.x + 12, B_X[0], this.rivalWallLimit()), y: clamp(s.y - (s.y >= bt.y ? 14 : -14), Y_MIN - BOT_WIDE_RUN, Y_MAX + BOT_WIDE_RUN) } : undefined;
+      const chaseTarget = heldTarget ?? (this.phase === 'rally' && this.lastHitter === 'player' && !this.serving && this.rivalChasesOutside(s) ? {
         x: clamp(s.x + 15, B_X[0], this.rivalWallLimit()),
         y: clamp(s.y, Y_MIN - BOT_WIDE_RUN, Y_MAX + BOT_WIDE_RUN),
-      } : undefined;
+      } : undefined);
       // (18-11-2026) tras el punto ('pointover') el rival se queda quieto: su reacción (ganado / perdido) no se corta con la carrera
       const mv = duelFrozen || this.entering || (this.phase === 'over' && !!bt.racket) || (this.phase === 'pointover' && !fetch) || this.guideBotFrozen() || this.guideBotServeFrozen() || (this.guide === 'spin' && (this.score.played === 0 || this.practicingReturns() || this.l2Won)) || (!!this.spKind() && !this.spBotFree()) || this.g4Point() !== null || (this.g5Point() !== null && !(this.g5Point() === 4 && this.g5St === 'botlob')) || this.g6BotScripted() || this.g7BotScripted() || this.g8BotScripted() || g9BotWaiting || this.g9cHold !== null || this.g9cBotStill() || this.g9cSteering() || this.rtestBotWaits() ? { moving: false, dirX: 0, sprint: null, readyToToss: false } : rem ?? fetch ?? steer ?? this.brain.tick(bt, {
         dt,
@@ -19646,7 +19957,15 @@ export class MatchScene extends Phaser.Scene {
         freezeCooldowns: this.serveCooldownFrozen,
         returnTarget: this.serveReceiver === bt ? this.serveReturnTarget(bt, this.ai.speed) ?? this.serveFormation.get(bt) : undefined,
         chaseTarget,
-        defensiveEta: (from, to) => this.botDefensiveEta(from, to), // (09-12-2026, usuario) no gasta el DEFENSIVO si no llega
+        // (09-12-2026, usuario) no gasta el DEFENSIVO si no llega; con la pausa del DEFENSIVO (la pelota se queda quieta en su mitad de cancha), si la pelota
+        // llega a esa zona, llega siempre
+        defensiveEta: (from, to) => (this.botHoldReachable() ? 0 : this.botDefensiveEta(from, to)),
+        // (09-12-2026, usuario) contra el bot decide su DEFENSIVO recién con la pelota en la zona de la pausa (antes lo lanzaba al salir tu golpe, a un punto previsto errado)
+        // (10-12-2026, usuario: "el rival tampoco debería responder tan pronto en la red") también en 2v2 (bots locales o del host) y para el DEFENSIVO
+        // forzado contra tu ESPECIAL / SUPER SMASH: no antes de que la pelota pase la misma zona que el tuyo (DEF_HOLD_DEPTH). En 1v1 online el rival
+        // es una persona: lo limita su propio teléfono (activateDash)
+        defReady: this.net && !this.doubles ? undefined : this.ball.s.x >= this.botHoldZoneX(),
+        keepDash: !!heldTarget,
       });
       this.ai.speed = aiSpeed;
       if (this.brain.lastDash) this.botDefLogDecision();
@@ -19656,13 +19975,15 @@ export class MatchScene extends Phaser.Scene {
       if (mv.sprint === 'start') {
         this.botDefTry = true; // (07-12-2026) si no llega a la pelota, avisa (pointTo)
         const dk = this.botKit.defensive;
-        const target = chaseTarget ?? this.ai.target;
+        // (09-12-2026) con la pelota retenida, el DEFENSIVO va A LA PELOTA (no al punto previsto de su vuelo)
+        const heldNow = this.botDefHeld() ? { x: clamp(s.x + 12, B_X[0], this.rivalWallLimit()), y: clamp(s.y - (s.y >= bt.y ? 14 : -14), Y_MIN - BOT_WIDE_RUN, Y_MAX + BOT_WIDE_RUN) } : null;
+        const target = heldNow ?? chaseTarget ?? this.ai.target;
         this.botDefLog(`ARRANCA ${dk} hacia (${target.x.toFixed(0)}, ${target.y.toFixed(0)})${chaseTarget ? ' (pelota abierta)' : ''}`);
         if (dk === 'blink') this.botBlink(bt, target);
         // (16-11-2026) el bot también sabe los otros defensivos: el mismo recorrido que se ve del rival online (netBotFly)
         else if (dk === 'shadow' || dk === 'jump' || dk === 'flip' || dk === 'skate') this.botFly(dk, bt, target);
         else {
-          bt.ch.setSprint(true, this.ai.target.y - bt.y);
+          bt.ch.setSprint(true, target.y - bt.y);
           const h = this.headPos(bt);
           this.popText(h.x, h.y - 10, 'DEFENSIVO', '#c9a4ff', 26);
           this.dustFx(bt.x, bt.y);
@@ -19790,6 +20111,10 @@ export class MatchScene extends Phaser.Scene {
       if (remate && remate !== remateAtFrameStart) ballDt = 0;
       // (09-12-2026, usuario) DEFENSIVO: la pelota queda quieta mientras dura su animación (la tuya, o la del rival en red por 'ball-hold')
       if (this.defHeld() || (!this.net2 && this.phase === 'rally' && performance.now() < this.netBallHoldUntil)) ballDt = 0;
+    // (10-12-2026, usuario) ALAS DE FUEGO: la pelota quieta mientras te preparas para saltar
+    if (this.phase === 'rally' && performance.now() < this.prepBallHoldUntil) ballDt = 0;
+      const botHeld = this.botDefHeld();
+      if (botHeld) ballDt = 0;
       if (!remate && this.lastHitter === 'player' && (this.netRemateOn || performance.now() < this.netRemateHoldUntil)) ballDt = Math.min(ballDt, this.netRemateBallLeft()); // (06-12-2026) SUPER SMASH del rival en red
       if (!remate && this.netBallCatch > 0 && this.lastHitter === 'bot') {
         const extra = Math.min(this.netBallCatch, dt * 0.6);
@@ -19847,6 +20172,8 @@ export class MatchScene extends Phaser.Scene {
         this.checkBackWall(px); // después de los golpes: si el rival llegaba, ya devolvió
         if ((!remate && (this.remateCine || this.botRemate)) || this.cineLock || this.guidedServeRestHeld || this.g8PushAt !== null || this.g9HeldBall) break;
       }
+      // (09-12-2026) pelota retenida por el DEFENSIVO del bot: los golpes se miran igual (el bot golpea al llegar)
+      if (botHeld && this.phase === 'rally') this.checkHits();
       this.updateDashHit(dt);
       if (this.cineLock) return;
     }
@@ -19875,7 +20202,7 @@ export class MatchScene extends Phaser.Scene {
     const insideRival = lob.receiver === 'bot' && (botSpot
       ? Math.hypot(this.bot.x - botSpot.x, (this.bot.y - botSpot.y) * 1.25) <= LOB_SMASH.radius
       : this.lob.contains(this.bot.x, this.bot.y));
-    this.lobMarker.render(realDt, this.remateCine || this.netRemateOn || this.botRemate ? { ...marker, active: false } : marker, insideLob || insideRival, canSuper || !!botSpot);
+    this.lobMarker.render(realDt, this.remateCine || this.netRemateOn || this.botRemate ? { ...marker, active: false } : marker, insideLob || insideRival, canSuper || !!botSpot, lob.receiver === 'player');
 
     if (this.remateCine) this.tickRemate(this.remateCine === remateAtFrameStart ? dt : 0);
     if (this.botRemate) this.tickBotRemate(this.botRemate === remateAtFrameStart ? dt : 0);
@@ -20088,10 +20415,21 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /** (05-12-2026, usuario) STUN_RESCUE: empieza el SUPER SMASH del rival y estás aturdido: sales del aturdido justo antes de su golpe (T = su salto). */
-  private stunRescueStart(T: number) {
+  private stunRescueStart(T: number, contactX = this.bot.x) {
     const pl = this.player;
-    if (this.net || this.tutorial || pl.stun <= 0 || pl.launched || pl.vanished || pl.racket) return;
-    const stun = Math.max(0, T - STUN_RESCUE.leadS);
+    if (this.doubles || this.tutorial || pl.launched || pl.vanished) return;
+    if (pl.racket) this.remateRescue = pl; // la recoge al vuelo (recoverRacket), sin agacharse: también si ya salió del aturdido
+    if (pl.stun <= 0) return;
+    // (10-12-2026, usuario: "el rival alcanza a responder el SUPER SMASH y nosotros no alcanzamos ni a agarrar la raqueta") SIN RAQUETA (su ULTI): lo
+    // mismo que el bot (REMATE_RESCUE), con margen de reacción: sales del aturdido a tiempo para ir por ella, la recoges al vuelo y usas el DEFENSIVO.
+    // Antes seguías los 1,5 s del aturdido + la carrera + el clip de agacharte (~0,6 s) y el SMASH ya había pasado.
+    let stun = Math.max(0, T - STUN_RESCUE.leadS);
+    const r = pl.racket;
+    if (r) {
+      const arrive = T + Math.max(0, contactX - pl.x) / (SHOT_SPEED * REMATE.speed.perfect);
+      const fetch = Math.max(0, Math.hypot(r.x - pl.x, r.y - pl.y) - RACKET_LOSS.pickR) / PLAYER_SPEED;
+      stun = Math.max(0, arrive - fetch - PLAYER_RACKET_RESCUE.reactS - PLAYER_RACKET_RESCUE.defS);
+    }
     if (stun >= pl.stun) return;
     pl.stun = stun;
     // fin del aturdido: pose, estrellas y niebla (la niebla va en tiempo real y si no seguiría hasta sus 2 s)
@@ -20100,10 +20438,11 @@ export class MatchScene extends Phaser.Scene {
       pl.ch.endStun();
       this.playerDizzy = false;
       this.stunFog.clear();
+      pl.powerStunUntil = Math.min(pl.powerStunUntil ?? 0, this.time.now); // su mascota deja de estar sorprendida
     };
     if (stun <= 0) end();
     else this.time.delayedCall(stun * 1000 + 20, end);
-    this.diag?.log('stun-rescue', { T: Math.round(T * 1000), stun: Math.round(stun * 1000) });
+    this.diag?.log('stun-rescue', { T: Math.round(T * 1000), stun: Math.round(stun * 1000), racket: r ? 1 : 0 });
   }
 
   /**
@@ -20541,7 +20880,7 @@ export class MatchScene extends Phaser.Scene {
     this.botRemateGame = this.score.gameIndex; // uno por juego
     this.setSlowMo(T / REMATE.realS);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.setSlowMo(1));
-    this.stunRescueStart(T);
+    this.stunRescueStart(T, spot.cx);
     const bot = this.bot;
     bot.x = spot.x;
     bot.y = spot.y;
@@ -20919,20 +21258,24 @@ export class MatchScene extends Phaser.Scene {
       img.destroy();
     };
     // (05-12-2026) REMATE_RESCUE: con tu SUPER SMASH en juego el rival la recoge al vuelo (sin agacharse) y, si llega a tiempo, usa el DEFENSIVO
-    const rescue = a === this.remateRescue && this.phase === 'rally';
+    // (09-12-2026, usuario) el BOT recoge su raqueta con tu ESPECIAL / ULTI en camino: la agarra al vuelo (sin agacharse, como REMATE_RESCUE) y puede usar el
+    // DEFENSIVO enseguida (antes perdía el segundo de la recogida y no llegaba nunca)
+    const powerIncoming = a === this.bot && !this.net && this.phase === 'rally' && this.ball.power && this.lastHitter === 'player';
+    const rescue = (a === this.remateRescue || powerIncoming) && this.phase === 'rally';
     if (rescue) {
       this.remateRescue = null;
       a.ch.setNoRacket(false);
       sfx(this, 'recoger-raqueta');
       const s = this.ball.s;
       const lead = s.vx > 0 ? (a.x - s.x) / s.vx : this.remateCine ? Infinity : 0; // aún saltando: la pelota no salió (el cerebro espera a que salga)
-      if (a === this.bot && lead >= REMATE_RESCUE.minLeadS) this.brain.forceDefensive();
+      if (a === this.bot && (powerIncoming || lead >= REMATE_RESCUE.minLeadS)) this.brain.forceDefensive();
     }
     const pickMs = rescue ? 0 : a.ch.pickupRacket(vanish);
     if (pickMs > 0) {
       sfx(this, 'recoger-raqueta'); // al empezar a agacharse (usuario, bot y rival online: todos pasan por aquí)
       // si algo corta la recogida antes del agarre (otro golpe, aturdido), la del suelo no se queda para siempre
       this.pickingRackets.add(img);
+      this.pickupVanish.set(a, vanish);
       this.time.delayedCall(pickMs + 250, () => {
         vanish();
         if (!a.racket) a.ch.setNoRacket(false); // la recogida anterior no repone una raqueta que volvió a perder
@@ -20972,6 +21315,21 @@ export class MatchScene extends Phaser.Scene {
 
   /** flecha a los pies del jugador que apunta a su raqueta en el suelo */
   private racketArrow: Phaser.GameObjects.Graphics | null = null;
+  /** (09-12-2026) recogida en curso de cada actor: quita la raqueta del suelo (la usa skipPickup) */
+  private pickupVanish = new Map<Actor, () => void>();
+  /**
+   * (09-12-2026, usuario) DEFENSIVO durante la recogida de la raqueta: en cuanto la recogió (aunque el clip de agacharse siga), la recogida termina YA y
+   * el DEFENSIVO sale al tiro (antes perdía ese segundo y no llegaba al SMASH / ESPECIAL). true = había una recogida en curso.
+   */
+  private skipPickup(a: Actor): boolean {
+    if (!a.ch.pickingUp) return false;
+    a.ch.setNoRacket(false); // fuera el clip de agacharse: vuelve a tener raqueta
+    this.pickupVanish.get(a)?.();
+    this.pickupVanish.delete(a);
+    a.stun = 0;
+    a.softUntil = this.time.now;
+    return true;
+  }
 
   /** Cada fotograma: quien pasa por encima de su raqueta (ya sin aturdido) la recupera. El rival en red avisa él. */
   private racketPickup() {
@@ -22366,13 +22724,24 @@ export class MatchScene extends Phaser.Scene {
     }
     if (d.kind === 'meteor') {
       // (09-12-2026) METEORO del compañero / rival 2v2: despegue de fuego, sube alto y cae con la explosión (su recorrido llega por los estados)
-      meteorTakeoff(this, a.x, a.y);
-      sfx(this, 'dash-jump');
+      // (10-12-2026, usuario) con `prep`: antes, en el suelo, los cuadros 1 y 2 de golpes-8 (como en su teléfono); despega con el 4
+      const prepMs = clamp(Number(d.prep) || 0, 0, 1000);
+      const prepping = prepMs > 0 && a.ch.rematePose(0);
+      if (prepping) this.time.delayedCall(Math.min(prepMs, METEOR_PREP.f1 * 1000), () => a.ch.active && a.ch.rematePose(1));
+      else {
+        meteorTakeoff(this, a.x, a.y);
+        sfx(this, 'jump-super-smash', 0.55); // (10-12-2026, usuario) el sonido del salto del SUPER SMASH
+      }
       const ms = clamp(Number(d.ms) || 600, 150, 1000);
       const st = { k: 0 };
       const jump = { f: 0 }; // (09-12-2026, usuario) los cuadros del salto del SUPER SMASH
       this.tweens.add({
-        targets: st, k: 1, duration: ms, ease: 'Linear',
+        targets: st, k: 1, duration: ms, ease: 'Linear', delay: prepping ? prepMs : 0,
+        onStart: () => {
+          if (!prepping) return;
+          meteorTakeoff(this, a.x, a.y);
+          sfx(this, 'jump-super-smash', 0.55);
+        },
         onUpdate: () => {
           const po = meteorPose({ x: 0, y: 0 }, { x: 0, y: 0 }, st.k);
           a.lift = po.lift * 0.6;
@@ -22389,9 +22758,9 @@ export class MatchScene extends Phaser.Scene {
     if (d.kind === 'wings') {
       // (03-12-2026) ALAS DE FUEGO del compañero / rival 2v2: despegue de fuego, alas durante el vuelo y caída con explosión
       wingsTakeoff(this, a.x, a.y);
-      sfx(this, 'dash-jump');
+      sfx(this, 'jump-super-smash', 0.55); // (10-12-2026, usuario) el sonido del salto del SUPER SMASH
       const ms = clamp(Number(d.ms) || 400, 150, 1000);
-      attachFireWings(this, a.ch, ms + 60);
+      attachFireWings(this, a.ch, ms + 60, a === this.ally || a === this.player); // (10-12-2026) tu compañero va de espaldas: alas delante
       // (09-12-2026, usuario) los cuadros del salto del SUPER SMASH durante el vuelo
       const jump = { f: 0 };
       this.tweens.addCounter({ from: 0, to: 1, duration: ms, onUpdate: (tw) => applySuperJump(a.ch, tw.getValue() ?? 0, jump) });
@@ -22849,7 +23218,7 @@ export class MatchScene extends Phaser.Scene {
     this.maxPushOn = !maxSide && !zoneShove && h.kind === 'hit' && !!h.shock && !h.power && !h.inferno && !h.impact && !h.lunge && h.shotKind !== 'drop' && h.shotKind !== 'lob' ? 'player' : null;
     if (h.rallyFault) this.rallyForcedShot = h.rallyFault;
     this.recordHit('bot', h.defensive);
-    if (maxSide || zoneShove) this.returnShove = { receiver: 'player', extraMs: 0 };
+    if (maxSide || zoneShove) this.returnShove = { receiver: 'player', extraMs: 0, ...(maxSide ? {} : { zone: 'bot' as ZoneSide }) }; // (09-12-2026) la de la ZONA, según su DERRIBAR
     // (cambio 932) su COMBO (1v1 online): al devolverlo quedo arrastrado lo que dio su figura (hasta el doble de la ZONA y el doble de distancia)
     if (h.combo && h.comboPush && !this.doubles) this.returnShove = { receiver: 'player', extraMs: h.comboPush - ZONE_PUSH_MS, distanceK: 1 + Math.min(1, h.comboPush / COMBO_PUSH_MAX_MS) };
     this.bounces = 0;
@@ -23188,15 +23557,22 @@ export class MatchScene extends Phaser.Scene {
     } else if (kind === 'wings') {
       // (03-12-2026) ALAS DE FUEGO del rival: despegue de fuego y sus alas durante el vuelo
       wingsTakeoff(this, bt.x, bt.y);
-      fly.jump = { f: 0 }; // (09-12-2026, usuario) con los cuadros del salto del SUPER SMASH
-      sfx(this, 'dash-jump');
+      defFx.superSmashTakeoff(this, bt.x, bt.y, bt.ch.depth); // (09-12-2026) el polvo del SUPER SMASH al despegar (como en su teléfono)
+      fly.jump = { f: 0 }; // (09-12-2026, usuario) con los cuadros del salto del SUPER SMASH (su sonido: superSmashTakeoff)
       fly.wings = attachFireWings(this, bt.ch, dur * 1000 + 80);
       this.popText(h.x, h.y - 10, 'DEFENSIVO', '#ffb35a', 26);
     } else if (kind === 'meteor') {
       // (09-12-2026) METEORO del rival: despegue de fuego; el vuelo y la caída los dibuja netBotFlyTick / netEndBotFly
-      meteorTakeoff(this, bt.x, bt.y);
-      fly.jump = { f: 0 };
-      sfx(this, 'dash-jump');
+      // (10-12-2026, usuario) con `prep`: primero los cuadros 1 y 2 de golpes-8 en el suelo (como en su teléfono) y el despegue en netBotFlyTick
+      const prepS = clamp(Number(d?.prep) / 1000 || 0, 0, 1);
+      fly.jump = { f: 0 }; // (10-12-2026, usuario) suena el salto del SUPER SMASH (superSmashTakeoff)
+      if (prepS > 0 && bt.ch.rematePose(0)) {
+        fly.prep = { s: prepS, f1: false };
+        fly.t = -prepS;
+      } else {
+        meteorTakeoff(this, bt.x, bt.y);
+        defFx.superSmashTakeoff(this, bt.x, bt.y, bt.ch.depth);
+      }
       this.popText(h.x, h.y - 10, 'DEFENSIVO', '#ff9a4a', 26);
     } else {
       // SUPERSALTO / VOLTERETA del rival: despegue con polvo
@@ -23277,6 +23653,22 @@ export class MatchScene extends Phaser.Scene {
     if (!f) return false;
     const bt = f.actor ?? this.bot; // el que lanzó el defensivo (no el rival activo de ahora)
     f.t += dt;
+    if (f.prep) {
+      // (10-12-2026, usuario) METEORO: en el suelo, cuadro 1 y luego el 2 quieto; al cumplirse, despega con el 4 (applySuperJump) y su polvo / sonido
+      bt.x = f.from.x;
+      bt.y = f.from.y;
+      bt.lift = 0;
+      if (f.t < 0) {
+        if (!f.prep.f1 && f.t >= -f.prep.s + METEOR_PREP.f1) {
+          f.prep.f1 = true;
+          bt.ch.rematePose(1);
+        }
+        return true;
+      }
+      f.prep = undefined;
+      meteorTakeoff(this, bt.x, bt.y);
+      defFx.superSmashTakeoff(this, bt.x, bt.y, bt.ch.depth);
+    }
     const k = Math.min(1, f.t / f.dur);
     const x = f.from.x + (f.to.x - f.from.x) * k;
     const y = f.from.y + (f.to.y - f.from.y) * k;
@@ -23637,7 +24029,7 @@ export class MatchScene extends Phaser.Scene {
     r.fx?.destroy();
   }
   /** (usuario) al activar el rival (bot, compañero u online) su COMBO: su sonido y el brillo de estrella */
-  private rivalComboCue(actor: Actor, starMs = 1200) {
+  private rivalComboCue(actor: Actor, starMs = RIVAL_COMBO_STAR_MS) {
     if (this.cache.audio.exists('combo')) this.sound.play('combo', { volume: 0.7 });
     sfx(this, 'power-up', 0.45);
     this.starGlow(actor, starMs);
@@ -23706,6 +24098,7 @@ export class MatchScene extends Phaser.Scene {
       this.setSlowMo(slow);
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.setSlowMo(1));
       this.riseRemoteRemate(bt, T, this.netRemateCz);
+      if (!this.net2) this.stunRescueStart(T, bt.x); // (10-12-2026) tú, aturdido o sin raqueta (su ULTI): sales a tiempo, como contra el bot
       // (18-11-2026, usuario) sin texto "REMATE"; bordes oscuros mientras salta
       this.rivalSmashDim(true);
       return;

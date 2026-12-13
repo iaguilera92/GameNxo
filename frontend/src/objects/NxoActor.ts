@@ -674,6 +674,10 @@ export function registerNxoAnims(scene: Phaser.Scene) {
       const range = a === 'victory' && VICTORY_WITH_SHOUT_MARKS.has(id)
         ? { frames: [0, ...Array.from({ length: info.frames - 3 }, (_, i) => i + 3)] }
         : { start: 0, end: info.frames - 1 };
+      // (09-12-2026, log: 'Frame "7" not found in texture "mai-smash"') la tira trae menos cuadros que los que dice su JSON (MAI: mai-sprites.json pide
+      // celdas de 194 px y smash.webp de mai-v2 es de 186 x 8 = 1488 px: caben 7): solo se piden los que existen
+      const have = scene.textures.get(k).frameTotal - 1; // (sin el __BASE)
+      if ('end' in range && (range.end ?? 0) > have - 1) range.end = Math.max(0, have - 1);
       const frames = scene.anims.generateFrameNumbers(k, range);
       if (!frames.length) continue;
       scene.anims.create({
@@ -1234,6 +1238,23 @@ export class NxoActor {
    * impacto, para que la escena sincronice el destello (la fÃ­sica NO se retrasa).
    */
   /** `chargePose`: el golpe arranca SIEMPRE en su pose de carga (frame 4 de las filas 3-4), venga de correr o de la guardia */
+  /** (09-12-2026) el próximo swing arranca en el cuadro 1 (swingFull) */
+  private swingFromStart = false;
+  /** Derecha fuerte (forehand-power, golpes-3) entera desde el cuadro 1, aunque otro golpe siga en curso (peloteo de la BOLA DE ENERGÍA). */
+  swingFull(): number {
+    if (this.state === 'swing') this.swingInterruptible = true; // el golpe anterior cede: cada pelota tiene su golpe
+    if (this.state === 'inferno' || this.state === 'remate') this.state = 'idle';
+    const was = this.facing;
+    this.facing = 1;
+    this.swingFromStart = true;
+    try {
+      return this.swing(false, true);
+    } finally {
+      this.swingFromStart = false;
+      this.facing = was;
+    }
+  }
+
   swing(overhead: boolean, power = false, special = false, volley = false, chargePose = false, comboStroke = false, rivalRemateFall?: () => void, forehandSpecial = false, forcedAlternate?: boolean): number {
     if (this.state === 'victory') return 0;
     if (this.state === 'serve') {
@@ -1291,7 +1312,7 @@ export class NxoActor {
     // desde la preparaciÃ³n se continÃºa justo despuÃ©s; sin ella se arranca EN la preparaciÃ³n (se ve la raqueta atrÃ¡s)
     // ESPECIAL (cinemática): se congela en la pose de carga (frame 4) aunque viniera corriendo o de la guardia
     const comboStart = comboInfo?.comboHold === undefined ? 0 : comboInfo.comboHold + 1;
-    const start = useAlt ? 0 : rivalRemateFall ? 4 : precisionRelease ? this.holdOf('forehand', true) + 1
+    const start = useAlt || this.swingFromStart ? 0 : rivalRemateFall ? 4 : precisionRelease ? this.holdOf('forehand', true) + 1
       : inferno ? this.P.inf.strikeFrom : useSpecial ? this.P.special.start : comboInfo ? comboStart : useVolley ? 1 : overhead ? geo.smashStart : chargePose ? holdFrame : wasHold ? holdFrame + 1 : holdFrame;
     const impact = inferno ? this.P.inf.impact : Math.max(start, info.impact ?? start + 2);
     this.stopShake();

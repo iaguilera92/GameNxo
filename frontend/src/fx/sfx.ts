@@ -67,6 +67,7 @@ export const SFX_FILES: Record<string, string> = {
   'ulti-legendaria-1': 'mp3/ulti-legendaria-1.mp3',
   'ulti-legendaria-energia': 'mp3/ulti-legendaria-energia.mp3', // (18-11-2026) golpe final de la ULTI BOLA DE ENERGÍA (antes inferno.mp3) // (18-11-2026) smash final de la ULTI HURACÁN (InfernoFx.infernoSound.impact)
   disparo: 'mp3/disparo.mp3', // (cambio 928, usuario) golpe del COMBO (todas las pasivas; tú, el bot y el rival online)
+  'hit-pixel': 'mp3/hit-pixel.mp3', // (10-12-2026, usuario) el ESPECIAL PIXEL alcanza al rival (ImpactFx.powerImpactFx: tú, el bot y el rival online); original m4a en _temp/respaldo_oficial/audio/
   'jump-super-smash': 'mp3/jump-super-smash.mp3', // (09-12-2026, peso: de .m4a 201 kbps a .mp3 96 kbps; original en _temp/respaldo_oficial/audio/) (09-12-2026, usuario) despegue del salto del SUPER SMASH (defensiveFx.superSmashTakeoff: tú, el bot y el rival online)
 };
 

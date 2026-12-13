@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { queuePortraitLoads } from '../characters/portrait';
-import { EVENTOS, activeRetos, type EventoMap } from '../domain/eventosConfig';
+import { EVENTOS, type EventoMap } from '../domain/eventosConfig';
 import { uiSound } from '../fx/uiSound';
 import { arcadeButton } from '../ui/modeButtons';
 import { fitText } from '../ui/fitText';
@@ -44,136 +44,86 @@ export class EventosScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', back);
 
     this.add.text(W / 2, 56, 'EVENTOS', { fontFamily: FONT, fontSize: '46px', color: '#ffd23f', stroke: '#2a1600', strokeThickness: 8 }).setOrigin(0.5).setLetterSpacing(3);
-    const sub = this.add.text(W / 2, 104, `TIEBREAK A ${EVENTOS.tiebreak.points} · DIFICULTADES EXTRA`, { fontFamily: FONT, fontSize: '20px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 4 }).setOrigin(0.5).setLetterSpacing(1);
-    fitText(sub, W - 40);
-    const note = this.add.text(W / 2, 134, 'Práctica: sin monedas y no cuenta para la liga', { fontFamily: FONT, fontSize: '16px', color: '#b9c8ec' }).setOrigin(0.5);
-    fitText(note, W - 40);
-
-    // (08-12-2026, usuario) dos cards: CANCHA EXTREMA (se juega) y COOPERATIVO (próximamente)
-    let y = 172;
-    for (const m of EVENTOS.maps) y = this.mapCard(m, W, y) + 22;
-    for (const u of EVENTOS.upcoming) y = this.soonCard(u, W, y) + 22;
-    void H;
+    // Las dos opciones van apiladas debajo del título, con idénticas dimensiones.
+    const gap = 18;
+    const cardW = Math.min(620, W - 48);
+    const cardH = Math.min(360, Math.max(240, (H - 190 - gap) / 2));
+    const top = 112;
+    const centerX = W / 2;
+    const m = EVENTOS.maps[0];
+    if (m) this.mapCard(m, centerX, top, cardW, cardH);
+    const upcoming = EVENTOS.upcoming[0];
+    if (upcoming) this.soonCard(upcoming, centerX, top + cardH + gap, cardW, cardH, m?.ambiente);
   }
 
-  /** Card de un modo que aún no se juega: apagada, con candado y PRÓXIMAMENTE. */
-  private soonCard(u: (typeof EVENTOS.upcoming)[number], W: number, top: number) {
-    const w = Math.min(620, W - 40);
-    const h = 170;
-    const c = this.add.container(W / 2, top);
+  /** Card del Cooperativo: mismo tamaño que el mapa activo, con estado PRÓXIMAMENTE. */
+  private soonCard(u: (typeof EVENTOS.upcoming)[number], x: number, top: number, w: number, h: number, ambiente?: string) {
+    const c = this.add.container(x, top + h / 2);
     const g = this.add.graphics();
-    g.fillStyle(0x000000, 0.4).fillRoundedRect(-w / 2 + 3, 6, w, h, 24);
-    g.fillGradientStyle(0x1b2a55, 0x16224a, 0x0d1533, 0x0a112a, 0.96).fillRoundedRect(-w / 2, 0, w, h, 24);
-    g.lineStyle(3, u.color, 0.55).strokeRoundedRect(-w / 2, 0, w, h, 24);
-    // dos siluetas de raqueta cruzadas (equipo), apagadas
-    const ic = this.add.graphics({ x: -w / 2 + 92, y: h / 2 });
-    for (const s of [-1, 1]) {
-      ic.lineStyle(7, 0x5b6f9e, 1).strokeEllipse(s * 18, -14, 44, 58);
-      ic.lineStyle(9, 0x5b6f9e, 1).lineBetween(s * 10, 12, s * -14, 44);
+    const amb = ambiente && AMBIENTES.find((a) => a.key === ambiente);
+    if (amb && this.textures.exists(amb.key)) {
+      const img = this.add.image(0, 0, amb.key, '__BASE').setOrigin(0.5);
+      img.setScale(Math.max(w / img.width, h / img.height));
+      const mask = this.roundMask(x, top, w, h, 24);
+      img.setMask(mask.createGeometryMask());
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => mask.destroy());
+      c.add(img);
     }
-    ic.fillStyle(0x0a112a, 1).fillCircle(0, 6, 22);
-    ic.fillStyle(0xc9d4ef, 1).fillRoundedRect(-11, 2, 22, 18, 4);
-    ic.lineStyle(4, 0xc9d4ef, 1).beginPath().arc(0, 2, 7, Math.PI, 0).strokePath();
-    c.add([g, ic]);
-    const tx = -w / 2 + 180;
-    c.add(this.add.text(tx, 52, u.name, { fontFamily: FONT, fontSize: '34px', color: u.css, stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0, 0.5).setLetterSpacing(2));
-    const d = this.add.text(tx, 92, u.desc, { fontFamily: FONT, fontSize: '18px', color: '#b9c8ec', wordWrap: { width: w - 200 } }).setOrigin(0, 0.5);
-    c.add(d);
+    g.fillGradientStyle(0x08122c, 0x08122c, 0x08122c, 0x080c20, 0.16).fillRoundedRect(-w / 2, -h / 2, w, h, 24);
+    g.fillStyle(0x08122c, 0.12).fillRoundedRect(-w / 2, -h / 2, w, h, 24);
+    g.fillStyle(0x000000, 0.32).fillRoundedRect(-w / 2 + 3, -h / 2 + 6, w, h, 24);
+    g.lineStyle(3, u.color, 0.72).strokeRoundedRect(-w / 2, -h / 2, w, h, 24);
+    c.add(g);
+    const title = this.add.text(0, -24, u.name, { fontFamily: FONT, fontSize: '38px', color: u.css, stroke: '#0a1638', strokeThickness: 7 }).setOrigin(0.5).setLetterSpacing(2);
+    fitText(title, w - 40);
+    c.add(title);
     const pill = this.add.graphics();
-    pill.fillStyle(0x0a112a, 1).fillRoundedRect(tx, 116, 190, 34, 17);
-    pill.lineStyle(2, GOLD, 0.8).strokeRoundedRect(tx, 116, 190, 34, 17);
-    c.add([pill, this.add.text(tx + 95, 133, 'PRÓXIMAMENTE', { fontFamily: FONT, fontSize: '17px', color: '#ffd23f' }).setOrigin(0.5).setLetterSpacing(1)]);
-    const hit = this.add.zone(0, h / 2, w, h).setInteractive({ useHandCursor: true });
+    pill.fillStyle(0x0a112a, 0.9).fillRoundedRect(-110, 34, 220, 38, 19);
+    pill.lineStyle(2, GOLD, 0.85).strokeRoundedRect(-110, 34, 220, 38, 19);
+    c.add([pill, this.add.text(0, 53, 'PRÓXIMAMENTE', { fontFamily: FONT, fontSize: '17px', color: '#ffd23f' }).setOrigin(0.5).setLetterSpacing(1)]);
+    const hit = this.add.zone(0, 0, w, h).setInteractive({ useHandCursor: true });
     hit.on('pointerdown', () => {
       uiSound(this, 'tap');
-      this.tweens.add({ targets: c, x: { from: W / 2 - 6, to: W / 2 }, duration: 260, ease: 'Elastic.easeOut' });
+      this.tweens.add({ targets: c, scale: { from: 1, to: 0.98 }, duration: 90, yoyo: true, repeat: 1 });
     });
     c.add(hit);
-    return top + h;
   }
 
-  /** Tarjeta de un mapa. Devuelve dónde termina (y). */
-  private mapCard(m: EventoMap, W: number, top: number) {
-    const w = Math.min(620, W - 40);
-    const h = 430;
-    const c = this.add.container(W / 2, top);
-    const g = this.add.graphics();
-    g.fillStyle(0x000000, 0.4).fillRoundedRect(-w / 2 + 3, 6, w, h, 24);
-    g.fillStyle(NAVY, 0.94).fillRoundedRect(-w / 2, 0, w, h, 24);
-    c.add(g);
-    // (08-12-2026, usuario) arriba, el AMBIENTE del mapa (su imagen: volcán, lava y gradas), recortado con las esquinas redondeadas
+  /** Tarjeta del mapa activo: ambiente a pantalla completa, título y acción. */
+  private mapCard(m: EventoMap, x: number, top: number, w: number, h: number) {
+    // El ambiente ocupa toda la tarjeta; se recorta para llenar sin deformar la cancha.
     const amb = AMBIENTES.find((a) => a.key === m.ambiente);
-    const thumbH = 212;
     if (amb && this.textures.exists(amb.key)) {
-      const img = this.add.image(0, 8, amb.key, '__BASE').setOrigin(0.5, 0);
-      const k = (w - 16) / img.width;
-      img.setScale(k);
-      const shape = this.make.graphics({}, false).fillStyle(0xffffff).fillRoundedRect(W / 2 - w / 2 + 8, top + 8, w - 16, thumbH, { tl: 18, tr: 18, bl: 6, br: 6 });
+      // La imagen y la máscara usan coordenadas de pantalla. Dentro de un Container la máscara
+      // recibía una segunda transformación y podía recortar el ambiente fuera de la tarjeta.
+      const img = this.add.image(x, top + h / 2, amb.key).setOrigin(0.5);
+      img.setScale(Math.max(w / img.width, h / img.height));
+      const shape = this.roundMask(x, top, w, h, 24);
       img.setMask(shape.createGeometryMask());
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => shape.destroy());
-      c.add(img);
-      const fade = this.add.graphics();
-      fade.fillGradientStyle(NAVY, NAVY, NAVY, NAVY, 0, 0, 1, 1).fillRect(-w / 2 + 8, 8 + thumbH - 70, w - 16, 70);
-      c.add(fade);
     }
-    // vista de la cancha con lava (dibujo) sobre el piso de la imagen
-    c.add(this.lavaPreview(0, 150, w - 150, 110, m.color));
+    const c = this.add.container(x, top + h / 2);
+    const g = this.add.graphics();
+    // El ambiente debe seguir reconocible a pantalla completa detrás del título y estado.
+    g.fillGradientStyle(NAVY, NAVY, 0x080d20, 0x080d20, 0.16).fillRoundedRect(-w / 2, -h / 2, w, h, 24);
+    g.fillStyle(0x000000, 0.12).fillRoundedRect(-w / 2, -h / 2, w, h, 24);
+    g.fillStyle(0x000000, 0.32).fillRoundedRect(-w / 2 + 3, -h / 2 + 6, w, h, 24);
+    c.add(g);
     const edge = this.add.graphics();
-    edge.lineStyle(3, m.color, 1).strokeRoundedRect(-w / 2, 0, w, h, 24);
-    edge.lineStyle(1.5, GOLD, 0.4).strokeRoundedRect(-w / 2 + 7, 7, w - 14, h - 14, 18);
+    edge.lineStyle(3, m.color, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, 24);
+    edge.lineStyle(1.5, GOLD, 0.4).strokeRoundedRect(-w / 2 + 7, -h / 2 + 7, w - 14, h - 14, 18);
     c.add(edge);
-    c.add(this.add.text(0, 230, m.name, { fontFamily: FONT, fontSize: '42px', color: m.css, stroke: '#2a0a00', strokeThickness: 8 }).setOrigin(0.5).setLetterSpacing(4));
-    const d = this.add.text(0, 270, m.desc, { fontFamily: FONT, fontSize: '18px', color: '#ffffff', align: 'center', wordWrap: { width: w - 60 } }).setOrigin(0.5, 0);
-    c.add(d);
-    // dificultades y retos
-    const L = EVENTOS.lava;
-    const tags = [L.tiles.enabled ? 'BALDOSAS DE LAVA' : '', L.puddles.enabled ? 'CHARCOS' : '', EVENTOS.flip.enabled ? 'GIRO DE CANCHA' : '', `${activeRetos().length} RETOS`].filter(Boolean);
-    const tagText = this.add.text(0, 322, tags.join('  ·  '), { fontFamily: FONT, fontSize: '15px', color: '#ffd23f' }).setOrigin(0.5).setLetterSpacing(1);
-    fitText(tagText, w - 40);
-    c.add(tagText);
-    arcadeButton(this, W / 2, top + 378, Math.min(300, w - 80), 78, 'JUGAR', () => {
+    const title = this.add.text(0, -4, m.name, { fontFamily: FONT, fontSize: '42px', color: m.css, stroke: '#2a0a00', strokeThickness: 8 }).setOrigin(0.5).setLetterSpacing(4);
+    fitText(title, w - 40);
+    c.add(title);
+    arcadeButton(this, x, top + h - 58, Math.min(300, w - 48), 76, 'JUGAR', () => {
       uiSound(this, 'play');
       this.cameras.main.fadeOut(200, 0, 0, 0);
       this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Matchmaking', { eventos: m.id, from: 'Eventos' }));
-    }, { palette: 'yellow' });
-    return top + h;
+    }, { palette: 'yellow', noShadow: true });
   }
 
-  /** Mini cancha en perspectiva con baldosas encendidas y un charco. */
-  private lavaPreview(cx: number, cy: number, w: number, h: number, col: number) {
-    const g = this.add.graphics({ x: cx, y: cy });
-    const topW = w * 0.55;
-    const pt = (u: number, v: number) => {
-      // u = 0..1 a lo ancho, v = 0 (fondo) .. 1 (cerca)
-      const half = (topW + (w - topW) * v) / 2;
-      return new Phaser.Math.Vector2(-half + u * half * 2, -h / 2 + v * h);
-    };
-    const quad = (u0: number, v0: number, u1: number, v1: number) => [pt(u0, v0), pt(u1, v0), pt(u1, v1), pt(u0, v1)];
-    g.fillStyle(0x2a3550, 1).fillPoints(quad(-0.06, -0.04, 1.06, 1.04), true);
-    g.fillStyle(0x3d6ab0, 1).fillPoints(quad(0, 0, 1, 1), true);
-    // baldosas encendidas (simétricas en las dos mitades)
-    const tiles: [number, number][] = [[1, 0], [2, 2], [0, 1]];
-    for (const [cc, rr] of tiles) {
-      for (const half of [0, 1]) {
-        const u0 = half ? 1 - (cc + 1) / 4 : cc / 4;
-        const v0 = half ? rr / 6 : 1 - (rr + 1) / 6;
-        g.fillStyle(0x7a1200, 0.95).fillPoints(quad(u0 + 0.01, v0 + 0.01, u0 + 0.24, v0 + 0.16), true);
-        g.fillStyle(0xe2380b, 0.95).fillPoints(quad(u0 + 0.04, v0 + 0.03, u0 + 0.21, v0 + 0.14), true);
-        g.fillStyle(0xffa41f, 0.9).fillPoints(quad(u0 + 0.08, v0 + 0.06, u0 + 0.17, v0 + 0.11), true);
-      }
-    }
-    // líneas de la cancha y red
-    g.lineStyle(2, 0xffffff, 0.85).strokePoints(quad(0, 0, 1, 1), true, true);
-    const n0 = pt(-0.04, 0.5);
-    const n1 = pt(1.04, 0.5);
-    g.lineStyle(4, 0xf2f5ff, 1).lineBetween(n0.x, n0.y, n1.x, n1.y);
-    // charco
-    const p = pt(0.72, 0.78);
-    g.fillStyle(0xe2380b, 0.9).fillEllipse(p.x, p.y, 54, 20);
-    g.fillStyle(0xffa41f, 0.9).fillEllipse(p.x, p.y, 30, 10);
-    const glow = this.add.graphics({ x: cx, y: cy }).setBlendMode(Phaser.BlendModes.ADD);
-    glow.fillStyle(col, 0.18).fillEllipse(0, 0, w * 0.9, h * 0.9);
-    this.tweens.add({ targets: glow, alpha: { from: 0.5, to: 1 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    return [glow, g];
+  private roundMask(x: number, top: number, w: number, h: number, radius: number) {
+    return this.make.graphics({}, false).fillStyle(0xffffff).fillRoundedRect(x - w / 2, top, w, h, radius);
   }
 }

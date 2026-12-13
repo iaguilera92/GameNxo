@@ -29,9 +29,9 @@ export const PASS_PORTRAITS: Record<string, PassPortrait> = {
 
 export const MAT_PORTRAIT: PassPortrait = { key: 'portrait-mat', file: 'assets/characters/mat_portrait.webp', w: 1024, h: 1536, box: { x0: 129, y0: 65, x1: 972, y1: 1475 } };
 export const ISA_PORTRAIT: PassPortrait = { key: 'portrait-isa', file: 'assets/characters/isa_portrait.webp', w: 1122, h: 1402, box: { x0: 131, y0: 10, x1: 1040, y1: 1382 } };
-export const NET_PORTRAIT: PassPortrait = { key: 'portrait-net', file: 'assets/characters/net_portrait.webp', w: 1024, h: 1536, box: { x0: 79, y0: 89, x1: 1002, y1: 1515 } };
+export const NET_PORTRAIT: PassPortrait = { key: 'portrait-net', file: 'assets/characters/net_portrait.webp', w: 1024, h: 1536, box: { x0: 81, y0: 92, x1: 997, y1: 1513 } }; // (12-12-2026) retrato actualizado con pecho algo más lleno y chaqueta deportiva cerrada
 export const ZAC_PORTRAIT: PassPortrait = { key: 'portrait-zac', file: 'assets/characters/zac_portrait.webp', w: 1024, h: 1536, box: { x0: 79, y0: 8, x1: 976, y1: 1511 } };
-export const FLO_PORTRAIT: PassPortrait = { key: 'portrait-flo', file: 'assets/characters/flo_portrait.webp', w: 1122, h: 1402, box: { x0: 185, y0: 6, x1: 1004, y1: 1388 } };
+export const FLO_PORTRAIT: PassPortrait = { key: 'portrait-flo', file: 'assets/characters/flo_portrait.webp', w: 1072, h: 1467, box: { x0: 152, y0: 14, x1: 947, y1: 1430 } }; // (12-12-2026) retrato actualizado: cara inspirada en referencia, pupilas negras y piernas un poco más anchas
 
 export const RIN_PORTRAIT: PassPortrait = { key: 'portrait-rin', file: 'assets/characters/rin_portrait.webp', w: 1122, h: 1402, box: { x0: 77, y0: 0, x1: 1043, y1: 1388 } };
 

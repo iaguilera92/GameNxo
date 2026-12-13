@@ -3,6 +3,7 @@ import { FONT } from './theme';
 import { modeBand, modeShape } from './modeButtons';
 import { fitText } from './fitText';
 import { GOLD, NAVY, drawWheelFace } from './wheelArt';
+import { bakedImage } from './bakeGfx';
 import { WHEEL } from '../domain/wheelConfig';
 import type { WheelStatus } from '../domain/dailyWheel';
 import { msToWheelReset, wheelStatuses } from '../logic/Wheels';
@@ -38,6 +39,29 @@ const FRAME = { key: 'ruleta-frame', size: 900, disc: 336 };
 
 /** ms que se espera antes de que las ruletas aparezcan en cascada al entrar al menú (a los 0 s ya iban por la mitad) */
 const INTRO_DELAY = 1000;
+/** (10-12-2026, usuario) radio de la medalla de ruleta COMPLETADA (un poco menor que la ruleta con su marco) */
+const DONE_R = MINI_R - 4;
+
+/** Medalla de ruleta ya girada: aro azul oscuro, disco verde con brillo y un check blanco. Horneada a textura (no cambia). */
+function doneMedal(scene: Phaser.Scene) {
+  const R = DONE_R;
+  return bakedImage(scene, 'wheel-done-medal', R * 2 + 8, R * 2 + 8, (g) => {
+    g.fillStyle(NAVY, 1).fillCircle(0, 0, R + 4);
+    g.fillStyle(0x17924f, 1).fillCircle(0, 0, R);
+    g.fillStyle(0x2fcf74, 1).fillCircle(0, -R * 0.06, R * 0.86);
+    g.fillStyle(0xffffff, 0.18).fillEllipse(-R * 0.18, -R * 0.42, R * 0.9, R * 0.42);
+    const check = (w: number, col: number) => {
+      g.lineStyle(w, col, 1).beginPath();
+      g.moveTo(-R * 0.4, R * 0.02);
+      g.lineTo(-R * 0.1, R * 0.32);
+      g.lineTo(R * 0.44, -R * 0.3);
+      g.strokePath();
+    };
+    check(R * 0.3, 0x0d5a30); // sombra del check
+    check(R * 0.19, 0xffffff);
+    g.fillStyle(0xffffff, 1).fillCircle(-R * 0.4, R * 0.02, R * 0.095).fillCircle(-R * 0.1, R * 0.32, R * 0.095).fillCircle(R * 0.44, -R * 0.3, R * 0.095); // puntas redondas
+  });
+}
 
 export class DailyWheels extends Phaser.GameObjects.Container {
   private slots: Phaser.GameObjects.Container[] = [];
@@ -66,22 +90,9 @@ export class DailyWheels extends Phaser.GameObjects.Container {
     const g = this.scene.add.graphics();
     // (08-12-2026, usuario) fondo AZUL NOCHE del menú (antes esmeralda): degradado azul neón → marino, franjas diagonales suaves con la
     // inclinación de la card, brillo arriba, sombra abajo y unos destellos. El título y el borde brillante no cambian
-    const k = h * 0.22;
     g.fillStyle(0x050b24, 1).fillPoints(modeShape(w, h, 5), true);
     g.fillGradientStyle(0x3f86ff, 0x2457e0, 0x13308f, 0x0a1a5a, 1).fillPoints(modeShape(w, h), true);
-    // franjas de luz en diagonal (mismo ángulo que los lados de la card)
-    for (const [cx, sw, a] of [[-0.42, 0.1, 0.07], [-0.3, 0.035, 0.09], [0.12, 0.14, 0.05], [0.38, 0.05, 0.08]] as const) {
-      const x = cx * w;
-      const s = sw * w;
-      const top = -h / 2 + 3;
-      const bot = h / 2 - 3;
-      g.fillStyle(0xbfd8ff, a).fillPoints([
-        { x: x + k * 0.55, y: top }, { x: x + s + k * 0.55, y: top },
-        { x: x + s - k * 0.55, y: bot }, { x: x - k * 0.55, y: bot },
-      ], true);
-    }
-    g.fillStyle(0xffffff, 0.2).fillPoints(modeBand(w, h, -h * 0.43, -h * 0.06, 7, 9), true);
-    g.fillStyle(0xd8e8ff, 0.16).fillPoints(modeBand(w, h, -h * 0.38, -h * 0.27, Math.max(14, w * 0.05), 4), true);
+    // (10-12-2026, usuario) sin las franjas diagonales ni los brillos blancos de arriba (se veían como sombras blancas)
     g.fillStyle(0x050d33, 0.38).fillPoints(modeBand(w, h, h * 0.18, h * 0.46, 6, 8), true);
     // destellos pequeños (puntos de luz, como el cielo del estadio)
     for (const [px, py, r] of [[-0.46, -0.22, 1.6], [-0.18, 0.3, 1.2], [0.05, -0.32, 1.4], [0.27, 0.24, 1.2], [0.45, -0.18, 1.6]] as const) {
@@ -231,7 +242,13 @@ export class DailyWheels extends Phaser.GameObjects.Container {
     this.intro = false;
     // la recién cobrada se "abre" y se desvanece donde estaba
     st.forEach((s, i) => {
-      if (s === 'done' && prev[i] && prev[i] !== 'done') this.vanish(prevPos.get(i) ?? 0);
+      if (s !== 'done' || !prev[i] || prev[i] === 'done') return;
+      this.vanish(prevPos.get(i) ?? 0);
+      // (10-12-2026, usuario) y aparece su check con un rebote
+      const c = this.slots[i];
+      const scale = c.scaleX;
+      c.setScale(0);
+      this.scene.tweens.add({ targets: c, scale, duration: 380, delay: 160, ease: 'Back.easeOut', easeParams: [2.4] });
     });
     this.tickTimer();
   }
@@ -282,7 +299,29 @@ export class DailyWheels extends Phaser.GameObjects.Container {
     const alpha = selected ? 1 : s === 'done' ? 0.68 : 0.82;
     const c = this.scene.add.container(x, y).setScale(scale).setAlpha(alpha);
     this.add(c);
+    if (s === 'done') {
+      // (10-12-2026, usuario) ya girada: en vez de la ruleta, una medalla verde con un check (COMPLETADA)
+      c.setAlpha(1);
+      c.add(doneMedal(this.scene));
+      c.setSize(DONE_R * 2 + 8, DONE_R * 2 + 8).setInteractive({ useHandCursor: true });
+      c.on('pointerup', () => {
+        this.scene.tweens.killTweensOf(c);
+        this.scene.tweens.add({ targets: c, scale: { from: scale * 0.9, to: scale }, duration: 220, ease: 'Back.easeOut' });
+        this.opts.onToast('Ya giraste esta ruleta. ¡Vuelve mañana!');
+      });
+      c.once('destroy', () => this.scene.tweens.killTweensOf(c));
+      return c;
+    }
     const ready = s === 'ready' || s === 'spun';
+    // La siguiente por desbloquear (tras ganar una partida) también debe destacar como objetivo.
+    if (selected && s === 'locked') {
+      const halo = this.scene.add.circle(0, 0, MINI_R + 17, GOLD, 0.16).setBlendMode(Phaser.BlendModes.ADD);
+      const ring = this.scene.add.circle(0, 0, MINI_R + 11, 0xfff0a0, 0).setStrokeStyle(3, GOLD, 0.72).setBlendMode(Phaser.BlendModes.ADD);
+      c.add([halo, ring]);
+      this.scene.tweens.add({ targets: halo, alpha: { from: 0.1, to: 0.3 }, scale: { from: 0.94, to: 1.08 }, duration: 950, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.scene.tweens.add({ targets: ring, alpha: { from: 0.35, to: 0.9 }, scale: { from: 0.98, to: 1.06 }, duration: 950, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      c.once('destroy', () => this.scene.tweens.killTweensOf([halo, ring]));
+    }
     // (21-11-2026, usuario) con ruleta-frame.webp: aro metálico con luces, indicador dorado y centro; si no cargó, el dibujo de siempre
     const framed = this.scene.textures.exists(FRAME.key);
     if (ready) {
@@ -292,7 +331,7 @@ export class DailyWheels extends Phaser.GameObjects.Container {
     if (!framed) {
       const rim = this.scene.add.graphics();
       rim.fillStyle(NAVY, 1).fillCircle(0, 0, MINI_R + 5);
-      rim.fillStyle(s === 'done' ? 0x55607a : GOLD, 1).fillCircle(0, 0, MINI_R + 2.5);
+      rim.fillStyle(GOLD, 1).fillCircle(0, 0, MINI_R + 2.5);
       c.add(rim);
     }
     const face = this.scene.add.graphics();
@@ -314,17 +353,14 @@ export class DailyWheels extends Phaser.GameObjects.Container {
       c.add(ptr);
     }
 
-    if (s === 'done') {
-      // ya cobrada: deshabilitada (gris y atenuada), sin animación
-      c.add(this.scene.add.circle(0, 0, framed ? MINI_R + 10 : MINI_R + 3, 0x1a2238, 0.68));
-    } else if (s === 'locked') {
+    if (s === 'locked') {
       // por ganar: a color, sin candado; solo la que viene (la seleccionada) se mueve (vaivén suave); las demás, quietas
       face.setAngle(i * 23);
       if (selected) this.scene.tweens.add({ targets: face, angle: face.angle + 14, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
 
     const edgeColor = ready ? GOLD : selected ? 0x7ff0ff : 0x94bfef;
-    const shine = this.edgeShine(framed ? MINI_R + 7 : MINI_R + 3.5, edgeColor, selected ? 0.92 : s === 'done' ? 0.32 : 0.54);
+    const shine = this.edgeShine(framed ? MINI_R + 7 : MINI_R + 3.5, edgeColor, selected ? 0.92 : 0.54);
     c.add(shine);
     if (selected) {
       this.scene.tweens.add({ targets: shine, alpha: { from: 0.66, to: 1 }, duration: 1050, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -345,7 +381,6 @@ export class DailyWheels extends Phaser.GameObjects.Container {
       c.setAlpha(alpha);
       this.scene.tweens.add({ targets: c, scale: { from: scale * 0.9, to: scale }, duration: 220, ease: 'Back.easeOut' });
       if (ready) this.opts.onOpen(i);
-      else if (s === 'done') this.opts.onToast('Ya giraste esta ruleta. ¡Vuelve mañana!');
       else {
         const need = i + 1 - this.status.filter((x) => x !== 'locked').length;
         this.opts.onToast(need === 1 ? '¡Gana 1 partida para girarla!' : `¡Gana ${need} partidas hoy para girarla!`);

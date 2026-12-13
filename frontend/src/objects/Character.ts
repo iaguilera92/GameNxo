@@ -857,6 +857,15 @@ export class Character extends Phaser.GameObjects.Container {
    * `overhead`: remate (SMASH o pelota alta). Solo lo usa el personaje con sprites.
    * Devuelve los ms hasta el impacto visual de la raqueta (para sincronizar los efectos; 0 = ya).
    */
+  /**
+   * (09-12-2026, usuario) golpe de DERECHA FUERTE (golpes-3, forehand-power) COMPLETO, desde su primer cuadro, aunque haya otro golpe en curso:
+   * el peloteo de la BOLA DE ENERGÍA. Devuelve los ms hasta el impacto (0 = sin hoja: el golpe fuerte de siempre).
+   */
+  swingFull(): number {
+    if (this.nxo) return this.nxo.swingFull();
+    return this.swing(true);
+  }
+
   swing(power = false, overhead = false, special = false, volley = false, chargePose = false, comboStroke = false, forehandSpecial = false, forcedAlternate?: boolean): number {
     // `special`: ataque especial SMASH (remate con salto si el personaje tiene esa animación)
     // `volley`: volea en la red (clip propio si el personaje lo tiene; si no, el golpe normal)

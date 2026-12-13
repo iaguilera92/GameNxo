@@ -1,3 +1,5 @@
 
 --- GLOBO DISPARADO triple de alto (12-11-2026) ---
 BallState.g (gravedad propia del vuelo, vuelve a la normal al botar, bote reescalado) y NET_DUEL.lobApex 420: el globo cargado al maximo (golpe normal y duelo) sube ~470 u (antes ~150) en el MISMO tiempo de vuelo (~1,0-1,2 s) con highLob. g viaja en game:hit (frontend/backend protocol + guard.ts sanitizeBall, mirror lo conserva). Prediccion del remate y caida usan s.g. MAX_LOB.zoomOut 0.3 y lobZoomOut 0.38 (camara mas lejos). Probado en headless (stepBall): cae en la esquina elegida para usuario y bot, ambos lados. Online sin probar.
+
+(12-12-2026) ULTI ACIDO, bote e impacto: ImpactFx precarga tambien acid-bounce.webp. En el contacto con el rival se reproduce el bote liquido y el charco en el punto de contacto aunque la pelota no alcance a tocar el suelo; sigue siendo visual, no altera fisica ni trayectoria. Carga de la cinematica: 18 particulas, rayos y aura verdes, acentos morados en solo 8% de particulas. Aplica con el mismo FX a usuario (de espaldas), bot (de frente) y rival online (vista espejada).

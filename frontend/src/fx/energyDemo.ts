@@ -70,7 +70,8 @@ const H_LIFT = 240; // (18-11-2026, usuario) salto más alto (120 → 190 → 24
 // (18-11-2026, usuario) toT = espera tras el golpe antes de correr a la T; run = lo que tarda en llegar a la T
 // (18-11-2026, usuario) salto más largo (0,55 → 0,75 s) y la bola amarilla lo cubre recién a los `cover` s del salto (se ve cómo salta)
 // (18-11-2026) tornado = lo que dura la hoja del tornado (8 cuadros); el globo vuela fly (más largo para que todo calce)
-const H_T = { lift: 0.75, fly: 2.2, hover: 0.5, tornado: 0.96, knockMs: 420, toT: 0.3, run: 0.6 };
+// (09-12-2026, usuario) fly 2,2 → 2,45: al llegar a la T caben el cuadro 1 y los 0,6 s del cuadro 2 de golpes-8 antes de saltar
+const H_T = { lift: 0.75, fly: 2.45, hover: 0.5, tornado: 0.96, knockMs: 420, toT: 0.3, run: 0.6 };
 /** (18-11-2026) la T de su campo (línea de saque con la línea central): desde ahí salta al smash */
 // (18-11-2026, usuario) un poco más atrás de la T (0,538 → 0,64 del campo desde la red)
 const T_POS = { x: NET_X - (NET_X - COURT.left) * 0.64, y: (COURT.top + COURT.bottom) / 2 };
@@ -89,6 +90,8 @@ const H_PAL = { core: HURRICANE_COL.core, light: HURRICANE_COL.light, cyan: HURR
 // (17-11-2026, usuario) los 3 peloteos duran 3,5 s, como en el partido: 3 × (out + backA + backB) = 3 × 1,167 s (antes 3 × 1,0 s)
 const T = { wait: 0.3, inA: 0.32, inB: 0.18, /* (17-11-2026, usuario) la pelota de la máquina llega antes */ /* (18-11-2026, usuario) peloteo el doble de rápido */ backA: 0.193, backB: 0.128, out: 0.263, grow: 0.5, final: 0.6, endHold: 1.0 };
 const SWING_LEAD = 0.14;
+/** (09-12-2026) golpes-3 desde su cuadro 1 hasta el impacto (cuadro 6 a 15 fps) */
+const FULL_SWING_LEAD = 0.33;
 const MUZZLE_Z = 59;
 const HIT_Z = 60;
 /** velo de la máquina noqueada (máximo) */
@@ -475,17 +478,20 @@ export class EnergyDemo {
       } else this.startCharge();
       return;
     }
-    if (!this.swung && t >= hitAt - SWING_LEAD) this.swing();
+    // (09-12-2026, usuario) BOLA DE ENERGÍA: golpes-3 ENTERO (desde su cuadro 1) en cada pelota del peloteo: arranca antes (lo que tarda en llegar al impacto)
+    if (!this.swung && t >= hitAt - (this.hur ? SWING_LEAD : FULL_SWING_LEAD)) this.swing();
     if (t >= hitAt) this.strike();
   }
 
   private swing() {
     this.swung = true;
-    // (21-11-2026, usuario) BOLA DE ENERGÍA: el SEGUNDO golpe (round 1) es de REVÉS (facing -1), como en el partido; los demás, de derecha
-    const back = !this.hur && this.round === 1;
-    this.h.pl.facing = back ? -1 : 1;
-    this.h.pl.swing(false, true); // (cambio 868) derecha / revés fuerte, no remate: en la Tienda no está su clip y no golpeaba
-    if (back) this.h.scene.time.delayedCall(300, () => (this.h.pl.facing = 1));
+    // (09-12-2026, usuario) BOLA DE ENERGÍA: siempre golpes-3 (derecha fuerte) entero, sin el revés del 2.º golpe; el HURACÁN, su golpe de siempre
+    if (!this.hur) {
+      this.h.pl.facing = 1;
+      if (this.h.pl.swingFull()) return;
+    }
+    this.h.pl.facing = 1;
+    this.h.pl.swing(false, true); // (cambio 868) derecha fuerte, no remate: en la Tienda no está su clip y no golpeaba
   }
 
   // ------------------------------------------------------------------ la carga (la del partido, 1,8 s)
@@ -526,8 +532,11 @@ export class EnergyDemo {
         pl.infernoRelease();
         pl.setCharging(false);
         pl.facing = 1;
-        if (this.power === 'helicopter' && pl.infernoHold()) pl.infernoPre(); // (09-12-2026, usuario) TORNADO: el 1.er golpe con el swing de la ULTI (cuadros 5 a 8), no el smash
-        pl.swing(false, true, false, false, true); // (cambio 868) desde la pose de carga, no remate: en la Tienda no está su clip y no golpeaba
+        // (09-12-2026, usuario) TORNADO y BOLA DE ENERGÍA: el 1.er golpe con el swing de la ULTI (ulti-1), no el golpe fuerte
+        if ((this.power === 'helicopter' || this.power === 'energy') && pl.infernoHold()) {
+          pl.infernoPre();
+          pl.swing(true, false, false, false);
+        } else pl.swing(false, true, false, false, true); // (cambio 868) desde la pose de carga, no remate: en la Tienda no está su clip y no golpeaba
         // (21-11-2026, usuario) HURACÁN, como en el partido: la raqueta arranca ENERGY_RALLY.swingLeadMs ANTES del contacto; la pelota y todos los efectos del
         // golpe salen en el contacto (antes salían a la vez que el swing, con la raqueta aún lejos)
         if (this.hur) {
@@ -1079,9 +1088,10 @@ export class EnergyDemo {
     // (09-12-2026, usuario) en la T, cuadro 2 de golpes-8 (se agacha) durante HURRICANE.prepHoldMs: zoom chico y empieza a ponerse amarillo
     const prepAt = jumpAt - HURRICANE.prepHoldMs / 1000;
     const coverAtS = H_T.tornado * (4 / TORNADO_ART.frames);
-    if (!this.hStage2 && t >= prepAt && !this.jumped) {
+    // el cuadro 2 sale recién cuando ya llegó a la T (con el cuadro 1 puesto): antes, si llegaba tarde, se lo saltaba
+    if (!this.hStage2 && this.hPoseOk && t >= prepAt && !this.jumped) {
       this.hStage2 = true;
-      if (this.hPoseOk) this.h.pl.rematePose(1);
+      this.h.pl.rematePose(1);
     }
     this.tintBody(t, prepAt, jumpAt + coverAtS - 0.12);
     this.setHZoom(Math.min(1, Math.max(0, (t - prepAt) / (HURRICANE.zoomInMs / 1000))));

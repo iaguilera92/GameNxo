@@ -14,7 +14,7 @@ import { fillCircleLite } from '../ui/roundRect';
  *                 justo antes de salir disparada.
  * Todo se crea UNA vez (pool) y se anima con tiempo real (el partido está congelado).
  */
-const ORBS = 12; // (18-11-2026) 18 → 12 (rendimiento)
+const ORBS = 24; // (09-12-2026, usuario) el DOBLE de partículas en la carga de las 3 ULTIS LEGENDARIAS (antes 12; 18-11-2026: 18 → 12)
 const GLOW = 'fx-energy-glow';
 
 export interface EnergyFocus {

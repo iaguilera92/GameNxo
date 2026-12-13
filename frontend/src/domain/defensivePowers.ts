@@ -35,12 +35,12 @@ export const DEFENSIVE_POWERS: DefensivePowerDef[] = [
   { id: 'skate', name: 'PATINAJE', desc: 'Patinas hasta la pelota dejando un camino de hielo que se derrite.', color: 0xa6dcff, css: '#e6f7ff' },
   // (18-11-2026) RELÁMPAGO: DEFENSIVO ÉPICO (solo dinero real)
   { id: 'lightning', name: 'RELÁMPAGO', desc: 'Te vuelves azul neón y te conviertes en un rayo que llega a la pelota dejando una estela de rayos en el suelo; devuelves con un revés.', color: 0x2f9bff, css: '#bfe3ff' },
+  // (12-12-2026) ALAS DE FUEGO: junto a RELÁMPAGO en el selector.
+  { id: 'wings', name: 'ALAS DE FUEGO', desc: 'Te salen alas de fuego y vuelas en arco hasta la pelota soltando plumas encendidas; caes con una explosión de fuego y la devuelves.', color: 0xff7a1a, css: '#ffd0a0' },
   // (18-11-2026) DEFENSIVO LEGENDARIO (precio de toda legendaria). (09-12-2026, usuario) METEORO reemplaza a TIEMPO LENTO: mismo id ('slowmo', no se
   // cambia nunca: lo comprado se conserva), otro nombre y otro movimiento (fx/meteorFx.ts)
   { id: 'slowmo', name: 'METEORO', desc: 'Saltas altísimo y caes sobre la pelota como un meteoro de fuego: el impacto sacude la cancha y la devuelves.', color: 0xff6a1a, css: '#ffc59a' },
-  { id: 'flash', name: 'FLASH', desc: 'Congela la jugada, envuelve la pelota con un círculo de luz y reaparece para devolverla de revés.', color: 0xe9ccff, css: '#f6eaff' },
-  // (03-12-2026, usuario) ALAS DE FUEGO: DEFENSIVO LEGENDARIO (fx/fireWings.ts)
-  { id: 'wings', name: 'ALAS DE FUEGO', desc: 'Te salen alas de fuego y vuelas en arco hasta la pelota soltando plumas encendidas; caes con una explosión de fuego y la devuelves.', color: 0xff7a1a, css: '#ffd0a0' },
+  { id: 'flash', name: 'SAMURAI', desc: 'Congela la jugada, envuelve la pelota con un círculo de luz y reaparece para devolverla de revés.', color: 0xe9ccff, css: '#f6eaff' },
   // (usuario) EMBESTIDA: DEFENSIVO ÉPICO del PERRO (id fijo 'perro'; hojas perro-dash y perro-embestida). Solo en MASCOTAS
   { id: 'perro', name: 'EMBESTIDA', desc: 'Se congela la jugada: James corre hasta la pelota y la devuelve de un coletazo.', color: 0xffb347, css: '#ffd9a0', pet: 'perro' },
   // (09-12-2026, usuario) COLETAZO: DEFENSIVO ÉPICO de FLACA (id fijo 'flaca'; hojas flaca-dash y flaca-coletazo). Solo en MASCOTAS

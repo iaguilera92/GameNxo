@@ -76,8 +76,8 @@ const HIT_FX_SCALE: Record<ImpactTier, number> = { soft: 0.8, medium: 1, strong:
  * (hacia quien recibe visto desde arriba): para tu saque (va hacia arriba de la pantalla) se voltea en vertical.
  */
 export const SERVE_FX = { key: 'fx-saque', file: 'assets/fx/saque-impacto.webp', frame: 320, frames: 8, fps: 24, scale: 1 } as const;
-export const SPIN_SERVE_FX = { key: 'fx-saque-spin-orbit', file: 'assets/fx/saque-spin-orbit.png' } as const;
-export const CHARGE_PERFECT_FX = { key: 'fx-carga-perfecta-impacto', file: 'assets/fx/carga-perfecta-impacto.png' } as const;
+export const SPIN_SERVE_FX = { key: 'fx-saque-spin-orbit', file: 'assets/fx/saque-spin-orbit.webp' } as const;
+export const CHARGE_PERFECT_FX = { key: 'fx-carga-perfecta-impacto', file: 'assets/fx/carga-perfecta-impacto.webp' } as const;
 
 export function queueHitFx(load: Phaser.Loader.LoaderPlugin) {
   if (!load.textureManager.exists(HIT_FX.key)) load.spritesheet(HIT_FX.key, HIT_FX.file, { frameWidth: HIT_FX.frame, frameHeight: HIT_FX.frame });

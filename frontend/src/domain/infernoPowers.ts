@@ -6,7 +6,7 @@
  * - Sin elegir, cada personaje usa el suyo: Mai = hielo; el resto = fuego.
  * - Solo cambia cómo se ve la bola y sus efectos (fx/InfernoFx.ts, fx/ImpactFx.ts); el golpe es el mismo.
  */
-export type InfernoPower = 'default' | 'fire' | 'ice' | 'wind' | 'lightning' | 'tulip' | 'shadow' | 'light' | 'ultra' | 'barrage' | 'energy' | 'hurricane' | 'helicopter';
+export type InfernoPower = 'default' | 'fire' | 'ice' | 'wind' | 'lightning' | 'tulip' | 'shadow' | 'light' | 'ultra' | 'barrage' | 'acid' | 'meteor' | 'energy' | 'hurricane' | 'helicopter';
 
 export interface InfernoPowerDef {
   id: InfernoPower;
@@ -40,6 +40,10 @@ export const INFERNO_POWERS: InfernoPowerDef[] = [
   // (17-11-2026) RÁFAGA: SIN hoja de sprites. La pelota real en el centro y una ráfaga de pelotas fantasma alrededor y detrás
   // (fx/InfernoFx.ts BarrageFx). Solo visual, el golpe es el mismo.
   { id: 'barrage', name: 'RÁFAGA', ball: 'RÁFAGA DE PELOTAS', desc: 'Una ráfaga de pelotas que arrasa con todo.', color: 0xd8ff3a, css: '#eaff8a' },
+  { id: 'acid', name: 'ÁCIDO', ball: 'BOLA DE ÁCIDO', desc: 'Una esfera viscosa verde que burbujea y salpica.', color: 0x7dff2e, css: '#d6ff9a' },
+  // (12-12-2026, usuario) METEORITOS: ULTI ÉPICA. SIN hoja de sprites (por código, fx/InfernoFx.ts): la pelota se ve como un meteoro y detrás caen
+  // 3 o 4 rocas ardientes en la mitad rival, con sombras que avisan dónde pegan. Solo visual, el golpe es el mismo.
+  { id: 'meteor', name: 'METEORITOS', ball: 'LLUVIA DE METEORITOS', desc: 'Cae como un meteoro y arrastra una lluvia de rocas ardientes.', color: 0xff7a1a, css: '#ffc27a' },
   // (17-11-2026) BOLA DE ENERGÍA: primera ULTI LEGENDARIA. SIN hoja de sprites (esfera blanca y celeste por código, fx/InfernoFx.ts).
   // Trae una CINEMÁTICA EXTRA (fx/energyBallCine.ts + logic/EnergyRally.ts): carga de 6 s con la Zona encendida, peloteo
   // automático a larga distancia con 3 estiradas del rival y la bola gigante final. El golpe (aturdido + raqueta fuera) es el

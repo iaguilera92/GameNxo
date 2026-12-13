@@ -1,4 +1,4 @@
-import Phaser from 'phaser';
+﻿import Phaser from 'phaser';
 import { CHARGE_FULL_BURST } from '../domain/chargeFx';
 import { NetView } from './NetView';
 import { ALLEY, COURT, GRAVITY, HIT_MAX_Z, HIT_RANGE, LUNGE_ARM, NET_HEIGHT, NET_OVERHANG, NET_X, PLAYER_SPEED, SHOT_SPEED, SIDE_MARGIN, SMASH_SPEED_MULT } from '../config';
@@ -30,10 +30,10 @@ import { getProfile } from '../logic/Profile';
 import type { DefensivePower } from '../domain/defensivePowers';
 import { type SmashPower, smashArmedGlow } from '../domain/smashPowers';
 import { SMASH_LOOK, smashCine } from './smashFx';
-import { INFERNO_LOOK, InfernoFire, type FxElement, type InfernoElement, infernoCine, infernoImpactFx, infernoSound, playUltiFile } from './InfernoFx';
+import { INFERNO_LOOK, InfernoFire, type FxElement, type InfernoElement, infernoCine, infernoImpactFx, infernoSound, playUltiFile, specialUltiSound } from './InfernoFx';
 import { bounceImpactFx, defensiveImpactFx, infernoGroundFx, powerImpactFx, queueBounceFx, queueDefensiveImpactFx, queueSpecialImpactFx, queueStunImpactFx, queueUltiImpactFx, specialImpactFx, ultiImpactFx } from './ImpactFx';
 import { playImpact, playServeImpact, queueHitFx } from './shotFx';
-import { METEOR, applySuperJump, meteorLand, meteorPose, meteorTakeoff, meteorTrail } from './meteorFx';
+import { METEOR, METEOR_PREP, METEOR_PREP_S, applySuperJump, meteorLand, meteorPose, meteorTakeoff, meteorTrail } from './meteorFx';
 import type { DemoRect, PowerDemo } from '../ui/PowerDialog';
 import { type TrailFx, type TrailLook, TrailParticles, drawRibbon } from './ballTrailFx';
 import { EnergyDemo } from './energyDemo';
@@ -74,7 +74,7 @@ const DASH_BACK_REACH = 150;
 const BOUNDS = { xMin: P_X[0], xMax: P_X[1], yMin: Y_MIN, yMax: Y_MAX };
 const BOX = { xMin: P_X[0] - DASH_BACK_REACH, xMax: P_X[1] + 30, yMin: Y_MIN - 30, yMax: Y_MAX + 30 };
 /** de dónde sale la pelota (boca de la máquina) y dónde está su base */
-const MACHINE_X = COURT.right + 55;
+const MACHINE_X = COURT.right - 30; // (12-12-2026) 35 unidades más adelante hacia la T para que la demo se vea mejor.
 const MUZZLE_Z = 59;
 /**
  * (17-11-2026, usuario: "la máquina tira muy lento") velocidad del tiro de la máquina en las demos de ESPECIAL / ULTI / CARGANDO GOLPE
@@ -1451,8 +1451,8 @@ class DefensiveDemo implements PowerDemo {
     wingsTakeoff(this.st, from.x, from.y);
     const jump = { f: 0 }; // (09-12-2026, usuario) los cuadros del salto del SUPER SMASH, como en el partido
     applySuperJump(this.pl, 0, jump);
-    this.snd('dash-jump');
-    const wings = new FireWings(this.st, this.pl);
+    this.snd('jump-super-smash', 0.55); // (10-12-2026, usuario) el sonido del salto del SUPER SMASH
+    const wings = new FireWings(this.st, this.pl, true); // (10-12-2026) de espaldas: las alas delante del cuerpo
     let landed = false;
     let t = 0;
     return {
@@ -1491,25 +1491,43 @@ class DefensiveDemo implements PowerDemo {
 
   /** (09-12-2026, usuario) METEORO: salto altísimo hasta quedar sobre la pelota y caída en picada de fuego (los mismos pasos que el partido: fx/meteorFx.ts). */
   private execMeteor(): Run | null {
-    const plan = this.plan(METEOR.airMin + 0.06);
-    if (!plan) return null;
+    // (10-12-2026, usuario) como en el partido: cuadro 1 y el 2 quieto 0,3 s en el suelo (METEOR_PREP) y despega con el 4
+    const prepS = this.pl.rematePose(0) ? METEOR_PREP_S : 0;
+    const plan = this.plan(METEOR.airMin + 0.06 + prepS);
+    if (!plan) {
+      if (prepS) this.pl.releaseRemate();
+      return null;
+    }
     const from = { x: this.pa.x, y: this.pa.y };
     const to = { x: clamp(plan.x - 18, P_X[0], P_X[1]), y: clamp(plan.y, Y_MIN, Y_MAX) };
-    const dur = clamp(plan.t - 0.06, METEOR.airMin, METEOR.airMax);
+    const dur = clamp(plan.t - 0.06 - prepS, METEOR.airMin, METEOR.airMax);
     this.pl.setMoving(false, 0);
-    meteorTakeoff(this.st, from.x, from.y);
     const jump = { f: 0 }; // (09-12-2026, usuario) los cuadros del salto del SUPER SMASH, como en el partido
-    applySuperJump(this.pl, 0, jump);
-    this.snd('dash-jump');
+    const takeoff = () => {
+      meteorTakeoff(this.st, from.x, from.y);
+      applySuperJump(this.pl, 0, jump);
+      this.snd('jump-super-smash', 0.55); // (10-12-2026, usuario) el sonido del salto del SUPER SMASH
+    };
+    if (!prepS) takeoff();
+    let f1 = false;
     let landed = false;
-    let t = 0;
+    let t = -prepS;
     return {
       hitAt: plan.t,
       swingAt: plan.t - SWING_LEAD,
       facing: 0,
       update: (dt) => {
+        const was = t;
         t += dt;
         if (landed) return;
+        if (t < 0) {
+          if (!f1 && t >= -prepS + METEOR_PREP.f1) {
+            f1 = true;
+            this.pl.rematePose(1);
+          }
+          return;
+        }
+        if (was < 0) takeoff();
         const k = Math.min(1, t / dur);
         const po = meteorPose(from, to, k);
         this.pa.x = po.x;
@@ -1943,7 +1961,7 @@ class DefensiveDemo implements PowerDemo {
       this.elFx?.setElement(el);
       rb.setPower(true);
       rb.setKind('normal', true);
-      if (el === 'kraken' || el === 'dragon' || el === 'lava' || el === 'paint' || el === 'prism' || el === 'comet') {
+      if (el === 'kraken' || el === 'dragon' || el === 'lava' || el === 'pixel' || el === 'paint' || el === 'prism' || el === 'comet') {
         const p = project(b.x, b.y, b.z);
         smashStrikeFx(this.st, el, p.sx, p.sy, p.s, 3500);
       } else {
@@ -1953,7 +1971,9 @@ class DefensiveDemo implements PowerDemo {
       // (18-11-2026, usuario) ESPECIAL de SOMBRA o de LUZ: su propio golpe (especial-sombra-luz)
       const own = (el === 'shadow' || el === 'light') && this.scene.cache.audio.exists('especial-sombra-luz');
       // (20-11-2026, usuario) ESPECIAL DRAGÓN: ulti-fuego recortado como en la ULTI
-      if (!(el === 'dragon' && playUltiFile(this.scene, 'ulti-fuego', 0.9))) this.snd(own ? 'especial-sombra-luz' : 'golpe-fuerte', 0.9);
+      // (10-12-2026, usuario) LAVA como DRAGÓN; KRAKEN con ulti-hielo
+      const ultiSnd = specialUltiSound(el);
+      if (!(ultiSnd && playUltiFile(this.scene, ultiSnd, 0.9))) this.snd(own ? 'especial-sombra-luz' : 'golpe-fuerte', 0.9);
       this.shake(5);
     }
   }
@@ -2073,10 +2093,11 @@ class DefensiveDemo implements PowerDemo {
     this.ball.vx *= 0.55;
     this.ball.vz = 230;
     const mp = project(MACHINE_X, LAT_C);
+    const hit = project(MACHINE_X, LAT_C, MACHINE_HIT_Z);
     const ks = mp.s * VIEW.CHAR_K;
-    const my = mp.sy - 70 * ks;
-    powerImpactFx(this.st, 'inferno', mp.sx, my, mp.s * 1.2, el as FxElement, mp.sy);
-    if (el !== 'fire') infernoImpactFx(this.st, mp.sx, my, mp.s * 1.3, el);
+    powerImpactFx(this.st, 'inferno', hit.sx, hit.sy, mp.s * 1.2, el as FxElement, mp.sy);
+    if (el === 'tulip') this.fireBall?.hideTulipAfterImpact();
+    if (el !== 'fire') infernoImpactFx(this.st, hit.sx, hit.sy, mp.s * 1.3, el);
     this.shake(12);
     this.flash(120, INFERNO_LOOK[el].cine.flashTint ?? 0xfff1c8);
     this.snd('golpe-fuerte', 1);

@@ -43,7 +43,7 @@ export function botKitFor(skin: string | undefined): BotKit {
  */
 const BOT_DEFENSIVES: DefensivePower[] = ['dash', 'blink', 'shadow', 'jump', 'flip', 'skate'];
 const SMASHES: SmashPower[] = ['default', 'fire', 'ice', 'wind', 'lightning', 'shadow', 'light', 'comet', 'dragon']; // comet (épica) y dragon (legendaria) quedan fuera por `allowed`
-const INFERNOS: InfernoPower[] = ['default', 'fire', 'ice', 'wind', 'lightning', 'tulip', 'shadow', 'light', 'ultra', 'barrage']; // shadow = ULTI de SOMBRA, light = ULTI de LUZ, ultra = ULTRA EFECTO, barrage = RÁFAGA (17-11-2026)
+const INFERNOS: InfernoPower[] = ['default', 'fire', 'ice', 'wind', 'lightning', 'tulip', 'shadow', 'light', 'ultra', 'barrage', 'acid', 'meteor']; // shadow = ULTI de SOMBRA, light = ULTI de LUZ, ultra = ULTRA EFECTO, barrage = RÁFAGA (17-11-2026)
 const CHARGES: ChargeFxId[] = ['classic', 'fire', 'energy', 'tulip'];
 const COLORS: CharColorId[] = ['azul', 'verde', 'morado', 'dorado', 'sombra'];
 

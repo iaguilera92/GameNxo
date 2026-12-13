@@ -1,4 +1,4 @@
-import type Phaser from 'phaser';
+﻿import type Phaser from 'phaser';
 import type { ItemRarity } from '../domain/shopCatalog';
 import { strokeRoundRect } from './roundRect';
 
@@ -12,7 +12,7 @@ import { strokeRoundRect } from './roundRect';
  *   - `tint` (tarjetas de la Tienda): el fondo se tiñe del color de la rareza desde abajo (degradado) y lleva una franja de luz arriba;
  *   - una gema en el centro del borde de arriba (rombo del color de la rareza) que la identifica de un vistazo;
  *   - adornos que crecen con la rareza: especial = muescas en las esquinas de arriba; épica = gemas en las 4 esquinas;
- *     legendaria = gemas doradas grandes en las 4 esquinas, corona en la gema de arriba y doble brillo exterior.
+ *     legendaria = gemas doradas grandes en las 4 esquinas, fondo dorado con brillo diagonal y doble brillo exterior (sin corona, 12-2026).
  */
 export const RARITY_STYLE: Record<ItemRarity, { main: number; light: number; dark: number; width: number; glow: number; inner: boolean; studs: boolean }> = {
   default: { main: 0x9fb0cf, light: 0xe9f0fb, dark: 0x2a3550, width: 3.5, glow: 0, inner: true, studs: false },
@@ -38,22 +38,6 @@ function gem(g: Phaser.GameObjects.Graphics, cx: number, cy: number, r: number, 
   g.fillStyle(0xffffff, 0.95).fillCircle(cx - r * 0.25, cy - r * 0.4, Math.max(1, r * 0.18));
 }
 
-/** Corona pequeña (legendaria) sobre (cx, cy). */
-function crown(g: Phaser.GameObjects.Graphics, cx: number, cy: number, s: number, S: (typeof RARITY_STYLE)[ItemRarity]) {
-  const p = [
-    { x: cx - s, y: cy + s * 0.55 },
-    { x: cx - s, y: cy - s * 0.35 },
-    { x: cx - s * 0.5, y: cy + s * 0.1 },
-    { x: cx, y: cy - s * 0.65 },
-    { x: cx + s * 0.5, y: cy + s * 0.1 },
-    { x: cx + s, y: cy - s * 0.35 },
-    { x: cx + s, y: cy + s * 0.55 },
-  ];
-  g.fillStyle(S.dark, 1).fillPoints(p.map((q) => ({ x: q.x + (q.x - cx) * 0.18, y: q.y + (q.y - cy) * 0.18 })), true);
-  g.fillStyle(S.main, 1).fillPoints(p, true);
-  g.fillStyle(S.light, 1).fillCircle(cx, cy - s * 0.65, s * 0.18).fillCircle(cx - s, cy - s * 0.35, s * 0.15).fillCircle(cx + s, cy - s * 0.35, s * 0.15);
-}
-
 /**
  * Dibuja el marco de `rarity` sobre el rectángulo (x, y, w, h) de esquinas `r`. `tint` = además tiñe el fondo (tarjetas de la Tienda; va
  * debajo del contenido: dibujar en el Graphics del fondo).
@@ -70,7 +54,25 @@ export function drawRarityFrame(g: Phaser.GameObjects.Graphics, x: number, y: nu
       const top = y + h * (0.3 + (0.7 * i) / bands);
       g.fillStyle(S.main, 0.035 + t * 0.01).fillRoundedRect(x + 2, top, w - 4, y + h - 2 - top, { tl: 0, tr: 0, bl: r - 2, br: r - 2 });
     }
+    // (usuario) LEGENDARIA: fondo más dorado (capas extra de oro) y un destello diagonal; todo estático (la tarjeta se hornea a textura)
+    if (t === 3) {
+      const gold = 0xffc12e;
+      for (let i = 0; i < bands; i++) {
+        const top = y + h * (0.12 + (0.88 * i) / bands);
+        g.fillStyle(gold, 0.09).fillRoundedRect(x + 2, top, w - 4, y + h - 2 - top, { tl: 0, tr: 0, bl: r - 2, br: r - 2 });
+      }
+      g.fillStyle(0xfff4c2, 0.13).fillRoundedRect(x + 4, y + 4, w - 8, h * 0.3, { tl: r - 4, tr: r - 4, bl: 0, br: 0 });
+      // destello diagonal (dos franjas de luz)
+      const d = h * 0.35;
+      for (const [off, wd, al] of [[0.3, 0.14, 0.13], [0.5, 0.05, 0.16]] as const) {
+        const x0 = x + w * off;
+        g.fillStyle(0xffffff, al).fillPoints([{ x: x0 + d, y: y + 6 }, { x: x0 + d + w * wd, y: y + 6 }, { x: x0 + w * wd, y: y + h - 6 }, { x: x0, y: y + h - 6 }].map((q) => ({ x: Math.min(x + w - 6, Math.max(x + 6, q.x)), y: q.y })), true);
+      }
+      // chispas
+      for (const [fx, fy, fr] of [[0.18, 0.2, 2.2], [0.82, 0.32, 2.6], [0.7, 0.78, 2], [0.28, 0.7, 1.6]] as const) g.fillStyle(0xffffff, 0.8).fillCircle(x + w * fx, y + h * fy, fr);
+    }
     // franja de luz arriba (cristal)
+
     g.fillStyle(S.light, 0.07 + t * 0.02).fillRoundedRect(x + 4, y + 4, w - 8, Math.min(30, h * 0.16), { tl: r - 4, tr: r - 4, bl: 6, br: 6 });
   }
   // brillo exterior (doble en la legendaria)
@@ -103,6 +105,5 @@ export function drawRarityFrame(g: Phaser.GameObjects.Graphics, x: number, y: nu
   // gema central arriba (sello de la rareza); la legendaria lleva corona
   if (!small) {
     gem(g, x + w / 2, y, soft ? 4.5 : 7 + t * 1.2, S);
-    if (t === 3 && !soft) crown(g, x + w / 2, y - 17, 9, S);
   }
 }

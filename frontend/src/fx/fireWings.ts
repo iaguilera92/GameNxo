@@ -3,7 +3,7 @@ import { VIEW, project } from '../view/projection';
 import { type FxStage, dust } from './defensiveFx';
 
 /**
- * (03-12-2026, usuario) ALAS DE FUEGO: DEFENSIVO LEGENDARIO. Al personaje le salen dos alas de fuego que aletean mientras vuela en arco
+ * (12-12-2026) ALAS DE FUEGO: DEFENSIVO ÉPICO. Al personaje le salen dos alas de fuego que aletean mientras vuela en arco
  * hasta la pelota, suelta plumas / brasas encendidas por el camino y cae con una explosión de fuego. Lo usan el partido (usuario, rival
  * online) y la demostración de PERSONALIZAR / Tienda (fx/powerDemo.ts): se ve igual en los dos.
  *
@@ -18,12 +18,15 @@ const rand = Phaser.Math.FloatBetween;
 const WING: ReadonlyArray<readonly [number, number]> = [
   [0, 0], [16, -22], [38, -46], [66, -66], [96, -78], [118, -80], [104, -62], [116, -54], [96, -42], [108, -32], [84, -24], [94, -12], [66, -8], [72, 4], [40, 2], [18, 6],
 ];
+/** (10-12-2026, usuario: "que se noten más las alas") envergadura x1,3 y una capa de resplandor más; contorno claro en la capa principal */
+const WING_SCALE = 1.3;
 const LAYERS: ReadonlyArray<readonly [number, number, number]> = [
   // [escala, color, alfa]: de afuera (rojo anaranjado) hacia adentro (amarillo casi blanco)
-  [1.12, 0xff3c0a, 0.42],
-  [1, 0xff7a1a, 0.62],
-  [0.74, 0xffb030, 0.78],
-  [0.46, 0xffe68a, 0.9],
+  [1.32, 0xff2a00, 0.24], // resplandor exterior
+  [1.12, 0xff3c0a, 0.55],
+  [1, 0xff7a1a, 0.78],
+  [0.74, 0xffb030, 0.88],
+  [0.46, 0xffe68a, 0.95],
 ];
 
 type WingActor = Phaser.GameObjects.Container;
@@ -37,7 +40,8 @@ export class FireWings {
     return this.dead;
   }
 
-  constructor(private readonly st: FxStage, private readonly ch: WingActor) {
+  /** `front`: delante del cuerpo (personaje de ESPALDAS: tú y tu compañero; si no, el cuerpo tapaba las alas). De frente (el rival), detrás */
+  constructor(private readonly st: FxStage, private readonly ch: WingActor, private readonly front = false) {
     this.g = st.add.graphics().setBlendMode(ADD);
     this.g.setScale(0.2);
     st.tweens.add({ targets: this.g, scale: 1, duration: 160, ease: 'Back.easeOut' });
@@ -51,7 +55,7 @@ export class FireWings {
     const k = Math.abs(this.ch.scaleY) || 1;
     const x = this.ch.x;
     const y = this.ch.y - 98 * k;
-    this.g.setPosition(x, y).setDepth(this.ch.depth - 0.5);
+    this.g.setPosition(x, y).setDepth(this.ch.depth + (this.front ? 0.5 : -0.5));
     this.g.clear();
     // aleteo: rápido y amplio (sube / baja), con un temblor de llama
     const flap = Math.sin(this.t * 17);
@@ -64,13 +68,14 @@ export class FireWings {
           const jy = py + Math.cos(this.t * 33 + px) * 2.2;
           const rx = jx * Math.cos(ang) - jy * Math.sin(ang);
           const ry = (jx * Math.sin(ang) + jy * Math.cos(ang)) * sy;
-          return { x: side * rx * sc * k, y: ry * sc * k };
+          return { x: side * rx * sc * k * WING_SCALE, y: ry * sc * k * WING_SCALE };
         });
         this.g.fillStyle(col, al * (0.85 + Math.random() * 0.15)).fillPoints(pts, true);
+        if (sc === 1) this.g.lineStyle(2.5 * k, 0xfff2c0, 0.75).strokePoints(pts, true, true); // contorno: el ala se lee contra cualquier cancha
       }
     }
     // brillo del hombro (de donde nacen las alas)
-    this.g.fillStyle(0xfff2c0, 0.85).fillCircle(0, 0, 9 * k);
+    this.g.fillStyle(0xfff2c0, 0.9).fillCircle(0, 0, 11 * k);
     // plumas / brasas que caen por el camino
     this.emberAt += dt;
     while (this.emberAt > 0.03) {
@@ -81,14 +86,14 @@ export class FireWings {
 
   private ember(x: number, y: number, k: number) {
     const side = Math.random() < 0.5 ? -1 : 1;
-    const ex = x + side * rand(20, 100) * k;
+    const ex = x + side * rand(20, 130) * k;
     const ey = y + rand(-60, 10) * k;
     const feather = Math.random() < 0.4;
     const col = Math.random() < 0.5 ? 0xff8a1f : 0xffd24a;
     const o = feather
       ? this.st.add.ellipse(ex, ey, 14 * k, 5 * k, col, 0.95).setRotation(rand(-1, 1))
       : this.st.add.circle(ex, ey, rand(2, 4.5) * k, col, 0.95);
-    o.setBlendMode(ADD).setDepth(this.ch.depth - 0.6);
+    o.setBlendMode(ADD).setDepth(this.ch.depth + (this.front ? 0.4 : -0.6));
     this.st.tweens.add({ targets: o, x: ex + rand(-18, 18) * k, y: ey + rand(30, 70) * k, angle: feather ? rand(-120, 120) : 0, scale: 0.2, alpha: 0, duration: rand(380, 620), ease: 'Sine.easeIn', onComplete: () => o.destroy() });
   }
 
@@ -145,8 +150,8 @@ export function wingsLand(st: FxStage, x: number, y: number) {
  * Partido: alas que se dibujan solas cada fotograma (después de colocar a los personajes) durante `ms` y luego se cierran.
  * `stop()` las cierra antes (punto terminado, golpe).
  */
-export function attachFireWings(scene: Phaser.Scene, ch: WingActor, ms: number): FireWings {
-  const w = new FireWings(scene, ch);
+export function attachFireWings(scene: Phaser.Scene, ch: WingActor, ms: number, front = false): FireWings {
+  const w = new FireWings(scene, ch, front);
   let left = ms;
   const tick = (_t: number, delta: number) => {
     w.update(delta / 1000);

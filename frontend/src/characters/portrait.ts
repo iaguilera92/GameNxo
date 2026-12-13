@@ -29,8 +29,8 @@ const PORTRAITS: Partial<Record<SkinId, PortraitDef>> = {
     key: 'portrait-nxo',
     file: 'personajes/Nxo/pj-nxo.webp',
     w: 1024, // (08-12-2026) retrato actualizado desde pj-nxo.png; croma verde quitado
-    h: 1535,
-    box: { x0: 118, y0: 15, x1: 992, y1: 1439 },
+    h: 1536,
+    box: { x0: 139, y0: 21, x1: 961, y1: 1486 },
   },
   mai: {
     key: 'portrait-mai',

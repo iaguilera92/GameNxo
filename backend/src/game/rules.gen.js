@@ -1,5 +1,5 @@
 // GENERADO por frontend/tools/build-server-rules.mjs (cambio 830): NO editar. Reglas del juego para el servidor.
-// huella: 7cf49b5eae0cc6eb
+// huella: fe8c600ad0c9fbf3
 // archivos: ../backend/src/friends/playerName.ts src/characters/catalog.ts src/config.ts src/domain/account.ts src/domain/battlePass.ts src/domain/battlePassConfig.ts src/domain/battlePassState.ts src/domain/charColors.ts src/domain/characterPassives.ts src/domain/chargeFx.ts src/domain/chest.ts src/domain/coins2v2.ts src/domain/dailyLogin.ts src/domain/dailyWheel.ts src/domain/defensivePowers.ts src/domain/earnings.ts src/domain/emotes.ts src/domain/friends.ts src/domain/infernoPowers.ts src/domain/league2v2.ts src/domain/league2v2State.ts src/domain/matchMissions.ts src/domain/matchRewards.ts src/domain/matchStats.ts src/domain/migrate.ts src/domain/operations.ts src/domain/pets.ts src/domain/player.ts src/domain/profileFrames.ts src/domain/profileWire.ts src/domain/ranked.ts src/domain/rankedBots.ts src/domain/rankedConfig.ts src/domain/rankedState.ts src/domain/riskMode.ts src/domain/serverBundle.ts src/domain/serverOps.ts src/domain/shopCatalog.ts src/domain/shopGift.ts src/domain/shopRotation.ts src/domain/smashPowers.ts src/domain/timeSource.ts src/domain/tutorial.ts src/domain/tutorialMatch.ts src/domain/tutorialMissions.ts src/domain/unlocks.ts src/domain/wheelConfig.ts src/domain/wheelState.ts src/domain/zoneProgress.ts
 // src/config.ts
 var MAX_LEVEL = 20;
@@ -350,6 +350,8 @@ function sanitizeLeague2v2(raw) {
 // src/domain/zoneProgress.ts
 var ZONE_STAT_KEYS = ["strength", "speed", "precision", "agility", "resistance"];
 var ZONE_STAT_MAX = 20;
+var ZONE_KNOCK_MAX = 10;
+var zoneStatMax = (stat) => stat === "speed" ? ZONE_KNOCK_MAX : ZONE_STAT_MAX;
 var ZONE_LEGACY_SKIN = "nxo";
 var emptyZoneStats = () => ({ strength: 0, speed: 0, precision: 0, agility: 0, resistance: 0 });
 var newZoneProgress = () => ({ rays: 0, stats: {} });
@@ -361,10 +363,10 @@ function cloneZoneProgress(z) {
   for (const [k, v] of Object.entries(z.stats)) stats[k] = { ...v };
   return { rays: z.rays, stats };
 }
-var level = (value) => typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(ZONE_STAT_MAX, Math.floor(value))) : 0;
+var level = (value, max = ZONE_STAT_MAX) => typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(max, Math.floor(value))) : 0;
 function sanitizeLevels(raw) {
   const r = raw && typeof raw === "object" ? raw : {};
-  return { strength: level(r.strength), speed: level(r.speed), precision: level(r.precision), agility: level(r.agility), resistance: level(r.resistance) };
+  return { strength: level(r.strength), speed: level(r.speed, ZONE_KNOCK_MAX), precision: level(r.precision), agility: level(r.agility), resistance: level(r.resistance) };
 }
 var SKIN_KEY = /^[a-z0-9_-]{1,24}$/;
 function sanitizeZoneProgress(raw) {
@@ -452,6 +454,10 @@ var INFERNO_POWERS = [
   // (17-11-2026) RÁFAGA: SIN hoja de sprites. La pelota real en el centro y una ráfaga de pelotas fantasma alrededor y detrás
   // (fx/InfernoFx.ts BarrageFx). Solo visual, el golpe es el mismo.
   { id: "barrage", name: "R\xC1FAGA", ball: "R\xC1FAGA DE PELOTAS", desc: "Una r\xE1faga de pelotas que arrasa con todo.", color: 14221114, css: "#eaff8a" },
+  { id: "acid", name: "\xC1CIDO", ball: "BOLA DE \xC1CIDO", desc: "Una esfera viscosa verde que burbujea y salpica.", color: 8257326, css: "#d6ff9a" },
+  // (12-12-2026, usuario) METEORITOS: ULTI ÉPICA. SIN hoja de sprites (por código, fx/InfernoFx.ts): la pelota se ve como un meteoro y detrás caen
+  // 3 o 4 rocas ardientes en la mitad rival, con sombras que avisan dónde pegan. Solo visual, el golpe es el mismo.
+  { id: "meteor", name: "METEORITOS", ball: "LLUVIA DE METEORITOS", desc: "Cae como un meteoro y arrastra una lluvia de rocas ardientes.", color: 16742938, css: "#ffc27a" },
   // (17-11-2026) BOLA DE ENERGÍA: primera ULTI LEGENDARIA. SIN hoja de sprites (esfera blanca y celeste por código, fx/InfernoFx.ts).
   // Trae una CINEMÁTICA EXTRA (fx/energyBallCine.ts + logic/EnergyRally.ts): carga de 6 s con la Zona encendida, peloteo
   // automático a larga distancia con 3 estiradas del rival y la bola gigante final. El golpe (aturdido + raqueta fuera) es el
@@ -627,7 +633,8 @@ var BASE_ITEMS = [
   { id: "inferno:ice", kind: "inferno", name: "Hielo", price: 40, clp: 1490, minLevel: 1, available: true },
   { id: "inferno:wind", kind: "inferno", name: "Viento", price: 60, clp: 1990, minLevel: 1, available: true },
   { id: "inferno:lightning", kind: "inferno", name: "Rayo", price: 80, clp: 2490, minLevel: 1, available: true },
-  { id: "inferno:tulip", kind: "inferno", name: "Tulip\xE1n", price: 80, clp: 2490, minLevel: 1, available: true },
+  { id: "inferno:tulip", kind: "inferno", name: "Tulip\xE1n", price: 100, clp: 2790, minLevel: 1, available: true },
+  // (12-12-2026, usuario) ÉPICA: precio de las ULTIS épicas
   { id: "inferno:shadow", kind: "inferno", name: "Sombra", price: 80, clp: 2490, minLevel: 1, available: true },
   // (17-11-2026) ULTI de SOMBRA
   { id: "inferno:light", kind: "inferno", name: "Luz", price: 80, clp: 2490, minLevel: 1, available: true },
@@ -637,6 +644,10 @@ var BASE_ITEMS = [
   { id: "inferno:ultra", kind: "inferno", name: "Ultra Efecto", price: 100, clp: 2790, minLevel: 1, available: true },
   // (17-11-2026) ULTI RÁFAGA (sin hoja: pelota real + ráfaga visual de pelotas). ÉPICA y mismo precio que ULTRA EFECTO
   { id: "inferno:barrage", kind: "inferno", name: "R\xE1faga", price: 100, clp: 2790, minLevel: 1, available: true },
+  // (11-12-2026, usuario) ULTI BOLA DE ÁCIDO (sin hoja: esfera verde por código). ÉPICA, mismo precio que ULTRA EFECTO y RÁFAGA
+  { id: "inferno:acid", kind: "inferno", name: "Bola de \xC1cido", price: 100, clp: 2790, minLevel: 1, available: true },
+  // (12-12-2026, usuario) ULTI METEORITOS (sin hoja: bola ardiente y rocas por código). ÉPICA, mismo precio que las otras épicas
+  { id: "inferno:meteor", kind: "inferno", name: "Meteoritos", price: 100, clp: 2790, minLevel: 1, available: true },
   // (17-11-2026) ULTI BOLA DE ENERGÍA: la primera ULTI LEGENDARIA (cinemática extra: carga de 6 s, peloteo automático y bola gigante).
   // Por encima de las épicas ($2.790): 130 de dinero = 1 Fajo ($2.990), justo en la regla de precios. Solo dinero real y, como toda
   // legendaria no se veía en la Tienda; ESTA sí se VE (ShopScene LEGEND_VIEWABLE, 17-11-2026: demo con 4 máquinas)
@@ -656,6 +667,8 @@ var BASE_ITEMS = [
   { id: "smash:comet", kind: "smash", name: "Cometa", price: 85, clp: 2490, minLevel: 1, available: true },
   { id: "smash:prism", kind: "smash", name: "Prisma", price: 85, clp: 2490, minLevel: 1, available: true },
   { id: "smash:paint", kind: "smash", name: "Pintura", price: 85, clp: 2490, minLevel: 1, available: true },
+  { id: "smash:pixel", kind: "smash", name: "Pixel", price: 85, clp: 2490, minLevel: 1, available: true },
+  // (10-12-2026, usuario) ÉPICO
   // (18-11-2026) DRAGÓN: primer ESPECIAL LEGENDARIO (precio de toda legendaria: LEGENDARY_PRICE)
   { id: "smash:dragon", kind: "smash", name: "Drag\xF3n", price: 130, clp: 2990, minLevel: 1, available: true },
   { id: "smash:kraken", kind: "smash", name: "Kraken", price: 130, clp: 2990, minLevel: 1, available: true },
@@ -683,12 +696,12 @@ var BASE_ITEMS = [
   { id: "defensive:skate", kind: "defensive", name: "Patinaje", price: 50, clp: 1490, minLevel: 1, available: true },
   // (18-11-2026) RELÁMPAGO: primer DEFENSIVO ÉPICO (solo dinero real; el price en dinero queda de referencia)
   { id: "defensive:lightning", kind: "defensive", name: "Rel\xE1mpago", price: 85, clp: 2490, minLevel: 1, available: true },
+  { id: "defensive:wings", kind: "defensive", name: "Alas de Fuego", price: 85, clp: 2490, minLevel: 1, available: true },
+  // (12-12-2026) ÉPICO, junto a RELÁMPAGO
   // (18-11-2026) TIEMPO LENTO: primer DEFENSIVO LEGENDARIO (precio de toda legendaria: LEGENDARY_PRICE)
   { id: "defensive:slowmo", kind: "defensive", name: "Meteoro", price: 130, clp: 2990, minLevel: 1, available: true },
   // (09-12-2026) antes TIEMPO LENTO (mismo id)
-  { id: "defensive:flash", kind: "defensive", name: "Flash", price: 130, clp: 2990, minLevel: 1, available: true },
-  { id: "defensive:wings", kind: "defensive", name: "Alas de Fuego", price: 130, clp: 2990, minLevel: 1, available: true },
-  // (03-12-2026) LEGENDARIO
+  { id: "defensive:flash", kind: "defensive", name: "Samurai", price: 130, clp: 2990, minLevel: 1, available: true },
   // (usuario) EMBESTIDA: DEFENSIVO ÉPICO del PERRO. Solo se vende en MASCOTAS (petOnly: fuera de la rotación de la Tienda y del Pase)
   { id: "defensive:perro", kind: "defensive", name: "Embestida", price: 85, clp: 2490, minLevel: 1, available: true, petOnly: true },
   { id: "defensive:flaca", kind: "defensive", name: "Coletazo", price: 85, clp: 2490, minLevel: 1, available: true, petOnly: true },
@@ -721,14 +734,15 @@ function withRarity(it) {
   const base = { ...it, minLevel: 1 };
   if (it.kind === "inferno") {
     const power = it.id.slice("inferno:".length);
-    const rarity = isInfernoPower(power) && isLegendaryInferno(power) ? "legendaria" : power === "ultra" || power === "barrage" ? "epica" : "especial";
+    const rarity = isInfernoPower(power) && isLegendaryInferno(power) ? "legendaria" : power === "tulip" || power === "ultra" || power === "barrage" || power === "acid" || power === "meteor" ? "epica" : "especial";
     return { ...base, rarity };
   }
   if (it.kind === "zone") return { ...base, rarity: it.id === "zone:shadow" || it.id === "zone:divine" ? "legendaria" : "epica" };
-  if (it.id === "defensive:slowmo" || it.id === "defensive:flash" || it.id === "defensive:wings") return { ...base, rarity: "legendaria", realMoneyOnly: true };
+  if (it.id === "defensive:slowmo" || it.id === "defensive:flash") return { ...base, rarity: "legendaria", realMoneyOnly: true };
   if (it.id === "defensive:lightning") return { ...base, rarity: "epica" };
+  if (it.id === "defensive:wings") return { ...base, rarity: "epica" };
   if (it.id === "defensive:perro" || it.id === "defensive:flaca" || it.id === "defensive:gorda" || it.id === "defensive:oddie") return { ...base, rarity: "epica" };
-  if (it.id === "smash:comet" || it.id === "smash:prism" || it.id === "smash:paint") return { ...base, rarity: "epica" };
+  if (it.id === "smash:comet" || it.id === "smash:prism" || it.id === "smash:paint" || it.id === "smash:pixel") return { ...base, rarity: "epica" };
   if (it.id === "smash:dragon" || it.id === "smash:kraken" || it.id === "smash:lava") return { ...base, rarity: "legendaria", realMoneyOnly: true };
   if (it.kind === "smash" || it.kind === "defensive") return { ...base, rarity: "especial" };
   if (it.kind === "charge") {
@@ -1239,6 +1253,9 @@ var SMASH_POWERS = [
   { id: "comet", name: "COMETA", ball: "SMASH COMETA", desc: "Un meteorito con cola de fuego azul y estrellas. Al impactar deja un cr\xE1ter. Si el rival lo toca, sale despedido.", color: 5213695, css: "#9cc4ff" },
   { id: "prism", name: "PRISMA", ball: "SMASH PRISMA", desc: "Un cristal giratorio envuelve la pelota. En el primer bote deja una huella luminosa y al alcanzar al rival se abre en dos abanicos de fragmentos.", color: 11300095, css: "#e1bbff" },
   { id: "paint", name: "PINTURA", ball: "SMASH PINTURA", desc: "La pelota viaja envuelta en pintura fucsia y amarilla. Salpica la cancha al botar y se abre en dos brochazos al alcanzar al rival.", color: 16727707, css: "#ff9dd2" },
+  // (10-12-2026, usuario) PIXEL (ÉPICA): la pelota en pixel art de 8 bits con estela de cuadraditos; bote y golpe al rival en píxeles, con un "K.O."
+  // (hojas de Codex: art/especiales/pixel.png, impacto-pixel-suelo.png, impacto-pixel-rival.png). Solo visual: el golpe es el mismo.
+  { id: "pixel", name: "PIXEL", ball: "SMASH PIXEL", desc: "La pelota se vuelve pixel art de 8 bits con una estela de cuadraditos y estalla con un K.O. de videojuego retro. Si el rival la toca, sale despedido.", color: 16726992, css: "#ffb3ee" },
   // (18-11-2026) DRAGÓN (LEGENDARIA, decisión del usuario): al cargarlo un DRAGÓN gigante de fuego se alza detrás del jugador y ruge (cinemática
   // propia); la pelota vuela como la cabeza de un dragón con su cuerpo serpenteando detrás y al impactar ruge una llamarada. Solo visual.
   { id: "dragon", name: "DRAG\xD3N", ball: "SMASH DRAG\xD3N", desc: "Un drag\xF3n de fuego se alza detr\xE1s de ti y la pelota vuela como su cabeza. Al impactar, ruge una llamarada y quema la cancha. Si el rival lo toca, sale despedido.", color: 16726814, css: "#ff9a6a" },
@@ -1266,12 +1283,12 @@ var DEFENSIVE_POWERS = [
   { id: "skate", name: "PATINAJE", desc: "Patinas hasta la pelota dejando un camino de hielo que se derrite.", color: 10935551, css: "#e6f7ff" },
   // (18-11-2026) RELÁMPAGO: DEFENSIVO ÉPICO (solo dinero real)
   { id: "lightning", name: "REL\xC1MPAGO", desc: "Te vuelves azul ne\xF3n y te conviertes en un rayo que llega a la pelota dejando una estela de rayos en el suelo; devuelves con un rev\xE9s.", color: 3120127, css: "#bfe3ff" },
+  // (12-12-2026) ALAS DE FUEGO: junto a RELÁMPAGO en el selector.
+  { id: "wings", name: "ALAS DE FUEGO", desc: "Te salen alas de fuego y vuelas en arco hasta la pelota soltando plumas encendidas; caes con una explosi\xF3n de fuego y la devuelves.", color: 16742938, css: "#ffd0a0" },
   // (18-11-2026) DEFENSIVO LEGENDARIO (precio de toda legendaria). (09-12-2026, usuario) METEORO reemplaza a TIEMPO LENTO: mismo id ('slowmo', no se
   // cambia nunca: lo comprado se conserva), otro nombre y otro movimiento (fx/meteorFx.ts)
   { id: "slowmo", name: "METEORO", desc: "Saltas alt\xEDsimo y caes sobre la pelota como un meteoro de fuego: el impacto sacude la cancha y la devuelves.", color: 16738842, css: "#ffc59a" },
-  { id: "flash", name: "FLASH", desc: "Congela la jugada, envuelve la pelota con un c\xEDrculo de luz y reaparece para devolverla de rev\xE9s.", color: 15322367, css: "#f6eaff" },
-  // (03-12-2026, usuario) ALAS DE FUEGO: DEFENSIVO LEGENDARIO (fx/fireWings.ts)
-  { id: "wings", name: "ALAS DE FUEGO", desc: "Te salen alas de fuego y vuelas en arco hasta la pelota soltando plumas encendidas; caes con una explosi\xF3n de fuego y la devuelves.", color: 16742938, css: "#ffd0a0" },
+  { id: "flash", name: "SAMURAI", desc: "Congela la jugada, envuelve la pelota con un c\xEDrculo de luz y reaparece para devolverla de rev\xE9s.", color: 15322367, css: "#f6eaff" },
   // (usuario) EMBESTIDA: DEFENSIVO ÉPICO del PERRO (id fijo 'perro'; hojas perro-dash y perro-embestida). Solo en MASCOTAS
   { id: "perro", name: "EMBESTIDA", desc: "Se congela la jugada: James corre hasta la pelota y la devuelve de un coletazo.", color: 16757575, css: "#ffd9a0", pet: "perro" },
   // (09-12-2026, usuario) COLETAZO: DEFENSIVO ÉPICO de FLACA (id fijo 'flaca'; hojas flaca-dash y flaca-coletazo). Solo en MASCOTAS
@@ -2172,7 +2189,7 @@ function spendCoins(s, amount) {
 }
 function upgradeZoneStat(s, stat, skin = s.equipped.skin) {
   if (s.zone.rays < 1) return fail2("not_enough_rays");
-  if (zoneStatsOf(s.zone, skin)[stat] >= ZONE_STAT_MAX) return fail2("stat_maxed");
+  if (zoneStatsOf(s.zone, skin)[stat] >= zoneStatMax(stat)) return fail2("stat_maxed");
   const n = clonePlayer(s);
   n.zone.rays -= 1;
   const cur = zoneStatsOf(n.zone, skin);

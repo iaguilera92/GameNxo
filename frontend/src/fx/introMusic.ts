@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 /**
- * MÚSICA DEL MENÚ (la intro): public/mp3/intro-1.mp3. Suena desde que se abre el menú y SIGUE sonando al pasar por
+ * MÚSICA DEL MENÚ (la intro): public/mp3/intro-1.ogg. Suena desde que se abre el menú y SIGUE sonando al pasar por
  * Personalizar, Tienda, Pase y Ranked (el gestor de sonido es del juego, no de la escena). Parte normal; en sus últimos
  * FADE_MS el volumen baja poco a poco hasta 0 y vuelve a partir desde el principio, una y otra vez.
  * SIGUE durante la búsqueda de rival (Matchmaking / LanSearch) y se apaga con un fundido cuando sale la pantalla VS (`stopIntroMusic`);
@@ -8,7 +8,7 @@ import Phaser from 'phaser';
  * El fundido va por reloj real (setInterval): no depende de que la escena siga activa.
  */
 const KEY = 'intro-1';
-const FILE = 'mp3/intro-1.mp3';
+const FILE = 'mp3/intro-1.ogg'; // (10-12-2026) Opus 40 kbps desde el original (antes mp3 56 kbps)
 const VOLUME = 0.35;
 /** ms finales de cada vuelta en los que el volumen baja hasta 0 */
 const FADE_MS = 3000;

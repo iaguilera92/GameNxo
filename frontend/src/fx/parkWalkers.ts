@@ -110,31 +110,19 @@ const SETS: Record<string, WalkSet> = {
   },
   'ambiente-granja-1v1': FARM_WALKERS,
   'ambiente-granja-2v2': FARM_WALKERS,
-  /**
-   * (23-11-2026, usuario) CIUDAD (`ambiente-3`, hoja autos-ciudad: auto gris, SUV, camioneta roja, camión; 8 cuadros de ruedas, de 3/4 mirando a la
-   * IZQUIERDA y hacia la cámara). Bajan por el carril de abajo de la CALLE de la izquierda (entre la amarilla doble y la reja verde).
-   * (23-11-2026, usuario: "no debe aparecer de la nada y desaparecer") SIN fundido: arrancan escondidos detrás de las flores del fondo (x ~502) y
-   * salen por el borde izquierdo, fuera de la pantalla (x -245). La capa `front` (flores, cantero, poste del farol y reja, recortados del fondo
-   * por _temp/frente-a3.mjs, imagen v2 1254 x 0..440, y 150..420) va encima, así pasan por detrás. Ruedas en 1254: (340,272) a (100,355).
-   * OJO: en pantalla se ve desde x ~284 de la imagen (más si la cámara sigue al jugador a la izquierda): se ve sobre todo el tramo del fondo.
-   */
+  /** Autos de CIUDAD: recorren la calzada despejada del extremo izquierdo del ambiente-3 rediseñado. */
   'ambiente-3': {
     key: 'city-cars',
     meta: CARS,
     faceLeft: true,
     noFade: true,
     shadow: true,
-    front: { key: 'city-front', file: 'assets/ambientes/ambiente-3-frente.webp', x: 0, y: 170, w: 343, h: 210 },
-    path: { feetY: 201, x0: 265, x1: -156, adultH: 29 }, // (no se usa: todos van por `slope`)
-    // (23-11-2026, usuario) hoja v2 de ChatGPT en el estilo del ambiente (contorno grueso, luz de atardecer, faros encendidos): 6 cuadros por fila
-    // (23-11-2026, usuario) imagen v3: la calle tiene 2 carriles del mismo sentido (línea blanca discontinua al medio); van por el medio de
-    // cada uno. Medidos en 1254 (_temp/carriles-a3.mjs): vereda de arriba de (340,216) a (10,237), línea discontinua de (335,239) a (37,310),
-    // riel de la reja de (335,277) a (37,391). Pies: lejano justo sobre la línea, cercano justo sobre la reja (las ruedas de adelante del 3/4).
+    path: { feetY: 285, x0: 300, x1: -160, adultH: 20 },
     lanes: [
-      { x0: 319, y0: 170, x1: -156, y1: 283, adultH: 18, adultH1: 71 },
-      { x0: 319, y0: 190, x1: -156, y1: 371, adultH: 22, adultH1: 86 },
+      { x0: 300, y0: 260, x1: -160, y1: 280, adultH: 16, adultH1: 36 },
+      { x0: 300, y0: 288, x1: -160, y1: 315, adultH: 20, adultH1: 44 },
     ],
-    walkers: [0, 1, 2, 3].map((i) => ({ speed: [125, 115, 120, 95][i], fps: 10, slope: { x0: 319, y0: 190, x1: -156, y1: 371, adultH: 22, adultH1: 86 } })),
+    walkers: [0, 1, 2, 3].map((i) => ({ speed: [125, 115, 120, 95][i], fps: 10, slope: { x0: 300, y0: 288, x1: -160, y1: 315, adultH: 20, adultH1: 44 } })),
   },
 };
 const MAX_AT_ONCE = 2;

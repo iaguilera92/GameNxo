@@ -63,12 +63,27 @@ export function drawPassiveIcon(g: Phaser.GameObjects.Graphics, id: PassiveId, r
       .lineBetween(-r * 0.32, r * 0.1, r * 0.32, r * 0.1)
       .lineBetween(-r * 0.2, r * 0.4, r * 0.2, r * 0.4);
   } else if (id === 'spin') {
-    // EFECTO: flecha curva hacia arriba con forma de “)”, como la figura curveR del combo.
-    g.lineStyle(Math.max(2.5, r * 0.26), color, 1).beginPath()
-      .moveTo(0, r * 0.82).lineTo(r * 0.16, r * 0.52).lineTo(r * 0.27, r * 0.2)
-      .lineTo(r * 0.27, -r * 0.1).lineTo(r * 0.16, -r * 0.4).lineTo(0, -r * 0.62).strokePath();
-    g.lineStyle(Math.max(2.5, r * 0.26), color, 1)
-      .lineBetween(-r * 0.3, -r * 0.3, 0, -r * 0.76).lineBetween(r * 0.3, -r * 0.3, 0, -r * 0.76);
+    // (09-12-2026, usuario) EFECTO: flecha circular de "actualizar" (⟳): un arco de casi una vuelta y la punta de flecha tangente en su extremo
+    const w = Math.max(2.5, r * 0.24);
+    const R = r * 0.62;
+    const a0 = -Math.PI * 0.35; // empieza arriba a la derecha
+    const a1 = a0 + Math.PI * 1.62; // termina arriba, dejando el hueco donde va la punta
+    const pts: { x: number; y: number }[] = [];
+    for (let i = 0; i <= 24; i++) {
+      const a = a0 + ((a1 - a0) * i) / 24;
+      pts.push({ x: Math.cos(a) * R, y: Math.sin(a) * R });
+    }
+    g.lineStyle(w, color, 1).strokePoints(pts, false, false);
+    // punta: triángulo en el extremo, apuntando en el sentido del giro (horario)
+    const ex = Math.cos(a1) * R;
+    const ey = Math.sin(a1) * R;
+    const tx = -Math.sin(a1); // tangente en el sentido del arco
+    const ty = Math.cos(a1);
+    const nx = Math.cos(a1); // hacia fuera del círculo
+    const ny = Math.sin(a1);
+    const L = r * 0.42;
+    const W = r * 0.32;
+    g.fillStyle(color, 1).fillTriangle(ex + tx * L * 0.75, ey + ty * L * 0.75, ex + nx * W - tx * L * 0.25, ey + ny * W - ty * L * 0.25, ex - nx * W - tx * L * 0.25, ey - ny * W - ty * L * 0.25);
   } else {
     g.lineStyle(Math.max(2, r * 0.2), color, 1).strokeCircle(0, 0, r * 0.82);
     g.lineStyle(Math.max(2, r * 0.2), color, 1).strokeCircle(0, 0, r * 0.4);

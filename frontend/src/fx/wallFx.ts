@@ -15,6 +15,8 @@ const POWER_WALL: Record<FxElement, { hot: number; ring: number }> = {
   shadow: { hot: 0xd0a8ff, ring: 0x7a2fd6 },
   light: { hot: 0xffffff, ring: 0xfff0b0 },
   ultra: { hot: 0xffffff, ring: 0x9cf5d8 }, // (17-11-2026) ULTRA EFECTO: aire blanco y menta
+  acid: { hot: 0xd6ff9a, ring: 0x7dff2e },
+  meteor: { hot: 0xffd3a0, ring: 0xff6a18 },
   barrage: { hot: 0xfbffe0, ring: 0xd8ff3a }, // (17-11-2026) RÁFAGA: amarillo lima
   energy: { hot: 0xffffff, ring: 0x5fe8ff }, // (17-11-2026) BOLA DE ENERGÍA: blanco y celeste
   hurricane: { hot: 0xfff6b0, ring: 0xffd23f }, // (17-11-2026) HURACÁN: amarillo y viento
@@ -24,6 +26,7 @@ const POWER_WALL: Record<FxElement, { hot: number; ring: number }> = {
   dragon: { hot: 0xffd23f, ring: 0xd6201e }, // (18-11-2026) DRAGÓN: rojo y dorado (con las brasas del fuego)
   kraken: { hot: 0xdbffff, ring: 0x16cbea },
   lava: { hot: 0xfff06a, ring: 0xff5a1a }, // (09-12-2026) LAVA
+  pixel: { hot: 0xffe14a, ring: 0xff3bd0 }, // (10-12-2026) PIXEL
 };
 
 /**
@@ -223,6 +226,13 @@ export class WallFx {
         const a = (i / 10) * Math.PI * 2;
         const l = sc.add.rectangle(x + Math.cos(a) * 14 * k, y + Math.sin(a) * 8 * k, 16 * k, 2.4 * k, i % 3 ? 0xffffff : 0xc8ffd8, 0.95).setRotation(a).setDepth(depth + 2).setBlendMode(ADD);
         this.fade(l, { x: x + Math.cos(a) * 70 * k, y: y + Math.sin(a) * 40 * k, rotation: a + 0.6, alpha: 0 }, R(300, 440));
+      }
+    } else if (el === 'acid') {
+      // Gotas pegajosas de ácido saltan de la pared y se apagan al caer.
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI + Math.PI, d = R(35, 90) * k;
+        const drop = sc.add.ellipse(x, y, R(5, 9) * k, R(8, 14) * k, i % 4 === 0 ? 0x8a3dff : POWER_WALL[el].ring, 1).setRotation(a).setDepth(depth + 2);
+        this.fade(drop, { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d + 35 * k, alpha: 0, scale: 0.25 }, R(360, 560));
       }
     } else if (el === 'barrage') {
       // (17-11-2026) RÁFAGA: unas pocas pelotas rebotan en la pared hacia la cancha (abajo y a los lados) y caen

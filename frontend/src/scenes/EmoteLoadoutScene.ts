@@ -10,7 +10,7 @@ import type { EmoteSkin } from '../domain/emotes';
 import { sfx } from '../fx/sfx';
 import { installTapSound } from '../fx/uiSound';
 import { bakeGraphics, dropBaked } from '../ui/bakeGraphics';
-import { emoteStill, queueEmoteArt } from '../ui/Emotes';
+import { EMOTE_ANIM, emoteStill, emoteTexture, ensureEmoteAnims, queueEmoteArt } from '../ui/Emotes';
 import { RARITY_STYLE, drawRarityFrame } from '../ui/rarity';
 import { FONT } from '../ui/theme';
 import { backButton } from '../ui/ui';
@@ -98,7 +98,7 @@ export class EmoteLoadoutScene extends Phaser.Scene {
     grid.setMask(mask);
     const viewport = this.add.zone(0, 0, 0, 0);
     /** zonas tocables de la lista (coordenadas de la lista) */
-    let hits: { x: number; y: number; w: number; h: number; act?: () => void }[] = [];
+    let hits: { x: number; y: number; w: number; h: number; act?: () => void; preview?: { kind: EmoteKind; skin: string } }[] = [];
     let contentH = 0;
     let viewportHeight = 0;
     let scroll = 0;
@@ -122,15 +122,62 @@ export class EmoteLoadoutScene extends Phaser.Scene {
     fit();
     viewport.setInteractive();
     let drag: { pointer: Phaser.Input.Pointer; x: number; y: number; scroll: number; moved: boolean } | undefined;
+    // (09-12-2026, usuario) MANTENER PRESIONADA una reacción LEGENDARIA: vista previa grande y animada mientras se mantiene (al soltar se cierra y no la asigna)
+    let preview: Phaser.GameObjects.Container | undefined;
+    let holdTimer: Phaser.Time.TimerEvent | undefined;
+    const closePreview = () => {
+      holdTimer?.remove();
+      holdTimer = undefined;
+      if (!preview) return false;
+      preview.destroy();
+      preview = undefined;
+      return true;
+    };
+    const openPreview = (kind: EmoteKind, artSkin: string) => {
+      closePreview();
+      ensureEmoteAnims(this);
+      const { width, height } = this.scale;
+      const key = emoteTexture(this, kind, artSkin);
+      const c = this.add.container(0, 0).setDepth(9000);
+      const dim = this.add.rectangle(0, 0, width, height, 0x02060f, 0.78).setOrigin(0);
+      const size = Math.min(width, height) * 0.62;
+      const ring = this.add.graphics();
+      ring.fillStyle(0x0b1838, 0.95).fillCircle(width / 2, height / 2, size * 0.62);
+      ring.lineStyle(6, 0xffd76a, 1).strokeCircle(width / 2, height / 2, size * 0.62);
+      const a = EMOTE_ANIM[kind];
+      const face = this.add.sprite(width / 2, height / 2, key, a ? a.still : undefined).setDisplaySize(size, size);
+      if (a && this.anims.exists(`${key}-intro`)) {
+        face.play(`${key}-intro`);
+        face.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => face.active && this.anims.exists(`${key}-loop`) && face.play(`${key}-loop`));
+      }
+      const name = this.add.text(width / 2, height / 2 + size * 0.62 + 34, `${NAMES[kind]} · ${skinById(artSkin as PlayableSkinId).name.toUpperCase()}`, { fontFamily: FONT, fontSize: '30px', color: '#ffd76a', stroke: '#061431', strokeThickness: 6 }).setOrigin(0.5);
+      c.add([dim, ring, face, name]);
+      c.setAlpha(0);
+      this.tweens.add({ targets: c, alpha: 1, duration: 140 });
+      this.tweens.add({ targets: face, scale: { from: face.scale * 0.8, to: face.scale }, duration: 220, ease: 'Back.easeOut' });
+      sfx(this, 'equipar');
+      preview = c;
+    };
     viewport.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       drag = { pointer, x: pointer.x, y: pointer.y, scroll, moved: false };
+      holdTimer?.remove();
+      holdTimer = this.time.delayedCall(420, () => {
+        holdTimer = undefined;
+        if (drag?.pointer !== pointer || drag.moved || !pointer.isDown) return;
+        const lx = (pointer.x - grid.x) / grid.scaleX;
+        const ly = (pointer.y - grid.y) / grid.scaleY;
+        const h = hits.find((q) => lx >= q.x && lx <= q.x + q.w && ly >= q.y && ly <= q.y + q.h);
+        if (h?.preview) openPreview(h.preview.kind, h.preview.skin);
+      });
     });
     const move = (pointer: Phaser.Input.Pointer) => {
       if (drag?.pointer !== pointer || !pointer.isDown) return;
       drag.moved ||= Math.hypot(pointer.x - drag.x, pointer.y - drag.y) > 10 * root.scaleY;
+      if (drag.moved && !preview) holdTimer?.remove();
       if (drag.moved) setScroll(drag.scroll - (pointer.y - drag.y) / root.scaleY);
     };
     viewport.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+      if (closePreview()) return; // se soltó tras la vista previa: no la asigna
       if (drag?.pointer !== pointer || drag.moved || Math.hypot(pointer.x - drag.x, pointer.y - drag.y) > 10 * root.scaleY) return;
       const lx = (pointer.x - grid.x) / grid.scaleX;
       const ly = (pointer.y - grid.y) / grid.scaleY;
@@ -139,6 +186,7 @@ export class EmoteLoadoutScene extends Phaser.Scene {
     viewport.on('wheel', (_pointer: Phaser.Input.Pointer, _dx: number, dy: number) => setScroll(scroll + dy / root.scaleY));
     const release = (pointer: Phaser.Input.Pointer) => {
       if (drag?.pointer === pointer) drag = undefined;
+      this.time.delayedCall(0, closePreview); // (tras el pointerup del visor, que mira si había vista previa)
     };
     this.input.on('pointermove', move);
     this.input.on('pointerup', release);
@@ -270,7 +318,7 @@ export class EmoteLoadoutScene extends Phaser.Scene {
             cell.add(lock);
           }
           grid.add(cell);
-          hits.push({ x, y: cyy, w: CELL_W, h: CELL_H, act: unlocked ? () => toggle(kind, artSkin, selected) : () => hint.setText('Bloqueada: se gana en el Pase o la Tienda.').setColor('#ffd76a') });
+          hits.push({ x, y: cyy, w: CELL_W, h: CELL_H, ...(grp.rarity === 'legendaria' ? { preview: { kind, skin: artSkin } } : {}), act: unlocked ? () => toggle(kind, artSkin, selected) : () => hint.setText('Bloqueada: se gana en el Pase o la Tienda.').setColor('#ffd76a') });
         });
         y += Math.ceil(list.length / COLS) * (CELL_H + GAP) + 18;
       }

@@ -539,6 +539,7 @@ const ELEMENT_FILTER: Record<Exclude<SmashPower, 'fire'>, string> = {
   dragon: 'hue-rotate(-12deg) saturate(1.8) brightness(1.05) contrast(1.15)', // (18-11-2026) DRAGÓN: rojo fuego intenso
   kraken: 'hue-rotate(165deg) saturate(1.5) brightness(1.12)',
   lava: 'saturate(1.5) brightness(1.08) contrast(1.1)', // (09-12-2026) LAVA: naranja fuego (el botón ya es rojo/naranja)
+  pixel: 'hue-rotate(300deg) saturate(1.6) brightness(1.12) contrast(1.15)', // (10-12-2026) PIXEL: magenta retro
 };
 
 /**

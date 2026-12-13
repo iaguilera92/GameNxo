@@ -37,6 +37,9 @@ export interface CineProfile {
   darken: number;
   rays: number;
   particles: number;
+  /** Tinte alternativo de partículas y probabilidad de usarlo (acentos de color). */
+  particleAccentColor?: number;
+  particleAccentChance?: number;
   /** intensidad del resplandor (multiplica alfas) */
   glow: number;
   pulseEveryMs: number;
@@ -780,7 +783,7 @@ export class SmashCinematic {
     if (partsOn && this.parts.length < P.particles) {
       const want = Math.round(P.particles * clamp01((e - P.activateMs) / (P.focusMs - P.activateMs)));
       while (this.parts.length < want)
-        this.parts.push({ a: Math.random() * Math.PI * 2, r: (180 + Math.random() * 160) * k + 60, v: 0, size: 2 + Math.random() * 3, col: Math.random() < 0.5 ? C.gold : C.cyan, life: 1 });
+        this.parts.push({ a: Math.random() * Math.PI * 2, r: (180 + Math.random() * 160) * k + 60, v: 0, size: 2 + Math.random() * 3, col: P.particleAccentColor !== undefined && Math.random() < (P.particleAccentChance ?? 0) ? P.particleAccentColor : (Math.random() < 0.5 ? C.gold : C.cyan), life: 1 });
     }
     // paso real entre fotogramas (igual a cualquier FPS)
     const dt = Math.min(0.05, Math.max(0, (e - this.lastE) / 1000));

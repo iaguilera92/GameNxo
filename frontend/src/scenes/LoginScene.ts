@@ -29,7 +29,7 @@ export class LoginScene extends Phaser.Scene {
 
   preload() {
     if (!this.textures.exists('menu-bg')) this.load.image('menu-bg', 'assets/menu-bg.webp');
-    if (!this.textures.exists('rackets-fury-logo')) this.load.image('rackets-fury-logo', 'assets/rackets-fury-title-arcade.png');
+    if (!this.textures.exists('rackets-fury-logo')) this.load.image('rackets-fury-logo', 'assets/rackets-fury-title-arcade.webp');
   }
 
   create() {

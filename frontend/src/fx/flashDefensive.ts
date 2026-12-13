@@ -29,7 +29,7 @@ export function playDefensiveFlash(
   const spark = project(ball.x, ball.y, ball.z);
   // El círculo de búsqueda rebasa levemente la pelota al terminar, para que se perciba mejor mientras el personaje carga.
   const radius = Math.hypot(spark.sx - feet.sx, spark.sy - feet.sy) * 1.12 + 24 * spark.s;
-  const circle = scene.add.graphics().setDepth(feet.sy - 1).setBlendMode(Phaser.BlendModes.ADD);
+  const circle = scene.add.graphics().setDepth(feet.sy - 1 + 6000).setBlendMode(Phaser.BlendModes.ADD); // (10-12-2026) sobre la pantalla negra (MatchScene.defDim), bajo el personaje
   // Mismo radio que el fieltro renderizado por Ball: no agranda la pelota al volverla blanca.
   const ballRadius = 9.8 * spark.s * 0.8 * (1 + Math.min(ball.z, 220) / 700);
   const white = scene.add.circle(spark.sx, spark.sy, ballRadius, 0xffffff).setDepth(7980).setVisible(false);

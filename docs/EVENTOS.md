@@ -46,7 +46,7 @@ PRÓXIMAMENTE, no se juega).
 
 ## Ambiente de CANCHA EXTREMA
 
-`frontend/public/ambiente-evento-1.webp` (1536, de la PNG de 1254 que está en `_temp/respaldo_oficial/ambientes/ambiente-evento-1-1254.png`).
+`frontend/public/ambiente-evento-1-alto-hd.png` (fondo panorámico que carga el juego).
 Entrada `ambiente-evento-1` en `view/CourtView.ts` con `only: 'evento'`: no entra en ningún sorteo, solo sale cuando EVENTOS lo pide.
 Cancha de basalto (`court: 'volcano'`) con halo naranja en las líneas.
 

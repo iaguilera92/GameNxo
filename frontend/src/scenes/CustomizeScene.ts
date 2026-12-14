@@ -249,6 +249,7 @@ export class CustomizeScene extends Phaser.Scene {
     if (!this.textures.exists('mascota-conejo-bloqueado')) this.load.image('mascota-conejo-bloqueado', 'assets/mascotas/conejo-bloqueado.png');
     if (!this.textures.exists('mascota-tuga-bloqueada')) this.load.image('mascota-tuga-bloqueada', 'assets/mascotas/tuga-bloqueada.png');
     if (!this.textures.exists('mascota-morita-bloqueada')) this.load.image('mascota-morita-bloqueada', 'assets/mascotas/morita-bloqueada.png');
+    if (!this.textures.exists('mascota-pasita-bloqueada')) this.load.image('mascota-pasita-bloqueada', 'assets/mascotas/pasita-bloqueada.png');
     // (09-12-2026) JAMES y FLACA
     if (isDevMode() || isMascotaId(getPlayer().equipped.mascota) || petsUnlocked(getPlayer())) {
       for (const id of MASCOTA_IDS) { queueMascotaPerfil(this.load, id); queueMascotaQuieto(this.load, id); }
@@ -799,6 +800,19 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
         noDemo: true,
         preview: (x, y, size) => {
           const img = this.add.image(x, y, 'mascota-morita-bloqueada');
+          return img.setScale((size * 0.9) / Math.max(img.width, img.height));
+        },
+      }, {
+        id: 'pasita-preview',
+        name: 'PASITA',
+        desc: 'Una perrita pequeña de pelo dorado.',
+        lockedNote: 'Próximamente.',
+        owned: false,
+        equipped: false,
+        showLocked: true,
+        noDemo: true,
+        preview: (x, y, size) => {
+          const img = this.add.image(x, y, 'mascota-pasita-bloqueada');
           return img.setScale((size * 0.9) / Math.max(img.width, img.height));
         },
       }],

@@ -8,6 +8,7 @@ import { FONT } from './theme';
 import { arcadeButton } from './modeButtons';
 import { serverUrl } from '../net/config';
 import { getPlayer } from '../domain/playerStore';
+import { isDevMode } from '../domain/devMode';
 const VERSION = '1.0.0';
 
 export const BUG_MAX = 200;
@@ -43,6 +44,23 @@ async function post(r: BugReport): Promise<boolean> {
   } finally {
     clearTimeout(t);
   }
+}
+
+/** (cambio 959) reporte AUTOMÁTICO (debug/crashWatch.ts: errores, congelado, pantalla negra): a la misma cola y se intenta mandar ya */
+export function queueAutoReport(text: string) {
+  if (isDevMode()) return; // MODO DESARROLLO: no se contacta el servidor (queda solo el log local de crashWatch)
+  let name = '';
+  let level = 0;
+  try {
+    const p = getPlayer();
+    name = (p as { name?: string }).name ?? '';
+    level = p.level;
+  } catch {
+    /* perfil aún sin cargar */
+  }
+  const r: BugReport = { text: text.slice(0, BUG_MAX), name, level, version: VERSION, at: new Date().toISOString(), ua: typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 160) : '' };
+  writeQueue([...readQueue(), r]);
+  void flushBugQueue();
 }
 
 /** Reintenta los reportes guardados (los que se envían salen de la cola). */

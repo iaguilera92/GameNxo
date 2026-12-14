@@ -125,6 +125,19 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
   };
 
   const started = new Set<string>();
+  /** si alguno no llega a cargar, se empieza igualmente al vencer la espera (al volver de un corte antes de la salida, se arma de nuevo) */
+  const armReadyTimer = (room: Room) => {
+    const prev = readyTimers.get(room.id);
+    if (prev) clearTimeout(prev);
+    readyTimers.set(
+      room.id,
+      setTimeout(() => {
+        readyTimers.delete(room.id);
+        const r = rooms.get(room.id);
+        if (r && r.status === 'PLAYING') start(r);
+      }, CONFIG.readyTimeoutMs),
+    );
+  };
   const scheduleStart = (room: Room) => {
     if (started.has(room.id) || startTimers.has(room.id)) return;
     const timer = setTimeout(() => {
@@ -135,6 +148,8 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
   };
   const start = (room: Room) => {
     if (started.has(room.id)) return; // una sola vez por sala
+    // (14-12-2026) alguien se cortó durante la VS o la carga y tiene unos segundos para volver: sin salida hasta que vuelva
+    if (room.players.some((p) => p.away)) return;
     started.add(room.id);
     const pending = startTimers.get(room.id);
     if (pending) clearTimeout(pending);
@@ -275,13 +290,7 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
         log(`emparejados ${room.mode === '2v2' ? '2v2 (compañeros) ' : ''}${host.profile.name} ${room.mode === '2v2' ? '+' : 'vs'} ${guest.profile.name} sala ${short(room.id)} 2/2 → PLAYING`);
         logForRoom(room, 'srv', { ev: 'matched', mode: room.mode, host: host.profile.name, hostSkin: host.profile.skin, guest: guest.profile.name, guestSkin: guest.profile.skin });
         // si alguno no llega a cargar, se empieza igualmente al vencer la espera
-        readyTimers.set(
-          room.id,
-          setTimeout(() => {
-            const r = rooms.get(room.id);
-            if (r && r.status === 'PLAYING') start(r);
-          }, CONFIG.readyTimeoutMs),
-        );
+        armReadyTimer(room);
       }),
     );
 
@@ -384,8 +393,13 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
         const t = awayTimers.get(r.player.token);
         if (t) clearTimeout(t);
         awayTimers.delete(r.player.token);
-        const msg: ResumedMsg = { score: scoreMsg(r.room) };
+        const msg: ResumedMsg = { score: scoreMsg(r.room), started: started.has(r.room.id) };
         socket.emit(EV.RESUMED, msg);
+        // (14-12-2026) volvió ANTES de la salida (VS o carga): la salida quedó en espera; sale apenas los dos estén listos
+        if (!started.has(r.room.id)) {
+          if (r.room.players.every((p) => p.ready)) scheduleStart(r.room);
+          else armReadyTimer(r.room);
+        }
         logForRoom(r.room, 'srv', { ev: 'rejoin', who: r.player.profile.name });
         // 2v2: si vuelve el compañero, el host sigue sin repetir el punto: solo le devuelve su personaje (MATE_BACK)
         if (r.opponent) io.to(r.opponent.id).emit(r.room.mode === '2v2' && rooms.roleOf(r.room, socket.id) === 'guest' ? EV.MATE_BACK : EV.OPPONENT_BACK, msg.score);
@@ -437,7 +451,8 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
           leave('disconnect');
           return;
         }
-        if (netDrop && room && room.status === 'PLAYING' && started.has(room.id) && CONFIG.reconnectGraceMs > 0) {
+        // (14-12-2026) también ANTES de la salida (pantalla VS y carga del partido): antes un corte ahí cancelaba la sala al instante
+        if (netDrop && room && room.status === 'PLAYING' && CONFIG.reconnectGraceMs > 0) {
           const a = rooms.markAway(socket.id);
           if (a) {
             if (a.opponent) io.to(a.opponent.id).emit(EV.OPPONENT_AWAY, {});

@@ -10,6 +10,8 @@ import { EnergyBallFx, addEnergyPreview, previewTicker } from './energyBallFx';
 /** (14-12-2026) METEORO: colores de su bola de energía roja del golpe final (los del impacto rojo, ImpactFx.APOC_ENERGY_COL) */
 // (14-12-2026, usuario: "un poco más rojo oscuro, con más rayos") rojo más oscuro (antes core 0xfff0e0, light 0xffb08a, cyan 0xff2a14, deep 0x8a0000)
 // (14-12-2026, usuario: "más intenso el rojo") núcleo menos blanco, cuerpo rojo puro y un disco rojo oscuro NORMAL debajo (under)
+/** (cambio 959) la esfera del golpe final del APOCALIPSIS va sobre la pelota realzada (MatchScene le pone depthBoost 9003) */
+const APOC_COVER_DEPTH = 9010;
 const APOC_BALL_COL = { core: 0xff8a6a, light: 0xff1800, cyan: 0xd80000, deep: 0x4a0000, under: 0x9a0000 };
 import { HurricaneBallFx, addHurricanePreview, hurricaneBurst } from './hurricaneFx';
 
@@ -1043,6 +1045,8 @@ export class InfernoFire {
   }
   private apocEnergy = false;
   private apocEnergyFx?: EnergyBallFx;
+  /** (cambio 959) disco sólido bajo la esfera del APOCALIPSIS: la pelota real no se ve a través */
+  private apocCover?: Phaser.GameObjects.Arc;
   setElement(el: InfernoElement) {
     this.tulipSpent = false;
     const elArt = ballArtOf(el);
@@ -1115,7 +1119,14 @@ export class InfernoFire {
         this.apocEnergyFx = new EnergyBallFx(this.scene);
         this.apocEnergyFx.setPalette(APOC_BALL_COL, 2.2); // y más rayos (2,2 veces, más largos)
       }
-      this.apocEnergyFx.draw(dt, air.sx, air.sy, R * ENERGY_BALL_SCALE, d);
+      // (cambio 959, usuario: "en el golpe final del APOCALIPSIS se ve la pelota; la energía debe cubrirla más denso") la pelota real va con
+      // realce (9003, sobre el negro) y la esfera se dibujaba debajo, a su profundidad normal: ahora por encima (APOC_COVER_DEPTH) y con un
+      // núcleo SÓLIDO (sin ADD) del rojo de la energía que la tapa entera
+      const dd = d + APOC_COVER_DEPTH;
+      this.apocEnergyFx.draw(dt, air.sx, air.sy, R * ENERGY_BALL_SCALE, dd);
+      this.apocCover ??= this.scene.add.circle(0, 0, 10, APOC_BALL_COL.light, 1);
+      const pulse = 1 + Math.sin(this.t * 28) * 0.06;
+      this.apocCover.setPosition(air.sx, air.sy).setRadius(Math.max(6, R * 1.25 * pulse)).setDepth(dd - 0.02).setVisible(true);
       return;
     }
     if (this.el === 'default') {
@@ -1404,6 +1415,7 @@ export class InfernoFire {
     this.barrage?.hide();
     this.energy?.hide();
     this.apocEnergyFx?.hide();
+    this.apocCover?.setVisible(false);
     this.hurricane?.hide();
     this.energyT = 0;
     this.ultraAir?.hide();

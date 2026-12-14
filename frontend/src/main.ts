@@ -24,6 +24,7 @@ import { installSettings } from './logic/Settings';
 import { installBlackTransitions } from './fx/transitions';
 import { installAdMob } from './ads/admobProvider';
 import { installErrorGuard } from './debug/errorGuard';
+import { installCrashWatch } from './debug/crashWatch';
 import { backToLogin, loginChosen, sessionLost, startSession } from './net/session';
 import { startProfileSync } from './net/profileSync';
 import { startGameOps } from './net/gameOps';
@@ -53,6 +54,8 @@ const game = new Phaser.Game({
 });
 // (02-12-2026, log online) un error en un cuadro ya no congela el juego para siempre: se registra y sigue (debug/errorGuard.ts)
 installErrorGuard(game);
+// (cambio 959, usuario: "pantalla en negro al dar JUGAR") vigila cuelgues, pantalla negra y cargas pegadas: aviso en pantalla y reporte automático
+installCrashWatch(game);
 
 // Ajustes del jugador (sonido, vibración, temblor de pantalla) aplicados a todo el juego
 installSettings(game);

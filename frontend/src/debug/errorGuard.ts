@@ -10,6 +10,7 @@
  * MatchScene) y a la consola. Un mismo error se reporta como mucho una vez cada 2 s (con el número de repeticiones).
  */
 import type Phaser from 'phaser';
+import { crashReport } from './crashWatch';
 
 type Sink = (e: { msg: string; where: string; stack: string; n: number }) => void;
 let sink: Sink | null = null;
@@ -34,6 +35,12 @@ export function reportError(err: unknown, where: string) {
   lastAt.set(k, { at: now, n: 0 });
   if (lastAt.size > 50) lastAt.clear();
   console.error(`[${where}]`, e);
+  // (cambio 959) también fuera del partido online: se guarda en el teléfono y va como reporte automático (debug/crashWatch.ts)
+  try {
+    crashReport('error', `${where}: ${msg} @ ${(e.stack ?? '').split('\n')[1]?.trim().slice(0, 80) ?? ''}`);
+  } catch {
+    /* el reporte no debe romper nada */
+  }
   try {
     sink?.({ msg, where, stack: (e.stack ?? '').split('\n').slice(0, 6).join(' | ').slice(0, 600), n });
   } catch {

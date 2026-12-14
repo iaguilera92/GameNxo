@@ -107,10 +107,13 @@ export class MatchNet {
     });
   }
 
-  /** Se cortó la conexión: en pleno partido (y con clave) se intenta volver; si no, fin por desconexión. */
+  /**
+   * Se cortó la conexión: con clave se intenta volver; si no, fin por desconexión.
+   * (14-12-2026, log online) también ANTES de la salida (pantalla VS y carga del partido): antes ahí se cancelaba la sala al instante.
+   */
   private onDrop() {
     if (this.ended || this.reconnecting) return;
-    if (!this.started || !this.token) {
+    if (!this.token) {
       this.end({ kind: 'disconnect' });
       return;
     }
@@ -157,7 +160,17 @@ export class MatchNet {
       if (this.ended) break;
       if (res) {
         this.reconnecting = false;
+        if (this.started) {
+          this.handlers?.onReconnected?.(res.score);
+          return;
+        }
+        // volvió antes de la salida: se quita el aviso; si ya empezó mientras tanto, se da la salida aquí; si no, se repite READY
+        // (si la escena del partido ya cargó: el READY anterior pudo perderse con la conexión vieja)
         this.handlers?.onReconnected?.(res.score);
+        if (res.started) {
+          this.started = true;
+          this.handlers?.onStart();
+        } else if (this.handlers) this.transport.emit(EV.READY);
         return;
       }
       break; // el servidor no lo aceptó (la sala terminó): no tiene sentido seguir

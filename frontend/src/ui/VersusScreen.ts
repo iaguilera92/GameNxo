@@ -238,12 +238,19 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
           .setFlipX(petId === 'oddie').setDepth(7);
         if (top) petPhoto.setX(Math.max(8 + petPhoto.displayWidth / 2, x - visW * 0.3 - petPhoto.displayWidth / 2));
         const petSh = addPetShadow(scene, petPhoto, 0x000000, 0.4); // (09-12-2026, usuario) su sombra, como la del personaje
-        if (enter) {
-          const dx = petPhoto.x - x;
-          petPhoto.setX(fromX + dx);
-          petSh.setX(fromX + dx);
-          scene.tweens.add({ targets: [petPhoto, petSh], x: x + dx, delay: 140, duration: 520, ease: 'Back.easeOut', easeParams: [1.2] });
-        } else {
+        // (cambio 959, usuario: "en el VS las mascotas aparecen antes que el jugador") la mascota va PEGADA a su personaje: copia su x en cada
+        // cuadro mientras entra (antes tenía su propio tween o, si su foto llegaba tarde, aparecía ya en su lugar antes que él)
+        const dx = petPhoto.x - x;
+        const follow = () => {
+          if (!petPhoto.active || !obj.active) return scene.events.off(Phaser.Scenes.Events.UPDATE, follow);
+          petPhoto.setX(obj.x + dx);
+          petSh.setX(obj.x + dx);
+          if (Math.abs(obj.x - x) < 0.5 && !scene.tweens.isTweening(obj)) scene.events.off(Phaser.Scenes.Events.UPDATE, follow);
+        };
+        follow();
+        scene.events.on(Phaser.Scenes.Events.UPDATE, follow);
+        petPhoto.once(Phaser.GameObjects.Events.DESTROY, () => scene.events.off(Phaser.Scenes.Events.UPDATE, follow));
+        if (!enter) {
           petPhoto.setAlpha(0);
           petSh.setAlpha(0);
           scene.tweens.add({ targets: [petPhoto, petSh], alpha: 1, duration: 250 });

@@ -21,6 +21,7 @@ import type { SkinId } from '../characters/skins';
 import { getProfile } from '../logic/Profile';
 import { charColorOf } from '../domain/charColors';
 import { connect } from '../net/NetClient';
+import { clearMatchStage, markMatchStage } from '../debug/crashWatch';
 import { SINGLES_SEARCH_MS } from '../net/config';
 import { riskPlayerId } from '../net/riskApi';
 import { botNamesFor } from '../net/doubles';
@@ -237,6 +238,7 @@ export class LanSearchScene extends Phaser.Scene {
   /** Emparejados: pantalla VS y partido en red. */
   private versus(net: MatchNet, dismissSearch: () => void, serverAmbiente?: string) {
     this.matched = true;
+    markMatchStage('vs', `${net.mode} sala ${net.roomId.slice(0, 6)} yo ${getProfile().skin} vs ${net.opponent.skin}`); // (14-12-2026) debug/crashWatch
     let cancelled = false;
     let goingToMatch = false;
     let toMatch: Phaser.Time.TimerEvent | undefined;
@@ -244,6 +246,7 @@ export class LanSearchScene extends Phaser.Scene {
     const offEnd = net.onEnd((e) => {
       if (goingToMatch) return;
       cancelled = true;
+      clearMatchStage();
       toMatch?.remove();
       musicIn?.remove();
       stopMatchMusic(this, false);
@@ -263,6 +266,7 @@ export class LanSearchScene extends Phaser.Scene {
     this.cleanup.push(() => {
       offEnd();
       if (!goingToMatch && !cancelled) net.dispose();
+      if (!goingToMatch) clearMatchStage();
     });
 
     const present = () => {
@@ -276,6 +280,7 @@ export class LanSearchScene extends Phaser.Scene {
           goingToMatch = true;
           offEnd();
           this.toMatch = true;
+          markMatchStage('carga');
           // La VS sigue encima hasta que ambos jugadores estén listos.
           this.scene.launch('Match', { botName: net.opponent.name, rivalLevel: net.opponent.level, net, ambiente: this.ambiente, cover: this.scene.key });
           this.scene.bringToTop();

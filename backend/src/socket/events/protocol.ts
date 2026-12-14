@@ -133,6 +133,8 @@ export interface ResumeRequest {
 /** Reconexión aceptada: marcador oficial (se rejuega el punto en curso desde él). */
 export interface ResumedMsg {
   score: ScoreMsg;
+  /** (14-12-2026) el partido ya tuvo la salida (START). false = volvió durante la pantalla VS o la carga: aún no empieza */
+  started?: boolean;
 }
 
 export interface ErrorMsg {

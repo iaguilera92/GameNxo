@@ -48,6 +48,8 @@ function moveText(m) {
       edits.push(n.expression.getStart() - start + 4);
       if (members.has(n.name.text)) needPublic.add(n.name.text);
     }
+    // un `this` suelto (p. ej. sfx(this, …)): era la escena -> this.m
+    if (n.kind === ts.SyntaxKind.ThisKeyword && !(ts.isPropertyAccessExpression(n.parent) && n.parent.expression === n)) edits.push(n.getStart() - start + 4);
     if (ts.isIdentifier(n) && !(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n)) {
       const d = checker.getSymbolAtLocation(n)?.declarations?.[0];
       if (d && d.getSourceFile() === src) {

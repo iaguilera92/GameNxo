@@ -14,6 +14,7 @@
  * Lo que el partido le pregunta va por TutorialDirector (match/tutorial/TutorialDirector.ts), que tiene este nivel en `l5`.
  */
 import type { MatchScene } from '../../../MatchScene';
+import type { GuideShared } from './GuideShared';
 import type { SmashFlow } from './SmashFlow';
 import Phaser from 'phaser';
 import { COURT, HIT_RANGE, NET_X, GRAVITY, SERVE, SHOT_SPEED, SMASH_SPEED_MULT } from '../../../../config';
@@ -25,7 +26,7 @@ import { LAT_C, clamp, SP_TEXT, G5_TEXT, G4_TEXT, SP_LOB_CLOCK_MS, L2_DEF_AUTO_M
 
 export class L5 {
   // (paso 6) el SMASH guiado compartido con el nivel 6 (levels/SmashFlow.ts)
-  constructor(private readonly m: MatchScene, private readonly sf: SmashFlow) {}
+  constructor(private readonly m: MatchScene, private readonly sf: SmashFlow, private readonly gs: GuideShared) {}
 
   g5At = 0;
 
@@ -132,13 +133,13 @@ export class L5 {
     if (this.m.phase !== 'rally') return '';
     // el rival va a TU pelota y la devuelve
     if (this.sf.g5St === 'fly' && this.m.lastHitter === 'player' && this.m.steerBotToBall()) {
-      this.m.g4Unfreeze();
+      this.gs.g4Unfreeze();
       if (pt === 2) {
         // P3: su DROP SHOT 0 (no lo alcanzas: pierdes el punto)
         const away = pl.y > LAT_C ? -1 : 1;
         this.m.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * 0.14, ty: LAT_C + away * 90, speed: SHOT_SPEED * 0.9, kind: 'drop', margin: 5, intent: 'drop', quality: 1, dropZero: true }, false, 'fire');
         this.m.lastHitter = 'bot';
-        this.m.spLate = false;
+        this.gs.spLate = false;
         this.sf.g5St = 'done';
         const W = this.m.scale.width;
         const msg = this.m.add.text(W / 2, this.m.scale.height * 0.3, G5_TEXT.rivalDrop, { ...textStyle(38, '#ffd23f'), stroke: '#2a1600', strokeThickness: 8, align: 'center' }).setOrigin(0.5).setScrollFactor(0).setDepth(6080).setScale(0.4);
@@ -153,7 +154,7 @@ export class L5 {
         this.m.spForceSpecial = false;
         // (26-11-2026) su ESPECIAL sale tras su cinemática (onHit): no se marca aquí como golpeada (si no, no salía y era OTRA VEZ)
         this.g5BotAimed = false;
-        this.m.spLate = false;
+        this.gs.spLate = false;
         this.sf.g5Pin = { x: pl.x, y: pl.y };
         this.sf.g5St = 'botsp';
         return '';
@@ -174,7 +175,7 @@ export class L5 {
         this.m.smashableLob(s, NET_X - (NET_X - COURT.left) * 0.42, LAT_C);
       }
       this.m.lastHitter = 'bot';
-      this.m.spLate = false;
+      this.gs.spLate = false;
       this.sf.g5St = 'fed';
       if (pt === 1) {
         // (02-12-2026, usuario) P2: desde que el rival tira el globo te quedas QUIETO donde estás hasta que sale el círculo
@@ -322,7 +323,7 @@ export class L5 {
     const pt = this.g5Point();
     if (pt === null || this.sf.g5St === 'done') return false;
     if (this.sf.g5St === 'fly') {
-      this.m.spLate = true;
+      this.gs.spLate = true;
       return true;
     }
     if (this.sf.g5St === 'spfly') return true; // el ESPECIAL sigue su camino al rival

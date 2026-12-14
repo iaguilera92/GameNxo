@@ -179,7 +179,7 @@ import { ensureShapeTex, shapeRing, shapeStar } from '../fx/shapeTex';
 import { addRiskBadge } from '../ui/riskBadge';
 import { NET_DUEL, NO_TAP, botTapMs, cleanPlan, defaultAimSide, diffLabel, duelHitSide, duelLungeHit, duelSchedule, duelWinner, lobFlightS, lobTarget, mirrorSide, rollPlan, roundFromWire, roundWinner, roundWire, isDecisive, msTier, shouldStartDuel, sideFromJoystick, tapDiffMs, tapInWindow, tapIsEarly, type RoundWho } from '../logic/NetDuel';
 import { DUEL_CINE, createDuelGaze, createDuelScore, createDuelPressure, createDuelVignette, showDuelDecisive, showDuelLag } from '../fx/NetDuelFx';
-import { SNAP_VIS_MIN_MS, SNAP_VIS_MAX_MS, RIVAL_REMATE_JUMP_K, BOT_REMATE_JUMP, BOT_REMATE_HEIGHT_GAIN, RIVAL_REMATE_AIR_SPEED, SPECIAL_IMPACT_HOLD_MS, DEF_FAIL_CD_MS, DEF_FAIL_TEXT, SPECIAL_HOLD_FRAME, RESIST_STUN_MS, ZONE_PUSH_MS, COMBO_AGILITY_SFX_MIN_MS, COMBO_PUSH_MAX_MS, COMBO_PUSH_MIN_MS, BOT_DASH_REACH, DEF_HOLD_MAX_MS, DEF_HOLD_MAX_Z, ENERGY_FULL_LEAD_MS, SERVICE_LINE_K, DEF_HOLD_DEPTH, DEF_DIM_DEPTH, DEF_DIM_ALPHA, PET_SURPRISE_HOLD_FRAME, PET_SURPRISE_LEAD_MS, BOT_OUTSIDE_CONTACT_METERS, REMATE_RESCUE, STUN_RESCUE, PLAYER_RACKET_RESCUE, BOT_WIDE_RUN, ZONE_ENTRY_BOARD_BOTTOM, G9_ULTI_SPEED, G9_ULTI_CHEST_Z, ALLY_DASH, HURRICANE_RUN_TINT, HURRICANE_RUN_GHOST_MS, SERVE_CUE_S, HURRICANE_TORNADO_DELAY_MS, APOC_RISE_FRAME_MS, APOC_RING_MS, APOC_AMB_DOWN, APOC_JUMP_DARK, APOC_JUMP_DARK_LEAD_MS, HURRICANE_COL_CHARGE, LAT_C, P_X, DASH_BACK_REACH, DIAG_X, B_X, RIVAL_WALL_GAP, DOUBLES_NET_GAP, MAT_ALLY_NET_SCALE, rand, clamp, OVERHEAD_Z, RIVAL_CHARGE_VOL, NET_ZONE_X, NET_START_WAIT_MS, GAZE_END_BEFORE_HIT_MS, NET_SMASH_Z, BOT_COMBO_RECOVER_MS, SERVE_MAX_STRETCH, ENTRANCE_FROM, BOT_SERVE_MAX_APEX, DUEL_SCORE_Y, SHOT_HOLD_MS, L2_AIM_PAUSE_MS, L1_CUE_TEXT, L1_AIM_TEXT, L1_CUE_Y, DEF_FX_LIFT, L1_AIM_Y, L1_P1_TEXT_Y, L1_P1_TEXTS, L1_P2_PAUSE_LEAD_S, L2_AIM_AUTO_MS, SP_TEXT, G8_TEXT, G8_ZONE_MS, G8_DESC_MS, G8_PUSH_MS, G8_PUSH_IMPACT_DEPTH, G8_P1_TEXT_Y, G8_P1_CLOCK_OFFSET, G8_COUNT_S, G9_TEXT, G9C_TEXT, G9C_INTRO_MS, GESTURE_OK, GESTURE_DEPTH, COMBO_SPLIT, starHue, G9C_FLY_MS, G9C_READY_MS, G9C_SMASH_DY, SPIN_COMBO, STRENGTH_COMBO, PET_SIDE_Y, ONE_BOUNCE_PAST, ONE_BOUNCE_MAX_VZ, GESTURE_DONE_MS, AGILITY_COMBO_HOLD_MS, RIVAL_COMBO_FIGURE_MS, RIVAL_COMBO_SHOW_MS, RIVAL_COMBO_STAR_MS, RIVAL_PRECISION_ZOOM, RIVAL_SPIN_ZOOM, RIVAL_RESIST_ZOOM, GESTURE_RESULT_MS, GESTURE_HAND_TURN_MS, GESTURE_NEAR_K, GESTURE_NEAR_MIN, COMBO_NAME_GAP_MS, COMBO_DOUBLE_TAP_MS, PET_VICTORY_SIDE_Y, RALLY_ZERO_END_S, DEF_CONTACT_MS, PET_MATCH_K, PET_MATCH_H, PET_FRAME_VIS_H, PET_RUN_K, PET_RUN_FEET, DOG_DEF_FX, SPIN_COMBO_ZOOM_K, G9C_FEED_SPEED, G9C_AUTO_SPEED, G9C_PRECISION_PAST_T, G9C_SPIN_FEED_PAST_T, SPIN_COMBO_DEPTH, SPIN_COMBO_BEND_K, PRECISION_SCAN_MS, RESIST_RELEASE_MS, RESIST_LAP_K, PRECISION_CAM_DOWN, PRECISION_SHOT_K, PRECISION_X_INSET, G9C_INTRO_UP, AGILITY_COMBO_K, RESIST_RETURN_TRAIL, G9C_FEED_MARGIN, G9C_FEED_AHEAD, G9C_SMASH_PAST_T, G7_TEXT, G7_EXPLAIN_MS, G7_EXPLAIN_Y, G7_WON_MS, G7_SCORE_K, G7_SCORE_Y, G7_CLOCK_MS, G7_MSG_MS, G7_DIVE_DY, G7_NET_GAP, G7_P3_RETURN_X, G7_P3_RETURN_Z, G7_BOT_NET_MS, G7_DEF_Z, G6_TEXT, G6_STUN_Y, G5_RING_TEXT_Y, G6_INFO_Y, G6_USE_Y, G5_CIRCLE_Y, G6_FETCH_WAIT_MS, G6_RACKET_Y, G6_ZOOM, G6_FOCUS_LIFT, G5_TEXT, G4_TEXT, GUIDE_TITLES, SP_REMATE_Z, SP_LOB_CLOCK_MS, SP_LOB_AUTO_MS, L2_DEF_AUTO_MS, TUTORIAL_DUEL_LEVEL, RESIST_PASSIVE, REMATE_PREP, REMATE_FALL_FRAME, REMATE_FALL_S, REMATE_BACK_JUMP_CUT, REMATE_FALL_DRIFT, G5_RING_FROM, CHARGE_PLAY_LEVEL, BOT_DROP0_LEVEL, BOT_REMATE_LEVEL, PLAYER_REMATE_LEVEL, GUIDE_HOLD_Z, BOT_LOB_MAX_STRETCH, PLAYER_CONTACT_Z, FLIGHT_MAX_S, BOT_FLAT, MAX_LOB, DIRECT, NET_SNAP_MS, NET_POINT_SLIDE_MS, NET_JUMP_MIN, NET_JUMP_SLIDE_MS, RALLY_ZERO_GRACE_MS, NET_SLIDE_MAX, NET_SLIDE_MAX_MS, NET_BALL_JUMP, ULTI_HUD_DIM, SERVE_JUMP, READY_DIST, INFERNO_PRE_MS, SERVE_BODY } from './match/constants';
+import { SNAP_VIS_MIN_MS, SNAP_VIS_MAX_MS, RIVAL_REMATE_JUMP_K, BOT_REMATE_JUMP, BOT_REMATE_HEIGHT_GAIN, RIVAL_REMATE_AIR_SPEED, SPECIAL_IMPACT_HOLD_MS, DEF_FAIL_CD_MS, DEF_FAIL_TEXT, SPECIAL_HOLD_FRAME, RESIST_STUN_MS, ZONE_PUSH_MS, COMBO_AGILITY_SFX_MIN_MS, COMBO_PUSH_MAX_MS, COMBO_PUSH_MIN_MS, BOT_DASH_REACH, DEF_HOLD_MAX_MS, DEF_HOLD_MAX_Z, ENERGY_FULL_LEAD_MS, SERVICE_LINE_K, DEF_HOLD_DEPTH, DEF_DIM_DEPTH, DEF_DIM_ALPHA, PET_SURPRISE_HOLD_FRAME, PET_SURPRISE_LEAD_MS, BOT_OUTSIDE_CONTACT_METERS, REMATE_RESCUE, STUN_RESCUE, PLAYER_RACKET_RESCUE, BOT_WIDE_RUN, ZONE_ENTRY_BOARD_BOTTOM, G9_ULTI_SPEED, G9_ULTI_CHEST_Z, ALLY_DASH, HURRICANE_RUN_TINT, HURRICANE_RUN_GHOST_MS, SERVE_CUE_S, HURRICANE_TORNADO_DELAY_MS, APOC_RISE_FRAME_MS, APOC_RING_MS, APOC_AMB_DOWN, APOC_JUMP_DARK, APOC_JUMP_DARK_LEAD_MS, HURRICANE_COL_CHARGE, LAT_C, P_X, DASH_BACK_REACH, DIAG_X, B_X, RIVAL_WALL_GAP, DOUBLES_NET_GAP, MAT_ALLY_NET_SCALE, rand, clamp, OVERHEAD_Z, RIVAL_CHARGE_VOL, NET_ZONE_X, NET_START_WAIT_MS, GAZE_END_BEFORE_HIT_MS, NET_SMASH_Z, BOT_COMBO_RECOVER_MS, SERVE_MAX_STRETCH, ENTRANCE_FROM, BOT_SERVE_MAX_APEX, DUEL_SCORE_Y, SHOT_HOLD_MS, L1_CUE_TEXT, L1_AIM_TEXT, L1_CUE_Y, DEF_FX_LIFT, L1_AIM_Y, L1_P1_TEXT_Y, L1_P1_TEXTS, L1_P2_PAUSE_LEAD_S, SP_TEXT, G8_TEXT, G8_P1_TEXT_Y, G9_TEXT, G9C_TEXT, G9C_INTRO_MS, GESTURE_OK, GESTURE_DEPTH, COMBO_SPLIT, starHue, G9C_FLY_MS, G9C_READY_MS, G9C_SMASH_DY, SPIN_COMBO, STRENGTH_COMBO, PET_SIDE_Y, ONE_BOUNCE_PAST, ONE_BOUNCE_MAX_VZ, GESTURE_DONE_MS, AGILITY_COMBO_HOLD_MS, RIVAL_COMBO_FIGURE_MS, RIVAL_COMBO_SHOW_MS, RIVAL_COMBO_STAR_MS, RIVAL_PRECISION_ZOOM, RIVAL_SPIN_ZOOM, RIVAL_RESIST_ZOOM, GESTURE_RESULT_MS, GESTURE_HAND_TURN_MS, GESTURE_NEAR_K, GESTURE_NEAR_MIN, COMBO_NAME_GAP_MS, COMBO_DOUBLE_TAP_MS, PET_VICTORY_SIDE_Y, RALLY_ZERO_END_S, DEF_CONTACT_MS, PET_MATCH_K, PET_MATCH_H, PET_FRAME_VIS_H, PET_RUN_K, PET_RUN_FEET, DOG_DEF_FX, SPIN_COMBO_ZOOM_K, G9C_FEED_SPEED, G9C_AUTO_SPEED, G9C_PRECISION_PAST_T, G9C_SPIN_FEED_PAST_T, SPIN_COMBO_DEPTH, SPIN_COMBO_BEND_K, PRECISION_SCAN_MS, RESIST_RELEASE_MS, RESIST_LAP_K, PRECISION_CAM_DOWN, PRECISION_SHOT_K, PRECISION_X_INSET, G9C_INTRO_UP, AGILITY_COMBO_K, RESIST_RETURN_TRAIL, G9C_FEED_MARGIN, G9C_FEED_AHEAD, G9C_SMASH_PAST_T, G7_TEXT, G7_DIVE_DY, G6_TEXT, G6_STUN_Y, G5_RING_TEXT_Y, G6_INFO_Y, G6_USE_Y, G5_CIRCLE_Y, G6_FETCH_WAIT_MS, G6_RACKET_Y, G6_ZOOM, G6_FOCUS_LIFT, G5_TEXT, G4_TEXT, GUIDE_TITLES, SP_LOB_CLOCK_MS, L2_DEF_AUTO_MS, TUTORIAL_DUEL_LEVEL, RESIST_PASSIVE, REMATE_PREP, REMATE_FALL_FRAME, REMATE_FALL_S, REMATE_BACK_JUMP_CUT, REMATE_FALL_DRIFT, G5_RING_FROM, CHARGE_PLAY_LEVEL, BOT_DROP0_LEVEL, BOT_REMATE_LEVEL, PLAYER_REMATE_LEVEL, GUIDE_HOLD_Z, BOT_LOB_MAX_STRETCH, PLAYER_CONTACT_Z, FLIGHT_MAX_S, BOT_FLAT, MAX_LOB, DIRECT, NET_SNAP_MS, NET_POINT_SLIDE_MS, NET_JUMP_MIN, NET_JUMP_SLIDE_MS, RALLY_ZERO_GRACE_MS, NET_SLIDE_MAX, NET_SLIDE_MAX_MS, NET_BALL_JUMP, ULTI_HUD_DIM, SERVE_JUMP, READY_DIST, INFERNO_PRE_MS, SERVE_BODY } from './match/constants';
 import type { Who, LegendRun, Phase, DuelState, Actor, PetFollow } from './match/types';
 import { NetDiag } from './match/net/NetDiag';
 import { NO_TUTORIAL, type TutorialHooks } from './match/tutorial/TutorialHooks';
@@ -190,6 +190,12 @@ import type { L4 } from './match/tutorial/levels/L4';
 import type { L5 } from './match/tutorial/levels/L5';
 import type { SmashFlow } from './match/tutorial/levels/SmashFlow';
 import type { L6 } from './match/tutorial/levels/L6';
+import type { L7 } from './match/tutorial/levels/L7';
+import type { L8 } from './match/tutorial/levels/L8';
+import type { L1 } from './match/tutorial/levels/L1';
+import type { L2 } from './match/tutorial/levels/L2';
+import type { Scripted } from './match/tutorial/levels/Scripted';
+import type { GuideShared } from './match/tutorial/levels/GuideShared';
 
 /** (17-11-2026) qué ULTI LEGENDARIA es `p` (lo que no sea HURACÁN, la BOLA DE ENERGÍA de siempre: así un aviso viejo sin `power` sigue igual). */
 function legendPowerOf(p: unknown): LegendRun['power'] {
@@ -240,32 +246,176 @@ let tutSkipToCombo = false;
 let tutRivalComboTest: PassiveId | null = null;
 export class MatchScene extends Phaser.Scene {
   guide?: GuidedMatch;
-  guideMove = 0;
-  private guideReadyAt = 0;
-  /** (25-11-2026) nivel 2: el tiro del bot botó en tu lado; la pausa del DEFENSIVO sale cuando la pelota se levanta */
-  private level2PauseArmed = false;
-  /** (25-11-2026, usuario) nivel 2: pelota congelada en el aire (posición y velocidad guardadas) hasta que pulses DEFENSIVO */
-  private l2Freeze: { x: number; y: number; z: number; vx: number; vy: number; vz: number } | null = null;
-  /** nivel 2: tu personaje quieto (sin joystick) desde el saque hasta usar el DEFENSIVO */
-  private l2Lock = false;
-  /** nivel 2: ya devolviste con el DEFENSIVO; el bot no se mueve hasta el final del punto (es tuyo) */
-  l2Won = false;
-  /** nivel 2, P1: ya usaste el DEFENSIVO (la misión salta al ganar el punto) */
-  private l2DefUsed = false;
-  /** nivel 2: ya pulsaste DEFENSIVO; corres hasta la pelota (que sigue quieta) */
-  private l2Running = false;
-  /** cuándo se congeló la pelota del DEFENSIVO (a los L2_DEF_AUTO_MS lo usa solo) */
-  private l2FreezeAt = 0;
-  /** (25-11-2026, usuario) nivel 2, P2: serve = saca el bot; held = su saque quieto en lo alto del bote hasta que le pegas; fly = tu devolución va al bot; fed = el bot te tiró fuerte al otro lado */
-  private l2Stage: 'serve' | 'held' | 'fly' | 'fed' = 'serve';
-  private l2Hold: { x: number; y: number; z: number } | null = null;
-  private l2ServeAt = 0;
-  /** (25-11-2026, usuario) nivel 2, P1: con la pelota en lo más alto del saque, pausa (tú y la pelota) para explicar las 6 zonas del cuadro */
-  /** on = el reloj (1 s, botones bloqueados); wait = pelota quieta arriba hasta que pulses (10 s y sale solo); done = sigue el saque */
-  private l2AimPause: 'none' | 'on' | 'wait' | 'done' = 'none';
-  private l2AimUntil = 0;
-  private l2AimPose: { sp: Phaser.GameObjects.Sprite; key: string; frame: string | number }[] = [];
-  private l2AimClock?: Phaser.GameObjects.Graphics;
+  // (paso 6) el nivel vive en match/tutorial/levels/L1.ts; aquí quedan reenvíos con el mismo nombre (se borran en el paso 15)
+  get guideMove() {
+    return this.tutDirector.l1.guideMove;
+  }
+  set guideMove(v: L1['guideMove']) {
+    this.tutDirector.l1.guideMove = v;
+  }
+  private get guideReadyAt() {
+    return this.tutDirector.l1.guideReadyAt;
+  }
+  private set guideReadyAt(v: L1['guideReadyAt']) {
+    this.tutDirector.l1.guideReadyAt = v;
+  }
+  private get l1WaitAt() {
+    return this.tutDirector.l1.l1WaitAt;
+  }
+  private set l1WaitAt(v: L1['l1WaitAt']) {
+    this.tutDirector.l1.l1WaitAt = v;
+  }
+  get guideRally() {
+    return this.tutDirector.l1.guideRally;
+  }
+  set guideRally(v: L1['guideRally']) {
+    this.tutDirector.l1.guideRally = v;
+  }
+  private guideRallyZone(k: number) {
+    return this.tutDirector.l1.guideRallyZone(k);
+  }
+  guideBotFrozen() {
+    return this.tutDirector.l1.guideBotFrozen();
+  }
+  guideBotServeFrozen() {
+    return this.tutDirector.l1.guideBotServeFrozen();
+  }
+  private l1EarlyServeHold() {
+    return this.tutDirector.l1.l1EarlyServeHold();
+  }
+  private l1PreServe() {
+    return this.tutDirector.l1.l1PreServe();
+  }
+  private get l1AtTop() {
+    return this.tutDirector.l1.l1AtTop;
+  }
+  private set l1AtTop(v: L1['l1AtTop']) {
+    this.tutDirector.l1.l1AtTop = v;
+  }
+  private get l1TossWait() {
+    return this.tutDirector.l1.l1TossWait;
+  }
+  private set l1TossWait(v: L1['l1TossWait']) {
+    this.tutDirector.l1.l1TossWait = v;
+  }
+  l1HideControls() {
+    return this.tutDirector.l1.l1HideControls();
+  }
+  private get guideBotPose() {
+    return this.tutDirector.l1.guideBotPose;
+  }
+  private set guideBotPose(v: L1['guideBotPose']) {
+    this.tutDirector.l1.guideBotPose = v;
+  }
+  private guideFeed(r: ReturnType<MatchScene['guideZoneRect']>, backhand = false) {
+    return this.tutDirector.l1.guideFeed(r, backhand);
+  }
+  private guideHits() {
+    return this.tutDirector.l1.guideHits();
+  }
+  private guideDirectReturn() {
+    return this.tutDirector.l1.guideDirectReturn();
+  }
+  // (paso 6) el nivel vive en match/tutorial/levels/L2.ts; aquí quedan reenvíos con el mismo nombre (se borran en el paso 15)
+  private get level2PauseArmed() {
+    return this.tutDirector.l2.level2PauseArmed;
+  }
+  private set level2PauseArmed(v: L2['level2PauseArmed']) {
+    this.tutDirector.l2.level2PauseArmed = v;
+  }
+  private get l2Freeze() {
+    return this.tutDirector.l2.l2Freeze;
+  }
+  private set l2Freeze(v: L2['l2Freeze']) {
+    this.tutDirector.l2.l2Freeze = v;
+  }
+  private get l2Lock() {
+    return this.tutDirector.l2.l2Lock;
+  }
+  private set l2Lock(v: L2['l2Lock']) {
+    this.tutDirector.l2.l2Lock = v;
+  }
+  get l2Won() {
+    return this.tutDirector.l2.l2Won;
+  }
+  set l2Won(v: L2['l2Won']) {
+    this.tutDirector.l2.l2Won = v;
+  }
+  private get l2DefUsed() {
+    return this.tutDirector.l2.l2DefUsed;
+  }
+  private set l2DefUsed(v: L2['l2DefUsed']) {
+    this.tutDirector.l2.l2DefUsed = v;
+  }
+  private get l2Running() {
+    return this.tutDirector.l2.l2Running;
+  }
+  private set l2Running(v: L2['l2Running']) {
+    this.tutDirector.l2.l2Running = v;
+  }
+  private get l2FreezeAt() {
+    return this.tutDirector.l2.l2FreezeAt;
+  }
+  private set l2FreezeAt(v: L2['l2FreezeAt']) {
+    this.tutDirector.l2.l2FreezeAt = v;
+  }
+  private get l2Stage() {
+    return this.tutDirector.l2.l2Stage;
+  }
+  private set l2Stage(v: L2['l2Stage']) {
+    this.tutDirector.l2.l2Stage = v;
+  }
+  private get l2Hold() {
+    return this.tutDirector.l2.l2Hold;
+  }
+  private set l2Hold(v: L2['l2Hold']) {
+    this.tutDirector.l2.l2Hold = v;
+  }
+  private get l2ServeAt() {
+    return this.tutDirector.l2.l2ServeAt;
+  }
+  private set l2ServeAt(v: L2['l2ServeAt']) {
+    this.tutDirector.l2.l2ServeAt = v;
+  }
+  private get l2AimPause() {
+    return this.tutDirector.l2.l2AimPause;
+  }
+  private set l2AimPause(v: L2['l2AimPause']) {
+    this.tutDirector.l2.l2AimPause = v;
+  }
+  private l2AimStart(srv: Actor) {
+    return this.tutDirector.l2.l2AimStart(srv);
+  }
+  private l2AimTick() {
+    return this.tutDirector.l2.l2AimTick();
+  }
+  private l2AimRelease() {
+    return this.tutDirector.l2.l2AimRelease();
+  }
+  private get guidePracticeStep() {
+    return this.tutDirector.l2.guidePracticeStep;
+  }
+  private set guidePracticeStep(v: L2['guidePracticeStep']) {
+    this.tutDirector.l2.guidePracticeStep = v;
+  }
+  private l2Dash(): boolean {
+    return this.tutDirector.l2.l2Dash();
+  }
+  private l2DefLocked() {
+    return this.tutDirector.l2.l2DefLocked();
+  }
+  private guidePracticeCount() {
+    return this.tutDirector.l2.guidePracticeCount();
+  }
+  practicingReturns() {
+    return this.tutDirector.l2.practicingReturns();
+  }
+  private practiceChargeLimit() {
+    return this.tutDirector.l2.practiceChargeLimit();
+  }
+  private feedPracticeReturn(atBall = false) {
+    return this.tutDirector.l2.feedPracticeReturn(atBall);
+  }
 
   /**
    * (26-11-2026, usuario) el MISMO reloj del nivel 1 (pausa del saque) en todo el tutorial: disco oscuro, aro claro, arco amarillo que se
@@ -294,110 +444,78 @@ export class MatchScene extends Phaser.Scene {
     this.tweens.add({ targets: st, k: 1, duration: ms, onUpdate: draw, onComplete: () => { if (c.active) this.tweens.add({ targets: c, alpha: 0, duration: 150, onComplete: () => c.destroy() }); } });
     return c;
   }
-
-  /** (25-11-2026, usuario) nivel 2, P1: pausa en lo más alto del saque: tú y la pelota congelados, reloj de 1 s con barra circular */
-  private l2AimStart(srv: Actor) {
-    this.l2AimPause = 'on';
-    this.l2AimUntil = this.time.now + L2_AIM_PAUSE_MS;
-    this.l2AimPose = spritesIn(srv.ch).map((sp) => ({ sp, key: sp.texture.key, frame: sp.frame.name }));
-    for (const p of this.l2AimPose) p.sp.anims?.pause();
-    this.l2AimClock?.destroy();
-    this.l2AimClock = this.add.graphics().setScrollFactor(0).setDepth(6075);
-  }
-  /** cada fotograma de la pausa: la pose no se mueve (si algo la cambió, vuelve), el reloj se llena y, pasado el tiempo, espera tu toque */
-  private l2AimTick() {
-    for (const p of this.l2AimPose) {
-      if (!p.sp.active) continue;
-      if (p.sp.anims?.isPlaying && !p.sp.anims.isPaused) p.sp.anims.pause();
-      if (p.sp.texture.key !== p.key || p.sp.frame.name !== p.frame) p.sp.setTexture(p.key, p.frame);
-    }
-    const now = this.time.now;
-    if (this.l2AimPause === 'on') {
-      const k = clamp(1 - (this.l2AimUntil - now) / L2_AIM_PAUSE_MS, 0, 1);
-      const g = this.l2AimClock;
-      if (g) {
-        const cx = this.scale.width / 2, cy = this.scale.height * (this.guideServeLesson() === 'direct' ? L1_CUE_Y : L1_AIM_Y) + 120, r = 34; // debajo del texto (cambio 831: P3 más abajo)
-        g.clear();
-        g.fillStyle(0x0a1638, 0.85).fillCircle(cx, cy, r + 6);
-        g.lineStyle(4, 0xffffff, 0.35).strokeCircle(cx, cy, r);
-        g.lineStyle(8, 0xffd23f, 1).beginPath().arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k, false).strokePath();
-        // manecillas
-        const a = -Math.PI / 2 + Math.PI * 2 * k;
-        g.lineStyle(4, 0xffffff, 1).lineBetween(cx, cy, cx + Math.cos(a) * (r - 12), cy + Math.sin(a) * (r - 12));
-        g.lineStyle(4, 0xffffff, 1).lineBetween(cx, cy, cx, cy - (r - 18));
-        g.fillStyle(0xffffff, 1).fillCircle(cx, cy, 4);
-      }
-      if (now >= this.l2AimUntil) {
-        this.l2AimPause = 'wait';
-        this.l2AimUntil = now + L2_AIM_AUTO_MS;
-        this.l2AimClock?.destroy();
-        this.l2AimClock = undefined;
-        this.guideNotice = ''; // el mismo texto, pero ahora con la mano en el botón
-      }
-    } else if (this.l2AimPause === 'wait' && now >= this.l2AimUntil) {
-      // (25-11-2026, usuario) 10 s sin pegarle: el saque directo sale solo
-      this.l2AimRelease();
-      this.beginSwing();
-    }
-  }
-  private l2AimRelease() {
-    if (this.l2AimPause !== 'on' && this.l2AimPause !== 'wait') return;
-    this.l2AimPause = 'done';
-    for (const p of this.l2AimPose) if (p.sp.active && p.sp.anims?.isPaused) p.sp.anims.resume();
-    this.l2AimPose = [];
-    this.l2AimClock?.destroy();
-    this.l2AimClock = undefined;
-  }
-  /**
-   * (25-11-2026, usuario) peloteo guiado del nivel 1 (guideMove 3): k = golpe (0 el saque del bot a tu derecha; 1 arriba a la izquierda;
-   * 2 arriba a la derecha; 3 todo el rectángulo de abajo). serve/feed = la pelota viene a ti; fly = la tuya va al bot; wait = el bot la
-   * tiene hasta que llegas al cuadro; done = tu último golpe: bota dos veces en su campo y el punto es tuyo.
-   */
-  /** (02-12-2026) nivel 1: cuándo empezó la pausa 'wait' (el rival congela su pose de cargar a los 300 ms) */
-  private l1WaitAt = 0;
-  guideRally: { k: number; st: 'serve' | 'held' | 'feed' | 'fly' | 'wait' | 'done'; hold?: { x: number; y: number; z: number }; bounced?: boolean } = { k: 0, st: 'serve' };
-  /** (25-11-2026, usuario) cuadro de cada golpe del peloteo guiado: 1 = el de atrás a la IZQUIERDA (el contrario al primero), 2 = todo el de delante (ARRIBA) */
-  private guideRallyZone(k: number) {
-    return k <= 1 ? this.guideZoneRect(0, -1) : this.guideZoneRect(4);
-  }
-  /** (25-11-2026, usuario) peloteo guiado del nivel 1 en curso (tras el saque): el bot no se mueve, solo hace lo que manda el guion */
-  guideBotFrozen() {
-    const st = this.guideRally.st;
-    return this.guide === 'first' && this.score.played === 0 && this.guideMove === 3 && st !== 'serve';
-  }
-  /** En el primer saque guiado, el rival no recibe órdenes del cerebro mientras lanza y espera la pelota. */
-  guideBotServeFrozen() {
-    // (cambio 826) también antes del paso 3: el rival ya lanzó y espera con la pelota arriba (l1EarlyServeHold)
-    return this.guide === 'first' && this.score.played === 0 && this.guideMove <= 3 && this.server === 'bot' && (this.phase === 'serve' || this.phase === 'toss');
-  }
-  /**
-   * (cambio 826, usuario) nivel 1, P1: el rival lanza apenas termina de caminar y queda QUIETO en el frame 3 del saque con la pelota en lo
-   * más alto mientras haces los pasos del joystick (DERECHA). Pelota y reloj del saque congelados; al llegar al paso 3 golpea en seguida.
-   */
-  private l1EarlyServeHold() {
-    return this.l1PreServe() && this.phase === 'toss' && this.l1AtTop;
-  }
-  /** (cambio 827) nivel 1, P1, antes del paso 3 (el saque del rival todavía no se golpea) */
-  private l1PreServe() {
-    return this.guide === 'first' && this.score.played === 0 && this.guideMove < 3 && this.server === 'bot';
-  }
-  /** (cambio 827) el lanzamiento del rival ya llegó arriba (frame 3): desde ahí la pantalla queda en pausa y salen los pasos del joystick */
-  private l1AtTop = false;
-  /** (cambio 828) la pelota del saque del rival aún en su mano (hasta el frame 2 del clip) */
-  private l1TossWait = false;
-  /** (cambio 836, usuario) nivel 1, P1: sin joystick ni botones (y tu personaje parado) desde que empieza hasta la primera instrucción (DERECHA) */
-  l1HideControls() {
-    return this.guide === 'first' && this.score.played === 0 && this.guideMove < 3 && !this.l1AtTop;
-  }
-  private guidePracticeStep = 0;
   /** (26-11-2026) nivel 1: el sprite del rival en pausa al empezar */
   private botPoseHeld = false;
-  /** (25-11-2026, usuario) nivel 1: pose del bot congelada mientras su saque está pausado */
-  private guideBotPose: { sp: Phaser.GameObjects.Sprite; key: string; frame: string | number }[] = [];
   /** Nivel 9, P1: conserva el frame de respuesta del rival durante la pausa de la explicación del combo. */
   private g9cRivalPose: { sp: Phaser.GameObjects.Sprite; key: string; frame: string | number }[] = [];
   private guideText?: Phaser.GameObjects.Text;
-  private g8DescTitle?: Phaser.GameObjects.Text;
+  // (paso 6) el nivel vive en match/tutorial/levels/L8.ts; aquí quedan reenvíos con el mismo nombre (se borran en el paso 15)
+  private get g8DescTitle() {
+    return this.tutDirector.l8.g8DescTitle;
+  }
+  private set g8DescTitle(v: L8['g8DescTitle']) {
+    this.tutDirector.l8.g8DescTitle = v;
+  }
+  private get g8DescDone() {
+    return this.tutDirector.l8.g8DescDone;
+  }
+  private set g8DescDone(v: L8['g8DescDone']) {
+    this.tutDirector.l8.g8DescDone = v;
+  }
+  private get g8ZoneDone() {
+    return this.tutDirector.l8.g8ZoneDone;
+  }
+  private set g8ZoneDone(v: L8['g8ZoneDone']) {
+    this.tutDirector.l8.g8ZoneDone = v;
+  }
+  private get g8PushShown() {
+    return this.tutDirector.l8.g8PushShown;
+  }
+  private set g8PushShown(v: L8['g8PushShown']) {
+    this.tutDirector.l8.g8PushShown = v;
+  }
+  private get g8PushAt() {
+    return this.tutDirector.l8.g8PushAt;
+  }
+  private set g8PushAt(v: L8['g8PushAt']) {
+    this.tutDirector.l8.g8PushAt = v;
+  }
+  private get g8PushHold() {
+    return this.tutDirector.l8.g8PushHold;
+  }
+  private set g8PushHold(v: L8['g8PushHold']) {
+    this.tutDirector.l8.g8PushHold = v;
+  }
+  private get g8HiddenControls() {
+    return this.tutDirector.l8.g8HiddenControls;
+  }
+  private set g8HiddenControls(v: L8['g8HiddenControls']) {
+    this.tutDirector.l8.g8HiddenControls = v;
+  }
+  private g8Point(): 0 | 1 | null {
+    return this.tutDirector.l8.g8Point();
+  }
+  private g8Reset() {
+    return this.tutDirector.l8.g8Reset();
+  }
+  g8ControlsBlocked() {
+    return this.tutDirector.l8.g8ControlsBlocked();
+  }
+  private g8HideControls(hide: boolean) {
+    return this.tutDirector.l8.g8HideControls(hide);
+  }
+  private g8ServeHold() {
+    return this.tutDirector.l8.g8ServeHold();
+  }
+  private g8BotScripted() {
+    return this.tutDirector.l8.g8BotScripted();
+  }
+  private tickG8(): string {
+    return this.tutDirector.l8.tickG8();
+  }
+  private g8Retry(w: Who) {
+    return this.tutDirector.l8.g8Retry(w);
+  }
   private guideZone?: Phaser.GameObjects.Graphics;
   /** (25-11-2026, usuario) nivel 1: todo se oscurece menos tu personaje, el cuadro al que vas, la pelota y el joystick */
   private guideDim?: Phaser.GameObjects.Graphics;
@@ -405,7 +523,7 @@ export class MatchScene extends Phaser.Scene {
   private guideHand?: Phaser.GameObjects.Container;
   /** (25-11-2026, usuario) nivel 1, primer saque: dónde tocar la pantalla */
   private guideTapBox?: Phaser.GameObjects.Graphics;
-  private guideNotice = '';
+  guideNotice = '';
   private serveControlsOn = false;
   private botName = 'Bot';
   /** nivel del rival → su perfil de dificultad (src/ai/BotProfile.ts) */
@@ -423,7 +541,7 @@ export class MatchScene extends Phaser.Scene {
   joy!: Joystick;
   dashBtn!: AbilityButton;
   smashBtn!: AbilityButton;
-  private surrenderBtn!: Phaser.GameObjects.Container;
+  surrenderBtn!: Phaser.GameObjects.Container;
   /** (26-11-2026, usuario) DUELO EN LA RED: RENDIRSE, EMOTES y AUTO se ocultan y luego vuelven como estaban */
   private duelHidden: { surrender: boolean; emotes: boolean; auto: boolean } | null = null;
   duelHideButtons(hide: boolean) {
@@ -467,7 +585,7 @@ export class MatchScene extends Phaser.Scene {
     if (c.smash) this.smashBtn.setVisible(true);
   }
   /** emotes del jugador (ui/Emotes.ts): 3 caritas, una cada 10 s */
-  private emotes!: Emotes;
+  emotes!: Emotes;
   private sideScoreMarker?: Phaser.GameObjects.Container;
   private sideScoreMarkerTimer?: Phaser.Time.TimerEvent;
   private dialog: Phaser.GameObjects.GameObject[] = [];
@@ -501,10 +619,10 @@ export class MatchScene extends Phaser.Scene {
   phase: Phase = 'intro';
   server: Who = 'player';
   /** ZONA (logic/Zone.ts): remontada; aura + rayo en los ojos y mejoras durante 2 puntos */
-  private zone = new ZoneTracker();
+  zone = new ZoneTracker();
   private zoneLevels: Record<ZoneSide, ZoneStatLevels> = { player: emptyZoneStats(), bot: emptyZoneStats() };
   /** PASIVA del personaje del usuario (domain/characterPassives.ts, docs/MAESTRIAS.md): 0 … 0,10 según su maestría. Solo la del usuario: el bot no tiene y el rival online aplica la suya en su teléfono */
-  private passiveAgility = 0;
+  passiveAgility = 0;
   private passivePrecision = 0;
   /** FUERZA (pasiva de Jun): velocidad extra de tus golpes (no globos ni dejadas) */
   private passiveStrength = 0;
@@ -518,7 +636,7 @@ export class MatchScene extends Phaser.Scene {
   private zoneLook: Record<ZoneSide, ZoneSkinDef> = { player: ZONE_SKINS.electric, bot: ZONE_SKINS.electric };
   private _lastHitter: Who | null = null;
   /** golpes dados en el punto en curso (lo lleva el setter de lastHitter) */
-  private shotsThisPoint = 0;
+  shotsThisPoint = 0;
   /** sonido de "cargando" del ESPECIAL armado (se apaga al golpear) */
   smashSnd: Phaser.Sound.BaseSound | null = null;
 
@@ -543,7 +661,7 @@ export class MatchScene extends Phaser.Scene {
   }
   /** (07-12-2026) el BOT usó su DEFENSIVO y aún no golpeó esa pelota */
   private botDefTry = false;
-  private recordHit(v: Who | null, defensive = false, hitter?: Actor, ulti = false) {
+  recordHit(v: Who | null, defensive = false, hitter?: Actor, ulti = false) {
     if (v === 'bot') this.botDefTry = false;
     const shove = this.returnShove;
     this.returnShove = null;
@@ -1377,7 +1495,7 @@ export class MatchScene extends Phaser.Scene {
   /** cámara lenta del partido (1 = normal) */
   slowMo = 1;
   /** remate fallado (golpe al aire) en este globo: no vuelve a empezar hasta otro globo */
-  private remateWhiffed = false;
+  remateWhiffed = false;
   /** s que quedan de la recuperación tras el golpe al aire (sin moverse ni golpear) */
   private remateRecover = 0;
   /** (04-12-2026) SUPER SMASH: pose mostrada en la preparación (0 / 1 = cuadros 1 / 2, 2 = despegó) */
@@ -1444,7 +1562,7 @@ export class MatchScene extends Phaser.Scene {
   private slowCamX = 0;
   /** DASH sprint en curso (src/logic/DashSprint.ts): mueve al jugador en arranque / sprint / frenada */
   dashRun: DashRun | null = null;
-  private dashFx!: DashFx;
+  dashFx!: DashFx;
   /** (21-11-2026, usuario) efecto de VELOCIDAD de la carrera a la T del HURACÁN: sombras, destello y estela en dorado (fx/dashFx.ts) */
   private hurDash!: DashFx;
   /** pared del fondo del rival tal como está dibujada (src/logic/BackWall.ts); la calcula drawCourt */
@@ -1476,7 +1594,7 @@ export class MatchScene extends Phaser.Scene {
   /** en red: poder del último INFERNO del rival (llega en 'inferno-cine'); null = no llegó (se usa el de su personaje) */
   private netRivalInferno: InfernoElement | null = null;
   /** poder del SMASH (ESPECIAL) elegido en Personalización: aspecto de la pelota, aura, cinemática e impacto */
-  private smashEl: SmashPower = 'fire';
+  smashEl: SmashPower = 'fire';
   /** poder del SMASH de la pelota que vuela ahora (la tuya, la del BOT según su kit o la del rival en red) */
   private smashFlightEl: SmashPower = 'fire';
   private smashImpactBounced = false;
@@ -1575,13 +1693,13 @@ export class MatchScene extends Phaser.Scene {
   private serveCountdown!: ServeCountdown;
   private rallyCountdown!: ServeCountdown;
   private rallyDanger?: Phaser.GameObjects.Image;
-  private rallyElapsed = 0;
+  rallyElapsed = 0;
   rallyRemaining: number | null = null;
-  private rallyForcedShot: HitMsg['rallyFault'];
+  rallyForcedShot: HitMsg['rallyFault'];
   /** (25-11-2026, usuario) el fallo forzado es del tutorial (subiste a la red, tutNetGuard), no del reloj del peloteo: sin "TIEMPO" */
   private rallyOutMarkPending = false;
-  private serveNormalBtn!: ServeButton;
-  private serveSpinBtn!: ServeButton;
+  serveNormalBtn!: ServeButton;
+  serveSpinBtn!: ServeButton;
   private serveAim!: Phaser.GameObjects.Graphics;
   private aura!: HyperAura;
   // tiro cargado (tocar la mitad derecha de la pantalla)
@@ -3163,7 +3281,7 @@ export class MatchScene extends Phaser.Scene {
 
   /** AUTO encendido: el jugador se mueve, saca y usa habilidades solo (para probar el online sin otra persona) */
   private autoPlay = false;
-  private autoBtn!: Phaser.GameObjects.Container;
+  autoBtn!: Phaser.GameObjects.Container;
   private testBtn!: Phaser.GameObjects.Container;
   private skyMeBtn!: Phaser.GameObjects.Container;
   private stunFog!: StunFog;
@@ -5843,7 +5961,7 @@ export class MatchScene extends Phaser.Scene {
    * (18-11-2026, usuario: "SMASH sale encima del personaje") Punto SOBRE la cabeza contando el SALTO (lift) y la raqueta levantada del remate:
    * el texto del SMASH! queda arriba del personaje, no sobre su cuerpo.
    */
-  private aboveHeadPos(a: Actor) {
+  aboveHeadPos(a: Actor) {
     const p = this.actorProjection(a, a.lift ?? 0);
     return { x: p.sx, y: p.sy - 150 * p.s * VIEW.CHAR_K - 70 * p.s * VIEW.CHAR_K };
   }
@@ -7342,51 +7460,6 @@ export class MatchScene extends Phaser.Scene {
         this.forcedHit(true, false);
       } else this.forcedHit(false, !!d.blink);
     }
-  }
-
-  /**
-   * (25-11-2026, usuario) NIVEL 2: DEFENSIVO con la pelota QUIETA en el aire: corres (sprint del DASH) hasta ella y, al llegar, le pegas;
-   * recién ahí la pelota se devuelve (recordHit la manda lejos del bot: punto tuyo).
-   */
-  private l2Dash(): boolean {
-    const f = this.l2Freeze;
-    if (!f || this.l2Running) return false;
-    this.l2Running = true;
-    const pl = this.player;
-    const tx = clamp(f.x - 22, P_X[0], P_X[1]);
-    const ty = clamp(f.y, Y_MIN, Y_MAX);
-    const dirX = Math.sign(ty - pl.y) || 1;
-    const dist = Math.hypot(tx - pl.x, ty - pl.y);
-    this.stopCharge();
-    stopMotion(this.motion);
-    pl.ch.setSprint(true, dirX);
-    const p = project(pl.x, pl.y);
-    this.dashFx.burst(p.sx, p.sy, p.s * VIEW.CHAR_K, pl.ch.depth);
-    sfx(this, dashSfx(this.smashEl));
-    const h = this.headPos(pl);
-    this.popText(h.x, h.y - 10, 'DEFENSIVO', '#c9a4ff', 26);
-    this.tweens.add({
-      targets: pl,
-      x: tx,
-      y: ty,
-      duration: clamp((dist / (PLAYER_SPEED * 3)) * 1000, 250, 700),
-      ease: 'Quad.easeOut',
-      onComplete: () => {
-        pl.ch.setSprint(false, dirX, true);
-        if (!this.l2Freeze || this.phase !== 'rally') return;
-        // la pelota retoma su vuelo justo en el golpe (el DEFENSIVO cuenta: dashHit)
-        const s = this.ball.s;
-        Object.assign(s, f);
-        this.l2Freeze = null;
-        this.l2Lock = false;
-        this.bot.ch.releaseFollowThrough();
-        pl.ch.facing = ty < pl.y ? -1 : 1;
-        this.dashHit = { t: 0, elapsed: 0, x: tx, y: ty, sprint: true };
-        this.playerHit(true);
-        this.dashHit = null;
-      },
-    });
-    return true;
   }
 
   /** (09-12-2026) ¿TIEMPO LENTO con la cinemática anterior? solo con localStorage 'dev.slowmoCine' = '1' */
@@ -9958,7 +10031,7 @@ export class MatchScene extends Phaser.Scene {
     if (side === 'bot' && !this.net && !this.vsOpp) return 0.5;
     return zoneKnockK(this.zoneLevels[side].speed);
   }
-  private zonePush(a: Actor, alreadyOnGround = false, extraMs = 0, sync = false, distanceK = 1, zoneBy?: ZoneSide) {
+  zonePush(a: Actor, alreadyOnGround = false, extraMs = 0, sync = false, distanceK = 1, zoneBy?: ZoneSide) {
     if (a.vanished || a.racket || this.phase !== 'rally') return;
     // empujón de la ZONA (no del COMBO): según el DERRIBAR de quien lo tiró; con 0, no empuja
     const kk = zoneBy ? this.zoneKnock(zoneBy) : 1;
@@ -10093,7 +10166,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /** Empieza el duelo. `remote` = lo que llegó en 'duel-start' (red: este teléfono no es el juez): posición del rival y plan de golpes. */
-  private duelStart(receiver: Who, remote?: { pos: { x: number; y: number }; plan: number[] }) {
+  duelStart(receiver: Who, remote?: { pos: { x: number; y: number }; plan: number[] }) {
     if (this.duel || this.cineLock) return;
     // Las copias blancas del brillo del combo no deben sobrevivir a la transición al duelo.
     this.stopAllStarGlows();
@@ -11275,7 +11348,7 @@ export class MatchScene extends Phaser.Scene {
     });
   }
 
-  private setActor(a: Actor, x: number, y: number) {
+  setActor(a: Actor, x: number, y: number) {
     a.x = x;
     a.y = y;
   }
@@ -11657,7 +11730,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /** Segunda pulsación: la raqueta viaja hasta la pelota; el contacto llega con el retardo de la animación. */
-  private beginSwing() {
+  beginSwing() {
     const srv = this.srvActor();
     // Un saque tiene un solo inicio de swing: después del primer contacto no se acepta otra orden visual o de IA.
     if (this.serveContactDone || this.phase !== 'toss' || this.serveCtl.state !== 'AIMING') {
@@ -12820,12 +12893,6 @@ export class MatchScene extends Phaser.Scene {
     want(this.smashBtn, this.smashBtn.inferno ? 'ulti' : 'special', this.liveLock.spec || (this.smashBtn.inferno && this.ultiBlocked('player')) || this.g7Point() !== null || (this.g9Point() && !this.g9CanPressPower()), g4Spec || tutorialPowerFocus);
   }
 
-  /** ¿La habilidad está desbloqueada para tu nivel? (domain/unlocks.ts; en modo desarrollo el perfil es nivel 20) */
-  /** (29-11-2026, usuario) nivel 2, P1: DEFENSIVO bloqueado (gris) hasta la pausa de su instrucción (l2Freeze) */
-  private l2DefLocked() {
-    return this.guide === 'spin' && this.score.played === 0 && !this.l2Freeze;
-  }
-
   private unlocked(key: UnlockKey) {
     // (24-11-2026, usuario) partido en red antes del nivel 20 = con AMIGOS (el JUGAR del tutorial es contra el bot): todas las habilidades
     if (this.net && !isDevMode() && getPlayer().level < MAX_LEVEL) return true;
@@ -13021,7 +13088,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /** Termina la carga: oculta el indicador (con desvanecido suave) y apaga el brillo del personaje. */
-  private stopCharge(soft = true) {
+  stopCharge(soft = true) {
     if (!this.charging) return;
     this.charging = false;
     this.charge = 0;
@@ -13349,7 +13416,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /** (29-11-2026, usuario) texto del SMASH SIMPLE sobre `a` (todos los partidos): "SMASH" blanco y chico, menos llamativo que el SUPER SMASH */
-  private simpleSmashText(a: Actor, delayMs: number) {
+  simpleSmashText(a: Actor, delayMs: number) {
     const show = () => {
       // Un SUPER SMASH rival ya mostró su aviso grande. No dejar que una ruta
       // residual de SMASH simple agregue un segundo texto durante el mismo golpe.
@@ -13375,7 +13442,7 @@ export class MatchScene extends Phaser.Scene {
    * (27-11-2026, usuario) Golpe con la pelota lejos (más de medio alcance): el personaje da un paso rápido (90 ms) hasta ella, con la pelota
    * junto a su raqueta (antes golpeaba "al aire", a ~2 m). Solo 1v1.
    */
-  private snapToBall(a: Actor, force = false) {
+  snapToBall(a: Actor, force = false) {
     const s = this.ball.s;
     if ((this.doubles && !force) || this.reachDist(a, s) <= HIT_RANGE * 0.4) return;
     const mine = a === this.player || a === this.ally; // (03-12-2026) el aliado bot del 2v2 también (está en tu campo)
@@ -13453,7 +13520,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /** Estirada en curso: momento (time.now, ms) del contacto; 0 = ninguna. Hasta entonces la pelota sigue su vuelo. */
-  private lungeAt = 0;
+  lungeAt = 0;
 
   /**
    * Estirada: solo si está cargando y la pelota pasa por el alcance ampliado pero NO va a entrar en el alcance
@@ -13461,7 +13528,7 @@ export class MatchScene extends Phaser.Scene {
    * arranca la estirada LUNGE_CONTACT_S antes, para que el frame de contacto del clip coincida con la pelota.
    * Devuelve ese contacto (tiempo y posición) o null.
    */
-  private lungeContact(reachMult = 1): { t: number; x: number; y: number; z: number } | null {
+  lungeContact(reachMult = 1): { t: number; x: number; y: number; z: number } | null {
     const pl = this.player;
     const s0 = this.ball.s;
     if ((!this.charging && !this.comboAgilityDive) || pl.vanished || pl.stun > 0) return null;
@@ -13494,7 +13561,7 @@ export class MatchScene extends Phaser.Scene {
    * raqueta tendida llegue al punto de contacto justo en el frame del contacto; el golpe sale en ese momento
    * (lungeShot), no al empezar a tirarse.
    */
-  private playerLunge(c: { t: number; x: number; y: number; z: number }) {
+  playerLunge(c: { t: number; x: number; y: number; z: number }) {
     const pl = this.player;
     this.comboAgilityDive = false;
     this.stopCharge();
@@ -13613,7 +13680,7 @@ export class MatchScene extends Phaser.Scene {
     this.ball.render(0);
   }
   /** Contacto de la estirada; la variante de Combo puede devolver una pelota normal. */
-  private lungeShot(normalReturn = false) {
+  lungeShot(normalReturn = false) {
     this.hitDbg?.why('lunge');
     this.lungeAt = 0;
     if (this.player.racket || this.player.ch.pickingUp) return;
@@ -14794,7 +14861,7 @@ export class MatchScene extends Phaser.Scene {
     if (up) this.cameras.main.shake(90, 0.004);
   }
 
-  private smashHitImpact(x: number, y: number, z: number, depth = 3500) {
+  smashHitImpact(x: number, y: number, z: number, depth = 3500) {
     const p = project(x, y, z);
     const s = p.s;
     const flash = this.add.circle(p.sx, p.sy, 22 * s, 0xffffff, 0.95).setDepth(depth).setBlendMode(Phaser.BlendModes.ADD);
@@ -15073,7 +15140,7 @@ export class MatchScene extends Phaser.Scene {
    * Efecto de golpe sincronizado con el frame de impacto de la raqueta. La física ya se aplicó;
    * el destello, las partículas y la estela salen cuando la raqueta "toca" la pelota (en el punto de contacto).
    */
-  private hitFxAt(delayMs: number, bx: number, by: number, bz: number, power: boolean, level = 0.15, silent = false, el?: FxElement, snd?: string, chargePerfect = false) {
+  hitFxAt(delayMs: number, bx: number, by: number, bz: number, power: boolean, level = 0.15, silent = false, el?: FxElement, snd?: string, chargePerfect = false) {
     this.hitDbg?.hit(delayMs, bx, by, bz, this.ball.s.vx); // (diagnóstico dev.hitDebug)
     // (25-11-2026, P5) el que saltó a la pelota en ESTE frame llega con el dibujo justo en el frame de impacto de su raqueta
     for (const a of this.everyone()) {
@@ -15097,7 +15164,7 @@ export class MatchScene extends Phaser.Scene {
     return Math.max(0, ...side.map((a) => a?.depthBoost ?? 0));
   }
 
-  private hitFx(bx: number, by: number, bz: number, power: boolean, level = 0.15, silent = false, el?: FxElement, snd?: string, chargePerfect = false) {
+  hitFx(bx: number, by: number, bz: number, power: boolean, level = 0.15, silent = false, el?: FxElement, snd?: string, chargePerfect = false) {
     // (cambio 825, usuario) en el tutorial el impacto va a la altura de QUIEN GOLPEA: iluminado (sobre el oscurecido) si él lo está, opacado si no
     const boost = this.fxBoostAt(bx);
     if (!power && this.time.now < this.defensiveFxUntil) {
@@ -15738,7 +15805,7 @@ export class MatchScene extends Phaser.Scene {
     this.rallyDanger?.setVisible(false);
   }
 
-  private guideServeLesson(): 'tap' | 'direct' | 'spin' | undefined {
+  guideServeLesson(): 'tap' | 'direct' | 'spin' | undefined {
     // (24-11-2026, usuario) el saque con efecto ya no se enseña en el nivel 2 (pasa al 15)
     if (this.guide === 'first' && this.score.played === 1) return 'tap';
     if (this.guide === 'first' && this.score.played === 2) return 'direct';
@@ -15750,11 +15817,6 @@ export class MatchScene extends Phaser.Scene {
   /** (25-11-2026, usuario) pausa en lo más alto del saque directo (las 6 zonas): ahora en el NIVEL 1, P3 (antes nivel 2, P1) */
   private aimPausePoint() {
     return this.guide === 'first' && (this.score.played === 1 || this.score.played === 2); // (25-11-2026, usuario) saque normal (P2) y directo (P3)
-  }
-
-  /** (25-11-2026, usuario) puntos guiados del partido (sí suman al marcador; GANA 4 PUNTOS sale al terminar): nivel 1 = 3 (joystick, saque tocando, saque directo); nivel 2 = 3 (saque directo, DEFENSIVO, saque con efecto) */
-  private guidePracticeCount() {
-    return this.guide === 'first' ? 3 : this.guide === 'spin' ? 3 : this.guide === 'l3' ? 4 : this.guide === 'l4' ? 3 : this.guide === 'l5' ? 4 : this.guide === 'l6' ? 3 : this.guide === 'l7' ? 3 : this.guide === 'l8' ? 2 : this.guide === 'l9' ? 2 : 0;
   }
 
   /** (25-11-2026, usuario) tutorial: al empezar los puntos que cuentan, "GANA 4 PUNTOS" grande (si no ganas, se repite el nivel sin EXP ni premios) */
@@ -15794,47 +15856,83 @@ export class MatchScene extends Phaser.Scene {
     if (this.guide === 'l7') return this.score.played < 3; // (27-11-2026) nivel 7 guiado: sin reloj del peloteo (pausas largas)
     return this.guide === 'first' ? this.score.played < 3 : this.guide === 'spin' ? this.practicingReturns() : this.lessonPractice();
   }
-
-  practicingReturns() {
-    // (24-11-2026, usuario) NIVEL 2: solo el DEFENSIVO, en el primer punto (antes saque con efecto y carga, que pasan al 15 y al 12)
-    // (25-11-2026, usuario) ahora en el 2.º punto (el 1.º es el saque directo)
-    return this.guide === 'spin' && this.score.played === 0 && this.guidePracticeStep < 2;
-  }
-
-  private practiceChargeLimit() {
-    if (this.guide === 'spin') return 0; // (24-11-2026) nivel 2: solo DEFENSIVO
-    if (!this.practicingReturns()) return 0;
-    if (this.score.played === 2) return 1;
-    return this.guidePracticeStep === 1 ? 0.5 : 0;
-  }
-
-  // ---------------------------------------------------------------- PUNTOS GUIADOS (25-11-2026, usuario)
-  /** nivel 2 P3 = globo (el bot sube a la red); nivel 3: P1 cortita (el bot se queda atrás), P2 remate en la red, P3 ESPECIAL del rival (no se devuelve) */
+  // (paso 6) el nivel vive en match/tutorial/levels/Scripted.ts; aquí quedan reenvíos con el mismo nombre (se borran en el paso 15)
   spKind(): 'lob' | 'drop' | 'remate' | 'special' | 'defspecial' | null {
-    if (this.guide === 'spin' && this.score.played === 2) return 'lob';
-    // (26-11-2026, usuario) P4: el rival tira otra vez su ESPECIAL y lo respondes con el DEFENSIVO (quedas aturdido); luego haces el punto
-    if (this.guide === 'l3') return (['drop', 'remate', 'special', 'defspecial'] as const)[this.score.played] ?? null;
-    return null;
+    return this.tutDirector.sp.spKind();
   }
-  spSt: 'serve' | 'fly' | 'fed' | 'approach' | 'hold' | 'done' | 'defwait' | 'stun' | 'fed2' | 'approach2' = 'serve';
-  /** (26-11-2026, usuario) nivel 3, P4: esperando que uses el DEFENSIVO contra el ESPECIAL parado */
+  get spSt() {
+    return this.tutDirector.sp.spSt;
+  }
+  set spSt(v: Scripted['spSt']) {
+    this.tutDirector.sp.spSt = v;
+  }
   spDefWait() {
-    return this.spKind() === 'defspecial' && this.spSt === 'defwait';
+    return this.tutDirector.sp.spDefWait();
   }
-  /** (26-11-2026, usuario) nivel 3, P4: velocidad del ESPECIAL congelado (sigue igual al usar el DEFENSIVO) y si ya corres a él */
-  private spDefVel: { vx: number; vy: number; vz: number } | null = null;
-  spDefRunning = false;
-  /** (26-11-2026, usuario) tu pelota botó 2 veces antes de que el bot llegara: el punto sigue y él va a por ella */
-  spLate = false;
-  /** (26-11-2026, usuario) globo: el rival clavado en su T hasta el final del punto */
-  private spBotPin: { x: number; y: number } | null = null;
-  private spPulseAt = 0;
-  /** reloj de 1,5 s al llegar a la pelota del globo (el joystick muestra ARRIBA; luego se puede) */
-  private spClock?: Phaser.GameObjects.Container;
-  private spHold: { x: number; y: number; z: number } | null = null;
-  private spHoldAt = 0;
-  /** tu personaje quieto mientras viene la pelota del globo / la cortita */
-  private spPin: { x: number; y: number } | null = null;
+  private get spDefVel() {
+    return this.tutDirector.sp.spDefVel;
+  }
+  private set spDefVel(v: Scripted['spDefVel']) {
+    this.tutDirector.sp.spDefVel = v;
+  }
+  get spDefRunning() {
+    return this.tutDirector.sp.spDefRunning;
+  }
+  set spDefRunning(v: Scripted['spDefRunning']) {
+    this.tutDirector.sp.spDefRunning = v;
+  }
+  private get spBotPin() {
+    return this.tutDirector.sp.spBotPin;
+  }
+  private set spBotPin(v: Scripted['spBotPin']) {
+    this.tutDirector.sp.spBotPin = v;
+  }
+  private get spClock() {
+    return this.tutDirector.sp.spClock;
+  }
+  private set spClock(v: Scripted['spClock']) {
+    this.tutDirector.sp.spClock = v;
+  }
+  private get spHold() {
+    return this.tutDirector.sp.spHold;
+  }
+  private set spHold(v: Scripted['spHold']) {
+    this.tutDirector.sp.spHold = v;
+  }
+  private get spPin() {
+    return this.tutDirector.sp.spPin;
+  }
+  private set spPin(v: Scripted['spPin']) {
+    this.tutDirector.sp.spPin = v;
+  }
+  private spLobPlays() {
+    return this.tutDirector.sp.spLobPlays();
+  }
+  spSpecialLock() {
+    return this.tutDirector.sp.spSpecialLock();
+  }
+  private spBlockHits(_s: BallState) {
+    return this.tutDirector.sp.spBlockHits(_s);
+  }
+  private spDefDash(): boolean {
+    return this.tutDirector.sp.spDefDash();
+  }
+  private spRetry(w: Who) {
+    return this.tutDirector.sp.spRetry(w);
+  }
+  private tickScripted(): string {
+    return this.tutDirector.sp.tickScripted();
+  }
+  // (paso 6) el nivel vive en match/tutorial/levels/GuideShared.ts; aquí quedan reenvíos con el mismo nombre (se borran en el paso 15)
+  get spLate() {
+    return this.tutDirector.gs.spLate;
+  }
+  set spLate(v: GuideShared['spLate']) {
+    this.tutDirector.gs.spLate = v;
+  }
+  spBotSpot(k: 'lob' | 'drop' | 'remate') {
+    return this.tutDirector.gs.spBotSpot(k);
+  }
   spForceSpecial = false;
 
   /**
@@ -15908,23 +16006,6 @@ export class MatchScene extends Phaser.Scene {
 
   /** el bot llevado por el guion (steerBotToBall): corre con su animación; se apaga solo cada fotograma */
   botRun = { on: false, dirX: 0 };
-
-  /** (25-11-2026, usuario) nivel 2, P3: tu saque va al bot y él juega como siempre (se mueve y golpea); su golpe se corrige en applyBotShot */
-  private spLobPlays() {
-    const k = this.spKind();
-    return (k === 'lob' || k === 'drop' || k === 'remate') && this.spSt === 'fly'; // (25-11-2026, usuario) nivel 3: CORTITA y REMATE igual que el globo
-  }
-  /**
-   * (25-11-2026, usuario) nivel 3, P3: lanzado el ESPECIAL del rival, tu personaje QUIETO (joystick bloqueado, sin toques; el DEFENSIVO ya está
-   * apagado en los puntos guiados): no lo respondes y ves cómo funciona
-   */
-  spSpecialLock() {
-    return this.spKind() === 'special' && this.spSt === 'fed' && this.phase === 'rally';
-  }
-  /** (25-11-2026, usuario) nivel 3, P3: mientras saca el rival y hasta tu resto, él juega normal (se coloca y saca) */
-  spBotFree() {
-    return this.spKind() === 'special' && this.spSt === 'serve';
-  }
   /** saque del rival; (25-11-2026, usuario) nivel 3, P3: normal y limpio (le pega en lo más alto del lanzamiento) para que lo respondas */
   private planBotServe() {
     // (02-12-2026, usuario) sin DOBLE FALTA del rival: como mucho 1 FALTA por partido, solo en el 1.er servicio y pocas veces (BOT_SERVE.faultChance)
@@ -15933,238 +16014,6 @@ export class MatchScene extends Phaser.Scene {
     const plan = this.serveAI.plan(this.faults, this.ai.d, true);
     if (this.guide !== 'l3' || this.score.played !== 2) return plan;
     return { ...plan, kind: 'normal' as const, pressAt: Math.max(0, SERVE.tossVz / GRAVITY - this.bot.ch.serveContactDelay()) };
-  }
-  /** (25-11-2026, usuario) dónde espera el rival tu golpe guiado: globo = sube a SU T (le pasa por encima); cortita / remate = ATRÁS, en su fondo */
-  spBotSpot(k: 'lob' | 'drop' | 'remate') {
-    return { x: k === 'lob' ? NET_X + (COURT.right - NET_X) * 0.538 : COURT.right + 30, y: LAT_C };
-  }
-
-  /** el bot devuelve (desde donde está) según el punto guiado */
-  private spBotShot() {
-    const k = this.spKind();
-    if (!k) return;
-    const s = this.ball.s;
-    const p = this.player;
-    const bt = this.bot;
-    this.serving = false;
-    this.serveCtl.startRally();
-    this.bounces = 0;
-    this.remateWhiffed = false;
-    s.x = Math.max(NET_X + 90, bt.x - 15);
-    s.y = bt.y;
-    s.z = 45;
-    s.ay = 0;
-    this.spSt = 'fed';
-    if (k === 'lob' || k === 'drop') {
-      // (25-11-2026, usuario) como en el flujo normal: golpe NORMAL que bota en la T de tu lado; te mueves hasta que se para
-      bt.ch.swing();
-      aimShot(s, NET_X - (NET_X - COURT.left) * 0.538, LAT_C, SHOT_SPEED * 1.1, 14);
-      this.ball.setKind('normal');
-      this.ball.setPower(false);
-      this.ball.setMaxCharge(false);
-      this.lastHitter = 'bot';
-      this.shotsThisPoint = Math.max(2, this.shotsThisPoint);
-      const spot = this.spBotSpot(k);
-      this.tweens.killTweensOf(bt);
-      this.tweens.add({ targets: bt, x: spot.x, y: spot.y, duration: 550, delay: 150, ease: 'Sine.easeOut' });
-    } else if (k === 'remate') {
-      // (25-11-2026, usuario) globo corto hacia tu red: se para en el aire cerca de ella; vas y el REMATE sale solo
-      this.applyBotShot({ tx: NET_X - 110, ty: clamp(p.y, COURT.top + 60, COURT.bottom - 60), speed: 430, kind: 'normal', margin: 110, intent: 'normal', quality: 1 }, false, 'fire'); // (26-11-2026, usuario) sin círculo
-      this.lastHitter = 'bot';
-      const spot = this.spBotSpot('remate');
-      this.tweens.killTweensOf(bt);
-      this.tweens.add({ targets: bt, x: spot.x, y: spot.y, duration: 550, delay: 150, ease: 'Sine.easeOut' });
-    } else {
-      // su ESPECIAL: no se puede devolver
-      this.spForceSpecial = true;
-      this.botHit(false, 'fire', true);
-      this.spForceSpecial = false;
-    }
-  }
-
-  /** tu golpe del globo / la cortita: sale siempre bien (dentro y con su efecto) */
-  private spPlayerShot() {
-    const k = this.spKind();
-    const s = this.ball.s;
-    const h = this.spHold;
-    if (h) Object.assign(s, h);
-    this.spHold = null;
-    this.spPin = null;
-    this.player.ch.setCharging(false); // suelta la pose de carga: el golpe sigue desde la raqueta atrás
-    this.spClock?.destroy();
-    this.spClock = undefined;
-    this.playerHit();
-    const ty = clamp(this.bot.y, COURT.top + 60, COURT.bottom - 60);
-    if (k === 'lob') {
-      // (25-11-2026, usuario) globo más ALTO (~320 de altura, ~1,6 s; antes ~200): pasa el mínimo del globo (LOB_SMASH) y la cámara se aleja
-      aimShot(s, COURT.right - 80, ty, 400, 20);
-      this.ball.setKind('lob');
-      this.tutMission('t02Lob');
-      // (26-11-2026, usuario) el rival se QUEDA en su T: no llega al globo y pierde el punto
-      this.tweens.killTweensOf(this.bot);
-      this.spBotPin = this.spBotSpot('lob');
-    } else {
-      aimShot(s, NET_X + 70, ty, 300, 16);
-      s.damp = 0.3;
-      this.ball.setKind('drop');
-      this.tutMission('t03Drop');
-      // (25-11-2026, usuario) como el SMASH del remate: el nombre del golpe sobre tu personaje
-      const h = this.aboveHeadPos(this.player);
-      this.time.delayedCall(150, () => this.popText(h.x, h.y, 'DROP SHOT!', '#ffffff', 34) /* (25-11-2026, usuario) blanco, como la estela de la cortita */);
-    }
-    this.lastHitter = 'player';
-    this.spSt = 'done';
-  }
-
-  /**
-   * (25-11-2026, usuario) nivel 3, P2: llegaste a la pelota parada en el aire cerca de la red: SMASH NORMAL solo (golpe por arriba,
-   * sin la pose de carga ni el golpe potenciado / SMASH perfecto del remate con cámara lenta: no le pega tan fuerte)
-   */
-  private spSmash() {
-    if (this.spKind() !== 'remate' || this.spSt !== 'hold' || !this.spHold) return;
-    const s = this.ball.s;
-    Object.assign(s, this.spHold);
-    this.spHold = null;
-    this.spPin = null;
-    // al cuadro de saque del rival, lejos de él (está atrás)
-    const t = this.remateTarget({ col: this.bot.y > LAT_C ? -1 : 1, row: 'short' });
-    const fx = this.player.ch.swing(false, true); // golpe por ARRIBA normal (sin carga)
-    aimShot(s, t.x, t.y, SHOT_SPEED * 1.15, 8);
-    this.ball.setPower(false);
-    this.ball.setMaxCharge(false);
-    this.ball.setKind('normal', false, this.trailLook);
-    this.recordHit('player');
-    this.bounces = 0;
-    this.ai.onPlayerHit(false);
-    this.hitFxAt(fx, s.x, s.y, s.z, false, 0.15);
-    this.simpleSmashText(this.player, fx); // (29-11-2026, usuario) smash simple: el texto chico de siempre
-    this.tutMission('tRemate');
-    this.lastHitter = 'player';
-    this.spSt = 'done';
-  }
-
-  /** golpes durante el punto guiado: true = nadie golpea ahora (lo hace el guion) */
-  private spBlockHits(_s: BallState) {
-    const k = this.spKind();
-    if (this.spLobPlays()) return false; // (25-11-2026, usuario) nivel 2, P3: el bot devuelve tu saque jugando normal
-    // (25-11-2026, usuario) nivel 3, P3: el saque del rival lo respondes NORMAL (luego su ESPECIAL lo lleva el guion)
-    if (k === 'special' && this.spSt === 'serve') return this.lastHitter === 'player';
-    return true; // globo / cortita / remate: se para delante de ti y el golpe lo da el guion (tickScripted); ESPECIAL: no se devuelve
-  }
-
-  /**
-   * (26-11-2026, usuario) NIVEL 3, P4: el ESPECIAL del rival bota en tu lado y, al subir, se PARA (tú y el tiempo); reloj y USA EL
-   * DEFENSIVO. Con el DEFENSIVO llegas a ella pero te ATURDE (devolución floja); el rival te la devuelve, se para tras su bote y vas a
-   * hacer el punto. Devuelve el texto.
-   */
-  private tickDefSpecial(): string {
-    const s = this.ball.s;
-    const now = this.time.now;
-    if (this.spPin) {
-      this.player.x = this.spPin.x;
-      this.player.y = this.spPin.y;
-    }
-    if (this.spBotPin && this.spSt === 'done') {
-      this.bot.x = this.spBotPin.x;
-      this.bot.y = this.spBotPin.y;
-    }
-    if (this.spSt === 'fed' && this.lastHitter === 'bot' && s.x < NET_X && this.bounces > 0 && (s.vz <= 0 || s.z >= 25)) {
-      this.spSt = 'defwait';
-      this.spHold = { x: s.x, y: s.y, z: s.z };
-      this.spDefVel = { vx: s.vx, vy: s.vy, vz: s.vz };
-      this.spHoldAt = now;
-      this.spPin = { x: this.player.x, y: this.player.y };
-      this.spClock?.destroy();
-      this.spClock = this.guideClock(SP_LOB_CLOCK_MS);
-    }
-    if (this.spSt === 'defwait' && this.spHold) {
-      Object.assign(s, this.spHold);
-      s.vx = s.vy = s.vz = 0;
-      this.bot.ch.freezePose();
-      if (!this.spDefRunning) this.player.ch.freezePose(); // (26-11-2026, usuario) tu sprite también quieto en la pausa
-      const waited = now - this.spHoldAt;
-      if (waited >= SP_LOB_CLOCK_MS && this.spClock) {
-        this.spClock.destroy();
-        this.spClock = undefined;
-      }
-      if (!this.spDefRunning && waited >= SP_LOB_CLOCK_MS + L2_DEF_AUTO_MS) this.spDefDash(); // 15 s sin pulsarlo: lo usa solo
-      return this.spDefRunning ? '' : SP_TEXT.defensive;
-    }
-    // la devolución del rival: tras su bote en tu lado, al bajar, se PARA; vas a ella (cuando se te pase el aturdido) y haces el punto
-    if (this.spSt === 'fed2' && this.lastHitter === 'bot' && s.x < NET_X && this.bounces > 0 && s.vz <= 0) {
-      this.spSt = 'approach2';
-      this.spHold = { x: s.x, y: s.y, z: s.z };
-    }
-    if (this.spSt === 'approach2' && this.spHold) {
-      Object.assign(s, this.spHold);
-      s.vx = s.vy = s.vz = 0;
-      this.bot.ch.freezePose();
-      if (this.player.stun > 0) return '';
-      if (this.inReach(this.player, s, HIT_RANGE * 1.1, Infinity)) {
-        this.spHold = null;
-        this.playerHit();
-        aimShot(s, COURT.right - 90, this.bot.y > LAT_C ? COURT.top + 60 : COURT.bottom - 60, SHOT_SPEED * 1.1, 18);
-        this.ball.setKind('normal');
-        this.lastHitter = 'player';
-        this.spSt = 'done';
-        this.spBotPin = { x: this.bot.x, y: this.bot.y };
-        this.g4Unfreeze(); // (26-11-2026, usuario) la pelota ya en juego: el sprite del rival vuelve a animarse
-        return '';
-      }
-      return SP_TEXT.lobGo;
-    }
-    return '';
-  }
-
-  /** (26-11-2026, usuario) nivel 3, P4: el DEFENSIVO contra el ESPECIAL parado: corres a él y te aturde (devolución floja al rival) */
-  private spDefDash(): boolean {
-    const f = this.spHold;
-    const v = this.spDefVel;
-    if (this.spSt !== 'defwait' || !f || !v || this.spDefRunning) return false;
-    if (this.time.now - this.spHoldAt < SP_LOB_CLOCK_MS) return false; // primero el reloj (la instrucción)
-    this.spDefRunning = true;
-    this.spPin = null;
-    this.spClock?.destroy();
-    this.spClock = undefined;
-    const pl = this.player;
-    const tx = clamp(f.x - 22, P_X[0], P_X[1]);
-    const ty = clamp(f.y, Y_MIN, Y_MAX);
-    const dirX = Math.sign(ty - pl.y) || 1;
-    const dist = Math.hypot(tx - pl.x, ty - pl.y);
-    this.stopCharge();
-    stopMotion(this.motion);
-    for (const sp of spritesIn(pl.ch)) if (sp.anims?.isPaused) sp.anims.resume(); // sale de la pausa
-    pl.ch.setSprint(true, dirX);
-    const p = project(pl.x, pl.y);
-    this.dashFx.burst(p.sx, p.sy, p.s * VIEW.CHAR_K, pl.ch.depth);
-    sfx(this, dashSfx(this.smashEl));
-    const h = this.headPos(pl);
-    this.popText(h.x, h.y - 10, 'DEFENSIVO', '#c9a4ff', 26);
-    this.tweens.add({
-      targets: pl,
-      x: tx,
-      y: ty,
-      duration: clamp((dist / (PLAYER_SPEED * 3)) * 1000, 250, 700),
-      ease: 'Quad.easeOut',
-      onComplete: () => {
-        pl.ch.setSprint(false, dirX, true);
-        if (this.spSt !== 'defwait' || this.phase !== 'rally') return;
-        const s = this.ball.s;
-        Object.assign(s, f, v);
-        this.spHold = null;
-        this.spDefRunning = false;
-        this.spSt = 'stun';
-        pl.ch.facing = ty < pl.y ? -1 : 1;
-        this.playerImpact(false, true); // el ESPECIAL te ATURDE: devolución floja al rival
-        // (26-11-2026, usuario) aviso en pantalla 2,5 s; (27-11-2026, usuario) más al centro (antes 0.3 H)
-        const W = this.scale.width;
-        const msg = this.add.text(W / 2, this.scale.height * 0.42, 'AL RECIBIR UN ESPECIAL\nTE ATURDES', { ...textStyle(40, '#ffd23f'), stroke: '#2a1600', strokeThickness: 8, align: 'center' }).setOrigin(0.5).setScrollFactor(0).setDepth(6080).setScale(0.4);
-        this.tweens.add({ targets: msg, scale: 1, duration: 300, ease: 'Back.easeOut' });
-        this.tweens.add({ targets: msg, alpha: 0, delay: 2500, duration: 300, onComplete: () => msg.destroy() });
-        this.guideMsgDim(msg); // (08-12-2026, usuario) con el opaco de las demás instrucciones
-      },
-    });
-    return true;
   }
   // (paso 6) el nivel vive en match/tutorial/levels/SmashFlow.ts; aquí quedan reenvíos con el mismo nombre (se borran en el paso 15)
   get g5St() {
@@ -16262,10 +16111,10 @@ export class MatchScene extends Phaser.Scene {
   private set g6Hold(v: L6['g6Hold']) {
     this.tutDirector.l6.g6Hold = v;
   }
-  private get g6AlertQ() {
+  get g6AlertQ() {
     return this.tutDirector.l6.g6AlertQ;
   }
-  private set g6AlertQ(v: L6['g6AlertQ']) {
+  set g6AlertQ(v: L6['g6AlertQ']) {
     this.tutDirector.l6.g6AlertQ = v;
   }
   private g6Zoom() {
@@ -16329,480 +16178,61 @@ export class MatchScene extends Phaser.Scene {
       if (!this.guideDim?.visible) this.player.depthBoost = 0;
     });
   }
-
-  // ---------------------------------------------------------------- NIVEL 7 GUIADO (27-11-2026, usuario)
-  /**
-   * P1 = ESTIRADA: sacas; el rival devuelve a tu costado, un poco más lejos de tu alcance. Con la pelota en tu lado se para: reloj y TOCA A LA
-   * DERECHA PARA CARGAR; ya cargando, CON EL GOLPE CARGADO TE ESTIRAS A LA PELOTA y sigue: te estiras solo y la devuelves (el rival no llega).
-   * P2 = DUELO RED (lo ganas): sacas, devuelve corto; se para: SUBE A LA RED; al llegar empieza el duelo (TOCA CUANDO EL ARO SE CIERRE). El rival
-   * toca mal: ganas y tu GLOBO DISPARADO es punto. P3 = DUELO RED (lo gana el rival): igual, pero toca perfecto y te tira SU GLOBO DISPARADO; en
-   * el aire en tu lado se para: USA EL DEFENSIVO; llegas y la devuelves (no la alcanza). P4 = GANA 1 PUNTO.
-   */
-  g7St: 'serve' | 'fly' | 'fed' | 'charge' | 'lmsg' | 'lgo' | 'blob' | 'bsm' | 'net' | 'duel' | 'end2' | 'duel3' | 'dwait' | 'dash' | 'pfin' = 'serve';
-  private g7Hold: { x: number; y: number; z: number } | null = null;
-  private g7Vel: { vx: number; vy: number; vz: number } | null = null;
-  private g7At = 0;
-  private g7Clock?: Phaser.GameObjects.Container;
-  private g7Pin: { x: number; y: number } | null = null;
-
+  // (paso 6) el nivel vive en match/tutorial/levels/L7.ts; aquí quedan reenvíos con el mismo nombre (se borran en el paso 15)
+  get g7St() {
+    return this.tutDirector.l7.g7St;
+  }
+  set g7St(v: L7['g7St']) {
+    this.tutDirector.l7.g7St = v;
+  }
+  private get g7Hold() {
+    return this.tutDirector.l7.g7Hold;
+  }
+  private set g7Hold(v: L7['g7Hold']) {
+    this.tutDirector.l7.g7Hold = v;
+  }
   g7Point(): 0 | 1 | 2 | null {
-    if (this.guide !== 'l7' || this.score.played > 2) return null;
-    return this.score.played as 0 | 1 | 2;
+    return this.tutDirector.l7.g7Point();
   }
   private g7Reset() {
-    const q7 = this.g6AlertQ; // avisos de misión que quedaron pendientes
-    this.g6AlertQ = [];
-    q7.forEach((f, i) => this.time.delayedCall(400 + i * 700, () => this.sys.isActive() && f()));
-    this.g7St = 'serve';
-    this.g7DuelMsg2?.destroy();
-    this.g7DuelMsg2 = undefined;
-    this.g7DuelDim?.destroy();
-    this.g7DuelDim = undefined;
-    this.g7DuelPh = 'none';
-    this.g7DuelMsg?.destroy();
-    this.g7DuelMsg = undefined;
-    this.g7At = this.time.now;
-    this.g7Hold = null;
-    this.g7Vel = null;
-    this.g7Pin = null;
-    this.g7Clock?.destroy();
-    this.g7Clock = undefined;
+    return this.tutDirector.l7.g7Reset();
   }
-  /** P1: se puede CARGAR (tras el reloj de la pausa) */
   g7ChargeOk() {
-    return this.g7Point() === 0 && this.g7St === 'charge' && this.time.now - this.g7At >= G7_CLOCK_MS;
+    return this.tutDirector.l7.g7ChargeOk();
   }
-  /** P3: el DEFENSIVO, tras el reloj de su pausa */
   g7DashReady() {
-    return this.g7Point() !== null && this.g7St === 'dwait' && this.time.now - this.g7At >= G7_CLOCK_MS;
+    return this.tutDirector.l7.g7DashReady();
   }
-  /** ganador del duelo guiado (P2 tú, P3 el rival); null = el de siempre */
   private g7DuelWinner(): Who | null {
-    const pt = this.g7Point();
-    return pt === 1 ? 'player' : pt === 2 ? 'bot' : null;
+    return this.tutDirector.l7.g7DuelWinner();
   }
-  /** toque del rival en el duelo guiado: malo en el P2 (ganas tú), casi perfecto en el P3 */
   private g7RivalTap(): number | null {
-    const pt = this.g7Point();
-    return pt === 1 ? Math.round(rand(170, 230)) : pt === 2 ? Math.round(rand(-6, 6)) : null;
-  }
-  g7BotScripted() {
-    return this.g7Point() !== null && this.g7St !== 'duel' && this.g7St !== 'blob'; // P1: va solo al círculo de tu globo (su SMASH)
+    return this.tutDirector.l7.g7RivalTap();
   }
   private g7BlockHits(): boolean {
-    return this.g7Point() !== null; // todos los golpes los da el guion (la estirada, su SMASH y tu DEFENSIVO)
+    return this.tutDirector.l7.g7BlockHits();
   }
-  private g7Freeze() {
-    if (!this.g7Hold) return;
-    const s = this.ball.s;
-    Object.assign(s, this.g7Hold);
-    s.vx = s.vy = s.vz = 0;
-    this.bot.ch.freezePose();
-  }
-  /** pelota parada guardando su velocidad (para seguir igual) */
-  private g7HoldBall() {
-    const s = this.ball.s;
-    this.g7Hold = { x: s.x, y: s.y, z: s.z };
-    this.g7Vel = { vx: s.vx, vy: s.vy, vz: s.vz };
-  }
-  private g7Release() {
-    if (this.g7Hold) Object.assign(this.ball.s, this.g7Hold, this.g7Vel ?? {});
-    this.g7Hold = null;
-    this.g7Vel = null;
-    this.g4Unfreeze();
-  }
-  private g7Clock0(ms: number, y = 0.4) {
-    this.g7Clock?.destroy();
-    this.g7Clock = this.guideClock(ms, this.scale.height * y + 110);
-  }
-  /** P1 y P3: el defensivo devuelve la pelota en el mismo punto donde se pausó. */
   private g7Dash(): boolean {
-    if (this.phase !== 'rally' || !this.g7DashReady() || !this.g7Hold) return false;
-    const racketAhead = 15;
-    const racketSide = 26;
-    const f = this.g7Hold;
-    this.g7Pin = null;
-    this.g7St = 'dash';
-    this.g7Clock?.destroy();
-    this.g7Clock = undefined;
-    const pl = this.player;
-    const side = f.y >= LAT_C ? 1 : -1;
-    const tx = clamp(f.x - racketAhead, P_X[0], P_X[1]);
-    const ty = clamp(f.y - side * racketSide, Y_MIN, Y_MAX);
-    const dirX = Math.sign(ty - pl.y) || 1;
-    const dist = Math.hypot(tx - pl.x, ty - pl.y);
-    this.stopCharge();
-    stopMotion(this.motion);
-    for (const sp of spritesIn(pl.ch)) if (sp.anims?.isPaused) sp.anims.resume();
-    pl.ch.setSprint(true, dirX);
-    const p = project(pl.x, pl.y);
-    this.dashFx.burst(p.sx, p.sy, p.s * VIEW.CHAR_K, pl.ch.depth);
-    sfx(this, dashSfx(this.smashEl));
-    this.dashBtn.tryActivate();
-    const h = this.headPos(pl);
-    this.popText(h.x, h.y - 10, 'DEFENSIVO', '#c9a4ff', 26);
-    this.tutMission('tDef');
-    this.tweens.add({
-      targets: pl,
-      x: tx,
-      y: ty,
-      duration: clamp((dist / (PLAYER_SPEED * 3)) * 1000, 250, 700),
-      ease: 'Quad.easeOut',
-      onComplete: () => {
-        pl.ch.setSprint(false, dirX, true);
-        if (this.g7St !== 'dash' || this.phase !== 'rally') return;
-        pl.ch.facing = side;
-        const s = this.ball.s;
-        Object.assign(s, f);
-        s.g = undefined; // sin la gravedad propia del GLOBO DISPARADO
-        s.ay = undefined;
-        this.g7Hold = null;
-        this.g7Vel = null;
-        this.g4Unfreeze();
-        // (08-12-2026, usuario: "con su globo el DEFENSIVO se bugeó, no se vio la animación completa") en el P3 la pelota es SU GLOBO: sin esto
-        // playerHit lo tomaba como REMATE del círculo (golpe con salto, sin el salto) y el golpe se cortaba. Aquí es la devolución del DEFENSIVO
-        this.lob.cancel();
-        this.ball.setKind('normal');
-        for (const sp of spritesIn(pl.ch)) if (sp.anims?.isPaused) sp.anims.resume();
-        this.playerHit();
-        const contact = this.g7Pin = { x: tx, y: ty };
-        this.time.delayedCall(pl.ch.msToImpact(), () => {
-          if (this.g7Pin === contact) this.g7Pin = null;
-        });
-        // lejos del rival: no la alcanza
-        aimShot(s, COURT.right - 70, this.bot.y > LAT_C ? COURT.top + 50 : COURT.bottom - 50, SHOT_SPEED * 1.1, 20);
-        this.ball.setKind('normal');
-        this.ball.setMaxCharge(false);
-        this.lastHitter = 'player';
-        if (this.g7Point() === 2) this.tutMission('tLobBack'); // (27-11-2026, usuario) devolviste su SUPER GLOBO
-        this.g7St = 'pfin';
-      },
-    });
-    return true;
+    return this.tutDirector.l7.g7Dash();
   }
-
   private tickG7(): string {
-    const pt = this.g7Point();
-    if (pt === null) return '';
-    const s = this.ball.s;
-    const pl = this.player;
-    const now = this.time.now;
-    if (this.g7Pin) {
-      pl.x = this.g7Pin.x;
-      pl.y = this.g7Pin.y;
-    }
-    if (this.meServes && (this.phase === 'serve' || this.phase === 'toss')) return SP_TEXT.serve;
-    if (this.phase !== 'rally' || this.duel) return '';
-    // el rival va a TU saque y lo devuelve
-    if (this.g7St === 'fly' && this.lastHitter === 'player' && this.steerBotToBall()) {
-      this.g4Unfreeze();
-      if (pt === 0) {
-        // P1: a tu COSTADO, un poco más lejos de lo que alcanzas (sí con la estirada)
-        const side = pl.y > LAT_C ? -1 : 1;
-        this.applyBotShot({ tx: clamp(pl.x + 40, COURT.left + 40, NET_X - 60), ty: clamp(pl.y + side * G7_DIVE_DY * (1 + this.passiveAgility), COURT.top + 20, COURT.bottom - 20), speed: SHOT_SPEED * 0.85, kind: 'normal', margin: 20, intent: 'normal', quality: 1 }, false, 'fire');
-      } else {
-        const tx = pt === 2 ? G7_P3_RETURN_X : NET_X - (NET_X - COURT.left) * 0.62;
-        const ty = pt === 2 ? LAT_C : clamp(pl.y, COURT.top + 50, COURT.bottom - 50);
-        this.applyBotShot({ tx, ty, speed: SHOT_SPEED * 0.7, kind: 'normal', margin: 40, intent: 'normal', quality: 1 }, false, 'fire');
-        if (pt === 2) {
-          // En P3 la devolución llega al centro de la red a altura de raqueta, antes del bote.
-          const flight = (tx - s.x) / s.vx;
-          aimDipShot(s, tx, ty, flight, 12);
-          s.vz += G7_P3_RETURN_Z / flight;
-        }
-        // (27-11-2026, usuario) el rival sube a SU red (al medio) apenas golpea; si no llega antes de la pausa, sigue subiendo en ella
-        this.tweens.killTweensOf(this.bot);
-        this.tweens.add({ targets: this.bot, x: NET_X + G7_NET_GAP, y: LAT_C, duration: G7_BOT_NET_MS, ease: 'Sine.easeInOut' });
-      }
-      this.lastHitter = 'bot';
-      this.spLate = false;
-      this.g7St = 'fed';
-    }
-    // ---------------- P1: ESTIRADA
-    if (pt === 0) {
-      if (this.g7St === 'fed' && this.lastHitter === 'bot' && s.x < NET_X - 60) {
-        this.g7HoldBall();
-        this.g7Pin = { x: pl.x, y: pl.y };
-        this.g7St = 'charge';
-        this.g7At = now;
-        this.g7Clock0(G7_CLOCK_MS);
-      }
-      if (this.g7St === 'charge') {
-        this.g7Freeze();
-        if (now - this.g7At < G7_CLOCK_MS) return G4_TEXT.charge;
-        if (this.g7Clock) {
-          this.g7Clock.destroy();
-          this.g7Clock = undefined;
-        }
-        if (!this.charging) return G4_TEXT.charge;
-        this.g7St = 'lmsg';
-        this.g7At = now;
-      }
-      if (this.g7St === 'lmsg') {
-        this.g7Freeze();
-        if (now - this.g7At < G7_MSG_MS) return G7_TEXT.dive;
-        // sigue: con el golpe cargado, al pasar la pelota lejos de ti te estiras solo
-        this.g7Release();
-        this.g7Pin = null;
-        this.g7St = 'lgo';
-      }
-      if (this.g7St === 'lgo') {
-        // (27-11-2026, usuario) la pelota pasa lejos: te ESTIRAS sí o sí (cargando) y le tiras un globo
-        if (!this.lungeAt && this.lastHitter === 'bot' && this.bounces > 0 && s.x <= pl.x + 60) {
-          let c = this.charging ? this.lungeContact() : null;
-          if (!c) {
-            // (27-11-2026, usuario) contacto un poco más adelante (0,2 s): se ve cómo se lanza y se desplaza hasta ella
-            const f = { ...s };
-            for (let k = 0; k < 24; k++) stepBall(f, 1 / 120);
-            c = { t: 0.2, x: f.x, y: f.y, z: Math.max(20, f.z) };
-          }
-          this.playerLunge(c);
-        }
-        if (this.lungeAt && this.time.now >= this.lungeAt) this.lungeShot();
-        if (this.lastHitter === 'player') this.g7St = 'blob';
-        return '';
-      }
-      if (this.g7St === 'blob') {
-        // tu globo: el rival va al círculo y hace su SMASH con salto
-        if (this.lob.state.active && this.lob.state.receiver === 'bot') this.botRemateRoll = true;
-        this.guideBotSmash(s);
-        if (this.lastHitter === 'bot' && !this.botRemate) this.g7St = 'bsm';
-        return '';
-      }
-      // (27-11-2026, usuario) la pausa del DEFENSIVO, ya casi en tu T (antes se paraba recién pasada la red)
-      if (this.g7St === 'bsm' && s.z <= HIT_MAX_Z && (s.x <= NET_X - (NET_X - COURT.left) * 0.538 + 30 || this.bounces > 0)) {
-        // su SMASH ya en tu lado: pausa y USA EL DEFENSIVO
-        this.g7HoldBall();
-        this.g7Pin = { x: pl.x, y: pl.y };
-        this.g7St = 'dwait';
-        this.g7At = now;
-        this.dashBtn.reduceCooldown(999);
-        this.g7Clock0(G7_CLOCK_MS);
-      }
-      if (this.g7St === 'dwait') {
-        this.g7Freeze();
-        pl.ch.freezePose();
-        if (now - this.g7At >= G7_CLOCK_MS && this.g7Clock) {
-          this.g7Clock.destroy();
-          this.g7Clock = undefined;
-        }
-        if (now - this.g7At >= G7_CLOCK_MS + L2_DEF_AUTO_MS) {
-          this.g7Pin = null;
-          this.g7Dash(); // 15 s: sale solo
-        }
-        return SP_TEXT.defensive;
-      }
-      if (this.g7St === 'dash') {
-        this.g7Pin = null;
-        if (this.g7Hold) {
-          Object.assign(s, this.g7Hold);
-          s.vx = s.vy = s.vz = 0;
-        }
-      }
-      return '';
-    }
-    // ---------------- P2 / P3: DUELO RED
-    if (this.g7St === 'fed' && this.tweens.isTweening(this.bot)) this.botRun = { on: true, dirX: Math.sign(LAT_C - this.bot.y) || 1 }; // corre hacia su red
-    const holdX = pt === 2 ? G7_P3_RETURN_X : NET_X - 45;
-    if (this.g7St === 'fed' && this.lastHitter === 'bot' && s.x <= holdX) {
-      this.g7HoldBall();
-      this.g7St = 'net';
-      this.g7At = now;
-      this.time.delayedCall(450, () => this.g7St === 'net' && this.joy.pulse('up'));
-    }
-    if (this.g7St === 'net') {
-      // la pelota quieta; el rival, si aún no llegó a su red, sigue subiendo (corriendo)
-      if (this.g7Hold) {
-        Object.assign(s, this.g7Hold);
-        s.vx = s.vy = s.vz = 0;
-      }
-      if (this.tweens.isTweening(this.bot)) {
-        this.g4Unfreeze();
-        this.botRun = { on: true, dirX: Math.sign(LAT_C - this.bot.y) || 1 };
-      } else this.bot.ch.freezePose();
-      // (27-11-2026, usuario) 2 condiciones: en la red Y junto a la pelota (el que responde llega a ella)
-      if (pl.x < NET_X - G7_NET_GAP - 12 || this.reachDist(pl, s) > HIT_RANGE) return G7_TEXT.net;
-      // ya en la red: sigue la pelota y empieza el DUELO
-      this.g7Release();
-      this.tweens.killTweensOf(this.bot);
-      this.bot.x = NET_X + G7_NET_GAP;
-      this.bot.y = LAT_C;
-      this.g7St = 'duel';
-      this.g7DuelPh = 'none';
-      this.duelStart('player');
-      return '';
-    }
-    if (this.g7St === 'duel' && !this.duel) {
-      // terminó el duelo: P2 tu GLOBO DISPARADO (punto); P3 el SUYO hacia ti
-      this.g7St = pt === 1 ? 'end2' : 'duel3';
-    }
-    // (27-11-2026, usuario) la pausa del DEFENSIVO, con su globo ya bajando cerca del suelo (antes muy alto)
-    if (this.g7St === 'duel3' && this.lastHitter === 'bot' && s.x < NET_X - 60 && s.vz < 0 && (s.z < G7_DEF_Z || this.bounces > 0)) {
-      // su globo, en el aire en tu lado: pausa y USA EL DEFENSIVO
-      this.g7HoldBall();
-      this.g7Pin = { x: pl.x, y: pl.y };
-      this.g7St = 'dwait';
-      this.g7At = now;
-      this.dashBtn.reduceCooldown(999);
-      this.g7Clock0(G7_CLOCK_MS);
-    }
-    if (this.g7St === 'dwait') {
-      this.g7Freeze();
-      pl.ch.freezePose();
-      if (now - this.g7At >= G7_CLOCK_MS && this.g7Clock) {
-        this.g7Clock.destroy();
-        this.g7Clock = undefined;
-      }
-      if (now - this.g7At >= G7_CLOCK_MS + L2_DEF_AUTO_MS) {
-        this.g7Pin = null;
-        this.g7Dash(); // 15 s: sale solo
-      }
-      return SP_TEXT.defensive;
-    }
-    if (this.g7St === 'dash') {
-      this.g7Pin = null;
-      if (this.g7Hold) {
-        Object.assign(s, this.g7Hold);
-        s.vx = s.vy = s.vz = 0;
-      }
-    }
-    return '';
+    return this.tutDirector.l7.tickG7();
   }
-
-  /** nivel 7, P2: fase de las pausas guiadas del duelo */
-  private g7DuelPh: 'none' | 'explain' | 'rounds' | 'won' | 'pick' | 'go' = 'none';
-  private g7PauseAt = 0;
-  private g7DuelMsg?: Phaser.GameObjects.Text;
-  private g7DuelMsg2?: Phaser.GameObjects.Text;
-  /** oscuro de pantalla completa de la explicación del duelo */
-  private g7DuelDim?: Phaser.GameObjects.Rectangle;
-  private g7DuelText(text: string, y: number, size: number) {
-    const W = this.scale.width;
-    return this.add.text(W / 2, this.scale.height * y, text, { ...textStyle(size, '#ffd23f'), stroke: '#2a1600', strokeThickness: 8, align: 'center' }).setOrigin(0.5).setScrollFactor(0).setDepth(7700);
+  private get g7DuelPh() {
+    return this.tutDirector.l7.g7DuelPh;
   }
-  /**
-   * (27-11-2026, usuario) Pausas del DUELO guiado (P2), en tiempo real: el reloj del duelo (t0 / tR0) no avanza mientras dura cada una.
-   * true = este fotograma no sigue el duelo.
-   */
+  private set g7DuelPh(v: L7['g7DuelPh']) {
+    this.tutDirector.l7.g7DuelPh = v;
+  }
   private g7DuelTick(now: number, d: DuelState, dt: number): boolean {
-    if (this.g7Point() !== 1) return false;
-    if (this.g7DuelPh === 'none' && d.stage === 'rounds') {
-      // (27-11-2026, usuario) ANTES del primer aro: pantalla oscura y la explicación (GANA EL MEJOR DE 3 RONDAS en amarillo y lo demás en
-      // blanco), con el reloj, bajo el jugador; 4 s para que la lea
-      this.g7DuelPh = 'explain';
-      this.g7PauseAt = now;
-      this.g7DuelDim?.destroy();
-      // (27-11-2026, usuario) el marcador de 3 pelotas también se ve sobre el oscuro (y un poco más grande)
-      this.g7DuelDim = this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0x02060f, 0.92).setOrigin(0).setScrollFactor(0).setDepth(7590);
-      d.score.focus(1.35, 24);
-      this.g7DuelMsg?.destroy();
-      this.g7DuelMsg = this.g7DuelText(G7_TEXT.best3, G7_EXPLAIN_Y - 0.07, 46);
-      this.g7DuelMsg2?.destroy();
-      this.g7DuelMsg2 = this.g7DuelText(G7_TEXT.explain, G7_EXPLAIN_Y + 0.02, 32).setColor('#ffffff');
-      this.g7Clock?.destroy();
-      this.g7Clock = this.guideClock(G7_EXPLAIN_MS, this.scale.height * (G7_EXPLAIN_Y + 0.02) + 120).setDepth(7710);
-    }
-    if (this.g7DuelPh === 'explain') {
-      d.t0 += dt;
-      d.tR0 += dt;
-      if (now - this.g7PauseAt < G7_EXPLAIN_MS) {
-        this.player.ch.freezePose();
-        this.bot.ch.freezePose();
-        return true;
-      }
-      for (const sp of [...spritesIn(this.player.ch), ...spritesIn(this.bot.ch)]) if (sp.anims.isPaused) sp.anims.resume();
-      this.g7DuelMsg?.destroy();
-      this.g7DuelMsg = undefined;
-      this.g7DuelMsg2?.destroy();
-      this.g7DuelMsg2 = undefined;
-      this.g7DuelDim?.destroy();
-      this.g7DuelDim = undefined;
-      d.score.focus(1, 0);
-      this.g7Clock?.destroy();
-      this.g7Clock = undefined;
-      this.g7DuelPh = 'rounds'; // las 3 rondas siguen
-      return true;
-    }
-    if (d.stage === 'aim' && d.winner === 'player' && (this.g7DuelPh === 'rounds' || this.g7DuelPh === 'none')) {
-      // ganaste: el marcador de las 3 pelotas se acerca y ¡GANASTE EL DUELO EN LA RED!
-      this.g7DuelPh = 'won';
-      this.g7PauseAt = now;
-      // (27-11-2026, usuario) todo OSCURO: solo el marcador (al medio, más grande, sus pelotas girando) y ¡GANASTE EL DUELO EN LA RED! debajo
-      this.g7DuelDim?.destroy();
-      this.g7DuelDim = this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0x02060f, 0.92).setOrigin(0).setScrollFactor(0).setDepth(7590);
-      d.score.focus(G7_SCORE_K, this.scale.height * G7_SCORE_Y - DUEL_SCORE_Y);
-      d.score.spin(true);
-      d.score.glow('player'); // (27-11-2026, usuario) tus pelotas azules brillan
-      this.g7DuelMsg?.destroy();
-      this.g7DuelMsg = this.g7DuelText(G7_TEXT.won, G7_SCORE_Y + 0.11, 42);
-    }
-    if (this.g7DuelPh === 'won') {
-      d.t0 += dt;
-      d.aimAt = now;
-      if (now - this.g7PauseAt < G7_WON_MS) return true;
-      d.score.focus(1, 0);
-      d.score.spin(false);
-      d.score.glow(null);
-      this.g7DuelDim?.destroy();
-      this.g7DuelDim = undefined;
-      this.g7DuelMsg?.destroy();
-      this.g7DuelMsg = this.g7DuelText(G7_TEXT.aim, G7_EXPLAIN_Y, 36); // (27-11-2026, usuario) bajo el jugador: no tapa las zonas donde apuntas
-      this.g7DuelPh = 'pick';
-      this.g7PauseAt = now;
-    }
-    if (this.g7DuelPh === 'pick') {
-      // elige el lado con el joystick (sigue la pose del duelo); al elegir, golpea
-      d.t0 += dt;
-      d.aimAt = now;
-      if (Math.floor((now - this.g7PauseAt) / 1100) !== Math.floor((now - this.g7PauseAt - dt) / 1100)) this.joy.pulse(Math.floor((now - this.g7PauseAt) / 1100) % 2 ? 1 : -1);
-      if (Math.abs(this.inputVector().x) > 0.5) {
-        this.g7DuelMsg?.destroy();
-        this.g7DuelMsg = undefined;
-        this.g7DuelPh = 'go';
-        d.aimAt = now - NET_DUEL.aimMs + 350; // un instante con el lado elegido y golpea
-      }
-      return false;
-    }
-    return false;
+    return this.tutDirector.l7.g7DuelTick(now, d, dt);
   }
-
-  /** punto del nivel 7 que termina antes de tiempo: OTRA VEZ, o sigue (el rival va a tu pelota) */
   private g7Retry() {
-    const pt = this.g7Point();
-    if (pt === null || this.g7St === 'pfin' || this.g7St === 'end2') return false;
-    if (this.g7St === 'fly') {
-      this.spLate = true;
-      return true;
-    }
-    if (this.g7St === 'dash' || this.g7St === 'duel' || this.g7St === 'blob' || this.g7St === 'bsm') return true;
-    this.phase = 'pointover';
-    this.faults = 0;
-    const h0 = this.headPos(this.player);
-    this.popText(h0.x, h0.y - 10, 'REPITAMOS EL PUNTO', '#ffc42e', 34);
-    this.time.delayedCall(1300, () => this.startPoint(false));
-    return true;
+    return this.tutDirector.l7.g7Retry();
   }
-
-  // ---------------------------------------------------------------- NIVEL 8 GUIADO (27-11-2026, usuario)
-  /**
-   * Empieza 0-3 (vas perdiendo). P1 = ZONA: antes de sacar, pausa con reloj: VAS PERDIENDO: ¡ENTRAS EN ZONA! (destello y rayo) y juegas el
-   * punto en Zona; el rival falla a los 2-3 golpes (1-3). P2 = DESCONCENTRACIÓN: el rival devuelve siempre a tu centro; a los pocos segundos
-   * sale la cuenta (corta) y se pausa explicándola; llega a 0 justo cuando le toca golpear al rival: falla y es tu punto (2-3). Luego, el partido.
-   */
-  /** (29-11-2026, usuario) P2: la explicación de la DESCONCENTRACIÓN ya salió (al empezar el punto) */
-  private g8DescDone = false;
-  /** P1: la explicación de la ZONA ya salió (una vez, aunque se repita el punto) */
-  private g8ZoneDone = false;
-  private g8At = 0;
-  private g8Clock?: Phaser.GameObjects.Container;
-  /** (29-11-2026, usuario) P1: pausa del primer derribo de tu ZONA (una vez por partido) */
-  private g8PushShown = false;
-  private g8PushAt: number | null = null;
-  private g8PushHold: { s: BallState; at: number; px: number; py: number } | null = null;
-  private guidedServeRestHeld = false;
-  private g8HiddenControls: Phaser.GameObjects.Container[] | null = null;
-  private g8PausedPlayerSprites = new Set<Phaser.GameObjects.Sprite>();
-  private g8PausedRivalSprites = new Set<Phaser.GameObjects.Sprite>();
+  guidedServeRestHeld = false;
+  g8PausedPlayerSprites = new Set<Phaser.GameObjects.Sprite>();
+  g8PausedRivalSprites = new Set<Phaser.GameObjects.Sprite>();
   /** (30-11-2026, usuario) nivel 8, P2 (DESCONCENTRACIÓN): ningún aviso lateral (velocidad del saque, let, al aire…): solo la cuenta del peloteo */
   private noSideNotices() {
     return this.g8Point() === 1;
@@ -16811,28 +16241,7 @@ export class MatchScene extends Phaser.Scene {
     if (this.noSideNotices()) return;
     showSideNotice(this, text, color, ms, icon);
   }
-  private g8Point(): 0 | 1 | null {
-    if (this.guide !== 'l8' || this.score.played > 1) return null;
-    return this.score.played as 0 | 1;
-  }
-  private g8Reset() {
-    this.botPoseLocked = false;
-    this.g8Clock?.destroy();
-    this.g8Clock = undefined;
-    this.g8PushAt = null;
-    this.g8PushHold = null;
-    this.guidedServeRestHeld = false;
-    this.g8HideControls(false);
-    this.g8FreezeActor(this.player, this.g8PausedPlayerSprites, false);
-    this.g8FreezeActor(this.bot, this.g8PausedRivalSprites, false);
-  }
-  private g8ZoneIntro() {
-    return this.g8Point() === 0 && this.phase === 'serve' && this.meServes && this.g8ServeHold();
-  }
-  g8ControlsBlocked() {
-    return this.g8ZoneIntro() || (this.g8Point() === 0 && (this.g8PushAt !== null || !!this.g8PushHold));
-  }
-  private g8FreezeActor(actor: Actor, paused: Set<Phaser.GameObjects.Sprite>, freeze: boolean) {
+  g8FreezeActor(actor: Actor, paused: Set<Phaser.GameObjects.Sprite>, freeze: boolean) {
     if (freeze) {
       for (const sp of spritesIn(actor.ch)) {
         if (sp.anims?.isPlaying && !sp.anims.isPaused) paused.add(sp);
@@ -16863,25 +16272,6 @@ export class MatchScene extends Phaser.Scene {
       this.g9cRivalPose = [];
     }
   }
-  private g8HideControls(hide: boolean) {
-    if (hide === !!this.g8HiddenControls) return;
-    this.joy.setHidden(hide);
-    if (hide) {
-      this.g8HiddenControls = [this.serveNormalBtn, this.serveSpinBtn, this.dashBtn, this.smashBtn, this.emotes.button, this.surrenderBtn, this.autoBtn]
-        .filter((button) => button.visible);
-      this.emotes.setVisible(false);
-      for (const button of this.g8HiddenControls) button.setVisible(false);
-    } else {
-      for (const button of this.g8HiddenControls ?? []) button.setVisible(true);
-      this.g8HiddenControls = null;
-    }
-  }
-  /** P1: el saque espera a que termine la explicación de la ZONA */
-  private g8ServeHold() {
-    // (29-11-2026, usuario) P2: también espera la explicación de la DESCONCENTRACIÓN (sale al empezar el punto)
-    if (this.g8Point() === 1) return !this.g8DescDone || this.time.now - this.g8At < G8_DESC_MS;
-    return this.g8Point() === 0 && (!this.g8ZoneDone || this.time.now - this.g8At < G8_ZONE_MS);
-  }
   /** Primer resto guiado del rival en los niveles 8 y 9. */
   guidedFirstReturn() {
     return (this.g8Point() === 0 || (this.g9Point() && this.g9St === 'serve')) && this.phase === 'rally' && this.lastHitter === 'player' && this.shotsThisPoint === 1;
@@ -16907,7 +16297,7 @@ export class MatchScene extends Phaser.Scene {
     const s = this.ball.s;
     s.vx = s.vy = s.vz = 0;
   }
-  private moveToGuidedServeRest() {
+  moveToGuidedServeRest() {
     const s = this.ball.s;
     const bt = this.bot;
     const maxX = this.rivalWallLimit();
@@ -16927,109 +16317,6 @@ export class MatchScene extends Phaser.Scene {
     bt.x += dx * step / d;
     bt.y += dy * step / d;
     this.botRun = { on: true, dirX: Math.sign(dy) };
-  }
-  private g8FeedReturn() {
-    this.g4Unfreeze();
-    this.applyBotShot({
-      tx: NET_X - (NET_X - COURT.left) * rand(0.5, 0.62),
-      ty: clamp(this.player.y + rand(-40, 40), COURT.top + 50, COURT.bottom - 50),
-      speed: SHOT_SPEED * 0.8,
-      kind: 'normal',
-      margin: 22,
-      intent: 'normal',
-      quality: 1,
-    }, false, 'fire');
-  }
-  /** En P2 el guion también lleva al rival durante todo el peloteo. */
-  private g8BotScripted() {
-    const waitingForServe = this.g8Point() === 0 && this.meServes && (this.phase === 'serve' || this.phase === 'toss');
-    // (02-12-2026, usuario) P2: también durante la explicación de la DESCONCENTRACIÓN (pausa: el rival quieto, sin el cerebro)
-    return waitingForServe || this.guidedFirstReturn() || this.g8PushAt !== null || !!this.g8PushHold || (this.g8Point() === 1 && (this.phase === 'rally' || this.g8ServeHold()));
-  }
-  private tickG8(): string {
-    const pt = this.g8Point();
-    if (pt === null) return '';
-    const s = this.ball.s;
-    const pl = this.player;
-    const now = this.time.now;
-    // El resto llega al contacto visual antes de congelar al rival en el suelo.
-    if (this.g8PushAt !== null) {
-      if (now < this.g8PushAt) return '';
-      this.g8PushAt = null;
-      this.g8PushHold = { s: { ...s }, at: now, px: pl.x, py: pl.y };
-      this.bot.ch.zoneShove(null);
-      this.smashHitImpact(s.x, s.y, s.z, G8_PUSH_IMPACT_DEPTH);
-      this.g8Clock?.destroy();
-      this.g8Clock = this.guideClock(G8_PUSH_MS, this.scale.height * G8_P1_TEXT_Y + G8_P1_CLOCK_OFFSET);
-    }
-    if (this.g8PushHold) {
-      const h = this.g8PushHold;
-      Object.assign(s, h.s);
-      s.vx = s.vy = s.vz = 0;
-      pl.x = h.px;
-      pl.y = h.py;
-      this.bot.stun = Math.max(this.bot.stun, 0.1);
-      this.bot.ch.freezePose();
-      if (now - h.at < G8_PUSH_MS) return G8_TEXT.push;
-      Object.assign(s, h.s);
-      this.g8PushHold = null;
-      this.g4Unfreeze();
-      this.bot.stun = 0;
-      this.zonePush(this.bot, true);
-    }
-    // ---------------- P1: ZONA
-    if (pt === 0) {
-      if (!this.g8ZoneDone && this.phase === 'serve' && this.meServes) {
-        this.g8ZoneDone = true;
-        this.g8At = now;
-        // Entras en ZONA por los dos primeros puntos.
-        if (!this.zone.active('player')) {
-          this.zone.used.player = true;
-          this.zone.left.player = ZONE.durationPoints;
-          this.zoneStart('player', true);
-        }
-        this.g8Clock?.destroy();
-        this.g8Clock = this.guideClock(G8_ZONE_MS, this.scale.height * G8_P1_TEXT_Y + G8_P1_CLOCK_OFFSET);
-        this.showZoneEntrance('player');
-      }
-      if (this.g8ZoneDone && now - this.g8At < G8_ZONE_MS) return G8_TEXT.zone;
-      if (this.guidedFirstReturn()) this.moveToGuidedServeRest();
-      return this.meServes && (this.phase === 'serve' || this.phase === 'toss') ? SP_TEXT.serve : '';
-    }
-    // ---------------- P2: DESCONCENTRACIÓN (29-11-2026, usuario: rehecho)
-    // 1) al EMPEZAR el punto, antes de sacar: la explicación con reloj (el saque espera: g8ServeHold)
-    if (!this.g8DescDone && this.phase === 'serve' && this.meServes) {
-      this.g8DescDone = true;
-      this.g8At = now;
-      this.g8Clock?.destroy();
-      this.g8Clock = this.guideClock(G8_DESC_MS, this.scale.height * 0.4 + 140);
-    }
-    if (this.g8DescDone && now - this.g8At < G8_DESC_MS) return G8_TEXT.desc;
-    if (this.meServes && (this.phase === 'serve' || this.phase === 'toss')) return SP_TEXT.serve;
-    if (this.phase !== 'rally') return '';
-    // 2) el rival devuelve a tu centro (el peloteo sigue hasta la cuenta)
-    if (this.lastHitter === 'player' && !this.rallyForcedShot && this.steerBotToBall()) this.g8FeedReturn();
-    // 3) la cuenta arranca YA (G8_COUNT_S): el que golpee en 0 falla (también tú)
-    if (this.rallyRemaining === null && !this.serving && this.rallyElapsed < RALLY_LIMIT.warnAfter) this.rallyElapsed = RALLY_LIMIT.warnAfter + RALLY_LIMIT.countdown - G8_COUNT_S;
-    return '';
-  }
-  /** punto del nivel 8 que termina antes de tiempo: se repite (o sigue, si la pelota aún va hacia el rival) */
-  private g8Retry(w: Who) {
-    const pt = this.g8Point();
-    if (pt === 1) {
-      // El guion rescata una pelota que botó bien mientras corre el reloj.
-      if (w !== 'player' || this.lastHitter !== 'player' || this.bounces === 0 || this.rallyRemaining === 0 || this.rallyForcedShot) return false;
-      this.snapToBall(this.bot, true);
-      this.g8FeedReturn();
-      return true;
-    }
-    if (pt === null || w === 'player') return false;
-    this.phase = 'pointover';
-    this.faults = 0;
-    const h0 = this.headPos(this.player);
-    this.popText(h0.x, h0.y - 10, 'REPITAMOS EL PUNTO', '#ffc42e', 34);
-    this.time.delayedCall(1300, () => this.startPoint(false));
-    return true;
   }
 
   // ---------------------------------------------------------------- NIVEL 9: ¡A LAS ESTRELLAS!
@@ -17227,7 +16514,7 @@ export class MatchScene extends Phaser.Scene {
     return { x: NET_X + (COURT.right - NET_X) * rand(0.88, 0.93), y: LAT_C + side * rand(0.85, 0.92) * (HALF_W - 30) };
   }
   /** (02-12-2026, usuario) el rival está congelado en una pausa: no cambia de clip (setMoving), se queda en el cuadro en que quedó */
-  private botPoseLocked = false;
+  botPoseLocked = false;
   /** ¿pasiva AGILIDAD? (P1 con su guion propio) */
   private g9cAgility() {
     return passiveOf(getPlayer().equipped.skin)?.id === 'agility';
@@ -17556,201 +16843,6 @@ export class MatchScene extends Phaser.Scene {
   private g4Retry(w: Who) {
     return this.tutDirector.l4.g4Retry(w);
   }
-  /** el rival vuelve a moverse (su pose estaba congelada) */
-  g4Unfreeze() {
-    for (const sp of spritesIn(this.bot.ch)) if (sp.anims?.isPaused) sp.anims.resume();
-  }
-
-  /** punto que termina antes de tiempo: el bot vuelve a tirarla (true = no cuenta) */
-  private spRetry(w: Who) {
-    const k = this.spKind();
-    if (!k) return false;
-    // tu saque botó dos veces antes de llegar al bot: igual te la devuelve. (25-11-2026, usuario) nivel 3, P3: tu RESTO no (nada de otra
-    // pelota de la nada): el bot va siempre a ella (predictBotMeet); si fallaste (red / fuera), el punto es del rival
-    if (this.spSt === 'fly' && k !== 'special') {
-      // (26-11-2026, usuario) antes salía otra pelota desde el bot (de la nada): ahora el punto sigue y el bot va a TU pelota
-      this.spLate = true;
-      return true;
-    }
-    // (26-11-2026, usuario) nivel 3, P3: el punto termina antes del ESPECIAL (no respondiste el saque, tu resto se fue, falta…): NO cuenta,
-    // se repite el punto hasta ver el ESPECIAL del rival
-    // (26-11-2026, usuario) nivel 3, P4: tu devolución floja botó 2 veces antes de que llegara el rival: el punto sigue y él va a ella
-    if (k === 'defspecial' && this.spSt === 'stun') {
-      this.spLate = true;
-      return true;
-    }
-    if ((k === 'special' && (this.spSt === 'serve' || this.spSt === 'fly')) || (k === 'defspecial' && this.spSt !== 'done')) {
-      this.phase = 'pointover';
-      this.faults = 0;
-      const h0 = this.headPos(this.player);
-      this.popText(h0.x, h0.y - 10, 'REPITAMOS EL PUNTO', '#ffc42e', 36);
-      this.time.delayedCall(1100, () => this.startPoint(false));
-      return true;
-    }
-    if (k === 'special' || w !== 'bot') return false;
-    if (this.spSt !== 'fed' && this.spSt !== 'hold' && this.spSt !== 'approach') return false;
-    this.spHold = null;
-    this.spBotShot();
-    return true;
-  }
-
-  /** cada fotograma del punto guiado: devuelve el texto */
-  private tickScripted(): string {
-    const k = this.spKind();
-    if (!k) return '';
-    const s = this.ball.s;
-    if (this.meServes && (this.phase === 'serve' || this.phase === 'toss')) return SP_TEXT.serve;
-    if (k === 'special' && !this.meServes && (this.phase === 'serve' || this.phase === 'toss')) return SP_TEXT.returnServe; // (25-11-2026, usuario) nivel 3, P3
-    if (this.phase !== 'rally') return '';
-    // (25-11-2026, usuario) nivel 3, P3: hasta que respondes el saque del rival, juego normal; respondido, él va a tu pelota y tira su ESPECIAL
-    if (k === 'special' && this.spSt === 'serve') {
-      if (this.lastHitter === 'player' && !this.serving) this.spSt = 'fly';
-      else return SP_TEXT.returnServe;
-    }
-    const lobDrop = k === 'lob' || k === 'drop'; // (25-11-2026, usuario) la CORTITA (nivel 3, P1) sigue el mismo flujo que el GLOBO
-    // (25-11-2026, usuario) todos los puntos guiados: el bot va a TU pelota y la devuelve cuando le llega: la MISMA pelota, nunca una nueva
-    const chase = this.phase === 'rally' && this.lastHitter === 'player' && (this.spSt === 'serve' || this.spSt === 'fly' || this.spSt === 'stun');
-    if (chase && this.steerBotToBall()) {
-      if (this.spSt === 'fly') {
-        if (k === 'special' || k === 'defspecial') {
-          // nivel 3, P3: su ESPECIAL (no se devuelve); P4: otra vez, y lo respondes con el DEFENSIVO
-          this.spForceSpecial = true;
-          this.botHit(false, 'fire', true);
-          this.spForceSpecial = false;
-          this.spSt = 'fed';
-        } else this.botHit();
-      } else if (this.spSt === 'stun' && k === 'defspecial') {
-        // (26-11-2026, usuario) P4: tu devolución floja (aturdido) le llega: te la devuelve suave a tu campo
-        this.g4Unfreeze(); // (26-11-2026, usuario) su sprite vuelve a moverse (estaba congelado desde la pausa del DEFENSIVO)
-        this.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * 0.5, ty: LAT_C + (this.player.y > LAT_C ? -1 : 1) * 70, speed: SHOT_SPEED * 0.9, kind: 'normal', margin: 24, intent: 'normal', quality: 1 }, false, 'fire');
-        this.lastHitter = 'bot';
-        this.spLate = false;
-        this.spSt = 'fed2';
-      }
-    }
-    if (k === 'defspecial') return this.tickDefSpecial();
-    if (this.spPin) {
-      this.player.x = this.spPin.x;
-      this.player.y = this.spPin.y;
-    }
-    if (this.spBotPin && this.spSt === 'done') {
-      this.bot.x = this.spBotPin.x;
-      this.bot.y = this.spBotPin.y;
-    }
-    // (25-11-2026, usuario) GLOBO, 1) la pelota bota en la T y, al subir, se PARA (pulsando); vuelve tu control para ir a ella
-    if (this.spSt === 'fed' && lobDrop && this.lastHitter === 'bot' && s.x < NET_X && this.bounces > 0 && s.vz > 0 && s.z >= 20) {
-      this.spSt = 'approach';
-      this.spHold = { x: s.x, y: s.y, z: s.z };
-      this.spPin = null;
-      // el rival ya en su sitio (globo: su T; cortita: atrás; si aún iba, llega de una vez) y quieto durante la pausa
-      this.tweens.killTweensOf(this.bot);
-      Object.assign(this.bot, this.spBotSpot(k));
-    }
-    // (25-11-2026, usuario) REMATE (nivel 3, P2): el globo corto del rival se PARA en el aire cerca de tu red (al bajar); vas a él
-    if (this.spSt === 'fed' && k === 'remate' && this.lastHitter === 'bot' && s.x < NET_X && ((s.vz < 0 && s.z <= SP_REMATE_Z) || this.bounces > 0)) {
-      this.spSt = 'approach';
-      this.spHold = { x: s.x, y: s.y, z: s.z }; // (26-11-2026, usuario) la MISMA posicion en que venia (sin salto)
-      this.spPin = null;
-      this.tweens.killTweensOf(this.bot);
-      Object.assign(this.bot, this.spBotSpot('remate'));
-    }
-    if (this.spSt === 'approach' && this.spHold && k === 'remate') {
-      Object.assign(s, this.spHold);
-      s.vx = s.vy = s.vz = 0;
-      this.bot.ch.freezePose();
-      // al llegar debajo (sin mirar la altura): REMATA solo con un smash normal (sin pose de carga ni salto del remate potenciado)
-      if (this.inReach(this.player, s, HIT_RANGE * 1.25, Infinity)) {
-        this.spSt = 'hold';
-        this.spHoldAt = this.time.now;
-        this.spPin = { x: this.player.x, y: this.player.y };
-        this.time.delayedCall(150, () => this.spSmash());
-      } else return SP_TEXT.lobGo;
-    }
-    if (this.spSt === 'approach' && this.spHold) {
-      Object.assign(s, this.spHold);
-      s.vx = s.vy = s.vz = 0;
-      this.bot.ch.freezePose(); // (25-11-2026, usuario) el rival también en pausa (su sprite quieto)
-      // 2) al llegar a ella (tu rango de golpe): te quedas y OBLIGADO el joystick arriba (cortita: abajo); a los 10 s sale solo
-      if (this.inReach(this.player, s)) {
-        this.spSt = 'hold';
-        this.spHoldAt = this.time.now;
-        // (27-11-2026, usuario) GLOBO / CORTITA: al llegar con los pies apenas al borde, te acomoda (140 ms) con la pelota justo delante, del
-        // lado de la raqueta (como el ESPECIAL guiado), y ahí quedas quieto; antes te quedabas donde la tocabas
-        if (lobDrop) {
-          this.spPin = null;
-          this.guideSnapToBall((p) => {
-            if (this.spSt === 'hold') this.spPin = p;
-          });
-        } else this.spPin = { x: this.player.x, y: this.player.y };
-        this.player.ch.setCharging(true); // pose de CARGA (antes del impacto); se congela sin temblar (abajo)
-        // (25-11-2026, usuario) reloj de 1,5 s mostrando el joystick ARRIBA (cortita: ABAJO); recién después se puede golpear
-        this.spClock?.destroy();
-        // (10-12-2026) nivel 3, P1: texto y reloj suben juntos para no tapar al jugador.
-        this.spClock = this.guideClock(SP_LOB_CLOCK_MS, k === 'drop' ? this.scale.height * 0.34 + 105 : undefined);
-        this.spPulseAt = 0;
-      } else return SP_TEXT.lobGo;
-    }
-    if (this.spSt === 'hold' && this.spHold) {
-      Object.assign(s, this.spHold);
-      s.vx = s.vy = s.vz = 0;
-      if (k === 'remate') this.bot.ch.freezePose(); // (el salto del remate: el golpe sale solo, spSmash)
-      const v = this.inputVector(); // joystick o teclado (W = arriba, S = abajo)
-      if (lobDrop) {
-        // (25-11-2026, usuario) en la pelota: tu personaje QUIETO en su pose de CARGA (sin temblar) hasta el golpe, y el rival en pausa
-        this.player.ch.setCharging(true);
-        if (this.time.now - this.spHoldAt > 300) this.player.ch.freezePose();
-        this.bot.ch.freezePose();
-        // el joystick indica ARRIBA (cortita: ABAJO) una y otra vez (que se note)
-        if (this.time.now - this.spPulseAt > 1100) {
-          this.spPulseAt = this.time.now;
-          this.joy.pulse(k === 'drop' ? 'down' : 'up');
-        }
-        const waited = this.time.now - this.spHoldAt;
-        if (waited >= SP_LOB_CLOCK_MS && this.spClock) {
-          this.spClock.destroy();
-          this.spClock = undefined;
-        }
-        const pushed = k === 'drop' ? v.y > 0.5 : v.y < -0.5;
-        if ((waited >= SP_LOB_CLOCK_MS && pushed) || waited >= SP_LOB_CLOCK_MS + SP_LOB_AUTO_MS) this.spPlayerShot();
-        else return k === 'drop' ? SP_TEXT.drop : SP_TEXT.lob;
-      }
-    }
-    if (this.spSt === 'fed' && this.lastHitter === 'player') this.spSt = 'done';
-    if (this.spSt === 'fed' && k === 'special' && this.ball.power) return SP_TEXT.special;
-    return '';
-  }
-
-  /** `atBall`: el bot ya llegó a tu pelota (steerBotToBall): la devuelve desde donde está, sin sacarla de su raqueta */
-  private feedPracticeReturn(atBall = false) {
-    this.serving = false;
-    this.serveCtl.startRally();
-    this.bounces = 0;
-    const p = this.player;
-    const s = this.ball.s;
-    const defensive = !this.practiceChargeLimit();
-    if (this.guide === 'spin' && this.l2Freeze) return; // ya hay un tiro esperando el DEFENSIVO
-    if (this.guide === 'spin') this.l2Stage = 'fed';
-    // (25-11-2026, usuario) DEFENSIVO: golpe FUERTE y plano a la esquina contraria a la tuya (bota cerca de la línea lateral)
-    const x = defensive ? COURT.left + 120 : clamp(p.x + 55, COURT.left + 18, NET_X - 55);
-    // (nivel 2: siempre a tu IZQUIERDA, la mitad de arriba de la pantalla)
-    // (25-11-2026, usuario) nivel 2: al lado CONTRARIO al tuyo
-    const y = defensive ? (p.y < LAT_C ? COURT.bottom - 25 : COURT.top + 25) : clamp(p.y, COURT.top + 6, COURT.bottom - 6);
-    if (!atBall) {
-      s.x = Math.max(NET_X + 90, this.bot.x - 15);
-      s.y = this.bot.y;
-      s.z = 45;
-    } else s.z = Math.max(s.z, 30);
-    this.bot.ch.swing(defensive);
-    this.hitFx(s.x, s.y, s.z, false); // (cambio 825) su golpe-impacto
-    if (defensive) aimShot(s, x, y, 720, 14, 1.2);
-    else aimShot(s, x, y, 380, 30);
-    if (!defensive) s.damp = 0.3;
-    this.ball.setKind('normal');
-    this.ball.setMaxCharge(false);
-    this.lastHitter = 'bot';
-    this.shotsThisPoint = Math.max(2, this.shotsThisPoint);
-    // (25-11-2026, usuario) nivel 2: la pausa del entrenador sale cuando la pelota BOTA en tu lado (handleBounce), no al tirarla
-  }
 
   // (25-11-2026, usuario) NIVEL 2: ya sin pausas del entrenador; la pelota se congela y pulsas DEFENSIVO (tickGuide / activateDash)
 
@@ -17854,7 +16946,7 @@ export class MatchScene extends Phaser.Scene {
    * (25-11-2026, usuario) cuadros del primer partido, en tu lado: 0 = el rectángulo de abajo (de la línea de fondo a la de saque), mitad izquierda;
    * 1 = cuadro de saque de arriba a la izquierda; 2 = arriba a la derecha; 3 = todo el rectángulo de abajo. `side` cambia el lado de 0 (1 = derecha).
    */
-  private guideZoneRect(i: number, side?: -1 | 1) {
+  guideZoneRect(i: number, side?: -1 | 1) {
     const sv = this.guideServiceLine();
     const half = (s: number) => (s < 0 ? { y0: COURT.top, y1: LAT_C, side: -1 } : { y0: LAT_C, y1: COURT.bottom, side: 1 });
     if (i === 0) return { x0: COURT.left, x1: sv, ...half(side ?? -1) }; // (25-11-2026, usuario) solo el de abajo: de la línea de fondo a la de saque
@@ -17968,7 +17060,7 @@ export class MatchScene extends Phaser.Scene {
     if (this.tutMissions?.includes(id)) this.guideMission(id, alertTitle);
   }
 
-  private guideMission(id: MissionId, alertTitle?: string) {
+  guideMission(id: MissionId, alertTitle?: string) {
     if (this.missions.done.includes(id)) return;
     if (this.tutMissions && !this.tutMissions.includes(id)) return;
     this.missions.done.push(id);
@@ -17979,69 +17071,6 @@ export class MatchScene extends Phaser.Scene {
       return;
     }
     showMissionAlert(this, alertTitle ?? mission.title, missionReward(mission));
-  }
-
-  /** ackhand (cambio 846): el golpe sale de su pose de carga de revés (golpe de revés cargado: el mismo sprite que la pausa) */
-  private guideFeed(r: ReturnType<MatchScene['guideZoneRect']>, backhand = false) {
-    const s = this.ball.s;
-    s.x = this.bot.x - 15;
-    s.y = this.bot.y;
-    s.z = 48;
-    // (cambio 823, usuario) el golpe completo (rival-golpes-2, frames 1-8) y después al reposo (movimientos-1), como todos los golpes.
-    // Antes se quedaba congelado en el frame del impacto (holdFollowThrough 4) hasta que le pegaras.
-    this.bot.ch.swing(backhand); // con ackhand, el clip del revés cargado (solo el dibujo: la pelota y su impacto son los de un golpe normal)
-    this.hitFx(s.x, s.y, s.z, false); // (cambio 825) su golpe-impacto (antes este golpe guiado no tenía)
-    // el bote, dentro del cuadro y justo delante de ti: la pelota sigue hacia ti
-    const p = this.player;
-    const bx = clamp(p.x + 80, r.x0 + 20, r.x1 - 15);
-    const by = clamp(p.y, r.y0 + 15, r.y1 - 15);
-    aimShot(s, bx, by, 610, 24);
-    this.lastHitter = 'bot';
-    this.ball.setKind('normal');
-    this.bounces = 0;
-  }
-
-  private guideHits() {
-    const s = this.ball.s;
-    if (this.score.played === 0) {
-      const r = this.guideRally;
-      // el saque quieto tras su bote (held) o la que te tira el bot (feed): le pegas al llegar a ella
-      if (this.guideMove === 3 && (r.st === 'held' || (r.st === 'feed' && s.vx < 0 && this.bounces > 0))
-        && this.inReach(this.player, s, HIT_RANGE * (r.st === 'held' ? 1 : 1.3), HIT_MAX_Z * 1.3)) { // (25-11-2026, usuario) antes 1,7: golpeaba muy antes de llegar
-        if (r.st === 'held') this.guideMission('guideJoystick'); // (25-11-2026, usuario) fuiste a la pelota con el joystick
-        this.bot.ch.releaseFollowThrough(); // se acaba la pausa: el bot vuelve a moverse
-        for (const q of this.guideBotPose) if (q.sp.active && q.sp.anims?.isPaused) q.sp.anims.resume();
-        this.guideBotPose = [];
-        this.playerHit();
-        // a la raqueta del bot (bota delante de él); el último, lejos de él: punto tuyo
-        if (r.k >= 2) aimShot(s, COURT.right - 150, this.bot.y > LAT_C ? COURT.top + 60 : COURT.bottom - 60, 660, 24);
-        else aimShot(s, this.bot.x - 200, this.bot.y, 660, 24);
-        if (r.k >= 2) {
-          // golpe desde el rectángulo de abajo: bota dos veces en su campo, punto tuyo (y el bot hace su pose de punto perdido)
-          r.st = 'done';
-          this.guideMission('guideJoystickUpDown');
-        } else {
-          r.k++;
-          r.st = 'fly';
-          r.bounced = false;
-        }
-      }
-      return true;
-    }
-    if (this.score.played === 2 && this.lastHitter === 'player' && this.bounces > 0 && s.vx > 0 && this.inReach(this.bot, s, HIT_RANGE * 1.6)) this.guideDirectReturn();
-    return true;
-  }
-
-  private guideDirectReturn() {
-    const s = this.ball.s;
-    if (!this.inReach(this.bot, s, HIT_RANGE * 1.6)) this.setActor(this.bot, s.x + 22, s.y);
-    this.bot.ch.facing = s.y >= this.bot.y ? -1 : 1;
-    this.bot.ch.swing();
-    s.z = Math.max(22, s.z);
-    aimShot(s, COURT.left + 120, COURT.bottom + 18, 680, 20);
-    this.lastHitter = 'bot';
-    this.bounces = 0;
-    this.hitFx(s.x, s.y, s.z, false);
   }
 
   private tickGuide() {
@@ -19631,7 +18660,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /** Centro del cuadro elegido en el campo rival. */
-  private remateTarget(aim: { col: -1 | 1; row: 'short' | 'deep' }) {
+  remateTarget(aim: { col: -1 | 1; row: 'short' | 'deep' }) {
     const sl = (COURT.right - NET_X) * 0.538; // fondo de los cuadros de saque (como computeServeBox)
     const x = aim.row === 'short' ? NET_X + sl / 2 : NET_X + sl + (COURT.right - NET_X - sl) / 2;
     const y = aim.col < 0 ? (COURT.top + LAT_C) / 2 : (LAT_C + COURT.bottom) / 2;
@@ -20522,7 +19551,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   // ================================================================ ZONA (remontada)
-  private showZoneEntrance(side: ZoneSide, color?: string) {
+  showZoneEntrance(side: ZoneSide, color?: string) {
     const { width, height } = this.scale;
     const player = side === 'player';
     const zh = Math.min(width * 0.46, height * 0.32);
@@ -20539,7 +19568,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /** Entra en Zona: aura + rayo en los ojos durante 2 puntos (logic/Zone.ts). */
-  private zoneStart(side: ZoneSide, tutorialEntrance = false) {
+  zoneStart(side: ZoneSide, tutorialEntrance = false) {
     this.zoneFx[side]?.start();
     // El sonido sale desde `playZoneEntrance`, justo al encender el rayo y el aura (una sola vez).
     // destello del color de su ESTILO DE ZONA (azul eléctrico por defecto)

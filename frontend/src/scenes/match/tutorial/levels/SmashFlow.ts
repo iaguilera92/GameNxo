@@ -12,6 +12,7 @@
  * Lo tiene TutorialDirector en `smash`; L5 y L6 lo reciben en su constructor (`sf`).
  */
 import type { MatchScene } from '../../../MatchScene';
+import type { GuideShared } from './GuideShared';
 import { NET_X, GRAVITY } from '../../../../config';
 import { type BallState } from '../../../../objects/Ball';
 import { LOB_SMASH, REMATE } from '../../../../logic/LobSmash';
@@ -20,7 +21,7 @@ import { stopMotion } from '../../../../logic/PlayerMotion';
 import { clamp, G5_TEXT, G5_CIRCLE_MS, G5_RING_FROM } from '../../constants';
 
 export class SmashFlow {
-  constructor(private readonly m: MatchScene) {}
+  constructor(private readonly m: MatchScene, private readonly gs: GuideShared) {}
 
   // ---------------------------------------------------------------- NIVEL 5 GUIADO (26-11-2026, usuario)
   /**
@@ -85,7 +86,7 @@ export class SmashFlow {
       if (this.m.lob.contains(pl.x, pl.y)) {
         Object.assign(s, this.g5Hold, this.g5Vel);
         this.g5Hold = null;
-        this.m.g4Unfreeze();
+        this.gs.g4Unfreeze();
         this.g5St = 'go';
       } else return G5_TEXT.circle;
     }

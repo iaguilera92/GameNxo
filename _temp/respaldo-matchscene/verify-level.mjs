@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 const ts = createRequire(process.cwd() + '/package.json')('typescript');
 const [, , BACKUP, CLSS, OLDLVL] = process.argv;
-const norm = (s) => s.replace(/this\.(m|sf)\./g, 'this.').replace(/^\s*(private|public|protected)\s+/gm, '').replace(/\b(private|public|protected)\s+(?=[\w]+[(:=!?<])/g, '').replace(/\s+/g, ' ').trim();
+const norm = (s) => s.replace(/this\.(m|sf|l6|gs)\./g, 'this.').replace(/\bthis\.m\b/g, 'this').replace(/^\s*(private|public|protected)\s+/gm, '').replace(/\b(private|public|protected)\s+(?=[\w]+[(:=!?<])/g, '').replace(/\s+/g, ' ').trim();
 const mem = (file, cname) => {
   const s = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
   const c = s.statements.find((x) => ts.isClassDeclaration(x) && x.name?.text === cname);

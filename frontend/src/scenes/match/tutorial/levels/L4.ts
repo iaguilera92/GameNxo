@@ -14,6 +14,7 @@
  * Lo que el partido le pregunta va por TutorialDirector (match/tutorial/TutorialDirector.ts), que tiene este nivel en `l4`.
  */
 import type { MatchScene } from '../../../MatchScene';
+import type { GuideShared } from './GuideShared';
 import Phaser from 'phaser';
 import { COURT, HIT_RANGE, NET_X, GRAVITY, SERVE, SHOT_SPEED } from '../../../../config';
 import { aimShot } from '../../../../objects/Ball';
@@ -23,7 +24,7 @@ import type { Who } from '../../types';
 import { Y_MIN, Y_MAX } from '../../lane';
 
 export class L4 {
-  constructor(private readonly m: MatchScene) {}
+  constructor(private readonly m: MatchScene, private readonly gs: GuideShared) {}
 
   // ---------------------------------------------------------------- NIVEL 4 GUIADO (26-11-2026, usuario)
   /**
@@ -121,10 +122,10 @@ export class L4 {
 
   /** el rival devuelve (desde donde está la pelota) hacia `tx, ty` con un golpe normal */
   private g4BotShot(tx: number, ty: number, speed: number) {
-    this.m.g4Unfreeze();
+    this.gs.g4Unfreeze();
     this.m.applyBotShot({ tx, ty, speed, kind: 'normal', margin: 16, intent: 'normal', quality: 1 }, false, 'fire');
     this.m.lastHitter = 'bot';
-    this.m.spLate = false;
+    this.gs.spLate = false;
   }
 
   /** congela la pelota en `g4Hold` cada fotograma (y al rival en su pose) */
@@ -217,7 +218,7 @@ export class L4 {
           this.m.botPlan.pressAt = Math.max(0, SERVE.tossVz / GRAVITY - this.m.bot.ch.serveContactDelay());
           this.m.time.delayedCall(350, () => {
             if (this.g4Point() !== 1 || this.m.phase !== 'serve' || this.m.serveCtl.state !== 'POSITIONING') return;
-            this.m.g4Unfreeze();
+            this.gs.g4Unfreeze();
             this.m.beginToss('normal');
           });
           return '';
@@ -263,7 +264,7 @@ export class L4 {
       if (this.m.phase === 'rally' && !this.m.serving && this.m.lastHitter === 'player') {
         this.g4St = 'fly3';
         // el rival se va a SU T
-        const t = this.m.spBotSpot('lob');
+        const t = this.gs.spBotSpot('lob');
         // (26-11-2026, usuario) tu resto va SIEMPRE a su T (el rival no tiene que ir a buscarla)
         aimShot(s, t.x, t.y, SHOT_SPEED, 16);
         this.m.tweens.killTweensOf(this.m.bot);
@@ -292,7 +293,7 @@ export class L4 {
         Object.assign(s, this.g4Hold);
         this.g4Hold = null;
         this.m.bot.ch.setCharging(false);
-        this.m.g4Unfreeze();
+        this.gs.g4Unfreeze();
         this.m.bot.ch.swing();
         // (26-11-2026, usuario) DIRECTA a ti (más plana y justo a tus pies)
         this.g4BotShot(clamp(pl.x + 25, COURT.left + 18, NET_X - 55), clamp(pl.y, COURT.top + 30, COURT.bottom - 30), SHOT_SPEED * 0.95);
@@ -338,7 +339,7 @@ export class L4 {
         this.g4St = 'done';
         // (26-11-2026, usuario) el rival se QUEDA en su T (no va a buscarla): el globo le pasa por encima y pierde el punto
         this.m.tweens.killTweensOf(this.m.bot);
-        this.m.g4Unfreeze();
+        this.gs.g4Unfreeze();
         return '';
       }
       return G4_TEXT.lob;
@@ -351,7 +352,7 @@ export class L4 {
     const pt = this.g4Point();
     if (pt === null || this.g4St === 'done') return false;
     if (pt === 0 && this.g4St === 'fly') {
-      this.m.spLate = true; // tu saque botó 2 veces antes de que llegara: el punto sigue y él va a ella
+      this.gs.spLate = true; // tu saque botó 2 veces antes de que llegara: el punto sigue y él va a ella
       return true;
     }
     void w;

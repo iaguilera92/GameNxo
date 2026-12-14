@@ -183,9 +183,9 @@ import type { Who, LegendRun, Phase, DuelState, Actor, PetFollow } from './match
 import { NetDiag } from './match/net/NetDiag';
 import { NO_TUTORIAL, type TutorialHooks } from './match/tutorial/TutorialHooks';
 import { TutorialDirector } from './match/tutorial/TutorialDirector';
-import { UiArbiter, type UiRequest, type VisKey } from './match/ui/UiArbiter';
-/** (paso 7, B) un control con opacidad (para los fundidos de apocHideUi) */
-type FadeCtl = { visible: boolean; alpha: number; setAlpha(a: number): unknown };
+import { UiArbiter } from './match/ui/UiArbiter';
+import { bindMatchUi } from './match/ui/bindMatchUi';
+import { DUEL_HUD_OUT_MS, DUEL_HUD_BACK_MS } from './match/constants';
 import { MATCH_STAGES, newFrame, resetFrame, type Frame } from './match/frame';
 import { HALF_W, Y_MIN, Y_MAX, setLane } from './match/lane';
 import { LevelIntros } from './match/tutorial/LevelIntros';
@@ -294,22 +294,10 @@ export class MatchScene extends Phaser.Scene {
   smashBtn!: AbilityButton;
   surrenderBtn!: Phaser.GameObjects.Container;
   /** (26-11-2026, usuario) DUELO EN LA RED: RENDIRSE, EMOTES y AUTO se ocultan y luego vuelven como estaban */
-  private duelHidden: { surrender: boolean; auto: boolean } | null = null;
+  // (paso 7, B y C) por el árbitro ('duelBtns'): sin guardar y restaurar
   duelHideButtons(hide: boolean) {
-    if (hide) {
-      if (this.duelHidden) return;
-      this.duelHidden = { surrender: this.surrenderBtn.visible, auto: !!this.autoBtn?.visible };
-      this.surrenderBtn.setVisible(false);
-      this.ui.set('duelBtns', { emotes: false }); // (paso 7, B) los EMOTES, por el árbitro
-      this.autoBtn?.setVisible(false);
-      return;
-    }
-    const h = this.duelHidden;
-    if (!h) return;
-    this.duelHidden = null;
-    this.surrenderBtn.setVisible(h.surrender);
-    this.ui.release('duelBtns');
-    this.autoBtn?.setVisible(h.auto);
+    if (hide) this.ui.set('duelBtns', { surrender: false, emotes: false, auto: false });
+    else this.ui.release('duelBtns');
   }
   /**
    * (09-12-2026, usuario) DUELO RED: el JOYSTICK y los botones DEFENSIVO / ESPECIAL invisibles desde que empieza hasta que hay ganador y toca el GLOBO
@@ -1178,7 +1166,6 @@ export class MatchScene extends Phaser.Scene {
   private duelCamK = 0;
   /** cuánto se acerca la cámara ahora (NET_DUEL.camZoom + camPress por ronda; suavizado) y cuánto está escondido el marcador (0 = visible, 1 = oculto) */
   private duelZoomAmt = 0;
-  private duelHudK = 0;
   /** (prueba del bot en la red) el bot se queda pegado a la red solo cuando ya pasó el saque y su resto */
   private netTestOn = false;
   private duelCamMid = { sx: 360, sy: 640 };
@@ -2215,11 +2202,12 @@ export class MatchScene extends Phaser.Scene {
     this.smashBtn.setArmedColor(SMASH_LOOK[this.smashEl].ring);
     this.surrenderBtn = this.makeSurrenderIcon();
     this.autoPlay = false;
-    this.autoBtn = this.makeAutoButton().setVisible(!this.guide && !this.tutorial);
-    this.skinBtn = this.makeSkinSwapButton().setVisible(this.guide === 'l9'); // (02-12-2026, usuario) PRUEBAS: solo en el nivel 9 del tutorial
-    this.rivalComboBtn = this.makeRivalComboButton().setVisible(this.guide === 'l9'); // (cambio 931) PRUEBA: el rival usa un COMBO
+    this.autoBtn = this.makeAutoButton();
+    this.skinBtn = this.makeSkinSwapButton(); // (02-12-2026, usuario) PRUEBAS: solo en el nivel 9 del tutorial (grupo 'tests' del árbitro)
+    this.rivalComboBtn = this.makeRivalComboButton(); // (cambio 931) PRUEBA: el rival usa un COMBO
     // (24-11-2026, usuario) en el tutorial no hay rendirse (ni AUTO): se juega hasta el final; si se cierra la app, se juega de nuevo
-    if (this.tutorial) this.surrenderBtn.setVisible(false);
+    // (paso 7, C) estado base de RENDIRSE y AUTO por el árbitro
+    this.ui.set('base', { surrender: !this.tutorial, auto: !this.guide && !this.tutorial });
     this.coach?.destroy();
     this.coach = new MatchCoach({
       scene: this,
@@ -2237,10 +2225,10 @@ export class MatchScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.coach.destroy());
     this.stunFog = new StunFog(this, () => this.player.ch); // niebla del aturdido (solo el jugador la ve; su personaje queda nítido)
     // (16-11-2026, usuario) botones de PRUEBA de la ULTI y del DUELO RED OCULTOS (queda solo AUTO); para volver a usarlos, quitar el setVisible(false)
-    this.testBtn = this.makeTestButton().setVisible(false); // PRUEBA: ULTI + ESPECIAL → ¡A LAS ESTRELLAS! (solo contra el bot)
-    this.skyMeBtn = this.makeSkyMeButton(); // (21-11-2026) PRUEBA: ¡A LAS ESTRELLAS! que te llega a TI (ULTI + ESPECIAL del rival)
-    this.skyMeBtn.setVisible(false); // (25-11-2026, usuario) quitada de todas las partidas (tambien desarrollo)
-    this.duelTestBtn = this.makeDuelTestButton().setVisible(false); // PRUEBA: entrar al DUELO RED (solo contra el bot)
+    // (paso 7, C) los botones de PRUEBA van en el grupo 'tests' del árbitro: el de personaje y el de COMBO del rival solo en el nivel 9; estos tres, ocultos
+    this.testBtn = this.makeTestButton(); // PRUEBA: ULTI + ESPECIAL → ¡A LAS ESTRELLAS! (solo contra el bot)
+    this.skyMeBtn = this.makeSkyMeButton(); // (21-11-2026) PRUEBA: ¡A LAS ESTRELLAS! que te llega a TI (ULTI + ESPECIAL del rival) (25-11-2026, usuario) quitada de todas las partidas
+    this.duelTestBtn = this.makeDuelTestButton(); // PRUEBA: entrar al DUELO RED (solo contra el bot)
     // solo los emotes desbloqueados (premios del Pase de Batalla); sin ninguno no hay botón
     const emoteSkin = getProfile().skin;
     this.emotes = new Emotes(this, () => this.headPos(this.player), equippedEmotes(getPlayer(), emoteSkin));
@@ -2299,16 +2287,8 @@ export class MatchScene extends Phaser.Scene {
     this.serveSpinBtn.setArt(BUTTON_ART.spin.key);
     this.serveNormalBtn.show(false);
     this.serveSpinBtn.show(false);
-    // (paso 7, B) desde aquí la visibilidad del joystick, DEFENSIVO, ESPECIAL, saque y emotes la decide el árbitro; el saque es el estado base
+    // (paso 7, B) el saque es el estado base de los botones (se enlaza al árbitro tras layout)
     this.ui.set('serve', { serveNormal: false, serveSpin: false });
-    this.ui.bindControls({
-      joystick: (on) => this.joy.setHidden(!on),
-      dash: (on) => this.dashBtn.setVisible(on),
-      smash: (on) => this.smashBtn.setVisible(on),
-      serveNormal: (on) => this.serveNormalBtn.setVisible(on),
-      serveSpin: (on) => this.serveSpinBtn.setVisible(on),
-      emotes: (on) => this.emotes.setVisible(on),
-    }, { joystick: !this.joy.isHidden, dash: this.dashBtn.visible, smash: this.smashBtn.visible, serveNormal: false, serveSpin: false, emotes: true });
     this.serveAim = this.add.graphics().setDepth(0.8).setVisible(false);
     // globo: indicador de caída sobre el suelo + estado del SMASH potenciado
     this.lob = new LobTracker();
@@ -2415,6 +2395,7 @@ export class MatchScene extends Phaser.Scene {
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.endComboGesture(p));
 
     this.layout();
+    this.bindUi(); // (paso 7) desde aquí el árbitro decide marcador, controles, franja, barra del COMBO y pruebas
     const onResize = () => this.layout();
     this.scale.on('resize', onResize);
     // soundtrack del ambiente (fx/matchMusic.ts): si ya suena desde el VS sigue sin cortarse; si no (revancha), arranca.
@@ -2573,9 +2554,9 @@ export class MatchScene extends Phaser.Scene {
     this.controlsBackdrop.clear();
     if (ambienteCoversControls(this.ambienteKey)) {
       // Los ambientes con lienzo extendido ya pintan el suelo detrás del joystick y los botones.
-      this.controlsBackdrop.setVisible(false);
+      this.ui.set('layout', { backdrop: false }); // (paso 7, C)
     } else {
-      this.controlsBackdrop.setVisible(true);
+      this.ui.set('layout', { backdrop: true });
       // (22-11-2026, usuario) del color del pie del ambiente, oscurecido (en el 2v2, verde como el pasto; en los demás, el azul de siempre)
       this.controlsBackdrop
         .fillGradientStyle(this.ctrlCol(), this.ctrlCol(), this.ctrlCol(), this.ctrlCol(), 0, 0, 0.84, 0.84)
@@ -3982,7 +3963,8 @@ export class MatchScene extends Phaser.Scene {
     for (const a of [...this.starGlows.keys()]) this.stopStarGlow(a);
     this.rivalCueKey = '';
     this.comboHud?.completeAbsorb(false);
-    this.comboHud?.setVisible(true);
+    this.ui.resync('comboHud');
+    this.ui.set('comboHud', { comboHud: true }); // (paso 7, C) la etapa 'comboHud' lo vuelve a pedir en el cuadro siguiente
     this.comboHud?.setEnergy(0);
   }
 
@@ -4128,11 +4110,9 @@ export class MatchScene extends Phaser.Scene {
       this.createComboGesture(pause, this.comboArmed);
       // (cambio 897, usuario) mientras deslizas la figura: sin marcador y sin el botón de cambiar personaje (pruebas del nivel 9)
       // (14-12-2026) el marcador se va SUAVE con la pantalla dividida (apocHideUi)
-      this.skinBtn?.setVisible(false);
-      this.rivalComboBtn?.setVisible(false);
       // (cambio 908, usuario: "en la nieve hay un fondo detrás de DESLIZA LA FIGURA") sin la franja de los controles: con el zoom de la pausa la
       // cancha ocupa toda la pantalla y se ve oscurecida pareja hasta abajo (la franja, aun oscurecida, se veía como un recuadro)
-      this.controlsBackdrop?.setVisible(false);
+      this.ui.set('comboGesture', { tests: false, backdrop: false }); // (paso 7, C)
       this.tickGuideUiDim(false);
       if (pause.aim) this.drawPrecisionAim(pause.aim, pause.remaining, pause.total, true); // (cambio 903) solo la mira, sobre la pelota
       // El zoom es local: solo se aplica a la cámara de quien ejecuta el combo, nunca se transmite al rival.
@@ -4445,11 +4425,8 @@ export class MatchScene extends Phaser.Scene {
     pause?.gesture?.hand?.destroy();
     for (const hd of pause?.gesture?.tapHands ?? []) hd.destroy();
     if (pause?.gesture) {
-      // (cambio 897) vuelven el marcador y el botón de cambiar personaje (el marcador, con la opacidad que le toque en el siguiente cuadro)
-      this.hud.setAlpha((this.tut.hudHidden() ? 0 : this.guideDim?.visible ? 0.3 : 1) * this.uiFade.k);
-      this.skinBtn?.setVisible(this.guide === 'l9');
-      this.rivalComboBtn?.setVisible(this.guide === 'l9');
-      this.controlsBackdrop?.setVisible(true);
+      // (cambio 897) vuelven el botón de cambiar personaje y la franja (paso 7, C: el marcador lo compone el árbitro)
+      this.ui.release('comboGesture');
       this.tickGuideUiDim(!!this.guideDim?.visible);
     }
     this.hideComboGestureTutorial();
@@ -7212,7 +7189,7 @@ export class MatchScene extends Phaser.Scene {
   /** Cada fotograma: la ULTI en juego se libera sola si su golpe no llegó a nadie (fuera, rebote…) o ya se recuperó la raqueta. */
   private ultiTick() {
     if (!this.ultiOwner) {
-      if (this.controlsDim !== 1) this.setControlsDim(1); // terminó la ULTI: los controles vuelven a su opacidad
+      this.ui.release('ulti'); // terminó la ULTI: los controles vuelven a su opacidad (paso 7, C: la que pidan los demás)
       return;
     }
     if (this.cineLock || this.infernoFlight) this.ultiSeenAt = this.time.now;
@@ -7276,7 +7253,7 @@ export class MatchScene extends Phaser.Scene {
    */
   startInferno(c: { x: number; y: number }) {
     this.ultiStart('player', this.bot); // la tuya salió primero: la ULTI del rival queda bloqueada hasta que recupere la raqueta
-    this.setControlsDim(ULTI_HUD_DIM); // (21-11-2026, usuario) controles más opacos mientras dura la ULTI
+    this.ui.set('ulti', { controlsDim: ULTI_HUD_DIM }); // (21-11-2026, usuario) controles más opacos mientras dura la ULTI
     // (17-11-2026) ULTI LEGENDARIA (BOLA DE ENERGÍA): su cinemática extra (carga de 6 s, peloteo automático y bola final)
     if (isLegendaryInferno(getProfile().inferno)) {
       this.startLegend(c);
@@ -8933,119 +8910,39 @@ export class MatchScene extends Phaser.Scene {
    * seguro para el que lanzó el ESPECIAL. `remote` = el rival online lo avisó ('sky-launch'): aquí solo se ve (el punto
    * llega por la red).
    */
-  /** (02-12-2026) botones ocultos mientras el rival vuela ¡A LAS ESTRELLAS! (cada uno con su visibilidad de antes, para devolverla) */
-  private skyHidden: { o: Phaser.GameObjects.Components.Visible; was: boolean }[] = [];
   /**
    * (14-12-2026, usuario) APOCALIPSIS: mientras dura su cinemática se ocultan los controles (joystick, ESPECIAL, DEFENSIVO, barra del COMBO,
-   * emotes, los botones chicos y el marcador, que tapaba las nubes); cada uno vuelve con la visibilidad que tenía. Los dos teléfonos (también la víctima)
+   * emotes, los botones chicos y el marcador, que tapaba las nubes). Los dos teléfonos (también la víctima). También el COMBO dividido.
+   * (paso 7, C) todo por el árbitro ('apocUi'): con `fadeMs` (COMBO dividido) se van y vuelven SUAVE (el árbitro hace el fundido; el joystick
+   * y los emotes, de golpe). Al soltar vuelve solo lo que nadie más oculta, con la opacidad que toque (antes se guardaba y se devolvía).
    */
-  private apocHidden: { o: Phaser.GameObjects.Components.Visible & Partial<Phaser.GameObjects.Components.Alpha>; was: boolean; a: number }[] = [];
-  private apocJoyHidden = false;
-  private apocHudWas = true;
-  /** (14-12-2026) multiplica la opacidad del marcador (el bucle la pone en cada cuadro): para que vuelva SUAVE tras el COMBO dividido */
-  uiFade = { k: 1 };
-  /** `fadeMs` (14-12-2026, usuario: COMBO dividido) > 0: se van y vuelven SUAVE (alfa) en vez de golpe; el joystick, siempre de golpe */
-  /** (paso 7, B) lo que se oculta por el árbitro ('apocUi'; se va armando: los que se funden, al terminar su fundido) */
-  private apocUiReq: UiRequest = {};
   private apocHideUi(on: boolean, fadeMs = 0) {
     if (on) {
-      if (this.apocHidden.length || this.ui.has('apocUi')) return;
-      // (paso 7, B) joystick, DEFENSIVO, ESPECIAL, saque y emotes van por el árbitro (al soltar queda lo que pidan los demás); el fundido de
-      // opacidad sigue aquí (parte C) y el pedido de ocultar entra al terminar el fundido, como antes el setVisible(false)
-      const req: UiRequest = { joystick: false, emotes: false };
-      this.apocUiReq = req;
-      const ctl: [VisKey, FadeCtl][] = [['serveNormal', this.serveNormalBtn], ['serveSpin', this.serveSpinBtn], ['dash', this.dashBtn], ['smash', this.smashBtn], ['emotes', this.emotes.button as unknown as FadeCtl]];
-      for (const [k, o] of ctl) {
-        const a = o.alpha;
-        this.tweens.killTweensOf(o);
-        if (fadeMs > 0 && o.visible) {
-          this.tweens.add({ targets: o, alpha: 0, duration: fadeMs, onComplete: () => {
-            if (this.apocUiReq !== req) return; // ya se soltó
-            req[k] = false;
-            this.ui.set('apocUi', { ...req });
-            o.setAlpha(a);
-          } });
-        } else req[k] = false;
-      }
-      const list = [this.surrenderBtn, this.autoBtn, this.comboHud, this.skinBtn, this.rivalComboBtn, this.testBtn, this.duelTestBtn, this.skyMeBtn, this.controlsBackdrop] as unknown as ((Phaser.GameObjects.Components.Visible & Partial<Phaser.GameObjects.Components.Alpha>) | undefined)[];
-      for (const o of list) {
-        if (!o) continue;
-        const a = o.alpha ?? 1;
-        this.apocHidden.push({ o, was: o.visible, a });
-        this.tweens.killTweensOf(o);
-        if (fadeMs > 0 && o.visible && o.setAlpha) this.tweens.add({ targets: o, alpha: 0, duration: fadeMs, onComplete: () => o.setVisible(false).setAlpha?.(a) });
-        else o.setVisible(false);
-      }
+      if (this.ui.has('apocUi')) return;
       this.joy.release();
-      this.ui.set('apocUi', { ...req });
-      this.apocJoyHidden = true;
-      // (14-12-2026, usuario: "oculta el marcador también: tapa las nubes")
-      // (cambio 959) si ya estaba oculto por esta misma función (dos llamadas seguidas), no se pisa: quedaba oculto para siempre
-      if (!this.apocJoyHidden) this.apocHudWas = this.hud.visible || this.phase === 'rally';
-      if (fadeMs > 0) {
-        this.tweens.killTweensOf(this.hud);
-        this.tweens.add({ targets: this.hud, alpha: 0, duration: fadeMs, onComplete: () => this.hud.setVisible(false) });
-      } else this.hud.setVisible(false);
+      this.ui.set('apocUi', { hud: 0, joystick: false, emotes: false, serveBtns: false, dash: false, smash: false, surrender: false, auto: false, comboHud: false, tests: false, backdrop: false, fadeMs });
       return;
     }
-    for (const h of this.apocHidden) {
-      this.tweens.killTweensOf(h.o);
-      h.o.setVisible(h.was);
-      if (fadeMs > 0 && h.was && h.o.setAlpha) {
-        h.o.setAlpha(0);
-        this.tweens.add({ targets: h.o, alpha: h.a, duration: fadeMs });
-      } else h.o.setAlpha?.(h.a);
-    }
-    this.apocHidden = [];
-    // (paso 7, B) los controles del árbitro: se suelta; vuelven solo los que nadie más oculta (con su fundido si se pidió)
-    if (this.ui.has('apocUi')) {
-      const ctl = [this.serveNormalBtn, this.serveSpinBtn, this.dashBtn, this.smashBtn, this.emotes.button] as unknown as FadeCtl[];
-      const alpha = ctl.map((o) => {
-        this.tweens.killTweensOf(o); // un fundido de salida a medias no deja la opacidad en 0
-        return o.alpha;
-      });
-      this.apocUiReq = {};
-      this.ui.release('apocUi');
-      ctl.forEach((o, i) => {
-        const a = alpha[i] > 0 ? alpha[i] : 1;
-        if (fadeMs > 0 && o.visible) {
-          o.setAlpha(0);
-          this.tweens.add({ targets: o, alpha: a, duration: fadeMs });
-        } else o.setAlpha(a);
-      });
-    }
-    if (this.apocJoyHidden) {
-      this.apocJoyHidden = false;
-      this.tweens.killTweensOf(this.hud);
-      this.hud.setVisible(this.apocHudWas);
-      // (cambio 959, usuario: "el marcador desaparece a veces") el fundido de salida lo dejaba en opacidad 0 y fuera del tutorial nadie la
-      // devolvía: se veía "visible" pero transparente. Vuelve a 1 (suave)
-      this.hud.setAlpha(fadeMs > 0 ? 0 : 1);
-      if (fadeMs > 0) this.tweens.add({ targets: this.hud, alpha: 1, duration: fadeMs });
-      if (fadeMs > 0) {
-        this.tweens.killTweensOf(this.uiFade);
-        this.uiFade.k = 0;
-        this.tweens.add({ targets: this.uiFade, k: 1, duration: fadeMs });
-      }
-    }
+    this.ui.release('apocUi', fadeMs);
   }
+  /** (02-12-2026) botones y marcador ocultos mientras el rival vuela ¡A LAS ESTRELLAS! (paso 7, C: por el árbitro, 'sky') */
   private skyHideUi(on: boolean) {
     if (on) {
-      if (this.skyHidden.length) return;
-      // (paso 7, B) saque, DEFENSIVO, ESPECIAL y emotes por el árbitro ('sky'); RENDIRSE, AUTO y la barra del COMBO siguen como estaban
-      this.ui.set('sky', { serveNormal: false, serveSpin: false, dash: false, smash: false, emotes: false });
-      const list = [this.surrenderBtn, this.autoBtn, this.comboHud] as unknown as (Phaser.GameObjects.Components.Visible | undefined)[];
-      for (const o of list) {
-        if (!o) continue;
-        this.skyHidden.push({ o, was: o.visible });
-        o.setVisible(false);
-      }
-      this.hud.setVisible(false);
+      if (this.ui.has('sky')) return;
+      this.ui.set('sky', { hud: 0, serveBtns: false, dash: false, smash: false, emotes: false, surrender: false, auto: false, comboHud: false });
       return;
     }
-    for (const h of this.skyHidden) h.o.setVisible(h.was);
-    this.skyHidden = [];
     this.ui.release('sky');
+  }
+  /** (paso 7) enlaza el árbitro con la interfaz de este partido (match/ui/bindMatchUi.ts: cómo se muestra y su opacidad, también los fundidos) */
+  private bindUi() {
+    const l9 = this.guide === 'l9';
+    bindMatchUi(this.ui, {
+      hud: this.hud, joy: this.joy, dash: this.dashBtn, smash: this.smashBtn, serveNormal: this.serveNormalBtn, serveSpin: this.serveSpinBtn,
+      emotes: this.emotes, surrender: this.surrenderBtn, auto: this.autoBtn, comboHud: this.comboHud, backdrop: this.controlsBackdrop,
+      // el grupo "pruebas": el de personaje y el de COMBO del rival, solo en el nivel 9; PRUEBA, prueba de DUELO y estrellas, ocultos
+      tests: [[this.skinBtn, l9], [this.rivalComboBtn, l9], [this.testBtn, false], [this.duelTestBtn, false], [this.skyMeBtn, false]],
+    });
   }
 
   skyLaunch(a: Actor, remote = false) {
@@ -9092,7 +8989,7 @@ export class MatchScene extends Phaser.Scene {
     if (!ch.launchPose(midOff / ch.scaleY)) ch.impactStun('smash', 1500, false);
     // el que hizo el punto celebra (pose de victoria) y el marcador de arriba se oculta durante el vuelo
     (isPlayer || a === this.ally ? this.bot : this.player).ch.victory(); // celebra el equipo contrario al que salió volando
-    this.hud.setVisible(false);
+    this.ui.set('skyHud', { hud: 0 }); // (paso 7, C)
     const cam = this.cameras.main;
     const side = feet.sx < cam.worldView.centerX ? -1 : 1;
     const tx = Phaser.Math.Clamp(feet.sx + side * cam.worldView.width * 0.28, cam.worldView.x + 60, cam.worldView.right - 60);
@@ -9722,7 +9619,7 @@ export class MatchScene extends Phaser.Scene {
       decAt: 0,
     };
     this.duel = d;
-    this.comboHud.setVisible(false);
+    this.ui.set('comboHud', { comboHud: false }); // (paso 7, C)
     if (this.cache.audio.exists('vs')) this.sound.play('vs', { volume: 0.7 }); // (27-11-2026, usuario) al aparecer las 2 miradas: sonido de aparición
     this.duelHideButtons(true); // (26-11-2026, usuario) sin RENDIRSE, EMOTES ni AUTO durante el duelo
     this.duelControls(true); // (09-12-2026, usuario) ni joystick ni botones hasta el globo máximo
@@ -9746,13 +9643,13 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /** El marcador principal se esconde al empezar el duelo (más presión: solo quedan las 3 pelotas) y vuelve despacio al terminar. */
-  private duelHudSync(dtS: number) {
-    const want = this.duel ? 1 : 0;
-    if (this.duelHudK === want) return;
-    const dt = Math.max(0, Math.min(dtS, 0.05));
-    this.duelHudK += (want - this.duelHudK) * Math.min(1, dt * (want ? NET_DUEL.hudOut : NET_DUEL.hudBack));
-    if (Math.abs(this.duelHudK - want) < 0.01) this.duelHudK = want;
-    this.hud.setAlpha(1 - this.duelHudK);
+  // (paso 7, C, cambio 980) un pedido con fundido ('duelHud'): se va en DUEL_HUD_OUT_MS y vuelve en DUEL_HUD_BACK_MS (antes un acercamiento
+  // exponencial con NET_DUEL.hudOut / hudBack en cada cuadro)
+  private duelHudSync(_dtS: number) {
+    const want = !!this.duel;
+    if (want === this.ui.has('duelHud')) return;
+    if (want) this.ui.set('duelHud', { hud: 0, fadeMs: DUEL_HUD_OUT_MS });
+    else this.ui.release('duelHud', DUEL_HUD_BACK_MS);
   }
 
   /** Cada fotograma del inicio (congelado): miradas, viñeta y cámara. */
@@ -10645,7 +10542,7 @@ export class MatchScene extends Phaser.Scene {
       this.clearRacket(a); // la raqueta perdida vuelve a la mano en el punto siguiente
       this.skyBallHidden = false;
       this.stunFog.clear(); // punto nuevo: sin niebla del aturdido
-      this.hud.setVisible(true); // vuelve el marcador (se ocultó en ¡A LAS ESTRELLAS!)
+      this.ui.release('skyHud'); // vuelve el marcador (se ocultó en ¡A LAS ESTRELLAS!) si nadie más lo oculta
       this.skyHideUi(false); // (02-12-2026) y los botones / emotes
       if (a.launched) {
         // volvió de las estrellas: se restaura el dibujo
@@ -10907,11 +10804,9 @@ export class MatchScene extends Phaser.Scene {
    * importar qué cinemática o COMBO lo haya ocultado (en el tutorial, tickGuideDim le vuelve a poner su opacidad en el mismo cuadro)
    */
   private hudSafety() {
-    if (this.apocJoyHidden || this.comboPause) return;
-    this.tweens.killTweensOf(this.hud);
-    this.tweens.killTweensOf(this.uiFade);
-    this.uiFade.k = 1;
-    this.hud.setVisible(true).setAlpha(1 - this.duelHudK);
+    // (paso 7, C) se sueltan las cinemáticas; el APOCALIPSIS, la pausa del COMBO y el DUELO, solo si ya no siguen (la guía no se suelta)
+    const keep = [...(this.ui.has('apocUi') ? ['apocUi'] : []), ...(this.comboPause ? ['combo', 'comboGesture'] : []), ...(this.duel ? ['duel', 'duelBtns', 'duelHud'] : [])];
+    this.ui.releaseCinematics(keep);
   }
   startPoint(secondServe = false) {
     this.dropZeroCameBack = false; // (02-12-2026) punto nuevo: nada pendiente del DROP SHOT 0 anterior
@@ -11037,7 +10932,7 @@ export class MatchScene extends Phaser.Scene {
     this.inferno.onPointStart();
     this.infernoFlight = false;
     this.ultiOwner = null; // punto nuevo: las dos ULTIS vuelven a estar libres
-    this.setControlsDim(1);
+    this.ui.release('ulti');
     this.ultiVictim = null;
     this.ultiLanded = false;
   }
@@ -12080,7 +11975,7 @@ export class MatchScene extends Phaser.Scene {
     this.ui.set('end', { emotes: false }); // (paso 7, B)
     this.ui.release('guide:focus'); // el botón que enseñaba la guía tampoco queda a la vista
     // (paso 7, B) al terminar el fundido de abajo, los controles quedan ocultos por el árbitro: nada que se suelte después los vuelve a mostrar
-    this.time.delayedCall(250, () => this.ui.set('end', { joystick: false, dash: false, smash: false, serveNormal: false, serveSpin: false, emotes: false }));
+    this.time.delayedCall(250, () => this.ui.set('end', { hud: 0, joystick: false, dash: false, smash: false, serveBtns: false, emotes: false, surrender: false, auto: false, comboHud: false, backdrop: false, tests: false }));
     for (const o of [...this.children.list]) {
       const sf = o as unknown as { scrollFactorX?: number; visible?: boolean; alpha?: number };
       if (sf.scrollFactorX !== 0 || !sf.visible) continue;
@@ -12454,14 +12349,6 @@ export class MatchScene extends Phaser.Scene {
     this.chargeSparks.hide();
   }
 
-  /** (21-11-2026, usuario) atenúa los controles del jugador (joystick, DASH/ESPECIAL, saques, emotes, rendirse, AUTO) mientras dura la ULTI. */
-  controlsDim = 1;
-  setControlsDim(k: number) {
-    this.controlsDim = k;
-    this.joy?.setDim(k);
-    for (const b of [this.dashBtn, this.smashBtn, this.serveNormalBtn, this.serveSpinBtn, this.surrenderBtn, this.autoBtn] as unknown as ({ setAlpha(a: number): unknown } | undefined)[]) b?.setAlpha(k);
-    this.emotes?.setAlpha(k);
-  }
 
   private updateCharge(dt: number) {
     if (!this.charging) return;
@@ -15444,20 +15331,13 @@ export class MatchScene extends Phaser.Scene {
    * del MUNDO; la franja de los controles (controlsBackdrop, en la cámara de interfaz) quedaba encima sin oscurecer: en la nieve es clara y
    * opaca. Este velo, también de interfaz, la oscurece igual (bajo los controles: depth 4950).
    */
-  guideUiDim?: Phaser.GameObjects.Graphics;
   tickGuideUiDim(on: boolean) {
     // (usuario: "al cambiar de personaje la zona del joystick se veía más opaca: lo opaco debe ser igual en toda la pantalla") ya no se pone un
     // velo sobre la franja (oscurecía dos veces la parte donde se ve el mundo): mientras hay oscurecido la franja se quita y se ve el mundo,
-    // oscurecido parejo como el resto. Los controles se atenúan aparte (setControlsDim)
-    this.guideUiDim?.setVisible(false);
-    this.guideFooterDim = on;
-    this.applyFooterDim();
-  }
-  /** (usuario) oscurecido del tutorial / de un poder en curso: la franja de los controles no se ve (ver tickGuideUiDim) */
-  private guideFooterDim = false;
-  private powerFooterDim = false;
-  private applyFooterDim() {
-    this.controlsBackdrop?.setAlpha(this.guideFooterDim || this.powerFooterDim ? 0 : 1);
+    // oscurecido parejo como el resto. Los controles se atenúan aparte (el árbitro, 'guide:dim'). (paso 7, C) fuera guideUiDim: ya nadie lo creaba
+    // (paso 7, C) la franja sin opacidad mientras la guía oscurece (por el árbitro: también la quita un poder en curso, 'power')
+    if (on) this.ui.set('guide:footer', { backdropAlpha: 0 });
+    else this.ui.release('guide:footer');
   }
   /**
    * (usuario: "con la ULTI y el ESPECIAL se opaca todo menos el joystick y los botones") mientras se ve un poder (cinemática del ESPECIAL o de la
@@ -15465,12 +15345,9 @@ export class MatchScene extends Phaser.Scene {
    */
   private tickPowerUiDim() {
     const on = this.cine.active || this.inferno.executing || !!this.legend;
-    if (on) {
-      if (this.controlsDim > ULTI_HUD_DIM) this.setControlsDim(ULTI_HUD_DIM);
-    } else if (this.powerFooterDim && !this.guideDim?.visible && !this.ultiOwner) this.setControlsDim(1);
-    if (on === this.powerFooterDim) return;
-    this.powerFooterDim = on;
-    this.applyFooterDim();
+    // (paso 7, C) por el árbitro: controles a ULTI_HUD_DIM (la más baja gana: con la guía o la ULTI encendidas, queda la suya) y sin franja
+    if (on) this.ui.set('power', { controlsDim: ULTI_HUD_DIM, backdropAlpha: 0 });
+    else this.ui.release('power');
   }
 
   /** (29-11-2026) cuánto lleva la pelota quieta con la cuenta del peloteo en 0 */
@@ -15631,8 +15508,14 @@ export class MatchScene extends Phaser.Scene {
     const comboVisible = this.comboOn() && (this.playerCombo.energy < COMBO.max || this.comboReadyPending) && !this.playerCombo.used && !this.serveUiOn();
     // Durante el drenaje, `ComboHud` se mantiene visible por sí mismo hasta que la última
     // fracción de energía sale; no lo apagamos antes desde el bucle principal.
-    if (this.duel) this.comboHud.setVisible(false);
-    else if (!this.comboHud.isAbsorbing) this.comboHud.setVisible((comboVisible || this.tut.comboHudForced()) && !this.tut.comboHudHidden() && !this.skyHidden.length && !this.apocHidden.length); // (02-12-2026) nivel 9, P1: presenta la barra antes de cargarla // (02-12-2026) oculto mientras el rival vuela
+    // (paso 7, C) por el árbitro: ¡A LAS ESTRELLAS! y el APOCALIPSIS la ocultan con su propio pedido; mientras absorbe, la barra decide sola
+    if (this.duel) {
+      this.ui.resync('comboHud');
+      this.ui.set('comboHud', { comboHud: false });
+    } else if (!this.comboHud.isAbsorbing) {
+      this.ui.resync('comboHud');
+      this.ui.set('comboHud', { comboHud: (comboVisible || this.tut.comboHudForced()) && !this.tut.comboHudHidden() });
+    } // (02-12-2026) nivel 9, P1: presenta la barra antes de cargarla // (02-12-2026) oculto mientras el rival vuela
   }
 
   /** etapa 'pausaCombo' — A.3 #4: ⛔ pausa del COMBO */

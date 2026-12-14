@@ -431,6 +431,9 @@ export const G5_CIRCLE_Y = 0.335;
  // (27-11-2026, usuario) un poco más abajo (el reloj sigue en 0.32 + 110)
 /** P2 terminado: tiempo extra antes del punto siguiente para que el rival recoja su raqueta */
 export const G6_FETCH_WAIT_MS = 500;
+/** (paso 7, C, cambio 980) el marcador se va al empezar el DUELO y vuelve al terminar (antes un acercamiento exponencial: NET_DUEL.hudOut / hudBack) */
+export const DUEL_HUD_OUT_MS = 400;
+export const DUEL_HUD_BACK_MS = 2000;
  // (27-11-2026, usuario) antes 1.4 s: se quedaba pegado
 /** P3: altura del texto ¡RECOGE TU RAQUETA! (su reloj, debajo) */
 export const G6_RACKET_Y = 0.38;

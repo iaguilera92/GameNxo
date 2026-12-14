@@ -189,7 +189,6 @@ export class TutorialDirector implements TutorialHooks {
     this.l8.g8DescTitle = undefined;
     this.m.guideZone = undefined;
     this.m.guideDim = undefined;
-    this.m.guideUiDim = undefined; // (cambio 885) la escena se reutiliza
     this.l9c.g9cCtrlHidden = false; // (cambio 894)
     // (cambio 976, usuario) lo que podía traer un valor de un partido anterior (la escena se reutiliza; antes solo lo limpiaba startPoint o nadie)
     this.l6.g6CamK = 0; // zoom del nivel 6 (g6Zoom mira g6Point: con esto ya no deja zoom viejo)
@@ -681,11 +680,7 @@ export class TutorialDirector implements TutorialHooks {
     if (powerButtonFocus) {
       this.m.ui.set('guide:focus', { focus: ['smash'] }); // (paso 7, B) visible aunque otro lo oculte
       this.m.smashBtn.setEnabled(true);
-      this.m.smashBtn.setAlpha(1);
-    } else {
-      this.m.ui.release('guide:focus'); // al irse el texto, el botón vuelve a lo que digan los demás
-      this.m.smashBtn.setAlpha(this.m.controlsDim);
-    }
+    } else this.m.ui.release('guide:focus'); // al irse el texto, el botón vuelve a lo que digan los demás (también su opacidad)
     if (zone) {
       this.m.guideZonePts = this.m.guideZonePoints(zone);
       this.m.guideZone ??= this.m.add.graphics().setDepth(1.5);
@@ -701,8 +696,7 @@ export class TutorialDirector implements TutorialHooks {
     this.m.setAmbientPaused((this.m.guide === 'spin' && !!this.l2.l2Freeze) || (!!this.sp.spKind() && (this.sp.spSt === 'approach' || this.sp.spSt === 'hold' || this.sp.spSt === 'defwait' || this.sp.spSt === 'approach2')) || g4Pause || this.l2.l2AimPause === 'on' || this.l2.l2AimPause === 'wait' || (!!this.m.guide && !!this.m.guideDim?.visible));
     // (25-11-2026, usuario) el marcador se ve siempre, salvo con el oscurecido de una instrucción
     const hudA = this.l6.g6Zoom() || this.m.comboPause?.gesture ? 0 : this.m.guideDim?.visible ? 0.3 : 1; // (cambio 897) al deslizar la figura del COMBO, sin marcador // (27-11-2026, usuario) nivel 6: en el zoom al rival, sin marcador
-    const hudAK = hudA * this.m.uiFade.k; // (14-12-2026) vuelve suave tras el COMBO dividido
-    if (this.m.hud.alpha !== hudAK) this.m.hud.setAlpha(hudAK);
+    this.m.ui.set('guide:hud', { hud: hudA }); // (paso 7, C) el árbitro: la más baja gana; la vuelta suave tras el COMBO dividido la hace su fundido
     if (text === this.m.guideNotice) return;
     this.m.guideNotice = text;
     this.m.guideText ??= this.m.add.text(this.m.scale.width / 2, 320, '', { ...textStyle(27, '#fff3bb'), align: 'center', wordWrap: { width: this.m.scale.width - 56 } }).setOrigin(0.5).setScrollFactor(0).setDepth(6070);

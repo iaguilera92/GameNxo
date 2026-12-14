@@ -79,7 +79,7 @@ test('realce: solo escribe si cambia (lo que escribe directo, hoy el APOCALIPSIS
 
 test('interfaz: opacidad la más baja, visible con Y lógico, y el focus de la guía queda a 1 y visible', () => {
   const { ui } = make();
-  assert.deepEqual(ui.state(), { hud: 1, controlsDim: 1, joystick: true, dash: true, smash: true, serveNormal: true, serveSpin: true, emotes: true });
+  assert.deepEqual(ui.state(), { hud: 1, controlsDim: 1, backdropAlpha: 1, joystick: true, dash: true, smash: true, serveNormal: true, serveSpin: true, emotes: true, surrender: true, auto: true, comboHud: true, backdrop: true, tests: true });
   ui.set('apoc', { hud: 0, controlsDim: 0, smash: false, dash: false, joystick: false });
   ui.set('guide', { controlsDim: 0.35, focus: ['smash'] });
   const s = ui.state();
@@ -178,4 +178,110 @@ test('visible: reset olvida los controles (partido nuevo: no escribe sobre los v
   ui.reset();
   ui.set('combo', { joystick: false });
   assert.deepEqual(log, []);
+});
+
+// --- (paso 7, parte C, cambio 980) opacidad, fundidos y releaseCinematics
+const bindAlpha = () => {
+  const t = make();
+  const vis: Record<string, boolean> = { hud: true, joystick: true, dash: true, smash: true, emotes: true };
+  const alpha: Record<string, number> = { hud: 1, joystick: 1, dash: 1, smash: 1, emotes: 1 };
+  const ctl = (k: string) => ({ show: (on: boolean) => { vis[k] = on; }, alpha: (a: number) => { alpha[k] = a; } });
+  t.ui.bindControls({ hud: ctl('hud'), joystick: ctl('joystick'), dash: ctl('dash'), smash: ctl('smash'), emotes: ctl('emotes') }, { ...vis } as never);
+  return { ...t, vis, alpha };
+};
+
+test('opacidad: controles a la más baja pedida; el bright / focus de la guía queda a 1', () => {
+  const { ui, alpha } = bindAlpha();
+  ui.set('ulti', { controlsDim: 0.35 });
+  assert.equal(alpha.dash, 0.35);
+  ui.set('guide:dim', { controlsDim: 0 });
+  assert.equal(alpha.dash, 0); // la más baja
+  ui.set('guide:focus', { focus: ['smash'] });
+  assert.equal(alpha.smash, 1);
+  ui.set('guide:joy', { bright: ['joy'] });
+  assert.equal(alpha.joystick, 1);
+  ui.release('guide:dim'); // (caso 1 del cambio 980) la guía se apaga con la ULTI en juego: siguen a 0,35
+  assert.equal(alpha.dash, 0.35);
+  ui.release('ulti');
+  assert.equal(alpha.dash, 1);
+});
+
+test('fundido: el marcador se va con fadeMs y se oculta al terminar; vuelve con fundido desde 0', () => {
+  const { ui, vis, alpha } = bindAlpha();
+  ui.set('duelHud', { hud: 0, fadeMs: 400 });
+  assert.equal(vis.hud, true); // todavía se ve mientras se funde
+  ui.apply(200);
+  assert.equal(alpha.hud, 0.5);
+  ui.apply(200);
+  assert.equal(vis.hud, false); // terminó: oculto
+  ui.release('duelHud', 2000);
+  assert.equal(vis.hud, true);
+  assert.equal(alpha.hud, 0);
+  ui.apply(1000);
+  assert.equal(alpha.hud, 0.5);
+  ui.apply(1000);
+  assert.equal(alpha.hud, 1);
+});
+
+test('fundido: (caso 2 del cambio 980) tras el duelo con la guía encendida el marcador sube hasta 0,3, sin pasarse', () => {
+  const { ui, alpha } = bindAlpha();
+  ui.set('guide:hud', { hud: 0.3 });
+  ui.set('duelHud', { hud: 0, fadeMs: 400 });
+  ui.apply(400);
+  ui.release('duelHud', 2000);
+  ui.apply(2000);
+  assert.equal(alpha.hud, 0.3);
+});
+
+test('fundido: el joystick y los emotes se van y vuelven de golpe aunque el pedido traiga fadeMs', () => {
+  const { ui, vis, alpha } = bindAlpha();
+  ui.set('apocUi', { joystick: false, emotes: false, dash: false, hud: 0, fadeMs: 280 });
+  assert.equal(vis.joystick, false);
+  assert.equal(vis.emotes, false);
+  assert.equal(vis.dash, true); // el DEFENSIVO se funde
+  ui.apply(280);
+  assert.equal(vis.dash, false);
+  assert.equal(alpha.dash, 1); // al ocultarse vuelve a su opacidad (como el onComplete de antes)
+  ui.release('apocUi', 280);
+  assert.equal(vis.joystick, true);
+  assert.equal(alpha.dash, 0); // vuelve desde 0
+  ui.apply(280);
+  assert.equal(alpha.dash, 1);
+});
+
+test('fundido: otro que oculta durante la vuelta suave gana (no se vuelve a mostrar lo que otro oculta)', () => {
+  const { ui, vis } = bindAlpha();
+  ui.set('apocUi', { dash: false });
+  ui.release('apocUi', 280);
+  ui.set('sky', { dash: false });
+  ui.apply(300);
+  assert.equal(vis.dash, false);
+});
+
+test('releaseCinematics: suelta las cinemáticas (no la guía) y deja las que siguen activas', () => {
+  const { ui, vis } = bindAlpha();
+  ui.set('sky', { hud: 0 });
+  ui.set('apocUi', { joystick: false });
+  ui.set('guide:hud', { hud: 0.3 });
+  ui.releaseCinematics(['apocUi']); // el APOCALIPSIS sigue
+  assert.ok(!ui.has('sky'));
+  assert.ok(ui.has('apocUi'));
+  assert.ok(ui.has('guide:hud'));
+  assert.equal(vis.joystick, false);
+  assert.equal(ui.state().hud, 0.3);
+  ui.releaseCinematics();
+  assert.equal(vis.joystick, true);
+});
+
+test('resync: la barra del COMBO que se ocultó sola vuelve a pedirse y se escribe', () => {
+  const t = make();
+  let shown = true;
+  let writes = 0;
+  t.ui.bindControls({ comboHud: { show: (on: boolean) => { shown = on; writes++; }, visible: () => shown } }, { comboHud: true });
+  t.ui.set('comboHud', { comboHud: true });
+  shown = false; // la barra se ocultó sola (absorber)
+  t.ui.resync('comboHud');
+  t.ui.set('comboHud', { comboHud: true });
+  assert.equal(shown, true);
+  assert.equal(writes, 1);
 });

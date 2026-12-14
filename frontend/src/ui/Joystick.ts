@@ -166,7 +166,7 @@ export class Joystick {
   setSpotlight(on: boolean) {
     this.base.setDepth(on ? 5610 : 5000);
     this.knob.setDepth(on ? 5611 : 5001);
-    this.setDim(on ? 2 : 1);
+    // (paso 7, C) la opacidad (setDim) la decide el árbitro de interfaz del partido: antes se ponía 2 / 1 aquí y la guía la pisaba enseguida
   }
   setDim(k: number) {
     this.dim = k;

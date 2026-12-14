@@ -1,0 +1,3 @@
+﻿import { ed, SCENE } from './_bhelp.mjs';
+ed(SCENE, [["    this.time.delayedCall(250, () => this.ui.set('end', { joystick: false, dash: false, smash: false, serveNormal: false, serveSpin: false, emotes: false }));", "    this.time.delayedCall(250, () => this.ui.set('end', { hud: 0, joystick: false, dash: false, smash: false, serveBtns: false, emotes: false, surrender: false, auto: false, comboHud: false, backdrop: false, tests: false }));"],
+  ["    // oscurecido parejo como el resto. Los controles se atenúan aparte (setControlsDim)", "    // oscurecido parejo como el resto. Los controles se atenúan aparte (el árbitro, 'guide:dim')"]]);

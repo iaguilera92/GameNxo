@@ -215,6 +215,8 @@ export class ComboHud {
   }
 
   get isAbsorbing() { return this.absorbing; }
+  /** (paso 7, C) ¿se ve? (el árbitro de interfaz la vuelve a leer: mientras absorbe se muestra / oculta sola) */
+  get isShown() { return this.visible; }
 
   /** La barra se vacía en pantalla y sus fragmentos de energía llegan visualmente al personaje. */
   absorbTo(x: number, y: number, color = 0xffe36b, onDone?: (arrived: boolean) => void) {

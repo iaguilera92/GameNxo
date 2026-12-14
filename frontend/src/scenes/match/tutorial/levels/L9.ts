@@ -165,7 +165,7 @@ export class L9 {
           b.setEnabled(true);
         }
         this.m.ui.set('guide:focus', { focus: ['smash'] }); // (paso 7, B) visible aunque otro lo oculte
-        b.setAlpha(1).setDepth(5610);
+        b.setDepth(5610);
         return G9_TEXT.special;
       }
       if (this.g9ShotPlaced) {

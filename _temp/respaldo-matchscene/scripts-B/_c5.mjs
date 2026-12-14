@@ -1,0 +1,2 @@
+﻿import { ed } from './_bhelp.mjs';
+ed('tests/uiArbiter.test.ts', [["  assert.deepEqual(ui.state(), { hud: 1, controlsDim: 1, joystick: true, dash: true, smash: true, serveNormal: true, serveSpin: true, emotes: true });", "  assert.deepEqual(ui.state(), { hud: 1, controlsDim: 1, backdropAlpha: 1, joystick: true, dash: true, smash: true, serveNormal: true, serveSpin: true, emotes: true, surrender: true, auto: true, comboHud: true, backdrop: true, tests: true });"]]);

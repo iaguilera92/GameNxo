@@ -97,7 +97,7 @@ const TUT_EXCEPTIONS = {
   guideClock: 'reloj de la guía (niveles)', guideText: 'texto de la guía (niveles)', guideZone: 'zona de la guía (niveles)',
   guideDim: 'oscurecido de la guía: el partido mira si está a la vista', guideZonePts: 'zona (niveles)', guideHand: 'mano (niveles)',
   guideTapBox: 'toque (niveles)', guideNotice: 'aviso (niveles)', guideCheckObjs: 'marcas (niveles)', guideZoneSuccess: 'zona (niveles)',
-  guideUiDim: 'oscurecido de los controles (GuideDim)', guideFooterDim: 'oscurecido del pie (GuideDim)', guideZonePoints: 'zona (niveles)',
+guideFooterDim: 'oscurecido del pie (GuideDim)', guideZonePoints: 'zona (niveles)',
   guideZoneRect: 'zona (niveles)', guideCheck: 'marca (niveles)', guideSnapToBall: 'acomoda al jugador (niveles)',
   guideTargetY: 'a dónde saca el rival en los niveles 1 y 2', guideServiceLine: 'línea de saque (niveles y el partido)',
 };

@@ -4,8 +4,9 @@
  *       Movido tal cual desde MatchScene.ts en el paso 6 (docs/ANALISIS-PARTIR-MATCHSCENE.md, D.1).
  * NO HACE: decidir el texto de la guía (TutorialDirector.tickGuide) ni el guion de cada nivel (levels/).
  * ESTADO PROPIO (private): ninguno; usa m.guideDim y los campos de la escena y de los niveles por reenvío, como antes.
- * ESCRIBE COMPARTIDO: m.guideDim, la visibilidad y la profundidad de los controles y botones. El realce (jugador, pelota, rival) lo pide al
- *      árbitro de interfaz (m.ui.set('guide' / 'guideMsg…'), release al apagarse).
+ * ESCRIBE COMPARTIDO: m.guideDim, la profundidad de los controles y botones. Lo demás lo pide al árbitro de interfaz (m.ui): realce
+ *      ('guide' / 'guideMsg…'), controles ocultos ('guide:l9c'), opacidad de los controles ('guide:dim', con el saque que se enseña a 1),
+ *      el joystick entero en la pausa del saque ('guide:joy') y el botón que se enseña ('guide:focus'); release al apagarse.
  *      guideMsgDim: un Graphics por aviso y su función de dibujo en PRE_RENDER; el off() recibe la misma función (la const local paint),
  *      al destruirse el aviso.
  * LEE: m.player, m.bot, m.cameras, los botones, m.g*Point() / m.g*St de los niveles (reenvíos).
@@ -79,7 +80,8 @@ export class GuideDim {
       if (this.m.guideDim?.visible) {
         this.m.guideDim.setVisible(false);
         this.m.joy.setSpotlight(false);
-        this.m.setControlsDim(1);
+        this.m.ui.release('guide:dim'); // (paso 7, C) controles: la opacidad que pidan los demás
+        this.m.ui.release('guide:joy');
         this.m.serveNormalBtn.setDepth(5000);
         this.m.serveSpinBtn.setDepth(5000);
         this.m.serveTag.setFront(false);
@@ -97,6 +99,7 @@ export class GuideDim {
       // Nivel 1, P3: durante "¡GOLPEA CON ALTURA MÁXIMA!" también deben quedar visibles el personaje y la pelota.
       const l1MaxHeightPause = this.m.guide === 'first' && this.m.guideServeLesson() === 'direct';
       this.m.joy.setSpotlight(false);
+      this.m.ui.set('guide:joy', { bright: ['joy'] }); // (paso 7, C) el joystick entero en esta pausa (antes setSpotlight(false) le ponía 1)
       this.m.serveNormalBtn.setDepth(this.m.guideServeLesson() === 'direct' ? 5610 : 5000); // (25-11-2026, usuario) se ve en GRIS (bloqueado) sobre el oscuro
       this.m.serveSpinBtn.setDepth(5000);
       this.m.serveTag.setFront(false);
@@ -106,29 +109,29 @@ export class GuideDim {
       return;
     }
     this.m.joy.setSpotlight(true);
-    // Los controles viven en la cámara UI, fuera del oscuro del mundo: se atenúan explícitamente.
-    this.m.setControlsDim(0.35);
+    this.m.ui.release('guide:joy');
+    // Los controles viven en la cámara UI, fuera del oscuro del mundo: se atenúan explícitamente (paso 7, C: por el árbitro, más abajo)
     // (cambio 905, usuario: "USA LA ULTI / RIVAL SIN RAQUETA: el botón no se ve sobre el opaco") el botón que se enseña queda entero: el
     // atenuado de arriba lo volvía a dejar en 0,35 justo después de que la guía lo pusiera en 1
     if (text === G9_TEXT.ulti || text === G9_TEXT.special || text === G6_TEXT.use) {
-      this.m.ui.set('guide:focus', { focus: ['smash'] }); // (paso 7, B) visible aunque otro lo oculte (lo suelta tickGuide al irse el texto)
-      this.m.smashBtn.setAlpha(1);
+      this.m.ui.set('guide:focus', { focus: ['smash'] }); // (paso 7, B) visible y a 1 aunque otro lo oculte (lo suelta tickGuide al irse el texto)
     }
     const serveLesson = this.m.guideServeLesson();
     const serveNormalFocus = serveLesson === 'direct' && this.m.meServes;
     const serveSpinFocus = serveLesson === 'spin' && this.m.meServes;
-    this.m.serveNormalBtn.setDepth(serveNormalFocus ? 5610 : 5000).setAlpha(serveNormalFocus ? 1 : 0.35);
-    this.m.serveSpinBtn.setDepth(serveSpinFocus ? 5610 : 5000).setAlpha(serveSpinFocus ? 1 : 0.35);
+    this.m.serveNormalBtn.setDepth(serveNormalFocus ? 5610 : 5000);
+    this.m.serveSpinBtn.setDepth(serveSpinFocus ? 5610 : 5000);
     this.m.serveTag.setFront(true);
     // tu personaje (solo sus sprites, sin recuadro) por encima del oscurecido
     // (cambio 894, usuario) nivel 9, P1, ¡COMBO PASIVA!: tu personaje y la pelota SE VEN (antes quedaban opacos) y los controles, joystick
     // incluido, no se ven (solo la barra del COMBO)
     // (cambio 896, usuario) también con "USA EL COMBO": sin DEFENSIVO ni ESPECIAL (se usa con doble toque en la pantalla)
-    if (text === G9C_TEXT.intro || text === G9C_TEXT.tap) {
-      this.m.setControlsDim(0);
-      this.m.serveNormalBtn.setAlpha(0);
-      this.m.serveSpinBtn.setAlpha(0);
-    }
+    // (paso 7, C) un pedido: controles a 0,35 (el saque que se enseña, a 1); con ¡COMBO PASIVA! / USA EL COMBO, todos a 0
+    const comboText = text === G9C_TEXT.intro || text === G9C_TEXT.tap;
+    this.m.ui.set('guide:dim', {
+      controlsDim: comboText ? 0 : 0.35,
+      bright: comboText ? [] : [...(serveNormalFocus ? ['serveNormal' as const] : []), ...(serveSpinFocus ? ['serveSpin' as const] : [])],
+    });
     // (25-11-2026, usuario) cuando SACAS: sin oscurecer el cuadro donde va el saque; el rival se ve al sacar y en la pausa del nivel 2
     const serving = this.m.server === 'player' && (this.m.phase === 'serve' || this.m.phase === 'toss');
     // (27-11-2026, usuario) nivel 6 (g6Zoom): el rival aturdido y su raqueta en el suelo, por encima del oscuro; la pelota, bajo el oscuro

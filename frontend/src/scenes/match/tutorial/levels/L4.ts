@@ -5,7 +5,7 @@
  * NO HACE: el oscurecido, las manos y los textos de la guía (siguen en MatchScene: tickGuide / tickGuideDim); el ESPECIAL, el golpe ni
  *          el bote (los llama en la escena).
  * ESTADO PROPIO (private): g4Hold, g4At, g4Pin, g4Clock, g4Pulse. Públicos (la escena aún los lee por reenvío): g4St, g4HidBtns.
- * ESCRIBE COMPARTIDO: m.spLate (también lo usan los puntos guiados y los niveles 5-8), y la pelota / el bot / la cámara del partido
+ * ESCRIBE COMPARTIDO: m.tutDirector.gs.spLate (también lo usan los puntos guiados y los niveles 5-8), y la pelota / el bot / la cámara del partido
  *      a través de los métodos de la escena (applyBotShot, playerHit, beginToss, startSmashCine…), como antes.
  * LEE: m.ball, m.bot, m.player, m.phase, m.lastHitter, m.score, m.serveCtl, m.smashBtn, m.joy…; m.g4Unfreeze() (sigue en la escena:
  *      la usan también los niveles 5-8 y los puntos guiados).

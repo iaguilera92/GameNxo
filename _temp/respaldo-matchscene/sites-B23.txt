@@ -1,0 +1,81 @@
+﻿## activateSmash  (l├¡nea 7509)
+  L7511: if (this.g8ControlsBlocked()) return false;
+  L7512: if (this.g4Point() !== null) return this.g4Point() === 0 && this.g4St === 'wait' ? this.g4Special() : false;
+  L7512: return this.g4Point() === 0 && this.g4St === 'wait' ? this.g4Special() : false;
+  L7513: if (this.g5Point() !== null) return this.g5Point() === 3 && this.g5St === 'spwait' ? this.g5Special() : false;
+  L7513: return this.g5Point() === 3 && this.g5St === 'spwait' ? this.g5Special() : false;
+## canStartRemate  (l├¡nea 17100)
+  L17103: return ( ÔÅÄ !(this.tutorial && getPlayer().level < PLAYER_REMATE_LEVEL) && // (27-11-2026, usuario) tutorial: tu SMASH del c├¡rculo, desde el nivel 5 ÔÅÄ // (02-12-2026) gu├¡a del c├¡rculo (nivel 5 P2/P3, nivel 6): el salto NO empieza antes de la pausa CORRE AL C├ìRCULO ni durante ella ÔÅÄ (!(this.g5St === 'fed' || this.g5St === 'circle' || this.g5St === 'run') || (this.g5Point() === null && !this.g6Smash)) && ÔÅÄ !this.ball.power && ÔÅÄ !this.smashArmed && ÔÅÄ !this.inferno.armed && ÔÅÄ st.active && ÔÅÄ st.receiver === 'player' && ÔÅÄ st.inCourt && ÔÅÄ // (09-12-2026, usuario) corriendo: algo dentro del c├¡rculo (no al pisar el borde); quieto: con los pies dentro del c├¡rculo dibujado ÔÅÄ this.lob.contains(pl.x, pl.y, this.autoPlay || this.inputVector().length() > 0.2 ? LOB_SMASH.jumpRadiusK : 1) && ÔÅÄ !this.lobTaken(pl) && // (03-12-2026) 2v2: tu compa├▒ero lleg├│ ant ÔÇª
+## checkHits  (l├¡nea 13471)
+  L13472: if (this.rallyForcedShot || this.g9cHold || this.tut.ballHeld()) return;
+  L13585: if (this.simBots && this.lastHitter !== 'bot' && s.x > NET_X && s.vx > 0 && this.bot.stun <= 0 && !this.bot.racket && !this.bot.remateLanding && !(this.guide === 'spin' && this.score.played === 1) && !this.g8BotScripted() && !this.g9cBotStill() && !this.g9cSteering()) {ÔÇª}
+  L13593: const near = !!contact || this.inReach(this.bot) || (this.spLobPlays() && this.inReach(this.bot, s, HIT_RANGE * 2.4));
+## lungeShot  (l├¡nea 13418)
+  L13431: const corner = figAim ? { x: NET_X + (COURT.right - NET_X) * rand(0.72, 0.85), y: clamp(figAim.y, COURT.top + 30, COURT.bottom - 30) } ÔÅÄ : normalReturn && this.comboNoFigure ? { x: NET_X + (COURT.right - NET_X) * rand(0.72, 0.85), y: LAT_C } ÔÅÄ : normalReturn && this.g9cPoint() ? this.g9cComboCorner() : null;
+  L13438: if (this.g9cPoint() && this.g9cSt === 'wide') this.smashableLob(s, this.g9cRivalT(), LAT_C); else ÔÇª
+  L13438: this.smashableLob(s, this.g9cRivalT(), LAT_C);
+  L13439: if (this.g7Point() === 0) this.smashableLob(s, NET_X + (COURT.right - NET_X) * 0.5, LAT_C); else ÔÇª
+## playerHit  (l├¡nea 13737)
+  L14061: ({ x: tx, y: ty } = this.g9cComboCorner());
+  L14062: if (this.g7St !== 'dash') s.z = Math.max(s.z, 22);
+  L14210: const practiceLimit = this.practiceChargeLimit();
+  L14211: this.guidePracticeStep++;
+## recordHit  (l├¡nea 740)
+  L752: if (v === 'player' && defensive && this.practicingReturns()) {ÔÇª}
+  L754: this.guidePracticeStep = 2;
+  L755: this.l2Lock = false;
+  L756: this.l2Won = true;
+  L758: this.l2DefUsed = true;
+  L760: if (!this.l2Won || this.phase !== 'rally') return;
+  L771: if (!safeAlly && (timeUp || botRallyLimit || this.tutNetGuard(v))) {ÔÇª}
+## tickRemate  (l├¡nea 17269)
+  L17272: if (this.g5RemAt && this.g5Sm() && this.g5St === 'go') {ÔÇª} else ÔÇª
+  L17273: r.t = r.T * Math.min(1, G5_RING_FROM + (1 - G5_RING_FROM) * ((performance.now() - this.g5RemAt) / 2000));
+  L17301: if (this.g5Sm() && this.g5St === 'go' && (p >= G5_RING_FROM || this.g5RemAt)) {ÔÇª}
+  L17302: const slowP = this.g5RemAt ? p : G5_RING_FROM;
+  L17303: if (!this.g5RemAt) {ÔÇª}
+  L17305: this.g5RemAt = performance.now();
+  L17306: this.g5RemBall = { ...this.ball.s };
+  L17310: this.g5Clock?.destroy();
+  L17311: this.g5Clock = this.guideClock(2000, this.scale.height * 0.46 + 106);
+  L17315: if (performance.now() - this.g5RemAt >= 2000 && this.g5Clock) {ÔÇª}
+  L17316: this.g5Clock.destroy();
+  L17317: this.g5Clock = undefined;
+  L17319: if (performance.now() - this.g5RemAt >= 2000 + L2_DEF_AUTO_MS) this.remateHit();
+## toggleCharge  (l├¡nea 12659)
+  L12668: if (this.g5Sm() && !this.remateCine && (this.g5St !== 'charge' || this.charging)) return;
+  L12672: if (this.remateCine && !this.paused && this.g5RemAt && performance.now() - this.g5RemAt < 2000) return;
+  L12692: if (!this.unlocked('charge') && !this.practiceChargeLimit() && !this.g4ChargeOk() && !this.g7ChargeOk()) return;
+## updateCharge  (l├¡nea 12850)
+  L12853: this.charge = Math.min(this.practiceChargeLimit() || 1, this.charge + dt / 1.1);
+## applyBotShot  (l├¡nea 14653)
+  L14658: const lobFeed = !comboRelease && this.spLobPlays();
+  L14662: const fk = this.spKind();
+  L14666: this.spSt = 'fed';
+  L14667: this.spLate = false;
+  L14669: const spot = this.spBotSpot(fk === 'drop' || fk === 'remate' ? fk : 'lob');
+  L14697: const showZonePush = zonePushed && !power && this.g8Point() === 0 && !this.g8PushShown;
+  L14711: this.g8PushShown = true;
+  L14712: this.g8PushAt = this.time.now + fxDelay + this.game.loop.delta;
+## botChargeTick  (l├¡nea 15091)
+  L15098: const guideWait = this.guideBotFrozen() && this.guideRally.st === 'wait';
+## botHit  (l├¡nea 14577)
+  L14587: let shot = this.brain.planShot(s, { playerX: this.player.x, playerY: this.player.y, botX: this.bot.x, botY: this.bot.y }, ulti, ÔÅÄ !this.spForceSpecial && (this.serveLock || !this.botAbilityUnlocked('special') || (this.rivalSpecialLimit && !ulti)), forcePower || this.spForceSpecial, this.guide !== 'spin' && !(this.tutorial && getPlayer().level < BOT_DROP0_LEVEL) && this.g6Point() !== 0);
+  L14612: if (this.spForceSpecial && !shot.power) {ÔÇª}
+## startBotRemate  (l├¡nea 17641)
+  L17654: this.botRemate = { t: 0, T, contactZ, x0: spot.x, y0: spot.y, cx: spot.cx, cy: spot.cy, hitAt: this.g5Point() === 4 || this.g7Point() === 0 || this.g9cPoint() ? 1 : hitAt, col, row, pose: 0 };
+## steerBotToBall  (l├¡nea 15577)
+  L15599: if (this.spLate) return this.reachDist(bt, s) <= HIT_RANGE;
+## botSuperSmashSpot  (l├¡nea 17621)
+  L17623: if (!st.active || st.receiver !== 'bot' || !st.inCourt || this.net || this.ball.power || this.tutLowLevel()) return null;
+  L17637: if (this.g9cPoint()) return { ...hit, x: this.g9cRivalT(), y: LAT_C, cx: this.g9cRivalT(), cy: LAT_C };
+  L17637: return { ...hit, x: this.g9cRivalT(), y: LAT_C, cx: this.g9cRivalT(), cy: LAT_C };
+## hitBotSmash  (l├¡nea 17798)
+  L17805: if (this.g9cPoint()) ({ x: tx, y: ty } = this.g9cSmashSpot());
+  L17805: ({ x: tx, y: ty } = this.g9cSmashSpot());
+## botRemateSteer  (l├¡nea 17594)
+  L17596: if (this.net || this.botRemate || this.tutLowLevel() || !st.active || st.receiver !== 'bot' || !st.inCourt || this.phase !== 'rally') return null;
+## raiseLobForBot  (l├¡nea 10686)
+  L10687: if (this.net || this.tutLowLevel() || s.vx <= 0 || s.vz <= 0) return;
+## planBotServe  (l├¡nea 15645)
+  L15647: this.botServeFaultPlanned = ÔÅÄ this.faults === 0 && !this.doingGuidePoint() && this.botServeFaults < BOT_SERVE.maxFaultsPerMatch && Math.random() < BOT_SERVE.faultChance;

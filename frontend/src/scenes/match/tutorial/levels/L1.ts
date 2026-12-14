@@ -3,7 +3,7 @@
  *       ayudas (el bot quieto mientras enseña, el bote que lleva la guía, la devolución directa). Movido tal cual desde MatchScene.ts en el
  *       paso 6 (docs/ANALISIS-PARTIR-MATCHSCENE.md, D.1). Nombres de antes (guideMove, guideRally, l1…).
  * NO HACE: el guion del cuadro (sigue en MatchScene.tickGuide, compartido con los demás niveles), las lecciones del saque (guideServeLesson,
- *          la usan también el nivel 2 y el saque del partido) ni el SMASH del bot guiado (guideBotSmash, lo usan los niveles 5, 7 y 9).
+ *          la usan también el nivel 2 y el saque del partido) ni el SMASH del bot guiado (guideBotSmash, en levels/GuideShared.ts).
  * ESTADO PROPIO (private): ninguno; lo lee tickGuide por reenvío (guideMove, guideReadyAt, l1WaitAt, guideRally, l1AtTop, l1TossWait,
  *      guideBotPose).
  * ESCRIBE COMPARTIDO: la pelota y el bot por los métodos de la escena (guideFeed, guideDirectReturn), como antes.
@@ -106,7 +106,7 @@ export class L1 {
       // el saque quieto tras su bote (held) o la que te tira el bot (feed): le pegas al llegar a ella
       if (this.guideMove === 3 && (r.st === 'held' || (r.st === 'feed' && s.vx < 0 && this.m.bounces > 0))
         && this.m.inReach(this.m.player, s, HIT_RANGE * (r.st === 'held' ? 1 : 1.3), HIT_MAX_Z * 1.3)) { // (25-11-2026, usuario) antes 1,7: golpeaba muy antes de llegar
-        if (r.st === 'held') this.m.guideMission('guideJoystick'); // (25-11-2026, usuario) fuiste a la pelota con el joystick
+        if (r.st === 'held') this.m.tutDirector.guideMission('guideJoystick'); // (25-11-2026, usuario) fuiste a la pelota con el joystick
         this.m.bot.ch.releaseFollowThrough(); // se acaba la pausa: el bot vuelve a moverse
         for (const q of this.guideBotPose) if (q.sp.active && q.sp.anims?.isPaused) q.sp.anims.resume();
         this.guideBotPose = [];
@@ -117,7 +117,7 @@ export class L1 {
         if (r.k >= 2) {
           // golpe desde el rectángulo de abajo: bota dos veces en su campo, punto tuyo (y el bot hace su pose de punto perdido)
           r.st = 'done';
-          this.m.guideMission('guideJoystickUpDown');
+          this.m.tutDirector.guideMission('guideJoystickUpDown');
         } else {
           r.k++;
           r.st = 'fly';

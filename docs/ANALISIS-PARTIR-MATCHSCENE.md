@@ -491,3 +491,19 @@ Se lee libre; se escribe solo por sus setters.
 8. Al cerrar: `npx tsc --noEmit`, `node tools/check-match.mjs` y `node tools/match-owners.mjs` (actualiza el MAPA), y
    decir en el reporte si se probó usuario / rival bot / rival online.
 9. Un refactor no cambia comportamiento y un arreglo no mueve código: nunca los dos en el mismo cambio.
+
+---
+
+## F. PENDIENTE para DESPUÉS de partir el archivo (pedido del usuario, 14-12-2026)
+
+No empezar hasta que el usuario lo pida. Se hace por archivo ya partido, uno por pedido, sin cambiar el juego.
+
+1. **Limpiar comentarios con historial.** Medido el 14-12-2026 en `MatchScene.ts`: 1.142 comentarios con fecha o número de
+   cambio (`(02-12-2026, usuario)`, `(cambio 847)`), algunas líneas con 3-4 fechas pegadas; 3.294 líneas solo de comentario.
+   - Cada comentario: **poco texto**, que diga **qué hace y por qué** (lo justo para que una IA entienda la función,
+     el campo o la condición). Sin fechas, sin "usuario", sin número de cambio: la historia queda en git y `NOTAS-CLAUDE.txt`.
+   - Una línea `/** … */` por función y por campo que no se explique solo por su nombre.
+   - Conservar los avisos que evitan errores ("no cambiar el orden", "vale para usuario / bot / online", "en red lo decide…").
+   - Meta: ~1.500 líneas menos en total.
+2. **Borrar código muerto**: por ejemplo `const still = false;` y lo que solo depende de él en el saque (`setServeIdle(… && still)`),
+   y los reenvíos de `MatchScene` que ya nadie llame. Verificar con `tsc` y búsqueda de usos antes de borrar.

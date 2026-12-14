@@ -1,0 +1,144 @@
+﻿guideMove                  l1.guideMove                   TutorialDirector
+guideReadyAt               l1.guideReadyAt                TutorialDirector
+l1WaitAt                   l1.l1WaitAt                    TutorialDirector
+guideRally                 l1.guideRally                  TutorialDirector
+guideRallyZone             l1.guideRallyZone              TutorialDirector
+guideBotFrozen             l1.guideBotFrozen              
+guideBotServeFrozen        l1.guideBotServeFrozen         
+l1PreServe                 l1.l1PreServe                  TutorialDirector
+l1AtTop                    l1.l1AtTop                     TutorialDirector
+l1TossWait                 l1.l1TossWait                  TutorialDirector
+l1HideControls             l1.l1HideControls              TutorialDirector
+guideBotPose               l1.guideBotPose                TutorialDirector
+guideFeed                  l1.guideFeed                   TutorialDirector
+guideHits                  l1.guideHits                   TutorialDirector
+guideDirectReturn          l1.guideDirectReturn           TutorialDirector
+level2PauseArmed           l2.level2PauseArmed            TutorialDirector
+l2Freeze                   l2.l2Freeze                    GuideDim TutorialDirector
+l2Lock                     l2.l2Lock                      TutorialDirector
+l2Won                      l2.l2Won                       TutorialDirector
+l2DefUsed                  l2.l2DefUsed                   TutorialDirector
+l2Running                  l2.l2Running                   TutorialDirector
+l2FreezeAt                 l2.l2FreezeAt                  TutorialDirector
+l2Stage                    l2.l2Stage                     GuideDim TutorialDirector
+l2Hold                     l2.l2Hold                      TutorialDirector
+l2ServeAt                  l2.l2ServeAt                   TutorialDirector
+l2AimPause                 l2.l2AimPause                  GuideDim TutorialDirector escena:onServeButton
+l2AimRelease               l2.l2AimRelease                TutorialDirector escena:onServeButton
+guidePracticeStep          l2.guidePracticeStep           TutorialDirector
+l2Dash                     l2.l2Dash                      TutorialDirector
+l2DefLocked                l2.l2DefLocked                 TutorialDirector
+practicingReturns          l2.practicingReturns           GuideDim TutorialDirector
+practiceChargeLimit        l2.practiceChargeLimit         TutorialDirector
+feedPracticeReturn         l2.feedPracticeReturn          TutorialDirector
+g9cSkipPending             l9c.g9cSkipPending             TutorialDirector escena:create
+g9cSkipAt                  l9c.g9cSkipAt                  TutorialDirector
+g9cFreezeRivalPose         l9c.g9cFreezeRivalPose         TutorialDirector
+g9cHold                    l9c.g9cHold                    TutorialDirector escena:stageRival
+g9cSt                      l9c.g9cSt                      TutorialDirector
+g9cClock                   l9c.g9cClock                   TutorialDirector
+g9cPoint                   l9c.g9cPoint                   TutorialDirector
+g9cServeHold               l9c.g9cServeHold               TutorialDirector
+g9cLocked                  l9c.g9cLocked                  TutorialDirector
+g9cBotStill                l9c.g9cBotStill                
+g9cRivalStill              l9c.g9cRivalStill              TutorialDirector
+g9cBotTweensPaused         l9c.g9cBotTweensPaused         escena:create
+g9cSteering                l9c.g9cSteering                
+g9cAutoDim                 l9c.g9cAutoDim                 GuideDim
+g9cCtrlHidden              l9c.g9cCtrlHidden              GuideDim TutorialDirector
+g8DescTitle                l8.g8DescTitle                 TutorialDirector
+g8DescDone                 l8.g8DescDone                  escena:create
+g8ZoneDone                 l8.g8ZoneDone                  escena:create
+g8PushShown                l8.g8PushShown                 escena:create
+g8PushAt                   l8.g8PushAt                    escena:create
+g8PushHold                 l8.g8PushHold                  escena:create
+g8HiddenControls           l8.g8HiddenControls            escena:create
+g8Point                    l8.g8Point                     GuideDim TutorialDirector
+g8Reset                    l8.g8Reset                     TutorialDirector
+g8ControlsBlocked          l8.g8ControlsBlocked           TutorialDirector
+g8HideControls             l8.g8HideControls              TutorialDirector
+tickG8                     l8.tickG8                      TutorialDirector
+g8Retry                    l8.g8Retry                     TutorialDirector
+spKind                     sp.spKind                      GuideDim TutorialDirector
+spSt                       sp.spSt                        GuideDim TutorialDirector
+spDefWait                  sp.spDefWait                   TutorialDirector
+spDefVel                   sp.spDefVel                    TutorialDirector
+spDefRunning               sp.spDefRunning                TutorialDirector
+spBotPin                   sp.spBotPin                    TutorialDirector
+spClock                    sp.spClock                     TutorialDirector
+spHold                     sp.spHold                      TutorialDirector
+spPin                      sp.spPin                       TutorialDirector
+spSpecialLock              sp.spSpecialLock               TutorialDirector
+spBlockHits                sp.spBlockHits                 TutorialDirector
+spDefDash                  sp.spDefDash                   TutorialDirector
+spRetry                    sp.spRetry                     TutorialDirector
+tickScripted               sp.tickScripted                TutorialDirector
+spLate                     gs.spLate                      L4 L5 L6 L7 L8 TutorialDirector
+spBotSpot                  gs.spBotSpot                   
+spForceSpecial             sp.spForceSpecial              L5 L9c
+g5St                       smash.g5St                     GuideDim L5 TutorialDirector escena:stageLob
+g5Hold                     smash.g5Hold                   L5
+g5Vel                      smash.g5Vel                    L5
+g5Pin                      smash.g5Pin                    L5
+g5RemAt                    smash.g5RemAt                  GuideDim L5
+g5RemBall                  smash.g5RemBall                L5
+g5SmashFlow                smash.g5SmashFlow              L5
+g6Smash                    smash.g6Smash                  GuideDim
+g5Sm                       smash.g5Sm                     GuideDim L5 TutorialDirector escena:stageLob
+g5At                       l5.g5At                        SmashFlow
+g5Clock                    l5.g5Clock                     SmashFlow
+g5Point                    l5.g5Point                     SmashFlow TutorialDirector
+g5Reset                    l5.g5Reset                     TutorialDirector
+g5BlockHits                l5.g5BlockHits                 TutorialDirector
+g5Freeze                   l5.g5Freeze                    SmashFlow
+tickG5                     l5.tickG5                      TutorialDirector
+g5Retry                    l5.g5Retry                     TutorialDirector
+g6St                       l6.g6St                        GuideDim TutorialDirector
+g6AlertQ                   l6.g6AlertQ                    TutorialDirector
+g6Zoom                     l6.g6Zoom                      GuideDim TutorialDirector escena:stageCamera
+g6UiHidden                 l6.g6UiHidden                  GuideDim
+g6CamK                     l6.g6CamK                      escena:stageCamera
+g6Point                    l6.g6Point                     GuideDim TutorialDirector
+g6Mark                     l6.g6Mark                      escena:create
+g6UltiGate                 l6.g6UltiGate                  escena:create
+g6Reset                    l6.g6Reset                     TutorialDirector
+g6BlockHits                l6.g6BlockHits                 TutorialDirector
+tickG6                     l6.tickG6                      TutorialDirector
+g6Retry                    l6.g6Retry                     TutorialDirector
+guideMsgDim                dim.guideMsgDim                L5 L6 Scripted
+g7St                       l7.g7St                        TutorialDirector
+g7Point                    l7.g7Point                     GuideDim TutorialDirector
+g7Reset                    l7.g7Reset                     TutorialDirector
+g7ChargeOk                 l7.g7ChargeOk                  
+g7DashReady                l7.g7DashReady                 TutorialDirector
+g7BlockHits                l7.g7BlockHits                 TutorialDirector
+g7Dash                     l7.g7Dash                      TutorialDirector
+tickG7                     l7.tickG7                      TutorialDirector
+g7Retry                    l7.g7Retry                     TutorialDirector
+g8PausedPlayerSprites      l8.g8PausedPlayerSprites       TutorialDirector escena:create
+g8PausedRivalSprites       l8.g8PausedRivalSprites        TutorialDirector escena:create
+g8FreezeActor              l8.g8FreezeActor               TutorialDirector
+guidedFirstReturn          guidedFirstReturn              L8 L9
+g9St                       l9.g9St                        TutorialDirector escena:guidedReturnServe
+g9HeldBall                 l9.g9HeldBall                  TutorialDirector
+g9ShotPlaced               l9.g9ShotPlaced                TutorialDirector
+g9RacketLandedAt           l9.g9RacketLandedAt            TutorialDirector
+g9Point                    l9.g9Point                     GuideDim TutorialDirector escena:create escena:guidedReturnServe
+g9GoBelowT                 l9.g9GoBelowT                  escena:guidedReturnServe
+g9SpecialReady             l9.g9SpecialReady              TutorialDirector
+g9RacketChase              l9.g9RacketChase               
+g9PowerPressed             l9.g9PowerPressed              escena:create
+g9CheckHit                 l9.g9CheckHit                  TutorialDirector
+tickG9                     l9.tickG9                      TutorialDirector
+g4St                       l4.g4St                        TutorialDirector
+g4HidBtns                  l4.g4HidBtns                   TutorialDirector
+g4Point                    l4.g4Point                     GuideDim TutorialDirector
+g4Reset                    l4.g4Reset                     TutorialDirector
+g4BlockHits                l4.g4BlockHits                 TutorialDirector
+g4ChargeOk                 l4.g4ChargeOk                  
+tickG4                     l4.tickG4                      TutorialDirector
+g4Retry                    l4.g4Retry                     TutorialDirector
+guideMission               guideMission                   L1 escena:tutMission
+tickGuide                  tickGuide                      TutorialDirector escena:stageTutorial
+guideBotSmash              gs.guideBotSmash               L9c
+reenv├¡os: 143 sin uso: 8

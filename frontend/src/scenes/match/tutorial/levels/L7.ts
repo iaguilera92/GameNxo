@@ -6,7 +6,7 @@
  *          y los textos de la guía (tickGuide / tickGuideDim).
  * ESTADO PROPIO (private): g7Vel, g7At, g7Clock, g7Pin, g7PauseAt, g7DuelMsg, g7DuelMsg2, g7DuelDim. Públicos (la escena los usa por
  *      reenvío): g7St, g7Hold, g7DuelPh.
- * ESCRIBE COMPARTIDO: m.spLate (puntos guiados y niveles 4-8), l6.g6AlertQ (avisos de misión pendientes del nivel 6, por el director) y
+ * ESCRIBE COMPARTIDO: m.tutDirector.gs.spLate (puntos guiados y niveles 4-8), l6.g6AlertQ (avisos de misión pendientes del nivel 6, por el director) y
  *      la pelota / el bot / el duelo por los métodos de la escena, como antes.
  * LEE: m.ball, m.bot, m.player, m.phase, m.lastHitter, m.score, m.duel…; m.g4Unfreeze() (sigue en la escena).
  * ETAPA del cuadro: 'tutorial' (tickGuide -> tickG7) y el duelo (tickDuel -> g7DuelTick). CICLO: g7Reset() en cada punto.
@@ -285,7 +285,7 @@ export class L7 {
       if (this.g7St === 'blob') {
         // tu globo: el rival va al círculo y hace su SMASH con salto
         if (this.m.lob.state.active && this.m.lob.state.receiver === 'bot') this.m.botRemateRoll = true;
-        this.m.guideBotSmash(s);
+        this.gs.guideBotSmash(s);
         if (this.m.lastHitter === 'bot' && !this.m.botRemate) this.g7St = 'bsm';
         return '';
       }

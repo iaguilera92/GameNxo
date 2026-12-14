@@ -1,0 +1,344 @@
+﻿guideMove -> l1.guideMove
+    L1: guideMove = 0;
+guideReadyAt -> l1.guideReadyAt
+    L1: guideReadyAt = 0;
+l1WaitAt -> l1.l1WaitAt
+    L1: l1WaitAt = 0;
+guideRally -> l1.guideRally
+    L1: guideRally: { k: number; st: 'serve' | 'held' | 'feed' | 'fly' | 'wait' | 'done'; hold?: { x: number; y: number; z: number }; bounced?: boolean } = { k: 0, st: 'serve' };
+guideRallyZone -> l1.guideRallyZone
+    L1: guideRallyZone(k: number) { return k <= 1 ? this.m.guideZoneRect(0, -1) : this.m.guideZoneRect(4); }
+guideBotFrozen -> l1.guideBotFrozen
+    L1: guideBotFrozen() { const st = this.guideRally.st; return this.m.guide === 'first' && this.m.score.played === 0 && this.guideMove === 3 && st !== 'serve'; }
+guideBotServeFrozen -> l1.guideBotServeFrozen
+    L1: guideBotServeFrozen() { return this.m.guide === 'first' && this.m.score.played === 0 && this.guideMove <= 3 && this.m.server === 'bot' && (this.m.phase === 'serve' || this.m.phase === 'toss'); }
+l1EarlyServeHold -> l1.l1EarlyServeHold
+    L1: l1EarlyServeHold() { return this.l1PreServe() && this.m.phase === 'toss' && this.l1AtTop; }
+l1PreServe -> l1.l1PreServe
+    L1: l1PreServe() { return this.m.guide === 'first' && this.m.score.played === 0 && this.guideMove < 3 && this.m.server === 'bot'; }
+l1AtTop -> l1.l1AtTop
+    L1: l1AtTop = false;
+l1TossWait -> l1.l1TossWait
+    L1: l1TossWait = false;
+l1HideControls -> l1.l1HideControls
+    L1: l1HideControls() { return this.m.guide === 'first' && this.m.score.played === 0 && this.guideMove < 3 && !this.l1AtTop; }
+guideBotPose -> l1.guideBotPose
+    L1: guideBotPose: { sp: Phaser.GameObjects.Sprite; key: string; frame: string | number }[] = [];
+guideFeed -> l1.guideFeed
+    L1: guideFeed(r: ReturnType<MatchScene['guideZoneRect']>, backhand = false) { const s = this.m.ball.s; s.x = this.m.bot.x - 15; s.y = this.m.bot.y; s.z = 48; this.m.bot.ch.swing(backhand); this.m.hitFx(s.x, s.y, s.z, false); const p = this.m.player; const bx = cla
+guideHits -> l1.guideHits
+    L1: guideHits() { const s = this.m.ball.s; if (this.m.score.played === 0) { const r = this.guideRally; if (this.guideMove === 3 && (r.st === 'held' || (r.st === 'feed' && s.vx < 0 && this.m.bounces > 0)) && this.m.inReach(this.m.player, s, HIT_RANGE * (r.st === 'h
+guideDirectReturn -> l1.guideDirectReturn
+    L1: guideDirectReturn() { const s = this.m.ball.s; if (!this.m.inReach(this.m.bot, s, HIT_RANGE * 1.6)) this.m.setActor(this.m.bot, s.x + 22, s.y); this.m.bot.ch.facing = s.y >= this.m.bot.y ? -1 : 1; this.m.bot.ch.swing(); s.z = Math.max(22, s.z); aimShot(s, COUR
+level2PauseArmed -> l2.level2PauseArmed
+    L2: level2PauseArmed = false;
+l2Freeze -> l2.l2Freeze
+    L2: l2Freeze: { x: number; y: number; z: number; vx: number; vy: number; vz: number } | null = null;
+l2Lock -> l2.l2Lock
+    L2: l2Lock = false;
+l2Won -> l2.l2Won
+    L2: l2Won = false;
+l2DefUsed -> l2.l2DefUsed
+    L2: l2DefUsed = false;
+l2Running -> l2.l2Running
+    L2: l2Running = false;
+l2FreezeAt -> l2.l2FreezeAt
+    L2: l2FreezeAt = 0;
+l2Stage -> l2.l2Stage
+    L2: l2Stage: 'serve' | 'held' | 'fly' | 'fed' = 'serve';
+l2Hold -> l2.l2Hold
+    L2: l2Hold: { x: number; y: number; z: number } | null = null;
+l2ServeAt -> l2.l2ServeAt
+    L2: l2ServeAt = 0;
+l2AimPause -> l2.l2AimPause
+    L2: l2AimPause: 'none' | 'on' | 'wait' | 'done' = 'none';
+l2AimStart -> l2.l2AimStart
+    L2: l2AimStart(srv: Actor) { this.l2AimPause = 'on'; this.l2AimUntil = this.m.time.now + L2_AIM_PAUSE_MS; this.l2AimPose = spritesIn(srv.ch).map((sp) => ({ sp, key: sp.texture.key, frame: sp.frame.name })); for (const p of this.l2AimPose) p.sp.anims?.pause(); this
+l2AimTick -> l2.l2AimTick
+    L2: l2AimTick() { for (const p of this.l2AimPose) { if (!p.sp.active) continue; if (p.sp.anims?.isPlaying && !p.sp.anims.isPaused) p.sp.anims.pause(); if (p.sp.texture.key !== p.key || p.sp.frame.name !== p.frame) p.sp.setTexture(p.key, p.frame); } const now = thi
+l2AimRelease -> l2.l2AimRelease
+    L2: l2AimRelease() { if (this.l2AimPause !== 'on' && this.l2AimPause !== 'wait') return; this.l2AimPause = 'done'; for (const p of this.l2AimPose) if (p.sp.active && p.sp.anims?.isPaused) p.sp.anims.resume(); this.l2AimPose = []; this.l2AimClock?.destroy(); this.l
+guidePracticeStep -> l2.guidePracticeStep
+    L2: guidePracticeStep = 0;
+l2Dash -> l2.l2Dash
+    L2: l2Dash(): boolean { const f = this.l2Freeze; if (!f || this.l2Running) return false; this.l2Running = true; const pl = this.m.player; const tx = clamp(f.x - 22, P_X[0], P_X[1]); const ty = clamp(f.y, Y_MIN, Y_MAX); const dirX = Math.sign(ty - pl.y) || 1; const
+l2DefLocked -> l2.l2DefLocked
+    L2: l2DefLocked() { return this.m.guide === 'spin' && this.m.score.played === 0 && !this.l2Freeze; }
+guidePracticeCount -> l2.guidePracticeCount
+    L2: guidePracticeCount() { return this.m.guide === 'first' ? 3 : this.m.guide === 'spin' ? 3 : this.m.guide === 'l3' ? 4 : this.m.guide === 'l4' ? 3 : this.m.guide === 'l5' ? 4 : this.m.guide === 'l6' ? 3 : this.m.guide === 'l7' ? 3 : this.m.guide === 'l8' ? 2 : t
+practicingReturns -> l2.practicingReturns
+    L2: practicingReturns() { return this.m.guide === 'spin' && this.m.score.played === 0 && this.guidePracticeStep < 2; }
+practiceChargeLimit -> l2.practiceChargeLimit
+    L2: practiceChargeLimit() { if (this.m.guide === 'spin') return 0; if (!this.practicingReturns()) return 0; if (this.m.score.played === 2) return 1; return this.guidePracticeStep === 1 ? 0.5 : 0; }
+feedPracticeReturn -> l2.feedPracticeReturn
+    L2: feedPracticeReturn(atBall = false) { this.m.serving = false; this.m.serveCtl.startRally(); this.m.bounces = 0; const p = this.m.player; const s = this.m.ball.s; const defensive = !this.practiceChargeLimit(); if (this.m.guide === 'spin' && this.l2Freeze) return
+g9cSkipPending -> l9c.g9cSkipPending
+    L9c: g9cSkipPending = false;
+g9cSkipAt -> l9c.g9cSkipAt
+    L9c: g9cSkipAt = 0;
+g9cFreezeRivalPose -> l9c.g9cFreezeRivalPose
+    L9c: g9cFreezeRivalPose(freeze: boolean) { if (freeze) { if (this.g9cRivalPose.length === 0) { for (const sp of spritesIn(this.m.bot.ch)) { this.g9cRivalPose.push({ sp, key: sp.texture.key, frame: sp.frame.name }); sp.anims?.pause(); } } for (const q of this.g9cRiv
+g9cHold -> l9c.g9cHold
+    L9c: g9cHold: { x: number; y: number; z: number; vx: number; vy: number; vz: number } | null = null;
+g9cSt -> l9c.g9cSt
+    L9c: g9cSt: 'serve' | 'intro' | 'fly' | 'meet' | 'auto' | 'wide' | 'lob' | 'smash' | 'ready' | 'tap' | 'go' | 'done' | 'rtest' = 'done';
+g9cClock -> l9c.g9cClock
+    L9c: g9cClock?: Phaser.GameObjects.Container;
+g9cPoint -> l9c.g9cPoint
+    L9c: g9cPoint() { return this.m.guide === 'l9' && this.m.score.played === 0; }
+g9cServeHold -> l9c.g9cServeHold
+    L9c: g9cServeHold() { return this.g9cPoint() && (this.g9cSt === 'intro' || this.g9cSt === 'fly'); }
+g9cLocked -> l9c.g9cLocked
+    L9c: g9cLocked() { if (this.m.comboPause?.actor === this.m.player) return false; return this.g9cPoint() && this.g9cSt !== 'serve' && this.g9cSt !== 'done'; }
+g9cBotStill -> l9c.g9cBotStill
+    L9c: g9cBotStill() { return this.g9cPoint() && this.g9cSt === 'done' && this.m.lastHitter === 'player'; }
+g9cBlocksCombo -> l9c.g9cBlocksCombo
+    L9c: g9cBlocksCombo() { return this.g9cPoint() && this.g9cSt !== 'tap'; }
+g9cRivalStill -> l9c.g9cRivalStill
+    L9c: g9cRivalStill() { const still = this.g9cPoint() && this.g9cHold !== null && (this.g9cSt === 'intro' || this.g9cSt === 'fly' || this.g9cSt === 'ready' || this.g9cSt === 'tap'); if (still !== this.g9cBotTweensPaused) { this.g9cBotTweensPaused = still; for (const
+g9cBotTweensPaused -> l9c.g9cBotTweensPaused
+    L9c: g9cBotTweensPaused = false;
+g9cSteering -> l9c.g9cSteering
+    L9c: g9cSteering() { return this.g9cPoint() && this.m.phase === 'rally' && this.m.lastHitter === 'player' && (this.g9cSt === 'serve' || this.g9cSt === 'meet'); }
+g9cAutoDim -> l9c.g9cAutoDim
+    L9c: g9cAutoDim() { return this.g9cPoint() && this.m.phase === 'rally' && (this.g9cSt === 'meet' || this.g9cSt === 'auto' || this.g9cSt === 'wide' || this.g9cSt === 'lob' || this.g9cSt === 'smash'); }
+g9cComboCorner -> l9c.g9cComboCorner
+    L9c: g9cComboCorner() { const side = this.m.bot.y > LAT_C ? -1 : 1; return { x: NET_X + (COURT.right - NET_X) * rand(0.88, 0.93), y: LAT_C + side * rand(0.85, 0.92) * (HALF_W - 30) }; }
+g9cSmashSpot -> l9c.g9cSmashSpot
+    L9c: g9cSmashSpot() { const pl = this.m.player; const side = pl.y > LAT_C ? -1 : 1; return { x: clamp(this.m.guideServiceLine() + G9C_SMASH_PAST_T, COURT.left + 40, NET_X - 60), y: clamp(pl.y + side * G9C_SMASH_DY, COURT.top + 30, COURT.bottom - 30), }; }
+g9cRivalT -> l9c.g9cRivalT
+    L9c: g9cRivalT() { return NET_X + (COURT.right - NET_X) * 0.538; }
+g9cCtrlHidden -> l9c.g9cCtrlHidden
+    L9c: g9cCtrlHidden = false;
+g8DescTitle -> l8.g8DescTitle
+    L8: g8DescTitle?: Phaser.GameObjects.Text;
+g8DescDone -> l8.g8DescDone
+    L8: g8DescDone = false;
+g8ZoneDone -> l8.g8ZoneDone
+    L8: g8ZoneDone = false;
+g8PushShown -> l8.g8PushShown
+    L8: g8PushShown = false;
+g8PushAt -> l8.g8PushAt
+    L8: g8PushAt: number | null = null;
+g8PushHold -> l8.g8PushHold
+    L8: g8PushHold: { s: BallState; at: number; px: number; py: number } | null = null;
+g8HiddenControls -> l8.g8HiddenControls
+    L8: g8HiddenControls: Phaser.GameObjects.Container[] | null = null;
+g8Point -> l8.g8Point
+    L8: g8Point(): 0 | 1 | null { if (this.m.guide !== 'l8' || this.m.score.played > 1) return null; return this.m.score.played as 0 | 1; }
+g8Reset -> l8.g8Reset
+    L8: g8Reset() { this.m.botPoseLocked = false; this.g8Clock?.destroy(); this.g8Clock = undefined; this.g8PushAt = null; this.g8PushHold = null; this.m.guidedServeRestHeld = false; this.g8HideControls(false); this.g8FreezeActor(this.m.player, this.g8PausedPlayerSpri
+g8ControlsBlocked -> l8.g8ControlsBlocked
+    L8: g8ControlsBlocked() { return this.g8ZoneIntro() || (this.g8Point() === 0 && (this.g8PushAt !== null || !!this.g8PushHold)); }
+g8HideControls -> l8.g8HideControls
+    L8: g8HideControls(hide: boolean) { if (hide === !!this.g8HiddenControls) return; this.m.joy.setHidden(hide); if (hide) { this.g8HiddenControls = [this.m.serveNormalBtn, this.m.serveSpinBtn, this.m.dashBtn, this.m.smashBtn, this.m.emotes.button, this.m.surrenderBt
+g8ServeHold -> l8.g8ServeHold
+    L8: g8ServeHold() { if (this.g8Point() === 1) return !this.g8DescDone || this.m.time.now - this.g8At < G8_DESC_MS; return this.g8Point() === 0 && (!this.g8ZoneDone || this.m.time.now - this.g8At < G8_ZONE_MS); }
+g8BotScripted -> l8.g8BotScripted
+    L8: g8BotScripted() { const waitingForServe = this.g8Point() === 0 && this.m.meServes && (this.m.phase === 'serve' || this.m.phase === 'toss'); return waitingForServe || this.m.guidedFirstReturn() || this.g8PushAt !== null || !!this.g8PushHold || (this.g8Point() =
+tickG8 -> l8.tickG8
+    L8: tickG8(): string { const pt = this.g8Point(); if (pt === null) return ''; const s = this.m.ball.s; const pl = this.m.player; const now = this.m.time.now; if (this.g8PushAt !== null) { if (now < this.g8PushAt) return ''; this.g8PushAt = null; this.g8PushHold = 
+g8Retry -> l8.g8Retry
+    L8: g8Retry(w: Who) { const pt = this.g8Point(); if (pt === 1) { if (w !== 'player' || this.m.lastHitter !== 'player' || this.m.bounces === 0 || this.m.rallyRemaining === 0 || this.m.rallyForcedShot) return false; this.m.snapToBall(this.m.bot, true); this.g8FeedRe
+resetMatchTutorial -> resetMatch
+    TutorialDirector: resetMatch() { this.m.guideMove = 0; this.m.guideReadyAt = 0; this.m.level2PauseArmed = false; this.m.l2Freeze = null; this.m.l2Lock = false; this.m.l2Won = false; this.m.l2DefUsed = false; this.m.l2Running = false; this.m.guideRally = { k: 0, st: 'serve' }; t
+resetMatchGuideUi -> resetMatchUi
+    TutorialDirector: resetMatchUi() { this.m.guideZonePts = []; this.m.guideZoneSuccess = undefined; this.m.guideCheckObjs = []; this.m.guideHand = undefined; this.m.guideTapBox = undefined; this.m.guideBotPose = []; }
+defGuided -> defGuided
+    TutorialDirector: defGuided() { return !!(this.m.remateCine || this.m.remateFall || this.m.g8ControlsBlocked() || this.m.g9Point() || this.m.l2Freeze || this.m.l2DefLocked() || this.m.g4Point() !== null || this.m.g5Point() !== null || this.m.g6Point() === 1 || this.m.g6Point() 
+resetPointTutorial -> resetPoint
+    TutorialDirector: resetPoint(secondServe: boolean) { if (!secondServe) this.m.guidePracticeStep = 0; this.m.l2Freeze = null; this.m.l2Won = false; this.m.l2DefUsed = false; this.m.l2Running = false; this.m.l2Lock = false; this.m.l2Stage = 'serve'; this.m.l2Hold = null; this.m.l
+resetPointTutorialRest -> resetPointRest
+    TutorialDirector: resetPointRest() { this.m.g9cSt = 'done'; if (this.m.guide === 'l9') this.m.autoPlay = false; this.m.brain.safeFeed = this.m.g9cPoint(); this.m.brain.noErrors = this.m.g8Point() === 1; if (this.m.g9cPoint()) { this.m.g9cSt = 'serve'; if (tutFlags.skipToCombo) 
+tutNetGuard -> tutNetGuard
+    TutorialDirector: tutNetGuard(v: Who) { return ( v === 'bot' && this.m.tutorial && !this.m.doubles && getPlayer().level < TUTORIAL_DUEL_LEVEL && this.m.player.x >= NET_ZONE_X && !this.m.ball.power && !this.m.spKind() && !this.doingGuidePoint() ); }
+doingGuidePoint -> doingGuidePoint
+    TutorialDirector: doingGuidePoint() { if (this.m.g9Point() || this.m.g9cPoint()) return true; if (this.m.guide === 'l4') return this.m.score.played < 3; if (this.m.guide === 'l7') return this.m.score.played < 3; return this.m.guide === 'first' ? this.m.score.played < 3 : this.m
+spKind -> sp.spKind
+    Scripted: spKind(): 'lob' | 'drop' | 'remate' | 'special' | 'defspecial' | null { if (this.m.guide === 'spin' && this.m.score.played === 2) return 'lob'; if (this.m.guide === 'l3') return (['drop', 'remate', 'special', 'defspecial'] as const)[this.m.score.played] ?? nul
+spSt -> sp.spSt
+    Scripted: spSt: 'serve' | 'fly' | 'fed' | 'approach' | 'hold' | 'done' | 'defwait' | 'stun' | 'fed2' | 'approach2' = 'serve';
+spDefWait -> sp.spDefWait
+    Scripted: spDefWait() { return this.spKind() === 'defspecial' && this.spSt === 'defwait'; }
+spDefVel -> sp.spDefVel
+    Scripted: spDefVel: { vx: number; vy: number; vz: number } | null = null;
+spDefRunning -> sp.spDefRunning
+    Scripted: spDefRunning = false;
+spBotPin -> sp.spBotPin
+    Scripted: spBotPin: { x: number; y: number } | null = null;
+spClock -> sp.spClock
+    Scripted: spClock?: Phaser.GameObjects.Container;
+spHold -> sp.spHold
+    Scripted: spHold: { x: number; y: number; z: number } | null = null;
+spPin -> sp.spPin
+    Scripted: spPin: { x: number; y: number } | null = null;
+spLobPlays -> sp.spLobPlays
+    Scripted: spLobPlays() { const k = this.spKind(); return (k === 'lob' || k === 'drop' || k === 'remate') && this.spSt === 'fly'; }
+spSpecialLock -> sp.spSpecialLock
+    Scripted: spSpecialLock() { return this.spKind() === 'special' && this.spSt === 'fed' && this.m.phase === 'rally'; }
+spBlockHits -> sp.spBlockHits
+    Scripted: spBlockHits(_s: BallState) { const k = this.spKind(); if (this.spLobPlays()) return false; if (k === 'special' && this.spSt === 'serve') return this.m.lastHitter === 'player'; return true; }
+spDefDash -> sp.spDefDash
+    Scripted: spDefDash(): boolean { const f = this.spHold; const v = this.spDefVel; if (this.spSt !== 'defwait' || !f || !v || this.spDefRunning) return false; if (this.m.time.now - this.spHoldAt < SP_LOB_CLOCK_MS) return false; this.spDefRunning = true; this.spPin = null;
+spRetry -> sp.spRetry
+    Scripted: spRetry(w: Who) { const k = this.spKind(); if (!k) return false; if (this.spSt === 'fly' && k !== 'special') { this.gs.spLate = true; return true; } if (k === 'defspecial' && this.spSt === 'stun') { this.gs.spLate = true; return true; } if ((k === 'special' &&
+tickScripted -> sp.tickScripted
+    Scripted: tickScripted(): string { const k = this.spKind(); if (!k) return ''; const s = this.m.ball.s; if (this.m.meServes && (this.m.phase === 'serve' || this.m.phase === 'toss')) return SP_TEXT.serve; if (k === 'special' && !this.m.meServes && (this.m.phase === 'serv
+spLate -> gs.spLate
+    GuideShared: spLate = false;
+spBotSpot -> gs.spBotSpot
+    GuideShared: spBotSpot(k: 'lob' | 'drop' | 'remate') { return { x: k === 'lob' ? NET_X + (COURT.right - NET_X) * 0.538 : COURT.right + 30, y: LAT_C }; }
+spForceSpecial -> sp.spForceSpecial
+    Scripted: spForceSpecial = false;
+g5St -> smash.g5St
+    SmashFlow: g5St: 'serve' | 'ret' | 'fly' | 'fed' | 'approach' | 'run' | 'charge' | 'drop' | 'circle' | 'go' | 'spwait' | 'spcine' | 'spfly' | 'botsp' | 'botlob' | 'done' = 'serve';
+g5Hold -> smash.g5Hold
+    SmashFlow: g5Hold: { x: number; y: number; z: number } | null = null;
+g5Vel -> smash.g5Vel
+    SmashFlow: g5Vel: { vx: number; vy: number; vz: number } | null = null;
+g5Pin -> smash.g5Pin
+    SmashFlow: g5Pin: { x: number; y: number } | null = null;
+g5RemAt -> smash.g5RemAt
+    SmashFlow: g5RemAt = 0;
+g5RemBall -> smash.g5RemBall
+    SmashFlow: g5RemBall: BallState | null = null;
+g5SmashFlow -> smash.g5SmashFlow
+    SmashFlow: g5SmashFlow(pt: number, ringText: string): string { const s = this.m.ball.s; const pl = this.m.player; const now = this.m.time.now; if (this.g5St === 'fed' && this.m.lastHitter === 'bot' && this.m.lob.state.active && this.m.lob.state.receiver === 'player' && t
+g6Smash -> smash.g6Smash
+    SmashFlow: g6Smash = false;
+g5Sm -> smash.g5Sm
+    SmashFlow: g5Sm() { return this.m.g5Point() !== null || this.g6Smash; }
+g5At -> l5.g5At
+    L5: g5At = 0;
+g5Clock -> l5.g5Clock
+    L5: g5Clock?: Phaser.GameObjects.Container;
+g5Point -> l5.g5Point
+    L5: g5Point(): 0 | 1 | 2 | 3 | 4 | null { if (this.m.guide !== 'l5' || this.m.score.played > 3) return null; return this.m.score.played === 3 ? 4 : this.m.score.played === 2 ? 3 : (this.m.score.played as 0 | 1); }
+g5Reset -> l5.g5Reset
+    L5: g5Reset() { this.sf.g5St = (this.g5Point() ?? 0) >= 2 ? 'ret' : 'serve'; this.g5At = this.m.time.now; this.sf.g5Hold = null; this.sf.g5Vel = null; this.sf.g5Pin = null; this.sf.g5RemAt = 0; this.sf.g5RemBall = null; this.g5BotAimed = false; this.m.lobMarker?.s
+g5BlockHits -> l5.g5BlockHits
+    L5: g5BlockHits(s: BallState) { if (this.sf.g5St === 'go') return !(this.m.remateCine || this.m.canStartRemate(s)); if (this.sf.g5St === 'ret') return this.m.lastHitter === 'player'; if (this.sf.g5St === 'spfly') return false; if (this.sf.g5St === 'botsp') return 
+g5Special -> l5.g5Special
+    L5: g5Special(): boolean { if (this.g5Point() !== 3 || this.sf.g5St !== 'spwait' || !this.sf.g5Hold) return false; if (this.m.time.now - this.g5At < SP_LOB_CLOCK_MS) return false; this.g5Clock?.destroy(); this.g5Clock = undefined; this.m.player.ch.setCharging(fals
+g5Freeze -> l5.g5Freeze
+    L5: g5Freeze() { const s = this.m.ball.s; if (!this.sf.g5Hold) return; Object.assign(s, this.sf.g5Hold); s.vx = s.vy = s.vz = 0; this.m.bot.ch.freezePose(); }
+tickG5 -> l5.tickG5
+    L5: tickG5(): string { const pt = this.g5Point(); if (pt === null) return ''; const s = this.m.ball.s; const pl = this.m.player; const now = this.m.time.now; if (this.sf.g5Pin) { pl.x = this.sf.g5Pin.x; pl.y = this.sf.g5Pin.y; } if (this.m.meServes && (this.m.phas
+g5Retry -> l5.g5Retry
+    L5: g5Retry() { const pt = this.g5Point(); if (pt === null || this.sf.g5St === 'done') return false; if (this.sf.g5St === 'fly') { this.gs.spLate = true; return true; } if (this.sf.g5St === 'spfly') return true; this.m.phase = 'pointover'; this.m.faults = 0; const
+g6St -> l6.g6St
+    L6: g6St: 'free' | 'serve' | 'fly' | 'fed' | 'approach' | 'uwait' | 'ucine' | 'ufly' | 'stunp' | 'smash' | 'ret' | 'bfly' | 'bulti' | 'taken' | 'rpause' | 'rget' | 'bret' | 'bfed' | 'papp' | 'pfin' | 'done' = 'free';
+g6Hold -> l6.g6Hold
+    L6: g6Hold: { x: number; y: number; z: number } | null = null;
+g6AlertQ -> l6.g6AlertQ
+    L6: g6AlertQ: (() => void)[] = [];
+g6Zoom -> l6.g6Zoom
+    L6: g6Zoom() { return this.g6Point() === 1 && (this.g6St === 'ufly' || this.g6St === 'stunp'); }
+g6UiHidden -> l6.g6UiHidden
+    L6: g6UiHidden = false;
+g6CamK -> l6.g6CamK
+    L6: g6CamK = 0;
+g6Point -> l6.g6Point
+    L6: g6Point(): 0 | 1 | 2 | null { if (this.m.guide !== 'l6' || this.m.score.played > 2) return null; return this.m.score.played as 0 | 1 | 2; }
+g6Practice -> l6.g6Practice
+    L6: g6Practice() { return false; }
+g6Mark -> l6.g6Mark
+    L6: g6Mark(ok: boolean) { if (ok && this.g6Point() === 0) this.g6Used = true; return ok; }
+g6UltiGate -> l6.g6UltiGate
+    L6: g6UltiGate() { const pt = this.g6Point(); if (pt === null || pt === 0) return true; return pt === 1 && this.g6St === 'uwait' && this.m.time.now - this.g6At >= G6_CLOCK_MS; }
+g6Reset -> l6.g6Reset
+    L6: g6Reset() { if (this.g6St === 'stunp') { this.m.setSlowMo(1); for (const sp of spritesIn(this.m.bot.ch)) if (sp.anims) sp.anims.timeScale = 1; this.m.ball.sprite.setAlpha(1); this.m.ball.shadow.setAlpha(1); } const pt = this.g6Point(); this.g6St = pt === 0 ? '
+g6BlockHits -> l6.g6BlockHits
+    L6: g6BlockHits(): boolean { const pt = this.g6Point(); if (pt === 0 && this.g6P1Steer() && this.m.lastHitter === 'player') return true; if (pt === null || pt === 0) return false; if (this.g6St === 'ret') return this.m.lastHitter === 'player'; if (this.g6St === 'b
+tickG6 -> l6.tickG6
+    L6: tickG6(): string { const pt = this.g6Point(); if (pt === null) return ''; const s = this.m.ball.s; const pl = this.m.player; const now = this.m.time.now; if (this.g6Pin) { pl.x = this.g6Pin.x; pl.y = this.g6Pin.y; } if (pt === 0) { if (this.m.phase === 'rally'
+g6Retry -> l6.g6Retry
+    L6: g6Retry(w: Who) { const pt = this.g6Point(); if (pt === null) return false; if (pt === 0 && this.g6Desc) return false; if (pt === 0 && this.g6P1Steer() && w === 'player') { this.gs.spLate = true; return true; } if (pt === 0 && w === 'player' && this.g6Used) re
+guideMsgDim -> dim.guideMsgDim
+    GuideDim: guideMsgDim(msg: Phaser.GameObjects.Text) { if (this.m.guideDim?.visible) return; const dim = this.m.add.graphics().setDepth(5600); const paint = () => { if (!msg.active || !dim.active) return; const v = this.m.cameras.main.worldView; dim.clear().fillStyle(0x0
+g7St -> l7.g7St
+    L7: g7St: 'serve' | 'fly' | 'fed' | 'charge' | 'lmsg' | 'lgo' | 'blob' | 'bsm' | 'net' | 'duel' | 'end2' | 'duel3' | 'dwait' | 'dash' | 'pfin' = 'serve';
+g7Hold -> l7.g7Hold
+    L7: g7Hold: { x: number; y: number; z: number } | null = null;
+g7Point -> l7.g7Point
+    L7: g7Point(): 0 | 1 | 2 | null { if (this.m.guide !== 'l7' || this.m.score.played > 2) return null; return this.m.score.played as 0 | 1 | 2; }
+g7Reset -> l7.g7Reset
+    L7: g7Reset() { const q7 = this.l6.g6AlertQ; this.l6.g6AlertQ = []; q7.forEach((f, i) => this.m.time.delayedCall(400 + i * 700, () => this.m.sys.isActive() && f())); this.g7St = 'serve'; this.g7DuelMsg2?.destroy(); this.g7DuelMsg2 = undefined; this.g7DuelDim?.dest
+g7ChargeOk -> l7.g7ChargeOk
+    L7: g7ChargeOk() { return this.g7Point() === 0 && this.g7St === 'charge' && this.m.time.now - this.g7At >= G7_CLOCK_MS; }
+g7DashReady -> l7.g7DashReady
+    L7: g7DashReady() { return this.g7Point() !== null && this.g7St === 'dwait' && this.m.time.now - this.g7At >= G7_CLOCK_MS; }
+g7DuelWinner -> l7.g7DuelWinner
+    L7: g7DuelWinner(): Who | null { const pt = this.g7Point(); return pt === 1 ? 'player' : pt === 2 ? 'bot' : null; }
+g7RivalTap -> l7.g7RivalTap
+    L7: g7RivalTap(): number | null { const pt = this.g7Point(); return pt === 1 ? Math.round(rand(170, 230)) : pt === 2 ? Math.round(rand(-6, 6)) : null; }
+g7BlockHits -> l7.g7BlockHits
+    L7: g7BlockHits(): boolean { return this.g7Point() !== null; }
+g7Dash -> l7.g7Dash
+    L7: g7Dash(): boolean { if (this.m.phase !== 'rally' || !this.g7DashReady() || !this.g7Hold) return false; const racketAhead = 15; const racketSide = 26; const f = this.g7Hold; this.g7Pin = null; this.g7St = 'dash'; this.g7Clock?.destroy(); this.g7Clock = undefine
+tickG7 -> l7.tickG7
+    L7: tickG7(): string { const pt = this.g7Point(); if (pt === null) return ''; const s = this.m.ball.s; const pl = this.m.player; const now = this.m.time.now; if (this.g7Pin) { pl.x = this.g7Pin.x; pl.y = this.g7Pin.y; } if (this.m.meServes && (this.m.phase === 'se
+g7DuelPh -> l7.g7DuelPh
+    L7: g7DuelPh: 'none' | 'explain' | 'rounds' | 'won' | 'pick' | 'go' = 'none';
+g7DuelTick -> l7.g7DuelTick
+    L7: g7DuelTick(now: number, d: DuelState, dt: number): boolean { if (this.g7Point() !== 1) return false; if (this.g7DuelPh === 'none' && d.stage === 'rounds') { this.g7DuelPh = 'explain'; this.g7PauseAt = now; this.g7DuelDim?.destroy(); this.g7DuelDim = this.m.add
+g7Retry -> l7.g7Retry
+    L7: g7Retry() { const pt = this.g7Point(); if (pt === null || this.g7St === 'pfin' || this.g7St === 'end2') return false; if (this.g7St === 'fly') { this.gs.spLate = true; return true; } if (this.g7St === 'dash' || this.g7St === 'duel' || this.g7St === 'blob' || t
+g8PausedPlayerSprites -> l8.g8PausedPlayerSprites
+    L8: g8PausedPlayerSprites = new Set<Phaser.GameObjects.Sprite>();
+g8PausedRivalSprites -> l8.g8PausedRivalSprites
+    L8: g8PausedRivalSprites = new Set<Phaser.GameObjects.Sprite>();
+g8FreezeActor -> l8.g8FreezeActor
+    L8: g8FreezeActor(actor: Actor, paused: Set<Phaser.GameObjects.Sprite>, freeze: boolean) { if (freeze) { for (const sp of spritesIn(actor.ch)) { if (sp.anims?.isPlaying && !sp.anims.isPaused) paused.add(sp); } actor.ch.freezePose(); } else { for (const sp of pause
+guidedFirstReturn -> guidedFirstReturn
+    TutorialDirector: guidedFirstReturn() { return (this.m.g8Point() === 0 || (this.m.g9Point() && this.m.g9St === 'serve')) && this.m.phase === 'rally' && this.m.lastHitter === 'player' && this.m.shotsThisPoint === 1; }
+g9St -> l9.g9St
+    L9: g9St: 'serve' | 'feed' | 'ultiAim' | 'ultiFlight' | 'racket' | 'specialAim' | 'specialFlight' = 'serve';
+g9HeldBall -> l9.g9HeldBall
+    L9: g9HeldBall = false;
+g9ShotPlaced -> l9.g9ShotPlaced
+    L9: g9ShotPlaced = false;
+g9RacketLandedAt -> l9.g9RacketLandedAt
+    L9: g9RacketLandedAt: number | null = null;
+g9Point -> l9.g9Point
+    L9: g9Point() { return this.m.guide === 'l9' && this.m.score.played === 1; }
+g9CanPressPower -> l9.g9CanPressPower
+    L9: g9CanPressPower() { return (this.g9St === 'feed' && this.g9ShotPlaced && !this.m.inferno.armed) || (this.g9St === 'racket' && !!this.m.bot.racket?.landed && !this.m.smashArmed); }
+g9GoBelowT -> l9.g9GoBelowT
+    L9: g9GoBelowT() { const pl = this.m.player; const x = clamp(this.m.guideServiceLine() - 110, P_X[0], P_X[1]); const y = clamp(LAT_C, Y_MIN, Y_MAX); stopMotion(this.m.motion); this.m.tweens.killTweensOf(pl); if (Math.hypot(pl.x - x, pl.y - y) > 4) this.m.tweens.ad
+g9SpecialReady -> l9.g9SpecialReady
+    L9: g9SpecialReady() { return this.g9Point() && this.g9St === 'racket' && !!this.m.bot.racket?.landed && !this.m.smashArmed; }
+g9RacketChase -> l9.g9RacketChase
+    L9: g9RacketChase() { return false; }
+g9PowerPressed -> l9.g9PowerPressed
+    L9: g9PowerPressed() { if (!this.g9CanPressPower()) return false; this.l8.g8FreezeActor(this.m.player, this.l8.g8PausedPlayerSprites, false); this.l8.g8FreezeActor(this.m.bot, this.l8.g8PausedRivalSprites, false); return this.g9St === 'racket' ? this.m.activateSma
+g9CheckHit -> l9.g9CheckHit
+    L9: g9CheckHit() { const s = this.m.ball.s; const pl = this.m.player; if ((this.g9St === 'feed' || this.g9St === 'racket') && this.m.lastHitter === 'bot' && !this.g9HeldBall && s.x < NET_X && s.vx < 0 && s.z <= HIT_MAX_Z && s.x <= pl.x + 26) { this.g9HeldBall = tr
+tickG9 -> l9.tickG9
+    L9: tickG9(): string { if (this.l9c.g9cPoint()) return this.l9c.tickG9c(); if (this.m.phase === 'serve' || this.m.phase === 'toss') return SP_TEXT.serve; if (this.m.phase !== 'rally' || this.m.bot.launched) return ''; if (this.m.guidedFirstReturn()) this.m.moveToG
+g4St -> l4.g4St
+    L4: g4St: 'serve' | 'fly' | 'fed' | 'approach' | 'wait' | 'cine' | 'pre' | 'charging' | 'tossed' | 'aim' | 'ret' | 'fly3' | 'charge3' | 'fed3' | 'lob3' | 'done' = 'serve';
+g4HidBtns -> l4.g4HidBtns
+    L4: g4HidBtns = false;
+g4Point -> l4.g4Point
+    L4: g4Point(): 0 | 1 | 2 | null { if (this.m.guide !== 'l4' || this.m.score.played > 2) return null; return this.m.score.played as 0 | 1 | 2; }
+g4Reset -> l4.g4Reset
+    L4: g4Reset() { this.g4St = this.g4Point() === 0 ? 'serve' : this.g4Point() === 1 ? 'pre' : 'ret'; this.g4Hold = null; this.g4Pin = null; this.g4At = this.m.time.now; if (this.g4Point() === 0) this.m.smashBtn.reduceCooldown(999); this.g4Clock?.destroy(); this.g4Cl
+g4BlockHits -> l4.g4BlockHits
+    L4: g4BlockHits() { if (this.g4Point() === 2 && this.g4St === 'ret') return this.m.lastHitter === 'player'; return true; }
+g4ChargeOk -> l4.g4ChargeOk
+    L4: g4ChargeOk() { return (this.g4Point() === 1 && this.g4St === 'pre') || (this.g4Point() === 2 && this.g4St === 'charge3'); }
+g4Special -> l4.g4Special
+    L4: g4Special(): boolean { if (this.g4Point() !== 0 || this.g4St !== 'wait' || !this.g4Hold) return false; if (!this.g4ClockDone()) return false; this.g4Clock?.destroy(); this.g4Clock = undefined; this.m.player.ch.setCharging(false); for (const sp of spritesIn(thi
+tickG4 -> l4.tickG4
+    L4: tickG4(): string { const pt = this.g4Point(); if (pt === null) return ''; const s = this.m.ball.s; const now = this.m.time.now; const pl = this.m.player; if (this.g4Pin) { pl.x = this.g4Pin.x; pl.y = this.g4Pin.y; } if (pt === 0) { if (this.m.meServes && (this
+g4Retry -> l4.g4Retry
+    L4: g4Retry(w: Who) { const pt = this.g4Point(); if (pt === null || this.g4St === 'done') return false; if (pt === 0 && this.g4St === 'fly') { this.gs.spLate = true; return true; } void w; this.m.phase = 'pointover'; this.m.faults = 0; const h0 = this.m.headPos(th
+guideMission -> guideMission
+    TutorialDirector: guideMission(id: MissionId, alertTitle?: string) { if (this.m.missions.done.includes(id)) return; if (this.m.tutMissions && !this.m.tutMissions.includes(id)) return; this.m.missions.done.push(id); const mission = missionDef(id); if ((this.m.g6Point() === 1 && 
+tickGuide -> tickGuide
+    TutorialDirector: tickGuide() { if (!this.m.guide) return; this.m.keepCheckBehind(); this.m.joy.setLocked((this.m.l1PreServe() && !this.m.l1AtTop) || this.m.g9cLocked() || this.m.g9SpecialReady() || (this.m.guide === 'spin' && this.m.l2Lock) || this.m.spSpecialLock() || (this.m
+tutLowLevel -> tutLowLevel
+    TutorialDirector: tutLowLevel() { return this.m.tutorial && getPlayer().level < BOT_REMATE_LEVEL && this.m.g5Point() !== 4 && this.m.g7Point() !== 0; }
+guideBotSmash -> gs.guideBotSmash
+    GuideShared: guideBotSmash(s: BallState) { if (this.m.botRemate || this.m.lastHitter !== 'player') return; if (this.m.canBotStartRemate(s)) this.m.startBotRemate(); else if (this.m.canBotUseNormalSmash(s) && this.m.bot.stun <= 0 && !this.m.bot.racket && this.m.inReach(this

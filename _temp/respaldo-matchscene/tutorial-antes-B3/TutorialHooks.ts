@@ -1,0 +1,169 @@
+/**
+ * TEMA: GANCHOS del tutorial (paso 5, docs/ANALISIS-PARTIR-MATCHSCENE.md C.5): lo que el partido NORMAL le pregunta al tutorial. En un
+ *       partido sin guía la escena usa NO_TUTORIAL (valores neutros: el resultado de siempre); con guía, TutorialDirector.
+ * NO HACE: la lógica de cada nivel (sigue en MatchScene.ts: tickG4…tickG9c, g*Retry…; se mueve en el paso 6).
+ * ESTADO PROPIO (private): ninguno.
+ * ESCRIBE COMPARTIDO: nada.
+ * LEE: nada.
+ * ETAPA del cuadro: 'jugador' (playerFrozen), 'rival' (botFrozen); fuera del cuadro: syncAbilityLock, toggleCharge, activateDashCore,
+ *      handleBounce, checkHits, playerHit, pointTo.
+ * CASOS: usuario ✔ · rival bot ✔ (botFrozen) · rival online — (no hay tutorial en red: siempre NO_TUTORIAL).
+ * Regla: si el partido necesita saber algo del tutorial, se agrega un gancho aquí y su valor neutro en NO_TUTORIAL.
+ */
+import type { BallState } from '../../../objects/Ball';
+import type { Who, Actor } from '../types';
+import type { ServeController } from '../../../logic/ServeController';
+import type { MatchScene } from '../../MatchScene';
+/** el REMATE en curso del jugador (MatchScene.remateCine) */
+export type RemateCine = NonNullable<MatchScene['remateCine']>;
+
+export interface TutorialHooks {
+  /** etapa 'jugador': el jugador no se mueve por la guía (parte de `frozen`) */
+  playerFrozen(): boolean;
+  /** etapa 'rival': el rival lo lleva el guion (sin el cerebro) */
+  botFrozen(): boolean;
+  /** syncAbilityLock: habilidades apagadas por la guía */
+  abilityLock(): boolean;
+  /** toggleCharge, antes de todo: el toque no hace nada */
+  tapBlocked(): boolean;
+  /** toggleCharge, tras el duelo: no se carga ni se cancela la carga */
+  chargeBlocked(): boolean;
+  /** activateDashCore: null = la guía no decide; si no, lo que devuelve el DEFENSIVO */
+  defensive(): boolean | null;
+  /** handleBounce, saque que bota en su cuadro: true = la guía se ocupó del bote */
+  onServeBounce(): boolean;
+  /** handleBounce, bote en el peloteo: 'handled' = la guía se ocupó (no sigue el bote normal) */
+  onBounce(): 'handled' | null;
+  /** checkHits, al empezar: la pelota la lleva el guion (nadie golpea) */
+  ballHeld(): boolean;
+  /** checkHits, saque en vuelo: el resto lo lleva la guía (no se mira si el saque toca a alguien) */
+  serveRestGuided(): boolean;
+  /** checkHits: true = la guía dio (o bloqueó) el golpe de este momento */
+  blockHits(s: BallState): boolean;
+  /** playerHit: el DROP SHOT 0 se puede hacer (no en el nivel 2) */
+  dropZeroAllowed(): boolean;
+  /** playerHit: el COMBO va a la esquina del guion (nivel 9, P1) */
+  comboCorner(): boolean;
+  /** playerHit: peloteo automático del COMBO más rápido (nivel 9, P1) */
+  autoRallyFast(): boolean;
+  /** pointTo: 'retry' = la guía se ocupó del punto (lo repite, lo sigue…); el punto no se cuenta aquí */
+  onPointEnd(w: Who, reason: string): 'retry' | 'continue';
+  // --- (B1, etapas del cuadro)
+  /** stageBall, fase 'toss': pausas del lanzamiento (nivel 1 arriba del todo, nivel 2 apuntar); true = la pelota y el saque quietos */
+  tossPaused(srv: Actor, s: BallState, ctl: ServeController): boolean;
+  /** stageBall: el saque del bot no se golpea todavía (nivel 1, antes de terminar los pasos) */
+  botServeHeld(): boolean;
+  /** stageBall, peloteo: la pelota la tiene quieta el guion (empujón de la ZONA, pausas del nivel 7, pelota parada del nivel 9) */
+  ballFrozen(): boolean;
+  /** stageBall, subpasos de la pelota: cortar los subpasos que quedan (la guía la acaba de parar) */
+  ballPaused(): boolean;
+  /** stageBall con tu REMATE en curso: la pelota espera en el aro de la guía del SMASH (G5_RING_FROM) */
+  remateRingPause(): boolean;
+  /** stageLob / tutLowLevel: el SMASH del rival se enseña ahora (nivel 5, P4; nivel 7, P1) aunque el nivel sea bajo */
+  botRemateLesson(): boolean;
+  /** stageLob: el globo queda quieto en la pausa del rival aturdido (nivel 6, P2) */
+  lobStunPause(): boolean;
+  /** stagePlayer: sin la guardia al esperar la pelota (nivel 9, P2, antes de la ULTI) */
+  readyPoseOff(): boolean;
+  /** stagePlayer: la guardia se mantiene en la pausa del ESPECIAL (nivel 9, P2) */
+  readyPoseHeld(): boolean;
+  /** stageRival: el rival sin raqueta no va a por ella, espera tu ESPECIAL (y su aturdido corre igual) */
+  botWaitsForPlayer(): boolean;
+  /** stageRival: el rival no va a por su raqueta en el peloteo (nivel 6, P2) */
+  racketFetchHeld(): boolean;
+  /** stageRival: el cerebro del rival sin habilidades (práctica de devoluciones del nivel 2) */
+  botAbilitiesOff(): boolean;
+  /** stageRender: sin el aviso del turno de saque (nivel 8 en su explicación, nivel 9 P1) */
+  serveTagHidden(): boolean;
+  /** stageComboHud: la barra del COMBO se ve aunque no toque (presentación del nivel 9, P1) */
+  comboHudForced(): boolean;
+  /** stageComboHud: la barra del COMBO oculta (nivel 9, P1, antes del saque) */
+  comboHudHidden(): boolean;
+  // --- (B2, golpes y carga)
+  /** recordHit: usaste el DEFENSIVO (nivel 2: la práctica lo cuenta y la devolución va lejos) */
+  onPlayerDefensive(): void;
+  /** activateSmash: null = la guía no decide; si no, lo que devuelve el ESPECIAL (niveles 4, 5 y 8) */
+  specialPress(): boolean | null;
+  /** lungeShot / playerHit: la esquina del guion para el COMBO (nivel 9, P1); null = sin esquina */
+  comboCornerSpot(): { x: number; y: number } | null;
+  /** lungeShot: la estirada devuelve un globo con círculo a este punto (nivel 9 P1 AMPLIO, nivel 7 P1) */
+  lungeLobSpot(): { x: number; y: number } | null;
+  /** checkHits: la devolución del rival la lleva el guion (nivel 2 P2, nivel 8, nivel 9 P1) */
+  botReturnScripted(): boolean;
+  /** checkHits: el rival llega más lejos a la pelota del guion (globo / cortita / remate guiados) */
+  botWideReach(): boolean;
+  /** playerHit: tu golpe sale de la ESTIRADA guiada (nivel 7): la pelota no se sube */
+  guidedDash(): boolean;
+  /** playerHit: golpe cargado (nivel 2: paso de la práctica) */
+  onChargedHit(charged: boolean, c: number): void;
+  /** tickRemate: true = el reloj de la guía pone el tiempo del REMATE (nivel 5, aro cerrándose despacio) */
+  remateRingClock(r: RemateCine): boolean;
+  /** tickRemate: true = el aro está en la pausa de la guía (nivel 5) y este cuadro ya se dibujó */
+  remateRingHold(r: RemateCine, p: number): boolean;
+  /** toggleCharge con tu REMATE en curso: el toque no golpea mientras corre el reloj del aro (nivel 5) */
+  remateClockRunning(): boolean;
+  /** toggleCharge: la guía deja cargar aunque CARGANDO GOLPE no esté desbloqueado (niveles 2, 4 y 7) */
+  chargeAllowed(): boolean;
+  /** updateCharge: hasta dónde llega la carga (nivel 2); 0 = sin tope */
+  chargeCap(): number;
+  /** canStartRemate: el salto del SMASH no empieza antes ni durante la pausa CORRE AL CÍRCULO (niveles 5 y 6) */
+  remateJumpHeld(): boolean;
+  // --- (B2, métodos puente de la escena)
+  /** defGuided: el DEFENSIVO está apagado a propósito por la guía (sin aviso de por qué no salió) */
+  defensiveGuided(): boolean;
+  /** tutNetGuard: punto con guion (globo, cortita, remate, ESPECIAL o DEFENSIVO guiados) */
+  scriptedPoint(): boolean;
+  /** doingGuidePoint: null = sin guía (decide el ejercicio por nivel); si no, si el punto es guiado */
+  guidedPoint(): boolean | null;
+}
+
+/** Partido sin guía: lo neutro (exactamente lo que el partido normal hacía con las condiciones del tutorial en falso). */
+export const NO_TUTORIAL: TutorialHooks = {
+  playerFrozen: () => false,
+  botFrozen: () => false,
+  abilityLock: () => false,
+  tapBlocked: () => false,
+  chargeBlocked: () => false,
+  defensive: () => null,
+  onServeBounce: () => false,
+  onBounce: () => null,
+  ballHeld: () => false,
+  serveRestGuided: () => false,
+  blockHits: () => false,
+  dropZeroAllowed: () => true,
+  comboCorner: () => false,
+  autoRallyFast: () => false,
+  onPointEnd: () => 'continue',
+  tossPaused: () => false,
+  botServeHeld: () => false,
+  ballFrozen: () => false,
+  ballPaused: () => false,
+  remateRingPause: () => false,
+  botRemateLesson: () => false,
+  lobStunPause: () => false,
+  readyPoseOff: () => false,
+  readyPoseHeld: () => false,
+  botWaitsForPlayer: () => false,
+  racketFetchHeld: () => false,
+  botAbilitiesOff: () => false,
+  serveTagHidden: () => false,
+  comboHudForced: () => false,
+  comboHudHidden: () => false,
+  onPlayerDefensive: () => undefined,
+  specialPress: () => null,
+  comboCornerSpot: () => null,
+  lungeLobSpot: () => null,
+  botReturnScripted: () => false,
+  botWideReach: () => false,
+  guidedDash: () => false,
+  onChargedHit: () => undefined,
+  remateRingClock: () => false,
+  remateRingHold: () => false,
+  remateClockRunning: () => false,
+  chargeAllowed: () => false,
+  chargeCap: () => 0,
+  remateJumpHeld: () => false,
+  defensiveGuided: () => false,
+  scriptedPoint: () => false,
+  guidedPoint: () => null,
+};

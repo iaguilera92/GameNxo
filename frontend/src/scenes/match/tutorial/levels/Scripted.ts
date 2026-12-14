@@ -3,10 +3,11 @@
  *       DEFENSIVO (quedas aturdido); también el globo del nivel 2. Pelota quieta junto a ti, reloj y el golpe que pide la guía. Movido tal cual
  *       desde MatchScene.ts en el paso 6 (docs/ANALISIS-PARTIR-MATCHSCENE.md, D.1). Nombres de antes (sp…, tickScripted, tickDefSpecial).
  * NO HACE: el oscurecido y los textos de la guía (MatchScene: tickGuide / tickGuideDim), ni lo compartido con otros niveles: spLate y
- *          spBotSpot (levels/GuideShared.ts), spForceSpecial (sigue en la escena: lo usan los niveles 5 y 9).
+ *          spBotSpot (levels/GuideShared.ts), spForceSpecial vive aquí (público: lo usan el nivel 5, el COMBO del
+ *          nivel 9 y botHit por reenvío).
  * ESTADO PROPIO (private): spPulseAt, spHoldAt. Públicos (la escena los usa por reenvío): spSt, spDefVel, spDefRunning, spBotPin, spClock,
  *      spHold, spPin.
- * ESCRIBE COMPARTIDO: GuideShared.spLate, m.spForceSpecial y la pelota / el bot / el DEFENSIVO por los métodos de la escena, como antes.
+ * ESCRIBE COMPARTIDO: GuideShared.spLate, spForceSpecial y la pelota / el bot / el DEFENSIVO por los métodos de la escena, como antes.
  * LEE: m.guide, m.score, m.phase, m.lastHitter, m.ball, m.bot, m.player…; GuideShared.g4Unfreeze / spBotSpot.
  * ETAPA del cuadro: 'tutorial' (tickGuide -> tickScripted / tickDefSpecial). CICLO: resetPointTutorial / resetPointTutorialRest.
  * CASOS: usuario ✔ · rival bot ✔ (guiado: su ESPECIAL) · rival online — (no hay tutorial en red).
@@ -121,9 +122,9 @@ export class Scripted {
       this.m.tweens.add({ targets: bt, x: spot.x, y: spot.y, duration: 550, delay: 150, ease: 'Sine.easeOut' });
     } else {
       // su ESPECIAL: no se puede devolver
-      this.m.spForceSpecial = true;
+      this.spForceSpecial = true;
       this.m.botHit(false, 'fire', true);
-      this.m.spForceSpecial = false;
+      this.spForceSpecial = false;
     }
   }
 
@@ -306,7 +307,7 @@ export class Scripted {
         const msg = this.m.add.text(W / 2, this.m.scale.height * 0.42, 'AL RECIBIR UN ESPECIAL\nTE ATURDES', { ...textStyle(40, '#ffd23f'), stroke: '#2a1600', strokeThickness: 8, align: 'center' }).setOrigin(0.5).setScrollFactor(0).setDepth(6080).setScale(0.4);
         this.m.tweens.add({ targets: msg, scale: 1, duration: 300, ease: 'Back.easeOut' });
         this.m.tweens.add({ targets: msg, alpha: 0, delay: 2500, duration: 300, onComplete: () => msg.destroy() });
-        this.m.guideMsgDim(msg); // (08-12-2026, usuario) con el opaco de las demás instrucciones
+        this.m.tutDirector.dim.guideMsgDim(msg); // (08-12-2026, usuario) con el opaco de las demás instrucciones
       },
     });
     return true;
@@ -365,9 +366,9 @@ export class Scripted {
       if (this.spSt === 'fly') {
         if (k === 'special' || k === 'defspecial') {
           // nivel 3, P3: su ESPECIAL (no se devuelve); P4: otra vez, y lo respondes con el DEFENSIVO
-          this.m.spForceSpecial = true;
+          this.spForceSpecial = true;
           this.m.botHit(false, 'fire', true);
-          this.m.spForceSpecial = false;
+          this.spForceSpecial = false;
           this.spSt = 'fed';
         } else this.m.botHit();
       } else if (this.spSt === 'stun' && k === 'defspecial') {
@@ -470,5 +471,5 @@ export class Scripted {
     if (this.spSt === 'fed' && k === 'special' && this.m.ball.power) return SP_TEXT.special;
     return '';
   }
-
+  spForceSpecial = false;
 }

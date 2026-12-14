@@ -1,0 +1,40 @@
+﻿## beginToss  (l├¡nea 11461)
+  L11465: const tutRival = this.guideBotServeFrozen();
+  L11468: const handFirst = tutRival && this.l1PreServe();
+  L11469: this.l1TossWait = handFirst;
+  L11472: this.l1TossWait = false;
+## onServeButton  (l├¡nea 11438)
+  L11439: if (this.g8ServeHold() || this.g9cServeHold()) return;
+  L11440: if (this.paused || this.server !== 'player' || !this.meServes || this.l2AimPause === 'on') return;
+  L11442: if (this.aimPausePoint() && this.phase === 'toss' && this.l2AimPause === 'none') return;
+  L11443: if (this.l2AimPause === 'wait') {ÔÇª}
+  L11446: this.l2AimRelease();
+## placeForServe  (l├¡nea 10942)
+  L11003: if (this.g8Point() === 0 || this.g9Point()) this.setActor(this.bot, NET_X + (COURT.right - NET_X) * 0.48, LAT_C); else ÔÇª
+## tickServeClock  (l├¡nea 11869)
+  L11880: const counting = !this.g8ServeHold() && !this.g9cServeHold() && !this.guideServeLesson() && this.serveClock > 0 && this.meServes && this.phase === 'serve' && st !== 'SWING' && st !== 'SERVE_RESULT';
+  L11896: if (this.faults > 0 && ((this.guide === 'spin' && this.score.played === 0) || (!!this.spKind() && this.meServes))) {ÔÇª}
+## pointTo  (l├¡nea 12225)
+  L12240: this.guideMission('guideDirectServe');
+  L12242: if (this.guide === 'spin' && this.score.played === 0 && w === 'player' && this.l2DefUsed) this.tutMission('t02Def', 'Usar defensivo');
+  L12244: if (this.g8Point() === 0 && w === 'player' && this.zone.active('player')) this.tutMission('tZone');
+  L12274: if (w === 'player' && this.g8Point() === 1 && this.rallyRemaining === 0) this.tutMission('tDescon');
+  L12275: if ((this.g6Smash || this.g7Point() === 1) && w === 'player') {ÔÇª}
+  L12277: const q = this.g6AlertQ;
+  L12278: this.g6AlertQ = [];
+  L12298: const res = this.score.pointTo(w === 'player' ? 0 : 1, this.g6Practice());
+  L12393: this.time.delayedCall(250 + POINT_SPLASH_MS + 100 + (this.g6Smash ? G6_FETCH_WAIT_MS : 0), () => this.startPoint());
+  L12401: this.time.delayedCall(250 + POINT_SPLASH_MS + 100 + (this.g6Smash ? G6_FETCH_WAIT_MS : 0), () => this.startPoint());
+## startPoint  (l├¡nea 11242)
+  L11255: this.resetPointTutorial(secondServe);
+  L11257: this.resetPointTutorialRest();
+  L11262: this.level2PauseArmed = false;
+  L11290: if (this.g9Point()) {ÔÇª}
+  L11329: if (this.tutorial && this.score.shortMatch && !secondServe && !this.winGoalShown && this.score.played === this.guidePracticeCount()) {ÔÇª}
+## tickRallyClock  (l├¡nea 16200)
+  L16201: if (this.g8ControlsBlocked()) return;
+  L16226: if (this.rallyRemaining === 0 && (!forced || this.g8Point() === 1) && this.lastHitter && this.net?.role !== 'guest' && Math.hypot(bs.vx, bs.vy) < 15 && bs.z < 3) {ÔÇª} else ÔÇª
+## tutorialGuardPoint  (l├¡nea 12203)
+  L12210: this.botMissAt = on && lv <= 2 && !this.doubles ? Phaser.Math.Between(3, 4) : on && this.g6Point() === 0 ? Phaser.Math.Between(3, 5) : on && this.g8Point() === 0 ? Phaser.Math.Between(2, 3) : 0;
+## announceServeSpeed  (l├¡nea 11800)
+  L11801: if (this.g9cPoint()) return;

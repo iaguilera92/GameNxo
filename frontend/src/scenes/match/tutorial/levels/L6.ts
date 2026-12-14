@@ -6,7 +6,7 @@
  *          tickGuideDim) ni la cámara (MatchScene.stageCamera lee g6CamK / g6Zoom por reenvío).
  * ESTADO PROPIO (private): los campos que solo usa el nivel (g6Pin, g6At, g6Clock, g6Used, g6Returned, g6Desc, g6Aimed, g6BotStun, g6Vel,
  *      g6Released…). Públicos (la escena los usa por reenvío): g6St, g6Hold, g6AlertQ (también lo usa el nivel 7), g6UiHidden, g6CamK.
- * ESCRIBE COMPARTIDO: sf.* (SmashFlow), m.spLate (puntos guiados y niveles 4-8), y la pelota / el bot / la cámara / los botones por los
+ * ESCRIBE COMPARTIDO: sf.* (SmashFlow), m.tutDirector.gs.spLate (puntos guiados y niveles 4-8), y la pelota / el bot / la cámara / los botones por los
  *      métodos de la escena, como antes.
  * LEE: m.ball, m.bot, m.player, m.phase, m.lastHitter, m.score, m.inferno, m.smashBtn, m.dashBtn…; m.g4Unfreeze() (sigue en la escena).
  * ETAPA del cuadro: 'tutorial' (MatchScene.tickGuide -> tickG6). CICLO: g6Reset() en cada punto (resetPointTutorial).
@@ -203,7 +203,7 @@ export class L6 {
     const msg = this.m.add.text(W / 2, this.m.scale.height * y, text, { ...textStyle(40, color), stroke: '#2a1600', strokeThickness: 8, align: 'center' }).setOrigin(0.5).setScrollFactor(0).setDepth(6080).setScale(0.4);
     this.m.tweens.add({ targets: msg, scale: 1, duration: 300, ease: 'Back.easeOut' });
     this.m.tweens.add({ targets: msg, alpha: 0, delay: 2200, duration: 300, onComplete: () => msg.destroy() });
-    if (dim) this.m.guideMsgDim(msg);
+    if (dim) this.m.tutDirector.dim.guideMsgDim(msg);
     return msg;
   }
 

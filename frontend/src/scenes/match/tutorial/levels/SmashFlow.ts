@@ -6,7 +6,7 @@
  * ESTADO PROPIO (private): ninguno; todo público porque lo leen L5, L6 y, por reenvío, el remate del partido (tickRemate, canStartRemate,
  *      stageLob, stagePlayer, stageBall, toggleCharge, syncAbilityLock, activateSmash, guideServeBounce, tickGuide, tickGuideDim).
  * ESCRIBE COMPARTIDO: la pelota, el bot y el remate de la escena por sus métodos, como antes.
- * LEE: m.g5Point(), m.g5Freeze(), m.g5Clock / m.g5At (nivel 5, por reenvío), m.ball, m.bot, m.player, m.phase, m.lastHitter, m.remateCine…
+ * LEE: m.tutDirector.l5.g5Point(), m.tutDirector.l5.g5Freeze(), m.tutDirector.l5.g5Clock / m.tutDirector.l5.g5At (nivel 5, por reenvío), m.ball, m.bot, m.player, m.phase, m.lastHitter, m.remateCine…
  * ETAPA del cuadro: 'tutorial' (la llaman tickG5 / tickG6). CICLO: lo reinician g5Reset / g6Reset.
  * CASOS: usuario ✔ · rival bot ✔ (el guion lo mueve) · rival online — (no hay tutorial en red).
  * Lo tiene TutorialDirector en `smash`; L5 y L6 lo reciben en su constructor (`sf`).
@@ -61,18 +61,18 @@ export class SmashFlow {
       // círculo y quedarse quieto, salta solo
       stopMotion(this.m.motion);
       pl.ch.setMoving(false, 0);
-      this.m.g5At = now;
-      this.m.g5Clock?.destroy();
-      this.m.g5Clock = this.m.guideClock(G5_CIRCLE_MS, this.m.scale.height * 0.32 + 110); // (27-11-2026, usuario) bajo CORRE AL CÍRCULO (el reloj se queda ahí)
+      this.m.tutDirector.l5.g5At = now;
+      this.m.tutDirector.l5.g5Clock?.destroy();
+      this.m.tutDirector.l5.g5Clock = this.m.guideClock(G5_CIRCLE_MS, this.m.scale.height * 0.32 + 110); // (27-11-2026, usuario) bajo CORRE AL CÍRCULO (el reloj se queda ahí)
     }
     if (this.g5St === 'circle') {
       // 2 s con el reloj (tú quieto); luego CORRES al círculo con la pelota y el rival aún en pausa
-      this.m.g5Freeze();
+      this.m.tutDirector.l5.g5Freeze();
       pl.ch.freezePose(); // (26-11-2026, usuario) tu sprite también quieto
-      if (now - this.m.g5At >= G5_CIRCLE_MS) {
+      if (now - this.m.tutDirector.l5.g5At >= G5_CIRCLE_MS) {
         this.g5Pin = null;
-        this.m.g5Clock?.destroy();
-        this.m.g5Clock = undefined;
+        this.m.tutDirector.l5.g5Clock?.destroy();
+        this.m.tutDirector.l5.g5Clock = undefined;
         for (const sp of spritesIn(pl.ch)) if (sp.anims?.isPaused) sp.anims.resume();
         this.g5St = 'run';
       }
@@ -80,7 +80,7 @@ export class SmashFlow {
       return G5_TEXT.circle;
     }
     if (this.g5St === 'run') {
-      this.m.g5Freeze();
+      this.m.tutDirector.l5.g5Freeze();
       this.m.lobMarker.setOnTop(true);
       // (26-11-2026, usuario) al llegar al círculo sigue el globo: saltas con el REMATE y, antes del golpe, la pausa del aro
       if (this.m.lob.contains(pl.x, pl.y)) {
@@ -124,7 +124,7 @@ export class SmashFlow {
 
   /** ¿SMASH guiado con el círculo (nivel 5 o nivel 6, P2)? */
   g5Sm() {
-    return this.m.g5Point() !== null || this.g6Smash;
+    return this.m.tutDirector.l5.g5Point() !== null || this.g6Smash;
   }
 
 }

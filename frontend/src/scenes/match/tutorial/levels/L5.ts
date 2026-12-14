@@ -5,9 +5,9 @@
  * NO HACE: el oscurecido, las manos y los textos de la guía (MatchScene: tickGuide / tickGuideDim); el remate del círculo (tickRemate) ni
  *          el flujo del SMASH compartido con el nivel 6 (g5SmashFlow, en la escena).
  * ESTADO PROPIO (private): g5Pulse, g5BotAimed, g5StunMsg. Públicos (la escena los usa por reenvío): g5At, g5Clock y los métodos que llama\n *      la escena (g5Point, g5Reset, g5BlockHits, g5Special, g5Freeze, tickG5, g5Retry) o el director (g5LobWait).
- * ESCRIBE COMPARTIDO: m.g5St, m.g5Hold, m.g5Vel, m.g5Pin, m.g5RemAt, m.g5RemBall (siguen en la escena: también los usa el nivel 6),
- *      m.spLate (puntos guiados y niveles 4-8); la pelota / el bot / la cámara por los métodos de la escena, como antes.
- * LEE: m.ball, m.bot, m.player, m.phase, m.lastHitter, m.score, m.lob, m.remateCine…; m.g4Unfreeze(), m.g5Sm() y m.g5SmashFlow() (siguen
+ * ESCRIBE COMPARTIDO: m.tutDirector.smash.g5St, m.tutDirector.smash.g5Hold, m.tutDirector.smash.g5Vel, m.tutDirector.smash.g5Pin, m.tutDirector.smash.g5RemAt, m.tutDirector.smash.g5RemBall (siguen en la escena: también los usa el nivel 6),
+ *      m.tutDirector.gs.spLate (puntos guiados y niveles 4-8); la pelota / el bot / la cámara por los métodos de la escena, como antes.
+ * LEE: m.ball, m.bot, m.player, m.phase, m.lastHitter, m.score, m.lob, m.remateCine…; m.g4Unfreeze(), m.tutDirector.smash.g5Sm() y m.tutDirector.smash.g5SmashFlow() (siguen
  *      en la escena: compartidos con los niveles 6-8).
  * ETAPA del cuadro: 'tutorial' (MatchScene.tickGuide -> tickG5). CICLO: g5Reset() en cada punto (resetPointTutorial).
  * CASOS: usuario ✔ · rival bot ✔ (el guion lo mueve) · rival online — (no hay tutorial en red).
@@ -149,9 +149,9 @@ export class L5 {
       }
       if (pt === 4) {
         // (26-11-2026, usuario) P4: su ESPECIAL, derecho a ti (no tienes DEFENSIVO: te aturde)
-        this.m.spForceSpecial = true;
+        this.m.tutDirector.sp.spForceSpecial = true;
         this.m.botHit(false, 'fire', true);
-        this.m.spForceSpecial = false;
+        this.m.tutDirector.sp.spForceSpecial = false;
         // (26-11-2026) su ESPECIAL sale tras su cinemática (onHit): no se marca aquí como golpeada (si no, no salía y era OTRA VEZ)
         this.g5BotAimed = false;
         this.gs.spLate = false;
@@ -244,12 +244,12 @@ export class L5 {
         const msg = (this.g5StunMsg = this.m.add.text(W / 2, this.m.scale.height * 0.45, G5_TEXT.stunned, { ...textStyle(40, '#ffd23f'), stroke: '#2a1600', strokeThickness: 8, align: 'center' }).setOrigin(0.5).setScrollFactor(0).setDepth(6080).setScale(0.4));
         this.m.tweens.add({ targets: msg, scale: 1, duration: 300, ease: 'Back.easeOut' });
         this.m.tweens.add({ targets: msg, alpha: 0, delay: 1500, duration: 300, onComplete: () => msg.destroy() });
-        this.m.guideMsgDim(msg); // (08-12-2026, usuario) con el opaco
+        this.m.tutDirector.dim.guideMsgDim(msg); // (08-12-2026, usuario) con el opaco
       }
       if (this.sf.g5St === 'botlob') {
         if (this.m.lob.state.active && this.m.lob.state.receiver === 'bot') this.m.botRemateRoll = true; // siempre remata
         // (26-11-2026, usuario) su SMASH con SALTO (el del círculo): checkHits está bloqueado en este punto, así que se lanza desde aquí
-        this.m.guideBotSmash(s);
+        this.gs.guideBotSmash(s);
         if (this.m.lastHitter === 'bot' && !this.m.botRemate) {
           // ya remató: el SMASH no se puede devolver (tus golpes siguen bloqueados) y el punto es suyo
           this.sf.g5St = 'done';

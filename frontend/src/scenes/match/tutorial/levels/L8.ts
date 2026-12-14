@@ -3,12 +3,12 @@
  *       del peloteo; el rival solo falla cuando llega a 0). Movido tal cual desde MatchScene.ts en el paso 6 (docs/ANALISIS-PARTIR-MATCHSCENE.md,
  *       D.1). Nombres de antes (g8…).
  * NO HACE: la ZONA ni la DESCONCENTRACIÓN del partido (MatchScene / logic), el oscurecido y los textos de la guía (tickGuide / tickGuideDim),
- *          ni congelar sprites (g8FreezeActor y sus listas g8PausedPlayerSprites / g8PausedRivalSprites siguen en la escena: también los usa
- *          el nivel 9).
+ *          Congelar sprites (g8FreezeActor y sus listas g8PausedPlayerSprites / g8PausedRivalSprites) vive aquí, público: también lo usan
+ *          el nivel 9 (L9 lo recibe) y tickGuide por reenvío.
  * ESTADO PROPIO (private): g8At, g8Clock. Públicos (la escena los usa por reenvío): g8DescTitle, g8DescDone, g8ZoneDone, g8PushShown,
  *      g8PushAt, g8PushHold, g8HiddenControls.
- * ESCRIBE COMPARTIDO: m.spLate (puntos guiados y niveles 4-8) y la pelota / el bot / los controles por los métodos de la escena, como antes.
- * LEE: m.ball, m.bot, m.player, m.phase, m.lastHitter, m.score, m.zone, m.rallyRemaining…; m.g4Unfreeze(), m.g8FreezeActor().
+ * ESCRIBE COMPARTIDO: m.tutDirector.gs.spLate (puntos guiados y niveles 4-8) y la pelota / el bot / los controles por los métodos de la escena, como antes.
+ * LEE: m.ball, m.bot, m.player, m.phase, m.lastHitter, m.score, m.zone, m.rallyRemaining…; m.g4Unfreeze().
  * ETAPA del cuadro: 'tutorial' (tickGuide -> tickG8). CICLO: g8Reset() en cada punto (resetPointTutorial).
  * CASOS: usuario ✔ · rival bot ✔ (el guion lo mueve) · rival online — (no hay tutorial en red).
  * Lo que el partido le pregunta va por TutorialDirector, que tiene este nivel en `l8`.
@@ -20,7 +20,8 @@ import { COURT, RALLY_LIMIT, NET_X, SHOT_SPEED } from '../../../../config';
 import { type BallState } from '../../../../objects/Ball';
 import { ZONE } from '../../../../logic/Zone';
 import { rand, clamp, SP_TEXT, G8_TEXT, G8_ZONE_MS, G8_DESC_MS, G8_PUSH_MS, G8_PUSH_IMPACT_DEPTH, G8_P1_TEXT_Y, G8_P1_CLOCK_OFFSET, G8_COUNT_S } from '../../constants';
-import type { Who } from '../../types';
+import type { Who, Actor } from '../../types';
+import { spritesIn } from '../../../../fx/SmashCinematic';
 
 export class L8 {
   constructor(private readonly m: MatchScene, private readonly gs: GuideShared) {}
@@ -65,8 +66,8 @@ export class L8 {
     this.g8PushHold = null;
     this.m.guidedServeRestHeld = false;
     this.g8HideControls(false);
-    this.m.g8FreezeActor(this.m.player, this.m.g8PausedPlayerSprites, false);
-    this.m.g8FreezeActor(this.m.bot, this.m.g8PausedRivalSprites, false);
+    this.g8FreezeActor(this.m.player, this.g8PausedPlayerSprites, false);
+    this.g8FreezeActor(this.m.bot, this.g8PausedRivalSprites, false);
   }
 
   private g8ZoneIntro() {
@@ -115,7 +116,7 @@ export class L8 {
   g8BotScripted() {
     const waitingForServe = this.g8Point() === 0 && this.m.meServes && (this.m.phase === 'serve' || this.m.phase === 'toss');
     // (02-12-2026, usuario) P2: también durante la explicación de la DESCONCENTRACIÓN (pausa: el rival quieto, sin el cerebro)
-    return waitingForServe || this.m.guidedFirstReturn() || this.g8PushAt !== null || !!this.g8PushHold || (this.g8Point() === 1 && (this.m.phase === 'rally' || this.g8ServeHold()));
+    return waitingForServe || this.m.tutDirector.guidedFirstReturn() || this.g8PushAt !== null || !!this.g8PushHold || (this.g8Point() === 1 && (this.m.phase === 'rally' || this.g8ServeHold()));
   }
 
   tickG8(): string {
@@ -165,7 +166,7 @@ export class L8 {
         this.m.showZoneEntrance('player');
       }
       if (this.g8ZoneDone && now - this.g8At < G8_ZONE_MS) return G8_TEXT.zone;
-      if (this.m.guidedFirstReturn()) this.m.moveToGuidedServeRest();
+      if (this.m.tutDirector.guidedFirstReturn()) this.m.moveToGuidedServeRest();
       return this.m.meServes && (this.m.phase === 'serve' || this.m.phase === 'toss') ? SP_TEXT.serve : '';
     }
     // ---------------- P2: DESCONCENTRACIÓN (29-11-2026, usuario: rehecho)
@@ -204,5 +205,18 @@ export class L8 {
     this.m.time.delayedCall(1300, () => this.m.startPoint(false));
     return true;
   }
-
+  g8PausedPlayerSprites = new Set<Phaser.GameObjects.Sprite>();
+  g8PausedRivalSprites = new Set<Phaser.GameObjects.Sprite>();
+  g8FreezeActor(actor: Actor, paused: Set<Phaser.GameObjects.Sprite>, freeze: boolean) {
+    if (freeze) {
+      for (const sp of spritesIn(actor.ch)) {
+        if (sp.anims?.isPlaying && !sp.anims.isPaused) paused.add(sp);
+      }
+      actor.ch.freezePose();
+    } else {
+      // (02-12-2026, error al cambiar de personaje) la escena se reutiliza al reiniciar: sprites del partido anterior ya destruidos (sin anims)
+      for (const sp of paused) if (sp.anims?.isPaused) sp.anims.resume();
+      paused.clear();
+    }
+  }
 }

@@ -43,471 +43,455 @@ Qué métodos (y de qué TEMA, por su nombre) escriben cada campo de `MatchScene
 
 <!-- GENERADO: tabla de dueños (tools/match-owners.mjs). No editar a mano. -->
 
-Medido: 2026-12-14 · campos: **484** · con 3+ temas (puntos calientes): **68** · sin escrituras (solo se leen o se inicializan): 25
+Medido: 2026-12-14 · campos: **467** · con 3+ temas (puntos calientes): **68** · sin escrituras (solo se leen o se inicializan): 24
 
 | Campo | Línea | Escrituras | Temas | Quién escribe (hasta 6) |
 |---|---|---|---|---|
-| `bounces` | 1461 | 32 | **2v2, bot, duelo, escena, golpes, otros, poderes, puntos, red, saque, tutorial** | applyAllyShot, allyImpact, create, devDuelTest, devSkyTest, devSkyMeTest … (+24) |
-| `phase` | 619 | 33 | **duelo, escena, otros, poderes, puntos, red, saque, tutorial** | create, devDuelTest, devSkyTest, devSkyMeTest, g9cStartAtCombo, startPoint … (+21) |
-| `serving` | 1669 | 22 | **duelo, escena, golpes, poderes, puntos, red, saque, tutorial** | create, devDuelTest, devSkyTest, devSkyMeTest, g9cStartAtCombo, resetPointRally … (+10) |
-| `netHit` | 1425 | 14 | **bot, duelo, escena, golpes, otros, poderes, red, saque** | create, slowmoShot, dogShot, fireImpact, playerImpact, duelAutoHit … (+7) |
-| `infernoFlight` | 1616 | 18 | **2v2, bot, escena, otros, poderes, red** | applyAllyShot, allyImpact, create, devSkyTest, devSkyMeTest, infernoImpact … (+11) |
-| `infernoBounced` | 1667 | 11 | **2v2, bot, golpes, otros, poderes, red** | applyAllyShot, allyImpact, infernoImpact, fireImpact, playerImpact, checkBackWall … (+5) |
-| `serveClock` | 1690 | 9 | **duelo, escena, poderes, puntos, saque, tutorial** | create, devDuelTest, devSkyTest, devSkyMeTest, g9cStartAtCombo, startPoint … (+2) |
-| `maxLob` | 1545 | 6 | **duelo, escena, golpes, otros, red, tutorial** | duelLaunchLob, checkBackWall, playerHit, stageCamera, netApplyHit, L4.tickG4 |
-| `dashHit` | 1552 | 26 | **escena, golpes, otros, poderes, tutorial** | create, activateDashCore, startShadow, startJump, startWings, startMeteor … (+13) |
-| `rivalChargeT` | 1728 | 19 | **bot, duelo, escena, poderes, red** | create, duelStart, duelChargeFx, duelEnd, botUlti, botChargeTick … (+3) |
-| `infernoEl` | 1593 | 9 | **2v2, bot, escena, poderes, red** | applyAllyShot, create, infernoImpact, tickApocalipsis, legendFinalLaunch, legendFinish … (+3) |
-| `bot` | 534 | 8 | **bot, escena, otros, puntos, red** | pickRival, create, startPoint, asBot, net2ApplyHit |
-| `zonePushOn` | 1758 | 7 | **bot, combo, golpes, poderes, saque** | armComboPush, executeServe, resetPointZone, playerHit, applyBotShot |
-| `duelDefend` | 1438 | 6 | **bot, duelo, escena, golpes, saque** | create, duelLaunchLob, botDuelLunge, placeForServe, playerHit, botHit |
-| `maxLobWide` | 1547 | 5 | **duelo, escena, golpes, red, tutorial** | duelLaunchLob, playerHit, stageCamera, netApplyHit, L4.tickG4 |
-| `netHitPending` | 1383 | 5 | **bot, golpes, otros, red, saque** | recordHit, fireImpact, executeServe, applyBotShot, netFlushHit |
-| `faults` | 1673 | 12 | **escena, puntos, red, tutorial** | create, startPoint, serviceFault, guidePointEnd, netResume, L4.g4Retry … (+5) |
-| `returnShove` | 1756 | 8 | **golpes, otros, poderes, red** | recordHit, checkBackWall, resetPointZone, handleBounce, playerHit, net2ApplyHit … (+1) |
-| `ai` | 539 | 6 | **escena, otros, puntos, red** | pickRival, create, startPoint, net2ApplyHit |
-| `brain` | 537 | 6 | **escena, otros, puntos, red** | pickRival, create, startPoint, net2ApplyHit |
-| `comboArmed` | 1798 | 6 | **combo, golpes, otros, tutorial** | comboActivate, comboReset, playerImpact, startComboAgilityCine, playerHit, tickG9c |
-| `diagStateAt` | 20276 | 6 | **duelo, escena, red, red-diag** | tickDuel, fluPause, netSetup, NetDiag.diagReset |
-| `duelUsed` | 1432 | 5 | **duelo, escena, red, saque** | create, devDuelTest, duelStart, netRemoteDuelStart, placeForServe |
-| `maxPushOn` | 1754 | 5 | **bot, golpes, poderes, red** | resetPointZone, playerHit, applyBotShot, netApplyHit |
-| `remateRescue` | 1519 | 5 | **golpes, otros, poderes, saque** | placeForServe, remateRescueStart, stunRescueStart, recoverRacket |
-| `remateWhiffed` | 1498 | 5 | **escena, golpes, saque, tutorial** | placeForServe, stageLob, cancelRemateForSmash, remateHit, Scripted.spBotShot |
-| `superFlight` | 1585 | 5 | **escena, golpes, otros, poderes** | create, ultiStart, checkBackWall, playerHit, stageRender |
-| `zonePushLong` | 1760 | 5 | **bot, combo, golpes, poderes** | armComboPush, resetPointZone, playerHit, applyBotShot |
-| `botHitsPoint` | 12467 | 4 | **bot, golpes, puntos, tutorial** | recordHit, tutorialGuardPoint, botHit, L6.tickG6 |
-| `netHitA` | 810 | 4 | **bot, otros, red, saque** | fireImpact, executeServe, applyBotShot, netFlushHit |
-| `zonePushComboMs` | 1764 | 4 | **bot, combo, golpes, poderes** | armComboPush, resetPointZone, playerHit, applyBotShot |
-| `zonePushDistance` | 1762 | 4 | **bot, combo, golpes, poderes** | armComboPush, resetPointZone, playerHit, applyBotShot |
-| `autoPlay` | 3283 | 14 | **escena, tutorial, ui** | create, g9cStartAtCombo, makeAutoButton, resetPointTutorialRest, resetPointTutorialRedo, g9cStartReady … (+1) |
-| `legendFade` | 1653 | 14 | **escena, poderes, red** | create, startSlowmo, updateSlowmoHit, playDogDef, slowmoAbort, legendEnd … (+2) |
-| `netCineSeen` | 1454 | 9 | **duelo, escena, poderes** | create, legendRallyStart, apocStart, legendEnd, duelIntroEnd, tickDuel … (+3) |
-| `botRemateRoll` | 1515 | 8 | **bot, saque, tutorial** | placeForServe, tickG9c, canBotStartRemate, botRemateSteer, botSuperSmashSpot, L5.tickG5 … (+1) |
-| `flashCineActive` | 1429 | 7 | **escena, poderes, red** | create, flashReturn, netRemoteFlash |
-| `serveLet` | 1686 | 7 | **escena, red, saque** | create, resetPointServe, executeServe, serveLetCall, stageBall, net2ApplyHit … (+1) |
-| `serveNetLoss` | 1688 | 7 | **escena, red, saque** | create, resetPointServe, executeServe, stageBall, net2ApplyHit, netApplyHit |
-| `diagCause` | 20278 | 6 | **red, red-diag, saque** | placeForServe, netAnchor, netApplyHit, NetDiag.diagReset, NetDiag.diagTick |
-| `missionShot` | 843 | 6 | **escena, golpes, tutorial** | recordHit, create, playerHit, L4.tickG4 |
-| `paused` | 592 | 6 | **escena, red, ui** | create, openSurrender, closeSurrender, netHold, netHoldEnd |
-| `slowCam` | 1559 | 6 | **combo, escena, poderes** | create, tickComboPause, updateSlowmoHit, updateSlowDash, stageCamera |
-| `smashArmed` | 1462 | 6 | **escena, golpes, tutorial** | create, disarmUnusedSmash, activateSmash, playerHit, L4.g4Special, L5.g5Special |
-| `comboBlockHeld` | 1912 | 5 | **combo, escena, otros** | create, comboReset, startComboPause, clearComboPause, playerImpact |
-| `comboResponseSoundPending` | 1800 | 5 | **combo, golpes, otros** | comboActivate, comboReset, playerImpact, lungeShot, playerHit |
-| `dashRun` | 1564 | 5 | **escena, golpes, poderes** | create, startDashSprint, updateDashSprint, aerialDefensiveSwing |
-| `defensiveFxUntil` | 13405 | 5 | **golpes, otros, red** | forcedHit, alignDefensiveContact, hitFx, net2ApplyHit, netApplyHit |
-| `dropZeroBack` | 12264 | 5 | **escena, golpes, puntos** | recordHit, checkDropZeroBack, pointTo, stageBall |
-| `duelLungeRoll` | 1442 | 5 | **duelo, escena, saque** | create, duelLaunchLob, botDuelLunge, placeForServe |
-| `fluSkip` | 1456 | 5 | **duelo, escena, red-diag** | create, tickDuel, fluPause, NetDiag.fluTick |
-| `dropZeroCameBack` | 12266 | 4 | **escena, golpes, puntos** | startPoint, handleBounce, stageBall |
-| `netBallCatch` | 1397 | 4 | **escena, red, saque** | placeForServe, stageBall, netApplyHit |
-| `netFlashSwing` | 1428 | 4 | **escena, poderes, red** | create, netRemoteDog, netRemoteFlash, consumeRemoteFlashSwing |
-| `netSnap` | 1393 | 4 | **escena, red, saque** | create, placeForServe, netBotTick, netSlide |
-| `rallyForcedShot` | 1698 | 4 | **golpes, puntos, red** | recordHit, resetRallyClock, net2ApplyHit, netApplyHit |
-| `rallyOutMarkPending` | 1700 | 4 | **escena, golpes, puntos** | recordHit, create, startPoint, stageBall |
-| `slowCamX` | 1562 | 4 | **combo, escena, poderes** | create, tickComboPause, updateSlowmoHit |
-| `botDefTry` | 663 | 3 | **escena, golpes, puntos** | recordHit, pointTo, stageRival |
-| `botServeFaultPlanned` | 1681 | 3 | **bot, escena, saque** | create, executeServe, planBotServe |
-| `comboResistUntil` | 1814 | 3 | **combo, golpes, otros** | comboReset, playerImpact, playerHit |
-| `evServeKind` | 2090 | 3 | **eventos, puntos, saque** | resetMatchEventos, startPoint, executeServe |
-| `legendStunShownAt` | 1659 | 3 | **escena, poderes, red** | create, legendFinish, netBotStunned |
-| `netPlaced` | 1390 | 3 | **escena, puntos, saque** | create, placeForServe, pointTo |
-| `remateRecover` | 1500 | 3 | **escena, golpes, saque** | placeForServe, stagePlayer, remateHit |
-| `rivalComboArmed` | 3395 | 3 | **combo, escena, tutorial** | create, releaseBotCombo, resetPointTutorialRest |
-| `rivalSpecialUsed` | 816 | 3 | **bot, poderes, puntos** | startPoint, botUlti, botHit |
-| `skinSwapping` | 2054 | 3 | **combo, escena, otros** | create, toggleSkinPicker, toggleRivalComboPicker |
-| `netApplying` | 1381 | 12 | 2v2, red | applyAllyShot, allyImpact, net2ApplyHit, netApplyHit, netApplyAction, netApplyPoint |
-| `smashSnd` | 641 | 9 | golpes, tutorial | disarmUnusedSmash, activateSmash, resetPointSmash, playerHit, L4.g4Special, L5.g5Special |
-| `netDeferred` | 1458 | 8 | escena, red | create, netRemoteDog, netRemoteLegend, netRemoteDefensive, netEndRemoteCine, netRemoteFlash … (+2) |
-| `netRemoteCine` | 1427 | 8 | escena, red | create, netRemoteDog, netRemoteLegend, netRemoteDefensive, netEndRemoteCine, netRemoteFlash … (+2) |
-| `netLastMsgAt` | 20141 | 7 | escena, red | create, netSetup, netResume, net2OnState |
-| `netRemote` | 1410 | 7 | poderes, red | playDogDef, netSetup, netRemoteDefensive, netRemoteWarp, netEndBotFly, netPlaceRemote … (+1) |
-| `ultiOwner` | 1622 | 7 | escena, poderes | create, ultiStart, ultiBlocked, ultiTick, ultiAcceptRemote, resetPointUlti |
-| `botRun` | 16008 | 6 | bot, tutorial | steerBotToBall, moveToGuidedServeRest, L6.tickG6, L7.tickG7 |
-| `g9St` | 16323 | 6 | otros, tutorial | fireImpact, resetPointTutorial, guidedReturnServe, tickG9 |
-| `allyDashBall` | 834 | 5 | 2v2, puntos | allyDefensiveCheck, applyAllyShot, allyImpact, startPoint |
-| `legendTodo` | 1661 | 5 | escena, poderes | create, legendCharge, legendRelease, legendFinish, legendEnd |
-| `net2MateArmed` | 7600 | 5 | escena, red | create, resetPointNet, net2ApplyAction |
-| `netRivalArmed` | 7596 | 5 | escena, red | create, resetPointNet, netApplyHit, netApplyAction |
-| `netRivalSmashEl` | 1602 | 5 | escena, red | create, net2ApplyAction, netApplyAction, netRemoteSmashCine |
-| `playerDizzy` | 1752 | 5 | otros, poderes | skyLaunch, playerImpact, renderActors, stunRescueStart |
-| `shotsThisPoint` | 639 | 5 | golpes, tutorial | recordHit, g9cStartAtCombo, feedLessonBall, L2.feedPracticeReturn, Scripted.spBotShot |
-| `slowCamHold` | 1560 | 5 | escena, poderes | create, updateSlowmoHit, slowmoAbort, updateSlowDash |
-| `superArmed` | 1531 | 5 | escena, golpes | create, disarmUnusedSmash, activateSmash, playerHit, stageLob |
-| `allyDash` | 833 | 4 | 2v2, puntos | allyMove, allyDefensive, allyImpact, startPoint |
-| `allyRemote` | 804 | 4 | escena, red | create, net2MateAway, net2Promoted, net2MateBack |
-| `apocVictim` | 1633 | 4 | escena, poderes | create, legendRelease, apocVictimTick |
-| `autoServeT` | 3293 | 4 | otros, ui | makeAutoButton, autoTick |
-| `botKit` | 1607 | 4 | escena, otros | useRivalKit, preload |
-| `charge` | 1708 | 4 | escena, golpes | create, toggleCharge, stopCharge, updateCharge |
-| `chargeFull` | 1709 | 4 | escena, golpes | create, toggleCharge, stopCharge, updateCharge |
-| `comboAgilityDive` | 1802 | 4 | combo, golpes | comboActivate, comboReset, playerLunge, startComboAgilityCine |
-| `comboGestureAim` | 1931 | 4 | combo, golpes | comboReset, resolveComboGesture, lungeShot, playerHit |
-| `comboReadyPending` | 1945 | 4 | combo, tutorial | comboCharge, comboReady, comboReset, resetPointTutorialRest |
-| `g9cSkipPending` | 3477 | 4 | escena, tutorial | create, resetPointTutorialRest, tickG9c |
-| `guidedServeRestHeld` | 16233 | 4 | escena, tutorial | create, guidedReturnServe, holdGuidedServeRest, L8.g8Reset |
-| `netBotLockUntil` | 1414 | 4 | escena, red | create, netRemoteLunge, netRemoteDefensive, netRemoteWarp |
-| `netForceAuthority` | 1385 | 4 | poderes, saque | tossFault, ballWatchdog |
-| `netRemateGrade` | 21905 | 4 | red, saque | placeForServe, netApplyHit, netRemoteRemate |
-| `netWeak` | 20143 | 4 | escena, red | create, netHold, netSignalTick |
-| `playerCombo` | 1795 | 4 | combo, tutorial | comboCharge, comboActivate, comboReset, resetPointTutorialRest |
-| `rallyRemaining` | 1697 | 4 | puntos, red | resetRallyClock, tickRallyClock, netApplyAction |
-| `resistAura` | 9798 | 4 | escena, poderes | create, resistAuraFx, resistShieldClear, resistShieldBurst |
-| `slowmoActive` | 7369 | 4 | escena, poderes | create, startSlowmo, updateSlowmoHit, slowmoAbort |
-| `ultiLanded` | 1624 | 4 | escena, poderes | create, ultiStart, ultiHit, resetPointUlti |
-| `ultiVictim` | 1623 | 4 | escena, poderes | create, ultiStart, ultiHit, resetPointUlti |
-| `wdAt` | 19800 | 4 | otros, poderes | ballWatchdog, wdTouch |
-| `apoc` | 1631 | 3 | escena, poderes | create, apocStart, legendEnd |
-| `botDiveTo` | 4166 | 3 | bot, combo | startBotCombo, botAgilityDive |
-| `botPlan` | 1682 | 3 | otros, puntos | startPoint, catchBall |
-| `charging` | 1706 | 3 | escena, golpes | create, toggleCharge, stopCharge |
-| `comboAgilitySide` | 1932 | 3 | combo, golpes | comboReset, resolveComboGesture, playerHit |
-| `comboSpinSide` | 16484 | 3 | combo, golpes | resolveComboGesture, tickComboPause, playerHit |
-| `comboStrengthSide` | 1929 | 3 | combo, golpes | comboReset, resolveComboGesture, playerHit |
-| `defBallHold` | 6027 | 3 | otros, poderes | activateDash, releaseDefHold |
-| `dialog` | 591 | 3 | escena, ui | create, openSurrender, closeSurrender |
-| `dogDef` | 1557 | 3 | escena, poderes | create, playDogDef, endDogDef |
-| `duel` | 1431 | 3 | duelo, escena | create, duelStart, duelEnd |
-| `duelCamK` | 1446 | 3 | duelo, escena | duelCamera, stageCamera |
-| `finaleBall` | 12239 | 3 | escena, puntos | init, stepFinaleBall, pointTo |
-| `infernoPending` | 1614 | 3 | escena, poderes | create, infernoImpact |
-| `lastDirAt` | 613 | 3 | escena, tutorial | stagePlayer, L5.tickG5 |
-| `legend` | 1628 | 3 | escena, poderes | create, legendCharge, legendEnd |
-| `lessonAim` | 609 | 3 | escena, tutorial | init, lessonAuto, lessonPlayerHit |
-| `likeSink` | 2058 | 3 | escena, otros | likeData, init |
-| `lungeAt` | 13523 | 3 | golpes, puntos | resetPointRally, playerLunge, lungeShot |
-| `netBotFly` | 1421 | 3 | bot, red | botFly, netRemoteDefensive, netEndBotFly |
-| `netNextSecond` | 1387 | 3 | puntos, saque | startPoint, serveLetCall, serviceFault |
-| `netPendingToss` | 1423 | 3 | puntos, red | startPoint, netResume, netApplyAction |
-| `netPrevSmp` | 1395 | 3 | escena, red | create, netBotTick, netAnchor |
-| `netRivalInferno` | 1595 | 3 | escena, red | create, net2ApplyAction, netApplyAction |
-| `rallyElapsed` | 1696 | 3 | puntos, tutorial | resetRallyClock, tickRallyClock, L8.tickG8 |
-| `remateWhiffBlock` | 1509 | 3 | golpes, saque | placeForServe, checkHits, remateHit |
-| `remoteComboUntil` | 1937 | 3 | combo, red | netSetup, netRemoteComboPause, clearRemoteComboPause |
-| `rivalChargeSnd` | 1736 | 3 | escena, golpes | create, rivalChargeFx |
-| `rivalComboPicker` | 3396 | 3 | combo, escena | create, toggleRivalComboPicker |
-| `rivalSpinAim` | 4097 | 3 | bot, combo | startComboPause, applyBotShot |
-| `rivalTestPending` | 16425 | 3 | escena, tutorial | create, resetPointTutorialRest, tickG9c |
-| `serveContactDone` | 1671 | 3 | otros, saque | resetPointServe, executeServe, catchBall |
-| `serveHint` | 1675 | 3 | escena, saque | create, showServeHint, hideServeHint |
-| `serveReceiver` | 1116 | 3 | golpes, saque | recordHit, placeForServe |
-| `skinPicker` | 3332 | 3 | escena, otros | create, toggleSkinPicker |
-| `_lastHitter` | 637 | 2 | golpes, saque | recordHit, tossFault |
-| `ally` | 744 | 2 | 2v2, escena | resetMatchDoubles, create |
-| `botDropZeroAt` | 1525 | 2 | bot, escena | init, botHit |
-| `botMissAt` | 12468 | 2 | puntos, tutorial | tutorialGuardPoint, tickG9c |
-| `botName` | 528 | 2 | escena, red | init, netSetup |
-| `botNetPoint` | 1523 | 2 | escena, saque | init, placeForServe |
-| `botRemateGame` | 1517 | 2 | bot, escena | create, startBotRemate |
-| `botRunTo` | 15968 | 2 | bot, escena | steerBotToBall, stageRival |
-| `botServeFaults` | 1680 | 2 | escena, puntos | create, serviceFault |
-| `comboSpinBulge` | 1920 | 2 | combo, golpes | resolveComboGesture, playerHit |
-| `coverKey` | 19616 | 2 | escena, otros | init, releaseCover |
-| `duelLobUntil` | 1445 | 2 | duelo, red | duelLaunchLob, netApplyHit |
-| `ev` | 2086 | 2 | escena, eventos | resetMatchEventos, create |
-| `evFx` | 2087 | 2 | escena, eventos | resetMatchEventos, create |
-| `evHud` | 2088 | 2 | escena, eventos | resetMatchEventos, create |
-| `g9cBotTweensPaused` | 16461 | 2 | escena, tutorial | create, g9cRivalStill |
-| `guideCheckObjs` | 17048 | 2 | otros, tutorial | resetMatchGuideUi, keepCheckBehind |
-| `lastActorBySide` | 1528 | 2 | escena, golpes | recordHit, create |
-| `legendDropHitUntil` | 1657 | 2 | escena, poderes | create, legendFinish |
-| `lessonAsked` | 607 | 2 | escena, tutorial | init, lessonOnFeed |
-| `lessonStep` | 605 | 2 | escena, tutorial | init, lessonPlayerHit |
-| `netLastState` | 1407 | 2 | escena, red | create, netSendState |
-| `netPingAt` | 20220 | 2 | escena, red | create, netPingTick |
-| `netPlacedAt` | 1391 | 2 | escena, saque | create, placeForServe |
-| `netPtOff` | 1401 | 2 | escena, red | create, netResume |
-| `netRtt` | 20219 | 2 | escena, red | create, netOnPong |
-| `netStopRepeat` | 1399 | 2 | escena, red | create, netSendState |
-| `perfectStreak` | 1721 | 2 | escena, golpes | create, playerHit |
-| `rallyDanger` | 1695 | 2 | escena, puntos | create, drawRallyDanger |
-| `remoteComboActor` | 1938 | 2 | combo, red | netRemoteComboPause, clearRemoteComboPause |
-| `remoteComboFrozen` | 21869 | 2 | combo, red | netRemoteComboPause, resumeRemoteComboFrozen |
-| `remoteComboFx` | 21840 | 2 | combo, red | netRemoteComboPause, clearRemoteComboFx |
-| `rivalActors` | 747 | 2 | 2v2, escena | resetMatchDoubles, create |
-| `rivalBrains` | 748 | 2 | 2v2, escena | resetMatchDoubles, create |
-| `rivalComboTest` | 3394 | 2 | escena, tutorial | create, resetPointTutorialRest |
-| `rivalRingGold` | 1727 | 2 | escena, golpes | create, rivalChargeFx |
-| `rivalSpinCamOut` | 1789 | 2 | combo, escena | botComboContact, stageCamera |
-| `serveControlsOn` | 527 | 2 | escena, saque | init, setServeUi |
-| `skyBallHidden` | 2949 | 2 | poderes, saque | skyLaunch, placeForServe |
-| `smashFlightEl` | 1599 | 2 | escena, golpes | create, setSmashFlight |
-| `spinCamOut` | 1787 | 2 | escena, golpes | playerHit, stageCamera |
-| `tornadoImg` | 1640 | 2 | escena, poderes | create, tickHurricaneLift |
-| `tutPointsWon` | 602 | 2 | escena, puntos | init, pointTo |
-| `winGoalShown` | 15823 | 2 | puntos, tutorial | resetMatchTutorial, startPoint |
-| `g9cSt` | 16423 | 18 | tutorial | g9cStartAtCombo, resetPointTutorialRest, g9cStartReady, tickG9c |
-| `guideHand` | 523 | 11 | tutorial | resetMatchGuideUi, tickGuide |
-| `spForceSpecial` | 15936 | 8 | tutorial | tickG9c, L5.tickG5, Scripted.spBotShot, Scripted.tickScripted |
-| `g9cHold` | 16420 | 6 | tutorial | resetPointTutorial, resetPointTutorialRedo, g9cStartReady, tickG9c |
-| `g9HeldBall` | 16324 | 4 | tutorial | resetPointTutorialRest, g9CheckHit, tickG9 |
-| `g9ShotPlaced` | 16325 | 4 | tutorial | resetPointTutorialRest, g9CheckHit, tickG9 |
-| `lobCurve` | 1549 | 4 | golpes | playerHit |
-| `rallyStillT` | 17605 | 4 | puntos | resetRallyClock, tickRallyClock |
-| `ambienteHint` | 1740 | 3 | escena | preload, init, create |
-| `autoContactT` | 3297 | 3 | otros | autoMoveVector |
-| `birdPerch` | 3913 | 3 | otros | drawCourt, launchBird |
-| `botChargeMove` | 15501 | 3 | bot | botChargeTick |
-| `botChargeStill` | 15500 | 3 | bot | botChargeTick |
-| `botDashFx` | 1418 | 3 | escena | stageRival |
-| `botDefTrace` | 13335 | 3 | bot | botDefLog, botDefLogDecision |
-| `chargeFullAt` | 1579 | 3 | golpes | toggleCharge, updateCharge, playerHit |
-| `chargeSnd` | 1734 | 3 | golpes | toggleCharge, stopCharge |
-| `comboAbsorbAt` | 1948 | 3 | combo | comboCharge, comboReady, comboReset |
-| `comboReadyBurstToken` | 1941 | 3 | combo | comboActivate, comboReset, comboReadyBurst |
-| `comboTapAt` | 4442 | 3 | golpes | hitTap |
-| `comboWhiteToken` | 1939 | 3 | combo | comboWhitePulse, comboReadyBurst, clearComboWhite |
-| `g9cAt` | 16428 | 3 | tutorial | g9cStartReady, tickG9c |
-| `g9cClock` | 16429 | 3 | tutorial | resetPointTutorialRedo, g9cStartReady, tickG9c |
-| `guideNotice` | 526 | 3 | tutorial | resetMatchTutorial, tickGuide, L2.l2AimTick |
-| `guideZonePts` | 522 | 3 | tutorial | resetMatchGuideUi, tickGuide |
-| `guideZoneSuccess` | 17049 | 3 | tutorial | resetMatchGuideUi, guideCheck |
-| `legendGrow` | 1655 | 3 | poderes | tickLegend, legendEnd |
-| `lobOwner` | 1466 | 3 | golpes | lobOwnerTick |
-| `lobZoomK` | 1543 | 3 | escena | create, stageCamera |
-| `netBotDash` | 1416 | 3 | red | netBotTick, netApplyAction |
-| `rallyZeroT` | 17607 | 3 | puntos | resetRallyClock, tickRallyClock |
-| `remateFall` | 1507 | 3 | golpes | remateHit, endRemateFall, aerialDefensiveSwing |
-| `rivalKits` | 822 | 3 | escena | preload |
-| `rivalSpriteOn` | 1713 | 3 | golpes | rivalChargeFx |
-| `serveAutoOnce` | 3295 | 3 | saque | tickServeClock |
-| `serveDirect` | 1541 | 3 | saque | resetPointServe, onServeButton, executeServe |
-| `slowDimA` | 7482 | 3 | poderes | resetMatchSlowDash, updateSlowDash |
-| `allyKit` | 823 | 2 | escena | preload |
-| `allyName` | 749 | 2 | escena | init |
-| `apocJoyHidden` | 9497 | 2 | poderes | apocHideUi |
-| `autoChargeWant` | 3298 | 2 | otros | autoTick |
-| `ballHidden` | 2947 | 2 | escena | create, stageBall |
-| `ballPulseAt` | 17024 | 2 | otros | tickBallPulse |
-| `botChargeUsed` | 15499 | 2 | bot | botChargeTick |
-| `botHoldBall` | 6059 | 2 | bot | botDefHeld |
-| `botPoseHeld` | 448 | 2 | tutorial | tickGuide |
-| `botPoseLocked` | 16517 | 2 | tutorial | tickGuide, L8.g8Reset |
-| `botRemate` | 1511 | 2 | bot | startBotRemate, endBotRemate |
-| `chargeSpriteOn` | 1712 | 2 | golpes | toggleCharge, renderCharge |
-| `comboControlsHidden` | 1933 | 2 | combo | startComboPause, clearComboPause |
-| `comboFullAt` | 1947 | 2 | combo | comboCharge, comboReset |
-| `comboGesturePerfect` | 1914 | 2 | combo | startComboPause, tickComboPause |
-| `comboGestureSub` | 1935 | 2 | tutorial | showComboGestureTutorial, hideComboGestureTutorial |
-| `comboGestureTitle` | 1934 | 2 | tutorial | showComboGestureTutorial, hideComboGestureTutorial |
-| `comboPause` | 1816 | 2 | combo | startComboPause, clearComboPause |
-| `comboReadyGlow` | 1943 | 2 | combo | startComboReadyGlow, stopComboReadyGlow |
-| `contactClock` | 1577 | 2 | escena | create, stageBall |
-| `defDimState` | 7075 | 2 | ui | defDim |
-| `diagPausedLogged` | 20282 | 2 | escena | stagePause |
-| `duelCtl` | 568 | 2 | duelo | duelControls |
-| `duelFrozen` | 1440 | 2 | duelo | duelLaunchLob, releaseDuelActors |
-| `duelHidden` | 546 | 2 | duelo | duelHideButtons |
-| `duelHudK` | 1449 | 2 | duelo | duelHudSync |
-| `duelZoomAmt` | 1448 | 2 | duelo | duelStart, duelCamera |
-| `entering` | 2775 | 2 | otros | entranceWalk |
-| `epicPoint` | 1437 | 2 | golpes | recordHit, playerHit |
-| `flu` | 20273 | 2 | red-diag | NetDiag.fluTick, NetDiag.diagReset |
-| `g9cCtrlHidden` | 17435 | 2 | tutorial | resetMatchTutorial, tickGuideDim |
-| `g9cSkipAt` | 3478 | 2 | tutorial | resetPointTutorialRest |
-| `g9RacketLandedAt` | 16326 | 2 | tutorial | resetPointTutorialRest, tickG9 |
-| `guideDim` | 521 | 2 | tutorial | resetMatchTutorial, tickGuideDim |
-| `guideTapBox` | 525 | 2 | tutorial | resetMatchGuideUi, tickGuide |
-| `guideText` | 451 | 2 | tutorial | resetMatchTutorial, tickGuide |
-| `guideZone` | 519 | 2 | tutorial | resetMatchTutorial, tickGuide |
-| `lobOwnerRx` | 1467 | 2 | golpes | lobOwnerTick |
-| `maxLobK` | 1550 | 2 | escena | stageCamera |
-| `netBallHoldUntil` | 6030 | 2 | red | netSetup, netApplyAction |
-| `netHoldUi` | 20066 | 2 | red | netHold, netHoldEnd |
-| `netLungeAt` | 20187 | 2 | red | netRemoteLunge, netRemoteDefensive |
-| `netRemateHoldUntil` | 21903 | 2 | red | netRemoteRemate |
-| `netRemateOn` | 21803 | 2 | red | netRemoteRemate |
-| `netRemateRing` | 21893 | 2 | red | netRemoteRemate |
-| `netRemateT` | 21894 | 2 | red | netBotTick, netRemoteRemate |
-| `prepBallHoldUntil` | 6032 | 2 | otros | startWings |
-| `rallyZeroLogged` | 19796 | 2 | puntos | resetRallyClock, tickRallyClock |
-| `remateCine` | 1492 | 2 | golpes | startRemate, endRemate |
-| `rematePoseAt` | 1502 | 2 | golpes | startRemate, tickRemate |
-| `remateShot` | 1494 | 2 | golpes | remateHit |
-| `ringGold` | 1710 | 2 | golpes | toggleCharge, renderCharge |
-| `rival2Name` | 750 | 2 | escena | init |
-| `rivalCueKey` | 4200 | 2 | combo | tickRivalComboCue, comboReset |
-| `serveJumpState` | 1663 | 2 | saque | serveJump, tickServeJump |
-| `shadowRun` | 6215 | 2 | poderes | startShadow, endShadowRun |
-| `simClock` | 1573 | 2 | escena | create, stageSend |
-| `simRealAt` | 1575 | 2 | escena | create, stageSend |
-| `slowDash` | 7475 | 2 | poderes | resetMatchSlowDash, updateSlowDash |
-| `slowDim` | 7481 | 2 | poderes | resetMatchSlowDash, updateSlowDash |
-| `smashImpactBounced` | 1600 | 2 | golpes | setSmashFlight, bounceFx |
-| `tornadoSnd` | 13053 | 2 | otros | tornadoSndStart, tornadoSndStop |
-| `ultiSeenAt` | 1626 | 2 | poderes | ultiStart, ultiTick |
-| `wdKey` | 19799 | 2 | poderes | ballWatchdog |
-| `allyBrain` | 814 | 1 | escena | create |
-| `allyDefKey` | 836 | 1 | 2v2 | allyDefensiveCheck |
-| `allyTossAt` | 787 | 1 | puntos | startPoint |
-| `ambientClock` | 15989 | 1 | escena | create |
-| `ambienteFrame` | 1739 | 1 | otros | drawCourt |
-| `ambienteKey` | 1737 | 1 | otros | drawCourt |
-| `apocHidden` | 9496 | 1 | poderes | apocHideUi |
-| `apocHudWas` | 9498 | 1 | poderes | apocHideUi |
-| `aura` | 1704 | 1 | escena | create |
-| `autoAbilFor` | 3300 | 1 | otros | autoTick |
-| `autoAimAt` | 3291 | 1 | otros | autoTick |
-| `autoBtn` | 3284 | 1 | escena | create |
-| `autoGap` | 3292 | 1 | otros | autoMoveVector |
-| `backWall` | 1569 | 1 | otros | drawCourt |
-| `ball` | 535 | 1 | escena | create |
-| `ballPulse` | 17023 | 1 | otros | tickBallPulse |
-| `baseScrollX` | 610 | 1 | ui | layout |
-| `board` | 1952 | 1 | ui | createHud |
-| `botAura` | 1460 | 1 | escena | create |
-| `botChargeKey` | 15498 | 1 | bot | botChargeTick |
-| `botComboSlowUntil` | 4231 | 1 | combo | botComboContact |
-| `botDefLogHead` | 13336 | 1 | bot | botDefLog |
-| `botEmotes` | 1612 | 1 | escena | preload |
-| `botHoldUntil` | 6058 | 1 | bot | botDefHeld |
-| `botProd` | 1521 | 1 | escena | init |
-| `botRank` | 2056 | 1 | escena | init |
-| `botRollKey` | 14931 | 1 | bot | botSmashRoll |
-| `botRollWant` | 14932 | 1 | bot | botSmashRoll |
-| `botServeY` | 1683 | 1 | puntos | startPoint |
-| `botSuperSmashAt` | 13432 | 1 | bot | showBotSuperSmash |
-| `chargeAt` | 1580 | 1 | golpes | updateCharge |
-| `chargeAura` | 1717 | 1 | escena | create |
-| `chargeKind` | 1730 | 1 | escena | create |
-| `chargeMeter` | 1716 | 1 | escena | create |
-| `chargeRing` | 1714 | 1 | escena | create |
-| `chargeSparks` | 1718 | 1 | escena | create |
-| `chargeSprite` | 1731 | 1 | escena | create |
-| `cine` | 1587 | 1 | escena | create |
-| `coach` | 596 | 1 | escena | create |
-| `colorStyle` | 19361 | 1 | escena | create |
-| `comboActivatedAt` | 1804 | 1 | combo | comboActivate |
-| `comboGestureHand` | 1936 | 1 | tutorial | hideComboGestureTutorial |
-| `comboGestureScore` | 1916 | 1 | combo | tickComboPause |
-| `comboHud` | 1793 | 1 | ui | createHud |
-| `comboNoFigure` | 1918 | 1 | combo | tickComboPause |
-| `comboSpinBulgeLast` | 1921 | 1 | golpes | playerHit |
-| `controlsBackdrop` | 1950 | 1 | ui | layout |
-| `controlsDim` | 13107 | 1 | ui | setControlsDim |
-| `dashBtn` | 542 | 1 | escena | create |
-| `dashFx` | 1565 | 1 | escena | create |
-| `defHoldUntil` | 6028 | 1 | poderes | activateDash |
-| `diag` | 20271 | 1 | red | netSetup |
-| `diagDef` | 20280 | 1 | red | netRemoteDefensive |
-| `dizzy` | 1741 | 1 | escena | create |
-| `dizzyP` | 1743 | 1 | escena | create |
-| `doubles` | 743 | 1 | escena | init |
-| `dropZeroFx` | 1537 | 1 | escena | create |
-| `duelAimPin` | 10677 | 1 | duelo | duelAimStart |
-| `duelCamMid` | 1452 | 1 | duelo | duelStart |
-| `duelTestBtn` | 3288 | 1 | escena | create |
-| `duo` | 752 | 1 | escena | init |
-| `elementFx` | 1535 | 1 | escena | create |
-| `emotes` | 588 | 1 | escena | create |
-| `energyCine` | 1629 | 1 | escena | create |
-| `energyImpact` | 1636 | 1 | escena | create |
-| `evMap` | 2085 | 1 | escena | init |
-| `fire` | 1591 | 1 | escena | create |
-| `fluStarved` | 20275 | 1 | red | netBotTick |
-| `g9cAimedShot` | 16482 | 1 | tutorial | g9cAssureReturn |
-| `g9cRivalPose` | 450 | 1 | tutorial | g9cFreezeRivalPose |
-| `g9PowerOk` | 1649 | 1 | otros | liveAbilityTick |
-| `ghosts` | 1590 | 1 | escena | create |
-| `guide` | 248 | 1 | escena | init |
-| `guideFooterDim` | 17445 | 1 | tutorial | tickGuideUiDim |
-| `guideUiDim` | 17433 | 1 | tutorial | resetMatchTutorial |
-| `hitDbg` | 746 | 1 | escena | create |
-| `hud` | 1792 | 1 | ui | createHud |
-| `hurDash` | 1567 | 1 | escena | create |
-| `inferno` | 1589 | 1 | escena | create |
-| `initData` | 2053 | 1 | escena | init |
-| `intro2v2` | 2777 | 1 | escena | init |
-| `joy` | 541 | 1 | escena | create |
-| `keys` | 617 | 1 | escena | create |
-| `lesson` | 604 | 1 | escena | init |
-| `likeQueue` | 2059 | 1 | escena | init |
-| `liveLock` | 1647 | 1 | otros | liveAbilityTick |
-| `liveLockAt` | 1650 | 1 | otros | liveAbilityTick |
-| `lob` | 1464 | 1 | escena | create |
-| `lobMarker` | 1529 | 1 | escena | create |
-| `lobVignette` | 1584 | 1 | escena | create |
-| `missions` | 842 | 1 | escena | create |
-| `net` | 1379 | 1 | escena | init |
-| `net2BotSend` | 808 | 1 | escena | create |
-| `net2HostHitAt` | 812 | 1 | red | netFlushHit |
-| `net2MateEl` | 7601 | 1 | red | net2ApplyAction |
-| `net2Rem` | 806 | 1 | escena | create |
-| `net2ServeCache` | 789 | 1 | red | net2ServerIsHost |
-| `netPrev` | 1408 | 1 | red | netSendState |
-| `netRemateCz` | 21901 | 1 | red | netRemoteRemate |
-| `netRemateDur` | 21895 | 1 | red | netRemoteRemate |
-| `netRemateLabel` | 1513 | 1 | red | netRemoteRemate |
-| `netStateAt` | 1388 | 1 | red | netSendState |
-| `netTestOn` | 1451 | 1 | saque | placeForServe |
-| `netView` | 1604 | 1 | otros | drawCourt |
-| `passiveAgility` | 625 | 1 | escena | create |
-| `passivePrecision` | 626 | 1 | escena | create |
-| `passiveResistOn` | 632 | 1 | escena | create |
-| `passiveSpin` | 630 | 1 | escena | create |
-| `passiveStrength` | 628 | 1 | escena | create |
-| `pets` | 533 | 1 | escena | create |
-| `player` | 531 | 1 | escena | create |
-| `pointStats` | 1527 | 1 | escena | create |
-| `powerFooterDim` | 17446 | 1 | poderes | tickPowerUiDim |
-| `racketArrow` | 19459 | 1 | poderes | drawRacketArrow |
-| `rallyCountdown` | 1694 | 1 | escena | create |
-| `rallyZeroAt` | 19798 | 1 | puntos | tickRallyClock |
-| `rivalAura` | 1725 | 1 | escena | create |
-| `rivalChargeKind` | 1732 | 1 | escena | create |
-| `rivalChargeSprite` | 1733 | 1 | escena | create |
-| `rivalComboBtn` | 3392 | 1 | escena | create |
-| `rivalCover` | 919 | 1 | 2v2 | doublesTick |
-| `rivalLevel` | 530 | 1 | escena | init |
-| `rivalPick` | 754 | 1 | escena | init |
-| `rivalRing` | 1726 | 1 | escena | create |
-| `rivalSparks` | 1723 | 1 | escena | create |
-| `rtestAimed` | 16427 | 1 | tutorial | tickG9c |
-| `score` | 540 | 1 | escena | create |
-| `serveAI` | 1678 | 1 | escena | create |
-| `serveAim` | 1703 | 1 | escena | create |
-| `serveBox` | 1674 | 1 | saque | computeServeBox |
-| `serveClockText` | 1691 | 1 | escena | create |
-| `serveCountdown` | 1693 | 1 | escena | create |
-| `serveCtl` | 1677 | 1 | escena | create |
-| `serveNormalBtn` | 1701 | 1 | escena | create |
-| `server` | 620 | 1 | saque | placeForServe |
-| `serveSpinBtn` | 1702 | 1 | escena | create |
-| `serveTag` | 1539 | 1 | escena | create |
-| `serveZone` | 1685 | 1 | puntos | startPoint |
-| `sideScoreMarker` | 589 | 1 | poderes | flashSideScoreMarker |
-| `sideScoreMarkerTimer` | 590 | 1 | poderes | flashSideScoreMarker |
-| `skinBtn` | 3504 | 1 | escena | create |
-| `skyHidden` | 9491 | 1 | poderes | skyHideUi |
-| `skyMeBtn` | 3286 | 1 | escena | create |
-| `slowMo` | 1496 | 1 | poderes | setSlowMo |
-| `smashBtn` | 543 | 1 | escena | create |
-| `smashDim` | 19018 | 1 | golpes | rivalSmashDim |
-| `smashEl` | 1597 | 1 | escena | create |
-| `smashGlow` | 7598 | 1 | escena | create |
-| `smoke` | 1533 | 1 | escena | create |
-| `spectatorsCheer` | 12472 | 1 | otros | drawCourt |
-| `stunFog` | 3287 | 1 | escena | create |
-| `stunLockOn` | 1642 | 1 | escena | stagePlayer |
-| `surrenderBtn` | 544 | 1 | escena | create |
-| `testBtn` | 3285 | 1 | escena | create |
-| `timingRing` | 1720 | 1 | escena | create |
-| `tornado` | 1638 | 1 | escena | create |
-| `tossFromDy` | 1665 | 1 | saque | beginToss |
-| `tut` | 17695 | 1 | escena | init |
-| `tutMissions` | 598 | 1 | escena | init |
-| `tutMissionsRequired` | 600 | 1 | escena | init |
-| `tutorial` | 594 | 1 | escena | init |
-| `tutorialBetMissAt` | 12469 | 1 | puntos | tutorialGuardPoint |
-| `vertDir` | 615 | 1 | escena | stagePlayer |
-| `vertSince` | 616 | 1 | escena | stagePlayer |
-| `wallFx` | 1570 | 1 | escena | create |
-| `windSphere` | 1651 | 1 | escena | create |
-| `zone` | 622 | 1 | escena | create |
-| `zoneFx` | 634 | 1 | escena | create |
-| `zoneLevels` | 623 | 1 | escena | create |
-| `zoneLook` | 636 | 1 | escena | create |
+| `bounces` | 1198 | 32 | **2v2, bot, duelo, escena, golpes, otros, poderes, puntos, red, saque, tutorial** | applyAllyShot, allyImpact, create, devDuelTest, devSkyTest, devSkyMeTest … (+24) |
+| `phase` | 367 | 33 | **duelo, escena, otros, poderes, puntos, red, saque, tutorial** | create, devDuelTest, devSkyTest, devSkyMeTest, startPoint, beginToss … (+21) |
+| `serving` | 1406 | 22 | **duelo, escena, golpes, poderes, puntos, red, saque, tutorial** | create, devDuelTest, devSkyTest, devSkyMeTest, resetPointRally, executeServe … (+10) |
+| `netHit` | 1162 | 14 | **bot, duelo, escena, golpes, otros, poderes, red, saque** | create, slowmoShot, dogShot, fireImpact, playerImpact, duelAutoHit … (+7) |
+| `infernoFlight` | 1353 | 18 | **2v2, bot, escena, otros, poderes, red** | applyAllyShot, allyImpact, create, devSkyTest, devSkyMeTest, infernoImpact … (+11) |
+| `infernoBounced` | 1404 | 11 | **2v2, bot, golpes, otros, poderes, red** | applyAllyShot, allyImpact, infernoImpact, fireImpact, playerImpact, checkBackWall … (+5) |
+| `serveClock` | 1427 | 9 | **duelo, escena, poderes, puntos, saque, tutorial** | create, devDuelTest, devSkyTest, devSkyMeTest, startPoint, executeServe … (+2) |
+| `maxLob` | 1282 | 6 | **duelo, escena, golpes, otros, red, tutorial** | duelLaunchLob, checkBackWall, playerHit, stageCamera, netApplyHit, L4.tickG4 |
+| `dashHit` | 1289 | 26 | **escena, golpes, otros, poderes, tutorial** | create, activateDashCore, startShadow, startJump, startWings, startMeteor … (+13) |
+| `rivalChargeT` | 1465 | 19 | **bot, duelo, escena, poderes, red** | create, duelStart, duelChargeFx, duelEnd, botUlti, botChargeTick … (+3) |
+| `infernoEl` | 1330 | 9 | **2v2, bot, escena, poderes, red** | applyAllyShot, create, infernoImpact, tickApocalipsis, legendFinalLaunch, legendFinish … (+3) |
+| `bot` | 282 | 8 | **bot, escena, otros, puntos, red** | pickRival, create, startPoint, asBot, net2ApplyHit |
+| `zonePushOn` | 1495 | 7 | **bot, combo, golpes, poderes, saque** | armComboPush, executeServe, resetPointZone, playerHit, applyBotShot |
+| `duelDefend` | 1175 | 6 | **bot, duelo, escena, golpes, saque** | create, duelLaunchLob, botDuelLunge, placeForServe, playerHit, botHit |
+| `maxLobWide` | 1284 | 5 | **duelo, escena, golpes, red, tutorial** | duelLaunchLob, playerHit, stageCamera, netApplyHit, L4.tickG4 |
+| `netHitPending` | 1120 | 5 | **bot, golpes, otros, red, saque** | recordHit, fireImpact, executeServe, applyBotShot, netFlushHit |
+| `faults` | 1410 | 12 | **escena, puntos, red, tutorial** | create, startPoint, serviceFault, netResume, L4.g4Retry, L5.g5Retry … (+5) |
+| `returnShove` | 1493 | 8 | **golpes, otros, poderes, red** | recordHit, checkBackWall, resetPointZone, handleBounce, playerHit, net2ApplyHit … (+1) |
+| `ai` | 287 | 6 | **escena, otros, puntos, red** | pickRival, create, startPoint, net2ApplyHit |
+| `brain` | 285 | 6 | **escena, otros, puntos, red** | pickRival, create, startPoint, net2ApplyHit |
+| `comboArmed` | 1535 | 6 | **combo, golpes, otros, tutorial** | comboActivate, comboReset, playerImpact, startComboAgilityCine, playerHit, L9c.tickG9c |
+| `diagStateAt` | 18090 | 6 | **duelo, escena, red, red-diag** | tickDuel, fluPause, netSetup, NetDiag.diagReset |
+| `duelUsed` | 1169 | 5 | **duelo, escena, red, saque** | create, devDuelTest, duelStart, netRemoteDuelStart, placeForServe |
+| `maxPushOn` | 1491 | 5 | **bot, golpes, poderes, red** | resetPointZone, playerHit, applyBotShot, netApplyHit |
+| `remateRescue` | 1256 | 5 | **golpes, otros, poderes, saque** | placeForServe, remateRescueStart, stunRescueStart, recoverRacket |
+| `remateWhiffed` | 1235 | 5 | **escena, golpes, saque, tutorial** | placeForServe, stageLob, cancelRemateForSmash, remateHit, Scripted.spBotShot |
+| `superFlight` | 1322 | 5 | **escena, golpes, otros, poderes** | create, ultiStart, checkBackWall, playerHit, stageRender |
+| `zonePushLong` | 1497 | 5 | **bot, combo, golpes, poderes** | armComboPush, resetPointZone, playerHit, applyBotShot |
+| `botHitsPoint` | 11872 | 4 | **bot, golpes, puntos, tutorial** | recordHit, tutorialGuardPoint, botHit, L6.tickG6 |
+| `netHitA` | 547 | 4 | **bot, otros, red, saque** | fireImpact, executeServe, applyBotShot, netFlushHit |
+| `zonePushComboMs` | 1501 | 4 | **bot, combo, golpes, poderes** | armComboPush, resetPointZone, playerHit, applyBotShot |
+| `zonePushDistance` | 1499 | 4 | **bot, combo, golpes, poderes** | armComboPush, resetPointZone, playerHit, applyBotShot |
+| `autoPlay` | 2818 | 14 | **escena, tutorial, ui** | create, makeAutoButton, L9c.g9cStartAtCombo, L9c.g9cStartReady, L9c.tickG9c, TutorialDirector.resetPointRedo … (+1) |
+| `legendFade` | 1390 | 14 | **escena, poderes, red** | create, startSlowmo, updateSlowmoHit, playDogDef, slowmoAbort, legendEnd … (+2) |
+| `netCineSeen` | 1191 | 9 | **duelo, escena, poderes** | create, legendRallyStart, apocStart, legendEnd, duelIntroEnd, tickDuel … (+3) |
+| `botRemateRoll` | 1252 | 8 | **bot, saque, tutorial** | placeForServe, canBotStartRemate, botRemateSteer, botSuperSmashSpot, L5.tickG5, L7.tickG7 … (+1) |
+| `flashCineActive` | 1166 | 7 | **escena, poderes, red** | create, flashReturn, netRemoteFlash |
+| `serveLet` | 1423 | 7 | **escena, red, saque** | create, resetPointServe, executeServe, serveLetCall, stageBall, net2ApplyHit … (+1) |
+| `serveNetLoss` | 1425 | 7 | **escena, red, saque** | create, resetPointServe, executeServe, stageBall, net2ApplyHit, netApplyHit |
+| `diagCause` | 18092 | 6 | **red, red-diag, saque** | placeForServe, netAnchor, netApplyHit, NetDiag.diagReset, NetDiag.diagTick |
+| `missionShot` | 580 | 6 | **escena, golpes, tutorial** | recordHit, create, playerHit, L4.tickG4 |
+| `paused` | 340 | 6 | **escena, red, ui** | create, openSurrender, closeSurrender, netHold, netHoldEnd |
+| `slowCam` | 1296 | 6 | **combo, escena, poderes** | create, tickComboPause, updateSlowmoHit, updateSlowDash, stageCamera |
+| `smashArmed` | 1199 | 6 | **escena, golpes, tutorial** | create, disarmUnusedSmash, activateSmash, playerHit, L4.g4Special, L5.g5Special |
+| `comboBlockHeld` | 1649 | 5 | **combo, escena, otros** | create, comboReset, startComboPause, clearComboPause, playerImpact |
+| `comboResponseSoundPending` | 1537 | 5 | **combo, golpes, otros** | comboActivate, comboReset, playerImpact, lungeShot, playerHit |
+| `dashRun` | 1301 | 5 | **escena, golpes, poderes** | create, startDashSprint, updateDashSprint, aerialDefensiveSwing |
+| `defensiveFxUntil` | 12744 | 5 | **golpes, otros, red** | forcedHit, alignDefensiveContact, hitFx, net2ApplyHit, netApplyHit |
+| `dropZeroBack` | 11669 | 5 | **escena, golpes, puntos** | recordHit, checkDropZeroBack, pointTo, stageBall |
+| `duelLungeRoll` | 1179 | 5 | **duelo, escena, saque** | create, duelLaunchLob, botDuelLunge, placeForServe |
+| `fluSkip` | 1193 | 5 | **duelo, escena, red-diag** | create, tickDuel, fluPause, NetDiag.fluTick |
+| `dropZeroCameBack` | 11671 | 4 | **escena, golpes, puntos** | startPoint, handleBounce, stageBall |
+| `netBallCatch` | 1134 | 4 | **escena, red, saque** | placeForServe, stageBall, netApplyHit |
+| `netFlashSwing` | 1165 | 4 | **escena, poderes, red** | create, netRemoteDog, netRemoteFlash, consumeRemoteFlashSwing |
+| `netSnap` | 1130 | 4 | **escena, red, saque** | create, placeForServe, netBotTick, netSlide |
+| `rallyForcedShot` | 1435 | 4 | **golpes, puntos, red** | recordHit, resetRallyClock, net2ApplyHit, netApplyHit |
+| `rallyOutMarkPending` | 1437 | 4 | **escena, golpes, puntos** | recordHit, create, startPoint, stageBall |
+| `slowCamX` | 1299 | 4 | **combo, escena, poderes** | create, tickComboPause, updateSlowmoHit |
+| `botDefTry` | 411 | 3 | **escena, golpes, puntos** | recordHit, pointTo, stageRival |
+| `botServeFaultPlanned` | 1418 | 3 | **bot, escena, saque** | create, executeServe, planBotServe |
+| `comboResistUntil` | 1551 | 3 | **combo, golpes, otros** | comboReset, playerImpact, playerHit |
+| `evServeKind` | 1827 | 3 | **eventos, puntos, saque** | resetMatchEventos, startPoint, executeServe |
+| `legendStunShownAt` | 1396 | 3 | **escena, poderes, red** | create, legendFinish, netBotStunned |
+| `netPlaced` | 1127 | 3 | **escena, puntos, saque** | create, placeForServe, pointTo |
+| `remateRecover` | 1237 | 3 | **escena, golpes, saque** | placeForServe, stagePlayer, remateHit |
+| `rivalComboArmed` | 2930 | 3 | **combo, escena, tutorial** | create, releaseBotCombo, TutorialDirector.resetPointRest |
+| `rivalSpecialUsed` | 553 | 3 | **bot, poderes, puntos** | startPoint, botUlti, botHit |
+| `skinSwapping` | 1791 | 3 | **combo, escena, otros** | create, toggleSkinPicker, toggleRivalComboPicker |
+| `netApplying` | 1118 | 12 | 2v2, red | applyAllyShot, allyImpact, net2ApplyHit, netApplyHit, netApplyAction, netApplyPoint |
+| `smashSnd` | 389 | 9 | golpes, tutorial | disarmUnusedSmash, activateSmash, resetPointSmash, playerHit, L4.g4Special, L5.g5Special |
+| `netDeferred` | 1195 | 8 | escena, red | create, netRemoteDog, netRemoteLegend, netRemoteDefensive, netEndRemoteCine, netRemoteFlash … (+2) |
+| `netRemoteCine` | 1164 | 8 | escena, red | create, netRemoteDog, netRemoteLegend, netRemoteDefensive, netEndRemoteCine, netRemoteFlash … (+2) |
+| `netLastMsgAt` | 17955 | 7 | escena, red | create, netSetup, netResume, net2OnState |
+| `netRemote` | 1147 | 7 | poderes, red | playDogDef, netSetup, netRemoteDefensive, netRemoteWarp, netEndBotFly, netPlaceRemote … (+1) |
+| `ultiOwner` | 1359 | 7 | escena, poderes | create, ultiStart, ultiBlocked, ultiTick, ultiAcceptRemote, resetPointUlti |
+| `botRun` | 15146 | 6 | bot, tutorial | steerBotToBall, moveToGuidedServeRest, L6.tickG6, L7.tickG7 |
+| `allyDashBall` | 571 | 5 | 2v2, puntos | allyDefensiveCheck, applyAllyShot, allyImpact, startPoint |
+| `legendTodo` | 1398 | 5 | escena, poderes | create, legendCharge, legendRelease, legendFinish, legendEnd |
+| `net2MateArmed` | 7083 | 5 | escena, red | create, resetPointNet, net2ApplyAction |
+| `netRivalArmed` | 7079 | 5 | escena, red | create, resetPointNet, netApplyHit, netApplyAction |
+| `netRivalSmashEl` | 1339 | 5 | escena, red | create, net2ApplyAction, netApplyAction, netRemoteSmashCine |
+| `playerDizzy` | 1489 | 5 | otros, poderes | skyLaunch, playerImpact, renderActors, stunRescueStart |
+| `shotsThisPoint` | 387 | 5 | golpes, tutorial | recordHit, feedLessonBall, L2.feedPracticeReturn, L9c.g9cStartAtCombo, Scripted.spBotShot |
+| `slowCamHold` | 1297 | 5 | escena, poderes | create, updateSlowmoHit, slowmoAbort, updateSlowDash |
+| `superArmed` | 1268 | 5 | escena, golpes | create, disarmUnusedSmash, activateSmash, playerHit, stageLob |
+| `allyDash` | 570 | 4 | 2v2, puntos | allyMove, allyDefensive, allyImpact, startPoint |
+| `allyRemote` | 541 | 4 | escena, red | create, net2MateAway, net2Promoted, net2MateBack |
+| `apocVictim` | 1370 | 4 | escena, poderes | create, legendRelease, apocVictimTick |
+| `autoServeT` | 2828 | 4 | otros, ui | makeAutoButton, autoTick |
+| `botKit` | 1344 | 4 | escena, otros | useRivalKit, preload |
+| `charge` | 1445 | 4 | escena, golpes | create, toggleCharge, stopCharge, updateCharge |
+| `chargeFull` | 1446 | 4 | escena, golpes | create, toggleCharge, stopCharge, updateCharge |
+| `comboAgilityDive` | 1539 | 4 | combo, golpes | comboActivate, comboReset, playerLunge, startComboAgilityCine |
+| `comboGestureAim` | 1668 | 4 | combo, golpes | comboReset, resolveComboGesture, lungeShot, playerHit |
+| `comboReadyPending` | 1682 | 4 | combo, tutorial | comboCharge, comboReady, comboReset, TutorialDirector.resetPointRest |
+| `netBotLockUntil` | 1151 | 4 | escena, red | create, netRemoteLunge, netRemoteDefensive, netRemoteWarp |
+| `netForceAuthority` | 1122 | 4 | poderes, saque | tossFault, ballWatchdog |
+| `netRemateGrade` | 19719 | 4 | red, saque | placeForServe, netApplyHit, netRemoteRemate |
+| `netWeak` | 17957 | 4 | escena, red | create, netHold, netSignalTick |
+| `playerCombo` | 1532 | 4 | combo, tutorial | comboCharge, comboActivate, comboReset, TutorialDirector.resetPointRest |
+| `rallyRemaining` | 1434 | 4 | puntos, red | resetRallyClock, tickRallyClock, netApplyAction |
+| `resistAura` | 9273 | 4 | escena, poderes | create, resistAuraFx, resistShieldClear, resistShieldBurst |
+| `slowmoActive` | 6852 | 4 | escena, poderes | create, startSlowmo, updateSlowmoHit, slowmoAbort |
+| `ultiLanded` | 1361 | 4 | escena, poderes | create, ultiStart, ultiHit, resetPointUlti |
+| `ultiVictim` | 1360 | 4 | escena, poderes | create, ultiStart, ultiHit, resetPointUlti |
+| `wdAt` | 17614 | 4 | otros, poderes | ballWatchdog, wdTouch |
+| `apoc` | 1368 | 3 | escena, poderes | create, apocStart, legendEnd |
+| `botDiveTo` | 3665 | 3 | bot, combo | startBotCombo, botAgilityDive |
+| `botPlan` | 1419 | 3 | otros, puntos | startPoint, catchBall |
+| `charging` | 1443 | 3 | escena, golpes | create, toggleCharge, stopCharge |
+| `comboAgilitySide` | 1669 | 3 | combo, golpes | comboReset, resolveComboGesture, playerHit |
+| `comboSpinSide` | 15210 | 3 | combo, golpes | resolveComboGesture, tickComboPause, playerHit |
+| `comboStrengthSide` | 1666 | 3 | combo, golpes | comboReset, resolveComboGesture, playerHit |
+| `defBallHold` | 5526 | 3 | otros, poderes | activateDash, releaseDefHold |
+| `dialog` | 339 | 3 | escena, ui | create, openSurrender, closeSurrender |
+| `dogDef` | 1294 | 3 | escena, poderes | create, playDogDef, endDogDef |
+| `duel` | 1168 | 3 | duelo, escena | create, duelStart, duelEnd |
+| `duelCamK` | 1183 | 3 | duelo, escena | duelCamera, stageCamera |
+| `finaleBall` | 11644 | 3 | escena, puntos | init, stepFinaleBall, pointTo |
+| `infernoPending` | 1351 | 3 | escena, poderes | create, infernoImpact |
+| `lastDirAt` | 361 | 3 | escena, tutorial | stagePlayer, L5.tickG5 |
+| `legend` | 1365 | 3 | escena, poderes | create, legendCharge, legendEnd |
+| `lessonAim` | 357 | 3 | escena, tutorial | init, lessonAuto, lessonPlayerHit |
+| `likeSink` | 1795 | 3 | escena, otros | likeData, init |
+| `lungeAt` | 12862 | 3 | golpes, puntos | resetPointRally, playerLunge, lungeShot |
+| `netBotFly` | 1158 | 3 | bot, red | botFly, netRemoteDefensive, netEndBotFly |
+| `netNextSecond` | 1124 | 3 | puntos, saque | startPoint, serveLetCall, serviceFault |
+| `netPendingToss` | 1160 | 3 | puntos, red | startPoint, netResume, netApplyAction |
+| `netPrevSmp` | 1132 | 3 | escena, red | create, netBotTick, netAnchor |
+| `netRivalInferno` | 1332 | 3 | escena, red | create, net2ApplyAction, netApplyAction |
+| `rallyElapsed` | 1433 | 3 | puntos, tutorial | resetRallyClock, tickRallyClock, L8.tickG8 |
+| `remateWhiffBlock` | 1246 | 3 | golpes, saque | placeForServe, checkHits, remateHit |
+| `remoteComboUntil` | 1674 | 3 | combo, red | netSetup, netRemoteComboPause, clearRemoteComboPause |
+| `rivalChargeSnd` | 1473 | 3 | escena, golpes | create, rivalChargeFx |
+| `rivalComboPicker` | 2931 | 3 | combo, escena | create, toggleRivalComboPicker |
+| `rivalSpinAim` | 3596 | 3 | bot, combo | startComboPause, applyBotShot |
+| `rivalTestPending` | 15208 | 3 | escena, tutorial | create, L9c.tickG9c, TutorialDirector.resetPointRest |
+| `serveContactDone` | 1408 | 3 | otros, saque | resetPointServe, executeServe, catchBall |
+| `serveHint` | 1412 | 3 | escena, saque | create, showServeHint, hideServeHint |
+| `serveReceiver` | 853 | 3 | golpes, saque | recordHit, placeForServe |
+| `skinPicker` | 2867 | 3 | escena, otros | create, toggleSkinPicker |
+| `_lastHitter` | 385 | 2 | golpes, saque | recordHit, tossFault |
+| `ally` | 481 | 2 | 2v2, escena | resetMatchDoubles, create |
+| `botDropZeroAt` | 1262 | 2 | bot, escena | init, botHit |
+| `botMissAt` | 11873 | 2 | puntos, tutorial | tutorialGuardPoint, L9c.tickG9c |
+| `botName` | 276 | 2 | escena, red | init, netSetup |
+| `botNetPoint` | 1260 | 2 | escena, saque | init, placeForServe |
+| `botRemateGame` | 1254 | 2 | bot, escena | create, startBotRemate |
+| `botRunTo` | 15106 | 2 | bot, escena | steerBotToBall, stageRival |
+| `botServeFaults` | 1417 | 2 | escena, puntos | create, serviceFault |
+| `comboSpinBulge` | 1657 | 2 | combo, golpes | resolveComboGesture, playerHit |
+| `coverKey` | 17430 | 2 | escena, otros | init, releaseCover |
+| `duelLobUntil` | 1182 | 2 | duelo, red | duelLaunchLob, netApplyHit |
+| `ev` | 1823 | 2 | escena, eventos | resetMatchEventos, create |
+| `evFx` | 1824 | 2 | escena, eventos | resetMatchEventos, create |
+| `evHud` | 1825 | 2 | escena, eventos | resetMatchEventos, create |
+| `guideCheckObjs` | 15411 | 2 | otros, tutorial | keepCheckBehind, TutorialDirector.resetMatchUi |
+| `lastActorBySide` | 1265 | 2 | escena, golpes | recordHit, create |
+| `legendDropHitUntil` | 1394 | 2 | escena, poderes | create, legendFinish |
+| `lessonAsked` | 355 | 2 | escena, tutorial | init, lessonOnFeed |
+| `lessonStep` | 353 | 2 | escena, tutorial | init, lessonPlayerHit |
+| `netLastState` | 1144 | 2 | escena, red | create, netSendState |
+| `netPingAt` | 18034 | 2 | escena, red | create, netPingTick |
+| `netPlacedAt` | 1128 | 2 | escena, saque | create, placeForServe |
+| `netPtOff` | 1138 | 2 | escena, red | create, netResume |
+| `netRtt` | 18033 | 2 | escena, red | create, netOnPong |
+| `netStopRepeat` | 1136 | 2 | escena, red | create, netSendState |
+| `perfectStreak` | 1458 | 2 | escena, golpes | create, playerHit |
+| `rallyDanger` | 1432 | 2 | escena, puntos | create, drawRallyDanger |
+| `remoteComboActor` | 1675 | 2 | combo, red | netRemoteComboPause, clearRemoteComboPause |
+| `remoteComboFrozen` | 19683 | 2 | combo, red | netRemoteComboPause, resumeRemoteComboFrozen |
+| `remoteComboFx` | 19654 | 2 | combo, red | netRemoteComboPause, clearRemoteComboFx |
+| `rivalActors` | 484 | 2 | 2v2, escena | resetMatchDoubles, create |
+| `rivalBrains` | 485 | 2 | 2v2, escena | resetMatchDoubles, create |
+| `rivalComboTest` | 2929 | 2 | escena, tutorial | create, TutorialDirector.resetPointRest |
+| `rivalRingGold` | 1464 | 2 | escena, golpes | create, rivalChargeFx |
+| `rivalSpinCamOut` | 1526 | 2 | combo, escena | botComboContact, stageCamera |
+| `serveControlsOn` | 275 | 2 | escena, saque | init, setServeUi |
+| `skyBallHidden` | 2484 | 2 | poderes, saque | skyLaunch, placeForServe |
+| `smashFlightEl` | 1336 | 2 | escena, golpes | create, setSmashFlight |
+| `spinCamOut` | 1524 | 2 | escena, golpes | playerHit, stageCamera |
+| `tornadoImg` | 1377 | 2 | escena, poderes | create, tickHurricaneLift |
+| `tutPointsWon` | 350 | 2 | escena, puntos | init, pointTo |
+| `winGoalShown` | 15049 | 2 | puntos, tutorial | startPoint, TutorialDirector.resetMatch |
+| `guideHand` | 271 | 11 | tutorial | TutorialDirector.resetMatchUi, TutorialDirector.tickGuide |
+| `guidedServeRestHeld` | 15156 | 4 | tutorial | guidedReturnServe, holdGuidedServeRest, L8.g8Reset, TutorialDirector.onCreateL8 |
+| `lobCurve` | 1286 | 4 | golpes | playerHit |
+| `rallyStillT` | 15465 | 4 | puntos | resetRallyClock, tickRallyClock |
+| `ambienteHint` | 1477 | 3 | escena | preload, init, create |
+| `autoContactT` | 2832 | 3 | otros | autoMoveVector |
+| `birdPerch` | 3417 | 3 | otros | drawCourt, launchBird |
+| `botChargeMove` | 14727 | 3 | bot | botChargeTick |
+| `botChargeStill` | 14726 | 3 | bot | botChargeTick |
+| `botDashFx` | 1155 | 3 | escena | stageRival |
+| `botDefTrace` | 12674 | 3 | bot | botDefLog, botDefLogDecision |
+| `chargeFullAt` | 1316 | 3 | golpes | toggleCharge, updateCharge, playerHit |
+| `chargeSnd` | 1471 | 3 | golpes | toggleCharge, stopCharge |
+| `comboAbsorbAt` | 1685 | 3 | combo | comboCharge, comboReady, comboReset |
+| `comboReadyBurstToken` | 1678 | 3 | combo | comboActivate, comboReset, comboReadyBurst |
+| `comboTapAt` | 3941 | 3 | golpes | hitTap |
+| `comboWhiteToken` | 1676 | 3 | combo | comboWhitePulse, comboReadyBurst, clearComboWhite |
+| `guideNotice` | 274 | 3 | tutorial | L2.l2AimTick, TutorialDirector.resetMatch, TutorialDirector.tickGuide |
+| `guideZonePts` | 270 | 3 | tutorial | TutorialDirector.resetMatchUi, TutorialDirector.tickGuide |
+| `guideZoneSuccess` | 15412 | 3 | tutorial | guideCheck, TutorialDirector.resetMatchUi |
+| `legendGrow` | 1392 | 3 | poderes | tickLegend, legendEnd |
+| `lobOwner` | 1203 | 3 | golpes | lobOwnerTick |
+| `lobZoomK` | 1280 | 3 | escena | create, stageCamera |
+| `netBotDash` | 1153 | 3 | red | netBotTick, netApplyAction |
+| `rallyZeroT` | 15467 | 3 | puntos | resetRallyClock, tickRallyClock |
+| `remateFall` | 1244 | 3 | golpes | remateHit, endRemateFall, aerialDefensiveSwing |
+| `rivalKits` | 559 | 3 | escena | preload |
+| `rivalSpriteOn` | 1450 | 3 | golpes | rivalChargeFx |
+| `serveAutoOnce` | 2830 | 3 | saque | tickServeClock |
+| `serveDirect` | 1278 | 3 | saque | resetPointServe, onServeButton, executeServe |
+| `slowDimA` | 6965 | 3 | poderes | resetMatchSlowDash, updateSlowDash |
+| `allyKit` | 560 | 2 | escena | preload |
+| `allyName` | 486 | 2 | escena | init |
+| `apocJoyHidden` | 8972 | 2 | poderes | apocHideUi |
+| `autoChargeWant` | 2833 | 2 | otros | autoTick |
+| `ballHidden` | 2482 | 2 | escena | create, stageBall |
+| `ballPulseAt` | 15387 | 2 | otros | tickBallPulse |
+| `botChargeUsed` | 14725 | 2 | bot | botChargeTick |
+| `botHoldBall` | 5558 | 2 | bot | botDefHeld |
+| `botPoseHeld` | 265 | 2 | tutorial | TutorialDirector.tickGuide |
+| `botPoseLocked` | 15212 | 2 | tutorial | L8.g8Reset, TutorialDirector.tickGuide |
+| `botRemate` | 1248 | 2 | bot | startBotRemate, endBotRemate |
+| `chargeSpriteOn` | 1449 | 2 | golpes | toggleCharge, renderCharge |
+| `comboControlsHidden` | 1670 | 2 | combo | startComboPause, clearComboPause |
+| `comboFullAt` | 1684 | 2 | combo | comboCharge, comboReset |
+| `comboGesturePerfect` | 1651 | 2 | combo | startComboPause, tickComboPause |
+| `comboGestureSub` | 1672 | 2 | tutorial | showComboGestureTutorial, hideComboGestureTutorial |
+| `comboGestureTitle` | 1671 | 2 | tutorial | showComboGestureTutorial, hideComboGestureTutorial |
+| `comboPause` | 1553 | 2 | combo | startComboPause, clearComboPause |
+| `comboReadyGlow` | 1680 | 2 | combo | startComboReadyGlow, stopComboReadyGlow |
+| `contactClock` | 1314 | 2 | escena | create, stageBall |
+| `defDimState` | 6558 | 2 | ui | defDim |
+| `diagPausedLogged` | 18096 | 2 | escena | stagePause |
+| `duelCtl` | 316 | 2 | duelo | duelControls |
+| `duelFrozen` | 1177 | 2 | duelo | duelLaunchLob, releaseDuelActors |
+| `duelHidden` | 294 | 2 | duelo | duelHideButtons |
+| `duelHudK` | 1186 | 2 | duelo | duelHudSync |
+| `duelZoomAmt` | 1185 | 2 | duelo | duelStart, duelCamera |
+| `entering` | 2466 | 2 | otros | entranceWalk |
+| `epicPoint` | 1174 | 2 | golpes | recordHit, playerHit |
+| `flu` | 18087 | 2 | red-diag | NetDiag.fluTick, NetDiag.diagReset |
+| `guideDim` | 269 | 2 | tutorial | GuideDim.tickGuideDim, TutorialDirector.resetMatch |
+| `guideTapBox` | 273 | 2 | tutorial | TutorialDirector.resetMatchUi, TutorialDirector.tickGuide |
+| `guideText` | 266 | 2 | tutorial | TutorialDirector.resetMatch, TutorialDirector.tickGuide |
+| `guideZone` | 267 | 2 | tutorial | TutorialDirector.resetMatch, TutorialDirector.tickGuide |
+| `lobOwnerRx` | 1204 | 2 | golpes | lobOwnerTick |
+| `maxLobK` | 1287 | 2 | escena | stageCamera |
+| `netBallHoldUntil` | 5529 | 2 | red | netSetup, netApplyAction |
+| `netHoldUi` | 17880 | 2 | red | netHold, netHoldEnd |
+| `netLungeAt` | 18001 | 2 | red | netRemoteLunge, netRemoteDefensive |
+| `netRemateHoldUntil` | 19717 | 2 | red | netRemoteRemate |
+| `netRemateOn` | 19617 | 2 | red | netRemoteRemate |
+| `netRemateRing` | 19707 | 2 | red | netRemoteRemate |
+| `netRemateT` | 19708 | 2 | red | netBotTick, netRemoteRemate |
+| `prepBallHoldUntil` | 5531 | 2 | otros | startWings |
+| `rallyZeroLogged` | 17610 | 2 | puntos | resetRallyClock, tickRallyClock |
+| `remateCine` | 1229 | 2 | golpes | startRemate, endRemate |
+| `rematePoseAt` | 1239 | 2 | golpes | startRemate, tickRemate |
+| `remateShot` | 1231 | 2 | golpes | remateHit |
+| `ringGold` | 1447 | 2 | golpes | toggleCharge, renderCharge |
+| `rival2Name` | 487 | 2 | escena | init |
+| `rivalCueKey` | 3699 | 2 | combo | tickRivalComboCue, comboReset |
+| `serveJumpState` | 1400 | 2 | saque | serveJump, tickServeJump |
+| `shadowRun` | 5698 | 2 | poderes | startShadow, endShadowRun |
+| `simClock` | 1310 | 2 | escena | create, stageSend |
+| `simRealAt` | 1312 | 2 | escena | create, stageSend |
+| `slowDash` | 6958 | 2 | poderes | resetMatchSlowDash, updateSlowDash |
+| `slowDim` | 6964 | 2 | poderes | resetMatchSlowDash, updateSlowDash |
+| `smashImpactBounced` | 1337 | 2 | golpes | setSmashFlight, bounceFx |
+| `tornadoSnd` | 12392 | 2 | otros | tornadoSndStart, tornadoSndStop |
+| `ultiSeenAt` | 1363 | 2 | poderes | ultiStart, ultiTick |
+| `wdKey` | 17613 | 2 | poderes | ballWatchdog |
+| `allyBrain` | 551 | 1 | escena | create |
+| `allyDefKey` | 573 | 1 | 2v2 | allyDefensiveCheck |
+| `allyTossAt` | 524 | 1 | puntos | startPoint |
+| `ambientClock` | 15127 | 1 | escena | create |
+| `ambienteFrame` | 1476 | 1 | otros | drawCourt |
+| `ambienteKey` | 1474 | 1 | otros | drawCourt |
+| `apocHidden` | 8971 | 1 | poderes | apocHideUi |
+| `apocHudWas` | 8973 | 1 | poderes | apocHideUi |
+| `aura` | 1441 | 1 | escena | create |
+| `autoAbilFor` | 2835 | 1 | otros | autoTick |
+| `autoAimAt` | 2826 | 1 | otros | autoTick |
+| `autoBtn` | 2819 | 1 | escena | create |
+| `autoGap` | 2827 | 1 | otros | autoMoveVector |
+| `backWall` | 1306 | 1 | otros | drawCourt |
+| `ball` | 283 | 1 | escena | create |
+| `ballPulse` | 15386 | 1 | otros | tickBallPulse |
+| `baseScrollX` | 358 | 1 | ui | layout |
+| `board` | 1689 | 1 | ui | createHud |
+| `botAura` | 1197 | 1 | escena | create |
+| `botChargeKey` | 14724 | 1 | bot | botChargeTick |
+| `botComboSlowUntil` | 3730 | 1 | combo | botComboContact |
+| `botDefLogHead` | 12675 | 1 | bot | botDefLog |
+| `botEmotes` | 1349 | 1 | escena | preload |
+| `botHoldUntil` | 5557 | 1 | bot | botDefHeld |
+| `botProd` | 1258 | 1 | escena | init |
+| `botRank` | 1793 | 1 | escena | init |
+| `botRollKey` | 14176 | 1 | bot | botSmashRoll |
+| `botRollWant` | 14177 | 1 | bot | botSmashRoll |
+| `botServeY` | 1420 | 1 | puntos | startPoint |
+| `botSuperSmashAt` | 12771 | 1 | bot | showBotSuperSmash |
+| `chargeAt` | 1317 | 1 | golpes | updateCharge |
+| `chargeAura` | 1454 | 1 | escena | create |
+| `chargeKind` | 1467 | 1 | escena | create |
+| `chargeMeter` | 1453 | 1 | escena | create |
+| `chargeRing` | 1451 | 1 | escena | create |
+| `chargeSparks` | 1455 | 1 | escena | create |
+| `chargeSprite` | 1468 | 1 | escena | create |
+| `cine` | 1324 | 1 | escena | create |
+| `coach` | 344 | 1 | escena | create |
+| `colorStyle` | 17175 | 1 | escena | create |
+| `comboActivatedAt` | 1541 | 1 | combo | comboActivate |
+| `comboGestureHand` | 1673 | 1 | tutorial | hideComboGestureTutorial |
+| `comboGestureScore` | 1653 | 1 | combo | tickComboPause |
+| `comboHud` | 1530 | 1 | ui | createHud |
+| `comboNoFigure` | 1655 | 1 | combo | tickComboPause |
+| `comboSpinBulgeLast` | 1658 | 1 | golpes | playerHit |
+| `controlsBackdrop` | 1687 | 1 | ui | layout |
+| `controlsDim` | 12446 | 1 | ui | setControlsDim |
+| `dashBtn` | 290 | 1 | escena | create |
+| `dashFx` | 1302 | 1 | escena | create |
+| `defHoldUntil` | 5527 | 1 | poderes | activateDash |
+| `diag` | 18085 | 1 | red | netSetup |
+| `diagDef` | 18094 | 1 | red | netRemoteDefensive |
+| `dizzy` | 1478 | 1 | escena | create |
+| `dizzyP` | 1480 | 1 | escena | create |
+| `doubles` | 480 | 1 | escena | init |
+| `dropZeroFx` | 1274 | 1 | escena | create |
+| `duelAimPin` | 10152 | 1 | duelo | duelAimStart |
+| `duelCamMid` | 1189 | 1 | duelo | duelStart |
+| `duelTestBtn` | 2823 | 1 | escena | create |
+| `duo` | 489 | 1 | escena | init |
+| `elementFx` | 1272 | 1 | escena | create |
+| `emotes` | 336 | 1 | escena | create |
+| `energyCine` | 1366 | 1 | escena | create |
+| `energyImpact` | 1373 | 1 | escena | create |
+| `evMap` | 1822 | 1 | escena | init |
+| `fire` | 1328 | 1 | escena | create |
+| `fluStarved` | 18089 | 1 | red | netBotTick |
+| `ghosts` | 1327 | 1 | escena | create |
+| `guide` | 235 | 1 | escena | init |
+| `guideFooterDim` | 15445 | 1 | tutorial | tickGuideUiDim |
+| `guideUiDim` | 15435 | 1 | tutorial | TutorialDirector.resetMatch |
+| `hitDbg` | 483 | 1 | escena | create |
+| `hud` | 1529 | 1 | ui | createHud |
+| `hurDash` | 1304 | 1 | escena | create |
+| `inferno` | 1326 | 1 | escena | create |
+| `initData` | 1790 | 1 | escena | init |
+| `intro2v2` | 2468 | 1 | escena | init |
+| `joy` | 289 | 1 | escena | create |
+| `keys` | 365 | 1 | escena | create |
+| `lesson` | 352 | 1 | escena | init |
+| `likeQueue` | 1796 | 1 | escena | init |
+| `liveLock` | 1384 | 1 | otros | liveAbilityTick |
+| `liveLockAt` | 1387 | 1 | otros | liveAbilityTick |
+| `lob` | 1201 | 1 | escena | create |
+| `lobMarker` | 1266 | 1 | escena | create |
+| `lobVignette` | 1321 | 1 | escena | create |
+| `missions` | 579 | 1 | escena | create |
+| `net` | 1116 | 1 | escena | init |
+| `net2BotSend` | 545 | 1 | escena | create |
+| `net2HostHitAt` | 549 | 1 | red | netFlushHit |
+| `net2MateEl` | 7084 | 1 | red | net2ApplyAction |
+| `net2Rem` | 543 | 1 | escena | create |
+| `net2ServeCache` | 526 | 1 | red | net2ServerIsHost |
+| `netPrev` | 1145 | 1 | red | netSendState |
+| `netRemateCz` | 19715 | 1 | red | netRemoteRemate |
+| `netRemateDur` | 19709 | 1 | red | netRemoteRemate |
+| `netRemateLabel` | 1250 | 1 | red | netRemoteRemate |
+| `netStateAt` | 1125 | 1 | red | netSendState |
+| `netTestOn` | 1188 | 1 | saque | placeForServe |
+| `netView` | 1341 | 1 | otros | drawCourt |
+| `passiveAgility` | 373 | 1 | escena | create |
+| `passivePrecision` | 374 | 1 | escena | create |
+| `passiveResistOn` | 380 | 1 | escena | create |
+| `passiveSpin` | 378 | 1 | escena | create |
+| `passiveStrength` | 376 | 1 | escena | create |
+| `pets` | 281 | 1 | escena | create |
+| `player` | 279 | 1 | escena | create |
+| `pointStats` | 1264 | 1 | escena | create |
+| `powerFooterDim` | 15446 | 1 | poderes | tickPowerUiDim |
+| `racketArrow` | 17273 | 1 | poderes | drawRacketArrow |
+| `rallyCountdown` | 1431 | 1 | escena | create |
+| `rallyZeroAt` | 17612 | 1 | puntos | tickRallyClock |
+| `rivalAura` | 1462 | 1 | escena | create |
+| `rivalChargeKind` | 1469 | 1 | escena | create |
+| `rivalChargeSprite` | 1470 | 1 | escena | create |
+| `rivalComboBtn` | 2927 | 1 | escena | create |
+| `rivalCover` | 656 | 1 | 2v2 | doublesTick |
+| `rivalLevel` | 278 | 1 | escena | init |
+| `rivalPick` | 491 | 1 | escena | init |
+| `rivalRing` | 1463 | 1 | escena | create |
+| `rivalSparks` | 1460 | 1 | escena | create |
+| `score` | 288 | 1 | escena | create |
+| `serveAI` | 1415 | 1 | escena | create |
+| `serveAim` | 1440 | 1 | escena | create |
+| `serveBox` | 1411 | 1 | saque | computeServeBox |
+| `serveClockText` | 1428 | 1 | escena | create |
+| `serveCountdown` | 1430 | 1 | escena | create |
+| `serveCtl` | 1414 | 1 | escena | create |
+| `serveNormalBtn` | 1438 | 1 | escena | create |
+| `server` | 368 | 1 | saque | placeForServe |
+| `serveSpinBtn` | 1439 | 1 | escena | create |
+| `serveTag` | 1276 | 1 | escena | create |
+| `serveZone` | 1422 | 1 | puntos | startPoint |
+| `sideScoreMarker` | 337 | 1 | poderes | flashSideScoreMarker |
+| `sideScoreMarkerTimer` | 338 | 1 | poderes | flashSideScoreMarker |
+| `skinBtn` | 3008 | 1 | escena | create |
+| `skyHidden` | 8966 | 1 | poderes | skyHideUi |
+| `skyMeBtn` | 2821 | 1 | escena | create |
+| `slowMo` | 1233 | 1 | poderes | setSlowMo |
+| `smashBtn` | 291 | 1 | escena | create |
+| `smashDim` | 16831 | 1 | golpes | rivalSmashDim |
+| `smashEl` | 1334 | 1 | escena | create |
+| `smashGlow` | 7081 | 1 | escena | create |
+| `smoke` | 1270 | 1 | escena | create |
+| `spectatorsCheer` | 11877 | 1 | otros | drawCourt |
+| `stunFog` | 2822 | 1 | escena | create |
+| `stunLockOn` | 1379 | 1 | escena | stagePlayer |
+| `surrenderBtn` | 292 | 1 | escena | create |
+| `testBtn` | 2820 | 1 | escena | create |
+| `timingRing` | 1457 | 1 | escena | create |
+| `tornado` | 1375 | 1 | escena | create |
+| `tossFromDy` | 1402 | 1 | saque | beginToss |
+| `tut` | 15555 | 1 | escena | init |
+| `tutMissions` | 346 | 1 | escena | init |
+| `tutMissionsRequired` | 348 | 1 | escena | init |
+| `tutorial` | 342 | 1 | escena | init |
+| `tutorialBetMissAt` | 11874 | 1 | puntos | tutorialGuardPoint |
+| `tutPowerOk` | 1386 | 1 | otros | liveAbilityTick |
+| `vertDir` | 363 | 1 | escena | stagePlayer |
+| `vertSince` | 364 | 1 | escena | stagePlayer |
+| `wallFx` | 1307 | 1 | escena | create |
+| `windSphere` | 1388 | 1 | escena | create |
+| `zone` | 370 | 1 | escena | create |
+| `zoneFx` | 382 | 1 | escena | create |
+| `zoneLevels` | 371 | 1 | escena | create |
+| `zoneLook` | 384 | 1 | escena | create |
 
-Campos sin escrituras fuera de su declaración: `lastDir`, `allyCover`, `serveFormation`, `netInterp`, `timing`, `motion`, `netCrossing`, `orbFocusBuf`, `botCombos`, `comboBotResistUntil`, `autoAim`, `comboNameAt`, `starGlows`, `defFailAt`, `defFailText`, `iceTrails`, `uiFade`, `g8PausedPlayerSprites`, `g8PausedRivalSprites`, `tutDirector`, `frameData`, `pickingRackets`, `pickupVanish`, `diag2`, `netDiag`
+Campos sin escrituras fuera de su declaración: `lastDir`, `allyCover`, `serveFormation`, `netInterp`, `timing`, `motion`, `netCrossing`, `orbFocusBuf`, `botCombos`, `comboBotResistUntil`, `levelIntros`, `autoAim`, `comboNameAt`, `starGlows`, `defFailAt`, `defFailText`, `iceTrails`, `uiFade`, `tutDirector`, `frameData`, `pickingRackets`, `pickupVanish`, `diag2`, `netDiag`
 
 <!-- /GENERADO -->
 

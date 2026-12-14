@@ -1,0 +1,56 @@
+﻿## duelAllRounds  (l├¡nea 10456)
+  L10461: this.duelDecide(this.g7DuelWinner() ?? duelWinner(d.rounds.map((r) => r.winner ?? 'tie'), d.receiver));
+## duelRingOn  (l├¡nea 10319)
+  L10331: const g7t = this.g7RivalTap();
+## duelTap  (l├¡nea 10367)
+  L10370: if (this.g7DuelPh === 'explain') return;
+## tickDuel  (l├¡nea 10168)
+  L10192: if (this.g7DuelTick(now, d, dt)) return;
+## ballWatchdog  (l├¡nea 18313)
+  L18320: if (this.phase !== 'rally' || this.guide || this.spKind() || this.paused || this.duel || this.legend || busy) {ÔÇª}
+## drawRacketArrow  (l├¡nea 17997)
+  L18020: g.clear().setVisible(true).setDepth(this.g6Point() === 2 && (this.g6St === 'rpause' || this.g6St === 'rget') ? 6012 : feet.sy + 1);
+## loseRacket  (l├¡nea 17737)
+  L17749: const far = (a === this.bot && this.g6Point() === 1) || (a === this.player && this.g6Point() === 2) ? 1.4 : 1;
+  L17772: const peak = charH * R.arcK * ((a === this.bot && this.g6Point() === 1) || (a === this.player && this.g6Point() === 2) ? 1.8 : 1);
+## racketPickup  (l├¡nea 17982)
+  L17990: if (a === this.bot && (this.g6Point() === 1 || this.g6Smash || (this.g9Point() && !this.g9RacketChase())) && this.phase === 'rally') continue;
+## recoverRacket  (l├¡nea 17887)
+  L17931: if (a === this.bot && this.g6Smash && this.phase !== 'rally') {ÔÇª}
+## skyLaunch  (l├¡nea 9363)
+  L9371: if (a === this.bot && this.g9Point()) this.tutMission('tSky');
+## zoneStart  (l├¡nea 18076)
+  L18087: if (side === 'player' && this.g8Point() !== 0) this.tutMission('tZone');
+## autoTick  (l├¡nea 3410)
+  L3414: if (this.g9cPoint() && this.g9cSt !== 'go') this.autoAim.set(0, 0); else ÔÇª
+  L3433: this.autoChargeWant = !this.g9cPoint() && Math.random() < 0.55;
+  L3434: if (fresh && this.phase === 'rally' && !this.serveLock && !this.g9cPoint()) {ÔÇª}
+  L3457: if (!this.g9cPoint() && this.phase === 'rally' && this.lastHitter === 'bot' && !this.serveLock && this.autoContactT >= 0 && this.autoGap > 150 && this.dashBtn.ready && !this.dashRun && !this.dashHit) {ÔÇª}
+## comboCharge  (l├¡nea 3749)
+  L3754: if (!isPlayer && this.g9cPoint()) return;
+  L3757: const g9c = isPlayer && this.g9cPoint();
+## readyBotCombo  (l├¡nea 3789)
+  L3792: if (this.g9cPoint()) return;
+## startComboPause  (l├¡nea 4300)
+  L4307: const total = actor === this.player && this.comboArmed ? (this.g9cPoint() ? 10000 : COMBO.gesturePauseMs) : precision ? (actor === this.player ? COMBO.precisionPauseMs : RIVAL_COMBO_SHOW_MS) : resistMine ? COMBO.resistPauseMs : agilityDive ? (actor === this.player ? COMBO.agilityPauseMs : RIVAL_COMBO_SHOW_MS) : (passive === 'spin' || passive === 'resistance') && actor !== this.player ? RIVAL_COMBO_SHOW_MS : COMBO.pauseMs;
+  L4465: const tightPrecision = this.g9cPoint() && this.comboArmed === 'precision';
+  L4467: const zoomMax = this.g9cPoint() ? (tightPrecision ? 2.1 : 1.3) : 1.7;
+## startComboSplit  (l├¡nea 4504)
+  L4513: const tutorial = this.g9cPoint();
+## createComboGesture  (l├¡nea 4804)
+  L4810: const tutorialAgility = kind === 'agility' && this.g9cPoint();
+  L4858: if (this.g9cPoint()) this.showComboGestureTutorial();
+## gestureFigs  (l├¡nea 4983)
+  L4985: const big = this.g9cPoint();
+## eatGestureDots  (l├¡nea 5007)
+  L5014: const layout = shapeLayout(gesture.shapes[i], this.g9cPoint());
+## drawComboGesture  (l├¡nea 5243)
+  L5302: const both = this.g9cPoint() && gesture.selected === null && !gesture.drawing && gesture.failedAt === undefined && !!h && t >= handStartMs(h.layout);
+## comboCanTap  (l├¡nea 4236)
+  L4237: if (!this.comboOn() || this.g9cBlocksCombo()) return false;
+## tickRivalComboCue  (l├¡nea 4000)
+  L4004: if (this.g9cPoint() && !this.rivalComboArmed) return;
+## comboOn  (l├¡nea 4210)
+  L4211: return !this.tutorial || getPlayer().level >= 10 || (this.guide === 'l9' && !this.g9Point());
+## activateDash  (l├¡nea 5844)
+## dashPress  (l├¡nea 5814)

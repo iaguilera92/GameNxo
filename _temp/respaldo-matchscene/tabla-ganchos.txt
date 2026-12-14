@@ -1,0 +1,120 @@
+    playerFrozen: etapa 'jugador': el jugador no se mueve por la guía (parte de `frozen`)
+    botFrozen: etapa 'rival': el rival lo lleva el guion (sin el cerebro)
+    abilityLock: syncAbilityLock: habilidades apagadas por la guía
+    tapBlocked: toggleCharge, antes de todo: el toque no hace nada
+    chargeBlocked: toggleCharge, tras el duelo: no se carga ni se cancela la carga
+    defensive: activateDashCore: null = la guía no decide; si no, lo que devuelve el DEFENSIVO
+    onServeBounce: handleBounce, saque que bota en su cuadro: true = la guía se ocupó del bote
+    onBounce: handleBounce, bote en el peloteo: 'handled' = la guía se ocupó (no sigue el bote normal)
+    ballHeld: checkHits, al empezar: la pelota la lleva el guion (nadie golpea)
+    serveRestGuided: checkHits, saque en vuelo: el resto lo lleva la guía (no se mira si el saque toca a alguien)
+    blockHits: checkHits: true = la guía dio (o bloqueó) el golpe de este momento
+    dropZeroAllowed: playerHit: el DROP SHOT 0 se puede hacer (no en el nivel 2)
+    comboCorner: playerHit: el COMBO va a la esquina del guion (nivel 9, P1)
+    autoRallyFast: playerHit: peloteo automático del COMBO más rápido (nivel 9, P1)
+    onPointEnd: pointTo: 'retry' = la guía se ocupó del punto (lo repite, lo sigue…); el punto no se cuenta aquí
+  [B1, etapas del cuadro]
+    tossPaused: stageBall, fase 'toss': pausas del lanzamiento (nivel 1 arriba del todo, nivel 2 apuntar); true = la pelota y el saque quietos
+    botServeHeld: stageBall: el saque del bot no se golpea todavía (nivel 1, antes de terminar los pasos)
+    ballFrozen: stageBall, peloteo: la pelota la tiene quieta el guion (empujón de la ZONA, pausas del nivel 7, pelota parada del nivel 9)
+    ballPaused: stageBall, subpasos de la pelota: cortar los subpasos que quedan (la guía la acaba de parar)
+    remateRingPause: stageBall con tu REMATE en curso: la pelota espera en el aro de la guía del SMASH (G5_RING_FROM)
+    botRemateLesson: stageLob / tutLowLevel: el SMASH del rival se enseña ahora (nivel 5, P4; nivel 7, P1) aunque el nivel sea bajo
+    lobStunPause: stageLob: el globo queda quieto en la pausa del rival aturdido (nivel 6, P2)
+    readyPoseOff: stagePlayer: sin la guardia al esperar la pelota (nivel 9, P2, antes de la ULTI)
+    readyPoseHeld: stagePlayer: la guardia se mantiene en la pausa del ESPECIAL (nivel 9, P2)
+    botWaitsForPlayer: stageRival: el rival sin raqueta no va a por ella, espera tu ESPECIAL (y su aturdido corre igual)
+    racketFetchHeld: stageRival: el rival no va a por su raqueta en el peloteo (nivel 6, P2)
+    botAbilitiesOff: stageRival: el cerebro del rival sin habilidades (práctica de devoluciones del nivel 2)
+    serveTagHidden: stageRender: sin el aviso del turno de saque (nivel 8 en su explicación, nivel 9 P1)
+    comboHudForced: stageComboHud: la barra del COMBO se ve aunque no toque (presentación del nivel 9, P1)
+    comboHudHidden: stageComboHud: la barra del COMBO oculta (nivel 9, P1, antes del saque)
+  [B2, golpes y carga]
+    onPlayerDefensive: recordHit: usaste el DEFENSIVO (nivel 2: la práctica lo cuenta y la devolución va lejos)
+    specialPress: activateSmash: null = la guía no decide; si no, lo que devuelve el ESPECIAL (niveles 4, 5 y 8)
+    comboCornerSpot: lungeShot / playerHit: la esquina del guion para el COMBO (nivel 9, P1); null = sin esquina
+    lungeLobSpot: lungeShot: la estirada devuelve un globo con círculo a este punto (nivel 9 P1 AMPLIO, nivel 7 P1)
+    botReturnScripted: checkHits: la devolución del rival la lleva el guion (nivel 2 P2, nivel 8, nivel 9 P1)
+    guidedLobInPlay: checkHits / applyBotShot: la pelota del guion está en juego (globo / cortita / remate guiados): el rival llega más lejos y te la devuelve como pide el guion
+    guidedDash: playerHit: tu golpe sale de la ESTIRADA guiada (nivel 7): la pelota no se sube
+    onChargedHit: playerHit: golpe cargado (nivel 2: paso de la práctica)
+    remateRingClock: tickRemate: true = el reloj de la guía pone el tiempo del REMATE (nivel 5, aro cerrándose despacio)
+    remateRingHold: tickRemate: true = el aro está en la pausa de la guía (nivel 5) y este cuadro ya se dibujó
+    remateClockRunning: toggleCharge con tu REMATE en curso: el toque no golpea mientras corre el reloj del aro (nivel 5)
+    chargeAllowed: toggleCharge: la guía deja cargar aunque CARGANDO GOLPE no esté desbloqueado (niveles 2, 4 y 7)
+    chargeCap: updateCharge: hasta dónde llega la carga (nivel 2); 0 = sin tope
+    remateJumpHeld: canStartRemate: el salto del SMASH no empieza antes ni durante la pausa CORRE AL CÍRCULO (niveles 5 y 6)
+  [B2, métodos puente de la escena]
+    defensiveGuided: defGuided: el DEFENSIVO está apagado a propósito por la guía (sin aviso de por qué no salió)
+    scriptedPoint: tutNetGuard: punto con guion (globo, cortita, remate, ESPECIAL o DEFENSIVO guiados)
+    guidedPoint: doingGuidePoint: null = sin guía (decide el ejercicio por nivel); si no, si el punto es guiado
+  [B3, rival]
+    guidedFeedShot: applyBotShot (con guidedLobInPlay): el golpe que el guion le pone al rival, y él va a su sitio
+    zonePushLesson: applyBotShot: el empujón de la ZONA se explica con pausa (nivel 8, P1, la primera vez)
+    onZonePushLesson: applyBotShot (con zonePushLesson): arma la pausa del empujón
+    botChargePose: botChargeTick: el rival en la pose de carga mientras retiene la pelota (nivel 1)
+    botSpecialForced: botHit: el ESPECIAL del rival sale sí o sí (puntos guiados y COMBO del nivel 9)
+    botDropZeroOff: botHit: el rival sin DROP SHOT 0 (nivel 2; nivel 6, P1)
+    ballLate: steerBotToBall: tu pelota botó 2 veces antes de que llegara el rival y el punto sigue (va a por ella)
+    botSmashSpot: botSuperSmashSpot: dónde salta el rival a rematar (nivel 9, P1: en su T); null = donde siempre
+    botRemateLate: startBotRemate: el rival golpea al final del salto (niveles 5 P4, 7 P1 y 9 P1: para que se vea)
+    botSmashAim: hitBotSmash: a dónde va el SMASH del rival (nivel 9, P1: lejos de ti, de lado); null = donde siempre
+  [B4, saque y puntos]
+    guidedPointCount: create / startPoint: cuántos puntos guiados tiene el nivel (0 = ninguno)
+    onPointPowers: startPoint: poderes que la guía deja listos al empezar el punto (nivel 9, P2: la ULTI llena)
+    serveHeld: onServeButton / tickServeClock: todavía no se saca (explicación de la ZONA del nivel 8, del COMBO del nivel 9)
+    botServeScripted: beginToss: el saque del rival va con el guion (nivel 1, cuadros del saque durante la subida)
+    botTossHandFirst: beginToss: la pelota sigue en la mano del rival hasta su cuadro 2 (nivel 1); la guía congela la subida
+    onBotTossRelease: beginToss (con botTossHandFirst): el clip del rival soltó la pelota
+    autoServeOnFault: tickServeClock, reloj del saque en 0 tras una falta: la guía saca sola (nivel 2, P1; puntos guiados en que sacas tú)
+    rivalWaitsAtNet: placeForServe: el rival espera tu saque cerca de la red (nivel 8, P1; nivel 9, P2)
+    onPointMissions: pointTo, punto decidido: misiones de la guía (saque directo del nivel 1, DEFENSIVO del nivel 2, ZONA del nivel 8)
+    onPointAlerts: pointTo: avisos de misión que la guía guardó para el punto ganado (DESCONCENTRACIÓN del nivel 8, niveles 6 y 7)
+    pointIsPractice: pointTo: el punto no suma en el marcador (práctica)
+    nextPointExtraMs: pointTo: espera extra antes del punto siguiente (nivel 6: el rival va a por su raqueta)
+    rallyClockHeld: tickRallyClock: la cuenta del peloteo quieta (controles bloqueados por la guía del nivel 8)
+    rallyZeroFails: tickRallyClock: con la cuenta en 0 falla también el golpe forzado (nivel 8, P2)
+    botMissAt: tutorialGuardPoint: tras cuántos golpes falla el rival en los puntos libres de la guía (niveles 6 y 8, P1); null = la regla de siempre
+    serveSpeedHidden: announceServeSpeed: sin el aviso de la velocidad del saque (nivel 9, P1)
+  [B5, duelo, raqueta, poderes y COMBO]
+    comboLesson: COMBO (barra, pausa, figura, AUTO, cue del rival): es la lección del COMBO (nivel 9, P1)
+    autoAimStraight: autoTick: el AUTO pega recto (nivel 9, P1, salvo el golpe final)
+    comboTapBlocked: comboCanTap: el COMBO no se puede tocar todavía (nivel 9, P1, fuera de su momento)
+    comboTaughtNow: comboOn: el COMBO ya está aunque el nivel sea bajo (nivel 9, desde el P2... y su P1 lo enseña)
+    duelWinner: duelAllRounds: el ganador del DUELO lo pone el guion (nivel 7); null = el de las rondas
+    duelRivalTap: duelRingOn: cuándo toca el rival en el DUELO (nivel 7); null = su cerebro
+    duelTapIgnored: duelTap: tu toque no cuenta (nivel 7, durante la explicación del DUELO)
+    duelTick: tickDuel: true = la guía del DUELO (nivel 7) lleva este cuadro
+    racketArrowOnTop: drawRacketArrow: la flecha a tu raqueta sobre el oscuro (nivel 6, P3)
+    racketFliesFar: loseRacket: la raqueta sale más lejos y más alta (nivel 6: la del rival en el P2, la tuya en el P3)
+    rivalRacketLeft: racketPickup: el rival no recoge su raqueta en el peloteo (niveles 6 y 9)
+    rivalSmashLesson: recoverRacket: el SMASH guiado del nivel 6 está en curso (al recoger su raqueta, el rival reacciona al punto)
+    onRivalSkyLaunch: skyLaunch: mandaste al rival a las estrellas (nivel 9: su misión)
+    zoneMissionLater: zoneStart: la misión de la ZONA sale después, al ganar el punto (nivel 8, P1)
+  [B6, interfaz y otros]
+    powerButtonsHidden: clearComboPause: DEFENSIVO y ESPECIAL siguen ocultos (nivel 6, su pausa)
+    hudHidden: clearComboPause: el marcador oculto (nivel 6, la cámara sobre el rival aturdido)
+    stunLobSpot: fireImpact: a dónde va la devolución floja del rival aturdido (nivel 6, P2); null = al centro, como siempre
+    ultiDisarmLesson: fireImpact con tu ULTI: es la ULTI guiada del nivel 9, P2 (el rival pierde la raqueta y te la devuelve a ti)
+    ultiDisarmSpot: fireImpact (solo con ultiDisarmLesson): tu jugador va bajo la T y la devolución va ahí
+    onUltiDisarm: fireImpact (solo con ultiDisarmLesson): el rival ya no tiene raqueta: sigue el ESPECIAL
+    controlsBlocked: inputVector, antes de todo (también del AUTO): sin moverte (nivel 8, explicaciones y empujón)
+    inputFrozen: inputVector, sin AUTO: quieto por la guía (nivel 9 P1, nivel 2, nivel 3 P3, nivel 6 P3)
+    powerPressReady: liveAbilityTick: el ESPECIAL / la ULTI de la guía ya se puede pulsar (nivel 9, P2)
+    defensiveButtonOff: lockAbilities: el DEFENSIVO sigue apagado tras el saque (puntos guiados, nivel 4)
+    sideNoticesOff: noSideNotices: sin avisos laterales (nivel 8, P2: solo la cuenta del peloteo)
+    guidedDefContact: playerImpact: tu golpe defensivo se lee entero antes del aturdido (nivel 3, P4)
+    stunTextOnTop: playerImpact: el aviso de tu aturdido sobre el oscuro (nivel 6, P3)
+    stunTextQuick: playerImpact: el aviso de tu aturdido sale rápido (nivel 5, P4)
+    dizzyHidden: renderActors: sin las estrellas de aturdido del rival (nivel 8)
+    defensiveButtonLocked: syncAbilityLock: el DEFENSIVO apagado por la guía (niveles 2, 4, 5, 6 y 9)
+    specialButtonLocked: syncAbilityLock: el ESPECIAL / la ULTI apagados por la guía (niveles 7 y 9)
+    powerButtonForced: syncAbilityLock: el ESPECIAL / la ULTI que pide la guía se ve ENCENDIDO aunque otro bloqueo lo apague (niveles 4, 5, 6 y 9)
+    chargeLessonNow: unlocked: CARGANDO GOLPE lo controla la guía (nivel 4, sus puntos guiados)
+  [B, create y guía que sigue en la escena]
+    markPower: botones DEFENSIVO / ESPECIAL: la guía anota si lo usaste (nivel 6, P1); devuelve lo mismo
+    guidedPowerPress: botón ESPECIAL: null = la guía no decide; si no, lo que hizo el botón (nivel 9, P2)
+    ultiGateOpen: botón ESPECIAL: la guía deja pulsarlo (nivel 6, P2: tras el reloj)
+    guidedReturnSpot: guidedReturnServe (niveles 8 y 9): nivel 9, tu jugador va bajo la T y la pelota va ahí; null = a ti
+    onGuidedReturn: guidedReturnServe: el rival devolvió el primer resto guiado (nivel 9: sigue la ULTI)
+    tick: etapa 'tutorial': el guion de la guía de este cuadro

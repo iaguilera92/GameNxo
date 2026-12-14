@@ -1,0 +1,36 @@
+﻿## stageBall  (l├¡nea 16789)
+  L16794: const g7BallHeld = this.g7Hold && (this.g7St === 'dwait' || this.g7St === 'dash' || (this.g7St === 'net' && this.g7Point() === 2));
+  L16836: if (this.aimPausePoint() && this.meServes && this.l2AimPause === 'none' && aimAt) this.l2AimStart(srv);
+  L16836: this.l2AimStart(srv);
+  L16837: if (this.l2AimPause === 'on' || this.l2AimPause === 'wait') this.l2AimTick();
+  L16837: this.l2AimTick();
+  L16838: if (this.l1PreServe() && !this.l1AtTop && !this.l1TossWait && s.vz <= 0) {ÔÇª}
+  L16839: this.l1AtTop = true;
+  L16842: const aimFrozen = this.l2AimPause === 'on' || this.l2AimPause === 'wait' || this.l1EarlyServeHold() || this.l1TossWait;
+  L16849: if (((this.simBots && this.server === 'bot') || this.allyServes) && ctl.state === 'AIMING' && ctl.t >= this.botPlan.pressAt && !this.l1PreServe()) this.beginSwing();
+  L16866: if ((this.phase === 'rally' || this.phase === 'pointover') && !this.guidedServeRestHeld && this.g8PushAt === null && !this.g8PushHold && !g7BallHeld && !this.g9HeldBall) {ÔÇª}
+  L16871: const holdAt = this.remateCine && this.g5Sm() && this.g5St === 'go' ? G5_RING_FROM : REMATE.contactAt;
+  L16896: if (this.serving && this.phase === 'rally' && !this.doingGuidePoint()) this.serveLet = true;
+  L16935: if ((!remate && (this.remateCine || this.botRemate)) || this.cineLock || this.guidedServeRestHeld || this.g8PushAt !== null || this.g9HeldBall) break;
+## stageLob  (l├¡nea 16952)
+  L16957: const noCircle = (this.lastHitter === 'player' && this.tutorial && getPlayer().level < BOT_REMATE_LEVEL && this.g5Point() !== 4 && this.g7Point() !== 0) || (this.lastHitter === 'bot' && this.tutorial && getPlayer().level < PLAYER_REMATE_LEVEL);
+  L16958: const g5Hold = (this.g5Sm() && (this.g5St === 'circle' || this.g5St === 'run')) || (this.g6Point() === 1 && this.g6St === 'stunp' && !!this.g6Hold);
+## stagePlayer  (l├¡nea 16532)
+  L16542: const frozen = ÔÅÄ this.g9HeldBall || ÔÅÄ this.g9cHold !== null || ÔÅÄ this.g7St === 'dash' || ÔÅÄ this.charging || ÔÅÄ this.remateCine !== null || // REMATE: lo coloca bajo la pelota tickRemate ÔÅÄ (this.g5Sm() && (this.g5St === 'charge' || this.g5St === 'drop' || this.g5St === 'circle' || this.g5St === 'spwait' || this.g5St === 'spcine' || this.g5St === 'botsp')) || // (26-11-2026) nivel 5: quieto en las pausas ÔÅÄ this.remateRecover > 0 || // cae tras el golpe al aire del remate ÔÅÄ this.remateFall !== null || // (04-12-2026) SUPER SMASH: cae tras el golpe (lo mueve tickRemateFall) ÔÅÄ this.duelFrozen !== null || // tras el globo del duelo, ambos contendientes esperan la devoluci├│n o el punto ÔÅÄ pl.stun > 0 || ÔÅÄ pl.vanished || ÔÅÄ (this.dashHit !== null && !this.dashHit.sprint) || // DASH de teletransporte: se queda en el punto hasta devolver ÔÅÄ this.dash ÔÇª
+  L16634: const g9UltiWait = this.g9Point() && (this.g9St === 'serve' || this.g9St === 'feed') && !this.inferno.armed;
+  L16635: pl.ch.setReady( ÔÅÄ (!g9UltiWait && this.phase === 'rally' && this.lastHitter !== 'player' && sb.x < NET_X && sb.vx < 0 && !pl.vanished && sb.z < HIT_MAX_Z * 1.6 && this.reachDist(pl, sb) < READY_DIST) || ÔÅÄ (this.g9Point() && this.g9HeldBall && this.g9St === 'racket' && !this.smashArmed), // (02-12-2026, usuario) nivel 9, P2: en las pausas del ESPECIAL y de la ULTI sigue preparado y congelado (sin pasar a idle: ese cambio dejaba sprites sueltos) ÔÅÄ );
+## stageRival  (l├¡nea 16642)
+  L16679: const g9BotWaiting = this.g9Point() && !this.g9RacketChase();
+  L16682: const fetch = !duelFrozen && this.phase !== 'over' && bt.racket && bt.stun <= 0 && !bt.vanished && !g9BotWaiting && !(this.g6Point() === 1 && this.phase === 'rally') ? this.botFetchRacket(dt) : null;
+  L16697: const mv = duelFrozen || this.entering || (this.phase === 'over' && !!bt.racket) || (this.phase === 'pointover' && !fetch) || this.g8BotScripted() || this.g9cHold !== null || this.tut.botFrozen() ? { moving: false, dirX: 0, sprint: null, readyToToss: false } : rem ?? fetch ?? steer ?? this.brain.tick(bt, { ÔÅÄ dt, ÔÅÄ phase: this.phase, ÔÅÄ botServes: this.server === 'bot', ÔÅÄ servePositioning: this.serveCtl.state === 'POSITIONING', ÔÅÄ serveY: this.botServeY, ÔÅÄ ball: this.ball.s, ÔÅÄ noAbilities: this.serveLock || !!bt.racket || !!bt.remateLanding || !this.botAbilityUnlocked('defensive') || this.practicingReturns() || this.lessonPractice(), ÔÅÄ freezeCooldowns: this.serveCooldownFrozen, ÔÅÄ returnTarget: this.serveReceiver === bt ? this.serveReturnTarget(bt, this.ai.speed) ?? this.serveFormation.get(bt) : undefined, ÔÅÄ chaseTarget, ÔÅÄ //  ÔÇª
+## stageCamera  (l├¡nea 17016)
+  L17071: const gw = this.g6Zoom() ? 1 : 0;
+  L17072: this.g6CamK += (gw - this.g6CamK) * Math.min(1, dt * (gw ? 3 : 2.5));
+  L17073: if (this.g6CamK < 0.002) this.g6CamK = 0;
+  L17073: this.g6CamK = 0;
+  L17074: if (this.g6CamK > 0) {ÔÇª}
+  L17075: const gk = this.g6CamK * this.g6CamK * (3 - 2 * this.g6CamK);
+## stageRender  (l├¡nea 16982)
+  L17008: const showServeTag = waitingServe && !this.g8ServeHold() && !(this.g9cPoint() && this.g9cSt !== 'done');
+## stageComboHud  (l├¡nea 16413)
+  L16421: this.comboHud.setVisible((comboVisible || (this.g9cPoint() && (this.g9cSt === 'intro' || this.g9cSt === 'fly'))) && !(this.g9cPoint() && this.g9cSt === 'serve') && !this.skyHidden.length && !this.apocHidden.length);

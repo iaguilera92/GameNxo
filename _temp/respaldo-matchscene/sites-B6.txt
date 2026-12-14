@@ -1,0 +1,40 @@
+﻿## clearComboPause  (l├¡nea 4736)
+  L4757: this.dashBtn.setVisible(!this.g6UiHidden);
+  L4758: this.smashBtn.setVisible(!this.g6UiHidden);
+  L4774: this.hud.setAlpha((this.g6Zoom() ? 0 : this.guideDim?.visible ? 0.3 : 1) * this.uiFade.k);
+## entranceWalk  (l├¡nea 2800)
+  L2810: if (!this.g8HiddenControls) this.joy.setHidden(false);
+## fireImpact  (l├¡nea 9186)
+  L9217: if (this.g6Point() === 1) {ÔÇª}
+  L9222: const guidedDisarm = kind === 'inferno' && this.g9Point() && (this.g9St === 'ultiAim' || this.g9St === 'ultiFlight');
+  L9225: const pl = this.g9GoBelowT();
+  L9268: this.g9St = 'racket';
+## inputVector  (l├¡nea 14805)
+  L14806: if (this.g8ControlsBlocked()) return new Phaser.Math.Vector2();
+  L14810: if (this.g9cLocked()) return new Phaser.Math.Vector2(0, 0);
+  L14811: if (this.l2Lock || this.spSpecialLock() || (this.g6Point() === 2 && this.g6St === 'rpause')) return new Phaser.Math.Vector2(0, 0);
+## liveAbilityTick  (l├¡nea 12506)
+  L12513: if (!this.guide && !this.spKind()) {ÔÇª}
+  L12522: const g9Ok = this.g9Point() && this.g9CanPressPower();
+## lockAbilities  (l├¡nea 11826)
+  L11831: this.dashBtn.setEnabled(this.unlocked('defensive') && (!this.spKind() || this.spDefWait()) && this.g4Point() === null);
+## noSideNotices  (l├¡nea 15738)
+  L15739: return this.g8Point() === 1;
+## playerImpact  (l├¡nea 9664)
+  L9685: const g9cRes = this.g9cPoint() && comboResist;
+  L9747: const contactDuration = this.guide === 'l3' && this.spKind() === 'defspecial' ? 260 : DEF_CONTACT_MS;
+  L9771: const g6Dim = this.g6Point() === 2;
+  L9772: const quick = this.g5Point() === 4;
+## perfectFx  (l├¡nea 11799)
+  L11820: if (this.server !== 'player' || this.g9cPoint() || !red) return;
+## renderActors  (l├¡nea 15308)
+  L15324: this.dizzy.setVisible(this.g8Point() === null && this.bot.stun > 0 && !this.bot.launched && !this.bot.ch.stunStarsDrawn && !this.bot.ch.pickingUp && !(this.bot.softUntil && this.time.now < this.bot.softUntil)).setPosition(h.x, h.y);
+## syncAbilityLock  (l├¡nea 12530)
+  L12536: const g5SpReady = this.g5Point() === 3 && this.g5St === 'spwait' && this.time.now - this.g5At >= SP_LOB_CLOCK_MS;
+  L12541: const g6UltiReady = this.g6Point() === 1 && this.g6St === 'uwait' && this.g6UltiGate();
+  L12542: const g4Spec = (this.g4Point() === 0 && this.g4St === 'wait') || g5SpReady || this.g9SpecialReady();
+  L12543: const tutorialPowerFocus = g6UltiReady || this.g9SpecialReady();
+  L12548: want(this.dashBtn, 'defensive', this.g9Point() || this.l2DefLocked() || this.liveLock.dash || this.g4Point() !== null || this.g5Point() !== null || this.g6Point() === 1 || this.g6Point() === 2 || (this.guide === 'l5' && !!this.remateCine));
+  L12551: want(this.smashBtn, this.smashBtn.inferno ? 'ulti' : 'special', this.liveLock.spec || (this.smashBtn.inferno && this.ultiBlocked('player')) || this.g7Point() !== null || (this.g9Point() && !this.g9CanPressPower()), g4Spec || tutorialPowerFocus);
+## unlocked  (l├¡nea 12554)
+  L12559: if (key === 'charge' && getPlayer().level >= CHARGE_PLAY_LEVEL && this.g4Point() === null) return true;

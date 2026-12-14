@@ -7,6 +7,7 @@
  *   - un archivo de src/scenes/match/ pasa de 1.500 líneas;
  *   - un .ts de src/scenes/match/ no tiene la cabecera (E.2: TEMA, NO HACE, ESTADO PROPIO, ESCRIBE COMPARTIDO, LEE, CASOS);
  *   - falta src/scenes/match/MAPA.md o sus marcas GENERADO;
+ *   - (paso 6, B) un nombre del tutorial (g4…, g9c…, l1/l2…, sp…, guide…) en MatchScene.ts fuera de TUT_EXCEPTIONS (cada una con su motivo);
  *   - SUBIÓ el número de escrituras directas de interfaz (setAlpha / setVisible / setHidden sobre hud, joystick y botones, y
  *     `depthBoost =`) en MatchScene.ts + src/scenes/match/. Si baja, se guarda el nuevo mínimo (solo puede bajar).
  * Avisos (no cortan):
@@ -85,6 +86,43 @@ for (const f of tsFiles) {
   if (hits.length) warns.push(`${r}: nombres del tutorial fuera de tutorial/: ${hits.slice(0, 8).join(', ')}${hits.length > 8 ? '…' : ''}`);
 }
 
+// 4) (paso 6, B) MatchScene.ts ya no le pregunta al tutorial por nombre: lo hace por los ganchos (this.tut.*, match/tutorial/TutorialHooks.ts).
+// Un nombre del tutorial en la escena es ERROR, salvo los de esta lista (cada uno con su motivo). Para sacar uno: un gancho nuevo.
+const TUT_EXCEPTIONS = {
+  // lecturas que pueden traer un valor viejo de un partido anterior (la escena se reutiliza): init no las limpia y corren antes del primer
+  // startPoint (presentación). Con NO_TUTORIAL darían otro resultado justo ahí, así que se leen del director directo, como antes
+  g6CamK: 'stageCamera: zoom del nivel 6; nadie lo limpia y su cuenta corre en todos los partidos',
+  g6Zoom: 'stageCamera: va con g6CamK',
+  l2AimPause: 'onServeButton: pausa del saque del nivel 1; init no la limpia y el botón se puede tocar antes del primer punto',
+  l2AimRelease: 'onServeButton: va con l2AimPause',
+  g5Sm: 'stageLob: SMASH guiado (g6Smash / g5St); init no lo limpia y la etapa corre en la presentación',
+  g5St: 'stageLob: va con g5Sm',
+  g8BotScripted: 'stageRival: empujón de la ZONA (g8PushAt); init no lo limpia y la etapa corre en la presentación',
+  g9cHold: 'stageRival: pelota del COMBO; init no la limpia y la etapa corre en la presentación',
+  g8HiddenControls: 'entranceWalk: controles ocultos del nivel 8; init no los limpia y la entrada es antes del primer punto',
+  // la escena
+  guideServeLesson: 'lecciones del saque: las usa el saque del partido (decisión del usuario, parte A de la guía)',
+  guideMission: 'tutMission: las misiones del tutorial corren también sin guía (tutoriales por nivel); va directo al director',
+  // dibujo y medidas de la guía que siguen en la escena (los usan los niveles por m.*; el partido solo lee guideDim?.visible y guideServiceLine)
+  guideClock: 'reloj de la guía (niveles)', guideText: 'texto de la guía (niveles)', guideZone: 'zona de la guía (niveles)',
+  guideDim: 'oscurecido de la guía: el partido mira si está a la vista', guideZonePts: 'zona (niveles)', guideHand: 'mano (niveles)',
+  guideTapBox: 'toque (niveles)', guideNotice: 'aviso (niveles)', guideCheckObjs: 'marcas (niveles)', guideZoneSuccess: 'zona (niveles)',
+  guideUiDim: 'oscurecido de los controles (GuideDim)', guideFooterDim: 'oscurecido del pie (GuideDim)', guideZonePoints: 'zona (niveles)',
+  guideZoneRect: 'zona (niveles)', guideCheck: 'marca (niveles)', guideSnapToBall: 'acomoda al jugador (niveles)',
+  guideTargetY: 'a dónde saca el rival en los niveles 1 y 2', guideServiceLine: 'línea de saque (niveles y el partido)',
+};
+{
+  const ts = (await import('typescript')).default;
+  const src = ts.createSourceFile(SCENE, fs.readFileSync(SCENE, 'utf8'), ts.ScriptTarget.Latest, true);
+  const ID = /^(?:(?:g[4-9]c?|l[12]|sp)[A-Z]\w*|guide[A-Z]\w*)$/;
+  const found = new Map();
+  const v = (n) => { if (ts.isIdentifier(n) && ID.test(n.text)) { const k = n.text; found.set(k, (found.get(k) ?? 0) + 1); } ts.forEachChild(n, v); };
+  v(src);
+  const bad = [...found.keys()].filter((k) => !(k in TUT_EXCEPTIONS));
+  if (bad.length) errors.push(`MatchScene.ts: nombres del tutorial fuera de la lista de excepciones: ${bad.join(', ')}. Pregúntalo con un gancho (this.tut.*).`);
+  const refs = [...found.values()].reduce((a, b) => a + b, 0);
+  console.log(`check-match: nombres del tutorial en MatchScene.ts: ${refs} (${found.size} nombres, todos en la lista de excepciones: ${!bad.length ? 'sí' : 'no'})`);
+}
 console.log(`check-match: ${tsFiles.length} archivo(s) .ts en scenes/match · escrituras de interfaz: ${uiWrites} (${perFile.map(([f, n]) => `${f.replace('src/scenes/', '')} ${n}`).join(', ')})`);
 for (const w of warns) console.log(`  AVISO  ${w}`);
 for (const e of errors) console.log(`  ERROR  ${e}`);

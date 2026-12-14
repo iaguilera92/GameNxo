@@ -27,7 +27,7 @@ const END = '<!-- /GENERADO -->';
 const THEMES = [
   // las etapas del cuadro (match/frame.ts) son update() partido: mismo tema
   ['escena', /^(constructor|init|preload|create|update|shutdown|stage[A-Z]\w*|fluPause)$/],
-  ['tutorial', /^(g[4-9]c?|g9|l[12]|sp|tut)([A-Z_]|$)|^guide|Guide|Tutorial|^coach|^tutMission/],
+  ['tutorial', /^(g[4-9]c?|g9|l[12]|sp|tut)([A-Z_]|$)|^guide|Guide|Tutorial|^coach|^tutMission|^tick(G[4-9]|Scripted|DefSpecial)|^lesson|Lesson|^practic|^feedPractice/],
   ['red-diag', /^(diag|flu)/],
   ['red', /^net|Net(?!Duel)/],
   ['duelo', /duel|Duel/],

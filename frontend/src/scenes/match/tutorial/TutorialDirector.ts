@@ -1,0 +1,109 @@
+/**
+ * TEMA: DIRECTOR del tutorial (paso 5): implementa TutorialHooks con guía. Por ahora solo LLAMA a los mismos métodos y lee los mismos
+ *       campos de MatchScene que el partido usaba en sus condiciones (cada gancho = la condición de antes, tal cual). Los niveles se
+ *       mueven aquí detrás en el paso 6.
+ * NO HACE: guardar estado ni decidir nada nuevo.
+ * ESTADO PROPIO (private): ninguno.
+ * ESCRIBE COMPARTIDO: nada directamente. onServeBounce, onBounce, blockHits, defensive y onPointEnd llaman a métodos de la escena
+ *      (guideServeBounce, guideBounce, guideCheckHits, guideDefensive, guidePointEnd) que sí escriben el estado de la guía, como antes.
+ * LEE: m.g*Point(), m.g*St, m.spKind(), m.guide, m.score, m.server, m.phase, m.lastHitter… (los predicados son de solo lectura).
+ * ETAPA del cuadro: 'jugador', 'rival'. CICLO: ninguno (MatchScene.init elige this.tut).
+ * CASOS: usuario ✔ · rival bot ✔ · rival online — (sin tutorial en red).
+ */
+import type { MatchScene } from '../../MatchScene';
+import type { BallState } from '../../../objects/Ball';
+import type { Who } from '../types';
+import type { TutorialHooks } from './TutorialHooks';
+import { SP_LOB_CLOCK_MS } from '../constants';
+
+export class TutorialDirector implements TutorialHooks {
+  constructor(private readonly m: MatchScene) {}
+
+  playerFrozen() {
+    const m = this.m;
+    return (
+      m.g8ControlsBlocked() ||
+      m.g5LobWait() ||
+      m.g9cServeHold() || m.g9SpecialReady() ||
+      (m.g9Point() && (m.g9St === 'feed' || m.g9St === 'racket') && m.lastHitter === 'bot' && m.phase === 'rally') ||
+      (m.spSt === 'hold' && !!m.spKind()) ||
+      (m.g4Point() === 0 && (m.g4St === 'wait' || m.g4St === 'cine')) ||
+      (m.g4Point() === 1 && m.g4St === 'pre') ||
+      (m.g6Point() !== null && (m.g6St === 'uwait' || m.g6St === 'bulti' || m.g6St === 'rpause')) || (m.g7Point() !== null && (m.g7St === 'charge' || m.g7St === 'lmsg' || m.g7St === 'dwait' || m.g7St === 'duel3' || m.g7St === 'bsm')) ||
+      (m.spKind() === 'defspecial' && (m.spSt === 'fed' || (m.spSt === 'defwait' && !m.spDefRunning))) ||
+      m.l1HideControls() ||
+      (m.guide === 'first' && m.score.played === 0 && m.guideMove === 3 && m.guideRally.st === 'fly')
+    );
+  }
+
+  botFrozen() {
+    const m = this.m;
+    const g9BotWaiting = m.g9Point() && !m.g9RacketChase(); // la misma cuenta que hace la etapa 'rival'
+    return (
+      m.guideBotFrozen() || m.guideBotServeFrozen() || (m.guide === 'spin' && (m.score.played === 0 || m.practicingReturns() || m.l2Won)) || (!!m.spKind() && !m.spBotFree()) || m.g4Point() !== null || (m.g5Point() !== null && !(m.g5Point() === 4 && m.g5St === 'botlob')) || m.g6BotScripted() || m.g7BotScripted() ||
+      g9BotWaiting || m.g9cBotStill() || m.g9cSteering() || m.rtestBotWaits()
+    );
+  }
+
+  abilityLock() {
+    const m = this.m;
+    const g5SpReady = m.g5Point() === 3 && m.g5St === 'spwait' && m.time.now - m.g5At >= SP_LOB_CLOCK_MS;
+    const g6Lock = (m.g6Point() === 1 || m.g6Point() === 2) && !(m.g6Point() === 1 && m.g6St === 'uwait' && m.g6UltiGate());
+    const g7Lock = (m.g7Point() !== null && !m.g7DashReady()) || m.g9cLocked();
+    return (!!m.spKind() && !m.spDefWait()) || m.g4LockAbilities() || (m.g5Point() !== null && !g5SpReady) || g6Lock || g7Lock;
+  }
+
+  tapBlocked() {
+    const m = this.m;
+    return m.g8ControlsBlocked() || m.g9Point() || m.g9cLocked();
+  }
+
+  chargeBlocked() {
+    const m = this.m;
+    if (m.g4Point() !== null && (!m.g4ChargeOk() || m.charging)) return true;
+    if ((m.g6Point() === 1 || m.g6Point() === 2) && !m.remateCine) return true;
+    if (m.g7Point() !== null && !m.g7ChargeOk()) return true;
+    return ((m.spSt === 'approach' || m.spSt === 'hold' || m.spSt === 'defwait' || m.spSt === 'approach2') && !!m.spKind()) || m.spSpecialLock();
+  }
+
+  defensive() {
+    return this.m.guideDefensive();
+  }
+
+  onServeBounce() {
+    return this.m.guideServeBounce();
+  }
+
+  onBounce() {
+    return this.m.guideBounce() ? ('handled' as const) : null;
+  }
+
+  ballHeld() {
+    return this.m.g9cScripted();
+  }
+
+  serveRestGuided() {
+    return this.m.guidedFirstReturn();
+  }
+
+  blockHits(s: BallState) {
+    return this.m.guideCheckHits(s);
+  }
+
+  dropZeroAllowed() {
+    return this.m.guide !== 'spin';
+  }
+
+  comboCorner() {
+    return this.m.g9cPoint();
+  }
+
+  autoRallyFast() {
+    return this.m.g9cPoint() && this.m.g9cSt === 'auto';
+  }
+
+  onPointEnd(w: Who, reason: string) {
+    return this.m.guidePointEnd(w, reason) ? ('retry' as const) : ('continue' as const);
+  }
+}
+

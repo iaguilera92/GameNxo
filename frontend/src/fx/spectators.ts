@@ -5,6 +5,15 @@ import ARCILLA from '../view/espectadores-arcilla.json';
 import { COURT } from '../config';
 import { VIEW, project } from '../view/projection';
 import { CHAR_UNITS_H } from '../characters/skins';
+
+const CLUB = {
+  file: 'assets/ambientes/espectadores-club.webp',
+  cell: { w: 170, h: 290 },
+  rows: 4,
+  frames: 8,
+  feetPad: 2,
+  heights: [275, 270, 270, 278],
+} as typeof BARRIO;
 /**
  * (21-11-2026, usuario) ESPECTADORES sentados en las gradas de los costados (ambiente-1). Casi siempre quietos (cuadro 1 de su fila) y de vez
  * en cuando hacen su movimiento sutil una vez y vuelven a quedar quietos. Hoja: tools/build-paseantes.mjs <png> espectadores-barrio 3
@@ -41,6 +50,16 @@ interface SpectatorSet {
   seats: Seat[];
 }
 const SETS: Record<string, SpectatorSet> = {
+  'ambiente-bronce-club': {
+    key: 'spect-club', meta: CLUB, h: 70, fps: 6,
+    // Los abuelos van sentados juntos en la grada frontal; la mujer lateral mira el partido con el teléfono en la mano.
+    seats: [
+      { row: 0, x: 380, y: 650, flip: false, every: [7000, 14000], clap: true, size: 0.72 },
+      { row: 1, x: 520, y: 650, flip: true, every: [7000, 14000], clap: true, size: 0.72 },
+      { row: 2, x: 145, y: 697, flip: false, every: [5000, 11000], size: 0.58 },
+      { row: 3, x: 850, y: 620, flip: true, every: [5000, 10000], size: 0.62 },
+    ],
+  },
   'ambiente-1': {
     key: 'spect-barrio',
     meta: BARRIO,
@@ -98,6 +117,7 @@ function rivalHeightAt(sy: number): number {
 export function queueSpectators(load: Phaser.Loader.LoaderPlugin, ambiente: string) {
   const set = SETS[ambiente];
   if (set && !load.textureManager.exists(set.key)) load.spritesheet(set.key, set.meta.file, { frameWidth: set.meta.cell.w, frameHeight: set.meta.cell.h });
+  if (ambiente === 'ambiente-bronce-club' && !load.textureManager.exists('club-dog')) load.spritesheet('club-dog', 'assets/mascotas/perro-quieto.webp', { frameWidth: 192, frameHeight: 192 });
 }
 
 /** Pone los espectadores. Devuelve cheer(): los que aplauden hacen su movimiento (llamarlo al ganarse un punto); null si no hay. */
@@ -133,6 +153,12 @@ export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { le
         next();
       });
     next();
+  }
+  if (ambiente === 'ambiente-bronce-club' && scene.textures.exists('club-dog')) {
+    const dog = scene.add.sprite(img.left + 430 * img.s, img.top + 720 * img.s, 'club-dog', 0)
+      .setOrigin(0.5, 1).setScale(0.36 * img.s).setFlipX(true).setDepth(-19.5);
+    if (!scene.anims.exists('club-dog-idle')) scene.anims.create({ key: 'club-dog-idle', frames: scene.anims.generateFrameNumbers('club-dog', { start: 0, end: 7 }), frameRate: 5, repeat: -1 });
+    dog.play('club-dog-idle');
   }
   if (!clappers.length) return null;
   return () => {

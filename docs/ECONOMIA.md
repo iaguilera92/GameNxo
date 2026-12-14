@@ -131,7 +131,6 @@ Techo semanal sin pagar: ~165 (30 del diario con anuncio + 125 de Challenger Top
 | DEFENSIVO Destello | 50 | $1.490 | 1 |
 | DEFENSIVO Sombra | 50 | $1.490 | 1 |
 | DEFENSIVO Supersalto | 50 | $1.490 | 1 |
-| DEFENSIVO Voltereta | 50 | $1.490 | 1 |
 | DEFENSIVO Patinaje | 50 | $1.490 | 1 |
 | **Toda la tienda** | **835** | | |
 

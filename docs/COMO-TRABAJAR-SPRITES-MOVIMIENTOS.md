@@ -911,7 +911,7 @@ las secciones 1 a 8.
 | Golpe del COMBO (los 4) | `fx/combo-impact.webp` | 8 (384, 20) | `fx/ImpactFx.ts`: `COMBO_FX`, `comboImpactFx`; `MatchScene.comboImpact` | `art/combo-impact.png` |
 | Rebote en el suelo | `fx/rebote-suelo.webp` | 8 (384 × 139, 24) | `fx/ImpactFx.ts`: `BOUNCE_FX`, `bounceImpactFx` (solo suelo) | `art/ball-impact-suelo.png`; `build-bounce-fx.py` |
 | Impacto del DEFENSIVO | `fx/defensivo-impact.webp` | 8 (384, 20) | `fx/ImpactFx.ts`: `DEF_FX`; `MatchScene.defensiveFxUntil` (solo si el golpe es del DEFENSIVO) | `art/defensivo-impact.png` |
-| Aterrizaje (SUPERSALTO y VOLTERETA) | `fx/aterrizaje.webp` | 8 (384 × 268, 20) | `fx/defensiveFx.ts`: `LANDING_FX`, `jumpLand`, `flipLand` | `art/aterrizaje-impact.png`; `build-landing-fx.py` |
+| Aterrizaje (SUPERSALTO; la VOLTERETA se quitó, cambio 985) | `fx/aterrizaje.webp` | 8 (384 × 268, 20) | `fx/defensiveFx.ts`: `LANDING_FX`, `jumpLand` | `art/aterrizaje-impact.png`; `build-landing-fx.py` |
 | Golpe con ESPECIAL | `fx/especial-impact-<gold,red,blue,green,violet,white>.webp` | 8 (256, 24) | `fx/ImpactFx.ts`: `SPECIAL_*`, `specialImpactFx` | `art/especial-impact.png`; `build-special-fx.py` |
 | Golpe con ULTI | `fx/ulti-impact-<color>.webp` | 8 (288, 22; ×1,5) | `fx/ImpactFx.ts`: `ULTI_*`, `ultiImpactFx` | `art/ulti-impact.png`; `build-special-fx.py` |
 | Cargando golpe (todos, estructura nueva) | `charge-<id>.webp` | 8 en 2 × 4 (360 de ancho; alto en `CHARGE_ART`; 8 fps en bucle) | `fx/chargeFx.ts`: `CHARGE_ART.time`, `ChargeSpriteFx` | `art/cargando/cargando-time.png`; `build-charge-sheet.py time` |

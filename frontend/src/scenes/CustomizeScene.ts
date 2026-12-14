@@ -8,7 +8,7 @@ import { Character, playerLook } from '../objects/Character';
 import { getProfile, setCharColor, setCharge, setDefensive, setInferno, setSkin, setSmash } from '../logic/Profile';
 import { CHAR_COLOR_LIST, type CharColorId, charColorFor, charColorInfo, charColorOwned } from '../domain/charColors';
 import { applyCharColor } from '../fx/CharColorFx';
-import { type UnlockKey, isUnlocked, unlockLabel } from '../domain/unlocks';
+import { type UnlockKey, UNLOCK_LEVEL, isUnlocked, unlockLabel } from '../domain/unlocks';
 import { GUS, skinById } from '../characters/catalog';
 import { loadBackViewLater, queueNxoSpriteLoads, registerNxoAnims, sheetsOf } from '../objects/NxoActor';
 import { passHeroSkin, rosterPortrait } from '../characters/passPortrait';
@@ -208,8 +208,12 @@ export class CustomizeScene extends Phaser.Scene {
     this.guideOverlay?.destroy();
     const target = equipped ? { x: 54, y: 64, w: 78, h: 78 } : this.guideDefensiveRect;
     const tap = this.guideCard !== 'defensive' ? 'TOCA PARA EQUIPAR' : 'TOCA DEFENSIVO'; // (26-11-2026, usuario) sin repetir ESPECIAL DESBLOQUEADO (ya sale en el menú)
-    if (target) this.guideOverlay = guideFocus(this, target, equipped ? 'VUELVE AL MENÚ' : tap, { textDy: equipped ? 34 : 0 });
+    // (cambio 984, usuario) nivel 8: la mano apunta al título ZONA (la esquina de abajo de la tarjeta es la fila de DERRIBAR)
+    const handAt = !equipped && this.guideCard === 'zone' ? this.zoneTitleAt : undefined;
+    if (target) this.guideOverlay = guideFocus(this, target, equipped ? 'VUELVE AL MENÚ' : tap, { textDy: equipped ? 34 : 0, handAt });
   }
+  /** (cambio 984) centro (algo abajo a la derecha) del título ZONA de su tarjeta */
+  private zoneTitleAt?: { x: number; y: number };
 
   /** (25-11-2026, usuario) tutorial: al equipar, la tarjeta DEFENSIVO se ve brillar sobre el opaco; luego VUELVE AL MENÚ */
   /** (27-11-2026, usuario) guía terminada (ya equipaste): solo queda VOLVER AL MENÚ; las tarjetas no abren nada */
@@ -776,20 +780,6 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
           return img.setScale((size * 0.9) / Math.max(img.width, img.height));
         },
       }, {
-        id: 'tuga-preview',
-        name: 'TUGA',
-        desc: 'Nueva mascota.',
-        lockedNote: 'Próximamente.',
-        owned: false,
-        equipped: false,
-        showLocked: true,
-        rarity: 'legendaria',
-        noDemo: true,
-        preview: (x, y, size) => {
-          const img = this.add.image(x, y, 'mascota-tuga-bloqueada');
-          return img.setScale((size * 0.9) / Math.max(img.width, img.height));
-        },
-      }, {
         id: 'morita-preview',
         name: 'MORITA',
         desc: 'Nueva mascota.',
@@ -813,6 +803,20 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
         noDemo: true,
         preview: (x, y, size) => {
           const img = this.add.image(x, y, 'mascota-pasita-bloqueada');
+          return img.setScale((size * 0.9) / Math.max(img.width, img.height));
+        },
+      }, {
+        id: 'tuga-preview',
+        name: 'TER',
+        desc: 'Tortuga de tierra de mirada seria.',
+        lockedNote: 'Próximamente.',
+        owned: false,
+        equipped: false,
+        showLocked: true,
+        rarity: 'legendaria',
+        noDemo: true,
+        preview: (x, y, size) => {
+          const img = this.add.image(x, y, 'mascota-tuga-bloqueada');
           return img.setScale((size * 0.9) / Math.max(img.width, img.height));
         },
       }],
@@ -1236,6 +1240,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       // título y descriptor con los mismos tamaños y posiciones que la ULTI (20 px arriba, 14 px abajo)
       const title = this.add.text(tx, top + 18, item.title, { fontFamily: FONT, fontSize: '20px', color: '#ffe36b', stroke: '#061431', strokeThickness: 4 }).setOrigin(0, 0);
       title.setScale(Math.min(1, (tw - 44) / title.width));
+      this.zoneTitleAt = { x: tx + title.displayWidth * 0.6, y: top + 18 + title.displayHeight * 0.6 }; // (cambio 984) la mano del nivel 8 apunta aquí
       // (21-11-2026, usuario) la ZONA es POR PERSONAJE: el descriptor dice de quién son los atributos que se ven (cambia al cambiar de personaje)
       const sub = this.add.text(tx, top + 43, `POR PERSONAJE · ${skinById(getProfile().skin as SkinId).name.toUpperCase()}`, { fontFamily: FONT, fontSize: '14px', color: '#ffffff' }).setOrigin(0, 0).setLetterSpacing(1);
       sub.setScale(Math.min(1, (tw - 44) / sub.width));
@@ -2029,11 +2034,14 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
             },
       onEquip: () => setDefensive(d.id),
     }));
+    const evoLocked = !isDevMode() && !isUnlocked('defensiveEvolve', getPlayer().level);
     openPowerDialog(this, {
       title: `PODERES · ${a.name.toUpperCase()}`,
       color: a.color,
       slots,
-      onUpgrade: () => this.toast('La evolución del DEFENSIVO estará disponible pronto'),
+      // (cambio 984, usuario) bloqueado hasta el nivel 20 (todo el tutorial)
+      onUpgrade: () => this.toast(evoLocked ? `La EVOLUCIÓN se desbloquea en el nivel ${UNLOCK_LEVEL.defensiveEvolve}` : 'La evolución del DEFENSIVO estará disponible pronto'),
+      upgradeLocked: evoLocked ? unlockLabel('defensiveEvolve') : undefined,
       // televisión grande y sin marco; deslizando se ve al personaje usar el poder contra una máquina de pelotas (fx/powerDemo.ts)
       bigTv: true,
       requireDemoBeforeEquip: guided,

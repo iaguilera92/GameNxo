@@ -164,10 +164,10 @@ export function hitLookOf(el: FxElement = 'fire') {
  * (17-11-2026) Bolas SIN hoja de sprites (se dibujan por código): ULTRA EFECTO = pelota normal + aire de ventilador gigante;
  * RÁFAGA = pelota normal + ráfaga de pelotas fantasma (fx/barrageFx.ts).
  */
-export type ProceduralBall = 'ultra' | 'barrage' | 'energy' | 'hurricane' | 'default' | 'meteor'; // default y METEORITOS se dibujan por código.
+export type ProceduralBall = 'ultra' | 'barrage' | 'energy' | 'hurricane' | 'default'; // default se dibuja por código. (cambio 985) sin METEORITOS
 // // hurricane = HURACÁN (LEGENDARIA, fx/hurricaneFx.ts) // (17-11-2026) energy = BOLA DE ENERGÍA (LEGENDARIA, fx/energyBallFx.ts)
 export function isProceduralBall(el: InfernoElement): el is ProceduralBall {
-  return el === 'ultra' || el === 'barrage' || el === 'energy' || el === 'hurricane' || el === 'default' || el === 'meteor';
+  return el === 'ultra' || el === 'barrage' || el === 'energy' || el === 'hurricane' || el === 'default';
 }
 export const BALL_ART: Record<Exclude<InfernoElement, ProceduralBall | 'helicopter'>, BallArt> = { fire: FIREBALL_ART, apocalipsis: FIREBALL_ART, ice: ICEBALL_ART, acid: ACIDBALL_ART, wind: WINDBALL_ART, lightning: LIGHTNINGBALL_ART, tulip: TULIPBALL_ART, shadow: SHADOWBALL_ART, light: LIGHTBALL_ART };
 /** Hoja de la bola de un poder; undefined en las procedurales (ULTRA EFECTO, RÁFAGA). */
@@ -554,12 +554,6 @@ const INFERNO_LOOK_BASE: Record<Exclude<InfernoElement, 'helicopter'>, InfernoLo
     cine: { colors: { core: 0xd6ff9a, gold: 0x7dff2e, hot: 0x57b81d, cyan: 0xb8ff65 }, aura: [[1.3, 0x7dff2e, 0.22], [1.08, 0x57b81d, 0.12], [0.86, 0xd6ff9a, 0.25]], particles: 18, particleAccentColor: 0x8a3dff, particleAccentChance: 0.08, flashTint: 0xd6ff9a },
     hit: { ring: 0x7dff2e, star: 0xd6ff9a, flash: [190, 255, 130] },
   },
-  meteor: {
-    ghostTint: 0xff7a1a,
-    ghostRamp: [0x632012, 0xffd3a0],
-    cine: { colors: { core: 0xfff1c2, gold: 0xff9b3d, hot: 0xc93413, cyan: 0xffc27a }, aura: [[1.3, 0xc93413, 0.24], [1.08, 0xff6a18, 0.2], [0.86, 0xffd3a0, 0.24]], flashTint: 0xff9b3d },
-    hit: { ring: 0xff6a18, star: 0xfff1c2, flash: [255, 150, 70] },
-  },
   // (17-11-2026) RÁFAGA: amarillo lima de pelota de tenis y destellos dorados
   barrage: {
     ghostTint: 0xeaff8a,
@@ -935,7 +929,6 @@ const BALL_FX_BASE: Record<Exclude<InfernoElement, 'helicopter'>, { halo: number
   // (17-11-2026) ULTRA EFECTO: aire blanco y menta
   ultra: { halo: 0x9cf5d8, core: 0xffffff, trail: [0xffffff, 0xc8ffd8], bits: [0xffffff, 0xc8ffd8], rise: 0, glow: [0xffffff, 0x9cf5d8], sparks: [0xffffff, 0xe0fff0, 0x9cf5d8] },
   acid: { halo: 0x7dff2e, core: 0xd6ff9a, trail: [0x7dff2e, 0x57b81d], bits: [0x7dff2e, 0x8a3dff], rise: -0.2, glow: [0xd6ff9a, 0x7dff2e], sparks: [0xd6ff9a, 0x7dff2e, 0x8a3dff] },
-  meteor: { halo: 0xff4a12, core: 0xfff1c2, trail: [0xff8a24, 0x9b2c12], bits: [0xffd3a0, 0xc93413], rise: 0.8, glow: [0xffd3a0, 0xff4a12], sparks: [0xfff1c2, 0xff9b3d, 0x9b2c12] },
   // (17-11-2026) RÁFAGA: amarillo lima y dorado
   barrage: { halo: 0xd8ff3a, core: 0xffffff, trail: [0xf4ffc0, 0xd8ff3a], bits: [0xffffff, 0xeaff8a], rise: 0, glow: [0xfbffe0, 0xd8ff3a], sparks: [0xffffff, 0xeaff8a, 0xd8ff3a] },
   // (17-11-2026) BOLA DE ENERGÍA: blanco y celeste
@@ -978,7 +971,6 @@ export class InfernoFire {
   private ultraFelt?: Phaser.GameObjects.Image;
   private ultraGlow?: Phaser.GameObjects.Image;
   private acidGfx?: Phaser.GameObjects.Graphics;
-  private meteorGfx?: Phaser.GameObjects.Graphics;
   private acidTrail = Array.from({ length: 14 }, () => ({ x: 0, y: 0, t: 1, r: 6 }));
   private acidTrailCursor = 0;
   /** (17-11-2026) RÁFAGA (sin hoja): pelotas fantasma alrededor y detrás de la pelota real (se crean al usarse) */
@@ -1093,10 +1085,6 @@ export class InfernoFire {
     if (this.el === 'acid') {
       this.updateArt(ball, air, R, d, dt);
       this.updateAcidDrips(air, k, d, dt);
-      return;
-    }
-    if (this.el === 'meteor') {
-      this.updateMeteor(ball, air, R, d, dt);
       return;
     }
     if (this.el === 'hurricane') {
@@ -1278,30 +1266,6 @@ export class InfernoFire {
     this.ultraBall!.setPosition(air.sx, air.sy).setScale(k).setDepth(d + 0.01).setVisible(true);
   }
 
-  /** METEORITOS: esfera de fuego y cola de brasas dibujadas en una Graphics reutilizada. */
-  private updateMeteor(ball: BallState, air: { sx: number; sy: number }, R: number, d: number, dt: number) {
-    const p = BALL_FX.meteor;
-    const next = project(ball.x + ball.vx * 0.04, ball.y + ball.vy * 0.04, ball.z + ball.vz * 0.04);
-    const angle = Math.atan2(next.sy - air.sy, next.sx - air.sx);
-    const pulse = 1 + 0.06 * Math.sin(this.t * 27);
-    const g = this.meteorGfx ??= this.scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
-    g.clear().setPosition(air.sx, air.sy).setRotation(angle).setDepth(d - 0.025).setVisible(true);
-    g.fillStyle(0x791f12, 0.7).fillTriangle(-R * 0.35, -R * 0.7, -R * 3.1, -R * 0.3, -R * 1.2, 0);
-    g.fillStyle(0xff5a18, 0.82).fillTriangle(-R * 0.35, -R * 0.5, -R * 2.7, 0, -R * 0.35, R * 0.5);
-    g.fillStyle(0xffc27a, 0.9).fillCircle(-R * 2.1, -R * 0.22, R * 0.24);
-    g.fillStyle(0xc93413, 0.95).fillCircle(-R * 1.55, R * 0.34, R * 0.31);
-    const [halo, body, inner, core] = this.body;
-    halo.setTint(p.halo).setPosition(air.sx, air.sy).setDisplaySize(R * 3 * pulse, R * 3 * pulse).setDepth(d - 0.02).setVisible(true);
-    body.setTint(0x9b2c12).setPosition(air.sx, air.sy).setDisplaySize(R * 2.05 * pulse, R * 2.05 * pulse).setDepth(d + 0.01).setVisible(true);
-    inner.setTint(0xff6a18).setPosition(air.sx, air.sy).setDisplaySize(R * 1.55 * pulse, R * 1.55 * pulse).setDepth(d + 0.011).setVisible(true);
-    core.setTint(p.core).setPosition(air.sx, air.sy).setDisplaySize(R * (0.9 + 0.07 * Math.sin(this.t * 40)), R * (0.9 + 0.07 * Math.sin(this.t * 40))).setDepth(d + 0.012).setVisible(true);
-    for (let i = 0; i < this.tongues.length; i++) {
-      const o = this.tongues[i], a = angle + Math.PI + (i / this.tongues.length) * Math.PI * 2;
-      const flick = 0.8 + 0.25 * Math.sin(this.t * (11 + i) + i * 1.7);
-      o.setTint(i % 2 ? 0xff9b24 : 0xc93413).setPosition(air.sx + Math.cos(a) * R * 0.58, air.sy + Math.sin(a) * R * 0.58)
-        .setRotation(a + Math.PI / 2).setDisplaySize(R * 0.55, R * (1.25 + flick * 0.55)).setAlpha(0.82).setDepth(d + 0.005).setVisible(true);
-    }
-  }
 
   /** El sprite muestra la esfera ilustrada; este Graphics persistente añade únicamente sus goterones de estela. */
   private updateAcidDrips(air: { sx: number; sy: number }, k: number, d: number, dt: number) {
@@ -1422,7 +1386,6 @@ export class InfernoFire {
     for (const p of this.acidTrail) p.t = 1;
     this.acidTrailCursor = 0;
     this.acidGfx?.setVisible(false);
-    this.meteorGfx?.setVisible(false);
     this.ultraGlow?.setVisible(false);
     this.ultraBall?.setVisible(false);
     this.body.forEach((o) => o.setVisible(false));
@@ -1444,6 +1407,7 @@ export class InfernoFire {
   }
 
   clear() {
+    this.apocEnergy = false; // (cambio 984) la energía roja del APOCALIPSIS es solo de su golpe final: no queda para la bola siguiente
     this.hide();
   }
 
@@ -1456,7 +1420,7 @@ export class InfernoFire {
 
   /** Objetos visibles (pruebas). */
   get visibleParts() {
-    return this.body.filter((o) => o.visible).length + this.tongues.filter((o) => o.visible).length + (this.art?.visible ? 1 : 0) + (this.ultraBall?.visible ? 1 : 0) + (this.acidGfx?.visible ? 1 : 0) + (this.meteorGfx?.visible ? 1 : 0);
+    return this.body.filter((o) => o.visible).length + this.tongues.filter((o) => o.visible).length + (this.art?.visible ? 1 : 0) + (this.ultraBall?.visible ? 1 : 0) + (this.acidGfx?.visible ? 1 : 0);
   }
 }
 

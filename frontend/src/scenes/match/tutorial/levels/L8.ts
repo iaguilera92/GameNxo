@@ -19,9 +19,12 @@ import Phaser from 'phaser';
 import { COURT, RALLY_LIMIT, NET_X, SHOT_SPEED } from '../../../../config';
 import { type BallState } from '../../../../objects/Ball';
 import { ZONE } from '../../../../logic/Zone';
-import { rand, clamp, SP_TEXT, G8_TEXT, G8_ZONE_MS, G8_DESC_MS, G8_PUSH_MS, G8_PUSH_IMPACT_DEPTH, G8_P1_TEXT_Y, G8_P1_CLOCK_OFFSET, G8_COUNT_S } from '../../constants';
+import { rand, clamp, P_X, LAT_C, SP_TEXT, G8_TEXT, G8_ZONE_MS, G8_DESC_MS, G8_PUSH_MS, G8_PUSH_IMPACT_DEPTH, G8_P1_TEXT_Y, G8_P1_CLOCK_OFFSET, G8_COUNT_S } from '../../constants';
 import type { Who, Actor } from '../../types';
 import { spritesIn } from '../../../../fx/SmashCinematic';
+import { stopMotion } from '../../../../logic/PlayerMotion';
+import { Y_MIN, Y_MAX } from '../../lane';
+import type { BotShot } from '../TutorialHooks';
 
 export class L8 {
   constructor(private readonly m: MatchScene, private readonly gs: GuideShared) {}
@@ -52,6 +55,34 @@ export class L8 {
   g8PushHold: { s: BallState; at: number; px: number; py: number } | null = null;
 
   g8HiddenControls: Phaser.GameObjects.Container[] | null = null;
+
+  /**
+   * (cambio 985, usuario: "en P1 la estirada se ve rara: mantén al personaje cerca de la T para que el golpe del rival le llegue; mejor dejarlo
+   * tomado") P1, peloteo: mientras te llega la pelota del rival quedas TOMADO un poco más abajo de la T (el guion te lleva rápido y sin joystick)
+   * y sus golpes van ahí (botRallyShot; el que falla, no): llegas con el golpe normal, sin ESTIRADA.
+   */
+  g8Held() {
+    return this.g8Point() === 0 && this.m.phase === 'rally' && this.m.lastHitter === 'bot' && !this.m.serving;
+  }
+  /** el punto un poco más abajo de la T (como el del nivel 9) */
+  g8Spot() {
+    return { x: clamp(this.m.guideServiceLine() - 110, P_X[0], P_X[1]), y: clamp(LAT_C, Y_MIN, Y_MAX) };
+  }
+  /** P1: el golpe del rival (salvo el que falla) va a tu sitio bajo la T */
+  g8RallyShot(shot: BotShot, out: boolean): BotShot {
+    if (this.g8Point() !== 0 || out || shot.power) return shot;
+    const t = this.g8Spot();
+    return { ...shot, tx: clamp(t.x + 85, COURT.left + 45, NET_X - 115), ty: clamp(t.y + rand(-20, 20), COURT.top + 60, COURT.bottom - 60), kind: 'normal', intent: 'normal', margin: 24 };
+  }
+  private g8TickHeld(dt: number) {
+    if (!this.g8Held()) return;
+    const pl = this.m.player;
+    const t = this.g8Spot();
+    stopMotion(this.m.motion);
+    const k = Math.min(1, dt * 9);
+    pl.x += (t.x - pl.x) * k;
+    pl.y += (t.y - pl.y) * k;
+  }
 
   g8Point(): 0 | 1 | null {
     if (this.m.guide !== 'l8' || this.m.score.played > 1) return null;
@@ -153,6 +184,7 @@ export class L8 {
     }
     // ---------------- P1: ZONA
     if (pt === 0) {
+      this.g8TickHeld(this.m.game.loop.delta / 1000); // (cambio 985) tomado bajo la T mientras llega la pelota del rival
       if (!this.g8ZoneDone && this.m.phase === 'serve' && this.m.meServes) {
         this.g8ZoneDone = true;
         this.g8At = now;

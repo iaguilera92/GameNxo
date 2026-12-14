@@ -1,0 +1,12 @@
+﻿/**
+ * TEMA: APOCALIPSIS (ULTI LEGENDARIA; paso 9): su arranque (apocStart: la cinemática de fx/apocalipsisCine.ts, la víctima, la oscuridad), cada
+ *       cuadro de su guion (tickApocalipsis: carrera, salto rojo por m.powerLift, aro que se cierra, golpe final, la luz que vuelve y la pelota
+ *       sobre el negro por el árbitro: 'apoc' 9003 / 0) y la víctima (apocVictim / apocVictimTick). Movido tal cual desde MatchScene.ts.
+ * NO HACE: ocultar la interfaz (apocHideUi sigue en la escena: también la usa el COMBO dividido), el fin de la LEGENDARIA (legendEnd suelta
+ *          'apoc' y destruye la cinemática), el golpe final compartido (legendFinalLaunch), las banderas del golpe en vuelo (paso 10).
+ * ESTADO PROPIO (private): ninguno; públicos (la escena los usa por reenvío): apoc (la cinemática), apocVictim.
+ * ESCRIBE COMPARTIDO: los actores del guion, la pelota, la cámara, el realce de la pelota por el árbitro (m.ui 'apoc'), el estado del guion.
+ * LEE: el LegendRun, m.player, m.bot, m.ball…
+ * ETAPA del cuadro: 'legendaria' (tickLegend -> tickApocalipsis), 'relojes' (apocVictimTick). CICLO: por ULTI (legendEnd).
+ * CASOS: usuario ✔ · rival bot ✔ · rival online ✔ (mismo guion con la misma semilla; la víctima también lo ve).
+ */

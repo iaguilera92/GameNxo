@@ -1,0 +1,12 @@
+﻿/**
+ * TEMA: el SALTO de las LEGENDARIAS con tornado y círculo (paso 9): desde la T, el TORNADO (hoja de 8 cuadros) que lo cubre, el CÍRCULO
+ *       (amarillo en el HURACÁN; rojo con rayos en el APOCALIPSIS, sin tornado), la pose del smash hasta el golpe (tickHurricaneLift). Movido
+ *       tal cual desde MatchScene.ts: lo COMPARTEN HurricaneCtl y ApocalipsisCtl (m.powerLift).
+ * NO HACE: el resto de cada ULTI (HurricaneCtl / ApocalipsisCtl), el sonido del tornado (tornadoSndStart / Stop siguen en la escena: también
+ *          los usan el HELICÓPTERO y el fin de la LEGENDARIA).
+ * ESTADO PROPIO (private): ninguno (lo del salto vive en el LegendRun).
+ * ESCRIBE COMPARTIDO: el actor que salta (pose, lift), el tornado / la esfera (fx), el estado del guion (LegendRun).
+ * LEE: el LegendRun, el actor, m.cameras…
+ * ETAPA del cuadro: 'legendaria' (tickLegend -> tickHurricane / tickApocalipsis -> tickHurricaneLift). CICLO: por ULTI.
+ * CASOS: usuario ✔ · rival bot ✔ · rival online ✔ (mismo guion en los dos teléfonos).
+ */

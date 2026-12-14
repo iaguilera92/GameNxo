@@ -1,0 +1,12 @@
+﻿/**
+ * TEMA: ¡A LAS ESTRELLAS! (paso 9): el que recibe tu ESPECIAL sin raqueta sale volando al cielo (skyLaunch: vuelo, destello, la celebración del
+ *       otro, el marcador y los botones ocultos por el árbitro, el punto al aterrizar), su impacto (skyImpactFx), la interfaz oculta durante el
+ *       vuelo (skyHideUi: 'sky' en m.ui) y la pelota que se fue con él (skyBallHidden). Movido tal cual desde MatchScene.ts.
+ * NO HACE: devolver la pelota al punto siguiente ni soltar la interfaz (placeForServe: skyBallHidden = false, release 'skyHud', skyHideUi(false)
+ *          por reenvío), los botones de PRUEBA (devSkyTest / devSkyMeTest siguen en la escena con los demás botones de prueba).
+ * ESTADO PROPIO (private): ninguno; público (la escena lo lee por reenvío): skyBallHidden.
+ * ESCRIBE COMPARTIDO: el actor que vuela (launched, pose, posición), la cámara, la pelota; la interfaz por el árbitro ('sky', 'skyHud'); la red.
+ * LEE: m.phase, m.player, m.bot, m.ally, m.net…
+ * ETAPA del cuadro: ninguna propia (tweens del vuelo). CICLO: por golpe; se limpia en el punto siguiente (placeForServe).
+ * CASOS: usuario ✔ (tú lo mandas o vuelas tú) · rival bot ✔ · rival online ✔ (net / net2ApplyAction llaman a skyLaunch con remote).
+ */

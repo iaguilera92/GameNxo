@@ -237,7 +237,7 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
         const petPhoto = placePetBeside(scene.add.image(0, 0, perfil), x, feetY + 6, visW, height, W - 8)
           .setFlipX(petId === 'oddie').setDepth(7);
         if (top) petPhoto.setX(Math.max(8 + petPhoto.displayWidth / 2, x - visW * 0.3 - petPhoto.displayWidth / 2));
-        const petSh = addPetShadow(scene, petPhoto, 0x000000, 0.4); // (09-12-2026, usuario) su sombra, como la del personaje
+        const petSh = addPetShadow(scene, petPhoto, 0x000000, 0.4, 0.34); // (cambio 984, usuario) la mitad de grande (antes 0,68) // (09-12-2026, usuario) su sombra, como la del personaje
         // (cambio 959, usuario: "en el VS las mascotas aparecen antes que el jugador") la mascota va PEGADA a su personaje: copia su x en cada
         // cuadro mientras entra (antes tenía su propio tween o, si su foto llegaba tarde, aparecía ya en su lugar antes que él)
         const dx = petPhoto.x - x;

@@ -23,7 +23,7 @@ export const BUTTON_ART = {
  * partido muestra el DEFENSIVO equipado y PERSONALIZAR / Tienda usan la misma imagen. El DASH usa btn-dash; el de la mascota (perro) aún no.
  */
 // (13-12-2026) METEORO (`slowmo`) usa su insignia propia de meteorito; la imagen de 256 px se carga como PNG.
-const DEF_BUTTON_IDS = ['blink', 'shadow', 'jump', 'flip', 'skate', 'lightning', 'flash', 'wings', 'slowmo'] as const;
+const DEF_BUTTON_IDS = ['blink', 'shadow', 'jump', 'skate', 'lightning', 'flash', 'wings', 'slowmo'] as const;
 export function defButtonKey(id: string): string | null {
   if (id === 'dash') return BUTTON_ART.dash.key;
   return (DEF_BUTTON_IDS as readonly string[]).includes(id) ? `ui-btn-def-${id}` : null;

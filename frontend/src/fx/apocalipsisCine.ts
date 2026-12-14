@@ -146,6 +146,10 @@ export const APOC = {
   lightAfterImpactMs: 150,
   lightFadeMs: 450,
   impactFxMs: 1700,
+  /** (cambio 984, usuario) temblor en px de pantalla (EN ACCIÓN y partido): el golpe al cielo, la caída (de poco a mucho), el último medio
+   *  segundo antes del choque (nearTMs, más fuerte) y el choque (más que eso), que se apaga con sus empujones */
+  shakePx: { sky: 8, fallFrom: 1.6, fallTo: 9.6, preFrom: 3.2, preTo: 10, nearT: 5, impact: 18, kickFrom: 16, kickTo: 4 },
+  nearTMs: 500,
   /** cráter v2: sus líneas en la imagen (px): fondo (arriba) y red (abajo), y el centro */
   craterTopY: 230,
   craterBotY: 795,
@@ -168,6 +172,11 @@ export interface ApocTarget {
   half: { top: number; bottom: number; bottomW: number; cx: number };
   /** perspectiva en el punto de caída (project().s) */
   persp: number;
+  /**
+   * (cambio 984) temblor de `px` píxeles de pantalla durante `ms`. El partido lo pasa (cámara de Phaser: intensidad = px / tamaño); sin él, el
+   * de la cámara de EN ACCIÓN (px / 400)
+   */
+  shake?: (ms: number, px: number, force: boolean) => void;
   /** impacto y máximo de la explosión en ms del guion (plan.apoc) */
   impactMs: number;
   peakMs: number;
@@ -359,7 +368,7 @@ export class ApocalipsisCine {
       : scene.add.ellipse(tg.feet.x, tg.feet.y, 10, 10, 0xff5a1a, 1).setOrigin(0.5, 1).setBlendMode(ADD).setDepth(D + 2.9).setAlpha(0);
     // el personaje brilla como fuego al golpear
     this.burn = new BodyTintFx(scene, 0xff5a1a);
-    cam.shake(380, 0.02); // (14-12-2026) más fuerte (antes 220 ms, 0,012)
+    this.shake(380, APOC.shakePx.sky); // (14-12-2026) más fuerte (antes 220 ms, 0,012) // (cambio 984) en px
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.destroy());
   }
 
@@ -379,6 +388,12 @@ export class ApocalipsisCine {
   /** La víctima va iluminada (por encima del negro) mientras queda oscuridad. */
   get lit() {
     return !this.dead && this.dark.alpha > 0.02;
+  }
+
+  /** (cambio 984) temblor en px de pantalla (ver ApocTarget.shake) */
+  private shake(ms: number, px: number, force = false) {
+    if (this.tg.shake) this.tg.shake(ms, px, force);
+    else this.scene.cameras.main.shake(ms, px / 400, force);
   }
 
   /** Un cuadro. `t` = ms del guion (lo lleva MatchScene: con la cámara lenta avanza menos); `dtMs` = tiempo real del cuadro. */
@@ -642,8 +657,10 @@ export class ApocalipsisCine {
     if (this.t >= this.nextPreShake) {
       this.nextPreShake = this.t + 80;
       const kAll = Phaser.Math.Clamp(u, 0, 1);
-      const kEnd = left < AP.preShakeMs ? 1 - left / AP.preShakeMs : 0;
-      cam.shake(110, 0.008 + 0.022 * kAll + 0.045 * kEnd * kEnd);
+      // (cambio 984, usuario) en EN ACCIÓN tiembla un poco más el último medio segundo antes del choque (nearTMs)
+      const kNear = left < APOC.nearTMs ? 1 - left / APOC.nearTMs : 0;
+      const P = APOC.shakePx;
+      this.shake(110, P.preFrom + (P.preTo - P.preFrom) * kAll + P.nearT * kNear);
     }
     if (!this.rock && !this.rockGfx) this.makeRock();
     if (!this.rumbled) {
@@ -696,7 +713,7 @@ export class ApocalipsisCine {
     // temblor que crece a medida que se acerca (al ritmo de los rayos y las chispas)
     if (this.t >= this.nextShake) {
       this.nextShake = this.t + 140;
-      cam.shake(160, 0.004 + 0.02 * g);
+      this.shake(160, APOC.shakePx.fallFrom + (APOC.shakePx.fallTo - APOC.shakePx.fallFrom) * g);
     }
   }
 
@@ -735,8 +752,9 @@ export class ApocalipsisCine {
     s.tweens.add({ targets: white, alpha: 0, duration: 150, delay: 40, onComplete: () => white.destroy() });
     // (14-12-2026, usuario: "que vibre bien fuerte la pantalla y se mueva todo") temblor más fuerte (0,045 -> 0,07) y, en el partido, también la
     // cámara de la interfaz (marcador y botones); tickImpactFx lo vuelve a empujar mientras dura (en EN ACCIÓN cada empujón es un golpe)
-    cam.shake(APOC.impactShakeMs, 0.22, true); // (14-12-2026, usuario: "más todavía") 0,16 -> 0,22 // (14-12-2026, usuario: "un poco más de vibración") 0,12 -> 0,16 // (14-12-2026, usuario: "mucho más vibración") 0,07 -> 0,12 (force: corta el temblor previo)
-    (s.cameras as Partial<Phaser.Cameras.Scene2D.CameraManager>).getCamera?.('ui')?.shake(APOC.impactShakeMs, 0.08);
+    this.shake(APOC.impactShakeMs, APOC.shakePx.impact, true); // (cambio 984) en px: más que el de antes del choque // (14-12-2026, usuario: "más todavía") 0,16 -> 0,22 // (14-12-2026, usuario: "un poco más de vibración") 0,12 -> 0,16 // (14-12-2026, usuario: "mucho más vibración") 0,07 -> 0,12 (force: corta el temblor previo)
+    const uiCam = (s.cameras as Partial<Phaser.Cameras.Scene2D.CameraManager>).getCamera?.('ui');
+    uiCam?.shake(APOC.impactShakeMs, (APOC.shakePx.impact * 0.4) / Math.max(1, uiCam.width)); // (cambio 984) en px (antes 0,08 del ancho)
     // (14-12-2026, usuario: "chispas rojas en la pantalla como el COMBO de FUERZA, pero más fuerte") líneas de velocidad rojas desde los bordes
     // y chispas por toda la pantalla (tickImpactFx)
     this.impactG = s.add.graphics().setDepth(D + 11);
@@ -798,7 +816,7 @@ export class ApocalipsisCine {
     // empujones del temblor (en EN ACCIÓN el temblor es un golpe por llamada; en el partido no reinicia el que ya corre)
     if (t >= this.nextImpactKick && e < APOC.impactShakeMs) {
       this.nextImpactKick = t + 90;
-      s.cameras.main.shake(140, 0.16 * (1 - e / APOC.impactShakeMs) + 0.03);
+      this.shake(140, APOC.shakePx.kickTo + (APOC.shakePx.kickFrom - APOC.shakePx.kickTo) * (1 - e / APOC.impactShakeMs));
     }
     if (t >= this.nextImpactDraw) {
       this.nextImpactDraw = t + 70;
@@ -856,7 +874,9 @@ export class ApocalipsisCine {
    */
   private tickScreenBolts(t: number) {
     // (14-12-2026, usuario: "los rayos rojos cuando empieza a caer; abajo no salen: toda la pantalla") desde que EMPIEZA a caer
-    const from = AP.fallAt;
+    // (cambio 984, usuario) al empezar a caer, pocos rayos y casi todos en la nube (tickBolts); desde la MITAD de la caída, por toda la pantalla
+    // (pocos) y el último medio segundo antes del choque (nearTMs, cuando más tiembla), los de antes
+    const from = AP.fallAt + AP.fallMs / 2;
     const to = this.tg.impactMs + APOC.impactFxMs;
     if (t < from || t >= to || this.dead) {
       if (this.screenBoltG && t >= to) {
@@ -874,8 +894,9 @@ export class ApocalipsisCine {
     const fallK = Phaser.Math.Clamp((t - AP.fallAt) / Math.max(1, this.tg.impactMs - AP.fallAt), 0, 1);
     const fade = after ? Math.max(0, 1 - (t - this.tg.impactMs) / APOC.impactFxMs) : 0.45 + 0.55 * fallK;
     if (t >= this.nextScreenBolt) {
-      this.nextScreenBolt = t + rnd(80, 140);
-      const n = (after ? 2 : 1 + Math.round(1.5 * fallK)) + (Math.random() < 0.5 ? 1 : 0);
+      const near = after || this.tg.impactMs - t < APOC.nearTMs;
+      this.nextScreenBolt = t + (near ? rnd(80, 140) : rnd(220, 360));
+      const n = near ? 2 + (Math.random() < 0.5 ? 1 : 0) : 1;
       for (let i = 0; i < n; i++) this.spawnScreenBolt(t, v, k, fade);
       this.screenFlash = Math.max(this.screenFlash, 0.1 * fade);
     }
@@ -911,8 +932,9 @@ export class ApocalipsisCine {
     const fromBottom = vertical && Math.random() < 0.3;
     const x0 = vertical ? v.x + rnd(0.05, 0.95) * v.width : Math.random() < 0.5 ? v.x : v.x + v.width;
     const y0 = vertical ? (fromBottom ? v.y + rnd(0.85, 1) * v.height : v.y + rnd(0, 0.3) * v.height) : v.y + rnd(0.05, 0.95) * v.height;
-    const x1 = vertical ? x0 + rnd(-0.25, 0.25) * v.width : x0 === v.x ? v.x + rnd(0.45, 0.95) * v.width : v.x + rnd(0.05, 0.55) * v.width;
-    const y1 = vertical ? (fromBottom ? y0 - rnd(0.35, 0.7) * v.height : Math.min(v.y + v.height, y0 + rnd(0.45, 0.9) * v.height)) : y0 + rnd(-0.2, 0.2) * v.height;
+    // (cambio 984, usuario: "que no se vean tan largos") ~la mitad de largo que antes
+    const x1 = vertical ? x0 + rnd(-0.14, 0.14) * v.width : x0 === v.x ? v.x + rnd(0.22, 0.5) * v.width : v.x + v.width - rnd(0.22, 0.5) * v.width;
+    const y1 = vertical ? (fromBottom ? y0 - rnd(0.18, 0.35) * v.height : Math.min(v.y + v.height, y0 + rnd(0.22, 0.45) * v.height)) : y0 + rnd(-0.1, 0.1) * v.height;
     const pts = this.boltPath(x0, y0, x1, y1, 5, 0.16);
     const len = Math.hypot(x1 - x0, y1 - y0);
     const ang = Math.atan2(y1 - y0, x1 - x0);

@@ -82,7 +82,6 @@ const GAZE_FX: Record<Exclude<InfernoPower, 'helicopter'>, { edge: number; edgeI
   light: { edge: 0xffc94a, edgeIn: 0xfff8dc, glowIn: 0xffffff, glow: 0xffd86b, spark: 0xffffff, line: 0xffe48a }, // (17-11-2026) LUZ
   ultra: { edge: 0x5fe0b8, edgeIn: 0xe0fff0, glowIn: 0xffffff, glow: 0x9cf5d8, spark: 0xffffff, line: 0xc8ffd8 }, // (17-11-2026) ULTRA EFECTO
   acid: { edge: 0x57b81d, edgeIn: 0xd6ff9a, glowIn: 0xffffff, glow: 0x7dff2e, spark: 0x8a3dff, line: 0xbaff76 },
-  meteor: { edge: 0x9b2c12, edgeIn: 0xffd3a0, glowIn: 0xfff1c2, glow: 0xff6a18, spark: 0xffc27a, line: 0xff9b3d },
   barrage: { edge: 0xb8e020, edgeIn: 0xf4ffc0, glowIn: 0xffffff, glow: 0xd8ff3a, spark: 0xffffff, line: 0xeaff8a }, // (17-11-2026) RÁFAGA
   energy: { edge: 0x1f8cff, edgeIn: 0xc8f8ff, glowIn: 0xffffff, glow: 0x5fe8ff, spark: 0xffffff, line: 0x9fefff }, // (17-11-2026) BOLA DE ENERGÍA
   hurricane: { edge: 0xe0a400, edgeIn: 0xfff6b0, glowIn: 0xffffff, glow: 0xffd23f, spark: 0xffffff, line: 0xe8fff0 }, // (17-11-2026) HURACÁN

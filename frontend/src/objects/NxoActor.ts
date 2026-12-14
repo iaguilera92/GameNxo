@@ -255,9 +255,10 @@ type HitAnim = 'forehand' | 'backhand' | 'forehand-power' | 'backhand-power' | '
 /** Centro del cordaje en el frame de impacto del saque: altura sobre los pies (`z`) y lado (`dx`, + = derecha de la pantalla), en unidades del personaje. */
 type RacketSpot = { dx: number; z: number };
 const ALT_FOREHAND = 'forehand-power-alt';
-const HITS = nxoHits as { cell: { w: number; h: number }; origin: { x: number; y: number }; standHeight: number; hold: number; serveWait: number; smashStart: number; serveRacket: { normal: RacketSpot; spin: RacketSpot }; animations: Record<HitAnim, AnimInfo> & Partial<Record<typeof ALT_FOREHAND, AnimInfo>> };
-const HIT_ANIMS = (Object.keys(HITS.animations) as (HitAnim | typeof ALT_FOREHAND)[]).filter((a): a is HitAnim => a !== ALT_FOREHAND);
-const hitKey = (a: HitAnim | typeof ALT_FOREHAND, pk = 'nxo') => `${pk}-hit-${a}`;
+const ALT_BACKHAND = 'backhand-power-alt';
+const HITS = nxoHits as { cell: { w: number; h: number }; origin: { x: number; y: number }; standHeight: number; hold: number; serveWait: number; smashStart: number; serveRacket: { normal: RacketSpot; spin: RacketSpot }; animations: Record<HitAnim, AnimInfo> & Partial<Record<typeof ALT_FOREHAND | typeof ALT_BACKHAND, AnimInfo>> };
+const HIT_ANIMS = (Object.keys(HITS.animations) as (HitAnim | typeof ALT_FOREHAND | typeof ALT_BACKHAND)[]).filter((a): a is HitAnim => a !== ALT_FOREHAND && a !== ALT_BACKHAND);
+const hitKey = (a: HitAnim | typeof ALT_FOREHAND | typeof ALT_BACKHAND, pk = 'nxo') => `${pk}-hit-${a}`;
 const hitsReady = (scene: Phaser.Scene, p: Pack) => HIT_ANIMS.every((a) => scene.textures.exists(hitKey(a, p.key)));
 
 /**
@@ -317,6 +318,8 @@ type InfCfg = {
  * ULTI completa (hoja de 6 x 9, pj-<id>-ulti.png, cortada con tools/build-ulti.mjs): recibir el pelotazo, aturdido sin raqueta,
  * reposo y carrera sin raqueta y recogerla. Un pack cuyo JSON no los traiga usa inferno-hit / stunned y los de siempre.
  */
+/** (cambio 985, usuario) velocidad del clip de recoger la raqueta (1 = la de su hoja) */
+const PICKUP_SPEED = 1.35;
 type UltiAnim = 'ulti-hit' | 'ulti-stun' | 'idle-nr' | 'run-nr' | 'pickup';
 const ULTI_ANIMS: UltiAnim[] = ['ulti-hit', 'ulti-stun', 'idle-nr', 'run-nr', 'pickup'];
 const ultiKey = (a: UltiAnim, pk = 'nxo') => `${pk}-u-${a}`;
@@ -540,8 +543,10 @@ function sheetEntries(id: SheetId): StripEntry[] {
     for (const a of Object.keys(p.move.animations) as MoveAnim[]) out.push({ key: moveKey(a, p.key), url: at(p.dir, p.move.animations[a]), info: p.move.animations[a], group: p.move });
     for (const [a, info] of extrasOf(p)) out.push({ key: extraKey(a, p.key), url: at(p.dir, info), info, group: p.extra });
     for (const a of HIT_ANIMS) out.push({ key: hitKey(a, p.key), url: at(p.dir, p.hits.animations[a]), info: p.hits.animations[a], group: p.hits });
-    const alt = p.hits.animations[ALT_FOREHAND];
-    if (alt) out.push({ key: hitKey(ALT_FOREHAND, p.key), url: at(p.dir, alt), info: alt, group: p.hits });
+    for (const a of [ALT_FOREHAND, ALT_BACKHAND] as const) {
+      const alt = p.hits.animations[a];
+      if (alt) out.push({ key: hitKey(a, p.key), url: at(p.dir, alt), info: alt, group: p.hits });
+    }
     for (const a of Object.keys(p.special.animations) as SpecialAnim[]) out.push({ key: specialKey(a, p.key), url: at(p.dir, p.special.animations[a]), info: p.special.animations[a], group: p.special });
     out.push({ key: infernoKey(p.key), url: at(p.infDir, p.inf.animations['inferno-swing']), info: p.inf.animations['inferno-swing'], group: p.inf });
     for (const a of ULTI_ANIMS) {
@@ -667,8 +672,10 @@ export function registerNxoAnims(scene: Phaser.Scene) {
       if (info) mk(ultiKey(a, p.key), info, info.loop ? -1 : 0);
     }
     if (hitsReady(scene, p)) for (const a of HIT_ANIMS) mk(hitKey(a, p.key), p.hits.animations[a], 0);
-    const alt = p.hits.animations[ALT_FOREHAND];
-    if (alt) mk(hitKey(ALT_FOREHAND, p.key), alt, 0);
+    for (const a of [ALT_FOREHAND, ALT_BACKHAND] as const) {
+      const alt = p.hits.animations[a];
+      if (alt) mk(hitKey(a, p.key), alt, 0);
+    }
   }
   for (const id of IDS) {
     if (!nxoSpritesReady(scene, id)) continue;
@@ -1304,7 +1311,11 @@ export class NxoActor {
       && !!altInfo && this.scene.anims.exists(altKey);
     const useAlt = alternateForehand && (forcedAlternate ?? this.nextSpecialForehandAlt) && altInfo;
     if (alternateForehand && forcedAlternate === undefined) this.nextSpecialForehandAlt = !this.nextSpecialForehandAlt;
-    const { key, info } = useAlt ? { key: altKey, info: useAlt } : inferno
+    const altBackhandInfo = this.P.hits.animations[ALT_BACKHAND];
+    const altBackhandKey = hitKey(ALT_BACKHAND, this.P.key);
+    const useBackhandAlt = this.hits && anim === 'backhand-power' && !inferno && !useVolley && !!altBackhandInfo
+      && this.scene.anims.exists(altBackhandKey) && Math.random() < 0.5;
+    const { key, info } = useBackhandAlt ? { key: altBackhandKey, info: altBackhandInfo } : useAlt ? { key: altKey, info: useAlt } : inferno
       ? { key: infernoKey(this.P.key), info: this.P.inf.animations['inferno-swing'] }
       : useSpecial
         ? { key: this.sk('smash-power'), info: this.P.special.animations['smash-power'] }
@@ -1943,6 +1954,7 @@ export class NxoActor {
     if (!on && this.state === 'pickup') {
       this.onGrab = undefined;
       this.state = 'idle';
+      this.sprite.anims.timeScale = 1; // (cambio 985)
     }
     if (this.state === 'idle' || this.state === 'run' || this.state === 'runstop') this.enter(this.state === 'run' ? 'run' : 'idle');
   }
@@ -1963,9 +1975,10 @@ export class NxoActor {
     this.sprite.setFlipX(false);
     this.state = 'pickup';
     this.onGrab = onGrab;
-    this.sprite.anims.timeScale = 1;
+    // (cambio 985, usuario) un poco más rápida (PICKUP_SPEED): la recogida se ve SIEMPRE, también con el DEFENSIVO pendiente
     this.playClip(ultiKey('pickup', this.P.key));
-    return Math.round((info.frames / info.fps) * 1000);
+    this.sprite.anims.timeScale = PICKUP_SPEED;
+    return Math.round((info.frames / info.fps / PICKUP_SPEED) * 1000);
   }
 
   /** El aturdido en curso ya trae las estrellas dibujadas (clips de la ULTI completa): la escena no pone las suyas. */
@@ -2558,6 +2571,7 @@ export class NxoActor {
     }
     if (this.state === 'pickup') {
       // ya con la raqueta en la mano: reposo normal (o carrera, si se mueve)
+      this.sprite.anims.timeScale = 1; // (cambio 985) fuera la velocidad de la recogida
       const cb = this.onGrab;
       this.onGrab = undefined;
       cb?.();

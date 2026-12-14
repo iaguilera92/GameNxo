@@ -322,7 +322,7 @@ test('kit del bot: varía entre partidas y nunca usa nada épico ni legendario',
       const r = itemRarity(`${kind}:${id}`);
       assert.ok(r !== 'epica' && r !== 'legendaria', `${kind}:${id} es ${r}`);
     }
-    assert.ok(['dash', 'blink', 'shadow', 'jump', 'flip', 'skate'].includes(k.defensive));
+    assert.ok(['dash', 'blink', 'shadow', 'jump', 'skate'].includes(k.defensive));
   }
   for (const key of Object.keys(seen)) assert.ok(seen[key].size > 1, `${key} no varía`);
   assert.equal(seen.charge.has('tulip'), false); // CARGA Tulipán = épica

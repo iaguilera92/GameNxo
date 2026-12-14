@@ -39,11 +39,11 @@ export function botKitFor(skin: string | undefined): BotKit {
  * KIT VARIADO del bot (16-11-2026, pedido del usuario): cada partida el bot sale con su CROMA, ESPECIAL, ULTI, DEFENSIVO y
  * efecto de CARGA elegidos al azar, como un jugador que personalizó su personaje. NUNCA usa nada de rareza ÉPICA ni LEGENDARIA
  * (domain/shopCatalog.ts). A veces conserva lo de su personaje (Mai = hielo / destello, Nxo = fuego / dash).
- * DEFENSIVO: los 6 (DASH y DESTELLO propios del bot; SOMBRA, SUPERSALTO, VOLTERETA y PATINAJE con MatchScene.botFly).
+ * DEFENSIVO: los 6 (DASH y DESTELLO propios del bot; SOMBRA, SUPERSALTO y PATINAJE con MatchScene.botFly).
  */
-const BOT_DEFENSIVES: DefensivePower[] = ['dash', 'blink', 'shadow', 'jump', 'flip', 'skate'];
+const BOT_DEFENSIVES: DefensivePower[] = ['dash', 'blink', 'shadow', 'jump', 'skate']; // (cambio 985) sin VOLTERETA
 const SMASHES: SmashPower[] = ['default', 'fire', 'ice', 'wind', 'lightning', 'shadow', 'light', 'comet', 'dragon']; // comet (épica) y dragon (legendaria) quedan fuera por `allowed`
-const INFERNOS: InfernoPower[] = ['default', 'fire', 'ice', 'wind', 'lightning', 'tulip', 'shadow', 'light', 'ultra', 'barrage', 'acid', 'meteor']; // shadow = ULTI de SOMBRA, light = ULTI de LUZ, ultra = ULTRA EFECTO, barrage = RÁFAGA (17-11-2026)
+const INFERNOS: InfernoPower[] = ['default', 'fire', 'ice', 'wind', 'lightning', 'tulip', 'shadow', 'light', 'ultra', 'barrage', 'acid']; // (cambio 985) sin METEORITOS // shadow = ULTI de SOMBRA, light = ULTI de LUZ, ultra = ULTRA EFECTO, barrage = RÁFAGA (17-11-2026)
 const CHARGES: ChargeFxId[] = ['classic', 'fire', 'energy', 'tulip'];
 const COLORS: CharColorId[] = ['azul', 'verde', 'morado', 'dorado', 'sombra'];
 

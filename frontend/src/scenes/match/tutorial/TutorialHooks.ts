@@ -249,6 +249,8 @@ export interface TutorialHooks {
   ultiGateOpen(): boolean;
   /** guidedReturnServe (niveles 8 y 9): nivel 9, tu jugador va bajo la T y la pelota va ahí; null = a ti */
   guidedReturnSpot(): { x: number; y: number } | null;
+  /** botHit: el golpe del rival en el peloteo, cambiado por el guion (nivel 8, P1: a tu sitio bajo la T); `out` = es el que falla */
+  botRallyShot(shot: BotShot, out: boolean): BotShot;
   /** guidedReturnServe: el rival devolvió el primer resto guiado (nivel 9: sigue la ULTI) */
   onGuidedReturn(): void;
   /** etapa 'tutorial': el guion de la guía de este cuadro */
@@ -262,6 +264,9 @@ export interface TutorialHooks {
   serveAimTooEarly(): boolean;
   /** onServeButton tras el reloj de apuntar: 'go' = se suelta y golpea, 'skip' = no era ese gesto; null = sin pausa */
   serveAimWait(fromTap: boolean): 'go' | 'skip' | null;
+  // --- (paso 9, poderes)
+  /** TIEMPO LENTO: el oscuro de la guía está a la vista (el poder no pone el suyo encima) */
+  tutorialDimShown(): boolean;
 }
 
 /** Partido sin guía: lo neutro (exactamente lo que el partido normal hacía con las condiciones del tutorial en falso). */
@@ -375,10 +380,12 @@ export const NO_TUTORIAL: TutorialHooks = {
   guidedPowerPress: () => null,
   ultiGateOpen: () => true,
   guidedReturnSpot: () => null,
+  botRallyShot: (shot) => shot,
   onGuidedReturn: () => undefined,
   tick: () => undefined,
   cameraFocus: () => undefined,
   serveAimPaused: () => false,
   serveAimTooEarly: () => false,
   serveAimWait: () => null,
+  tutorialDimShown: () => false,
 };

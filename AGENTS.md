@@ -28,3 +28,28 @@ El servidor entrega los premios con las MISMAS reglas de `frontend/src/domain/`,
    `npm test` del backend falla si quedó desactualizado. **No edites `rules.gen.js` a mano.**
 2. Las operaciones que dan premios viven en `frontend/src/domain/serverOps.ts`: revisa los argumentos que manda la app y nunca dejes
    que elija montos ni premios. Lo que se sortea va en `RANDOM_OPS` (lo decide el servidor).
+
+## Estructura del partido: `MatchScene.ts` no crece (regla del usuario, 14-12-2026)
+
+El partido se está partiendo por temas (`docs/ANALISIS-PARTIR-MATCHSCENE.md`). Todo lo NUEVO ya nace con esta forma:
+
+1. **Antes de tocar el partido**, lee `frontend/src/scenes/match/MAPA.md` y la cabecera del archivo del tema. No hace falta leer más.
+2. **Un tema = un archivo** en `frontend/src/scenes/match/<carpeta>/`, de 300 a 1.200 líneas (máximo 1.500):
+   - un poder nuevo → `powers/<Nombre>Ctl.ts` (como `ZoneCtl.ts`, `RacketLostCtl.ts` o `SlowDashCtl.ts`);
+   - un nivel o aviso del tutorial → `tutorial/` (`levels/L<n>.ts`, `LevelIntros.ts`);
+   - COMBO → `combo/`, duelo → `duel/`, 2v2 → `doubles/`, red → `net/`, bot → `bot/`, saque/golpes/puntos → `rally/`;
+   - interfaz → solo `ui/`.
+   **No agregues lógica nueva a `MatchScene.ts`**: ahí solo se crea y se conecta el controlador.
+3. **Forma del controlador:** una clase que recibe `m: MatchScene`, con su estado `private`. **Lee de todos, escribe solo lo
+   tuyo.** Lo de otro tema se cambia llamando a un método suyo.
+4. **Lo del usuario, el rival bot y el rival online del mismo poder va en su mismo archivo** (`.kiro/steering/partido.md`).
+5. **Interfaz** (opacidad, visibilidad y realce del marcador, joystick, botones y personajes): nunca directo. Se pide con
+   `m.ui.set('<fuente>', {…})` y se suelta con `m.ui.release('<fuente>')`. Solo `ui/` escribe en la pantalla.
+6. **Tutorial**: nada del tutorial fuera de `tutorial/`. Si el partido necesita saber algo, se agrega un gancho a `TutorialHooks`
+   con su valor neutro en `NO_TUTORIAL`.
+7. **Orden del cuadro**: vive en `match/frame.ts`. Lo nuevo va dentro de una etapa existente; cambiar el orden requiere permiso.
+8. **Reinicios**: cada controlador limpia su estado en su `resetPoint()` / `resetMatch()`; no lo limpia otro tema.
+9. Callbacks de tweens, temporizadores y eventos: flechas `() =>`; para `off()`, pasa la misma función.
+10. Cabecera fija en cada archivo: qué hace, qué NO hace, su estado, qué escribe de lo compartido, qué lee, en qué etapa corre
+    y si vale para usuario / rival bot / rival online.
+11. Al terminar: `npx tsc --noEmit` y, desde `frontend/`, `node tools/check-match.mjs` con 0 errores y `node tools/match-owners.mjs`.

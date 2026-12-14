@@ -72,7 +72,8 @@ const fwd = moved.filter((m) => usedOutside.has(nameOf(m))).map((m) => {
     const params = m.parameters.map((p) => p.getText()).join(', ');
     const args = m.parameters.map((p) => p.name.getText()).join(', ');
     const ret = m.type ? `: ${m.type.getText()}` : '';
-    return `  ${mods ? mods + ' ' : ''}${n}(${params})${ret} {\n    return this.${ACCESS}.${nn(n)}(${args});\n  }`;
+    const tps = m.typeParameters ? `<${m.typeParameters.map((p) => p.getText()).join(', ')}>` : '';
+    return `  ${mods ? mods + ' ' : ''}${n}${tps}(${params})${ret} {\n    return this.${ACCESS}.${nn(n)}(${args});\n  }`;
   }
   return `  ${mods ? mods + ' ' : ''}get ${n}() {\n    return this.${ACCESS}.${nn(n)};\n  }\n  ${mods ? mods + ' ' : ''}set ${n}(v: ${CLS}['${nn(n)}']) {\n    this.${ACCESS}.${nn(n)} = v;\n  }`;
 });

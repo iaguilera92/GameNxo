@@ -13,6 +13,7 @@ import {
   duelLungeHit,
   defaultAimSide,
   diffLabel,
+  tapVerdict,
   duelSchedule,
   duelWinner,
   duelWorstMs,
@@ -266,6 +267,13 @@ test('texto del error en ms', () => {
   assert.equal(diffLabel(-35), '−35 ms');
   assert.equal(diffLabel(0), '±0 ms');
   assert.equal(diffLabel(null), 'SIN TOQUE');
+// (cambio 984) lo que se ve: el acierto y los ms debajo
+assert.deepEqual(tapVerdict(-4), { title: '¡PERFECTO!', sub: '4 ms antes' });
+assert.deepEqual(tapVerdict(60), { title: 'BIEN', sub: '60 ms tarde' });
+assert.deepEqual(tapVerdict(-120), { title: 'PRONTO', sub: '120 ms antes' });
+assert.deepEqual(tapVerdict(140), { title: 'TARDE', sub: '140 ms tarde' });
+assert.deepEqual(tapVerdict(0), { title: '¡PERFECTO!', sub: 'justo' });
+assert.deepEqual(tapVerdict(null), { title: '¡SIN TOQUE!', sub: '' });
 });
 // ---- indicador de precisión, toque temprano, ronda decisiva
 test('color del indicador por ms: verde <= 30, amarillo <= 90, rojo más lejos (antes o después del cierre)', () => {

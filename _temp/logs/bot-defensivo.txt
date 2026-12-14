@@ -866,3 +866,55 @@
 [3:05:48 p. m.] punto 3-0 · DECIDE USA · a su velocidad le faltan 1.11s (umbral 0,62) · velocidad 406 · objetivo (1483, 679) · corte (1407, 668) en 1.04s · su DEFENSIVO tarda 0.00s (+0,08 margen) · bot (1159, 376) · pelota (804, 510, z 37) v (564, 151, 522) · dist 379 · botes 1
 [3:05:48 p. m.] punto 3-0 +0.00s · ARRANCA jump hacia (816, 496)
 [3:05:48 p. m.] punto 3-0 +0.30s · GOLPEA: contacto del DEFENSIVO · bot (914, 462) · pelota (804, 510, z 37) v (564, 151, 522) · dist 113 · botes 1
+
+===== 14-12-2026, 3:28:27 p. m. · partido vs bot · DEFENSIVO del bot: blink · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
+[3:28:27 p. m.] punto 0-0 · DECIDE USA · a su velocidad le faltan 0.67s (umbral 0,62) · velocidad 316 · objetivo (1186, 558) · corte (1167, 546) en 0.26s · su DEFENSIVO tarda 0.00s (+0,08 margen) · bot (1164, 351) · pelota (889, 484, z 46) v (1090, 258, -262) · dist 309 · botes 0
+[3:28:27 p. m.] punto 0-0 +0.00s · ARRANCA blink hacia (1167, 546)
+[3:28:27 p. m.] punto 0-0 +0.15s · GOLPEA: contacto del DEFENSIVO · bot (1167, 560) · pelota (1062, 525, z 5) v (959, 227, 223) · dist 101 · botes 1
+[3:28:31 p. m.] punto 0-0 · DECIDE recarga 5.8s · a su velocidad le faltan 1.33s (umbral 0,62) · velocidad 316 · objetivo (822, 316) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1182, 531) · pelota (810, 302, z 43) v (558, -233, 517) · dist 458 · botes 1
+[3:28:38 p. m.] punto 1-0 · DECIDE recarga 3.6s · a su velocidad le faltan 0.86s (umbral 0,62) · velocidad 316 · objetivo (877, 295) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1131, 394) · pelota (855, 282, z 55) v (833, -27, -257) · dist 295 · botes 0
+[3:28:59 p. m.] punto 2-1 · DECIDE USA · a su velocidad le faltan 0.65s (umbral 0,62) · velocidad 316 · objetivo (994, 595) · corte (1127, 661) en 1.23s · su DEFENSIVO tarda 0.00s (+0,08 margen) · bot (1125, 444) · pelota (716, 448, z 107) v (352, 190, 15) · dist 394 · botes 0
+[3:28:59 p. m.] punto 2-1 +0.00s · ARRANCA blink hacia (728, 434)
+[3:28:59 p. m.] punto 2-1 +0.10s · GOLPEA: contacto del DEFENSIVO · bot (718, 438) · pelota (716, 448, z 107) v (352, 190, 15) · dist 19 · botes 0
+[3:29:09 p. m.] punto 2-1 · DECIDE recarga 1.8s · a su velocidad le faltan 2.43s (umbral 0,62) · velocidad 316 · objetivo (1498, -198) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1240, 525) · pelota (841, 267, z 70) v (556, -397, 459) · dist 501 · botes 1
+[3:29:24 p. m.] punto 3-1 · DECIDE USA (forzado) · a su velocidad le faltan 1.51s (umbral 0,62) · velocidad 316 · objetivo (693, 448) · corte (1371, 801) en 1.01s · su DEFENSIVO tarda 0.00s (+0,08 margen) · bot (1144, 306) · pelota (723, 478, z 49) v (711, 363, -778) · dist 459 · botes 0
+[3:29:24 p. m.] punto 3-1 +0.00s · ARRANCA blink hacia (735, 464)
+[3:29:24 p. m.] punto 3-1 +0.10s · GOLPEA: contacto del DEFENSIVO · bot (713, 473) · pelota (723, 478, z 49) v (711, 363, -778) · dist 26 · botes 0
+
+===== 14-12-2026, 4:00:32 p. m. · partido vs bot · DEFENSIVO del bot: flip · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
+[4:00:32 p. m.] punto 0-0 · DECIDE USA · a su velocidad le faltan 1.14s (umbral 0,62) · velocidad 316 · objetivo (1475, 336) · corte (1144, 369) en 0.27s · su DEFENSIVO tarda 0.00s (+0,08 margen) · bot (1142, 469) · pelota (919, 375, z 23) v (788, -24, 261) · dist 238 · botes 1
+[4:00:32 p. m.] punto 0-0 +0.00s · ARRANCA flip hacia (1144, 369)
+[4:00:32 p. m.] punto 0-0 +0.15s · GOLPEA: contacto del DEFENSIVO · bot (1121, 436) · pelota (1042, 371, z 52) v (788, -24, 113) · dist 103 · botes 1
+[4:00:36 p. m.] punto 0-0 · DECIDE recarga 6.0s · a su velocidad le faltan 1.88s (umbral 0,62) · velocidad 316 · objetivo (1627, 750) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1164, 380) · pelota (853, 523, z 70) v (650, 170, 458) · dist 346 · botes 1
+[4:00:43 p. m.] punto 1-0 · DECIDE recarga 4.0s · a su velocidad le faltan 1.26s (umbral 0,62) · velocidad 316 · objetivo (721, 548) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1100, 446) · pelota (721, 521, z 138) v (678, 13, -91) · dist 376 · botes 0
+[4:01:10 p. m.] punto 1-1 · DECIDE USA · a su velocidad le faltan 1.01s (umbral 0,62) · velocidad 316 · objetivo (1188, 226) · corte (959, 285) en 0.42s · su DEFENSIVO tarda 0.00s (+0,08 margen) · bot (926, 397) · pelota (718, 367, z 195) v (542, -197, -113) · dist 197 · botes 0
+[4:01:10 p. m.] punto 1-1 +0.00s · ARRANCA flip hacia (959, 285)
+[4:01:10 p. m.] punto 1-1 +0.25s · GOLPEA: contacto del DEFENSIVO · bot (916, 328) · pelota (857, 316, z 135) v (542, -197, -356) · dist 47 · botes 0
+[4:01:18 p. m.] punto 1-2 · DECIDE recarga 5.0s · a su velocidad le faltan 0.79s (umbral 0,62) · velocidad 316 · objetivo (1209, 203) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1168, 448) · pelota (825, 356, z 60) v (988, -314, -173) · dist 348 · botes 0
+
+===== 14-12-2026, 4:15:08 p. m. · partido vs bot · DEFENSIVO del bot: shadow · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
+[4:15:08 p. m.] punto 0-0 · DECIDE USA · a su velocidad le faltan 0.94s (umbral 0,62) · velocidad 334 · objetivo (1390, 665) · corte (1156, 586) en 0.36s · su DEFENSIVO tarda 0.00s (+0,08 margen) · bot (1154, 469) · pelota (870, 504, z 5) v (754, 231, 316) · dist 272 · botes 1
+[4:15:08 p. m.] punto 0-0 +0.00s · ARRANCA shadow hacia (1156, 586)
+[4:15:08 p. m.] punto 0-0 +0.23s · GOLPEA: contacto del DEFENSIVO · bot (1156, 592) · pelota (1051, 559, z 54) v (754, 231, 89) · dist 99 · botes 1
+[4:15:12 p. m.] punto 0-0 · DECIDE recarga 6.0s · a su velocidad le faltan 1.97s (umbral 0,62) · velocidad 334 · objetivo (1514, 4) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1173, 566) · pelota (851, 281, z 70) v (638, -296, 459) · dist 471 · botes 1
+[4:15:19 p. m.] punto 1-0 · DECIDE recarga 3.6s · a su velocidad le faltan 0.92s (umbral 0,62) · velocidad 334 · objetivo (729, 301) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1025, 364) · pelota (719, 299, z 131) v (762, -15, -91) · dist 303 · botes 0
+[4:15:40 p. m.] punto 1-1 · DECIDE USA · a su velocidad le faltan 1.36s (umbral 0,62) · velocidad 316 · objetivo (1454, 737) · corte (1132, 593) en 0.17s · su DEFENSIVO tarda 0.00s (+0,08 margen) · bot (1130, 461) · pelota (988, 541, z 7) v (735, 298, 297) · dist 162 · botes 1
+[4:15:40 p. m.] punto 1-1 +0.00s · ARRANCA shadow hacia (1000, 527)
+[4:15:40 p. m.] punto 1-1 +0.23s · GOLPEA: contacto del DEFENSIVO · bot (1000, 529) · pelota (988, 541, z 7) v (735, 298, 297) · dist 15 · botes 1
+[4:15:44 p. m.] punto 1-1 · DECIDE recarga 4.6s · a su velocidad le faltan 1.35s (umbral 0,62) · velocidad 316 · objetivo (1338, 759) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1132, 387) · pelota (931, 540, z 26) v (693, 376, 199) · dist 266 · botes 1
+[4:16:30 p. m.] punto 0-2 · DECIDE USA · a su velocidad le faltan 0.74s (umbral 0,62) · velocidad 395 · objetivo (738, 420) · corte (1032, 365) en 0.37s · su DEFENSIVO tarda 0.00s (+0,08 margen) · bot (1025, 410) · pelota (717, 417, z 157) v (820, -141, -243) · dist 293 · botes 0
+[4:16:30 p. m.] punto 0-2 +0.00s · ARRANCA shadow hacia (1032, 365)
+[4:16:30 p. m.] punto 0-2 +0.35s · GOLPEA: contacto del DEFENSIVO · bot (916, 376) · pelota (785, 405, z 134) v (820, -141, -322) · dist 122 · botes 0
+[4:17:00 p. m.] punto 0-1 · DECIDE recarga 4.2s · a su velocidad le faltan 0.97s (umbral 0,62) · velocidad 334 · objetivo (850, 310) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1169, 357) · pelota (834, 325, z 13) v (875, -194, -458) · dist 322 · botes 0
+[4:17:04 p. m.] punto 0-1 · DECIDE recarga 1.9s · a su velocidad le faltan 1.23s (umbral 0,62) · velocidad 334 · objetivo (843, 489) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (1196, 284) · pelota (836, 514, z 62) v (598, 121, 476) · dist 449 · botes 1
+
+===== 14-12-2026, 5:00:33 p. m. · partido vs bot · DEFENSIVO del bot: dash · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
+[5:00:33 p. m.] punto 0-0 · DECIDE USA · a su velocidad le faltan 1.05s (umbral 0,62) · velocidad 316 · objetivo (1359, 79) · corte (1379, 40) en 1.01s · su DEFENSIVO tarda 0.00s (+0,08 margen) · bot (1240, 386) · pelota (818, 296, z 51) v (542, -253, 495) · dist 423 · botes 1
+[5:00:33 p. m.] punto 0-0 +0.00s · ARRANCA dash hacia (830, 310)
+[5:00:34 p. m.] punto 0-0 +0.43s · GOLPEA: contacto del DEFENSIVO · bot (929, 327) · pelota (818, 296, z 51) v (542, -253, 495) · dist 104 · botes 1
+
+===== 14-12-2026, 5:01:04 p. m. · partido vs bot · DEFENSIVO del bot: dash · HIT_RANGE 78 · alcance tras DEFENSIVO 105 · contacto z <= 68 =====
+[5:01:04 p. m.] punto 1-0 · DECIDE USA · a su velocidad le faltan 0.74s (umbral 0,62) · velocidad 316 · objetivo (732, 402) · corte (965, 343) en 0.53s · su DEFENSIVO tarda 0.00s (+0,08 margen) · bot (959, 442) · pelota (716, 404, z 370) v (446, -117, -405) · dist 233 · botes 0
+[5:01:04 p. m.] punto 1-0 +0.00s · ARRANCA dash hacia (965, 343)
+[5:01:04 p. m.] punto 1-0 +0.33s · GOLPEA: contacto del DEFENSIVO · bot (965, 340) · pelota (870, 364, z 131) v (446, -117, -980) · dist 85 · botes 0
+[5:01:32 p. m.] punto 2-1 · DECIDE sin-habilidades · a su velocidad le faltan 3.89s (umbral 0,62) · velocidad 105 · objetivo (1209, 185) · sin corte (la pelota no baja a z<=68 en su profundidad) · bot (881, 427) · pelota (791, 358, z 177) v (595, -244, -284) · dist 114 · botes 0

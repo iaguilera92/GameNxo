@@ -1,0 +1,1 @@
+﻿require('../_temp/rep.cjs')('src/scenes/match/powers/RacketLostCtl.ts', [[`stun / softUntil del que la recoge, m.motion (stopMotion), la red ('racket').`, `softUntil del que la recoge (cambio 985: ya no stun ni m.motion: se mueve a media velocidad), la red ('racket').`]]);

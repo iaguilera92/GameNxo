@@ -102,6 +102,21 @@
         "y": 0.98174
       }
     },
+    "backhand-power-alt": {
+      "file": "backhand-power-alt.webp",
+      "frames": 8,
+      "fps": 15,
+      "loop": false,
+      "impact": 5,
+      "cell": {
+        "w": 188,
+        "h": 213
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.98592
+      }
+    },
     "serve": {
       "file": "serve.webp",
       "frames": 8,

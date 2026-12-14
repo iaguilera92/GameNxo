@@ -84,6 +84,7 @@ export class TutorialDirector implements TutorialHooks {
       this.l7.g7St === 'dash' ||
       (this.smash.g5Sm() && (this.smash.g5St === 'charge' || this.smash.g5St === 'drop' || this.smash.g5St === 'circle' || this.smash.g5St === 'spwait' || this.smash.g5St === 'spcine' || this.smash.g5St === 'botsp')) ||
       this.l8.g8ControlsBlocked() ||
+      this.l8.g8Held() || // (cambio 985) nivel 8, P1: tomado bajo la T mientras llega la pelota del rival
       this.l5.g5LobWait() ||
       this.l9c.g9cServeHold() || this.l9.g9SpecialReady() ||
       (this.l9.g9Point() && (this.l9.g9St === 'feed' || this.l9.g9St === 'racket') && m.lastHitter === 'bot' && m.phase === 'rally') ||
@@ -1215,7 +1216,12 @@ export class TutorialDirector implements TutorialHooks {
   ultiGateOpen() {
     return this.l6.g6UltiGate();
   }
+  /** (cambio 985) nivel 8, P1: los golpes del rival van a tu sitio bajo la T */
+  botRallyShot(shot: BotShot, out: boolean): BotShot {
+    return this.l8.g8RallyShot(shot, out);
+  }
   guidedReturnSpot() {
+    if (this.l8.g8Point() === 0) return this.l8.g8Spot(); // (cambio 985) nivel 8, P1: la primera devolución también va bajo la T (tickG8 te lleva)
     return this.l9.g9Point() ? this.l9.g9GoBelowT() : null;
   }
   onGuidedReturn() {
@@ -1252,6 +1258,10 @@ export class TutorialDirector implements TutorialHooks {
     if ((ls === 'tap' && !fromTap) || (ls === 'direct' && fromTap)) return 'skip';
     this.l2.l2AimRelease();
     return 'go';
+  }
+  // --- ganchos (paso 9, poderes): cada uno es la condición o el bloque de antes de la escena, tal cual
+  tutorialDimShown() {
+    return !!this.m.guideDim?.visible;
   }
 }
 

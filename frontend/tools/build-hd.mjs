@@ -71,6 +71,8 @@ const NEW_CLIPS = {
   'combo-precision-hold': { json: 'extra', fps: 8, loop: false, grid: [1, 1], standRatio: 1.02 },
   'combo-block': { json: 'extra', fps: 12, loop: false, grid: [3, 1], standRatio: 0.92 },
   'forehand-power-alt': { json: 'hits', fps: 15, loop: false, impact: 5 },
+  // Variante visual del revés cargado: se alterna en el juego con backhand-power.
+  'backhand-power-alt': { json: 'hits', fps: 15, loop: false, impact: 5 },
 };
 const CLIPS = ULTI ? ULTI_CLIPS : [...Object.values(ROWS_NXO).flatMap((r) => Object.values(r)), ...Object.keys(NEW_CLIPS)];
 if (ONLY_CLIP !== undefined && !CLIPS.includes(ONLY_CLIP)) fail(`clip desconocido: ${ONLY_CLIP}`);

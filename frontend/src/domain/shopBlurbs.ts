@@ -16,7 +16,6 @@ const BLURBS: Record<BlurbKind, Record<string, string>> = {
     ultra: 'Efecto brutal de aire',
     barrage: 'Ráfaga de pelotas',
     acid: 'Esfera de ácido burbujeante',
-    meteor: 'Lluvia de meteoritos',
     energy: 'Bola de energía gigante',
     hurricane: 'Viento y tornado',
     helicopter: 'Giro y remate eléctrico',
@@ -41,8 +40,7 @@ const BLURBS: Record<BlurbKind, Record<string, string>> = {
     blink: 'Teletransporte con revés',
     shadow: 'Clon de sombra',
     jump: 'Salto con onda',
-    flip: 'Volteretas laterales',
-    skate: 'Patinaje sobre hielo',
+      skate: 'Patinaje sobre hielo',
     lightning: 'Rayo con estela',
     slowmo: 'Cae como un meteoro', // (09-12-2026) METEORO (antes TIEMPO LENTO, mismo id)
     flash: 'Círculo de luz y revés',

@@ -11,11 +11,11 @@
 --   rarezas                       5
 --   personajes_pasivas            5
 --   personajes                   11
---   items                       210
+--   items                       208
 --   mascotas                      4
 --   especiales                   14
---   defensivos                   14
---   ultis                        16
+--   defensivos                   13
+--   ultis                        15
 --   efectos_carga                15
 --   estilos_pelota               14
 --   colores_personaje             7
@@ -25,7 +25,7 @@
 --   ligas_premios_posicion        4
 --   marcos_perfil                12
 --   niveles                      20
---   desbloqueos                  12
+--   desbloqueos                  13
 --   misiones                     38
 --   misiones_tutorial_niveles    48
 --   eventos                       1
@@ -41,7 +41,7 @@
 --   regalos_amigos_opciones      10
 --   tienda_regalo_opciones        6
 --   paquetes_dinero               6
---   productos_tienda            130
+--   productos_tienda            127
 --   configuracion                18
 -- =====================================================================================================================
 
@@ -800,7 +800,7 @@ begin
   if not exists (select 1 from pg_attribute where attrelid = 'public.items'::regclass and attname = 'admite_descuento' and not attisdropped) then
     alter table public.items add column admite_descuento boolean not null default false;
     alter table public.items add check (not (admite_descuento and rareza_id in ('legendaria', 'apocalipsis')));
-    update public.items set admite_descuento = true where id in ('style:tulip', 'style:hearts', 'inferno:fire', 'inferno:ice', 'inferno:wind', 'inferno:lightning', 'inferno:tulip', 'inferno:shadow', 'inferno:light', 'inferno:ultra', 'inferno:barrage', 'inferno:acid', 'inferno:meteor', 'zone:fire', 'zone:ice', 'zone:toxic') and rareza_id not in ('legendaria', 'apocalipsis');
+    update public.items set admite_descuento = true where id in ('style:tulip', 'style:hearts', 'inferno:fire', 'inferno:ice', 'inferno:wind', 'inferno:lightning', 'inferno:tulip', 'inferno:shadow', 'inferno:light', 'inferno:ultra', 'inferno:barrage', 'inferno:acid', 'zone:fire', 'zone:ice', 'zone:toxic') and rareza_id not in ('legendaria', 'apocalipsis');
   end if;
   -- (09-12-2026) productos de dinero real: normal, rebaja (personaje con su pasiva repetida) u oferta (rebaja −30 % de la Tienda)
   if not exists (select 1 from pg_attribute where attrelid = 'public.productos_tienda'::regclass and attname = 'variante' and not attisdropped) then
@@ -1113,7 +1113,7 @@ insert into public.personajes (id, nombre, pasiva_id, jugable, activo) values
   ('ant', 'Ant', null, false, true)
 on conflict do nothing;
 
--- items (210)
+-- items (208)
 insert into public.items (id, tipo, nombre, rareza_id, personaje_id, precio_dinero, precio_clp, nivel_minimo, solo_dinero_real, solo_mascotas, en_rotacion, admite_descuento, disponible, activo) values
   ('ability:dash', 'ability', 'Defensivo', null, null, null, null, 1, false, false, false, false, false, true),
   ('ability:smash', 'ability', 'Especial', null, null, null, null, 1, false, false, false, false, false, true),
@@ -1151,7 +1151,6 @@ insert into public.items (id, tipo, nombre, rareza_id, personaje_id, precio_dine
   ('inferno:ultra', 'inferno', 'Ultra Efecto', 'epica', null, 600, 2790, 1, false, false, true, true, true, true),
   ('inferno:barrage', 'inferno', 'Ráfaga', 'epica', null, 600, 2790, 1, false, false, true, true, true, true),
   ('inferno:acid', 'inferno', 'Bola de Ácido', 'epica', null, 600, 2790, 1, false, false, true, true, true, true),
-  ('inferno:meteor', 'inferno', 'Meteoritos', 'epica', null, 600, 2790, 1, false, false, true, true, true, true),
   ('inferno:energy', 'inferno', 'Bola de Energía', 'legendaria', null, 3500, 59990, 1, false, false, true, false, true, true),
   ('inferno:hurricane', 'inferno', 'Huracán', 'legendaria', null, 3500, 59990, 1, false, false, true, false, true, true),
   ('inferno:helicopter', 'inferno', 'Tornado', 'legendaria', null, 3500, 59990, 1, false, false, true, false, true, true),
@@ -1175,7 +1174,6 @@ insert into public.items (id, tipo, nombre, rareza_id, personaje_id, precio_dine
   ('defensive:blink', 'defensive', 'Destello', 'especial', null, 70, 1490, 1, false, false, true, false, true, true),
   ('defensive:shadow', 'defensive', 'Sombra', 'especial', null, 70, 1490, 1, false, false, true, false, true, true),
   ('defensive:jump', 'defensive', 'Supersalto', 'especial', null, 70, 1490, 1, false, false, true, false, true, true),
-  ('defensive:flip', 'defensive', 'Voltereta', 'especial', null, 70, 1490, 1, false, false, true, false, true, true),
   ('defensive:skate', 'defensive', 'Patinaje', 'especial', null, 70, 1490, 1, false, false, true, false, true, true),
   ('defensive:lightning', 'defensive', 'Relámpago', 'epica', null, 590, 2490, 1, false, false, true, false, true, true),
   ('defensive:wings', 'defensive', 'Alas de Fuego', 'epica', null, 590, 2490, 1, false, false, true, false, true, true),
@@ -1353,13 +1351,12 @@ insert into public.especiales (id, item_id, por_defecto) values
   ('kraken', 'smash:kraken', false)
 on conflict do nothing;
 
--- defensivos (14)
+-- defensivos (13)
 insert into public.defensivos (id, item_id, mascota_id, por_defecto) values
   ('dash', 'defensive:dash', null, true),
   ('blink', 'defensive:blink', null, false),
   ('shadow', 'defensive:shadow', null, false),
   ('jump', 'defensive:jump', null, false),
-  ('flip', 'defensive:flip', null, false),
   ('skate', 'defensive:skate', null, false),
   ('lightning', 'defensive:lightning', null, false),
   ('wings', 'defensive:wings', null, false),
@@ -1371,7 +1368,7 @@ insert into public.defensivos (id, item_id, mascota_id, por_defecto) values
   ('oddie', 'defensive:oddie', 'oddie', false)
 on conflict do nothing;
 
--- ultis (16)
+-- ultis (15)
 insert into public.ultis (id, item_id, por_defecto) values
   ('default', 'inferno:default', true),
   ('fire', 'inferno:fire', false),
@@ -1384,7 +1381,6 @@ insert into public.ultis (id, item_id, por_defecto) values
   ('ultra', 'inferno:ultra', false),
   ('barrage', 'inferno:barrage', false),
   ('acid', 'inferno:acid', false),
-  ('meteor', 'inferno:meteor', false),
   ('energy', 'inferno:energy', false),
   ('hurricane', 'inferno:hurricane', false),
   ('helicopter', 'inferno:helicopter', false),
@@ -1523,7 +1519,7 @@ insert into public.niveles (nivel, xp_necesaria, premio_monedas, premio_dinero, 
   (20, null, 0, 0, null)
 on conflict do nothing;
 
--- desbloqueos (12)
+-- desbloqueos (13)
 insert into public.desbloqueos (id, nivel) values
   ('defensive', 2),
   ('pass', 5),
@@ -1534,6 +1530,7 @@ insert into public.desbloqueos (id, nivel) values
   ('charge', 10),
   ('zone', 8),
   ('spin', 2),
+  ('defensiveEvolve', 20),
   ('ranked', 20),
   ('mastery', 1),
   ('eventos', 0)
@@ -1787,7 +1784,7 @@ on conflict do nothing;
 
 -- tienda_rotacion (6)
 insert into public.tienda_rotacion (tipo, horas, cantidad, item_fijo_id, siempre_contador, precio_cambio) values
-  ('skin', 24, 2, 'skin:isa', true, 100),
+  ('skin', 24, 2, null, true, 100),
   ('charge', 12, 3, null, true, 100),
   ('smash', 12, 3, 'smash:kraken', false, 100),
   ('defensive', 12, 3, null, false, 100),
@@ -1829,7 +1826,7 @@ insert into public.paquetes_dinero (id, nombre, dinero, cinta, orden, activo) va
   ('cash-max', 'Caja fuerte', 4500, 'best', 6, true)
 on conflict do nothing;
 
--- productos_tienda (130)
+-- productos_tienda (127)
 insert into public.productos_tienda (id, tipo_tienda, entrega, variante, item_id, paquete_id, temporada_id, nombre, descripcion, precio_clp, en_google, en_apple, activo) values
   ('skin_flo', 'no_consumible', 'item', 'normal', 'skin:flo', null, null, 'Personaje Flo', 'Personaje jugable · Resistencia', 6990, false, false, true),
   ('skin_flo_rebaja', 'no_consumible', 'item', 'rebaja', 'skin:flo', null, null, 'Personaje Flo (rebaja)', 'Rebaja: ya tienes otro con su pasiva', 5990, false, false, true),
@@ -1882,8 +1879,6 @@ insert into public.productos_tienda (id, tipo_tienda, entrega, variante, item_id
   ('inferno_barrage_oferta', 'no_consumible', 'item', 'oferta', 'inferno:barrage', null, null, 'Ulti Ráfaga (oferta)', 'Oferta -30 %: Ráfaga de pelotas', 1890, false, false, true),
   ('inferno_acid', 'no_consumible', 'item', 'normal', 'inferno:acid', null, null, 'Ulti Bola de Ácido', 'Esfera de ácido burbujeante', 2790, false, false, true),
   ('inferno_acid_oferta', 'no_consumible', 'item', 'oferta', 'inferno:acid', null, null, 'Ulti Bola de Ácido (oferta)', 'Oferta -30 %: Esfera de ácido burbujeante', 1890, false, false, true),
-  ('inferno_meteor', 'no_consumible', 'item', 'normal', 'inferno:meteor', null, null, 'Ulti Meteoritos', 'Lluvia de meteoritos', 2790, false, false, true),
-  ('inferno_meteor_oferta', 'no_consumible', 'item', 'oferta', 'inferno:meteor', null, null, 'Ulti Meteoritos (oferta)', 'Oferta -30 %: Lluvia de meteoritos', 1890, false, false, true),
   ('inferno_energy', 'no_consumible', 'item', 'normal', 'inferno:energy', null, null, 'Ulti Bola de Energía', 'Bola de energía gigante', 59990, false, false, true),
   ('inferno_hurricane', 'no_consumible', 'item', 'normal', 'inferno:hurricane', null, null, 'Ulti Huracán', 'Viento y tornado', 59990, false, false, true),
   ('inferno_helicopter', 'no_consumible', 'item', 'normal', 'inferno:helicopter', null, null, 'Ulti Tornado', 'Giro y remate eléctrico', 59990, false, false, true),
@@ -1904,7 +1899,6 @@ insert into public.productos_tienda (id, tipo_tienda, entrega, variante, item_id
   ('defensive_blink', 'no_consumible', 'item', 'normal', 'defensive:blink', null, null, 'Defensivo Destello', 'Teletransporte con revés', 1490, false, false, true),
   ('defensive_shadow', 'no_consumible', 'item', 'normal', 'defensive:shadow', null, null, 'Defensivo Sombra', 'Clon de sombra', 1490, false, false, true),
   ('defensive_jump', 'no_consumible', 'item', 'normal', 'defensive:jump', null, null, 'Defensivo Supersalto', 'Salto con onda', 1490, false, false, true),
-  ('defensive_flip', 'no_consumible', 'item', 'normal', 'defensive:flip', null, null, 'Defensivo Voltereta', 'Volteretas laterales', 1490, false, false, true),
   ('defensive_skate', 'no_consumible', 'item', 'normal', 'defensive:skate', null, null, 'Defensivo Patinaje', 'Patinaje sobre hielo', 1490, false, false, true),
   ('defensive_lightning', 'no_consumible', 'item', 'normal', 'defensive:lightning', null, null, 'Defensivo Relámpago', 'Rayo con estela', 2490, false, false, true),
   ('defensive_wings', 'no_consumible', 'item', 'normal', 'defensive:wings', null, null, 'Defensivo Alas de Fuego', 'Vuela con alas de fuego', 2490, false, false, true),

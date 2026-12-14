@@ -494,6 +494,24 @@ Se lee libre; se escribe solo por sus setters.
 
 ---
 
+## Estado al 14-12-2026 (noche) y PRÓXIMOS PASOS (prioridad, se siguen el 15-12-2026)
+
+Hecho y probado: pasos 1-7 (constantes, logs, etapas de `update()`, reinicios, ganchos y niveles del tutorial, árbitro de
+interfaz completo) y poderes ZONA, raqueta perdida, TIEMPO LENTO, METEORO, SAMURAI, HURACÁN y PERRO. `MatchScene.ts`:
+24.953 → 18.577 líneas. En curso (Kiro): poderes grandes (¡A LAS ESTRELLAS!, APOCALIPSIS, LEGENDARIA, INFERNO, ULTI):
+validar su informe antes de probar.
+
+Pendientes, en orden:
+1. **COMBO** (~1.650 líneas) → `combo/` (ComboCtl, ComboGesture, ComboSplit, RemoteComboCtl).
+2. **Estado compartido** → `MatchState` (phase, bounces, serving, lastHitter…, con setters) y `ShotFlags`
+   (infernoFlight, infernoBounced, infernoEl, superFlight, dashHit, netHit*).
+3. **Duelo y 2v2** (~1.400) → `duel/`, `doubles/`.
+4. **Bot** (~800) → `bot/` (BotDriver con su `ai.speed`, BotRemateCtl).
+5. **Red 1v1** (~2.450) → `net/`. Probar con los dos teléfonos.
+6. **Saque, golpes y puntos** (~4.000) → `rally/` (partir `playerHit`).
+7. **Limpieza** (sección F).
+Meta: `MatchScene.ts` en 2.000-3.000 líneas.
+
 ## F. PENDIENTE para DESPUÉS de partir el archivo (pedido del usuario, 14-12-2026)
 
 No empezar hasta que el usuario lo pida. Se hace por archivo ya partido, uno por pedido, sin cambiar el juego.

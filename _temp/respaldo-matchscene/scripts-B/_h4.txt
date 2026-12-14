@@ -1,0 +1,15 @@
+﻿/**
+ * TEMA: INFERNO DRIVE (la ULTI; paso 9), la parte de la escena: la carga por puntos ganados y el botón en modo ULTI (onInfernoPoint), armarla
+ *       (armInferno), lanzarla al contacto (tryInferno, startInferno: la mirada, la cinemática infernoCine, los controles atenuados por el
+ *       árbitro 'ulti'), la carrera hacia la pelota del rival bot / compañero (infernoDashStep), el impacto (infernoImpact) y la del rival online
+ *       (netRemoteInfernoCine, netRivalInferno). Movido tal cual desde MatchScene.ts.
+ * NO HACE: la lógica de la carga (logic/InfernoDrive.ts: m.inferno sigue en la escena), la ULTI en juego (ultiTick, ultiOwner…: UltiCtl), la
+ *          ULTI LEGENDARIA (startInferno llama a startLegend: LegendCtl), las banderas del golpe en vuelo (infernoFlight, infernoBounced,
+ *          infernoEl, superFlight: se quedan en la escena para el paso 10, ShotFlags).
+ * ESTADO PROPIO (private): ninguno; públicos (la escena los usa por reenvío): infernoPending, netRivalInferno.
+ * ESCRIBE COMPARTIDO: m.inferno (carga / armada), el contenido del botón ESPECIAL (medidor, modo ULTI, armado: no su visibilidad ni su
+ *      opacidad), la pelota y el que la lanza (carrera); los controles por el árbitro ('ulti'); la red.
+ * LEE: m.player, m.bot, m.ball, m.net, getProfile()…
+ * ETAPA del cuadro: ninguna propia (golpes y puntos). CICLO: por punto (la carga) y por ULTI.
+ * CASOS: usuario ✔ · rival bot ✔ (botUlti / allyUlti -> infernoDashStep) · rival online ✔ (netRemoteInfernoCine).
+ */

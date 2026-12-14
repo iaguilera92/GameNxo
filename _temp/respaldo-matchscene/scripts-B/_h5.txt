@@ -1,0 +1,14 @@
+﻿/**
+ * TEMA: la ULTI EN JUEGO (paso 9): quién la lanzó y a quién (ultiStart, ultiOwner, ultiVictim, ultiLanded, ultiSeenAt), sin ULTI contra ULTI
+ *       (ultiBlocked), cuándo se libera (ultiTick, ultiHit, ultiRecovered: suelta el atenuado 'ulti' del árbitro), la aceptación de la del rival
+ *       online (ultiAcceptRemote), el aturdido largo (ultiStunOn), la ULTI del rival bot y del compañero (botUlti, allyUlti) y su reinicio al
+ *       empezar el punto (resetPointUlti). Movido tal cual desde MatchScene.ts.
+ * NO HACE: armar / lanzar / la carrera / el impacto del INFERNO (InfernoCtl), la LEGENDARIA (LegendCtl), los impactos del ESPECIAL y la ULTI
+ *          (fireImpact, playerImpact, allyImpact siguen en la escena: son de los dos poderes), la cinemática (m.cine, compartida), las
+ *          banderas del golpe en vuelo (infernoFlight…: paso 10).
+ * ESTADO PROPIO (private): ultiSeenAt; públicos (la escena los usa por reenvío): ultiOwner, ultiVictim, ultiLanded.
+ * ESCRIBE COMPARTIDO: el aturdido del que la recibe, la pelota (bot / compañero), m.inferno; los controles por el árbitro ('ulti').
+ * LEE: m.player, m.bot, m.ally, m.ball, m.cineLock, m.infernoFlight…
+ * ETAPA del cuadro: 'relojes' (ultiTick). CICLO: resetPointUlti en startPoint.
+ * CASOS: usuario ✔ · rival bot ✔ (botUlti) · rival online ✔ (ultiAcceptRemote; net / net2ApplyAction llaman a ultiStart).
+ */

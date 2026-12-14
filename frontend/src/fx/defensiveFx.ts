@@ -263,12 +263,3 @@ export function shadowTrailPuff(st: FxStage, now: number, ch: Phaser.GameObjects
   st.tweens.add({ targets: wisp, y: wisp.y - rand(30, 70) * k, alpha: 0, duration: 420, onComplete: () => wisp.destroy() });
 }
 
-/** VOLTERETA (caída): ondita blanca y polvo. */
-export function flipLand(st: FxStage, x: number, y: number) {
-  const p = project(x, y);
-  const k = p.s * VIEW.CHAR_K;
-  if (landingSprite(st, p.sx, p.sy, k, 0.6)) return;
-  const ring = st.add.ellipse(p.sx, p.sy, 80 * k, 26 * k).setStrokeStyle(5 * k, 0xffffff, 0.95).setDepth(p.sy - 0.5).setBlendMode(Phaser.BlendModes.ADD);
-  st.tweens.add({ targets: ring, scale: 2.6, alpha: 0, duration: 360, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
-  dust(st, x, y);
-}

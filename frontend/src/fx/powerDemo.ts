@@ -37,7 +37,7 @@ import { SLOWMO_CINE } from './slowmoCine';
 import { playDefensiveFlash } from './flashDefensive';
 import { EnergyCineFx } from './energyBallCine';
 import { runAnimRate } from '../logic/PlayerMotion';
-import { BLINK, FLIP, JUMP, LIGHTNING, SLOWMO, SHADOW, SKATE, flipPose, skateEase, skateLean } from '../logic/DefensiveMoves';
+import { BLINK, JUMP, LIGHTNING, SLOWMO, SHADOW, SKATE, skateEase, skateLean } from '../logic/DefensiveMoves';
 import * as defFx from './defensiveFx';
 import { FireWings, WINGS, wingsLand, wingsTakeoff } from './fireWings';
 import { type PoseActor, placeActor } from './actorPose';
@@ -568,8 +568,16 @@ class DefensiveDemo implements PowerDemo {
     this.focusK += ((this.focusOn ? 1 : 0) - this.focusK) * Math.min(1, dt * 4);
     const realDt = dt;
     dt *= this.slowK; // TIEMPO LENTO: el mundo va lento mientras corre (el zoom y la cámara siguen en tiempo real)
-    this.shakeX *= 0.82;
-    this.shakeY *= 0.82;
+    // (cambio 987, usuario: "en EN ACCIÓN no tiembla como en el partido") temblor CONTINUO (como el de la cámara de Phaser en el partido): mientras
+    // dura, cada cuadro un desvío nuevo de hasta shakeAmp px; sin él, el empujón de siempre que se apaga
+    if (this.shakeLeft > 0) {
+      this.shakeLeft -= realDt * 1000;
+      this.shakeX = rand(-this.shakeAmp, this.shakeAmp);
+      this.shakeY = rand(-this.shakeAmp, this.shakeAmp);
+    } else {
+      this.shakeX *= 0.82;
+      this.shakeY *= 0.82;
+    }
     // cinemática del ESPECIAL / ULTI (la del partido): mientras dura, la demostración se congela como el partido (pelota quieta)
     if (this.dk && (this.darkWant > 0 || this.darkOn)) this.darkOn = this.dk.drawDark(this.darkWant, realDt);
     if (this.energyOn && this.energy) {
@@ -694,6 +702,13 @@ class DefensiveDemo implements PowerDemo {
     this.shakeX = rand(-amp, amp);
     this.shakeY = rand(-amp, amp);
   }
+  /** (cambio 987) temblor continuo de `px` durante `ms` (reemplaza el que corre): el del APOCALIPSIS, igual que en el partido */
+  private shakeLeft = 0;
+  private shakeAmp = 0;
+  private shakeFor(ms: number, px: number) {
+    this.shakeLeft = ms;
+    this.shakeAmp = px;
+  }
 
   /** destello de "pantalla" (cameras.main.flash de los efectos del partido), solo sobre la demostración */
   private flash(ms: number, col: number) {
@@ -707,6 +722,7 @@ class DefensiveDemo implements PowerDemo {
   /** Estado inicial de un ciclo: personaje en guardia, máquina cargada, sin pelota. */
   private reset() {
     this.cleanupRun();
+    this.shakeLeft = 0; // (cambio 987) sin temblor que quede corriendo
     this.apoc?.destroy(); // (13-12-2026) APOCALIPSIS cortado a mitad
     this.apocChargeStar?.(); // (14-12-2026) y su estrella roja de la carga
     this.apocChargeStar = null;
@@ -1019,8 +1035,6 @@ class DefensiveDemo implements PowerDemo {
         return this.execWings();
       case 'jump':
         return this.execJump();
-      case 'flip':
-        return this.execFlip();
       case 'skate':
         return this.execSkate();
       case 'perro':
@@ -1699,63 +1713,6 @@ class DefensiveDemo implements PowerDemo {
     };
   }
 
-  /** VOLTERETA: dos volteretas laterales en arco, toque de suelo entre las dos, cae agachado y devuelve de revés. */
-  private execFlip(): Run | null {
-    const plan = this.plan(FLIP.airMin + FLIP.lead);
-    if (!plan) return null;
-    const from = { x: this.pa.x, y: this.pa.y };
-    const tx = clamp(plan.x - 18, P_X[0], P_X[1]);
-    const ty = clamp(plan.y, Y_MIN, Y_MAX);
-    const to = { x: tx, y: ty };
-    const dur = clamp(plan.t - FLIP.lead, FLIP.airMin, FLIP.airMax);
-    this.pl.setMoving(false, 0);
-    defFx.dust(this.st, from.x, from.y);
-    this.takeoffSquash();
-    this.snd('dash-jump');
-    let ghosts = 0;
-    let mid = false;
-    let landed = false;
-    let t = 0;
-    return {
-      hitAt: plan.t,
-      // como en el partido: el revés sale al caer (o 0,15 s antes del contacto, lo que ocurra después)
-      swingAt: Math.max(plan.t - BLINK.swingLead, dur),
-      facing: -1,
-      update: (dt) => {
-        t += dt;
-        if (landed) return;
-        const k = Math.min(1, t / dur);
-        const po = flipPose(from, to, k);
-        this.pa.x = po.x;
-        this.pa.y = po.y;
-        this.pa.lift = po.lift;
-        this.pa.spin = po.spin;
-        if (!mid && k >= 0.5) {
-          mid = true;
-          defFx.dust(this.st, po.x, po.y);
-          this.snd('dash-jump', 0.4);
-        }
-        if (ghosts < 3 && k >= (ghosts + 1) / 4) {
-          placeActor(this.pl, this.pa);
-          this.ghost(ghosts++);
-        }
-        if (k >= 1) {
-          landed = true;
-          this.pa.lift = 0;
-          this.pa.spin = undefined;
-          this.pa.x = tx;
-          this.pa.y = ty;
-          defFx.flipLand(this.st, tx, ty);
-          this.landSquash();
-          this.shake(2);
-        }
-      },
-      cleanup: () => {
-        this.pa.lift = 0;
-        this.pa.spin = undefined;
-      },
-    };
-  }
 
   /** PATINAJE: patina en línea hasta la pelota, inclinado, dejando un camino de hielo que se derrite. */
   private execSkate(): Run | null {
@@ -2117,6 +2074,7 @@ class DefensiveDemo implements PowerDemo {
         persp: mp.s,
         impactMs,
         peakMs,
+        shake: (ms, px) => this.shakeFor(ms, px), // (cambio 984) en px, sin el tope de 10 de la cámara de la demostración // (cambio 987) continuo, como en el partido
       },
       {
         impact: () => {

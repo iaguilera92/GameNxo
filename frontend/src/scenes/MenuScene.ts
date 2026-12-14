@@ -2550,9 +2550,11 @@ export class MenuScene extends Phaser.Scene {
     const shCy = ay(320);
     const shBody = shCy - shH / 2 + shH * 0.56; // centro del ESCUDO del dibujo (arriba va la corona)
     const newShield = art && this.textures.exists('pase-escudo');
+    let shieldImg: Phaser.GameObjects.Image | undefined;
     if (newShield) {
       const sh = this.add.image(ax(A.shieldX), shCy, 'pase-escudo');
       c.add(sh.setScale(shH / sh.height));
+      shieldImg = sh;
     }
     const bx0 = art ? ax(A.shieldX) : 10 + 43;
     if (!art) {
@@ -2688,7 +2690,12 @@ export class MenuScene extends Phaser.Scene {
       this.tweens.killTweensOf(shine);
       const veil = this.add.graphics();
       veil.fillStyle(0x1b2338, 0.62).fillRoundedRect(0, 0, w, h, 20);
-      c.add(veil);
+      // (cambio 984, usuario: "el emblema que sobresale de la card tiene otro opaco") con el escudo nuevo (más alto que la card) el velo va
+      // DEBAJO del escudo y el escudo lleva su propio velo del mismo color, con su forma (NV y el nivel, que van encima, quedan igual de opacos)
+      if (shieldImg) {
+        c.addAt(veil, c.getIndex(shieldImg));
+        c.add(this.add.image(shieldImg.x, shieldImg.y, 'pase-escudo').setScale(shieldImg.scaleX, shieldImg.scaleY).setTintFill(0x1b2338).setAlpha(0.62));
+      } else c.add(veil);
       // (cambio 889-891, usuario) UN círculo al centro de la card: candado pequeño arriba y "NIVEL N" abajo, juntos; sin el título ni la barra
       // debajo mientras está bloqueado (se veían por el velo)
       title.setVisible(false);

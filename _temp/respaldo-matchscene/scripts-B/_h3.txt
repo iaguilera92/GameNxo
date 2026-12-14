@@ -1,0 +1,17 @@
+﻿/**
+ * TEMA: ULTI LEGENDARIA (BOLA DE ENERGÍA y la base de HURACÁN, HELICÓPTERO y APOCALIPSIS; paso 9): el guion con semilla (legendPowerOf /
+ *       legendPlan), su arranque propio y el del rival online (startLegend, netRemoteLegend), la carga de 6 s (legendCharge, legendChargeFrame) con
+ *       su ZONA (legendZoneOn / Frame / Off), el peloteo automático (legendRallyStart, tickLegend), el salto del HELICÓPTERO (tickHelicopterJump,
+ *       legendHeliRing, legendHeliCam), el golpe final (legendFinalSwing, legendFinalLaunch, legendHitFx, legendLeanFallback), el final y el
+ *       corte (legendRelease, legendFinish, legendEnd, legendCancel) y el sonido del tornado (tornadoSnd*). Movido tal cual desde MatchScene.ts.
+ * NO HACE: el HURACÁN (HurricaneCtl), el APOCALIPSIS (ApocalipsisCtl), su salto con tornado / círculo (PowerLift), las cinemáticas compartidas
+ *          (m.cine, m.energyCine siguen en la escena: las usan también la ULTI, el SMASH, el duelo y el DEFENSIVO del rival online), las banderas
+ *          del golpe en vuelo (infernoFlight…: paso 10, ShotFlags).
+ * ESTADO PROPIO (private): legendGrow; públicos (la escena los usa por reenvío): legend, legendFade, legendDropHitUntil, legendStunShownAt,
+ *      legendTodo.
+ * ESCRIBE COMPARTIDO: los actores del guion, la pelota, la cámara, m.energyCine, m.zone (su ZONA), el realce y la interfaz por el árbitro
+ *      (apocHideUi, release 'apoc'); la red ('legend').
+ * LEE: m.player, m.bot, m.net, getProfile()…
+ * ETAPA del cuadro: 'legendaria' (stageLegend -> tickLegend). CICLO: por ULTI (legendEnd / legendCancel).
+ * CASOS: usuario ✔ · rival bot ✔ · rival online ✔ (netRemoteLegend: el mismo guion con la misma semilla en los dos teléfonos).
+ */

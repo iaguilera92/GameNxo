@@ -147,6 +147,11 @@ export class MatchmakingScene extends Phaser.Scene {
       this.queueMatchSprites();
     }
     this.ambiente = prepareMatchMusic(this, this.doubles);
+    // (14-12-2026) La Liga Bronce tiene dos canchas propias. Se fuerza aquí, antes de cargar la imagen,
+    // para que la selección también llegue al MatchScene y no contamine el sorteo normal.
+    if (!this.doubles && this.rankedBet && rankedView().league === LEAGUE_ORDER[0]) {
+      this.ambiente = Phaser.Utils.Array.GetRandom(['ambiente-bronce-club', 'ambiente-bronce-escolar']);
+    }
     if (this.evMap) this.ambiente = eventoMap(this.evMap)?.ambiente ?? this.ambiente;
     // (25-11-2026) y su imagen, mientras se busca (el partido ya la encuentra cargada)
     queueAmbiente(this.load, this.ambiente);

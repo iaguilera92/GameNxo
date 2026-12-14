@@ -91,7 +91,11 @@ export const AMBIENTES: Ambiente[] = [
   // el muro verde no se movió (pie y 322 de 1254), mismos valores
   { key: 'ambiente-2', file: 'ambiente-2-alto-hd.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 571, wallTopY: 523, fenceTopY: 470, surface: 'clay', sky: 0x0c2e35, footer: 0xb5532c, edges: { top: 0x7a57a0, bottom: 0xc52f06 }, coversControls: true },
   // AMBIENTE-3 rediseñado: ciudad y parque al atardecer, pista de autos a la izquierda, arcilla y muro verde.
-  { key: 'ambiente-3', file: 'ambiente-3-ampliado.webp', w: 1254, h: 1614, scaleH: 1254, courtDY: 52, wallBottomY: 649, wallTopY: 611, fenceTopY: 588, surface: 'clay', sky: 0x010d59, footer: 0xc8440b, edges: { top: 0x010d59, bottom: 0xc8440b }, coversControls: true },
+  // (14-12-2026) PLAYA CARIBE: el suelo lo sigue dibujando la app; el mar queda solo como fondo.
+  { key: 'ambiente-3', file: 'ambiente-3-ampliado.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 571, wallTopY: 523, fenceTopY: 470, surface: 'clay', sky: 0x39a9ef, footer: 0xecc58c, edges: { top: 0x39a9ef, bottom: 0xe5b878 }, coversControls: true },
+  // (14-12-2026) AMBIENTES DE LIGA BRONCE: se eligen explícitamente desde Matchmaking, no entran al sorteo normal.
+  { key: 'ambiente-bronce-club', file: 'ambiente-bronce-club-alto-hd.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 571, wallTopY: 523, fenceTopY: 470, surface: 'clay', sky: 0x178de4, footer: 0xf36a17, edges: { top: 0x178de4, bottom: 0xf36a17 }, coversControls: true },
+  { key: 'ambiente-bronce-escolar', file: 'ambiente-bronce-escolar-alto-hd.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 571, wallTopY: 523, fenceTopY: 470, surface: 'clay', sky: 0x258be5, footer: 0xf56b18, edges: { top: 0x258be5, bottom: 0xf56b18 }, coversControls: true },
   // Nieve: lienzo vertical extendido y zoom cercano; el cielo y el piso se prolongan con degradados al alejar mucho la cámara.
   { key: 'ambiente-4', file: 'ambiente-4-alto-hd.webp', w: 962, h: 2035, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.9, fixedScale: true, wallBottomY: 655, wallTopY: 628, fenceTopY: 580, surface: 'hard', sky: 0x011869, skyFar: 0x000b38, footer: 0x9fc6f5, floorFar: 0x527ba8, coversControls: true },
   // (19-11-2026, usuario) PARQUE con varias canchas: SOLO para el 2v2. Imagen con un PASEO de lado a lado detrás del muro (los paseantes

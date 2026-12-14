@@ -89,7 +89,6 @@ const BASE_ITEMS: ShopItem[] = [
   // (11-12-2026, usuario) ULTI BOLA DE ÁCIDO (sin hoja: esfera verde por código). ÉPICA, mismo precio que ULTRA EFECTO y RÁFAGA
   { id: 'inferno:acid', kind: 'inferno', name: 'Bola de Ácido', price: 100, clp: 2790, minLevel: 1, available: true },
   // (12-12-2026, usuario) ULTI METEORITOS (sin hoja: bola ardiente y rocas por código). ÉPICA, mismo precio que las otras épicas
-  { id: 'inferno:meteor', kind: 'inferno', name: 'Meteoritos', price: 100, clp: 2790, minLevel: 1, available: true },
   // (17-11-2026) ULTI BOLA DE ENERGÍA: la primera ULTI LEGENDARIA (cinemática extra: carga de 6 s, peloteo automático y bola gigante).
   // Por encima de las épicas ($2.790): 130 de dinero = 1 Fajo ($2.990), justo en la regla de precios. Solo dinero real y, como toda
   // legendaria no se veía en la Tienda; ESTA sí se VE (ShopScene LEGEND_VIEWABLE, 17-11-2026: demo con 4 máquinas)
@@ -133,7 +132,6 @@ const BASE_ITEMS: ShopItem[] = [
   { id: 'defensive:blink', kind: 'defensive', name: 'Destello', price: 50, clp: 1490, minLevel: 1, available: true },
   { id: 'defensive:shadow', kind: 'defensive', name: 'Sombra', price: 50, clp: 1490, minLevel: 1, available: true },
   { id: 'defensive:jump', kind: 'defensive', name: 'Supersalto', price: 50, clp: 1490, minLevel: 1, available: true },
-  { id: 'defensive:flip', kind: 'defensive', name: 'Voltereta', price: 50, clp: 1490, minLevel: 1, available: true },
   { id: 'defensive:skate', kind: 'defensive', name: 'Patinaje', price: 50, clp: 1490, minLevel: 1, available: true },
   // (18-11-2026) RELÁMPAGO: primer DEFENSIVO ÉPICO (solo dinero real; el price en dinero queda de referencia)
   { id: 'defensive:lightning', kind: 'defensive', name: 'Relámpago', price: 85, clp: 2490, minLevel: 1, available: true },
@@ -211,7 +209,7 @@ function withRarity(it: (typeof BASE_ITEMS)[number]): ShopItem {
   // (17-11-2026) BOLA DE ENERGÍA: primera ULTI LEGENDARIA
   if (it.kind === 'inferno') {
     const power = it.id.slice('inferno:'.length);
-    const rarity = power === 'apocalipsis' ? 'apocalipsis' : isInfernoPower(power) && isLegendaryInferno(power) ? 'legendaria' : power === 'tulip' || power === 'ultra' || power === 'barrage' || power === 'acid' || power === 'meteor' ? 'epica' : 'especial';
+    const rarity = power === 'apocalipsis' ? 'apocalipsis' : isInfernoPower(power) && isLegendaryInferno(power) ? 'legendaria' : power === 'tulip' || power === 'ultra' || power === 'barrage' || power === 'acid' ? 'epica' : 'especial';
     return { ...base, rarity };
   }
   // (16-11-2026) ESTILOS DE ZONA (decisión del usuario): FUEGO épica, SOMBRA legendaria; las dos, solo dinero real

@@ -1,5 +1,5 @@
 // GENERADO por frontend/tools/build-server-rules.mjs (cambio 830): NO editar. Reglas del juego para el servidor.
-// huella: b73f8ef43b922b71
+// huella: 9d73595de328c2b4
 // archivos: ../backend/src/friends/playerName.ts src/characters/catalog.ts src/config.ts src/domain/account.ts src/domain/battlePass.ts src/domain/battlePassConfig.ts src/domain/battlePassState.ts src/domain/charColors.ts src/domain/characterPassives.ts src/domain/chargeFx.ts src/domain/chest.ts src/domain/coins2v2.ts src/domain/dailyLogin.ts src/domain/dailyWheel.ts src/domain/defensivePowers.ts src/domain/earnings.ts src/domain/emotes.ts src/domain/friends.ts src/domain/infernoPowers.ts src/domain/league2v2.ts src/domain/league2v2State.ts src/domain/matchMissions.ts src/domain/matchRewards.ts src/domain/matchStats.ts src/domain/migrate.ts src/domain/operations.ts src/domain/pets.ts src/domain/player.ts src/domain/profileFrames.ts src/domain/profileWire.ts src/domain/ranked.ts src/domain/rankedBots.ts src/domain/rankedConfig.ts src/domain/rankedState.ts src/domain/riskMode.ts src/domain/serverBundle.ts src/domain/serverOps.ts src/domain/shopCatalog.ts src/domain/shopGift.ts src/domain/shopRotation.ts src/domain/smashPowers.ts src/domain/timeSource.ts src/domain/tutorial.ts src/domain/tutorialMatch.ts src/domain/tutorialMissions.ts src/domain/unlocks.ts src/domain/wheelConfig.ts src/domain/wheelState.ts src/domain/zoneProgress.ts
 // src/config.ts
 var MAX_LEVEL = 20;
@@ -455,9 +455,6 @@ var INFERNO_POWERS = [
   // (fx/InfernoFx.ts BarrageFx). Solo visual, el golpe es el mismo.
   { id: "barrage", name: "R\xC1FAGA", ball: "R\xC1FAGA DE PELOTAS", desc: "Una r\xE1faga de pelotas que arrasa con todo.", color: 14221114, css: "#eaff8a" },
   { id: "acid", name: "\xC1CIDO", ball: "BOLA DE \xC1CIDO", desc: "Una esfera viscosa verde que burbujea y salpica.", color: 8257326, css: "#d6ff9a" },
-  // (12-12-2026, usuario) METEORITOS: ULTI ÉPICA. SIN hoja de sprites (por código, fx/InfernoFx.ts): la pelota se ve como un meteoro y detrás caen
-  // 3 o 4 rocas ardientes en la mitad rival, con sombras que avisan dónde pegan. Solo visual, el golpe es el mismo.
-  { id: "meteor", name: "METEORITOS", ball: "LLUVIA DE METEORITOS", desc: "Cae como un meteoro y arrastra una lluvia de rocas ardientes.", color: 16742938, css: "#ffc27a" },
   // (17-11-2026) BOLA DE ENERGÍA: primera ULTI LEGENDARIA. SIN hoja de sprites (esfera blanca y celeste por código, fx/InfernoFx.ts).
   // Trae una CINEMÁTICA EXTRA (fx/energyBallCine.ts + logic/EnergyRally.ts): carga de 6 s con la Zona encendida, peloteo
   // automático a larga distancia con 3 estiradas del rival y la bola gigante final. El golpe (aturdido + raqueta fuera) es el
@@ -660,7 +657,6 @@ var BASE_ITEMS = [
   // (11-12-2026, usuario) ULTI BOLA DE ÁCIDO (sin hoja: esfera verde por código). ÉPICA, mismo precio que ULTRA EFECTO y RÁFAGA
   { id: "inferno:acid", kind: "inferno", name: "Bola de \xC1cido", price: 100, clp: 2790, minLevel: 1, available: true },
   // (12-12-2026, usuario) ULTI METEORITOS (sin hoja: bola ardiente y rocas por código). ÉPICA, mismo precio que las otras épicas
-  { id: "inferno:meteor", kind: "inferno", name: "Meteoritos", price: 100, clp: 2790, minLevel: 1, available: true },
   // (17-11-2026) ULTI BOLA DE ENERGÍA: la primera ULTI LEGENDARIA (cinemática extra: carga de 6 s, peloteo automático y bola gigante).
   // Por encima de las épicas ($2.790): 130 de dinero = 1 Fajo ($2.990), justo en la regla de precios. Solo dinero real y, como toda
   // legendaria no se veía en la Tienda; ESTA sí se VE (ShopScene LEGEND_VIEWABLE, 17-11-2026: demo con 4 máquinas)
@@ -716,7 +712,6 @@ var BASE_ITEMS = [
   { id: "defensive:blink", kind: "defensive", name: "Destello", price: 50, clp: 1490, minLevel: 1, available: true },
   { id: "defensive:shadow", kind: "defensive", name: "Sombra", price: 50, clp: 1490, minLevel: 1, available: true },
   { id: "defensive:jump", kind: "defensive", name: "Supersalto", price: 50, clp: 1490, minLevel: 1, available: true },
-  { id: "defensive:flip", kind: "defensive", name: "Voltereta", price: 50, clp: 1490, minLevel: 1, available: true },
   { id: "defensive:skate", kind: "defensive", name: "Patinaje", price: 50, clp: 1490, minLevel: 1, available: true },
   // (18-11-2026) RELÁMPAGO: primer DEFENSIVO ÉPICO (solo dinero real; el price en dinero queda de referencia)
   { id: "defensive:lightning", kind: "defensive", name: "Rel\xE1mpago", price: 85, clp: 2490, minLevel: 1, available: true },
@@ -759,7 +754,7 @@ function withRarity(it) {
   const base = { ...it, minLevel: 1 };
   if (it.kind === "inferno") {
     const power = it.id.slice("inferno:".length);
-    const rarity = power === "apocalipsis" ? "apocalipsis" : isInfernoPower(power) && isLegendaryInferno(power) ? "legendaria" : power === "tulip" || power === "ultra" || power === "barrage" || power === "acid" || power === "meteor" ? "epica" : "especial";
+    const rarity = power === "apocalipsis" ? "apocalipsis" : isInfernoPower(power) && isLegendaryInferno(power) ? "legendaria" : power === "tulip" || power === "ultra" || power === "barrage" || power === "acid" ? "epica" : "especial";
     return { ...base, rarity };
   }
   if (it.kind === "zone") return { ...base, rarity: it.id === "zone:shadow" || it.id === "zone:divine" ? "legendaria" : "epica" };
@@ -819,8 +814,10 @@ var UNLOCK_LEVEL = {
   // (27-11-2026, usuario) la tarjeta CARGANDO GOLPE de PERSONALIZAR (antes 8); cargar en el partido sigue desde el 4
   zone: 8,
   // (27-11-2026, usuario) la ZONA pasa al nivel 8 (antes 10)
-  spin: 2
+  spin: 2,
   // (02-12-2026, usuario) disponible desde que se enseña (nivel 2), antes 15
+  /** (cambio 984, usuario) el botón EVOLUCIÓN del diálogo del DEFENSIVO (PERSONALIZAR): bloqueado en el tutorial, se abre en el nivel 20 */
+  defensiveEvolve: 20
 };
 function isUnlocked(key, level2) {
   return level2 >= UNLOCK_LEVEL[key];
@@ -1326,8 +1323,7 @@ var DEFENSIVE_POWERS = [
   // (Claude, 11-11-2026) los dos nuevos: también te dejan en el punto de la pelota y aseguran la devolución
   { id: "shadow", name: "SOMBRA", desc: "Un clon de sombra corre hasta la pelota y cambias tu lugar con \xE9l para devolverla.", color: 10120191, css: "#d4bfff" },
   { id: "jump", name: "SUPERSALTO", desc: "Un salto enorme hasta la pelota: caes con una onda de choque y la devuelves.", color: 16751165, css: "#ffd0a0" },
-  // (12-11-2026) VOLTERETA y PATINAJE: lo mismo (te dejan en la pelota y devuelves) con otro movimiento, como una skin
-  { id: "flip", name: "VOLTERETA", desc: "Llegas a la pelota con dos volteretas laterales en arco, caes agachado y devuelves con un rev\xE9s.", color: 6160266, css: "#c4ffd4" },
+  // (12-11-2026) PATINAJE (cambio 985: la VOLTERETA se quitó): lo mismo (te dejan en la pelota y devuelves) con otro movimiento, como una skin
   { id: "skate", name: "PATINAJE", desc: "Patinas hasta la pelota dejando un camino de hielo que se derrite.", color: 10935551, css: "#e6f7ff" },
   // (18-11-2026) RELÁMPAGO: DEFENSIVO ÉPICO (solo dinero real)
   { id: "lightning", name: "REL\xC1MPAGO", desc: "Te vuelves azul ne\xF3n y te conviertes en un rayo que llega a la pelota dejando una estela de rayos en el suelo; devuelves con un rev\xE9s.", color: 3120127, css: "#bfe3ff" },

@@ -47,6 +47,7 @@ const SPECIAL: Record<string, [unknown, unknown[]?]> = {
   guidedPowerPress: [null],
   ultiGateOpen: [true],
   guidedReturnSpot: [null],
+  botRallyShot: [shot, [shot, false]], // (cambio 985)
   onGuidedReturn: [undefined],
   tick: [undefined],
   // (cambio 976)
@@ -65,6 +66,7 @@ const FALSE = [
   'powerPressReady', 'defensiveButtonOff', 'sideNoticesOff', 'guidedDefContact', 'stunTextOnTop', 'stunTextQuick', 'dizzyHidden', 'defensiveButtonLocked',
   'specialButtonLocked', 'powerButtonForced', 'chargeLessonNow',
   'serveAimPaused', 'serveAimTooEarly', // (cambio 976)
+  'tutorialDimShown', // (paso 9)
 ];
 test('NO_TUTORIAL: cada gancho devuelve su valor neutro', () => {
   const hooks = NO_TUTORIAL as unknown as Record<string, (...a: unknown[]) => unknown>;

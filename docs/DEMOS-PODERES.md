@@ -19,7 +19,7 @@ Solo es una demostración visual: no toca el partido, la red ni lo guardado. Nad
 | Diálogo | `ui/PowerDialog.ts` | Opciones `bigTv` y `demo`; `PowerSlot.id` / `demoName`; páginas, arrastre, barras de cine, barrido, puntos |
 | Contrato | `PowerDemo` (en `PowerDialog.ts`) | `setPower(id)`, `setActive(on)`, `destroy()`. La escena crea la demostración con `demo.create(parent, outer, inner, id)` |
 | Demostración del DEFENSIVO | `fx/powerDemo.ts` | `createDefensiveDemo(...)`: escenario (cancha, red, máquina), pelota, ciclo y el movimiento de cada poder |
-| Efectos compartidos | `fx/defensiveFx.ts` | Portal, polvo, despegue y aterrizaje del SUPERSALTO, humo de la SOMBRA, caída de la VOLTERETA. **Los usan el partido y la demostración** |
+| Efectos compartidos | `fx/defensiveFx.ts` | Portal, polvo, despegue y aterrizaje del SUPERSALTO, humo de la SOMBRA. **Los usan el partido y la demostración** |
 | Colocación del personaje | `fx/actorPose.ts` | `placeActor`: posición, escala, giro, agachado, transparencia y sombra. **Lo usa `MatchScene.renderActors` y la demostración** |
 | Tiempos de cada poder | `logic/DefensiveMoves.ts` | Ahora también `SHADOW`, `JUMP`, `DASH_WARP` y `BLINK` (antes constantes de `MatchScene`). TIEMPO LENTO: `SLOWMO` (+ `fx/slowmoCine.ts`); su demostración es `execSlowmo` en `fx/powerDemo.ts` (misma coreografía que `MatchScene.startSlowmo`: si una cambia, copiar el cambio a la otra) |
 | Sombras del DASH en un escenario | `fx/dashFx.ts` | `ghost(ch, i, depth, space?)`: con `space` convierte la posición del mundo al contenedor del escenario |

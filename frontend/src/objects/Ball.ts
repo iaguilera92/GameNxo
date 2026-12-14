@@ -805,6 +805,7 @@ export class Ball {
     this.comboTrail = null;
     this.setComboStrength(false);
     this.setComboPrecision(false);
+    this.setSpinServeTrail(false); // (cambio 984) el del SAQUE CON EFECTO tampoco queda para la pelota siguiente
     this.history = [];
     this.trail.clear();
     this.fxParts.clear();

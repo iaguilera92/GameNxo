@@ -331,6 +331,18 @@ export function diffLabel(d: number | null): string {
   return `${r > 0 ? '+' : r < 0 ? '−' : '±'}${Math.abs(r)} ms`;
 }
 
+/**
+ * (cambio 984, usuario) lo que se ve sobre el personaje: el ACIERTO en grande (¡PERFECTO! hasta msGood, BIEN hasta msOk; si no, PRONTO /
+ * TARDE según el lado del cierre) y, chico debajo, los ms con su lado ("4 ms antes", "12 ms tarde", "justo"). null = sin toque.
+ */
+export function tapVerdict(d: number | null): { title: string; sub: string } {
+  if (d === null) return { title: '¡SIN TOQUE!', sub: '' };
+  const r = Math.round(d);
+  const tier = msTier(r);
+  const title = tier === 'good' ? '¡PERFECTO!' : tier === 'ok' ? 'BIEN' : r < 0 ? 'PRONTO' : 'TARDE';
+  const sub = r === 0 ? 'justo' : `${Math.abs(r)} ms ${r < 0 ? 'antes' : 'tarde'}`;
+  return { title, sub };
+}
 // ---------------------------------------------------------------- globo disparado
 
 /** Lado del globo si el ganador no elige: el contrario de donde está el rival (-1 = y menor / izquierda de la pantalla, +1 = derecha). */

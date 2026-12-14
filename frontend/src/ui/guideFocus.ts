@@ -128,7 +128,7 @@ function tapHand(scene: Phaser.Scene, root: Phaser.GameObjects.Container, x: num
 }
 
 /** Mantiene visible y accesible solo el siguiente control del tutorial. */
-export function guideFocus(scene: Phaser.Scene, target: { x: number; y: number; w: number; h: number }, message: string, opts: { textDy?: number; hand?: boolean; centerText?: boolean; textUp?: number; dim?: number; fadeMs?: number; sub?: string; big?: boolean; subSize?: number; textSize?: number; textColor?: string } = {}) {
+export function guideFocus(scene: Phaser.Scene, target: { x: number; y: number; w: number; h: number }, message: string, opts: { textDy?: number; hand?: boolean; centerText?: boolean; textUp?: number; dim?: number; fadeMs?: number; sub?: string; big?: boolean; subSize?: number; textSize?: number; textColor?: string; handAt?: { x: number; y: number } } = {}) {
   const { width, height } = scene.scale;
   const left = Math.max(0, target.x - target.w / 2 - 6);
   const right = Math.min(width, target.x + target.w / 2 + 6);
@@ -166,8 +166,9 @@ export function guideFocus(scene: Phaser.Scene, target: { x: number; y: number; 
     root.add(sub);
   }
   // la punta del dedo, sobre la esquina de abajo a la derecha del control (un poco adentro)
-  const hx = Math.min(width - 110, right - Math.min(40, (right - left) * 0.2));
-  const hy = bottom - Math.min(26, (bottom - top) * 0.25);
+  // (cambio 984) `handAt`: la punta en ese punto (p. ej. el título ZONA de su tarjeta, no la fila de abajo)
+  const hx = opts.handAt?.x ?? Math.min(width - 110, right - Math.min(40, (right - left) * 0.2));
+  const hy = opts.handAt?.y ?? bottom - Math.min(26, (bottom - top) * 0.25);
   if (opts.hand === false) return root;
   if (scene.textures.exists(HAND.key)) tapHand(scene, root, hx, hy);
   else {

@@ -17,7 +17,6 @@ const POWER_WALL: Record<FxElement, { hot: number; ring: number }> = {
   light: { hot: 0xffffff, ring: 0xfff0b0 },
   ultra: { hot: 0xffffff, ring: 0x9cf5d8 }, // (17-11-2026) ULTRA EFECTO: aire blanco y menta
   acid: { hot: 0xd6ff9a, ring: 0x7dff2e },
-  meteor: { hot: 0xffd3a0, ring: 0xff6a18 },
   barrage: { hot: 0xfbffe0, ring: 0xd8ff3a }, // (17-11-2026) RÁFAGA: amarillo lima
   energy: { hot: 0xffffff, ring: 0x5fe8ff }, // (17-11-2026) BOLA DE ENERGÍA: blanco y celeste
   hurricane: { hot: 0xfff6b0, ring: 0xffd23f }, // (17-11-2026) HURACÁN: amarillo y viento

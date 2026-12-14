@@ -51,7 +51,6 @@ const BLAST: Record<Exclude<InfernoElement, 'helicopter'>, { flash: number; tong
   // (17-11-2026) ULTRA EFECTO: aire blanco y menta
   ultra: { flash: 0xffffff, tongues: [0x5fe0b8, 0x9cf5d8, 0xc8ffd8, 0xffffff], puffs: [0x9cf5d8, 0xc8ffd8, 0xf4fffa], wave: 0xe0fff0, frags: [0xffffff, 0xe0fff0, 0x9cf5d8], ground: 0x9cf5d8, groundFlash: 0xf4fffa },
   acid: { flash: 0xd6ff9a, tongues: [0x57b81d, 0x7dff2e, 0xb8ff65, 0xd6ff9a], puffs: [0x57b81d, 0x7dff2e, 0x9bff57], wave: 0x7dff2e, frags: [0xd6ff9a, 0x7dff2e, 0x8a3dff], ground: 0x7dff2e, groundFlash: 0xd6ff9a },
-  meteor: { flash: 0xffd3a0, tongues: [0x8f2412, 0xd63a12, 0xff6a18, 0xffc27a], puffs: [0x9b2c12, 0xe64a16, 0xff8a24], wave: 0xff7a1a, frags: [0xfff0c2, 0xff9b3d, 0x9b2c12], ground: 0xd63a12, groundFlash: 0xffd3a0 },
   // (17-11-2026) RÁFAGA: amarillo lima y dorado de pelota de tenis
   barrage: { flash: 0xfbffe0, tongues: [0xb8e020, 0xd8ff3a, 0xeaff8a, 0xffffff], puffs: [0xd8ff3a, 0xeaff8a, 0xf8ffd8], wave: 0xeaff8a, frags: [0xffffff, 0xeaff8a, 0xd8ff3a], ground: 0xd8ff3a, groundFlash: 0xfbffe0 },
   // (17-11-2026) BOLA DE ENERGÍA (LEGENDARIA): lenguas de azul intenso a blanco

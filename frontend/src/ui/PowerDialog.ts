@@ -760,7 +760,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
   panel.add(action);
   let upgradeButton: Phaser.GameObjects.Container | null = null;
   if (opts.onUpgrade) {
-    const bw = Math.min(opts.onUpgrade ? 350 : 380, pw - (opts.onUpgrade ? 140 : 110));
+    const bw = Math.min(350, pw - 140);
     upgradeButton = scene.add.container(actionX + bw / 2 + 64, actionY);
     const g = scene.add.graphics();
     g.fillStyle(0x160a25, 1).fillRoundedRect(-40, -40, 80, 80, 10);

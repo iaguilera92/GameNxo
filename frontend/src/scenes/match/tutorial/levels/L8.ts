@@ -80,13 +80,14 @@ export class L8 {
 
   g8HideControls(hide: boolean) {
     if (hide === !!this.g8HiddenControls) return;
-    this.m.joy.setHidden(hide);
+    // (paso 7, B) joystick, saque, DEFENSIVO, ESPECIAL y emotes por el árbitro ('guide:l8'): al soltar queda lo que pidan los demás (antes
+    // volvían los que estaban a la vista al ocultar, aunque el saque hubiera cambiado). RENDIRSE y AUTO siguen como estaban
     if (hide) {
-      this.g8HiddenControls = [this.m.serveNormalBtn, this.m.serveSpinBtn, this.m.dashBtn, this.m.smashBtn, this.m.emotes.button, this.m.surrenderBtn, this.m.autoBtn]
-        .filter((button) => button.visible);
-      this.m.emotes.setVisible(false);
+      this.m.ui.set('guide:l8', { joystick: false, serveNormal: false, serveSpin: false, dash: false, smash: false, emotes: false });
+      this.g8HiddenControls = [this.m.surrenderBtn, this.m.autoBtn].filter((button) => button.visible);
       for (const button of this.g8HiddenControls) button.setVisible(false);
     } else {
+      this.m.ui.release('guide:l8');
       for (const button of this.g8HiddenControls ?? []) button.setVisible(true);
       this.g8HiddenControls = null;
     }

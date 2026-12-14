@@ -178,11 +178,14 @@ import { ensureShapeTex, shapeRing, shapeStar } from '../fx/shapeTex';
 import { addRiskBadge } from '../ui/riskBadge';
 import { NET_DUEL, NO_TAP, botTapMs, cleanPlan, defaultAimSide, diffLabel, duelHitSide, duelLungeHit, duelSchedule, duelWinner, lobFlightS, lobTarget, mirrorSide, rollPlan, roundFromWire, roundWinner, roundWire, isDecisive, msTier, shouldStartDuel, sideFromJoystick, tapDiffMs, tapInWindow, tapIsEarly, type RoundWho } from '../logic/NetDuel';
 import { DUEL_CINE, createDuelGaze, createDuelScore, createDuelPressure, createDuelVignette, showDuelDecisive, showDuelLag } from '../fx/NetDuelFx';
-import { SNAP_VIS_MIN_MS, SNAP_VIS_MAX_MS, RIVAL_REMATE_JUMP_K, BOT_REMATE_JUMP, BOT_REMATE_HEIGHT_GAIN, RIVAL_REMATE_AIR_SPEED, SPECIAL_IMPACT_HOLD_MS, DEF_FAIL_CD_MS, DEF_FAIL_TEXT, SPECIAL_HOLD_FRAME, RESIST_STUN_MS, ZONE_PUSH_MS, COMBO_AGILITY_SFX_MIN_MS, COMBO_PUSH_MAX_MS, COMBO_PUSH_MIN_MS, BOT_DASH_REACH, DEF_HOLD_MAX_MS, DEF_HOLD_MAX_Z, ENERGY_FULL_LEAD_MS, SERVICE_LINE_K, DEF_HOLD_DEPTH, DEF_DIM_DEPTH, DEF_DIM_ALPHA, PET_SURPRISE_HOLD_FRAME, PET_SURPRISE_LEAD_MS, BOT_OUTSIDE_CONTACT_METERS, REMATE_RESCUE, STUN_RESCUE, PLAYER_RACKET_RESCUE, BOT_WIDE_RUN, ZONE_ENTRY_BOARD_BOTTOM, ALLY_DASH, HURRICANE_RUN_TINT, HURRICANE_RUN_GHOST_MS, SERVE_CUE_S, HURRICANE_TORNADO_DELAY_MS, APOC_RISE_FRAME_MS, APOC_RING_MS, APOC_AMB_DOWN, APOC_JUMP_DARK, APOC_JUMP_DARK_LEAD_MS, HURRICANE_COL_CHARGE, LAT_C, P_X, DASH_BACK_REACH, DIAG_X, B_X, RIVAL_WALL_GAP, DOUBLES_NET_GAP, MAT_ALLY_NET_SCALE, rand, clamp, OVERHEAD_Z, RIVAL_CHARGE_VOL, NET_ZONE_X, NET_START_WAIT_MS, GAZE_END_BEFORE_HIT_MS, NET_SMASH_Z, BOT_COMBO_RECOVER_MS, SERVE_MAX_STRETCH, ENTRANCE_FROM, BOT_SERVE_MAX_APEX, DUEL_SCORE_Y, SHOT_HOLD_MS, DEF_FX_LIFT, GESTURE_OK, GESTURE_DEPTH, COMBO_SPLIT, starHue, SPIN_COMBO, STRENGTH_COMBO, PET_SIDE_Y, ONE_BOUNCE_PAST, ONE_BOUNCE_MAX_VZ, GESTURE_DONE_MS, AGILITY_COMBO_HOLD_MS, RIVAL_COMBO_FIGURE_MS, RIVAL_COMBO_SHOW_MS, RIVAL_COMBO_STAR_MS, RIVAL_PRECISION_ZOOM, RIVAL_SPIN_ZOOM, RIVAL_RESIST_ZOOM, GESTURE_RESULT_MS, GESTURE_HAND_TURN_MS, GESTURE_NEAR_K, GESTURE_NEAR_MIN, COMBO_NAME_GAP_MS, COMBO_DOUBLE_TAP_MS, PET_VICTORY_SIDE_Y, RALLY_ZERO_END_S, DEF_CONTACT_MS, PET_MATCH_K, PET_MATCH_H, PET_FRAME_VIS_H, PET_RUN_K, PET_RUN_FEET, DOG_DEF_FX, SPIN_COMBO_ZOOM_K, G9C_AUTO_SPEED, SPIN_COMBO_DEPTH, SPIN_COMBO_BEND_K, PRECISION_SCAN_MS, RESIST_RELEASE_MS, RESIST_LAP_K, PRECISION_CAM_DOWN, PRECISION_SHOT_K, PRECISION_X_INSET, AGILITY_COMBO_K, RESIST_RETURN_TRAIL, G6_ZOOM, G6_FOCUS_LIFT, TUTORIAL_DUEL_LEVEL, RESIST_PASSIVE, REMATE_PREP, REMATE_FALL_FRAME, REMATE_FALL_S, REMATE_BACK_JUMP_CUT, REMATE_FALL_DRIFT, G5_RING_FROM, CHARGE_PLAY_LEVEL, BOT_DROP0_LEVEL, BOT_REMATE_LEVEL, PLAYER_REMATE_LEVEL, BOT_LOB_MAX_STRETCH, PLAYER_CONTACT_Z, FLIGHT_MAX_S, BOT_FLAT, MAX_LOB, DIRECT, NET_SNAP_MS, NET_POINT_SLIDE_MS, NET_JUMP_MIN, NET_JUMP_SLIDE_MS, RALLY_ZERO_GRACE_MS, NET_SLIDE_MAX, NET_SLIDE_MAX_MS, NET_BALL_JUMP, ULTI_HUD_DIM, SERVE_JUMP, READY_DIST, INFERNO_PRE_MS, SERVE_BODY } from './match/constants';
+import { SNAP_VIS_MIN_MS, SNAP_VIS_MAX_MS, RIVAL_REMATE_JUMP_K, BOT_REMATE_JUMP, BOT_REMATE_HEIGHT_GAIN, RIVAL_REMATE_AIR_SPEED, SPECIAL_IMPACT_HOLD_MS, DEF_FAIL_CD_MS, DEF_FAIL_TEXT, SPECIAL_HOLD_FRAME, RESIST_STUN_MS, ZONE_PUSH_MS, COMBO_AGILITY_SFX_MIN_MS, COMBO_PUSH_MAX_MS, COMBO_PUSH_MIN_MS, BOT_DASH_REACH, DEF_HOLD_MAX_MS, DEF_HOLD_MAX_Z, ENERGY_FULL_LEAD_MS, SERVICE_LINE_K, DEF_HOLD_DEPTH, DEF_DIM_DEPTH, DEF_DIM_ALPHA, PET_SURPRISE_HOLD_FRAME, PET_SURPRISE_LEAD_MS, BOT_OUTSIDE_CONTACT_METERS, REMATE_RESCUE, STUN_RESCUE, PLAYER_RACKET_RESCUE, BOT_WIDE_RUN, ZONE_ENTRY_BOARD_BOTTOM, ALLY_DASH, HURRICANE_RUN_TINT, HURRICANE_RUN_GHOST_MS, SERVE_CUE_S, HURRICANE_TORNADO_DELAY_MS, APOC_RISE_FRAME_MS, APOC_RING_MS, APOC_AMB_DOWN, APOC_JUMP_DARK, APOC_JUMP_DARK_LEAD_MS, HURRICANE_COL_CHARGE, LAT_C, P_X, DASH_BACK_REACH, DIAG_X, B_X, RIVAL_WALL_GAP, DOUBLES_NET_GAP, MAT_ALLY_NET_SCALE, rand, clamp, OVERHEAD_Z, RIVAL_CHARGE_VOL, NET_ZONE_X, NET_START_WAIT_MS, GAZE_END_BEFORE_HIT_MS, NET_SMASH_Z, BOT_COMBO_RECOVER_MS, SERVE_MAX_STRETCH, ENTRANCE_FROM, BOT_SERVE_MAX_APEX, DUEL_SCORE_Y, SHOT_HOLD_MS, DEF_FX_LIFT, GESTURE_OK, GESTURE_DEPTH, COMBO_SPLIT, starHue, SPIN_COMBO, STRENGTH_COMBO, PET_SIDE_Y, ONE_BOUNCE_PAST, ONE_BOUNCE_MAX_VZ, GESTURE_DONE_MS, AGILITY_COMBO_HOLD_MS, RIVAL_COMBO_FIGURE_MS, RIVAL_COMBO_SHOW_MS, RIVAL_COMBO_STAR_MS, RIVAL_PRECISION_ZOOM, RIVAL_SPIN_ZOOM, RIVAL_RESIST_ZOOM, GESTURE_RESULT_MS, GESTURE_HAND_TURN_MS, GESTURE_NEAR_K, GESTURE_NEAR_MIN, COMBO_NAME_GAP_MS, COMBO_DOUBLE_TAP_MS, PET_VICTORY_SIDE_Y, RALLY_ZERO_END_S, DEF_CONTACT_MS, PET_MATCH_K, PET_MATCH_H, PET_FRAME_VIS_H, PET_RUN_K, PET_RUN_FEET, DOG_DEF_FX, SPIN_COMBO_ZOOM_K, G9C_AUTO_SPEED, SPIN_COMBO_DEPTH, SPIN_COMBO_BEND_K, PRECISION_SCAN_MS, RESIST_RELEASE_MS, RESIST_LAP_K, PRECISION_CAM_DOWN, PRECISION_SHOT_K, PRECISION_X_INSET, AGILITY_COMBO_K, RESIST_RETURN_TRAIL, TUTORIAL_DUEL_LEVEL, RESIST_PASSIVE, REMATE_PREP, REMATE_FALL_FRAME, REMATE_FALL_S, REMATE_BACK_JUMP_CUT, REMATE_FALL_DRIFT, G5_RING_FROM, CHARGE_PLAY_LEVEL, BOT_DROP0_LEVEL, BOT_REMATE_LEVEL, PLAYER_REMATE_LEVEL, BOT_LOB_MAX_STRETCH, PLAYER_CONTACT_Z, FLIGHT_MAX_S, BOT_FLAT, MAX_LOB, DIRECT, NET_SNAP_MS, NET_POINT_SLIDE_MS, NET_JUMP_MIN, NET_JUMP_SLIDE_MS, RALLY_ZERO_GRACE_MS, NET_SLIDE_MAX, NET_SLIDE_MAX_MS, NET_BALL_JUMP, ULTI_HUD_DIM, SERVE_JUMP, READY_DIST, INFERNO_PRE_MS, SERVE_BODY } from './match/constants';
 import type { Who, LegendRun, Phase, DuelState, Actor, PetFollow } from './match/types';
 import { NetDiag } from './match/net/NetDiag';
 import { NO_TUTORIAL, type TutorialHooks } from './match/tutorial/TutorialHooks';
 import { TutorialDirector } from './match/tutorial/TutorialDirector';
+import { UiArbiter, type UiRequest, type VisKey } from './match/ui/UiArbiter';
+/** (paso 7, B) un control con opacidad (para los fundidos de apocHideUi) */
+type FadeCtl = { visible: boolean; alpha: number; setAlpha(a: number): unknown };
 import { MATCH_STAGES, newFrame, resetFrame, type Frame } from './match/frame';
 import { HALF_W, Y_MIN, Y_MAX, setLane } from './match/lane';
 import { LevelIntros } from './match/tutorial/LevelIntros';
@@ -291,14 +294,13 @@ export class MatchScene extends Phaser.Scene {
   smashBtn!: AbilityButton;
   surrenderBtn!: Phaser.GameObjects.Container;
   /** (26-11-2026, usuario) DUELO EN LA RED: RENDIRSE, EMOTES y AUTO se ocultan y luego vuelven como estaban */
-  private duelHidden: { surrender: boolean; emotes: boolean; auto: boolean } | null = null;
+  private duelHidden: { surrender: boolean; auto: boolean } | null = null;
   duelHideButtons(hide: boolean) {
-    const em = this.emotes?.button;
     if (hide) {
       if (this.duelHidden) return;
-      this.duelHidden = { surrender: this.surrenderBtn.visible, emotes: !!em?.visible, auto: !!this.autoBtn?.visible };
+      this.duelHidden = { surrender: this.surrenderBtn.visible, auto: !!this.autoBtn?.visible };
       this.surrenderBtn.setVisible(false);
-      em?.setVisible(false);
+      this.ui.set('duelBtns', { emotes: false }); // (paso 7, B) los EMOTES, por el árbitro
       this.autoBtn?.setVisible(false);
       return;
     }
@@ -306,31 +308,24 @@ export class MatchScene extends Phaser.Scene {
     if (!h) return;
     this.duelHidden = null;
     this.surrenderBtn.setVisible(h.surrender);
-    em?.setVisible(h.emotes);
+    this.ui.release('duelBtns');
     this.autoBtn?.setVisible(h.auto);
   }
   /**
    * (09-12-2026, usuario) DUELO RED: el JOYSTICK y los botones DEFENSIVO / ESPECIAL invisibles desde que empieza hasta que hay ganador y toca el GLOBO
    * MÁXIMO (ahí vuelve el joystick para elegir el lado); los botones vuelven al terminar el duelo. Partido normal y online (cada teléfono los suyos).
    */
-  private duelCtl: { joy: boolean; dash: boolean; smash: boolean } | null = null;
+  // (paso 7, B) por el árbitro ('duel'): al soltar queda lo que pidan los demás (antes se guardaba y se devolvía lo de antes del duelo)
   private duelControls(hide: boolean, joyOnly = false) {
     if (hide) {
-      if (this.duelCtl) return;
-      this.duelCtl = { joy: !this.joy.isHidden, dash: this.dashBtn.visible, smash: this.smashBtn.visible };
+      if (this.ui.has('duel')) return;
       this.joy.release();
-      this.joy.setHidden(true);
-      this.dashBtn.setVisible(false);
-      this.smashBtn.setVisible(false);
+      this.ui.set('duel', { joystick: false, dash: false, smash: false });
       return;
     }
-    const c = this.duelCtl;
-    if (!c) return;
-    if (c.joy) this.joy.setHidden(false);
-    if (joyOnly) return;
-    this.duelCtl = null;
-    if (c.dash) this.dashBtn.setVisible(true);
-    if (c.smash) this.smashBtn.setVisible(true);
+    if (!this.ui.has('duel')) return;
+    if (joyOnly) this.ui.set('duel', { dash: false, smash: false }); // vuelve el joystick para elegir el lado del globo
+    else this.ui.release('duel');
   }
   /** emotes del jugador (ui/Emotes.ts): 3 caritas, una cada 10 s */
   emotes!: Emotes;
@@ -355,7 +350,7 @@ export class MatchScene extends Phaser.Scene {
   private lessonAsked = -1;
   /** dirección de golpe que usa el AUTO mientras el juego muestra el ejercicio (null = la suya) */
   private lessonAim: Phaser.Math.Vector2 | null = null;
-  private baseScrollX = 0;
+  baseScrollX = 0;
   /** última dirección del joystick (para elegir el tipo de golpe) */
   lastDir = new Phaser.Math.Vector2();
   lastDirAt = -1e9;
@@ -1619,10 +1614,6 @@ export class MatchScene extends Phaser.Scene {
     frozen?: Phaser.GameObjects.Sprite[];
     /** (cambio 903) efectos de la pausa según la pasiva (EFECTO, AGILIDAD, RESISTENCIA): fx/comboPauseFx.ts */
     fx?: ComboPauseFx;
-  /** (usuario) COMBO del bot / compañero: realce que tenían el que lo usa y la pelota (se devuelve al terminar) */
-  rivalBoost?: { actor: number; ball: number };
-    /** Durante la pausa del gesto, jugador y pelota quedan por encima del oscurecido. */
-    depthBoost?: { player: number; ball: number };
     /** (14-12-2026) RESISTENCIA (sin pantalla dividida): la interfaz se ocultó con apocHideUi y vuelve al terminar */
     uiHidden?: boolean;
     /** (cambio 949) pantalla dividida de TU COMBO con figura (startComboSplit / tickComboSplit / endComboSplit) */
@@ -1667,7 +1658,6 @@ export class MatchScene extends Phaser.Scene {
   /** (cambio 906) a dónde va el golpe del COMBO de AGILIDAD / FUERZA: la figura que completaste (cancha) */
   private comboGestureAim: { x: number; y: number } | null = null;
   private comboAgilitySide: -1 | 0 | 1 = 0;
-  comboControlsHidden = false;
   private comboGestureTitle?: Phaser.GameObjects.Text;
   private comboGestureSub?: Phaser.GameObjects.Text;
   private comboGestureHand?: Phaser.GameObjects.Container;
@@ -2000,6 +1990,7 @@ export class MatchScene extends Phaser.Scene {
     // (02-12-2026, usuario) botón de PRUEBAS del nivel 9 (cambiar de personaje): al cerrarse el partido (fin, rendirse, salir) vuelve el
     // personaje con el que se pulsó JUGAR; si se cierra por el cambio de personaje (reinicio), no
     this.skinPicker = undefined; // (02-12-2026) la escena se reutiliza al reiniciar: el panel anterior ya no existe
+    this.ui.reset(); // (paso 7) partido nuevo: sin pedidos de interfaz del anterior (actores nuevos)
     this.tutDirector.onCreate(); // (paso 6, B) niveles 8 y 9: lo que quedó del partido anterior (la escena se reutiliza)
     this.resistAura = null; // el escudo del partido anterior ya se destruyó con la escena
     this.comboBlockHeld = false;
@@ -2308,6 +2299,16 @@ export class MatchScene extends Phaser.Scene {
     this.serveSpinBtn.setArt(BUTTON_ART.spin.key);
     this.serveNormalBtn.show(false);
     this.serveSpinBtn.show(false);
+    // (paso 7, B) desde aquí la visibilidad del joystick, DEFENSIVO, ESPECIAL, saque y emotes la decide el árbitro; el saque es el estado base
+    this.ui.set('serve', { serveNormal: false, serveSpin: false });
+    this.ui.bindControls({
+      joystick: (on) => this.joy.setHidden(!on),
+      dash: (on) => this.dashBtn.setVisible(on),
+      smash: (on) => this.smashBtn.setVisible(on),
+      serveNormal: (on) => this.serveNormalBtn.setVisible(on),
+      serveSpin: (on) => this.serveSpinBtn.setVisible(on),
+      emotes: (on) => this.emotes.setVisible(on),
+    }, { joystick: !this.joy.isHidden, dash: this.dashBtn.visible, smash: this.smashBtn.visible, serveNormal: false, serveSpin: false, emotes: true });
     this.serveAim = this.add.graphics().setDepth(0.8).setVisible(false);
     // globo: indicador de caída sobre el suelo + estado del SMASH potenciado
     this.lob = new LobTracker();
@@ -2495,10 +2496,10 @@ export class MatchScene extends Phaser.Scene {
     const from = this.intro2v2 ? 1 : ENTRANCE_FROM;
     const ms = Math.round((INTRO.zoomMs * from) / ENTRANCE_FROM);
     this.entering = true;
-    this.joy.setHidden(true); // (cambio 834, usuario) sin joystick hasta que los dos terminan de caminar
+    this.ui.set('intro', { joystick: false }); // (cambio 834, usuario) sin joystick hasta que los dos terminan de caminar
     this.time.delayedCall(delay + ms + 60, () => {
       this.entering = false;
-      if (!this.tutDirector.l8.g8HiddenControls) this.joy.setHidden(false); // (paso 6, B) excepción: ver docs (valor viejo)
+      this.ui.release('intro'); // (paso 7, B) si la guía (nivel 8) lo oculta, sigue oculto
       // (red) termina la entrada: el rival real sigue desde su sitio de saque, donde la dejó la caminata local
       if (this.net) this.netAnchor(this.bot.x, this.bot.y);
     });
@@ -3997,19 +3998,14 @@ export class MatchScene extends Phaser.Scene {
     this.comboPause = pause;
     if (actor === this.player) this.comboGesturePerfect = false;
     if (actor === this.player && this.comboArmed) {
-      this.joy.setHidden(true);
       // (14-12-2026) ESPECIAL y DEFENSIVO se van SUAVE con la pantalla dividida (apocHideUi en startComboSplit), no de golpe aquí
-      this.comboControlsHidden = true;
-      pause.depthBoost = { player: this.player.depthBoost ?? 0, ball: this.ball.depthBoost };
-      this.player.depthBoost = 6000;
-      this.ball.depthBoost = 6000;
+      // (paso 7) sin joystick; tú y la pelota sobre el oscurecido (lo suelta clearComboPause)
+      this.ui.set('combo', { joystick: false, playerBoost: 6000, ballBoost: 6000 });
     }
     // (usuario: "de rival no se siente que usa su COMBO") el que lo usa (bot o compañero), la pelota y sus efectos van SOBRE el oscurecido, y
     // suena y brilla al activarlo. Sin zoom (la cámara solo se acerca con TU COMBO)
     if (actor !== this.player) {
-      pause.rivalBoost = { actor: actor.depthBoost ?? 0, ball: this.ball.depthBoost };
-      actor.depthBoost = 6000;
-      this.ball.depthBoost = 6000;
+      this.ui.set('combo', { boosts: [[actor, 6000]], ballBoost: 6000 }); // (paso 7)
       // (cambio 938) si ya activó su COMBO antes (brillo de estrella puesto al venir la pelota), aquí solo se oscurece
       if (!this.starGlows.has(actor)) this.rivalComboCue(actor);
     }
@@ -4437,22 +4433,10 @@ export class MatchScene extends Phaser.Scene {
     if (pause?.split) this.endComboSplit(pause); // (cambio 949) sin el panel de abajo ni la línea
     if (pause?.uiHidden) this.apocHideUi(false, COMBO_SPLIT.uiFadeMs); // (14-12-2026) RESISTENCIA sin dividir: vuelve la interfaz
     if (pause?.cam) this.cameras.main.setZoom(pause.cam.zoom).setScroll(pause.cam.x, pause.cam.y); // la cámara vuelve a como estaba
-    if (pause?.depthBoost) {
-      // (cambio 896) si mientras tanto se apagó el oscurecido del tutorial (o el de TIEMPO LENTO), sin realce
-      const keep = !!this.guideDim?.visible || this.slowDimA > 0;
-      this.player.depthBoost = keep ? pause.depthBoost.player : 0;
-      this.ball.depthBoost = keep ? pause.depthBoost.ball : 0;
-    }
-    if (this.comboControlsHidden) {
-      this.joy.setHidden(false);
-      this.dashBtn.setVisible(!this.tut.powerButtonsHidden());
-      this.smashBtn.setVisible(!this.tut.powerButtonsHidden());
-      this.comboControlsHidden = false;
-    }
-    if (pause?.rivalBoost) {
-      pause.actor.depthBoost = pause.rivalBoost.actor;
-      this.ball.depthBoost = pause.rivalBoost.ball;
-    }
+    // (paso 7) el realce de la pausa (tuya o del rival) se suelta: queda el que sigan pidiendo otros (oscurecido del tutorial, TIEMPO LENTO…);
+    // antes se guardaba y se devolvía (cambio 896: sin realce si ese oscurecido ya se había apagado), ahora sale solo de la regla del máximo
+    // (paso 7, B) también el joystick: vuelve si nadie más lo oculta (la guía del nivel 9, el duelo…); DEFENSIVO y ESPECIAL no los ocultaba
+    this.ui.release('combo');
     if (pause) this.setAmbientPaused(false); // (las pausas del tutorial lo vuelven a parar en su cuadro si siguen)
     pause?.dim.destroy();
     pause?.fx?.destroy();
@@ -5186,12 +5170,8 @@ export class MatchScene extends Phaser.Scene {
       }
     }
     if (gesture) this.drawComboGesture(gesture);
-    // (cambio 959, usuario: "con PRECISIÓN no se veía el personaje en el opaco") en cada cuadro de TU pausa del COMBO, tu personaje y la pelota
-    // siguen sobre el oscurecido aunque otra parte (guía del tutorial, tiempo lento) les haya quitado el realce
-    if (pause.depthBoost) {
-      this.player.depthBoost = 6000;
-      this.ball.depthBoost = 6000;
-    }
+    // (cambio 959) tu personaje y la pelota siguen sobre el oscurecido toda la pausa: (paso 7) su pedido 'combo' dura hasta clearComboPause y
+    // nadie más puede bajarlo (realce = el más alto)
     this.renderActorPose(pause.actor);
     this.ball.render(0);
     // (cambio 903) efectos de la pasiva (EFECTO, AGILIDAD, RESISTENCIA)
@@ -5977,19 +5957,15 @@ export class MatchScene extends Phaser.Scene {
     const focusActors = this.everyone();
     // (10-12-2026, usuario: "solo se ve personaje, rival, pelota y los efectos") el RIVAL queda a la vista (antes se apagaba al 18 %); solo se apaga tu compañero (2v2)
     const alpha0 = focusActors.filter((a) => a !== pl && a === this.ally).map((a) => [a, a.ch.alpha] as const);
-    const playerBoost0 = pl.depthBoost ?? 0;
-    const ballBoost0 = this.ball.depthBoost;
     const restorePrep = () => {
       for (const [a, alpha] of alpha0) if (a.ch.active) a.ch.setAlpha(alpha);
-      pl.depthBoost = playerBoost0;
-      this.ball.depthBoost = ballBoost0;
+      this.ui.release('meteor'); // (paso 7)
       cam.setZoom(cam0.zoom).setScroll(cam0.x, cam0.y);
       this.defDim(false);
     };
     this.defDim(true); // (10-12-2026, usuario) pantalla NEGRA en la preparación: solo tú, el rival, la pelota y los efectos
     for (const [a] of alpha0) a.ch.setAlpha(0.18);
-    pl.depthBoost = 6000;
-    this.ball.depthBoost = 6000;
+    this.ui.set('meteor', { playerBoost: 6000, ballBoost: 6000 }); // (paso 7)
     pl.ch.rematePose(0);
     const prepProfile = {
       ...SMASH_CINE,
@@ -6555,7 +6531,7 @@ export class MatchScene extends Phaser.Scene {
    * el mundo (ambiente, gradas, gente, cancha) y por encima solo tú, el rival y la pelota (depthBoost 6000) y los efectos de la habilidad (van a
    * DEF_DIM_FX_DEPTH o más). La interfaz (marcador, botones) va en su propia cámara y no se tapa. Solo en tu pantalla.
    */
-  private defDimState: { rect: Phaser.GameObjects.Rectangle; boosts: [Actor, number][]; ball: number } | null = null;
+  private defDimState: { rect: Phaser.GameObjects.Rectangle } | null = null;
   private defDim(on: boolean) {
     if (on) {
       if (this.defDimState) return;
@@ -6563,17 +6539,14 @@ export class MatchScene extends Phaser.Scene {
       const rect = this.add.rectangle(v.centerX, v.centerY, v.width * 3 + 600, v.height * 3 + 600, 0x000000, 1).setDepth(DEF_DIM_DEPTH).setAlpha(0);
       this.tweens.add({ targets: rect, alpha: DEF_DIM_ALPHA, duration: 120, ease: 'Sine.easeOut' });
       const rivals = this.everyone().filter((a) => a !== this.player && a !== this.ally);
-      const boosts: [Actor, number][] = [this.player, ...rivals].map((a) => [a, a.depthBoost ?? 0]);
-      for (const [a] of boosts) a.depthBoost = 6000;
-      this.defDimState = { rect, boosts, ball: this.ball.depthBoost };
-      this.ball.depthBoost = 6000;
+      this.ui.set('defDim', { boosts: [this.player, ...rivals].map((a) => [a, 6000] as const), ballBoost: 6000 }); // (paso 7)
+      this.defDimState = { rect };
       return;
     }
     const st = this.defDimState;
     if (!st) return;
     this.defDimState = null;
-    for (const [a, b] of st.boosts) a.depthBoost = b;
-    this.ball.depthBoost = st.ball;
+    this.ui.release('defDim'); // (paso 7)
     this.tweens.killTweensOf(st.rect);
     this.tweens.add({ targets: st.rect, alpha: 0, duration: 160, ease: 'Sine.easeIn', onComplete: () => st.rect.destroy() });
   }
@@ -6980,15 +6953,13 @@ export class MatchScene extends Phaser.Scene {
     if (!this.slowDash && this.slowDimA < 0.01) {
       this.slowDimA = 0;
       this.slowDim?.setVisible(false);
-      this.player.depthBoost = 0;
-      this.ball.depthBoost = 0;
+      this.ui.release('slow'); // (paso 7)
       return;
     }
     this.slowDim ??= this.add.graphics().setDepth(5600);
     const v = this.cameras.main.worldView;
     this.slowDim.clear().fillStyle(0x02060f, this.slowDimA).fillRect(v.x - 4, v.y - 4, v.width + 8, v.height + 8).setVisible(true);
-    this.player.depthBoost = 6000;
-    this.ball.depthBoost = 6000;
+    this.ui.set('slow', { playerBoost: 6000, ballBoost: 6000 }); // (paso 7)
   }
 
   /** ¿DASH como sprint? (DASH.enabled y sin localStorage 'dev.dashSprint' = '0') */
@@ -8210,7 +8181,7 @@ export class MatchScene extends Phaser.Scene {
     s.x = run.pb.x;
     s.y = run.pb.y;
     s.z = run.pb.z;
-    this.ball.depthBoost = this.apoc?.lit ? 9003 : 0; // sobre el negro mientras vuelve la luz
+    this.ui.set('apoc', { ballBoost: this.apoc?.lit ? 9003 : 0 }); // (paso 7) sobre el negro mientras vuelve la luz
     this.ball.render(dt);
     // (14-12-2026, usuario) antes del golpe final, el ARO rojo que se cierra sobre la pelota (llega justo al golpear)
     {
@@ -8707,7 +8678,7 @@ export class MatchScene extends Phaser.Scene {
       run.apocChargeStar = undefined;
       run.apocRingG?.destroy();
       run.apocRingG = undefined;
-      this.ball.depthBoost = 0;
+      this.ui.release('apoc'); // (paso 7)
       this.ball.sprite.setVisible(true);
       this.ball.shadow.setVisible(true);
       this.legendFade = !!run.apocDark; // (14-12-2026) la oscuridad del salto se va sola
@@ -8974,10 +8945,29 @@ export class MatchScene extends Phaser.Scene {
   /** (14-12-2026) multiplica la opacidad del marcador (el bucle la pone en cada cuadro): para que vuelva SUAVE tras el COMBO dividido */
   uiFade = { k: 1 };
   /** `fadeMs` (14-12-2026, usuario: COMBO dividido) > 0: se van y vuelven SUAVE (alfa) en vez de golpe; el joystick, siempre de golpe */
+  /** (paso 7, B) lo que se oculta por el árbitro ('apocUi'; se va armando: los que se funden, al terminar su fundido) */
+  private apocUiReq: UiRequest = {};
   private apocHideUi(on: boolean, fadeMs = 0) {
     if (on) {
-      if (this.apocHidden.length) return;
-      const list = [this.serveNormalBtn, this.serveSpinBtn, this.dashBtn, this.smashBtn, this.emotes.button, this.surrenderBtn, this.autoBtn, this.comboHud, this.skinBtn, this.rivalComboBtn, this.testBtn, this.duelTestBtn, this.skyMeBtn, this.controlsBackdrop] as unknown as ((Phaser.GameObjects.Components.Visible & Partial<Phaser.GameObjects.Components.Alpha>) | undefined)[];
+      if (this.apocHidden.length || this.ui.has('apocUi')) return;
+      // (paso 7, B) joystick, DEFENSIVO, ESPECIAL, saque y emotes van por el árbitro (al soltar queda lo que pidan los demás); el fundido de
+      // opacidad sigue aquí (parte C) y el pedido de ocultar entra al terminar el fundido, como antes el setVisible(false)
+      const req: UiRequest = { joystick: false, emotes: false };
+      this.apocUiReq = req;
+      const ctl: [VisKey, FadeCtl][] = [['serveNormal', this.serveNormalBtn], ['serveSpin', this.serveSpinBtn], ['dash', this.dashBtn], ['smash', this.smashBtn], ['emotes', this.emotes.button as unknown as FadeCtl]];
+      for (const [k, o] of ctl) {
+        const a = o.alpha;
+        this.tweens.killTweensOf(o);
+        if (fadeMs > 0 && o.visible) {
+          this.tweens.add({ targets: o, alpha: 0, duration: fadeMs, onComplete: () => {
+            if (this.apocUiReq !== req) return; // ya se soltó
+            req[k] = false;
+            this.ui.set('apocUi', { ...req });
+            o.setAlpha(a);
+          } });
+        } else req[k] = false;
+      }
+      const list = [this.surrenderBtn, this.autoBtn, this.comboHud, this.skinBtn, this.rivalComboBtn, this.testBtn, this.duelTestBtn, this.skyMeBtn, this.controlsBackdrop] as unknown as ((Phaser.GameObjects.Components.Visible & Partial<Phaser.GameObjects.Components.Alpha>) | undefined)[];
       for (const o of list) {
         if (!o) continue;
         const a = o.alpha ?? 1;
@@ -8986,9 +8976,8 @@ export class MatchScene extends Phaser.Scene {
         if (fadeMs > 0 && o.visible && o.setAlpha) this.tweens.add({ targets: o, alpha: 0, duration: fadeMs, onComplete: () => o.setVisible(false).setAlpha?.(a) });
         else o.setVisible(false);
       }
-      this.emotes.setVisible(false);
       this.joy.release();
-      this.joy.setHidden(true);
+      this.ui.set('apocUi', { ...req });
       this.apocJoyHidden = true;
       // (14-12-2026, usuario: "oculta el marcador también: tapa las nubes")
       // (cambio 959) si ya estaba oculto por esta misma función (dos llamadas seguidas), no se pisa: quedaba oculto para siempre
@@ -9008,10 +8997,25 @@ export class MatchScene extends Phaser.Scene {
       } else h.o.setAlpha?.(h.a);
     }
     this.apocHidden = [];
+    // (paso 7, B) los controles del árbitro: se suelta; vuelven solo los que nadie más oculta (con su fundido si se pidió)
+    if (this.ui.has('apocUi')) {
+      const ctl = [this.serveNormalBtn, this.serveSpinBtn, this.dashBtn, this.smashBtn, this.emotes.button] as unknown as FadeCtl[];
+      const alpha = ctl.map((o) => {
+        this.tweens.killTweensOf(o); // un fundido de salida a medias no deja la opacidad en 0
+        return o.alpha;
+      });
+      this.apocUiReq = {};
+      this.ui.release('apocUi');
+      ctl.forEach((o, i) => {
+        const a = alpha[i] > 0 ? alpha[i] : 1;
+        if (fadeMs > 0 && o.visible) {
+          o.setAlpha(0);
+          this.tweens.add({ targets: o, alpha: a, duration: fadeMs });
+        } else o.setAlpha(a);
+      });
+    }
     if (this.apocJoyHidden) {
       this.apocJoyHidden = false;
-      this.joy.setHidden(false);
-      this.emotes.setVisible(true);
       this.tweens.killTweensOf(this.hud);
       this.hud.setVisible(this.apocHudWas);
       // (cambio 959, usuario: "el marcador desaparece a veces") el fundido de salida lo dejaba en opacidad 0 y fuera del tutorial nadie la
@@ -9028,7 +9032,9 @@ export class MatchScene extends Phaser.Scene {
   private skyHideUi(on: boolean) {
     if (on) {
       if (this.skyHidden.length) return;
-      const list = [this.serveNormalBtn, this.serveSpinBtn, this.dashBtn, this.smashBtn, this.emotes.button, this.surrenderBtn, this.autoBtn, this.comboHud] as unknown as (Phaser.GameObjects.Components.Visible | undefined)[];
+      // (paso 7, B) saque, DEFENSIVO, ESPECIAL y emotes por el árbitro ('sky'); RENDIRSE, AUTO y la barra del COMBO siguen como estaban
+      this.ui.set('sky', { serveNormal: false, serveSpin: false, dash: false, smash: false, emotes: false });
+      const list = [this.surrenderBtn, this.autoBtn, this.comboHud] as unknown as (Phaser.GameObjects.Components.Visible | undefined)[];
       for (const o of list) {
         if (!o) continue;
         this.skyHidden.push({ o, was: o.visible });
@@ -9039,6 +9045,7 @@ export class MatchScene extends Phaser.Scene {
     }
     for (const h of this.skyHidden) h.o.setVisible(h.was);
     this.skyHidden = [];
+    this.ui.release('sky');
   }
 
   skyLaunch(a: Actor, remote = false) {
@@ -11061,11 +11068,16 @@ export class MatchScene extends Phaser.Scene {
   setServeUi(on: boolean) {
     this.serveControlsOn = on;
     const lesson = this.guideServeLesson();
-    this.serveNormalBtn.show(on && lesson !== 'tap' && lesson !== 'spin');
+    const normal = on && lesson !== 'tap' && lesson !== 'spin';
     // EFECTO PELOTA (saque con efecto) bloqueado por nivel: su botón no sale
-    this.serveSpinBtn.show(on && (lesson === 'spin' || this.unlocked('spin')));
-    this.dashBtn.setVisible(!on);
-    this.smashBtn.setVisible(!on);
+    const spin = on && (lesson === 'spin' || this.unlocked('spin'));
+    // (paso 7, B) el saque es el ESTADO BASE de los botones (el árbitro: si otra fuente los oculta, siguen ocultos)
+    this.ui.set('serve', { serveNormal: normal, serveSpin: spin, dash: !on, smash: !on });
+    // lo de ServeButton.show que no es visibilidad: el botón que sale se reinicia, el que se va pierde el brillo
+    for (const [b, v] of [[this.serveNormalBtn, normal], [this.serveSpinBtn, spin]] as const) {
+      if (v) b.resetState();
+      else b.setCue(false);
+    }
     this.dashBtn.enabled = !on && this.unlocked('defensive');
     this.smashBtn.enabled = !on && this.unlocked('special');
     this.paintLocks();
@@ -11090,15 +11102,12 @@ export class MatchScene extends Phaser.Scene {
    */
   private onServeButton(kind: ServeKind, fromTap = false) {
     if (this.tut.serveHeld()) return; // (27-11-2026, usuario) nivel 8: primero la explicación de la ZONA (y nivel 9, la del COMBO)
-    const l2 = this.tutDirector.l2; // (paso 6, B) excepción: la pausa del saque del nivel 1 no la limpia init y el botón se puede tocar antes del primer punto
-    if (this.paused || this.server !== 'player' || !this.meServes || l2.l2AimPause === 'on') return;
+    if (this.paused || this.server !== 'player' || !this.meServes || this.tut.serveAimPaused()) return;
     // (25-11-2026, usuario) nivel 2, P1: tras lanzar, el golpe no se puede dar hasta que pase la pausa del reloj (si no, el 2.º toque rápido sacaba antes)
-    if (this.aimPausePoint() && this.phase === 'toss' && l2.l2AimPause === 'none') return;
-    if (l2.l2AimPause === 'wait') { // (25-11-2026, usuario) tras el reloj: P2 tocando la pantalla, P3 con el botón de SAQUE DIRECTO
-      const ls = this.guideServeLesson();
-      if ((ls === 'tap' && !fromTap) || (ls === 'direct' && fromTap)) return;
-      l2.l2AimRelease();
-      if (this.phase === 'toss' && this.serveCtl.state === 'AIMING') this.beginSwing();
+    if (this.tut.serveAimTooEarly()) return;
+    const aimWait = this.tut.serveAimWait(fromTap); // (25-11-2026, usuario) tras el reloj: P2 tocando la pantalla, P3 con el botón de SAQUE DIRECTO
+    if (aimWait) {
+      if (aimWait === 'go' && this.phase === 'toss' && this.serveCtl.state === 'AIMING') this.beginSwing();
       return;
     }
     const lesson = this.guideServeLesson();
@@ -12068,7 +12077,10 @@ export class MatchScene extends Phaser.Scene {
   private hideMatchUi() {
     this.joy.release();
     this.joy.enabled = false;
-    this.emotes.setVisible(false);
+    this.ui.set('end', { emotes: false }); // (paso 7, B)
+    this.ui.release('guide:focus'); // el botón que enseñaba la guía tampoco queda a la vista
+    // (paso 7, B) al terminar el fundido de abajo, los controles quedan ocultos por el árbitro: nada que se suelte después los vuelve a mostrar
+    this.time.delayedCall(250, () => this.ui.set('end', { joystick: false, dash: false, smash: false, serveNormal: false, serveSpin: false, emotes: false }));
     for (const o of [...this.children.list]) {
       const sf = o as unknown as { scrollFactorX?: number; visible?: boolean; alpha?: number };
       if (sf.scrollFactorX !== 0 || !sf.visible) continue;
@@ -15548,13 +15560,19 @@ export class MatchScene extends Phaser.Scene {
     // devuelve 'stop' corta el cuadro: lo que sigue (también simClock y netSendState) no corre, como las salidas de antes
     const f = this.frameData;
     resetFrame(f, deltaMs);
-    for (const [, run] of MATCH_STAGES) if (run(this, f) === 'stop') return;
+    try {
+      for (const [, run] of MATCH_STAGES) if (run(this, f) === 'stop') return;
+    } finally {
+      this.ui.apply(deltaMs); // (paso 7) el árbitro de interfaz corre en todos los cuadros, también si una etapa cortó el cuadro
+    }
   }
 
   /** (paso 5) lo que el partido le pregunta al tutorial (match/tutorial/TutorialHooks.ts): NO_TUTORIAL sin guía */
   tut: TutorialHooks = NO_TUTORIAL;
   /** (paso 6) siempre existe (también sin guía): los reinicios de los niveles corren en todos los partidos. Los niveles lo usan por m.tutDirector */
   readonly tutDirector = new TutorialDirector(this);
+  /** (paso 7, match/ui/UiArbiter.ts) quien decide la interfaz: cada fuente pide con set y suelta con release. Hoy (parte A) solo el realce */
+  readonly ui = new UiArbiter({ player: () => this.player, ball: () => this.ball, bot: () => this.bot });
   /** (paso 3) datos que comparten las etapas de un cuadro (uno solo, reutilizado) */
   private readonly frameData: Frame = newFrame();
   /**
@@ -15885,7 +15903,7 @@ export class MatchScene extends Phaser.Scene {
       // (18-11-2026) tras el punto ('pointover') el rival se queda quieto: su reacción (ganado / perdido) no se corta con la carrera
       // (paso 5 / B1) lo del tutorial: this.tut.botFrozen() (al final; todo es de solo lectura). g9cHold queda aquí: no lo limpia init y la
       // etapa corre en la presentación (antes del primer startPoint), así que fuera del tutorial puede traer un valor viejo
-      const mv = duelFrozen || this.entering || (this.phase === 'over' && !!bt.racket) || (this.phase === 'pointover' && !fetch) || this.tutDirector.l8.g8BotScripted() || this.tutDirector.l9c.g9cHold !== null || this.tut.botFrozen() ? { moving: false, dirX: 0, sprint: null, readyToToss: false } : rem ?? fetch ?? steer ?? this.brain.tick(bt, {
+      const mv = duelFrozen || this.entering || (this.phase === 'over' && !!bt.racket) || (this.phase === 'pointover' && !fetch) || this.tut.botFrozen() ? { moving: false, dirX: 0, sprint: null, readyToToss: false } : rem ?? fetch ?? steer ?? this.brain.tick(bt, {
         dt,
         phase: this.phase,
         botServes: this.server === 'bot',
@@ -16136,7 +16154,7 @@ export class MatchScene extends Phaser.Scene {
     // globo: caída prevista, círculo en el suelo y aviso del SMASH potenciado (solo presentación + reglas)
     // (26-11-2026, usuario) tus globos en el tutorial (antes de que el rival sepa rematar) no tienen CÍRCULO del smash ni el rival va a él
     const noCircle = (this.lastHitter === 'player' && this.tutorial && getPlayer().level < BOT_REMATE_LEVEL && !this.tut.botRemateLesson()) || (this.lastHitter === 'bot' && this.tutorial && getPlayer().level < PLAYER_REMATE_LEVEL); // (27-11-2026, usuario) tu SMASH del círculo se aprende en el nivel 5: antes, sin círculo // (26-11-2026) nivel 5, P4: sí (su SMASH)
-    const lobHeld = (this.tutDirector.smash.g5Sm() && (this.tutDirector.smash.g5St === 'circle' || this.tutDirector.smash.g5St === 'run')) || this.tut.lobStunPause(); // (27-11-2026) nivel 6: también en la pausa del rival aturdido // (26-11-2026) globo en pausa: el círculo se queda
+    const lobHeld = this.tut.lobStunPause(); // (27-11-2026) nivel 6: también en la pausa del rival aturdido // (26-11-2026) globo en pausa: el círculo se queda
     const lob = lobHeld ? this.lob.state : this.lob.update(dt, this.ball.s, this.lastHitter, noCircle ? 'normal' : this.ball.shotKind, this.phase, this.bounces);
     if (!lob.active) this.remateWhiffed = false; // otro globo: el remate vuelve a estar disponible
     const botSpot = this.botRemate ? this.bot : this.botSuperSmashSpot(this.ball.s);
@@ -16249,19 +16267,7 @@ export class MatchScene extends Phaser.Scene {
       cam.scrollX += (pp.sx - VIEW.W / 2) * (1 - VIEW.FOLLOW) * 0.5 * (ease + se) * Math.min(1, dt * 5);
       this.lobVignette.setAlpha(LOB_SMASH.vignette * Math.max(ease, se)).setVisible(Math.max(ease, se) > 0.01);
       // (27-11-2026, usuario) nivel 6, P2: la cámara se acerca al rival aturdido con la raqueta en el suelo (pausa de 3 s)
-      // (paso 6, B) excepción: g6CamK no lo limpia nadie y esta cuenta corre en todos los partidos (un valor viejo se suelta solo)
-      const l6 = this.tutDirector.l6;
-      const gw = l6.g6Zoom() ? 1 : 0; // (27-11-2026, usuario) se acerca desde que la ULTI va hacia él
-      l6.g6CamK += (gw - l6.g6CamK) * Math.min(1, dt * (gw ? 3 : 2.5));
-      if (l6.g6CamK < 0.002) l6.g6CamK = 0;
-      if (l6.g6CamK > 0) {
-        const gk = l6.g6CamK * l6.g6CamK * (3 - 2 * l6.g6CamK);
-        const r6 = this.bot.racket;
-        const bp = project(r6 ? (this.bot.x + r6.x) / 2 : this.bot.x, r6 ? (this.bot.y + r6.y) / 2 : this.bot.y); // (27-11-2026, usuario) el rival y su raqueta
-        cam.setZoom(cam.zoom * (1 + G6_ZOOM * gk));
-        cam.scrollX += (this.baseScrollX + (bp.sx - VIEW.W / 2) - cam.scrollX) * gk;
-        cam.scrollY += (bp.sy - G6_FOCUS_LIFT - this.scale.height / 2 - cam.scrollY) * gk;
-      }
+      this.tut.cameraFocus(cam, dt); // (cambio 976) nivel 6, P2: la cámara se acerca al rival aturdido con la raqueta en el suelo
     }
   }
 
@@ -19644,14 +19650,12 @@ export class MatchScene extends Phaser.Scene {
       total,
       dim: this.add.rectangle(view.centerX, view.centerY, view.width * 2 + 400, view.height * 2 + 400, 0x020817, 0.62).setDepth(5580),
       fx: passive.id === 'spin' || passive.id === 'agility' || passive.id === 'resistance' || passive.id === 'strength' ? new ComboPauseFx(this, passive.id, actor.ch, passive.color) : undefined,
-      boost: { actor: actor.depthBoost ?? 0, ball: this.ball.depthBoost },
     };
-    actor.depthBoost = 6000;
-    this.ball.depthBoost = 6000;
+    this.ui.set('remoteCombo', { boosts: [[actor, 6000]], ballBoost: 6000 }); // (paso 7)
     this.rivalComboCue(actor);
   }
   /** (usuario) presentación de la pausa del COMBO del rival online (se quita al terminar o cortarse) */
-  private remoteComboFx?: { actor: Actor; total: number; dim: Phaser.GameObjects.Rectangle; fx?: ComboPauseFx; boost: { actor: number; ball: number } };
+  private remoteComboFx?: { actor: Actor; total: number; dim: Phaser.GameObjects.Rectangle; fx?: ComboPauseFx };
   private tickRemoteComboFx(deltaMs: number) {
     const r = this.remoteComboFx;
     if (!r?.fx) return;
@@ -19667,8 +19671,7 @@ export class MatchScene extends Phaser.Scene {
     const r = this.remoteComboFx;
     if (!r) return;
     this.remoteComboFx = undefined;
-    r.actor.depthBoost = r.boost.actor;
-    this.ball.depthBoost = r.boost.ball;
+    this.ui.release('remoteCombo'); // (paso 7)
     r.dim.destroy();
     r.fx?.destroy();
   }

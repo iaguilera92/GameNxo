@@ -89,17 +89,7 @@ for (const f of tsFiles) {
 // 4) (paso 6, B) MatchScene.ts ya no le pregunta al tutorial por nombre: lo hace por los ganchos (this.tut.*, match/tutorial/TutorialHooks.ts).
 // Un nombre del tutorial en la escena es ERROR, salvo los de esta lista (cada uno con su motivo). Para sacar uno: un gancho nuevo.
 const TUT_EXCEPTIONS = {
-  // lecturas que pueden traer un valor viejo de un partido anterior (la escena se reutiliza): init no las limpia y corren antes del primer
-  // startPoint (presentación). Con NO_TUTORIAL darían otro resultado justo ahí, así que se leen del director directo, como antes
-  g6CamK: 'stageCamera: zoom del nivel 6; nadie lo limpia y su cuenta corre en todos los partidos',
-  g6Zoom: 'stageCamera: va con g6CamK',
-  l2AimPause: 'onServeButton: pausa del saque del nivel 1; init no la limpia y el botón se puede tocar antes del primer punto',
-  l2AimRelease: 'onServeButton: va con l2AimPause',
-  g5Sm: 'stageLob: SMASH guiado (g6Smash / g5St); init no lo limpia y la etapa corre en la presentación',
-  g5St: 'stageLob: va con g5Sm',
-  g8BotScripted: 'stageRival: empujón de la ZONA (g8PushAt); init no lo limpia y la etapa corre en la presentación',
-  g9cHold: 'stageRival: pelota del COMBO; init no la limpia y la etapa corre en la presentación',
-  g8HiddenControls: 'entranceWalk: controles ocultos del nivel 8; init no los limpia y la entrada es antes del primer punto',
+  // (cambio 976) las 9 lecturas que podían traer un valor viejo ya van por ganchos: director.resetMatch() las limpia en cada partido
   // la escena
   guideServeLesson: 'lecciones del saque: las usa el saque del partido (decisión del usuario, parte A de la guía)',
   guideMission: 'tutMission: las misiones del tutorial corren también sin guía (tutoriales por nivel); va directo al director',

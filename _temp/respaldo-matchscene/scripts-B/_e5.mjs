@@ -1,0 +1,13 @@
+﻿import fs from 'node:fs';
+const cut = (f, re) => { let t = fs.readFileSync(f, 'utf8'); const n = (t.match(re) || []).length; if (n !== 1) throw new Error(f + ' ' + re + ' ' + n); fs.writeFileSync(f, t.replace(re, '')); };
+const H = 'src/scenes/match/tutorial/TutorialHooks.ts', D = 'src/scenes/match/tutorial/TutorialDirector.ts';
+cut(H, /\n  \/\*\* [^\n]*\*\/\n  powerButtonsHidden\(\): boolean;/);
+cut(H, /\n  powerButtonsHidden: \(\) => false,/);
+cut(H, /\n  \/\*\* [^\n]*\*\/\n  controlsHidden\(\): boolean;/);
+cut(H, /\n  controlsHidden: \(\) => false,/);
+cut(D, /\n  powerButtonsHidden\(\) \{\n    return this\.l6\.g6UiHidden;\n  \}/);
+cut(D, /\n  controlsHidden\(\) \{\n    return !!this\.l8\.g8HiddenControls;\n  \}/);
+const T = 'tests/tutorialHooks.test.ts';
+let t = fs.readFileSync(T, 'utf8');
+t = t.replace("'powerButtonsHidden', ", '').replace("  'controlsHidden', 'serveAimPaused',", "  'serveAimPaused',");
+fs.writeFileSync(T, t);

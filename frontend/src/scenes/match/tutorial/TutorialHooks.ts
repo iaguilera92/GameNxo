@@ -66,7 +66,7 @@ export interface TutorialHooks {
   remateRingPause(): boolean;
   /** stageLob / tutLowLevel: el SMASH del rival se enseña ahora (nivel 5, P4; nivel 7, P1) aunque el nivel sea bajo */
   botRemateLesson(): boolean;
-  /** stageLob: el globo queda quieto en la pausa del rival aturdido (nivel 6, P2) */
+  /** stageLob: el globo (y su círculo) quieto en una pausa de la guía (SMASH guiado de los niveles 5 y 6; rival aturdido del nivel 6, P2) */
   lobStunPause(): boolean;
   /** stagePlayer: sin la guardia al esperar la pelota (nivel 9, P2, antes de la ULTI) */
   readyPoseOff(): boolean;
@@ -204,8 +204,6 @@ export interface TutorialHooks {
   /** zoneStart: la misión de la ZONA sale después, al ganar el punto (nivel 8, P1) */
   zoneMissionLater(): boolean;
   // --- (B6, interfaz y otros)
-  /** clearComboPause: DEFENSIVO y ESPECIAL siguen ocultos (nivel 6, su pausa) */
-  powerButtonsHidden(): boolean;
   /** clearComboPause: el marcador oculto (nivel 6, la cámara sobre el rival aturdido) */
   hudHidden(): boolean;
   /** fireImpact: a dónde va la devolución floja del rival aturdido (nivel 6, P2); null = al centro, como siempre */
@@ -255,6 +253,15 @@ export interface TutorialHooks {
   onGuidedReturn(): void;
   /** etapa 'tutorial': el guion de la guía de este cuadro */
   tick(): void;
+  // --- (cambio 976, las 9 excepciones de la parte B)
+  /** stageCamera: la cámara se acerca a lo que enseña la guía (nivel 6, P2: el rival aturdido y su raqueta) */
+  cameraFocus(cam: Phaser.Cameras.Scene2D.Camera, dt: number): void;
+  /** onServeButton: el saque está en la pausa de apuntar (nivel 1): el botón no hace nada */
+  serveAimPaused(): boolean;
+  /** onServeButton: tras lanzar, el golpe espera a la pausa del reloj (nivel 1, P2 y P3) */
+  serveAimTooEarly(): boolean;
+  /** onServeButton tras el reloj de apuntar: 'go' = se suelta y golpea, 'skip' = no era ese gesto; null = sin pausa */
+  serveAimWait(fromTap: boolean): 'go' | 'skip' | null;
 }
 
 /** Partido sin guía: lo neutro (exactamente lo que el partido normal hacía con las condiciones del tutorial en falso). */
@@ -346,7 +353,6 @@ export const NO_TUTORIAL: TutorialHooks = {
   rivalSmashLesson: () => false,
   onRivalSkyLaunch: () => undefined,
   zoneMissionLater: () => false,
-  powerButtonsHidden: () => false,
   hudHidden: () => false,
   stunLobSpot: () => null,
   ultiDisarmLesson: () => false,
@@ -371,4 +377,8 @@ export const NO_TUTORIAL: TutorialHooks = {
   guidedReturnSpot: () => null,
   onGuidedReturn: () => undefined,
   tick: () => undefined,
+  cameraFocus: () => undefined,
+  serveAimPaused: () => false,
+  serveAimTooEarly: () => false,
+  serveAimWait: () => null,
 };

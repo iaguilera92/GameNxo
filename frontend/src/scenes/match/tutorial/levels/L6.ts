@@ -60,16 +60,12 @@ export class L6 {
     return this.g6Point() === 1 && (this.g6St === 'ufly' || this.g6St === 'stunp'); // (27-11-2026, usuario) el zoom empieza antes del impacto
   }
 
-  /** botones y emotes ocultos durante el zoom */
-  g6UiHidden = false;
-
+  /** (paso 7, B) por el árbitro ('guide:l6'): sin guardar si estaba oculta (antes g6UiHidden) */
   private g6HideUi(hide: boolean) {
-    if (this.g6UiHidden === hide) return;
-    this.g6UiHidden = hide;
+    if (this.m.ui.has('guide:l6') === hide) return;
     this.m.duelHideButtons(hide); // RENDIRSE, EMOTES y AUTO
-    this.m.joy.setHidden(hide);
-    this.m.dashBtn.setVisible(!hide);
-    this.m.smashBtn.setVisible(!hide);
+    if (hide) this.m.ui.set('guide:l6', { joystick: false, dash: false, smash: false });
+    else this.m.ui.release('guide:l6');
   }
 
   /** P1: el rival ya respondió tu saque */
@@ -141,11 +137,8 @@ export class L6 {
     this.g6Vel = null;
     this.g6Released = false;
     this.g6HideUi(false);
-    if (this.m.guide === 'l6') {
-      // (27-11-2026) los botones que se ocultaron sin raqueta (P3) vuelven
-      this.m.dashBtn.setVisible(true);
-      this.m.smashBtn.setVisible(true);
-    }
+    // (27-11-2026) los botones que se ocultaron sin raqueta (P3) vuelven (paso 7, B: se suelta el pedido; vuelven si nadie más los oculta)
+    this.m.ui.release('guide:l6racket');
     const q = this.g6AlertQ;
     this.g6AlertQ = [];
     q.forEach((f, i) => this.m.time.delayedCall(400 + i * 700, () => this.m.sys.isActive() && f()));
@@ -464,8 +457,8 @@ export class L6 {
     }
     // (27-11-2026, usuario) sin raqueta: los botones DEFENSIVO y ESPECIAL no se ven
     const noR = !!pl.racket;
-    if (this.m.dashBtn.visible === noR) this.m.dashBtn.setVisible(!noR);
-    if (this.m.smashBtn.visible === noR) this.m.smashBtn.setVisible(!noR);
+    if (noR) this.m.ui.set('guide:l6racket', { dash: false, smash: false }); // (paso 7, B)
+    else this.m.ui.release('guide:l6racket');
     // (27-11-2026, usuario) tu globo flojo va al rival: se PARA antes de que él le pegue (o al terminar tu aturdido)
     if (this.g6St === 'taken') {
       if (!this.g6Hold && (s.x >= this.m.bot.x - 90 || this.m.bounces > 0 || pl.stun <= 0)) {

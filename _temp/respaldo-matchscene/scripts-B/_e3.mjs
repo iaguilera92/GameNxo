@@ -1,0 +1,11 @@
+﻿import fs from 'node:fs';
+import { ed, SCENE } from './_bhelp.mjs';
+let t = fs.readFileSync(SCENE, 'utf8');
+const T = 'Phaser.GameObjects.Components.Visible & Phaser.GameObjects.Components.Alpha';
+const n = t.split(T).length - 1;
+t = t.split(`const ctl: [VisKey, ${T}][] = [['serveNormal', this.serveNormalBtn], ['serveSpin', this.serveSpinBtn], ['dash', this.dashBtn], ['smash', this.smashBtn], ['emotes', this.emotes.button as unknown as ${T}]];`).join("const ctl: [VisKey, FadeCtl][] = [['serveNormal', this.serveNormalBtn], ['serveSpin', this.serveSpinBtn], ['dash', this.dashBtn], ['smash', this.smashBtn], ['emotes', this.emotes.button as unknown as FadeCtl]];");
+t = t.split(`const ctl = [this.serveNormalBtn, this.serveSpinBtn, this.dashBtn, this.smashBtn, this.emotes.button] as unknown as (${T})[];`).join('const ctl = [this.serveNormalBtn, this.serveSpinBtn, this.dashBtn, this.smashBtn, this.emotes.button] as unknown as FadeCtl[];');
+t = t.replace('  /** (paso 7, B) lo que se oculta por el árbitro', '  /** (paso 7, B) lo que se oculta por el árbitro');
+t = t.replace("import { UiArbiter, type UiRequest, type VisKey } from './match/ui/UiArbiter';", "import { UiArbiter, type UiRequest, type VisKey } from './match/ui/UiArbiter';\n/** (paso 7, B) un control con opacidad (para los fundidos de apocHideUi) */\ntype FadeCtl = { visible: boolean; alpha: number; setAlpha(a: number): unknown };");
+fs.writeFileSync(SCENE, t);
+console.log(n);

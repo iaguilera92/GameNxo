@@ -4,7 +4,8 @@
  *       Movido tal cual desde MatchScene.ts en el paso 6 (docs/ANALISIS-PARTIR-MATCHSCENE.md, D.1).
  * NO HACE: decidir el texto de la guía (TutorialDirector.tickGuide) ni el guion de cada nivel (levels/).
  * ESTADO PROPIO (private): ninguno; usa m.guideDim y los campos de la escena y de los niveles por reenvío, como antes.
- * ESCRIBE COMPARTIDO: m.guideDim, la profundidad del jugador (depthBoost), la visibilidad y la profundidad de los controles y botones.
+ * ESCRIBE COMPARTIDO: m.guideDim, la visibilidad y la profundidad de los controles y botones. El realce (jugador, pelota, rival) lo pide al
+ *      árbitro de interfaz (m.ui.set('guide' / 'guideMsg…'), release al apagarse).
  *      guideMsgDim: un Graphics por aviso y su función de dibujo en PRE_RENDER; el off() recibe la misma función (la const local paint),
  *      al destruirse el aviso.
  * LEE: m.player, m.bot, m.cameras, los botones, m.g*Point() / m.g*St de los niveles (reenvíos).
@@ -19,6 +20,8 @@ import { SP_TEXT, G8_TEXT, G9_TEXT, G9C_TEXT, G6_TEXT } from '../constants';
 
 export class GuideDim {
   constructor(private readonly m: MatchScene) {}
+  /** (paso 7) cada aviso con opaco pide su realce con su propio nombre (pueden estar dos a la vez) */
+  private msgSeq = 0;
   /**
    * (08-12-2026, usuario) los avisos sueltos del tutorial (TE ATURDES, LA ULTI TE ATURDE…) con el OPACO de las demás instrucciones: la cancha
    * oscura y tu personaje encima, mientras exista `msg` (sigue su transparencia al desvanecerse).
@@ -26,18 +29,19 @@ export class GuideDim {
   guideMsgDim(msg: Phaser.GameObjects.Text) {
     if (this.m.guideDim?.visible) return; // ya hay una instrucción con su oscuro
     const dim = this.m.add.graphics().setDepth(5600);
+    const src = 'guideMsg' + ++this.msgSeq;
     const paint = () => {
       if (!msg.active || !dim.active) return;
       const v = this.m.cameras.main.worldView;
       dim.clear().fillStyle(0x02060f, 0.6 * msg.alpha).fillRect(v.x - 40, v.y - 40, v.width + 80, v.height + 80);
-      this.m.player.depthBoost = 6000;
     };
+    this.m.ui.set(src, { playerBoost: 6000 }); // (paso 7) tu personaje sobre este opaco mientras exista el aviso (antes se ponía en cada PRE_RENDER)
     paint();
     this.m.events.on(Phaser.Scenes.Events.PRE_RENDER, paint);
     msg.once(Phaser.GameObjects.Events.DESTROY, () => {
       this.m.events.off(Phaser.Scenes.Events.PRE_RENDER, paint);
       dim.destroy();
-      if (!this.m.guideDim?.visible) this.m.player.depthBoost = 0;
+      this.m.ui.release(src); // (paso 7) queda el realce que pida otro (la instrucción de la guía, si sigue)
     });
   }
   tickGuideDim(text: string) {
@@ -67,11 +71,9 @@ export class GuideDim {
     const g9cHide = on && (text === G9C_TEXT.intro || text === G9C_TEXT.tap || text === G9C_TEXT.fill);
     if (g9cHide !== this.m.tutDirector.l9c.g9cCtrlHidden) {
       this.m.tutDirector.l9c.g9cCtrlHidden = g9cHide;
-      if (g9cHide || !this.m.comboControlsHidden) {
-        this.m.joy.setHidden(g9cHide);
-        this.m.dashBtn.setVisible(!g9cHide && !this.m.tutDirector.l6.g6UiHidden);
-        this.m.smashBtn.setVisible(!g9cHide && !this.m.tutDirector.l6.g6UiHidden);
-      }
+      // (paso 7, B) por el árbitro: al soltar, cada control vuelve solo si nadie más lo oculta (la pausa del COMBO, el nivel 6…)
+      if (g9cHide) this.m.ui.set('guide:l9c', { joystick: false, dash: false, smash: false });
+      else this.m.ui.release('guide:l9c');
     }
     if (!on) {
       if (this.m.guideDim?.visible) {
@@ -81,13 +83,9 @@ export class GuideDim {
         this.m.serveNormalBtn.setDepth(5000);
         this.m.serveSpinBtn.setDepth(5000);
         this.m.serveTag.setFront(false);
-        // (cambio 896, usuario: "con el brillo del COMBO el personaje queda opaco") en la pausa del COMBO tu personaje y la pelota siguen
-        // sobre su oscurecido: no se les quita el realce (lo devuelve clearComboPause)
-        if (!this.m.comboPause?.depthBoost) {
-          this.m.player.depthBoost = 0;
-          this.m.ball.depthBoost = 0;
-        }
-        this.m.bot.depthBoost = 0;
+        // (cambio 896 / paso 7) se suelta el realce de la guía: en la pausa del COMBO tu personaje y la pelota siguen sobre su oscurecido
+        // porque el COMBO pide el suyo (antes había que no quitárselo a mano)
+        this.m.ui.release('guide');
       }
       return;
     }
@@ -102,9 +100,7 @@ export class GuideDim {
       this.m.serveNormalBtn.setDepth(this.m.guideServeLesson() === 'direct' ? 5610 : 5000); // (25-11-2026, usuario) se ve en GRIS (bloqueado) sobre el oscuro
       this.m.serveSpinBtn.setDepth(5000);
       this.m.serveTag.setFront(false);
-      this.m.player.depthBoost = l1MaxHeightPause ? 6000 : 0;
-      this.m.ball.depthBoost = l1MaxHeightPause ? 6000 : 0;
-      this.m.bot.depthBoost = 0;
+      this.m.ui.set('guide', { playerBoost: l1MaxHeightPause ? 6000 : 0, ballBoost: l1MaxHeightPause ? 6000 : 0, rivalBoost: 0 }); // (paso 7)
       const v0 = this.m.cameras.main.worldView;
       this.m.guideDim.clear().fillStyle(0x02060f, 0.6).fillRect(v0.x - 4, v0.y - 4, v0.width + 8, v0.height + 8);
       return;
@@ -114,7 +110,10 @@ export class GuideDim {
     this.m.setControlsDim(0.35);
     // (cambio 905, usuario: "USA LA ULTI / RIVAL SIN RAQUETA: el botón no se ve sobre el opaco") el botón que se enseña queda entero: el
     // atenuado de arriba lo volvía a dejar en 0,35 justo después de que la guía lo pusiera en 1
-    if (text === G9_TEXT.ulti || text === G9_TEXT.special || text === G6_TEXT.use) this.m.smashBtn.setVisible(true).setAlpha(1);
+    if (text === G9_TEXT.ulti || text === G9_TEXT.special || text === G6_TEXT.use) {
+      this.m.ui.set('guide:focus', { focus: ['smash'] }); // (paso 7, B) visible aunque otro lo oculte (lo suelta tickGuide al irse el texto)
+      this.m.smashBtn.setAlpha(1);
+    }
     const serveLesson = this.m.guideServeLesson();
     const serveNormalFocus = serveLesson === 'direct' && this.m.meServes;
     const serveSpinFocus = serveLesson === 'spin' && this.m.meServes;
@@ -130,12 +129,13 @@ export class GuideDim {
       this.m.serveNormalBtn.setAlpha(0);
       this.m.serveSpinBtn.setAlpha(0);
     }
-    this.m.player.depthBoost = 6000;
-    this.m.ball.depthBoost = 6000; // la pelota también se ve (solo su dibujo)
     // (25-11-2026, usuario) cuando SACAS: sin oscurecer el cuadro donde va el saque; el rival se ve al sacar y en la pausa del nivel 2
     const serving = this.m.server === 'player' && (this.m.phase === 'serve' || this.m.phase === 'toss');
-    // (25-11-2026, usuario) nivel 2: el rival queda OSCURECIDO (opaco); en el nivel 1 se ve cuando sacas
-    this.m.bot.depthBoost = (serving && this.m.guide === 'first') || text === G9_TEXT.special || g9Auto ? 6000 : 0; // (02-12-2026, usuario) nivel 9, P1: en el AUTO se ven los dos
+    // (27-11-2026, usuario) nivel 6 (g6Zoom): el rival aturdido y su raqueta en el suelo, por encima del oscuro; la pelota, bajo el oscuro
+    const g6z = this.m.tutDirector.l6.g6Zoom();
+    // (paso 7) un solo pedido: tu personaje y la pelota (también se ve, solo su dibujo) sobre el oscuro; (25-11-2026, usuario) nivel 2: el rival
+    // queda OSCURECIDO (opaco); en el nivel 1 se ve cuando sacas; (02-12-2026, usuario) nivel 9, P1: en el AUTO se ven los dos
+    this.m.ui.set('guide', { playerBoost: 6000, ballBoost: g6z ? 0 : 6000, rivalBoost: g6z || (serving && this.m.guide === 'first') || text === G9_TEXT.special || g9Auto ? 6000 : 0 });
     if (this.m.tutDirector.l6.g6Point() === 2 && (this.m.tutDirector.l6.g6St === 'rpause' || this.m.tutDirector.l6.g6St === 'rget') && this.m.player.racket) {
       // (27-11-2026, usuario) P3: tu raqueta en el suelo, sobre el oscuro
       const r = this.m.player.racket;
@@ -146,10 +146,8 @@ export class GuideDim {
       // (27-11-2026, usuario) el círculo donde cayó PALPITA
       if (!this.m.tweens.isTweening(r.mark)) this.m.tweens.add({ targets: r.mark, scale: { from: 1, to: 1.35 }, alpha: { from: 1, to: 0.55 }, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
-    if (this.m.tutDirector.l6.g6Zoom()) {
-      // (27-11-2026, usuario) nivel 6: el rival aturdido y su raqueta en el suelo, por encima del oscuro; la pelota, bajo el oscuro
-      this.m.bot.depthBoost = 6000;
-      this.m.ball.depthBoost = 0;
+    if (g6z) {
+      // (27-11-2026, usuario) nivel 6: su raqueta en el suelo, por encima del oscuro (su realce y el de la pelota, en el pedido de arriba)
       const r = this.m.bot.racket;
       if (r) {
         r.img.setDepth(6010);

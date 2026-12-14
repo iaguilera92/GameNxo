@@ -22,7 +22,7 @@ import type { MatchScene } from '../../MatchScene';
 import type { BallState } from '../../../objects/Ball';
 import type { Who, DuelState } from '../types';
 import type { TutorialHooks, RemateCine, BotShot } from './TutorialHooks';
-import { SP_LOB_CLOCK_MS, G5_RING_FROM, G6_FETCH_WAIT_MS } from '../constants';
+import { SP_LOB_CLOCK_MS, G5_RING_FROM, G6_FETCH_WAIT_MS, G6_ZOOM, G6_FOCUS_LIFT } from '../constants';
 import { L1 } from './levels/L1';
 import { L2 } from './levels/L2';
 import { L4 } from './levels/L4';
@@ -40,7 +40,7 @@ import { COURT, HIT_MAX_Z, HIT_RANGE, NET_X, GRAVITY, SERVE, SHOT_SPEED } from '
 import { aimShot } from '../../../objects/Ball';
 import { tapHint } from '../../../ui/guideFocus';
 import { textStyle } from '../../../ui/theme';
-import { project } from '../../../view/projection';
+import { VIEW, project } from '../../../view/projection';
 import { spritesIn } from '../../../fx/SmashCinematic';
 import { missionDef, missionReward, type MissionId } from '../../../domain/matchMissions';
 import { showMissionAlert } from '../../../fx/missionAlert';
@@ -101,6 +101,7 @@ export class TutorialDirector implements TutorialHooks {
     const m = this.m;
     const g9BotWaiting = this.l9.g9Point() && !this.l9.g9RacketChase(); // la misma cuenta que hace la etapa 'rival'
     return (
+      this.l8.g8BotScripted() || this.l9c.g9cHold !== null || // (cambio 976) antes en MatchScene.stageRival, delante de este gancho
       this.l1.guideBotFrozen() || this.l1.guideBotServeFrozen() || (m.guide === 'spin' && (m.score.played === 0 || this.l2.practicingReturns() || this.l2.l2Won)) || (!!this.sp.spKind() && !this.sp.spBotFree()) || this.l4.g4Point() !== null || (this.l5.g5Point() !== null && !(this.l5.g5Point() === 4 && this.smash.g5St === 'botlob')) || this.l6.g6BotScripted() || this.l7.g7BotScripted() ||
       g9BotWaiting || this.l9c.g9cBotStill() || this.l9c.g9cSteering() || this.l9c.rtestBotWaits()
     );
@@ -190,6 +191,15 @@ export class TutorialDirector implements TutorialHooks {
     this.m.guideDim = undefined;
     this.m.guideUiDim = undefined; // (cambio 885) la escena se reutiliza
     this.l9c.g9cCtrlHidden = false; // (cambio 894)
+    // (cambio 976, usuario) lo que podía traer un valor de un partido anterior (la escena se reutiliza; antes solo lo limpiaba startPoint o nadie)
+    this.l6.g6CamK = 0; // zoom del nivel 6 (g6Zoom mira g6Point: con esto ya no deja zoom viejo)
+    this.l2.l2AimPause = 'none'; // pausa del saque (apuntar) del nivel 1
+    this.smash.g6Smash = false; // SMASH guiado (g5Sm) y su paso
+    this.smash.g5St = 'serve';
+    this.l8.g8PushAt = null; // empujón de la ZONA del nivel 8 (g8BotScripted)
+    this.l8.g8PushHold = null;
+    this.l8.g8HiddenControls = null; // controles ocultos del nivel 8 (los objetos viejos ya no existen)
+    this.l9c.g9cHold = null; // pelota del COMBO del nivel 9
   }
   /** (paso 4) reinicio: dibujos de la guía del tutorial (cuadros, check, mano, poses del bot). Antes, líneas de init (mismo orden, mismo lugar). */
   resetMatchUi() {
@@ -417,19 +427,19 @@ export class TutorialDirector implements TutorialHooks {
     this.m.joy.setLocked((this.l1.l1PreServe() && !this.l1.l1AtTop) || this.l9c.g9cLocked() || this.l9.g9SpecialReady() || (this.m.guide === 'spin' && this.l2.l2Lock) || this.sp.spSpecialLock() || (this.l5.g5Point() === 3 && (this.smash.g5St === 'spwait' || this.smash.g5St === 'spcine')) || (this.l6.g6Point() === 1 && this.l6.g6St === 'uwait') || (this.l6.g6Point() === 2 && this.l6.g6St === 'rpause')); // (27-11-2026) nivel 6, P3: quieto con el reloj de la raqueta
     // (26-11-2026, usuario) nivel 4, P2: sin DEFENSIVO ni ESPECIAL a la vista (solo se ve cómo funciona el CARGANDO)
     if (this.l4.g4Point() === 1) {
-      this.m.dashBtn.setVisible(false);
-      this.m.smashBtn.setVisible(false);
+      this.m.ui.set('guide:l4', { dash: false, smash: false }); // (paso 7, B)
       this.l4.g4HidBtns = true;
     } else if (this.l4.g4HidBtns && !this.m.serveUiOn()) {
       this.l4.g4HidBtns = false;
-      this.m.dashBtn.setVisible(true);
-      this.m.smashBtn.setVisible(true);
+      this.m.ui.release('guide:l4');
     }
     // (25-11-2026, usuario) nivel 1, P2/P3: al lanzar la pelota desaparece el botón de SAQUE DIRECTO (pantalla limpia para leer); después del reloj se golpea tocando
     if (this.m.aimPausePoint() && this.m.phase === 'toss') {
       // P3 (saque directo): tras el reloj el botón vuelve (se golpea con él)
       const want = this.l2.l2AimPause === 'wait' && this.m.guideServeLesson() === 'direct';
-      if (this.m.serveNormalBtn.visible !== want) this.m.serveNormalBtn.setVisible(want);
+      // (paso 7, B) por el árbitro: oculto mientras no toque; al volver, lo que diga el saque (el estado base)
+      if (want) this.m.ui.release('guide:serveAim');
+      else this.m.ui.set('guide:serveAim', { serveNormal: false });
       // (25-11-2026, usuario) la mano también se va al lanzar; vuelve con el botón / el cuadro tras el reloj
       if (this.l2.l2AimPause !== 'wait' && this.m.guideHand) {
         this.m.guideHand.destroy();
@@ -669,10 +679,13 @@ export class TutorialDirector implements TutorialHooks {
     this.m.smashBtn.setDepth(powerButtonFocus || (this.l4.g4Point() === 0 && this.l4.g4St === 'wait') || (this.l5.g5Point() === 3 && this.smash.g5St === 'spwait') || (this.l6.g6Point() === 1 && this.l6.g6St === 'uwait') ? 5610 : 5000);
     // La ULTI de P2 y el ESPECIAL contra el rival sin raqueta deben quedar plenamente visibles sobre el oscurecido.
     if (powerButtonFocus) {
-      this.m.smashBtn.setVisible(true);
+      this.m.ui.set('guide:focus', { focus: ['smash'] }); // (paso 7, B) visible aunque otro lo oculte
       this.m.smashBtn.setEnabled(true);
       this.m.smashBtn.setAlpha(1);
-    } else this.m.smashBtn.setAlpha(this.m.controlsDim);
+    } else {
+      this.m.ui.release('guide:focus'); // al irse el texto, el botón vuelve a lo que digan los demás
+      this.m.smashBtn.setAlpha(this.m.controlsDim);
+    }
     if (zone) {
       this.m.guideZonePts = this.m.guideZonePoints(zone);
       this.m.guideZone ??= this.m.add.graphics().setDepth(1.5);
@@ -853,7 +866,7 @@ export class TutorialDirector implements TutorialHooks {
     return this.l5.g5Point() === 4 || this.l7.g7Point() === 0;
   }
   lobStunPause() {
-    return this.l6.g6Point() === 1 && this.l6.g6St === 'stunp' && !!this.l6.g6Hold;
+    return (this.smash.g5Sm() && (this.smash.g5St === 'circle' || this.smash.g5St === 'run')) || (this.l6.g6Point() === 1 && this.l6.g6St === 'stunp' && !!this.l6.g6Hold); // (cambio 976) el g5 estaba en la escena
   }
   readyPoseOff() {
     return this.l9.g9Point() && (this.l9.g9St === 'serve' || this.l9.g9St === 'feed') && !this.m.inferno.armed;
@@ -1132,9 +1145,6 @@ export class TutorialDirector implements TutorialHooks {
     return this.l8.g8Point() === 0;
   }
   // --- ganchos (B6, interfaz y otros): cada uno es la condición o el bloque de antes de la escena, tal cual
-  powerButtonsHidden() {
-    return this.l6.g6UiHidden;
-  }
   hudHidden() {
     return this.l6.g6Zoom();
   }
@@ -1219,6 +1229,35 @@ export class TutorialDirector implements TutorialHooks {
   }
   tick() {
     this.tickGuide();
+  }
+  // --- ganchos (cambio 976, las 9 excepciones de la parte B): cada uno es la condición o el bloque de antes de la escena, tal cual
+  cameraFocus(cam: Phaser.Cameras.Scene2D.Camera, dt: number) {
+    const m = this.m;
+    const l6 = this.l6;
+    const gw = l6.g6Zoom() ? 1 : 0; // (27-11-2026, usuario) se acerca desde que la ULTI va hacia él
+    l6.g6CamK += (gw - l6.g6CamK) * Math.min(1, dt * (gw ? 3 : 2.5));
+    if (l6.g6CamK < 0.002) l6.g6CamK = 0;
+    if (l6.g6CamK > 0) {
+      const gk = l6.g6CamK * l6.g6CamK * (3 - 2 * l6.g6CamK);
+      const r6 = m.bot.racket;
+      const bp = project(r6 ? (m.bot.x + r6.x) / 2 : m.bot.x, r6 ? (m.bot.y + r6.y) / 2 : m.bot.y); // (27-11-2026, usuario) el rival y su raqueta
+      cam.setZoom(cam.zoom * (1 + G6_ZOOM * gk));
+      cam.scrollX += (m.baseScrollX + (bp.sx - VIEW.W / 2) - cam.scrollX) * gk;
+      cam.scrollY += (bp.sy - G6_FOCUS_LIFT - m.scale.height / 2 - cam.scrollY) * gk;
+    }
+  }
+  serveAimPaused() {
+    return this.l2.l2AimPause === 'on';
+  }
+  serveAimTooEarly() {
+    return this.m.aimPausePoint() && this.m.phase === 'toss' && this.l2.l2AimPause === 'none';
+  }
+  serveAimWait(fromTap: boolean): 'go' | 'skip' | null {
+    if (this.l2.l2AimPause !== 'wait') return null;
+    const ls = this.m.guideServeLesson();
+    if ((ls === 'tap' && !fromTap) || (ls === 'direct' && fromTap)) return 'skip';
+    this.l2.l2AimRelease();
+    return 'go';
   }
 }
 

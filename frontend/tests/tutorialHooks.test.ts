@@ -49,6 +49,9 @@ const SPECIAL: Record<string, [unknown, unknown[]?]> = {
   guidedReturnSpot: [null],
   onGuidedReturn: [undefined],
   tick: [undefined],
+  // (cambio 976)
+  cameraFocus: [undefined, [{}, 0.016]],
+  serveAimWait: [null, [true]],
 };
 /** todos los ganchos que no están arriba dan false */
 const FALSE = [
@@ -58,9 +61,10 @@ const FALSE = [
   'remateClockRunning', 'chargeAllowed', 'remateJumpHeld', 'defensiveGuided', 'scriptedPoint', 'zonePushLesson', 'botChargePose', 'botSpecialForced',
   'botDropZeroOff', 'ballLate', 'botRemateLate', 'serveHeld', 'botServeScripted', 'autoServeOnFault', 'rivalWaitsAtNet', 'pointIsPractice', 'rallyClockHeld',
   'rallyZeroFails', 'serveSpeedHidden', 'comboLesson', 'autoAimStraight', 'comboTapBlocked', 'comboTaughtNow', 'duelTapIgnored', 'racketArrowOnTop',
-  'rivalRacketLeft', 'rivalSmashLesson', 'zoneMissionLater', 'powerButtonsHidden', 'hudHidden', 'ultiDisarmLesson', 'controlsBlocked', 'inputFrozen',
+  'rivalRacketLeft', 'rivalSmashLesson', 'zoneMissionLater', 'hudHidden', 'ultiDisarmLesson', 'controlsBlocked', 'inputFrozen',
   'powerPressReady', 'defensiveButtonOff', 'sideNoticesOff', 'guidedDefContact', 'stunTextOnTop', 'stunTextQuick', 'dizzyHidden', 'defensiveButtonLocked',
   'specialButtonLocked', 'powerButtonForced', 'chargeLessonNow',
+  'serveAimPaused', 'serveAimTooEarly', // (cambio 976)
 ];
 test('NO_TUTORIAL: cada gancho devuelve su valor neutro', () => {
   const hooks = NO_TUTORIAL as unknown as Record<string, (...a: unknown[]) => unknown>;

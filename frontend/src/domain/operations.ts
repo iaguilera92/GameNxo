@@ -8,8 +8,8 @@ import { validUsername } from '../../../backend/src/friends/playerName';
 import type { AbilityId } from '../logic/Abilities';
 import type { SkinId } from '../characters/skins';
 import { type ItemId, type PlayerState, type StyleId, clonePlayer, itemId, owns } from './player';
-import { priceFor, RENAME_PRICE, shopItem } from './shopCatalog';
-import { TUTORIAL_GIFTS } from './tutorial';
+import { priceFor, RENAME_PRICE, shopItem, TUTORIAL_DEFENSIVES, TUTORIAL_PRICE } from './shopCatalog';
+import { TUTORIAL_GIFTS, guidedStep } from './tutorial';
 import { bpAddXpInPlace } from './battlePassConfig';
 import { type ZoneStatKey, zoneStatMax, zoneStatsOf } from './zoneProgress';
 import { MASTERY, MASTERY_MAX_POINTS, MASTERY_MYSTERY_DUP_CASH, MASTERY_MYSTERY_EMOTES, MASTERY_STYLE, masteryLevel, masteryReward, masteryStyleItem, passiveOf } from './characterPassives';
@@ -155,6 +155,19 @@ export function grantTutorialGifts(s: PlayerState): OpResult {
   return { ok: true, state: n };
 }
 
+/**
+ * (cambio 966, usuario) TIENDA del tutorial (nivel 5, paso 'shop' de la guía): sin ninguno de los DEFENSIVOS del tutorial y con menos de
+ * TUTORIAL_PRICE de dinero, el dinero se completa HASTA TUTORIAL_PRICE (p. ej. 7 -> 20): sin él no puede comprar el defensivo y la guía no
+ * sigue. Fuera de ese paso, o si ya tiene un defensivo o el dinero, no cambia nada (idempotente). Lo valida el servidor ('tutorial.dinero').
+ */
+export function topUpTutorialShopCash(s: PlayerState): OpResult {
+  if (guidedStep(s.level, s.tutorial) !== 'shop') return { ok: true, state: s };
+  if (TUTORIAL_DEFENSIVES.some((id) => s.owned.includes(id))) return { ok: true, state: s };
+  if (s.gems >= TUTORIAL_PRICE) return { ok: true, state: s };
+  const n = clonePlayer(s);
+  n.gems = TUTORIAL_PRICE;
+  return { ok: true, state: n };
+}
 /** Suma DINERO virtual (billetes, gems): premios de la ruleta, del pase, etc. */
 export function addCash(s: PlayerState, amount: number): OpResult {
   if (!Number.isInteger(amount) || amount < 0) return fail('invalid_amount');

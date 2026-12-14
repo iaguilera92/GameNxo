@@ -11,6 +11,9 @@ import type { DemoRect, PowerDemo } from './PowerDialog';
 import { bakeGraphics } from './bakeGraphics';
 import { tapHint } from './guideFocus';
 import { apocalypseVisualize, openFullscreenDemo } from './fullscreenDemo';
+import { queueNxoSpriteLoads, registerNxoAnims, sheetLoaded, sheetsOf } from '../objects/NxoActor';
+import { sheetFor } from '../characters/catalog';
+import { getProfile } from '../logic/Profile';
 
 /**
  * VER EN ACCIÓN desde la TIENDA (16-11-2026, pedido del usuario): la misma pantalla "EN ACCIÓN" del selector de PERSONALIZAR (tu personaje contra la
@@ -343,8 +346,21 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
       preview.forEach((object, index) => panel.addAt(object, frameIndex + index));
       return;
     }
-    demo = o.demo(demoRoot, { x: sx, y: sy, w: sw, h: sh }, { x: sx, y: sy + 30, w: sw, h: sh - 30 - 40 });
-    demo.setActive(true);
+    // (cambio 967, log: 'Missing animation: nxo-idle') la demo usa a tu personaje de ESPALDAS, que la Tienda carga en segundo plano
+    // (loadBackViewLater): si aún no llegó, se espera a que cargue (con el aviso de carga) en vez de pedir la animación vieja que no existe
+    const backId = sheetFor(getProfile().skin, 'back');
+    const start = () => {
+      if (closed) return;
+      loading.setVisible(false);
+      registerNxoAnims(scene);
+      demo = o.demo(demoRoot, { x: sx, y: sy, w: sw, h: sh }, { x: sx, y: sy + 30, w: sw, h: sh - 30 - 40 });
+      demo.setActive(true);
+    };
+    if (!backId || sheetLoaded(scene, backId)) return start(); // (cambio 968) con sus GOLPES, no solo lo básico
+    loading.setVisible(true);
+    queueNxoSpriteLoads(scene.load, sheetsOf([[getProfile().skin, 'back']]));
+    scene.load.once(Phaser.Loader.Events.COMPLETE, start);
+    if (!scene.load.isLoading()) scene.load.start();
   });
   return root;
 }

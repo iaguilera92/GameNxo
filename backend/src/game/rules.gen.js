@@ -1,5 +1,5 @@
 // GENERADO por frontend/tools/build-server-rules.mjs (cambio 830): NO editar. Reglas del juego para el servidor.
-// huella: f55ae23ed967271b
+// huella: b73f8ef43b922b71
 // archivos: ../backend/src/friends/playerName.ts src/characters/catalog.ts src/config.ts src/domain/account.ts src/domain/battlePass.ts src/domain/battlePassConfig.ts src/domain/battlePassState.ts src/domain/charColors.ts src/domain/characterPassives.ts src/domain/chargeFx.ts src/domain/chest.ts src/domain/coins2v2.ts src/domain/dailyLogin.ts src/domain/dailyWheel.ts src/domain/defensivePowers.ts src/domain/earnings.ts src/domain/emotes.ts src/domain/friends.ts src/domain/infernoPowers.ts src/domain/league2v2.ts src/domain/league2v2State.ts src/domain/matchMissions.ts src/domain/matchRewards.ts src/domain/matchStats.ts src/domain/migrate.ts src/domain/operations.ts src/domain/pets.ts src/domain/player.ts src/domain/profileFrames.ts src/domain/profileWire.ts src/domain/ranked.ts src/domain/rankedBots.ts src/domain/rankedConfig.ts src/domain/rankedState.ts src/domain/riskMode.ts src/domain/serverBundle.ts src/domain/serverOps.ts src/domain/shopCatalog.ts src/domain/shopGift.ts src/domain/shopRotation.ts src/domain/smashPowers.ts src/domain/timeSource.ts src/domain/tutorial.ts src/domain/tutorialMatch.ts src/domain/tutorialMissions.ts src/domain/unlocks.ts src/domain/wheelConfig.ts src/domain/wheelState.ts src/domain/zoneProgress.ts
 // src/config.ts
 var MAX_LEVEL = 20;
@@ -1049,7 +1049,30 @@ var GUIDE = {
   /** (09-12-2026, usuario) MASCOTAS recién desbloqueadas (LIGA PLATA): la card se abre con su animación y la mano (una vez) */
   pets: "guide-pets"
 };
+var DOUBLES_LEVEL = 11;
 var GUIDE_FIRST_WHEEL = "guide-first-wheel";
+function guidedStep(level2, seen = []) {
+  if (level2 === 1 && !seen.includes(GUIDE.firstMatch)) return "play";
+  if (!seen.includes(GUIDE.firstMatch)) return null;
+  if (!seen.includes(GUIDE.defensive)) return "defensive";
+  if (!seen.includes(GUIDE.profile)) return "profile";
+  if (!seen.includes(GUIDE.spin)) return "spin";
+  if (level2 >= 3 && !seen.includes(GUIDE.daily)) return "daily";
+  if (level2 === 3 && !seen.includes(GUIDE.l3)) return "l3";
+  if (level2 >= UNLOCK_LEVEL.special && !seen.includes(GUIDE.special)) return "special";
+  if (level2 === UNLOCK_LEVEL.special) return "l4";
+  if (level2 >= UNLOCK_LEVEL.pass && !seen.includes(GUIDE.pass)) return "pass";
+  if (level2 >= UNLOCK_LEVEL.pass && !seen.includes(GUIDE.shop)) return "shop";
+  if (level2 >= UNLOCK_LEVEL.pass && !seen.includes(GUIDE.friends)) return "friends";
+  if (level2 >= UNLOCK_LEVEL.ulti && !seen.includes(GUIDE.ulti)) return "ulti";
+  if (level2 === UNLOCK_LEVEL.ulti && !seen.includes(GUIDE.l6)) return "l6";
+  if (level2 >= UNLOCK_LEVEL.zone && !seen.includes(GUIDE.zone)) return "zone";
+  if (level2 >= DOUBLES_LEVEL && !seen.includes(GUIDE.doubles)) return "doubles";
+  if (level2 >= UNLOCK_LEVEL.charge && !seen.includes(GUIDE.charge)) return "charge";
+  if (level2 === TUTORIAL_BET.fromLevel) return "bet";
+  if (level2 === 11) return "l11";
+  return null;
+}
 var IDS3 = /* @__PURE__ */ new Set([...TUTORIAL_STEPS.map((s) => s.id), ...Object.values(GUIDE)]);
 function isTutorialId(v) {
   return typeof v === "string" && IDS3.has(v);
@@ -2191,6 +2214,14 @@ function grantTutorialGifts(s) {
   if (!add.length) return { ok: true, state: s };
   const n = clonePlayer(s);
   n.owned = [...n.owned, ...add];
+  return { ok: true, state: n };
+}
+function topUpTutorialShopCash(s) {
+  if (guidedStep(s.level, s.tutorial) !== "shop") return { ok: true, state: s };
+  if (TUTORIAL_DEFENSIVES.some((id2) => s.owned.includes(id2))) return { ok: true, state: s };
+  if (s.gems >= TUTORIAL_PRICE) return { ok: true, state: s };
+  const n = clonePlayer(s);
+  n.gems = TUTORIAL_PRICE;
   return { ok: true, state: n };
 }
 function addCash(s, amount) {
@@ -3728,6 +3759,11 @@ var OPS = {
   /** REGALOS del tutorial de los niveles ya alcanzados (idempotente) */
   "tutorial.regalos": (s) => {
     const r = grantTutorialGifts(s);
+    return r.ok ? { ok: true, state: r.state } : bad(r.error);
+  },
+  /** (cambio 966) TIENDA del tutorial (nivel 5): completa el dinero hasta el precio del defensivo si no alcanza (sin argumentos: decide el estado) */
+  "tutorial.dinero": (s) => {
+    const r = topUpTutorialShopCash(s);
     return r.ok ? { ok: true, state: r.state } : bad(r.error);
   },
   /** ZONA: subir un atributo de un personaje con 1 Rayo */

@@ -641,6 +641,13 @@ export function ensureLooseRacket(scene: Phaser.Scene, skin?: string): string {
 export function nxoSpritesReady(scene: Phaser.Scene, id: SpriteCharId = 'nxo') {
   return NXO_ANIMS.every((a) => scene.textures.exists(spriteKey(id, a)));
 }
+/**
+ * (cambio 968) ¿Ya están TODAS las tiras de la hoja `id` (movimientos, golpes, extras…)? nxoSpritesReady solo mira las básicas: con la carga a
+ * medias el personaje se creaba sin sus GOLPES (NxoActor decide `hits` al crearse) y en EN ACCIÓN el DEFENSIVO devolvía sin el sprite del golpe
+ */
+export function sheetLoaded(scene: Phaser.Scene, id: SheetId) {
+  return sheetEntries(id).every((e) => scene.textures.exists(e.key));
+}
 
 /** Crea las animaciones (globales del juego). Llamar una vez tras cargar las texturas. */
 export function registerNxoAnims(scene: Phaser.Scene) {

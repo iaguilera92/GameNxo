@@ -17,7 +17,7 @@ import { TUTORIAL_LOGIN_REWARD, claimLogin, claimLoginAdBonus } from './dailyLog
 import { claimGift } from './shopGift';
 import { GUIDE, GUIDE_FIRST_WHEEL } from './tutorial';
 import { purchaseOffered, rerollShop } from './shopRotation';
-import { addXp, completeOnboarding, grantTutorialGifts, markTutorialSeen, purchase, renamePlayer, spendCoins, upgradeZoneStat } from './operations';
+import { addXp, completeOnboarding, grantTutorialGifts, markTutorialSeen, topUpTutorialShopCash, purchase, renamePlayer, spendCoins, upgradeZoneStat } from './operations';
 import { ZONE_STAT_KEYS, type ZoneStatKey } from './zoneProgress';
 import { BP_SEASON } from './battlePassConfig';
 import { CATALOG } from '../characters/catalog';
@@ -319,6 +319,11 @@ export const OPS: Record<string, OpFn> = {
   /** REGALOS del tutorial de los niveles ya alcanzados (idempotente) */
   'tutorial.regalos': (s) => {
     const r = grantTutorialGifts(s);
+    return r.ok ? { ok: true, state: r.state } : bad(r.error);
+  },
+  /** (cambio 966) TIENDA del tutorial (nivel 5): completa el dinero hasta el precio del defensivo si no alcanza (sin argumentos: decide el estado) */
+  'tutorial.dinero': (s) => {
+    const r = topUpTutorialShopCash(s);
     return r.ok ? { ok: true, state: r.state } : bad(r.error);
   },
   /** ZONA: subir un atributo de un personaje con 1 Rayo */

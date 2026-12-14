@@ -219,6 +219,9 @@ export class ShopScene extends Phaser.Scene {
     } else stadiumBg(this, 0.55);
     this.modal = [];
     this.shopGuide = !isDevMode() && guidedStep(getPlayer().level, getPlayer().tutorial) === 'shop'; // (26-11-2026) antes de construir (el REGALO de la guia)
+    // (cambio 966, usuario) nivel 5 del tutorial: si no alcanza para el DEFENSIVO (menos de 20), el dinero se completa hasta 20 (lo valida el
+    // servidor: domain/operations.ts topUpTutorialShopCash). Antes de construir, para que la cabecera ya muestre el dinero
+    if (this.shopGuide) playOp('tutorial.dinero', []);
     ensureBallAnims(this);
 
     // ---------------------------------------------------------------- cabecera

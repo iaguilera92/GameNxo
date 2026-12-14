@@ -1,5 +1,5 @@
 // GENERADO por frontend/tools/build-server-rules.mjs (cambio 830): NO editar. Reglas del juego para el servidor.
-// huella: 9d73595de328c2b4
+// huella: 093c21c6828249d5
 // archivos: ../backend/src/friends/playerName.ts src/characters/catalog.ts src/config.ts src/domain/account.ts src/domain/battlePass.ts src/domain/battlePassConfig.ts src/domain/battlePassState.ts src/domain/charColors.ts src/domain/characterPassives.ts src/domain/chargeFx.ts src/domain/chest.ts src/domain/coins2v2.ts src/domain/dailyLogin.ts src/domain/dailyWheel.ts src/domain/defensivePowers.ts src/domain/earnings.ts src/domain/emotes.ts src/domain/friends.ts src/domain/infernoPowers.ts src/domain/league2v2.ts src/domain/league2v2State.ts src/domain/matchMissions.ts src/domain/matchRewards.ts src/domain/matchStats.ts src/domain/migrate.ts src/domain/operations.ts src/domain/pets.ts src/domain/player.ts src/domain/profileFrames.ts src/domain/profileWire.ts src/domain/ranked.ts src/domain/rankedBots.ts src/domain/rankedConfig.ts src/domain/rankedState.ts src/domain/riskMode.ts src/domain/serverBundle.ts src/domain/serverOps.ts src/domain/shopCatalog.ts src/domain/shopGift.ts src/domain/shopRotation.ts src/domain/smashPowers.ts src/domain/timeSource.ts src/domain/tutorial.ts src/domain/tutorialMatch.ts src/domain/tutorialMissions.ts src/domain/unlocks.ts src/domain/wheelConfig.ts src/domain/wheelState.ts src/domain/zoneProgress.ts
 // src/config.ts
 var MAX_LEVEL = 20;
@@ -718,7 +718,7 @@ var BASE_ITEMS = [
   { id: "defensive:wings", kind: "defensive", name: "Alas de Fuego", price: 85, clp: 2490, minLevel: 1, available: true },
   // (12-12-2026) ÉPICO, junto a RELÁMPAGO
   // (18-11-2026) TIEMPO LENTO: primer DEFENSIVO LEGENDARIO (precio de toda legendaria: LEGENDARY_PRICE)
-  { id: "defensive:slowmo", kind: "defensive", name: "Meteoro", price: 130, clp: 2990, minLevel: 1, available: true },
+  { id: "defensive:slowmo", kind: "defensive", name: "Impacto", price: 130, clp: 2990, minLevel: 1, available: true },
   // (09-12-2026) antes TIEMPO LENTO (mismo id)
   { id: "defensive:flash", kind: "defensive", name: "Samurai", price: 130, clp: 2990, minLevel: 1, available: true },
   // (usuario) EMBESTIDA: DEFENSIVO ÉPICO del PERRO. Solo se vende en MASCOTAS (petOnly: fuera de la rotación de la Tienda y del Pase)
@@ -1331,7 +1331,14 @@ var DEFENSIVE_POWERS = [
   { id: "wings", name: "ALAS DE FUEGO", desc: "Te salen alas de fuego y vuelas en arco hasta la pelota soltando plumas encendidas; caes con una explosi\xF3n de fuego y la devuelves.", color: 16742938, css: "#ffd0a0" },
   // (18-11-2026) DEFENSIVO LEGENDARIO (precio de toda legendaria). (09-12-2026, usuario) METEORO reemplaza a TIEMPO LENTO: mismo id ('slowmo', no se
   // cambia nunca: lo comprado se conserva), otro nombre y otro movimiento (fx/meteorFx.ts)
-  { id: "slowmo", name: "METEORO", desc: "Saltas alt\xEDsimo y caes sobre la pelota como un meteoro de fuego: el impacto sacude la cancha y la devuelves.", color: 16738842, css: "#ffc59a" },
+  {
+    id: "slowmo",
+    name: "IMPACTO",
+    /* (14-12-2026, usuario) antes METEORO (id y movimiento no cambian) */
+    desc: "Saltas alt\xEDsimo y caes sobre la pelota envuelto en fuego: el impacto sacude la cancha y la devuelves.",
+    color: 16738842,
+    css: "#ffc59a"
+  },
   { id: "flash", name: "SAMURAI", desc: "Congela la jugada, envuelve la pelota con un c\xEDrculo de luz y reaparece para devolverla de rev\xE9s.", color: 15322367, css: "#f6eaff" },
   // (usuario) EMBESTIDA: DEFENSIVO ÉPICO del PERRO (id fijo 'perro'; hojas perro-dash y perro-embestida). Solo en MASCOTAS
   { id: "perro", name: "EMBESTIDA", desc: "Se congela la jugada: James corre hasta la pelota y la devuelve de un coletazo.", color: 16757575, css: "#ffd9a0", pet: "perro" },

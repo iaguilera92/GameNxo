@@ -94,8 +94,9 @@ export const AMBIENTES: Ambiente[] = [
   // (14-12-2026) PLAYA CARIBE: el suelo lo sigue dibujando la app; el mar queda solo como fondo.
   { key: 'ambiente-3', file: 'ambiente-3-ampliado.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 571, wallTopY: 523, fenceTopY: 470, surface: 'clay', sky: 0x39a9ef, footer: 0xecc58c, edges: { top: 0x39a9ef, bottom: 0xe5b878 }, coversControls: true },
   // (14-12-2026) AMBIENTES DE LIGA BRONCE: se eligen explícitamente desde Matchmaking, no entran al sorteo normal.
-  { key: 'ambiente-bronce-club', file: 'ambiente-bronce-club-alto-hd.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 571, wallTopY: 523, fenceTopY: 470, surface: 'clay', sky: 0x178de4, footer: 0xf36a17, edges: { top: 0x178de4, bottom: 0xf36a17 }, coversControls: true },
-  { key: 'ambiente-bronce-escolar', file: 'ambiente-bronce-escolar-alto-hd.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 571, wallTopY: 523, fenceTopY: 470, surface: 'clay', sky: 0x258be5, footer: 0xf56b18, edges: { top: 0x258be5, bottom: 0xf56b18 }, coversControls: true },
+  // Las dos imágenes comparten la geometría: el pie de la valla está en y ~700 de sus 977 px lógicos.
+  { key: 'ambiente-bronce-club', file: 'ambiente-bronce-club-alto-hd.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 700, wallTopY: 650, fenceTopY: 590, surface: 'hard', sky: 0x178de4, footer: 0x0642a7, edges: { top: 0x178de4, bottom: 0x0642a7 }, coversControls: true },
+  { key: 'ambiente-bronce-escolar', file: 'ambiente-bronce-escolar-alto-hd.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 700, wallTopY: 650, fenceTopY: 590, surface: 'clay', sky: 0x258be5, footer: 0xf56b18, edges: { top: 0x258be5, bottom: 0xf56b18 }, coversControls: true },
   // Nieve: lienzo vertical extendido y zoom cercano; el cielo y el piso se prolongan con degradados al alejar mucho la cámara.
   { key: 'ambiente-4', file: 'ambiente-4-alto-hd.webp', w: 962, h: 2035, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.9, fixedScale: true, wallBottomY: 655, wallTopY: 628, fenceTopY: 580, surface: 'hard', sky: 0x011869, skyFar: 0x000b38, footer: 0x9fc6f5, floorFar: 0x527ba8, coversControls: true },
   // (19-11-2026, usuario) PARQUE con varias canchas: SOLO para el 2v2. Imagen con un PASEO de lado a lado detrás del muro (los paseantes
@@ -143,6 +144,9 @@ function firstTutorialMap(pool: Ambiente[]): string | null {
 }
 /** (22-11-2026, usuario) ambientes que entran al sorteo del 1v1; null = aleatorio entre todos */
 const SORTEO_1V1: string[] | null = ['ambiente-1', 'ambiente-2', 'ambiente-3', 'ambiente-4', 'ambiente-granja-1v1'];
+/** Cancha Bronce que se muestra por defecto en los partidos locales 1v1. */
+const DEFAULT_1V1_AMBIENTE = 'ambiente-bronce-club';
+const BRONZE_AMBIENTES = ['ambiente-bronce-club']; // la cancha escolar queda fuera de los partidos hasta terminar el club
 const LAST_SINGLES_AMBIENTE = 'gamenxo.lastSinglesAmbiente';
 
 export function lastSinglesAmbiente(): string | null {
@@ -233,11 +237,10 @@ export function ambienteForRoom(scene: Phaser.Scene, roomId: string, doubles = f
 export function pickAmbiente(scene: Phaser.Scene, doubles = false): string | null {
   const available = offlinePool(ambientesFor(scene, doubles)); // (cambio 833) sin la granja en el tutorial 1-3
   if (!available.length) return null;
-  const forced = selectedDevAmbiente() ?? (isDevMode() ? 'ambiente-2' : null);
-  // (26-11-2026, usuario) tutorial: sin repetir mapa hasta conocerlos todos (fx/tutorialVariety.ts)
-  return available.find((a) => a.key === forced)?.key ?? (!doubles ? firstTutorialMap(available) : null) ?? (doubles
-    ? Phaser.Utils.Array.GetRandom(available).key
-    : freshPick('map', available.map((a) => a.key), () => randomSinglesAmbiente(available)));
+  const forced = selectedDevAmbiente();
+  return AMBIENTES.find((a) => a.key === forced)?.key
+    ?? (!doubles ? firstTutorialMap(available) : null)
+    ?? (doubles ? Phaser.Utils.Array.GetRandom(available).key : DEFAULT_1V1_AMBIENTE);
 }
 
 /** (21-11-2026) Ambiente que se usará en el partido (mismo criterio que drawCourtView): 'dev.ambiente' puede forzar cualquiera, luego el elegido (preferred) y si no, sorteo. null = no hay imágenes cargadas. */
@@ -246,16 +249,14 @@ export function resolveAmbiente(scene: Phaser.Scene, preferred?: string | null, 
   const available = ambientesFor(scene, doubles);
   const forced = selectedDevAmbiente();
   // (08-12-2026) los mapas de EVENTOS no entran en ningún sorteo: solo salen cuando su partido los pide
-  const hit = loaded.find((a) => a.key === forced) ?? available.find((a) => a.key === preferred) ?? loaded.find((a) => a.only === 'evento' && a.key === preferred);
+  const hit = loaded.find((a) => a.key === forced) ?? available.find((a) => a.key === preferred) ?? loaded.find((a) => (a.only === 'evento' || (!doubles && BRONZE_AMBIENTES.includes(a.key))) && a.key === preferred);
   if (hit) return hit;
-  if (!preferred && isDevMode()) {
-    const devDefault = available.find((a) => a.key === 'ambiente-2');
-    if (devDefault) return devDefault;
-  }
   const pool = offlinePool(available.length ? available : loaded); // (cambio 833) sin la granja en el tutorial 1-3
   if (doubles) return Phaser.Utils.Array.GetRandom(pool);
   const first = firstTutorialMap(pool); // (cambio 887) nivel 1: siempre el mismo mapa
   if (first) return pool.find((a) => a.key === first) ?? null;
+  const preview = loaded.find((a) => a.key === DEFAULT_1V1_AMBIENTE);
+  if (preview) return preview;
   const k = freshPick('map', pool.map((a) => a.key), () => randomSinglesAmbiente(pool));
   return pool.find((a) => a.key === k) ?? null;
 }

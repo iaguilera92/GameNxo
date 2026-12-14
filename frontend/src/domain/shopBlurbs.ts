@@ -42,7 +42,7 @@ const BLURBS: Record<BlurbKind, Record<string, string>> = {
     jump: 'Salto con onda',
       skate: 'Patinaje sobre hielo',
     lightning: 'Rayo con estela',
-    slowmo: 'Cae como un meteoro', // (09-12-2026) METEORO (antes TIEMPO LENTO, mismo id)
+    slowmo: 'Cae envuelto en fuego', // (14-12-2026) IMPACTO (antes METEORO y, antes, TIEMPO LENTO; mismo id)
     flash: 'Círculo de luz y revés',
     wings: 'Vuela con alas de fuego',
   },

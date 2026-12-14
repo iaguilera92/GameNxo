@@ -49,7 +49,7 @@ import { getProfile } from '../logic/Profile';
 import type { DefensivePower } from '../domain/defensivePowers';
 import { type SmashPower, smashArmedGlow } from '../domain/smashPowers';
 import { SMASH_LOOK, smashCine } from './smashFx';
-import { INFERNO_LOOK, InfernoFire, type FxElement, type InfernoElement, infernoCine, infernoImpactFx, infernoSound, playUltiFile, specialUltiSound } from './InfernoFx';
+import { APOC_COVER_DEPTH, INFERNO_LOOK, InfernoFire, type FxElement, type InfernoElement, infernoCine, infernoImpactFx, infernoSound, playUltiFile, specialUltiSound } from './InfernoFx';
 import { bounceImpactFx, defensiveImpactFx, infernoGroundFx, powerImpactFx, queueBounceFx, queueDefensiveImpactFx, queueSpecialImpactFx, queueStunImpactFx, queueUltiImpactFx, specialImpactFx, ultiImpactFx } from './ImpactFx';
 import { playImpact, playServeImpact, queueHitFx } from './shotFx';
 import { METEOR, METEOR_PREP, METEOR_PREP_S, applySuperJump, meteorLand, meteorPose, meteorTakeoff, meteorTrail } from './meteorFx';
@@ -72,6 +72,8 @@ const DEMO_PET_SIDE_Y = 58;
  */
 const DOG_PJ = DOG_DEF_PJ; // (09-12-2026, usuario) mascota más lenta (520) pero siempre antes que él; su carrera más lenta (el partido usa el mismo)
 /** cámara de la EMBESTIDA: se acerca a la pelota y vuelve (zoom extra y cuánto se centra en ella), penumbra y estela ancha de la devolución */
+/** (14-12-2026, usuario) IMPACTO (id slowmo): oscuridad de la preparación, la misma del partido (MeteorCtl: darken 0,9) */
+const METEOR_DARK = 0.9;
 const DOG_CAM = { zoom: 0.55, center: 0.75, dark: 0.55, trailK: 1.9 };
 
 /**
@@ -457,9 +459,11 @@ class DefensiveDemo implements PowerDemo {
       if (special.kind === 'smash') {
         this.smoke = new SmokeTrail(this.st);
         this.elFx = new SmashElementFx(this.st);
-        this.elFx.projectileScale = 1.8;
       }
-      if (special.kind === 'inferno') this.fireBall = new InfernoFire(this.st);
+      if (special.kind === 'inferno') {
+        this.fireBall = new InfernoFire(this.st);
+        this.fireBall.apocCoverBase = APOC_COVER_DEPTH;
+      }
       if (special.kind !== 'charge') this.cine = new SmashCinematic(this.st);
       this.ballC.setVisible(false);
       this.ballShadow.setVisible(false);
@@ -612,6 +616,7 @@ class DefensiveDemo implements PowerDemo {
     this.netView.update(); // la red solo se redibuja mientras ondula
     this.renderBall();
     placeActor(this.pl, this.pa);
+    if (this.apoc?.lit) this.pl.setDepth(9002.5); // (14-12-2026, usuario) APOCALIPSIS: placeActor lo devolvía a su profundidad normal y la bola de energía (9002,4) lo tapaba
     this.renderPet(realDt);
     // EMBESTIDA: la cámara se acerca y se aleja (seno 0 → 1 → 0) en lo que dura la pausa hasta el cabezazo (tiempo real: el mundo está quieto)
     const dr = this.dogRun;
@@ -1667,6 +1672,12 @@ class DefensiveDemo implements PowerDemo {
       applySuperJump(this.pl, 0, jump);
       this.snd('jump-super-smash', 0.55); // (10-12-2026, usuario) el sonido del salto del SUPER SMASH
     };
+    // (14-12-2026, usuario) IMPACTO: al empezar la pantalla se pone opaca (como defDim en el partido): solo se ven los personajes, la pelota y los efectos; se aclara al despegar
+    if (prepS) {
+      this.dk ??= new EnergyCineFx(this.st);
+      this.darkWant = METEOR_DARK;
+      this.darkOn = true;
+    }
     if (!prepS) takeoff();
     let f1 = false;
     let landed = false;
@@ -1686,7 +1697,10 @@ class DefensiveDemo implements PowerDemo {
           }
           return;
         }
-        if (was < 0) takeoff();
+        if (was < 0) {
+          this.darkWant = 0;
+          takeoff();
+        }
         const k = Math.min(1, t / dur);
         const po = meteorPose(from, to, k);
         this.pa.x = po.x;
@@ -1707,6 +1721,7 @@ class DefensiveDemo implements PowerDemo {
         }
       },
       cleanup: () => {
+        this.darkWant = 0;
         this.pl.releaseRemate();
         this.pa.lift = 0;
       },
@@ -2500,6 +2515,14 @@ class DefensiveDemo implements PowerDemo {
     const q = project(this.machineX, LAT_C + APOC_M2_DY);
     const ks = q.s * VIEW.CHAR_K;
     apocalypseFinalImpact(this.st, q.sx, q.sy - 30 * ks, q.sy, q.s);
+    // (14-12-2026, usuario) la bola de energía se gasta en el choque y queda la pelota normal, visible: sale rebotada hacia arriba y bota
+    this.fireBall?.setApocEnergy(false);
+    this.infernoFlight = false;
+    this.rb?.setPower(false);
+    this.rb?.setKind('lob');
+    this.ball.vx *= 0.4;
+    this.ball.vy = 0;
+    this.ball.vz = 230;
     this.shake(12);
     this.snd('golpe-fuerte', 1);
     for (const o of this.apocPieces) {

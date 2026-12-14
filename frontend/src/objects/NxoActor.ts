@@ -802,6 +802,8 @@ export class NxoActor {
   private serveHit = false;
   /** (cambio 846, usuario) pose de carga y golpe de REVÉS aunque se vea de frente (solo lo pide el tutorial nivel 1, P1) */
   forceBackhand = false;
+  /** (14-12-2026, usuario) el revés cargado NO alterna con backhand-power-alt (SAMURAI: solo el sprite de siempre) */
+  noBackhandAlt = false;
   /** (cambio 828) rival del tutorial: suelta la pelota en el frame 2 del saque y el resto de la subida dura `tossRiseS` */
   private tossRelease?: () => void;
   private tossRiseS = 0;
@@ -1313,7 +1315,7 @@ export class NxoActor {
     if (alternateForehand && forcedAlternate === undefined) this.nextSpecialForehandAlt = !this.nextSpecialForehandAlt;
     const altBackhandInfo = this.P.hits.animations[ALT_BACKHAND];
     const altBackhandKey = hitKey(ALT_BACKHAND, this.P.key);
-    const useBackhandAlt = this.hits && anim === 'backhand-power' && !inferno && !useVolley && !!altBackhandInfo
+    const useBackhandAlt = this.hits && !this.noBackhandAlt && anim === 'backhand-power' && !inferno && !useVolley && !!altBackhandInfo
       && this.scene.anims.exists(altBackhandKey) && Math.random() < 0.5;
     const { key, info } = useBackhandAlt ? { key: altBackhandKey, info: altBackhandInfo } : useAlt ? { key: altKey, info: useAlt } : inferno
       ? { key: infernoKey(this.P.key), info: this.P.inf.animations['inferno-swing'] }

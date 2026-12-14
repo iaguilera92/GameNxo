@@ -38,7 +38,7 @@ export const DEFENSIVE_POWERS: DefensivePowerDef[] = [
   { id: 'wings', name: 'ALAS DE FUEGO', desc: 'Te salen alas de fuego y vuelas en arco hasta la pelota soltando plumas encendidas; caes con una explosión de fuego y la devuelves.', color: 0xff7a1a, css: '#ffd0a0' },
   // (18-11-2026) DEFENSIVO LEGENDARIO (precio de toda legendaria). (09-12-2026, usuario) METEORO reemplaza a TIEMPO LENTO: mismo id ('slowmo', no se
   // cambia nunca: lo comprado se conserva), otro nombre y otro movimiento (fx/meteorFx.ts)
-  { id: 'slowmo', name: 'METEORO', desc: 'Saltas altísimo y caes sobre la pelota como un meteoro de fuego: el impacto sacude la cancha y la devuelves.', color: 0xff6a1a, css: '#ffc59a' },
+  { id: 'slowmo', name: 'IMPACTO', /* (14-12-2026, usuario) antes METEORO (id y movimiento no cambian) */ desc: 'Saltas altísimo y caes sobre la pelota envuelto en fuego: el impacto sacude la cancha y la devuelves.', color: 0xff6a1a, css: '#ffc59a' },
   { id: 'flash', name: 'SAMURAI', desc: 'Congela la jugada, envuelve la pelota con un círculo de luz y reaparece para devolverla de revés.', color: 0xe9ccff, css: '#f6eaff' },
   // (usuario) EMBESTIDA: DEFENSIVO ÉPICO del PERRO (id fijo 'perro'; hojas perro-dash y perro-embestida). Solo en MASCOTAS
   { id: 'perro', name: 'EMBESTIDA', desc: 'Se congela la jugada: James corre hasta la pelota y la devuelve de un coletazo.', color: 0xffb347, css: '#ffd9a0', pet: 'perro' },

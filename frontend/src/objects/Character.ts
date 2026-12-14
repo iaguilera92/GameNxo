@@ -786,6 +786,11 @@ export class Character extends Phaser.GameObjects.Container {
     if (this.nxo) this.nxo.forceBackhand = on;
   }
 
+  /** (14-12-2026, usuario) SAMURAI: su devolución de revés no usa el sprite nuevo (backhand-power-alt), solo el de siempre */
+  setNoBackhandAlt(on: boolean) {
+    if (this.nxo) this.nxo.noBackhandAlt = on;
+  }
+
   /** (cambio 821) contacto del saque: el clip pasa al frame de impacto en el mismo instante del golpe físico */
   serveContact() {
     this.nxo?.serveContact();

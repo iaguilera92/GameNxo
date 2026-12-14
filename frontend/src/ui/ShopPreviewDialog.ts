@@ -337,9 +337,21 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
     loading.setVisible(false);
     if (o.rarity === 'apocalipsis') {
       // APOCALIPSIS: en la Tienda se mantiene el diálogo con el meteorito; VISUALIZAR abre la demostración a pantalla completa.
+      // (14-12-2026, usuario) igual que en PERSONALIZAR (PowerDialog.createDemoWhenReady): la pantalla completa se abre cuando ya están TODAS las hojas
+      // de tu personaje (de espaldas, con sus golpes) y registradas sus animaciones. Antes abría de inmediato y, si la carga en segundo plano no
+      // había terminado, el personaje no hacía los sprites del poder (agachado, salto, remate)
+      const apocBack = sheetFor(getProfile().skin, 'back');
+      const runFull = () => {
+        if (fullClose || closed) return;
+        registerNxoAnims(scene);
+        fullClose = openFullscreenDemo(scene, `EN ACCIÓN · ${o.name}`, (pa, out, inn) => o.demo(pa, out, inn), () => (fullClose = null));
+      };
       const openFull = () => {
         if (fullClose || closed) return;
-        fullClose = openFullscreenDemo(scene, `EN ACCIÓN · ${o.name}`, (pa, out, inn) => o.demo(pa, out, inn), () => (fullClose = null));
+        if (!apocBack || sheetLoaded(scene, apocBack)) return runFull();
+        queueNxoSpriteLoads(scene.load, sheetsOf([[getProfile().skin, 'back']]));
+        scene.load.once(Phaser.Loader.Events.COMPLETE, runFull);
+        if (!scene.load.isLoading()) scene.load.start();
       };
       const preview = apocalypseVisualize(scene, sx + sw / 2, sy + sh / 2, sw, sh, openFull);
       const frameIndex = panel.list.indexOf(frame);

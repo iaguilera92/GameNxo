@@ -2,7 +2,7 @@ import { slideAlert } from '../ui/slideAlert';
 import { playOp } from '../net/gameOps';
 import { isDevMode, PRODUCTION } from '../domain/devMode';
 import { isUnlocked } from '../domain/unlocks';
-import { loadBackViewLater } from '../objects/NxoActor';
+import { loadBackViewLater, registerNxoAnims } from '../objects/NxoActor';
 import { GUIDE, guidedStep } from '../domain/tutorial';
 import { markTutorialSeen } from '../domain/operations';
 import { getProfile, setDefensive } from '../logic/Profile';
@@ -105,7 +105,7 @@ const INFO = {
   },
   defensive: {
     title: 'HABILIDADES DEFENSIVAS',
-    text: `El DEFENSIVO te ayuda a llegar a pelotas lejanas y se recarga cada ${DASH_COOLDOWN} segundos.\n\nCada habilidad cambia lo que hace: el DASH (gratis) es un sprint hasta la pelota, el DESTELLO te teletransporta, la SOMBRA cambia tu lugar con un clon, el SUPERSALTO salta hasta ella, el PATINAJE patina dejando un camino de hielo, el RELÁMPAGO (épico) te vuelve un rayo azul neón que deja rayos en el suelo y el METEORO (legendario) salta altísimo y cae sobre la pelota como un meteoro de fuego. Todas devuelven asegurado y se recargan igual.\n\nLa Tienda muestra 3 a la vez y cambia la selección cada 12 horas.`,
+    text: `El DEFENSIVO te ayuda a llegar a pelotas lejanas y se recarga cada ${DASH_COOLDOWN} segundos.\n\nCada habilidad cambia lo que hace: el DASH (gratis) es un sprint hasta la pelota, el DESTELLO te teletransporta, la SOMBRA cambia tu lugar con un clon, el SUPERSALTO salta hasta ella, el PATINAJE patina dejando un camino de hielo, el RELÁMPAGO (épico) te vuelve un rayo azul neón que deja rayos en el suelo y el IMPACTO (legendario) salta altísimo y cae sobre la pelota envuelto en fuego. Todas devuelven asegurado y se recargan igual.\n\nLa Tienda muestra 3 a la vez y cambia la selección cada 12 horas.`,
   },
   zone: {
     title: 'ZONA',
@@ -207,6 +207,7 @@ export class ShopScene extends Phaser.Scene {
   }
 
   create() {
+    registerNxoAnims(this); // (14-12-2026) como PERSONALIZAR: las animaciones de los personajes ya cargados, listas para las demos EN ACCIÓN
     loadBackViewLater(this, getProfile().skin); // (26-11-2026) tu personaje de espaldas para las demos EN ACCIÓN, sin frenar la pantalla
     const W = this.scale.width;
     restartOnResize(this);
@@ -1376,7 +1377,7 @@ export class ShopScene extends Phaser.Scene {
           c.add(sp);
           this.tweens.add({ targets: sp, x: Math.cos(a) * d, y: cy + Math.sin(a) * d, angle: 180, alpha: 0, scale: 0.4, duration: Phaser.Math.Between(420, 700), ease: 'Cubic.easeOut', onComplete: () => sp.destroy() });
         }
-        sfx(this, isTopRarity(it.rarity) ? 'ulti-legendaria-1' : 'equipar', 0.7);
+        sfx(this, 'equipar', 0.7); // (14-12-2026, usuario) sin el sonido de impacto de la ULTI (ulti-legendaria-1) al dar vuelta la carta: suena igual que las demás
         if (gained) {
           sfx(this, 'exp-simple');
           this.flyUltiXp(c.x, c.y + this.body.y + h * 0.42);

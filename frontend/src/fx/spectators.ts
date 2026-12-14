@@ -52,12 +52,20 @@ interface SpectatorSet {
 const SETS: Record<string, SpectatorSet> = {
   'ambiente-bronce-club': {
     key: 'spect-club', meta: CLUB, h: 70, fps: 6,
-    // Los abuelos van sentados juntos en la grada frontal; la mujer lateral mira el partido con el teléfono en la mano.
+    // Escalones centrales y bancos laterales, en los 977 px lógicos del ambiente.
     seats: [
-      { row: 0, x: 380, y: 650, flip: false, every: [7000, 14000], clap: true, size: 0.72 },
-      { row: 1, x: 520, y: 650, flip: true, every: [7000, 14000], clap: true, size: 0.72 },
-      { row: 2, x: 145, y: 697, flip: false, every: [5000, 11000], size: 0.58 },
-      { row: 3, x: 850, y: 620, flip: true, every: [5000, 10000], size: 0.62 },
+      { row: 0, x: 430, y: 680, flip: false, every: [7000, 14000], clap: true, size: 0.72 },
+      { row: 1, x: 535, y: 680, flip: true, every: [7000, 14000], clap: true, size: 0.72 },
+      { row: 2, x: 95, y: 665, flip: false, every: [5000, 11000], size: 1.1 }, // sentada sobre el banco izquierdo, lejos de la maceta
+      { row: 3, x: 210, y: 880, flip: false, every: [5000, 10000], size: 1.15 }, // mujer que anota, junto a la red del lado izquierdo
+    ],
+  },
+  'ambiente-bronce-escolar': {
+    key: 'spect-club', meta: CLUB, h: 70, fps: 6,
+    // Los bancos quedan fuera del recorte central del teléfono: las personas van de pie junto a la valla.
+    seats: [
+      { row: 3, x: 255, y: 690, flip: false, every: [7000, 14000], size: 0.62 },
+      { row: 3, x: 720, y: 690, flip: true, every: [7000, 14000], size: 0.62 },
     ],
   },
   'ambiente-1': {
@@ -117,7 +125,7 @@ function rivalHeightAt(sy: number): number {
 export function queueSpectators(load: Phaser.Loader.LoaderPlugin, ambiente: string) {
   const set = SETS[ambiente];
   if (set && !load.textureManager.exists(set.key)) load.spritesheet(set.key, set.meta.file, { frameWidth: set.meta.cell.w, frameHeight: set.meta.cell.h });
-  if (ambiente === 'ambiente-bronce-club' && !load.textureManager.exists('club-dog')) load.spritesheet('club-dog', 'assets/mascotas/perro-quieto.webp', { frameWidth: 192, frameHeight: 192 });
+  if (ambiente === 'ambiente-bronce-club' && !load.textureManager.exists('club-morita')) load.image('club-morita', 'assets/mascotas/morita-bloqueada.png');
 }
 
 /** Pone los espectadores. Devuelve cheer(): los que aplauden hacen su movimiento (llamarlo al ganarse un punto); null si no hay. */
@@ -154,11 +162,10 @@ export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { le
       });
     next();
   }
-  if (ambiente === 'ambiente-bronce-club' && scene.textures.exists('club-dog')) {
-    const dog = scene.add.sprite(img.left + 430 * img.s, img.top + 720 * img.s, 'club-dog', 0)
-      .setOrigin(0.5, 1).setScale(0.36 * img.s).setFlipX(true).setDepth(-19.5);
-    if (!scene.anims.exists('club-dog-idle')) scene.anims.create({ key: 'club-dog-idle', frames: scene.anims.generateFrameNumbers('club-dog', { start: 0, end: 7 }), frameRate: 5, repeat: -1 });
-    dog.play('club-dog-idle');
+  if (ambiente === 'ambiente-bronce-club' && scene.textures.exists('club-morita')) {
+    const dog = scene.add.image(img.left + 558 * img.s, img.top + 680 * img.s, 'club-morita')
+      .setOrigin(0.5, 1).setDepth(-19.5);
+    dog.setScale((25 * img.s) / dog.height); // mitad del alto visible de la abuela sentada (fila 1)
   }
   if (!clappers.length) return null;
   return () => {

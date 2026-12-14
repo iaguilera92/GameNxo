@@ -475,7 +475,8 @@ const apocImpactPool = new WeakMap<Phaser.Scene, EnergyImpactFx>();
 export function apocalypseFinalImpact(scene: Phaser.Scene, x: number, y: number, feetY: number, k: number) {
   let fx = apocImpactPool.get(scene);
   if (!fx) {
-    fx = new EnergyImpactFx(scene);
+    // (14-12-2026, usuario) la explosión final va POR ENCIMA de la bola de energía roja (esta se dibuja en 9010 + su profundidad: InfernoFx APOC_COVER_DEPTH)
+    fx = new EnergyImpactFx(scene, 12000);
     apocImpactPool.set(scene, fx);
   }
   fx.play(x, y, feetY, k, { col: APOC_ENERGY_COL, boost: 1.5 });

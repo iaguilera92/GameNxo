@@ -137,7 +137,7 @@ const BASE_ITEMS: ShopItem[] = [
   { id: 'defensive:lightning', kind: 'defensive', name: 'Relámpago', price: 85, clp: 2490, minLevel: 1, available: true },
   { id: 'defensive:wings', kind: 'defensive', name: 'Alas de Fuego', price: 85, clp: 2490, minLevel: 1, available: true }, // (12-12-2026) ÉPICO, junto a RELÁMPAGO
   // (18-11-2026) TIEMPO LENTO: primer DEFENSIVO LEGENDARIO (precio de toda legendaria: LEGENDARY_PRICE)
-  { id: 'defensive:slowmo', kind: 'defensive', name: 'Meteoro', price: 130, clp: 2990, minLevel: 1, available: true }, // (09-12-2026) antes TIEMPO LENTO (mismo id)
+  { id: 'defensive:slowmo', kind: 'defensive', name: 'Impacto', price: 130, clp: 2990, minLevel: 1, available: true }, // (09-12-2026) antes TIEMPO LENTO (mismo id)
   { id: 'defensive:flash', kind: 'defensive', name: 'Samurai', price: 130, clp: 2990, minLevel: 1, available: true },
   // (usuario) EMBESTIDA: DEFENSIVO ÉPICO del PERRO. Solo se vende en MASCOTAS (petOnly: fuera de la rotación de la Tienda y del Pase)
   { id: 'defensive:perro', kind: 'defensive', name: 'Embestida', price: 85, clp: 2490, minLevel: 1, available: true, petOnly: true },

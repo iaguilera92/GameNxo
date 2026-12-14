@@ -241,7 +241,7 @@ export class ApocalipsisCtl {
     s.x = run.pb.x;
     s.y = run.pb.y;
     s.z = run.pb.z;
-    this.m.ui.set('apoc', { ballBoost: this.apoc?.lit ? 9003 : 0 }); // (paso 7) sobre el negro mientras vuelve la luz
+    this.m.ui.set('apoc', { ballBoost: this.apoc?.lit && (run.done[1] & 2) === 0 ? 9003 : 0 }); // (14-12-2026, usuario) con la bola de energía del golpe final, sin realce: la energía va bajo el personaje y tapa la pelota // (paso 7) sobre el negro mientras vuelve la luz
     this.m.ball.render(dt);
     // (14-12-2026, usuario) antes del golpe final, el ARO rojo que se cierra sobre la pelota (llega justo al golpear)
     {

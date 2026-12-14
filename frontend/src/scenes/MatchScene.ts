@@ -184,6 +184,7 @@ import { SlowDashCtl } from './match/powers/SlowDashCtl';
 import { MeteorCtl } from './match/powers/MeteorCtl';
 import { DefDim } from './match/powers/DefDim';
 import { SamuraiCtl } from './match/powers/SamuraiCtl';
+import { endPowerFx } from './match/powers/endPowerFx';
 import { HurricaneCtl } from './match/powers/HurricaneCtl';
 import { DogDefenseCtl } from './match/powers/DogDefenseCtl';
 import { SkyCtl } from './match/powers/SkyCtl';
@@ -1767,9 +1768,7 @@ export class MatchScene extends Phaser.Scene {
     if (amb) this.ambienteHint = amb;
     queueAmbiente(this.load, amb);
     if (amb) queueWalkers(this.load, amb);
-    if (!this.doubles && amb === 'ambiente-1') queueSpectators(this.load, 'ambiente-1'); // (21-11-2026, usuario) espectadores en las gradas del barrio
-    if (!this.doubles && amb === 'ambiente-2') queueSpectators(this.load, 'ambiente-2'); // (22-11-2026, usuario) espectadores y perrito en las gradas de la arcilla
-    if (!this.doubles && amb === 'ambiente-bronce-club') queueSpectators(this.load, 'ambiente-bronce-club');
+    if (!this.doubles && amb) queueSpectators(this.load, amb);
     this.load.audio('marcador', 'mp3/marcador.mp3'); // suena completo cada vez que sale el marcador
     // los soundtracks NO se cargan aquí: se pide solo el del ambiente elegido (create) y se libera al salir
     this.load.audio('cargando', 'mp3/cargando.mp3'); // sonido de carga (tiro cargado e INFERNO)
@@ -3977,7 +3976,10 @@ export class MatchScene extends Phaser.Scene {
    */
   private comboCanTap(): boolean {
     if (!this.comboOn() || this.tut.comboTapBlocked()) return false;
-    if (this.paused || this.playerCombo.energy < COMBO.max || this.playerCombo.used || this.phase !== 'rally' || this.lastHitter !== 'bot') return false;
+    if (this.paused || this.playerCombo.energy < COMBO.max || this.playerCombo.used || this.phase !== 'rally') return false;
+    // (14-12-2026, usuario) AGILIDAD: el doble toque también arma el COMBO con la pelota ya tuya en vuelo hacia el rival (lastHitter player): queda activo y se ejecuta cuando el rival la devuelva y esté a tu alcance; las demás pasivas, solo con la pelota del rival
+    const agilityEarly = getProfile().passive.id === 'agility' && this.lastHitter === 'player' && !this.serving;
+    if (this.lastHitter !== 'bot' && !agilityEarly) return false;
     if (this.cineLock || this.comboPause || this.duel || this.remateCine || this.serveBlocked(this.player)) return false;
     if (!this.canCharge() || this.player.ch.pickingUp || this.player.stun > 0) return false;
     return !!getProfile().passive.id;
@@ -9353,6 +9355,8 @@ export class MatchScene extends Phaser.Scene {
     // aspecto del poder y vuelve como pelota normal (antes rebotaba con la bola, la estela y el efecto del elemento)
     if (wasPower) {
       this.ball.setPower(false);
+      this.ball.quietFx = false; // (14-12-2026, usuario) la pelota vuelve a verse al chocar con la pared (APOCALIPSIS: el golpe final la dejaba oculta, sin bola de fuego que la reemplace)
+      this.fire.clear();
       this.ball.setIgnited(false);
       this.ball.setKind('normal');
       this.superFlight = false;
@@ -10172,6 +10176,7 @@ export class MatchScene extends Phaser.Scene {
         s.vy = 0;
         s.vz = 0;
       }
+      endPowerFx(this); // (14-12-2026, usuario) al 2.º bote se acaba la animación del ESPECIAL, la ULTI y el COMBO
     }
   }
 

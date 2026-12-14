@@ -194,8 +194,8 @@ export class SmashElementFx {
   private dark: Phaser.GameObjects.Graphics;
 
   private projectile?: Phaser.GameObjects.Sprite;
-  /** La vista previa agranda las pelotas con sprite propio. */
-  projectileScale = 1;
+  /** (14-12-2026, usuario) tamaño de las pelotas con sprite propio (DRAGÓN, LAVA, KRAKEN…): el de PERSONALIZAR / Tienda manda, así que el partido usa el mismo (antes 1 en el partido y 1,8 en la demostración). */
+  projectileScale = 1.8;
 
   constructor(private scene: Phaser.Scene) {
     this.g = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);

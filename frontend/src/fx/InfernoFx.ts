@@ -11,7 +11,8 @@ import { EnergyBallFx, addEnergyPreview, previewTicker } from './energyBallFx';
 // (14-12-2026, usuario: "un poco más rojo oscuro, con más rayos") rojo más oscuro (antes core 0xfff0e0, light 0xffb08a, cyan 0xff2a14, deep 0x8a0000)
 // (14-12-2026, usuario: "más intenso el rojo") núcleo menos blanco, cuerpo rojo puro y un disco rojo oscuro NORMAL debajo (under)
 /** (cambio 959) la esfera del golpe final del APOCALIPSIS va sobre la pelota realzada (MatchScene le pone depthBoost 9003) */
-const APOC_COVER_DEPTH = 9010;
+/** (14-12-2026) capa de la esfera roja EN ACCIÓN: justo bajo el personaje que remata (9002,5) y sobre la víctima (9002) */
+export const APOC_COVER_DEPTH = 9002.4;
 const APOC_BALL_COL = { core: 0xff8a6a, light: 0xff1800, cyan: 0xd80000, deep: 0x4a0000, under: 0x9a0000 };
 import { HurricaneBallFx, addHurricanePreview, hurricaneBurst } from './hurricaneFx';
 
@@ -1036,6 +1037,8 @@ export class InfernoFire {
     this.apocEnergy = on;
   }
   private apocEnergy = false;
+  /** (14-12-2026, usuario) profundidad fija de la esfera de energía roja (0 = la de la pelota): EN ACCIÓN la pone bajo el personaje (9002,5) y sobre la víctima (9002) */
+  apocCoverBase = 0;
   private apocEnergyFx?: EnergyBallFx;
   /** (cambio 959) disco sólido bajo la esfera del APOCALIPSIS: la pelota real no se ve a través */
   private apocCover?: Phaser.GameObjects.Arc;
@@ -1110,7 +1113,7 @@ export class InfernoFire {
       // (cambio 959, usuario: "en el golpe final del APOCALIPSIS se ve la pelota; la energía debe cubrirla más denso") la pelota real va con
       // realce (9003, sobre el negro) y la esfera se dibujaba debajo, a su profundidad normal: ahora por encima (APOC_COVER_DEPTH) y con un
       // núcleo SÓLIDO (sin ADD) del rojo de la energía que la tapa entera
-      const dd = d + APOC_COVER_DEPTH;
+      const dd = this.apocCoverBase > 0 ? this.apocCoverBase + d * 1e-5 : d; // (14-12-2026, usuario) en el partido, como toda pelota: por posición (el personaje que rematá queda delante si está más abajo); la demostración fija una capa bajo el personaje (apocCoverBase)
       this.apocEnergyFx.draw(dt, air.sx, air.sy, R * ENERGY_BALL_SCALE, dd);
       this.apocCover ??= this.scene.add.circle(0, 0, 10, APOC_BALL_COL.light, 1);
       const pulse = 1 + Math.sin(this.t * 28) * 0.06;

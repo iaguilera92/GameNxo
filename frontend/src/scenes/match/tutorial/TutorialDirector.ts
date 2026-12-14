@@ -15,9 +15,12 @@ import type { BallState } from '../../../objects/Ball';
 import type { Who } from '../types';
 import type { TutorialHooks } from './TutorialHooks';
 import { SP_LOB_CLOCK_MS } from '../constants';
+import { L4 } from './levels/L4';
 
 export class TutorialDirector implements TutorialHooks {
   constructor(private readonly m: MatchScene) {}
+  /** (paso 6) los niveles ya separados (el resto sigue en la escena) */
+  readonly l4 = new L4(this.m);
 
   playerFrozen() {
     const m = this.m;
@@ -27,8 +30,8 @@ export class TutorialDirector implements TutorialHooks {
       m.g9cServeHold() || m.g9SpecialReady() ||
       (m.g9Point() && (m.g9St === 'feed' || m.g9St === 'racket') && m.lastHitter === 'bot' && m.phase === 'rally') ||
       (m.spSt === 'hold' && !!m.spKind()) ||
-      (m.g4Point() === 0 && (m.g4St === 'wait' || m.g4St === 'cine')) ||
-      (m.g4Point() === 1 && m.g4St === 'pre') ||
+      (this.l4.g4Point() === 0 && (this.l4.g4St === 'wait' || this.l4.g4St === 'cine')) ||
+      (this.l4.g4Point() === 1 && this.l4.g4St === 'pre') ||
       (m.g6Point() !== null && (m.g6St === 'uwait' || m.g6St === 'bulti' || m.g6St === 'rpause')) || (m.g7Point() !== null && (m.g7St === 'charge' || m.g7St === 'lmsg' || m.g7St === 'dwait' || m.g7St === 'duel3' || m.g7St === 'bsm')) ||
       (m.spKind() === 'defspecial' && (m.spSt === 'fed' || (m.spSt === 'defwait' && !m.spDefRunning))) ||
       m.l1HideControls() ||
@@ -40,7 +43,7 @@ export class TutorialDirector implements TutorialHooks {
     const m = this.m;
     const g9BotWaiting = m.g9Point() && !m.g9RacketChase(); // la misma cuenta que hace la etapa 'rival'
     return (
-      m.guideBotFrozen() || m.guideBotServeFrozen() || (m.guide === 'spin' && (m.score.played === 0 || m.practicingReturns() || m.l2Won)) || (!!m.spKind() && !m.spBotFree()) || m.g4Point() !== null || (m.g5Point() !== null && !(m.g5Point() === 4 && m.g5St === 'botlob')) || m.g6BotScripted() || m.g7BotScripted() ||
+      m.guideBotFrozen() || m.guideBotServeFrozen() || (m.guide === 'spin' && (m.score.played === 0 || m.practicingReturns() || m.l2Won)) || (!!m.spKind() && !m.spBotFree()) || this.l4.g4Point() !== null || (m.g5Point() !== null && !(m.g5Point() === 4 && m.g5St === 'botlob')) || m.g6BotScripted() || m.g7BotScripted() ||
       g9BotWaiting || m.g9cBotStill() || m.g9cSteering() || m.rtestBotWaits()
     );
   }
@@ -50,7 +53,7 @@ export class TutorialDirector implements TutorialHooks {
     const g5SpReady = m.g5Point() === 3 && m.g5St === 'spwait' && m.time.now - m.g5At >= SP_LOB_CLOCK_MS;
     const g6Lock = (m.g6Point() === 1 || m.g6Point() === 2) && !(m.g6Point() === 1 && m.g6St === 'uwait' && m.g6UltiGate());
     const g7Lock = (m.g7Point() !== null && !m.g7DashReady()) || m.g9cLocked();
-    return (!!m.spKind() && !m.spDefWait()) || m.g4LockAbilities() || (m.g5Point() !== null && !g5SpReady) || g6Lock || g7Lock;
+    return (!!m.spKind() && !m.spDefWait()) || this.l4.g4LockAbilities() || (m.g5Point() !== null && !g5SpReady) || g6Lock || g7Lock;
   }
 
   tapBlocked() {
@@ -60,7 +63,7 @@ export class TutorialDirector implements TutorialHooks {
 
   chargeBlocked() {
     const m = this.m;
-    if (m.g4Point() !== null && (!m.g4ChargeOk() || m.charging)) return true;
+    if (this.l4.g4Point() !== null && (!this.l4.g4ChargeOk() || m.charging)) return true;
     if ((m.g6Point() === 1 || m.g6Point() === 2) && !m.remateCine) return true;
     if (m.g7Point() !== null && !m.g7ChargeOk()) return true;
     return ((m.spSt === 'approach' || m.spSt === 'hold' || m.spSt === 'defwait' || m.spSt === 'approach2') && !!m.spKind()) || m.spSpecialLock();

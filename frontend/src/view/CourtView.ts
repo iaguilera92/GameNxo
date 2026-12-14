@@ -107,7 +107,8 @@ export const AMBIENTES: Ambiente[] = [
   // _temp/respaldo_oficial/ambientes/ambiente-evento-1-1254.png). Muro del fondo medido en la de 1254: valla y 190, borde del muro y 232,
   // pie y 268 (x 1,2249). Cancha de basalto (court 'volcano') con las líneas de halo naranja. Solo sale en EVENTOS (domain/eventosConfig.ts)
   { key: 'ambiente-evento-1', file: 'ambiente-evento-1-alto-hd.webp', w: 977, h: 1610, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 1.1, fixedScale: true, wallBottomY: 216, wallTopY: 180, fenceTopY: 151, surface: 'hard', court: 'volcano', sky: 0x2b1352, footer: 0x1d1b2b, edges: { top: 0x3a1a62, bottom: 0x1d1b2b }, coversControls: true, only: 'evento' },
-  { key: 'ambiente-1-2v2', file: 'ambiente-1-2v2-alto-hd.webp', w: 977, h: 1610, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 1.1, fixedScale: true, anchorY: 274, wallBottomY: 246, wallTopY: 181, fenceTopY: 151, surface: 'hard', court: 'green', sky: 0x2a7ba4, footer: 0x0caf36, edges: { top: 0x2e69c7, bottom: 0x02af3a }, coversControls: true, only: '2v2' }, // footer = verde del pasto de abajo de la imagen
+  // (14-12-2026) Parque 1-2v2 actualizado: se conserva la proporción vertical del arte entregado.
+  { key: 'ambiente-1-2v2', file: 'ambiente-1-2v2-alto-hd.webp', w: 774, h: 2032, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 1.1, fixedScale: true, anchorY: 806, wallBottomY: 806, wallTopY: 704, fenceTopY: 646, surface: 'hard', court: 'green', sky: 0x2a7ba4, footer: 0x0caf36, edges: { top: 0x2e69c7, bottom: 0x02af3a }, coversControls: true, only: '2v2' }, // footer = verde del parque de abajo de la imagen
   { ...FARM_AMBIENTE, key: 'ambiente-granja-2v2', only: '2v2' },
   { ...FARM_AMBIENTE, key: 'ambiente-granja-1v1' },
 ];

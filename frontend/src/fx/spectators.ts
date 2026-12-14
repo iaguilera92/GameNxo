@@ -56,8 +56,8 @@ const SETS: Record<string, SpectatorSet> = {
     seats: [
       { row: 0, x: 430, y: 680, flip: false, every: [7000, 14000], clap: true, size: 0.72 },
       { row: 1, x: 535, y: 680, flip: true, every: [7000, 14000], clap: true, size: 0.72 },
-      { row: 2, x: 95, y: 665, flip: false, every: [5000, 11000], size: 1.1 }, // sentada sobre el banco izquierdo, lejos de la maceta
-      { row: 3, x: 210, y: 880, flip: false, every: [5000, 10000], size: 1.15 }, // mujer que anota, junto a la red del lado izquierdo
+      { row: 2, x: 95, y: 665, flip: false, every: [5000, 11000], size: 1.1 }, // sentada con teléfono, sobre el banco izquierdo
+      { row: 3, x: 850, y: 690, flip: true, every: [5000, 10000], size: 0.62 }, // mujer de pie tomando nota, lado derecho
     ],
   },
   'ambiente-bronce-escolar': {
@@ -125,7 +125,7 @@ function rivalHeightAt(sy: number): number {
 export function queueSpectators(load: Phaser.Loader.LoaderPlugin, ambiente: string) {
   const set = SETS[ambiente];
   if (set && !load.textureManager.exists(set.key)) load.spritesheet(set.key, set.meta.file, { frameWidth: set.meta.cell.w, frameHeight: set.meta.cell.h });
-  if (ambiente === 'ambiente-bronce-club' && !load.textureManager.exists('club-morita')) load.image('club-morita', 'assets/mascotas/morita-bloqueada.png');
+  if (ambiente === 'ambiente-bronce-club' && !load.textureManager.exists('club-dog')) load.spritesheet('club-dog', 'assets/ambientes/perro-club.webp', { frameWidth: 272, frameHeight: 724 });
 }
 
 /** Pone los espectadores. Devuelve cheer(): los que aplauden hacen su movimiento (llamarlo al ganarse un punto); null si no hay. */
@@ -162,10 +162,11 @@ export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { le
       });
     next();
   }
-  if (ambiente === 'ambiente-bronce-club' && scene.textures.exists('club-morita')) {
-    const dog = scene.add.image(img.left + 558 * img.s, img.top + 680 * img.s, 'club-morita')
-      .setOrigin(0.5, 1).setDepth(-19.5);
-    dog.setScale((25 * img.s) / dog.height); // mitad del alto visible de la abuela sentada (fila 1)
+  if (ambiente === 'ambiente-bronce-club' && scene.textures.exists('club-dog')) {
+    const dog = scene.add.sprite(img.left + 600 * img.s, img.top + 680 * img.s, 'club-dog', 0)
+      .setOrigin(0.5, 1).setDepth(-19.5).setScale((45 * img.s) / 724);
+    if (!scene.anims.exists('club-dog-idle')) scene.anims.create({ key: 'club-dog-idle', frames: scene.anims.generateFrameNumbers('club-dog', { start: 0, end: 7 }), frameRate: 5, repeat: -1 });
+    dog.play('club-dog-idle');
   }
   if (!clappers.length) return null;
   return () => {

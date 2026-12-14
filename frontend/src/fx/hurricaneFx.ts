@@ -14,6 +14,10 @@ import { fillCircleLite, strokeArcLite, strokeCircleLite } from '../ui/roundRect
  * Cada efecto usa UN Graphics que se redibuja (sin crear objetos por fotograma).
  */
 export const HURRICANE_COL = { core: 0xffffff, light: 0xfff6b0, gold: 0xffd23f, deep: 0xe0a400, wind: 0xe8fff0, mint: 0x9cf5c8 };
+/** (14-12-2026) colores de la esfera (WindSphereFx) y de su ruptura (sphereBreakFx): los del HURACÁN o, p. ej., los del APOCALIPSIS */
+export type SpherePalette = { core: number; light: number; gold: number; deep: number; wind: number };
+/** (14-12-2026, usuario) APOCALIPSIS: el círculo del smash final ROJO FUERTE (con rayos: WindSphereFx.setPalette(..., true)) */
+export const APOC_SPHERE_COL: SpherePalette = { core: 0xffe2c8, light: 0xff6a3a, gold: 0xff1a0a, deep: 0x8a0000, wind: 0xffb08a };
 /** Arcos superior e inferior de los cuatro cuadros de giro del Tornado. */
 export const TORNADO_SPIN_LIGHTNING = { key: 'tornado-spin-lightning', file: 'assets/tornado-spin-lightning.webp', w: 543, h: 724 } as const;
 // Centro de los arcos visibles en cada celda, sin contar el margen transparente.
@@ -437,9 +441,8 @@ export class TornadoFx {
  * (18-11-2026, usuario) La ESFERA AMARILLA se DESARMA y deja ver al personaje: destello, dos aros que se abren, esquirlas de luz dorada y ráfagas.
  * (x, y) = centro de la esfera; `r` = su radio en pantalla.
  */
-export function sphereBreakFx(scene: Phaser.Scene, x: number, y: number, r: number, depth: number) {
+export function sphereBreakFx(scene: Phaser.Scene, x: number, y: number, r: number, depth: number, C: SpherePalette = HURRICANE_COL) {
   ensureHurricaneFx(scene);
-  const C = HURRICANE_COL;
   const flash = discImg(scene, x, y, r, r, C.light, 0.9, depth + 1);
   grow(scene, flash, 1.8, 1.8, { alpha: 0, duration: 220, ease: 'Quad.easeOut' });
   for (let i = 0; i < 2; i++) {
@@ -473,6 +476,47 @@ export class WindSphereFx {
   private readonly d3: Phaser.GameObjects.Image;
   private readonly core: Phaser.GameObjects.Image;
   private t = 0;
+  /** (14-12-2026) colores y rayos (APOCALIPSIS); por defecto, los del HURACÁN sin rayos */
+  private C: SpherePalette = HURRICANE_COL;
+  private bolts = false;
+  private boltT = 0;
+  private boltPts: { x: number; y: number }[][] = [];
+  setPalette(c: SpherePalette = HURRICANE_COL, bolts = false) {
+    this.C = c;
+    this.bolts = bolts;
+    this.glow.setTint(c.gold);
+    this.d1.setTint(c.deep);
+    this.d2.setTint(c.gold);
+    this.d3.setTint(c.light);
+    this.core.setTint(c.core);
+  }
+  /** rayos en zigzag que salen del borde de la esfera hacia afuera; se renuevan cada ~70 ms (en coordenadas relativas al centro y al radio) */
+  private drawBolts(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, a: number) {
+    if (this.t - this.boltT > 0.07 || !this.boltPts.length) {
+      this.boltT = this.t;
+      this.boltPts = [];
+      const n = 4 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const len = 0.5 + Math.random() * 0.9;
+        const pts: { x: number; y: number }[] = [];
+        for (let k = 0; k <= 5; k++) {
+          const d = 0.92 + (len * k) / 5;
+          const off = k === 0 ? 0 : (Math.random() - 0.5) * 0.35;
+          pts.push({ x: Math.cos(ang + off) * d, y: Math.sin(ang + off) * d });
+        }
+        this.boltPts.push(pts);
+      }
+    }
+    const C = this.C;
+    for (const pts of this.boltPts) {
+      for (const [w, col, al] of [[Math.max(4, r * 0.09), C.gold, 0.5], [Math.max(1.5, r * 0.035), C.core, 0.95]] as const) {
+        g.lineStyle(w, col, al * a).beginPath();
+        pts.forEach((q, k) => (k ? g.lineTo(x + q.x * r, y + q.y * r) : g.moveTo(x + q.x * r, y + q.y * r)));
+        g.strokePath();
+      }
+    }
+  }
   constructor(scene: Phaser.Scene) {
     ensureEnergyGlow(scene);
     ensureDisc(scene);
@@ -490,7 +534,7 @@ export class WindSphereFx {
   /** `solid` (18-11-2026) = 0..1: la esfera se vuelve un CÍRCULO amarillo brillante y macizo (el personaje "se convierte" en ella). */
   draw(dt: number, x: number, y: number, r: number, depth: number, a: number, solid = 0) {
     this.t += dt;
-    const C = HURRICANE_COL;
+    const C = this.C;
     const D = depth + 0.5;
     const g = this.g.clear().setDepth(D + 0.05).setVisible(a > 0.01);
     if (a <= 0.01) return this.hideFills();
@@ -505,6 +549,7 @@ export class WindSphereFx {
       this.put(this.core, x, y, r * 1.2 * p2, 0.9 * k, D + 0.03);
       // (03-12-2026, rendimiento) bordes con pocos tramos (ui/roundRect.ts): este Graphics se redibuja en cada fotograma y cada arco de Phaser son 100 puntos
       strokeCircleLite(g.lineStyle(Math.max(2, r * 0.05), C.light, 0.9 * k), x, y, r * p2);
+      if (this.bolts) this.drawBolts(g, x, y, r * p2, k);
       return;
     }
     const pulse = 1 + 0.05 * Math.sin(this.t * 14);

@@ -79,11 +79,12 @@ export class ComboPauseFx {
   shield: { cx: number; cy: number; r: number } | null = null;
 
   constructor(private scene: Phaser.Scene, private kind: PassiveId, private ch: Phaser.GameObjects.Container, private color: number) {
-    this.g = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
+    // (14-12-2026) 'starOf' = su personaje: el COMBO dividido oculta del panel de arriba lo que va pegado a él (aura, escudo, chispas, estelas)
+    this.g = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD).setData('starOf', ch);
     if (kind === 'resistance') this.pulse();
     if (kind === 'strength' || kind === 'agility' || kind === 'spin' || kind === 'precision') this.g2 = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
     if (kind === 'strength') this.cracks = makeCracks();
-    if (kind === 'spin') this.g3 = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
+    if (kind === 'spin') this.g3 = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD).setData('starOf', ch);
   }
 
   /** (RESISTENCIA) onda de pulso: al activarse y al completar la figura */
@@ -342,6 +343,7 @@ export class ComboPauseFx {
         if (!o.visible || !o.frame || o.alpha <= 0) continue;
         const m = o.getWorldTransformMatrix();
         const img = this.scene.add.image(m.tx, m.ty, o.texture.key, o.frame.name)
+          .setData('starOf', this.ch)
           .setOrigin(o.originX, o.originY)
           .setScale(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d))
           .setFlipX(o.flipX !== m.a < 0)

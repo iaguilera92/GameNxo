@@ -1,0 +1,2 @@
+src/fx/powerDemo.ts(60,10): error TS6133: 'APOC_SPHERE_COL' is declared but its value is never read.
+src/fx/powerDemo.ts(60,41): error TS6133: 'sphereBreakFx' is declared but its value is never read.

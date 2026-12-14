@@ -67,6 +67,9 @@ export const SFX_FILES: Record<string, string> = {
   'ulti-legendaria-1': 'mp3/ulti-legendaria-1.mp3',
   'ulti-legendaria-energia': 'mp3/ulti-legendaria-energia.mp3', // (18-11-2026) golpe final de la ULTI BOLA DE ENERGÍA (antes inferno.mp3) // (18-11-2026) smash final de la ULTI HURACÁN (InfernoFx.infernoSound.impact)
   disparo: 'mp3/disparo.mp3', // (cambio 928, usuario) golpe del COMBO (todas las pasivas; tú, el bot y el rival online)
+  'explosion-meteoro': 'mp3/explosion-meteoro.m4a', // (14-12-2026, usuario) ULTI APOCALIPSIS: el meteorito choca con la cancha (MatchScene.apocStart hook impact, powerDemo); m4a del usuario (104 KB)
+  meteoro: 'mp3/meteoro.m4a',
+  truenos: 'mp3/truenos.mp3', // (14-12-2026, usuario) ULTI METEORO: truenos cuando salen las nubes (fx/apocalipsisCine.ts); 5,7 s; m4a del usuario pasado a mp3 (libmp3lame q5, 77 KB); original en _temp/respaldo_oficial/audio/ // (14-12-2026, usuario) ULTI APOCALIPSIS: el meteorito cayendo (fx/apocalipsisCine.ts: partido, rival online y EN ACCIÓN); m4a del usuario (80 KB), sin ffmpeg para pasarlo a mp3; original en _temp/respaldo_oficial/audio/
   'hit-pixel': 'mp3/hit-pixel.mp3', // (10-12-2026, usuario) el ESPECIAL PIXEL alcanza al rival (ImpactFx.powerImpactFx: tú, el bot y el rival online); original m4a en _temp/respaldo_oficial/audio/
   'jump-super-smash': 'mp3/jump-super-smash.mp3', // (09-12-2026, peso: de .m4a 201 kbps a .mp3 96 kbps; original en _temp/respaldo_oficial/audio/) (09-12-2026, usuario) despegue del salto del SUPER SMASH (defensiveFx.superSmashTakeoff: tú, el bot y el rival online)
 };

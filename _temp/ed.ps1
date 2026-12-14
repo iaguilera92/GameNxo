@@ -1,0 +1,2 @@
+﻿function Ed($f,[scriptblock]$fn){ $p=(Resolve-Path $f).Path; $s=[IO.File]::ReadAllText($p,[Text.Encoding]::UTF8); $n=& $fn $s; if($n -eq $s){ throw "SIN CAMBIO $f" }; [IO.File]::WriteAllText($p,$n,(New-Object Text.UTF8Encoding($false))) }
+function Sub([string]$s,[string]$o,[string]$n){ $nl = if($s.Contains("`r`n")){"`r`n"}else{"`n"}; $o=$o -replace "`r?`n",$nl; $n=$n -replace "`r?`n",$nl; if(-not $s.Contains($o)){ throw "NO: $o" }; return $s.Replace($o,$n) }

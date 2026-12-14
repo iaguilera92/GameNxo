@@ -3,13 +3,14 @@ import Phaser from 'phaser';
 import { FONT } from './theme';
 import { fitText } from './fitText';
 import { arcadeButton } from './modeButtons';
-import { RARITY_LABEL, type ItemRarity, clpLabel } from '../domain/shopCatalog';
+import { RARITY_LABEL, isTopRarity, type ItemRarity, clpLabel } from '../domain/shopCatalog';
 import type { ShopOffer } from '../domain/shopRotation';
 import { RARITY_STYLE } from './rarity';
 import { drawCashIcon } from '../scenes/BattlePassScene';
 import type { DemoRect, PowerDemo } from './PowerDialog';
 import { bakeGraphics } from './bakeGraphics';
 import { tapHint } from './guideFocus';
+import { apocalypseVisualize, openFullscreenDemo } from './fullscreenDemo';
 
 /**
  * VER EN ACCIÓN desde la TIENDA (16-11-2026, pedido del usuario): la misma pantalla "EN ACCIÓN" del selector de PERSONALIZAR (tu personaje contra la
@@ -47,11 +48,16 @@ export interface ShopPreviewOpts {
 export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
   const W = scene.scale.width;
   const H = scene.scale.height;
+  const apoc = o.rarity === 'apocalipsis';
   const root = scene.add.container(0, 0).setDepth(8500);
   let demo: PowerDemo | null = null;
   let prepare: Phaser.Time.TimerEvent | undefined;
   let closed = false;
+  /** (14-12-2026) ULTI APOCALIPSIS: la pantalla completa abierta (su función para cerrarla) */
+  let fullClose: (() => void) | null = null;
   const stopDemo = () => {
+    fullClose?.();
+    fullClose = null;
     prepare?.remove();
     prepare = undefined;
     demo?.destroy();
@@ -72,14 +78,21 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
   panel.add(scene.add.zone(px + pw / 2, py + ph / 2, pw, ph).setInteractive()); // tocar el panel no cierra
   const bg = scene.add.graphics();
   bg.fillStyle(0x000000, 0.45).fillRoundedRect(px + 4, py + 8, pw, ph, 24);
-  bg.fillStyle(0x0b1a3d, 1).fillRoundedRect(px, py, pw, ph, 24);
+  if (apoc) bg.fillGradientStyle(0x190202, 0x190202, 0x4a0905, 0x4a0905, 1).fillRoundedRect(px, py, pw, ph, 24);
+  else bg.fillStyle(0x0b1a3d, 1).fillRoundedRect(px, py, pw, ph, 24);
   // (21-11-2026, usuario) el brillo de la cabecera llega hasta el cuadro EN ACCIÓN (antes terminaba a los 54 px y dejaba una franja más oscura entre el título y el cuadro)
-  bg.fillStyle(0xffffff, 0.06).fillRoundedRect(px + 3, py + 3, pw - 6, 84 - 3, { tl: 21, tr: 21, bl: 0, br: 0 });
-  bg.lineStyle(3, o.color, 1).strokeRoundedRect(px, py, pw, ph, 24);
+  if (!apoc) bg.fillStyle(0xffffff, 0.06).fillRoundedRect(px + 3, py + 3, pw - 6, 84 - 3, { tl: 21, tr: 21, bl: 0, br: 0 });
+  if (apoc) {
+    bg.lineStyle(7, 0x160000, 1).strokeRoundedRect(px, py, pw, ph, 24);
+    bg.lineStyle(3.5, RARITY_STYLE.apocalipsis.main, 1).strokeRoundedRect(px, py, pw, ph, 24);
+    bg.lineStyle(1.2, RARITY_STYLE.apocalipsis.light, 0.7).strokeRoundedRect(px + 4, py + 4, pw - 8, ph - 8, 21);
+  } else bg.lineStyle(3, o.color, 1).strokeRoundedRect(px, py, pw, ph, 24);
   panel.add(bg);
 
   // cabecera: tipo de artículo y rareza
-  const title = scene.add.text(px + pw / 2, py + 40, o.kindLabel, { fontFamily: FONT, fontSize: '28px', color: '#ffffff' }).setOrigin(0.5).setLetterSpacing(2);
+  const title = apoc
+    ? scene.add.text(px + 30, py + 40, o.kindLabel, { fontFamily: FONT, fontSize: '28px', color: '#ffffff' }).setOrigin(0, 0.5).setLetterSpacing(2)
+    : scene.add.text(px + pw / 2, py + 40, o.kindLabel, { fontFamily: FONT, fontSize: '28px', color: '#ffffff' }).setOrigin(0.5).setLetterSpacing(2);
   fitText(title, pw - 140);
   panel.add(title);
 
@@ -91,7 +104,7 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
   };
   dim.on('pointerup', close);
   const xg = scene.add.graphics({ x: px + pw - 38, y: py + 40 });
-  xg.lineStyle(9, 0x06112b, 1).lineBetween(-11, -11, 11, 11).lineBetween(11, -11, -11, 11);
+  xg.lineStyle(9, apoc ? 0x210302 : 0x06112b, 1).lineBetween(-11, -11, 11, 11).lineBetween(11, -11, -11, 11);
   xg.lineStyle(5, 0xffffff, 1).lineBetween(-11, -11, 11, 11).lineBetween(11, -11, -11, 11);
   const xHit = scene.add.zone(px + pw - 38, py + 40, 60, 60).setInteractive({ useHandCursor: true });
   xHit.on('pointerup', close);
@@ -103,7 +116,8 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
   const sw = pw;
   const sh = tvH;
   const tv = scene.add.graphics();
-  tv.fillStyle(0x040a1a, 1).fillRect(sx, sy, sw, sh);
+  if (apoc) tv.fillGradientStyle(0x190202, 0x190202, 0x4a0905, 0x4a0905, 1).fillRect(sx, sy, sw, sh);
+  else tv.fillStyle(0x040a1a, 1).fillRect(sx, sy, sw, sh);
   panel.add(tv);
   const maskG = scene.make.graphics({}, false);
   maskG.fillRect(sx, sy, sw, sh);
@@ -179,17 +193,17 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
       if (discount) previousPrice(c.x, discount.originalPrice.toLocaleString('es-CL'), discount.percent);
       const g = scene.add.graphics();
       const dim = o.priceDim;
-      g.fillStyle(0x0a1638, 1).fillRoundedRect(-bw / 2 - 3, -h / 2 - 3, bw + 6, h + 6, h / 2 + 3);
-      g.fillStyle(dim ? 0x5a4a20 : 0xf29a0c, 1).fillRoundedRect(-bw / 2, -h / 2, bw, h, h / 2);
-      g.fillStyle(dim ? 0x6e5c2a : 0xffcc1f, 1).fillRoundedRect(-bw / 2 + 4, -h / 2 + 3, bw - 8, h * 0.55, { tl: h / 2 - 3, tr: h / 2 - 3, bl: 12, br: 12 });
+      g.fillStyle(apoc ? 0x260403 : 0x0a1638, 1).fillRoundedRect(-bw / 2 - 3, -h / 2 - 3, bw + 6, h + 6, h / 2 + 3);
+      g.fillStyle(apoc ? (dim ? 0x50100c : 0xb51c15) : dim ? 0x5a4a20 : 0xf29a0c, 1).fillRoundedRect(-bw / 2, -h / 2, bw, h, h / 2);
+      g.fillStyle(apoc ? (dim ? 0x611611 : 0xe23b2d) : dim ? 0x6e5c2a : 0xffcc1f, 1).fillRoundedRect(-bw / 2 + 4, -h / 2 + 3, bw - 8, h * 0.55, { tl: h / 2 - 3, tr: h / 2 - 3, bl: 12, br: 12 });
       g.fillStyle(0xffffff, dim ? 0.08 : 0.3).fillRoundedRect(-bw / 2 + 30, -h / 2 + 7, bw - 60, 8, 4);
       // insignia circular (azul oscuro) con el billete
       const bx = -bw / 2 + h / 2;
-      g.fillStyle(0x0a1638, 1).fillCircle(bx, 0, h / 2 - 7);
-      g.lineStyle(3, dim ? 0x8a7840 : 0xffe680, 1).strokeCircle(bx, 0, h / 2 - 7);
+      g.fillStyle(apoc ? 0x380604 : 0x0a1638, 1).fillCircle(bx, 0, h / 2 - 7);
+      g.lineStyle(3, apoc ? 0xff8a79 : dim ? 0x8a7840 : 0xffe680, 1).strokeCircle(bx, 0, h / 2 - 7);
       let icon: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
       const ck = o.price! > 1 && scene.textures.exists('cash-pack') ? 'cash-pack' : 'cash-1';
-      if (o.rarity === 'legendaria' && scene.textures.exists('cash-3')) {
+      if (isTopRarity(o.rarity) && scene.textures.exists('cash-3')) {
         // (03-12-2026, usuario) LEGENDARIO (muy caro): el icono de MUCHO dinero (el del paquete de 2000), algo más grande que la insignia
         const src = scene.textures.get('cash-3').getSourceImage() as { width: number; height: number };
         const k = 50 / Math.max(src.width, src.height);
@@ -198,8 +212,8 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
       else drawCashIcon((icon = scene.add.graphics({ x: bx, y: 0 })), 0.85);
       const tx = bx + h / 2 - 2;
       const area = bw - (tx + bw / 2) - 16;
-      const t1 = scene.add.text(tx + area / 2, -16, 'COMPRAR', { fontFamily: FONT, fontSize: '13px', color: dim ? '#c9b98a' : '#7a4a00' }).setOrigin(0.5).setLetterSpacing(2);
-      const t2 = scene.add.text(tx + area / 2, 9, o.price!.toLocaleString('es-CL'), { fontFamily: FONT, fontSize: '30px', color: dim ? '#c9b98a' : '#0a1638' }).setOrigin(0.5);
+      const t1 = scene.add.text(tx + area / 2, -16, 'COMPRAR', { fontFamily: FONT, fontSize: '13px', color: apoc ? (dim ? '#d49b96' : '#ffe4df') : dim ? '#c9b98a' : '#7a4a00' }).setOrigin(0.5).setLetterSpacing(2);
+      const t2 = scene.add.text(tx + area / 2, 9, o.price!.toLocaleString('es-CL'), { fontFamily: FONT, fontSize: '30px', color: apoc ? '#ffffff' : dim ? '#c9b98a' : '#0a1638' }).setOrigin(0.5);
       fitText(t2, area);
       c.add([g, icon, t1, t2]);
       press(c, () => {
@@ -229,20 +243,20 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
       { x: -hw - ox, y: hh + ox - cut },
       { x: -hw - ox, y: -hh - ox + cut },
     ].map((p) => ({ x: p.x * k, y: p.y }));
-    rg.fillStyle(0x0a1638, 1).fillPoints(poly(3, 1), true);
-    rg.fillStyle(0x1f9a3c, 1).fillPoints(poly(0, 1), true);
-    rg.fillStyle(0x4cd964, 1).fillPoints([{ x: -hw + cut, y: -hh }, { x: hw - cut, y: -hh }, { x: hw, y: -hh + cut }, { x: hw, y: 2 }, { x: -hw, y: 2 }, { x: -hw, y: -hh + cut }], true);
+    rg.fillStyle(apoc ? 0x260403 : 0x0a1638, 1).fillPoints(poly(3, 1), true);
+    rg.fillStyle(apoc ? 0x85130e : 0x1f9a3c, 1).fillPoints(poly(0, 1), true);
+    rg.fillStyle(apoc ? 0xc92720 : 0x4cd964, 1).fillPoints([{ x: -hw + cut, y: -hh }, { x: hw - cut, y: -hh }, { x: hw, y: -hh + cut }, { x: hw, y: 2 }, { x: -hw, y: 2 }, { x: -hw, y: -hh + cut }], true);
     rg.fillStyle(0xffffff, 0.28).fillRoundedRect(-hw + 90, -hh + 6, bw - 130, 8, 4);
     // talonera oscura con borde inclinado + línea punteada
     const sw = 64;
-    rg.fillStyle(0x0f5a24, 1).fillPoints([{ x: -hw + cut, y: -hh }, { x: -hw + sw + 12, y: -hh }, { x: -hw + sw - 12, y: hh }, { x: -hw + cut, y: hh }, { x: -hw, y: hh - cut }, { x: -hw, y: -hh + cut }], true);
-    for (let k = 0; k < 6; k++) rg.fillStyle(0xbff5c8, 0.9).fillRect(-hw + sw + 12 - (24 * (8 + k * 10)) / h - 5, -hh + 6 + k * 10, 3, 5);
-    const dollar = scene.add.text(-hw + 30, 0, '$', { fontFamily: FONT, fontSize: '38px', color: '#d8ffe0', stroke: '#06381a', strokeThickness: 5 }).setOrigin(0.5);
+    rg.fillStyle(apoc ? 0x4a0805 : 0x0f5a24, 1).fillPoints([{ x: -hw + cut, y: -hh }, { x: -hw + sw + 12, y: -hh }, { x: -hw + sw - 12, y: hh }, { x: -hw + cut, y: hh }, { x: -hw, y: hh - cut }, { x: -hw, y: -hh + cut }], true);
+    for (let k = 0; k < 6; k++) rg.fillStyle(apoc ? 0xffb9ae : 0xbff5c8, 0.9).fillRect(-hw + sw + 12 - (24 * (8 + k * 10)) / h - 5, -hh + 6 + k * 10, 3, 5);
+    const dollar = scene.add.text(-hw + 30, 0, '$', { fontFamily: FONT, fontSize: '38px', color: apoc ? '#ffe0dc' : '#d8ffe0', stroke: apoc ? '#430704' : '#06381a', strokeThickness: 5 }).setOrigin(0.5);
     const rtx = -hw + sw + 12;
     const rarea = hw - rtx - 14;
-    const r1 = scene.add.text(rtx + rarea / 2, -16, 'PRÓXIMAMENTE', { fontFamily: FONT, fontSize: '13px', color: '#0d4a1f' }).setOrigin(0.5).setLetterSpacing(1);
+    const r1 = scene.add.text(rtx + rarea / 2, -16, 'PRÓXIMAMENTE', { fontFamily: FONT, fontSize: '13px', color: apoc ? '#ffd0ca' : '#0d4a1f' }).setOrigin(0.5).setLetterSpacing(1);
     fitText(r1, rarea);
-    const r2 = scene.add.text(rtx + rarea / 2, 9, clpLabel(o.clp), { fontFamily: FONT, fontSize: '26px', color: '#ffffff', stroke: '#0a3a18', strokeThickness: 5 }).setOrigin(0.5);
+    const r2 = scene.add.text(rtx + rarea / 2, 9, clpLabel(o.clp), { fontFamily: FONT, fontSize: '26px', color: '#ffffff', stroke: apoc ? '#430704' : '#0a3a18', strokeThickness: 5 }).setOrigin(0.5);
     fitText(r2, rarea);
     rc.add([rg, dollar, r1, r2]);
     press(rc, () => o.onBuyReal());
@@ -250,8 +264,67 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
   }
   // el borde del diálogo por encima de la pantalla (que va de borde a borde y lo tapaba por los lados)
   const frame = scene.add.graphics();
-  frame.lineStyle(3, o.color, 1).strokeRoundedRect(px, py, pw, ph, 24);
+  if (apoc) {
+    frame.lineStyle(7, 0x160000, 1).strokeRoundedRect(px, py, pw, ph, 24);
+    frame.lineStyle(3.5, RARITY_STYLE.apocalipsis.main, 1).strokeRoundedRect(px, py, pw, ph, 24);
+    frame.lineStyle(1.2, RARITY_STYLE.apocalipsis.light, 0.7).strokeRoundedRect(px + 4, py + 4, pw - 8, ph - 8, 21);
+  } else frame.lineStyle(3, o.color, 1).strokeRoundedRect(px, py, pw, ph, 24);
   panel.add(frame);
+  if (apoc) {
+    const halo = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
+    halo.lineStyle(14, RARITY_STYLE.apocalipsis.main, 0.5).strokeRoundedRect(px - 2, py - 2, pw + 4, ph + 4, 26);
+    panel.addAt(halo, 1);
+    const haloTween = scene.tweens.add({ targets: halo, alpha: { from: 0.3, to: 1 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+
+    // Dos destellos rojos opuestos con una punta clara recorren el borde, igual que en PERSONALIZAR.
+    const shine = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
+    panel.add(shine);
+    const R = 24;
+    const pts: { x: number; y: number }[] = [];
+    const corner = (cx: number, cy: number, a0: number) => {
+      for (let i = 0; i <= 8; i++) {
+        const a = a0 + (i / 8) * (Math.PI / 2);
+        pts.push({ x: cx + Math.cos(a) * R, y: cy + Math.sin(a) * R });
+      }
+    };
+    const edgeTo = (x0: number, y0: number, x1: number, y1: number) => {
+      const n = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 4));
+      for (let i = 1; i < n; i++) pts.push({ x: x0 + ((x1 - x0) * i) / n, y: y0 + ((y1 - y0) * i) / n });
+    };
+    corner(px + R, py + R, Math.PI);
+    edgeTo(px + R, py, px + pw - R, py);
+    corner(px + pw - R, py + R, -Math.PI / 2);
+    edgeTo(px + pw, py + R, px + pw, py + ph - R);
+    corner(px + pw - R, py + ph - R, 0);
+    edgeTo(px + pw - R, py + ph, px + R, py + ph);
+    corner(px + R, py + ph - R, Math.PI / 2);
+    edgeTo(px, py + ph - R, px, py + R);
+    const N = pts.length;
+    const trail = Math.round(N * 0.06);
+    const run = { d: 0 };
+    const shineTween = scene.tweens.add({
+      targets: run, d: N, duration: 3200, repeat: -1,
+      onUpdate: () => {
+        if (!shine.active) return;
+        shine.clear();
+        for (const off of [0, Math.round(N / 2)]) {
+          const head = Math.floor(run.d) + off;
+          for (let k = 0; k < trail; k++) {
+            const a = pts[(head - k + N * 2) % N];
+            const b = pts[(head - k - 1 + N * 2) % N];
+            const f = 1 - k / trail;
+            shine.lineStyle(5 * f + 2, k < trail * 0.25 ? RARITY_STYLE.apocalipsis.light : RARITY_STYLE.apocalipsis.main, 0.85 * f).lineBetween(a.x, a.y, b.x, b.y);
+          }
+          const p = pts[head % N];
+          shine.fillStyle(RARITY_STYLE.apocalipsis.light, 1).fillCircle(p.x, p.y, 4);
+        }
+      },
+    });
+    root.once(Phaser.GameObjects.Events.DESTROY, () => {
+      haloTween.remove();
+      shineTween.remove();
+    });
+  }
 
   // Deja que aparezca el diálogo antes de construir la cancha y los efectos.
   root.setAlpha(0);
@@ -259,6 +332,17 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
   prepare = scene.time.delayedCall(80, () => {
     prepare = undefined;
     loading.setVisible(false);
+    if (o.rarity === 'apocalipsis') {
+      // APOCALIPSIS: en la Tienda se mantiene el diálogo con el meteorito; VISUALIZAR abre la demostración a pantalla completa.
+      const openFull = () => {
+        if (fullClose || closed) return;
+        fullClose = openFullscreenDemo(scene, `EN ACCIÓN · ${o.name}`, (pa, out, inn) => o.demo(pa, out, inn), () => (fullClose = null));
+      };
+      const preview = apocalypseVisualize(scene, sx + sw / 2, sy + sh / 2, sw, sh, openFull);
+      const frameIndex = panel.list.indexOf(frame);
+      preview.forEach((object, index) => panel.addAt(object, frameIndex + index));
+      return;
+    }
     demo = o.demo(demoRoot, { x: sx, y: sy, w: sw, h: sh }, { x: sx, y: sy + 30, w: sw, h: sh - 30 - 40 });
     demo.setActive(true);
   });

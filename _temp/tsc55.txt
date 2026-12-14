@@ -1,0 +1,2 @@
+src/ui/PowerDialog.ts(763,25): error TS2774: This condition will always return true since this function is always defined. Did you mean to call it instead?
+src/ui/PowerDialog.ts(763,59): error TS2774: This condition will always return true since this function is always defined. Did you mean to call it instead?

@@ -1,6 +1,6 @@
 import { slideAlert } from '../ui/slideAlert';
 import { playOp } from '../net/gameOps';
-import { isDevMode } from '../domain/devMode';
+import { isDevMode, PRODUCTION } from '../domain/devMode';
 import { isUnlocked } from '../domain/unlocks';
 import { loadBackViewLater } from '../objects/NxoActor';
 import { GUIDE, guidedStep } from '../domain/tutorial';
@@ -16,7 +16,7 @@ import { FONT, restartOnResize, textStyle } from '../ui/theme';
 import { UI, stadiumBg } from '../ui/ui';
 import { arcadeButton } from '../ui/modeButtons';
 import { commit, getPlayer, onPlayerChange } from '../domain/playerStore';
-import { REROLL_PRICE, ROTATION, rotationWindow, canReroll, offersChangeIn, rerolledThisWeek, shopOffers, type ShopOffer } from '../domain/shopRotation';
+import { REROLL_PRICE, ROTATION, rotationWindow, canReroll, offersChangeIn, rerolledThisWeek, shopOffers, apocalipsisInDays, type ShopOffer } from '../domain/shopRotation';
 import { type SmashPower, smashOwned, smashPowerDef } from '../domain/smashPowers';
 import { BUTTON_ART, queueButtonArt, addDefButton, queueDefButtonArt } from '../ui/buttonArt';
 import { elementTexture } from '../ui/AbilityButton';
@@ -31,12 +31,13 @@ import { openCashConfirmation, playBoughtFx, shopCashButton, shopCashIcon, shopP
 import { type ItemId, type ItemKind, type MascotaId, type StyleId, owns } from '../domain/player';
 import { drawRarityFrame } from '../ui/rarity';
 import { bakeGraphics, dropBaked } from '../ui/bakeGraphics';
-import { CASH_PACKS, LEGENDARY_EMOTE_CLP, RARITY_LABEL, TUTORIAL_DEFENSIVES, clpFor, clpLabel, priceFor, shopItem, type CashPack, type ItemRarity, type ShopItem } from '../domain/shopCatalog';
+import { CASH_PACKS, LEGENDARY_EMOTE_CLP, RARITY_LABEL, SHOP_ITEMS, isTopRarity, TUTORIAL_DEFENSIVES, clpFor, clpLabel, priceFor, shopItem, type CashPack, type ItemRarity, type ShopItem } from '../domain/shopCatalog';
 import { openShopPreview } from '../ui/ShopPreviewDialog';
 import { createZoneDemo } from '../fx/zoneDemo';
 import { ZONE_SKINS, type ZoneSkinId, zoneSkinOwned } from '../domain/zoneSkins';
 import { createDefensiveDemo, createSpecialDemo, createStyleDemo, queuePowerDemoFx } from '../fx/powerDemo';
 import { addBallPreview, ensureBallAnims, queueInfernoArt } from '../fx/InfernoFx';
+import { addMeteorPreview, queueApocalipsisArt } from '../fx/apocalipsisCine';
 import { queueAuraSmoke } from '../fx/SmashCinematic';
 import { infernoPowerDef, type InfernoPower } from '../domain/infernoPowers';
 import { type ChargeFxId, chargeFxDef, chargeFxOwned } from '../domain/chargeFx';
@@ -53,16 +54,16 @@ import { shopBlurb } from '../domain/shopBlurbs';
 import { passiveOf } from '../domain/characterPassives';
 import { drawPassiveIcon } from '../ui/passiveInfo';
 import { giftReveal } from '../ui/giftReveal';
-import { MASCOTA_IDS, petArt } from '../mascotas/mascotaArt';
+import { MASCOTA_CARD_IDS, petArt } from '../mascotas/mascotaArt';
 import { msToWeekEnd, weekIdAt } from '../domain/ranked';
 
 /**
  * TIENDA: todo se compra con DINERO (billetes); la cabecera solo muestra ese saldo.
  * Usa el catálogo y las operaciones que ya existían (domain/shopCatalog + domain/operations.purchase):
  * precio, nivel mínimo, disponibilidad y "ya lo tienes" los valida la operación, no la pantalla.
- * Secciones (cada una con su título y línea; las de estilos y poderes con un (i) que abre su explicación, INFO):
+ * Secciones (cada una con su título y línea; las de estilos y habilidades con un (i) que abre su explicación, INFO):
  *   EFECTO PELOTA · CARGANDO GOLPE   se compran y se equipan aquí (también en PERSONAJE)
- *   PODERES ULTI (tarjetas moradas con brillo) · PODERES ESPECIALES · PODERES DEFENSIVOS · DINERO · PASE PREMIUM
+ *   HABILIDADES ULTI (tarjetas moradas con brillo) · HABILIDADES ESPECIALES · HABILIDADES DEFENSIVAS · DINERO · PASE PREMIUM
  *   Las monedas NO se compran: solo se ganan jugando. El DINERO (billetes) compra todo lo de la tienda.
  *   COSMÉTICOS      catálogo visual; el Premium no procesa pagos sin una integración
  */
@@ -79,7 +80,7 @@ const SHOP_BAKE = 'shop-bake-';
 const SHOP_KEEP_KEY = 'shop.keep';
 /** (17-11-2026) artículos LEGENDARIOS que SÍ tienen botón VER en la Tienda (los demás legendarios, no) */
 const LEGEND_VIEWABLE: ReadonlySet<string> = new Set(['inferno:energy', 'inferno:hurricane', 'smash:dragon', 'smash:kraken', 'smash:lava']);
-/** Fondo de las tarjetas de PODERES ULTI: morado degradado con brillo, sin borde. */
+/** Fondo de las tarjetas de HABILIDADES ULTI: morado degradado con brillo, sin borde. */
 const ULTI_TOP = '#8a4cf0';
 const ULTI_MID = '#5a22b8';
 const ULTI_BOT = '#2a0c63';
@@ -95,16 +96,16 @@ const INFO = {
     text: 'Es el aro que aparece bajo tus pies mientras cargas un golpe y que crece con tu potencia.\n\nEs solo visual. Nxo trae el de fuego y Mai el de tulipán.\n\nLa Tienda muestra 3 a la vez y cambia la selección cada 12 horas (si no hay otros, ves los que haya).',
   },
   ulti: {
-    title: 'PODERES ULTI',
-    text: `La ULTI se carga al ganar ${INFERNO.pointsToCharge} puntos. Al lanzarla, tu golpe sale como una bola de poder.\n\nCada poder cambia el elemento de esa bola y sus efectos. El de fuego es gratis.\n\nLa Tienda muestra 3 a la vez y cambia la selección cada 24 horas.`,
+    title: 'HABILIDADES ULTI',
+    text: `La ULTI se carga al ganar ${INFERNO.pointsToCharge} puntos. Al lanzarla, tu golpe sale como una bola de energía.\n\nCada habilidad cambia el elemento de esa bola y sus efectos. La de fuego es gratis.\n\nLa Tienda muestra 3 a la vez y cambia la selección cada 24 horas.`,
   },
   special: {
-    title: 'PODERES ESPECIALES',
-    text: `El ESPECIAL es tu remate (SMASH) y se recarga cada ${SMASH_COOLDOWN} segundos. Si el rival toca la pelota, sale despedido.\n\nCada poder cambia cómo se ve. El de fuego es gratis.\n\nLa Tienda muestra 3 a la vez y cambia la selección cada 12 horas.`,
+    title: 'HABILIDADES ESPECIALES',
+    text: `El ESPECIAL es tu remate (SMASH) y se recarga cada ${SMASH_COOLDOWN} segundos. Si el rival toca la pelota, sale despedido.\n\nCada habilidad cambia cómo se ve. La de fuego es gratis.\n\nLa Tienda muestra 3 a la vez y cambia la selección cada 12 horas.`,
   },
   defensive: {
-    title: 'PODERES DEFENSIVOS',
-    text: `El DEFENSIVO te ayuda a llegar a pelotas lejanas y se recarga cada ${DASH_COOLDOWN} segundos.\n\nCada poder cambia lo que hace: el DASH (gratis) es un sprint hasta la pelota, el DESTELLO te teletransporta, la SOMBRA cambia tu lugar con un clon, el SUPERSALTO salta hasta ella, la VOLTERETA llega con dos volteretas, el PATINAJE patina dejando un camino de hielo, el RELÁMPAGO (épico) te vuelve un rayo azul neón que deja rayos en el suelo y el METEORO (legendario) salta altísimo y cae sobre la pelota como un meteoro de fuego. Todos devuelven asegurado y se recargan igual.\n\nLa Tienda muestra 3 a la vez y cambia la selección cada 12 horas.`,
+    title: 'HABILIDADES DEFENSIVAS',
+    text: `El DEFENSIVO te ayuda a llegar a pelotas lejanas y se recarga cada ${DASH_COOLDOWN} segundos.\n\nCada habilidad cambia lo que hace: el DASH (gratis) es un sprint hasta la pelota, el DESTELLO te teletransporta, la SOMBRA cambia tu lugar con un clon, el SUPERSALTO salta hasta ella, la VOLTERETA llega con dos volteretas, el PATINAJE patina dejando un camino de hielo, el RELÁMPAGO (épico) te vuelve un rayo azul neón que deja rayos en el suelo y el METEORO (legendario) salta altísimo y cae sobre la pelota como un meteoro de fuego. Todas devuelven asegurado y se recargan igual.\n\nLa Tienda muestra 3 a la vez y cambia la selección cada 12 horas.`,
   },
   zone: {
     title: 'ZONA',
@@ -181,6 +182,7 @@ export class ShopScene extends Phaser.Scene {
     if (!this.textures.exists('oferta-emotes')) this.load.image('oferta-emotes', 'assets/oferta-emotes.webp'); // fondo de la oferta de EMOTES LEGENDARIOS
     if (!this.textures.exists('oferta-efectos-pelota')) this.load.image('oferta-efectos-pelota', 'assets/oferta-efectos-pelota.webp');
     queueEmoteArt(this.load); // emotes legendarios animados de esa oferta
+    queueApocalipsisArt(this.load, true); // (13-12-2026) la roca y el fuego del meteorito para la card de la ULTI APOCALIPSIS
     queuePassPortraits(this); // retrato del personaje del Pase (tarjeta del Pase)
     if (!this.textures.exists('shop-pj-card')) this.load.image('shop-pj-card', 'assets/tienda-pj-violeta.png'); // (12-12-2026) encabezado violeta; cuerpo y franja inferior conservan sus colores
     queueDefButtonArt(this.load); // (09-12-2026) botones de los DEFENSIVOS
@@ -284,7 +286,7 @@ export class ShopScene extends Phaser.Scene {
     this.cull = [];
     this.body.y = 0;
     let y = 120; // (21-11-2026, usuario) antes 150: el Pase (y todo lo de abajo) sube, mas junto al titulo
-    // cada título lleva su línea; los de estilos y poderes, además, un (i) que abre su explicación (INFO)
+    // cada título lleva su línea; los de estilos y habilidades, además, un (i) que abre su explicación (INFO)
     const titleGap = 34; // del título a sus tarjetas (21-11-2026, usuario: antes 44, menos aire bajo el título)
 
     const ch = 300;
@@ -355,19 +357,27 @@ export class ShopScene extends Phaser.Scene {
 
     // ---------------------------------------------------------------- poderes de la ULTI (antes INFERNO)
     this.sectionY.inferno = y;
-    this.sectionTitle(W, y, 'PODERES ULTI', INFO.ulti, { kind: 'inferno', now });
+    this.sectionTitle(W, y, 'HABILIDADES ULTI', INFO.ulti, { kind: 'inferno', now });
     y += titleGap;
-    const powers = shopOffers('inferno', now, this.offerView());
+    // (13-12-2026, usuario) la ULTI APOCALIPSIS no entra en la fila: va en su tarjeta ancha de abajo, que se ve todos los días
+    const allPowers = shopOffers('inferno', now, this.offerView());
+    const powers = allPowers.filter((it) => it.rarity !== 'apocalipsis');
     const pc = cols3(powers.length);
     powers.forEach((it, i) => {
       this.powerCard(pc.x(i), y, pc.w, ch, it, i);
       this.reg(y, ch);
     });
-    y += ch + 52;
+    y += ch + 22;
+    const apocH = 210;
+    if (this.apocalipsisCard(30, y, W - 60, apocH, allPowers.find((it) => it.rarity === 'apocalipsis'), now)) {
+      this.reg(y, apocH);
+      y += apocH;
+    }
+    y += 30;
 
     // ---------------------------------------------------------------- poderes del ESPECIAL y del DEFENSIVO
     this.sectionY.smash = y;
-    this.sectionTitle(W, y, 'PODERES ESPECIALES', INFO.special, { kind: 'smash', now });
+    this.sectionTitle(W, y, 'HABILIDADES ESPECIALES', INFO.special, { kind: 'smash', now });
     y += titleGap;
     // 3 a la vez (el FUEGO es gratis y no entra en la rotación: se elige en PERSONALIZAR)
     const smashItems = shopOffers('smash', now, this.offerView());
@@ -379,7 +389,7 @@ export class ShopScene extends Phaser.Scene {
     });
     y += smashH + 52;
     this.sectionY.defensive = y;
-    this.sectionTitle(W, y, 'PODERES DEFENSIVOS', INFO.defensive, { kind: 'defensive', now });
+    this.sectionTitle(W, y, 'HABILIDADES DEFENSIVAS', INFO.defensive, { kind: 'defensive', now });
     y += titleGap;
     const defs = shopOffers('defensive', now, this.offerView());
     const dc = cols3(defs.length);
@@ -428,8 +438,8 @@ export class ShopScene extends Phaser.Scene {
     const petH = 250;
     const week = weekIdAt(now);
     const weekNumber = Math.floor(Date.parse(`${week}T00:00:00Z`) / 86_400_000);
-    const petStart = ((weekNumber % MASCOTA_IDS.length) + MASCOTA_IDS.length) % MASCOTA_IDS.length;
-    const weeklyPets = [MASCOTA_IDS[petStart], MASCOTA_IDS[(petStart + 1) % MASCOTA_IDS.length]];
+    const petStart = ((weekNumber % MASCOTA_CARD_IDS.length) + MASCOTA_CARD_IDS.length) % MASCOTA_CARD_IDS.length;
+    const weeklyPets = [MASCOTA_CARD_IDS[petStart], MASCOTA_CARD_IDS[(petStart + 1) % MASCOTA_CARD_IDS.length]];
     weeklyPets.forEach((id, i) => {
       const px = 30 + i * (petW + petGap);
       this.petCard(px, y, petW, petH, id, false); // (usuario) siempre GRIS con DESBLOQUEAR LIGA PLATA, también en modo desarrollo o con Plata
@@ -1202,9 +1212,9 @@ export class ShopScene extends Phaser.Scene {
     const bw = w - 24;
     // (16-11-2026) el botón de abajo es VER (EN ACCIÓN): dentro se compra (dinero virtual / real) o se usa. Lo legendario no se muestra: botones de siempre
     // (21-11-2026) lo que ya es tuyo también se VE (dentro se usa): ya no hay botón USAR en la tarjeta
-    const canView = has || (it.rarity !== 'legendaria' && it.available);
+    const canView = has || (!isTopRarity(it.rarity) && it.available);
     if (canView) {
-      c.add(this.viewButton(sx, by, bw, () => this.openPreview(it), has, it.rarity === 'legendaria'));
+      c.add(this.viewButton(sx, by, bw, () => this.openPreview(it), has, isTopRarity(it.rarity)));
     } else if (!has && !it.available) {
       // sin rareza decidida: se ve el efecto pero aún no se vende
       c.add(this.pill(sx, by, bw, 'PRÓXIMAMENTE', 0x24365f, '#9fb4e0'));
@@ -1313,7 +1323,7 @@ export class ShopScene extends Phaser.Scene {
    * luego GIRA (se cierra con un destello blanco) y abre por la cara con un estallido del color de su rareza (rayos, aro y chispas) y un rebote.
    */
   private revealUltiCard(c: Phaser.GameObjects.Container, back: Phaser.GameObjects.Container, w: number, h: number, it: ShopOffer, showFront: () => void, gained: number) {
-    const col = it.rarity === 'legendaria' ? 0xffd23f : it.rarity === 'epica' ? 0xc06bff : it.rarity === 'especial' ? 0x4fb2ff : 0xd8e6ff;
+    const col = isTopRarity(it.rarity) ? 0xffd23f : it.rarity === 'epica' ? 0xc06bff : it.rarity === 'especial' ? 0x4fb2ff : 0xd8e6ff;
     const cy = h * 0.46;
     // La card con "?" solo debe reproducir el sonido de desbloqueo al terminar la revelación.
     // El sonido genérico del poder aquí duplicaba esa celebración.
@@ -1363,7 +1373,7 @@ export class ShopScene extends Phaser.Scene {
           c.add(sp);
           this.tweens.add({ targets: sp, x: Math.cos(a) * d, y: cy + Math.sin(a) * d, angle: 180, alpha: 0, scale: 0.4, duration: Phaser.Math.Between(420, 700), ease: 'Cubic.easeOut', onComplete: () => sp.destroy() });
         }
-        sfx(this, it.rarity === 'legendaria' ? 'ulti-legendaria-1' : 'equipar', 0.7);
+        sfx(this, isTopRarity(it.rarity) ? 'ulti-legendaria-1' : 'equipar', 0.7);
         if (gained) {
           sfx(this, 'exp-simple');
           this.flyUltiXp(c.x, c.y + this.body.y + h * 0.42);
@@ -1480,30 +1490,92 @@ export class ShopScene extends Phaser.Scene {
     return tag;
   }
 
+  /**
+   * (13-12-2026, usuario) Tarjeta ANCHA de la ULTI APOCALIPSIS: se ve TODOS los días (roja y negra, el meteorito a la izquierda). Su día de
+   * la semana (shopRotation.isApocalipsisDay) dice SOLO HOY y se compra; los demás, cuántos días faltan. Ya comprada: COMPRADO.
+   * offer = la oferta de hoy (solo su día). false si no hay ítem APOCALIPSIS a la venta.
+   */
+  private apocalipsisCard(x: number, y: number, w: number, h: number, offer: ShopOffer | undefined, now: number): boolean {
+    const item = offer ?? SHOP_ITEMS.find((i) => i.kind === 'inferno' && i.available && i.rarity === 'apocalipsis');
+    if (!item) return false;
+    // (14-12-2026, usuario) PRODUCCIÓN: la tarjeta solo sale cuando falta UN día para su día de venta (LLEGA MAÑANA) y ese día (SOLO HOY).
+    // Modo tutorial (desarrollo apagado, sin producción): todos los días, como antes. Modo desarrollo: siempre, para comprarla.
+    if (PRODUCTION && !isDevMode() && apocalipsisInDays(now) > 1) return false;
+    const s = getPlayer();
+    const has = owns(s, item.id);
+    const power = item.id.split(':')[1] as InfernoPower;
+    const def = infernoPowerDef(power);
+    const c = this.add.container(0, 0);
+    this.body.add(c);
+    this.ultiCardBg(c, x, y, w, h, 'apoc');
+    const mx = x + 112;
+    const meteor = addMeteorPreview(this, mx, y + h * 0.56, 180);
+    c.add(meteor ?? addBallPreview(this, mx, y + h / 2, power, 150, 150, true, def.color));
+    const tx = x + 220;
+    const tw = w - 220 - 18;
+    const badgeW = 178;
+    const badgeH = 27;
+    const badge = this.add.graphics();
+    badge.fillStyle(0x090000, 0.96).fillRoundedRect(tx, y + 10, badgeW, badgeH, badgeH / 2);
+    badge.lineStyle(2, 0xff3a20, 1).strokeRoundedRect(tx, y + 10, badgeW, badgeH, badgeH / 2);
+    c.add(badge);
+    c.add(this.add.text(tx + badgeW / 2, y + 23.5, RARITY_LABEL.apocalipsis, { fontFamily: FONT, fontSize: '14px', color: '#ff795b', stroke: '#1a0000', strokeThickness: 3 }).setOrigin(0.5).setLetterSpacing(3));
+    const name = this.add.text(tx, y + 44, def.name, { fontFamily: FONT, fontSize: '34px', color: def.css, stroke: '#1a0000', strokeThickness: 6 }).setLetterSpacing(2);
+    fitText(name, tw);
+    c.add(name);
+    c.add(this.add.text(tx, y + 88, def.desc, { fontFamily: FONT, fontSize: '14px', color: '#ffd2c2', wordWrap: { width: tw } }));
+    const today = !!offer;
+    const by = y + h - 40;
+    const bw = Math.min(tw, 250);
+    const bx = tx + bw / 2;
+    if (has && !isDevMode()) {
+      this.ownedBorder(c, x, y, w, h);
+      c.add(this.pill(bx, by, bw, 'COMPRADO', 0x3a0a06, '#ffd2c2'));
+    } else if (today || isDevMode()) {
+      if (today && !has) c.add(this.add.text(x + w - 16, y + 14, 'SOLO HOY', { fontFamily: FONT, fontSize: '16px', color: '#ffffff', stroke: '#3a0000', strokeThickness: 4, backgroundColor: '#c8100a', padding: { x: 10, y: 3 } }).setOrigin(1, 0).setLetterSpacing(2));
+      c.add(this.apocalipsisPreviewButton(bx, by, bw, () => this.openPreviewOf('inferno', power, item)));
+    } else {
+      const d = apocalipsisInDays(now);
+      c.add(this.pill(bx, by, bw, d <= 1 ? 'LLEGA MAÑANA' : `LLEGA EN ${d} DÍAS`, 0x3a0a06, '#ffb08a'));
+    }
+    // El meteorito sobresale de la tarjeta y se dibuja por encima de su marco y de los destellos del borde.
+    if (meteor) c.bringToTop(meteor);
+    return true;
+  }
+
   /** Cara de la ULTI con su bola animada, descripción y acceso a la vista previa o la compra. */
   private powerCardFront(c: Phaser.GameObjects.Container, x: number, y: number, w: number, h: number, it: ShopOffer) {
     const s = getPlayer();
     const power = it.id.split(':')[1] as InfernoPower;
     const def = infernoPowerDef(power);
     const has = owns(s, it.id);
-    const legend = it.rarity === 'legendaria'; // (21-11-2026, usuario) la card de una ULTI LEGENDARIA es DORADA y brillante (no morada)
-    this.ultiCardBg(c, x, y, w, h, legend);
+    const apoc = it.rarity === 'apocalipsis'; // (13-12-2026, usuario) APOCALIPSIS: card ROJA y NEGRA, más que la legendaria
+    const legend = isTopRarity(it.rarity) || apoc; // (21-11-2026, usuario) la card de una ULTI LEGENDARIA es DORADA y brillante (no morada)
+    this.ultiCardBg(c, x, y, w, h, apoc ? 'apoc' : legend);
     const sx = x + w / 2;
     const deal = has ? undefined : it.discount?.percent;
-    // su bola animada (y su rastro detrás, si lo trae: tulipán)
-    c.add(addBallPreview(this, sx, y + (deal ? 87 : 78), power, w - 12, deal ? 96 : 112, true, def.color));
+    // su bola animada (y su rastro detrás, si lo trae: tulipán). APOCALIPSIS: el meteorito (su roca y su fuego) que late
+    const meteor = apoc ? addMeteorPreview(this, sx, y + 92, 118) : null;
+    c.add(meteor ?? addBallPreview(this, sx, y + (deal ? 87 : 78), power, w - 12, deal ? 96 : 112, true, def.color));
+    // APOCALIPSIS solo se vende un día por semana: se avisa en la card
+    if (apoc && !has) {
+      const tag = this.add.text(sx, y + 14, 'SOLO HOY', { fontFamily: FONT, fontSize: '15px', color: '#ffffff', stroke: '#3a0000', strokeThickness: 4, backgroundColor: '#c8100a', padding: { x: 8, y: 2 } }).setOrigin(0.5, 0).setLetterSpacing(2);
+      c.add(tag);
+    }
     if (deal) c.add(this.discountTag(x + w - 9, y + 8, deal));
     c.add(this.add.text(sx, y + 150, def.name, { fontFamily: FONT, fontSize: '24px', color: def.css, stroke: '#1a0640', strokeThickness: 5 }).setOrigin(0.5));
-    const desc = this.add.text(sx, y + 178, shopBlurb('inferno', power, def.desc), { fontFamily: FONT, fontSize: '13px', color: legend ? '#fff3cf' : '#e2d3ff', align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5, 0);
+    const desc = this.add.text(sx, y + 178, shopBlurb('inferno', power, def.desc), { fontFamily: FONT, fontSize: '13px', color: apoc ? '#ffd2c2' : legend ? '#fff3cf' : '#e2d3ff', align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5, 0);
     c.add(desc);
     if (has) this.ownedBorder(c, x, y, w, h);
     const by = y + h - 64;
     const bw = w - 24;
     // (21-11-2026) el botón de abajo es VER (EN ACCIÓN): dentro se compra o se usa. Lo legendario que no tienes: botones de siempre
     // (17-11-2026) excepción: la ULTI LEGENDARIA BOLA DE ENERGÍA SÍ se VE (su demostración con las 4 máquinas, fx/powerDemo.ts)
-    const canView = has || it.rarity !== 'legendaria' || LEGEND_VIEWABLE.has(it.id);
-    if (canView) c.add(this.viewButton(sx, by, bw, () => this.openPreview(it), has, it.rarity === 'legendaria'));
+    // (13-12-2026) APOCALIPSIS no tiene demostración: botón de compra (dorado, como lo legendario)
+    const canView = !apoc && (has || !isTopRarity(it.rarity) || LEGEND_VIEWABLE.has(it.id));
+    if (canView) c.add(this.viewButton(sx, by, bw, () => this.openPreview(it), has, isTopRarity(it.rarity)));
     else c.add(this.buyButton(sx, by, bw, it, s.level < it.minLevel)); // (02-12-2026, usuario) COMPRAR: los precios en el diálogo
+    if (apoc && meteor) c.bringToTop(meteor);
   }
 
   /** Tarjeta de un poder del ESPECIAL (SMASH): su botón con el color del poder, nombre, descripción y botón (precio / USAR / EN USO). */
@@ -1527,8 +1599,8 @@ export class ShopScene extends Phaser.Scene {
     if (has && it) this.ownedBorder(c, x, y, w, h);
     const by = y + h - 64;
     const bw = w - 24;
-    const canView = has || (!!it && (it.rarity !== 'legendaria' || LEGEND_VIEWABLE.has(it.id)));
-    if (canView) c.add(this.viewButton(sx, by, bw, () => this.openPreviewOf('smash', id, it), has, it?.rarity === 'legendaria'));
+    const canView = has || (!!it && (!isTopRarity(it.rarity) || LEGEND_VIEWABLE.has(it.id)));
+    if (canView) c.add(this.viewButton(sx, by, bw, () => this.openPreviewOf('smash', id, it), has, isTopRarity(it?.rarity)));
     else if (it) c.add(this.buyButton(sx, by, bw, it, s.level < it.minLevel)); // (02-12-2026, usuario) COMPRAR: los precios en el diálogo
   }
 
@@ -1619,8 +1691,8 @@ export class ShopScene extends Phaser.Scene {
     const by = y + h - 64;
     const bw = w - 24;
     // (21-11-2026) lo que ya es tuyo también se VE (dentro se usa): sin botón USAR en la tarjeta
-    const canView = has || (!!it && it.rarity !== 'legendaria');
-    if (canView) c.add(this.viewButton(sx, by, bw, () => this.openPreviewOf('zone', zid, it), has, it?.rarity === 'legendaria'));
+    const canView = has || (!!it && !isTopRarity(it.rarity));
+    if (canView) c.add(this.viewButton(sx, by, bw, () => this.openPreviewOf('zone', zid, it), has, isTopRarity(it?.rarity)));
     else if (it) c.add(this.buyButton(sx, by, bw, it, s.level < it.minLevel)); // (02-12-2026, usuario) COMPRAR: los precios en el diálogo
   }
 
@@ -1628,7 +1700,7 @@ export class ShopScene extends Phaser.Scene {
    * Carta de MASCOTA siempre misteriosa (no se voltea ni lleva a ningún lado). (11-12-2026, usuario) Mismo diseño que el reverso de las cartas de ULTI
    * (fondo con marco, orbe con "?" y píldora de abajo), pero GRIS mientras esté bloqueada (sin Liga Plata): la píldora dice DESBLOQUEAR LIGA PLATA.
    */
-  private petCard(x: number, y: number, w: number, h: number, id: MascotaId, unlocked: boolean) {
+  private petCard(x: number, y: number, w: number, h: number, id: MascotaId | 'morita', unlocked: boolean) {
     const c = this.add.container(0, 0);
     this.body.add(c);
     const cx = x + w / 2;
@@ -1637,7 +1709,7 @@ export class ShopScene extends Phaser.Scene {
     shadow.fillStyle(0x000000, 0.35).fillRoundedRect(x + 3, y + 5, w, h, 20);
     c.add(shadow);
     c.add(this.add.image(x, y, this.ultiBackTex(w, h, !unlocked)).setOrigin(0).setDisplaySize(w, h));
-    const accent = unlocked ? petArt(id).trail : 0x9aa0ad;
+    const accent = unlocked && id !== 'morita' ? petArt(id).trail : 0x9aa0ad;
     // emblema: orbe con "?" (el de las ULTI; gris si está bloqueada)
     const R = Math.min(w * 0.2, h * 0.2);
     const orb = this.add.graphics({ x: cx, y: cy });
@@ -1789,7 +1861,7 @@ export class ShopScene extends Phaser.Scene {
     const by = y + h - 64;
     const bw = w - 24;
     // (09-12-2026) el METEORO (slowmo) también se ve EN ACCIÓN, como FLASH y ALAS DE FUEGO
-    if (it.rarity !== 'legendaria' || id === 'flash' || id === 'wings' || id === 'slowmo') c.add(this.viewButton(sx, by, bw, () => this.openPreview(it), false, it.rarity === 'legendaria'));
+    if (!isTopRarity(it.rarity) || id === 'flash' || id === 'wings' || id === 'slowmo') c.add(this.viewButton(sx, by, bw, () => this.openPreview(it), false, isTopRarity(it.rarity)));
     else c.add(this.buyButton(sx, by, bw, it, s.level < it.minLevel)); // (02-12-2026, usuario) COMPRAR: los precios en el diálogo
   }
 
@@ -1812,8 +1884,8 @@ export class ShopScene extends Phaser.Scene {
     const by = y + h - 64;
     const bw = w - 24;
     // (21-11-2026) el botón de abajo es VER (EN ACCIÓN): dentro se compra o se usa. Lo legendario que no tienes: botones de siempre
-    const canView = has || it.rarity !== 'legendaria';
-    if (canView) c.add(this.viewButton(sx, by, bw, () => this.openPreview(it), has, it.rarity === 'legendaria'));
+    const canView = has || !isTopRarity(it.rarity);
+    if (canView) c.add(this.viewButton(sx, by, bw, () => this.openPreview(it), has, isTopRarity(it.rarity)));
     else c.add(this.buyButton(sx, by, bw, it, s.level < it.minLevel)); // (02-12-2026, usuario) COMPRAR: los precios en el diálogo
   }
 
@@ -1963,6 +2035,29 @@ export class ShopScene extends Phaser.Scene {
     return c;
   }
 
+  /** Botón rojo brillante de la card APOCALIPSIS; abre primero su preview de la Tienda. */
+  private apocalipsisPreviewButton(x: number, y: number, w: number, onClick: () => void) {
+    const h = 48;
+    const c = arcadeButton(this, x, y, w, h, 'COMPRAR', this.tap(onClick), { palette: 'red', noShadow: true });
+    const shine = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
+    c.add(shine);
+    const sweep = { x: -w / 2 + 28 };
+    const draw = () => {
+      shine.clear();
+      const sx = sweep.x;
+      shine.fillStyle(0xfff4ef, 0.32).fillPoints([
+        { x: sx - 13, y: -h * 0.31 }, { x: sx + 5, y: -h * 0.31 },
+        { x: sx + 19, y: h * 0.31 }, { x: sx + 1, y: h * 0.31 },
+      ], true);
+    };
+    draw();
+    const tw = this.tweens.add({
+      targets: sweep, x: w / 2 - 28, duration: 1050, yoyo: true, repeat: -1, ease: 'Linear', onUpdate: draw,
+    });
+    c.once(Phaser.GameObjects.Events.DESTROY, () => tw.remove());
+    return c;
+  }
+
   // (16-11-2026, usuario) sin precio bajo el botón VER: el precio se ve al entrar (VER EN ACCIÓN). Se quitó priceTag.
 
   /** (16-11-2026, usuario) icono de DINERO: la imagen del billete (assets/dinero-virtual-1.webp) de `size` px; si no cargó, el dibujo de siempre. */
@@ -2011,7 +2106,8 @@ export class ShopScene extends Phaser.Scene {
       name: p.name,
       desc: p.desc,
       color: p.color,
-      rarity: it?.rarity,
+      // (14-12-2026) la ULTI APOCALIPSIS siempre con su rareza (su EN ACCIÓN va a pantalla completa) aunque venga sin oferta
+      rarity: it?.rarity ?? (kind === 'inferno' && id === 'apocalipsis' ? 'apocalipsis' : undefined),
       demo: p.demo,
       owned: p.owned,
       showPrices: isDevMode() && !!it, // (21-11-2026, usuario) en modo desarrollo se ven los precios (virtual y CLP) aunque ya sea tuyo
@@ -2069,7 +2165,7 @@ export class ShopScene extends Phaser.Scene {
   }
   // ================================================================ compra
   /** nombre de cada categoría para el aviso del cambio de ofertas */
-  private static readonly KIND_LABEL: Partial<Record<ItemKind, string>> = { skin: 'Nuevos personajes', charge: 'Cargando golpe', inferno: 'Poderes ULTI', smash: 'Poderes especiales', defensive: 'Poderes defensivos', zone: 'Zona' };
+  private static readonly KIND_LABEL: Partial<Record<ItemKind, string>> = { skin: 'Nuevos personajes', charge: 'Cargando golpe', inferno: 'Habilidades ULTI', smash: 'Habilidades especiales', defensive: 'Habilidades defensivas', zone: 'Zona' };
   /**
    * (21-11-2026, usuario) CAMBIAR las ofertas de una categoría (se toca su reloj): REROLL_PRICE de dinero virtual, una vez por semana y por
    * categoría (se reinicia el lunes); trae otros ítems. Si no hay más que mostrar o ya se usó esta semana, solo avisa (no cobra).
@@ -2115,7 +2211,7 @@ export class ShopScene extends Phaser.Scene {
   }  /** (02-12-2026, usuario) tarjetas LEGENDARIAS: un botón COMPRAR; el precio en dinero y en dinero real se eligen en el diálogo */
   private buyButton(x: number, y: number, w: number, it: ShopItem, lowLevel: boolean) {
     if (!lowLevel) {
-      const img = this.buyImageButton(x, y, w, this.tap(() => this.buyOptions(it)), it.rarity === 'legendaria');
+      const img = this.buyImageButton(x, y, w, this.tap(() => this.buyOptions(it)), isTopRarity(it.rarity));
       if (img) return img;
     }
     return arcadeButton(this, x, y, w, 48, lowLevel ? `NIVEL ${it.minLevel}` : 'COMPRAR', this.tap(() => (lowLevel ? this.toast(`Necesitas nivel ${it.minLevel}`) : this.buyOptions(it))), { palette: 'yellow', disabled: lowLevel });
@@ -2133,7 +2229,7 @@ export class ShopScene extends Phaser.Scene {
         if (getPlayer().gems < it.price) return void slideAlert(this, 'No tienes dinero suficiente');
         root.destroy();
         this.confirmBuy(it);
-      }, it.rarity === 'legendaria'));
+      }, isTopRarity(it.rarity)));
       yy += 70;
     }
     panel.add(arcadeButton(this, 0, yy, bw, 52, clpLabel(it.clp), () => this.toast('El pago con dinero real (CLP) llega pronto'), { palette: 'green' }));
@@ -2147,11 +2243,11 @@ export class ShopScene extends Phaser.Scene {
     if (it.realMoneyOnly) return this.toast('Solo con dinero real (CLP): llega pronto');
     if (s.level < it.minLevel) return this.toast(`Necesitas nivel ${it.minLevel}`);
     if (s.gems < it.price) return void slideAlert(this, 'No tienes dinero suficiente');
-    const kind = it.kind === 'style' ? 'Estilo' : it.kind === 'inferno' ? 'Poder ULTI' : it.kind === 'charge' ? 'Cargando golpe'
+    const kind = it.kind === 'style' ? 'Estilo' : it.kind === 'inferno' ? 'Habilidad ULTI' : it.kind === 'charge' ? 'Cargando golpe'
       : it.kind === 'defensive' ? 'Poder defensivo' : it.kind === 'smash' ? 'SMASH' : it.kind === 'skin' ? 'Personaje' : 'Habilidad';
     const root = openCashConfirmation(this, {
       item: `${kind} ${it.name}`, price: it.price, balance: s.gems, depth: this.shopGuide ? 8200 : 8000,
-      big: it.rarity === 'legendaria', discount: it.discount, onBuy: () => this.buy(it), art: this.itemArt(it),
+      big: isTopRarity(it.rarity), discount: it.discount, onBuy: () => this.buy(it), art: this.itemArt(it),
     });
     this.modal = [root];
     root.once('destroy', () => { this.modal = []; });
@@ -2279,11 +2375,11 @@ export class ShopScene extends Phaser.Scene {
     // (26-11-2026, usuario) bajo el nombre, la RAREZA (ESPECIAL…) en vez de DEFENSIVO
     // (26-11-2026, usuario) la rareza en su color: ESPECIAL = el del borde (el del poder); ÉPICA = morado con brillo; LEGENDARIA = dorado con brillo
     const rar = it?.rarity ?? 'especial';
-    const rcol = rar === 'legendaria' ? '#ffd23f' : rar === 'epica' ? '#c46bff' : def.css;
+    const rcol = isTopRarity(rar) ? '#ffd23f' : rar === 'epica' ? '#c46bff' : def.css;
     const rt = this.add.text(cx, top + 340, (RARITY_LABEL[rar] ?? 'ESPECIAL').toUpperCase(), { fontFamily: FONT, fontSize: '20px', color: rcol, stroke: '#0a1638', strokeThickness: 4 }).setOrigin(0.5).setLetterSpacing(3);
     root.add(rt);
-    if (rar === 'legendaria' || rar === 'epica') {
-      const shine = this.add.text(cx, top + 340, rt.text, { fontFamily: FONT, fontSize: '20px', color: rar === 'legendaria' ? '#fff4b8' : '#ecd2ff' }).setOrigin(0.5).setLetterSpacing(3).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+    if (isTopRarity(rar) || rar === 'epica') {
+      const shine = this.add.text(cx, top + 340, rt.text, { fontFamily: FONT, fontSize: '20px', color: isTopRarity(rar) ? '#fff4b8' : '#ecd2ff' }).setOrigin(0.5).setLetterSpacing(3).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
       root.add(shine);
       this.tweens.add({ targets: shine, alpha: { from: 0, to: 0.85 }, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       for (let k = 0; k < 3; k++) {
@@ -2468,10 +2564,13 @@ export class ShopScene extends Phaser.Scene {
    * Fondo de tarjeta de PODER ULTI: degradado morado con brillo (sin borde). El degradado y el reflejo superior
    * se pintan una vez en un canvas (por tamaño); encima pasa cada tanto un destello diagonal recortado a la tarjeta.
    */
-  private ultiCardBg(c: Phaser.GameObjects.Container, x: number, y: number, w: number, h: number, legend = false) {
+  private ultiCardBg(c: Phaser.GameObjects.Container, x: number, y: number, w: number, h: number, look: boolean | 'apoc' = false) {
+    // (13-12-2026, usuario) 'apoc' = APOCALIPSIS: negro con fuego rojo desde abajo, aro rojo y destellos rojos (se trata como legendaria en lo demás)
+    const apoc = look === 'apoc';
+    const legend = !!look;
     const r = 20;
     const cw = Math.round(w);
-    const key = `shop-ulti-bg-${legend ? 'g' : 'p'}-${cw}x${h}`;
+    const key = `shop-ulti-bg-${apoc ? 'a' : legend ? 'g' : 'p'}-${cw}x${h}`;
     const shadow = this.add.graphics();
     shadow.fillStyle(0x000000, 0.35).fillRoundedRect(x + 3, y + 5, w, h, r);
     c.add(shadow);
@@ -2491,9 +2590,9 @@ export class ShopScene extends Phaser.Scene {
         path();
         const lin = ctx.createLinearGradient(0, 0, cw * 0.35, h);
         // (21-11-2026, usuario) LEGENDARIA: dorada (mismos tonos que el botón dorado de la ULTI legendaria) en vez del morado
-        lin.addColorStop(0, legend ? '#ffe27a' : ULTI_TOP);
-        lin.addColorStop(0.5, legend ? '#d99400' : ULTI_MID);
-        lin.addColorStop(1, legend ? '#6a3d00' : ULTI_BOT);
+        lin.addColorStop(0, apoc ? '#2a0000' : legend ? '#ffe27a' : ULTI_TOP);
+        lin.addColorStop(0.5, apoc ? '#0a0000' : legend ? '#d99400' : ULTI_MID);
+        lin.addColorStop(1, apoc ? '#b8140a' : legend ? '#6a3d00' : ULTI_BOT);
         ctx.fillStyle = lin;
         ctx.fill();
         ctx.save();
@@ -2501,8 +2600,8 @@ export class ShopScene extends Phaser.Scene {
         ctx.clip();
         // halo claro tras la bola
         const rad = ctx.createRadialGradient(cw / 2, 78, 4, cw / 2, 78, Math.max(cw, 150) * 0.75);
-        rad.addColorStop(0, legend ? 'rgba(255,244,196,0.7)' : 'rgba(214,170,255,0.55)');
-        rad.addColorStop(1, legend ? 'rgba(255,244,196,0)' : 'rgba(214,170,255,0)');
+        rad.addColorStop(0, apoc ? 'rgba(255,70,20,0.55)' : legend ? 'rgba(255,244,196,0.7)' : 'rgba(214,170,255,0.55)');
+        rad.addColorStop(1, apoc ? 'rgba(255,70,20,0)' : legend ? 'rgba(255,244,196,0)' : 'rgba(214,170,255,0)');
         ctx.fillStyle = rad;
         ctx.fillRect(0, 0, cw, h);
         // reflejo superior (brillo "de vidrio")
@@ -2518,8 +2617,54 @@ export class ShopScene extends Phaser.Scene {
     if (this.textures.exists(key)) c.add(this.add.image(x, y, key).setOrigin(0).setDisplaySize(w, h));
     else c.add(this.add.graphics().fillStyle(0x5a22b8, 1).fillRoundedRect(x, y, w, h, r));
 
-    // LEGENDARIA: aro dorado brillante alrededor de la card
-    if (legend) c.add(this.add.graphics().lineStyle(3, 0xffe27a, 1).strokeRoundedRect(x, y, w, h, r));
+    // APOCALIPSIS: borde negro con halo rojo pulsante y destellos móviles, como el Pase.
+    if (apoc) {
+      const halo = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
+      halo.lineStyle(12, 0xff2412, 0.38).strokeRoundedRect(x - 2, y - 2, w + 4, h + 4, r + 2);
+      c.add(halo);
+      const haloTw = this.tweens.add({ targets: halo, alpha: { from: 0.35, to: 0.9 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      c.once(Phaser.GameObjects.Events.DESTROY, () => haloTw.remove());
+
+      const frame = this.add.graphics();
+      frame.lineStyle(7, 0x050000, 1).strokeRoundedRect(x - 1, y - 1, w + 2, h + 2, r + 1);
+      frame.lineStyle(3, 0xff3218, 1).strokeRoundedRect(x, y, w, h, r);
+      frame.lineStyle(1.5, 0x000000, 1).strokeRoundedRect(x + 4, y + 4, w - 8, h - 8, r - 4);
+      c.add(frame);
+
+      // Dos destellos opuestos recorren el marco, con estela roja y blanca.
+      const edge = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
+      c.add(edge);
+      const per = 2 * (w + h);
+      const at = (d: number) => {
+        const t = ((d % per) + per) % per;
+        if (t < w) return { px: x + t, py: y };
+        if (t < w + h) return { px: x + w, py: y + (t - w) };
+        if (t < 2 * w + h) return { px: x + w - (t - w - h), py: y + h };
+        return { px: x, py: y + h - (t - 2 * w - h) };
+      };
+      const run = { d: 0 };
+      const trail = 120;
+      let lastEdge = 0;
+      const edgeTw = this.tweens.add({
+        targets: run, d: per, duration: 2600, repeat: -1,
+        onUpdate: () => {
+          if (!c.visible || this.time.now - lastEdge < 33) return;
+          lastEdge = this.time.now;
+          edge.clear();
+          for (const off of [0, per / 2]) {
+            for (let k = 0; k < 6; k++) {
+              const a = at(run.d + off - (k * trail) / 6);
+              const b = at(run.d + off - ((k + 1) * trail) / 6);
+              const f = 1 - k / 6;
+              edge.lineStyle(6 * f + 2, k < 2 ? 0xffb09a : 0xff3218, 0.9 * f).lineBetween(a.px, a.py, b.px, b.py);
+            }
+            const head = at(run.d + off);
+            edge.fillStyle(0xffffe8, 0.95).fillCircle(head.px, head.py, 4);
+          }
+        },
+      });
+      c.once(Phaser.GameObjects.Events.DESTROY, () => edgeTw.remove());
+    } else if (legend) c.add(this.add.graphics().lineStyle(3, 0xffe27a, 1).strokeRoundedRect(x, y, w, h, r));
     // destello diagonal que cruza la tarjeta (recortado al contorno redondeado)
     const shape = roundedPoly(x, y, w, h, r);
     const shine = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
@@ -2551,19 +2696,102 @@ export class ShopScene extends Phaser.Scene {
           { x: bx + slant, y },
         ];
         const pts = clipConvex(quad, shape);
-        if (pts.length >= 3) shine.fillStyle(0xffffff, legend ? 0.42 : 0.2).fillPoints(pts, true);
+        if (pts.length >= 3) shine.fillStyle(apoc ? 0xff6a3a : 0xffffff, legend ? 0.42 : 0.2).fillPoints(pts, true);
       },
     });
     this.cardTweens.push(tw);
     // chispas que titilan sobre la tarjeta (la legendaria, más y doradas)
     for (let i = 0; i < (legend ? 6 : 3); i++) {
       const sp = this.add
-        .star(x + Phaser.Math.Between(16, Math.max(17, w - 16)), y + Phaser.Math.Between(16, legend ? Math.max(40, h - 70) : 130), 4, legend ? 2 : 1.5, legend ? 8 : 6, legend ? 0xfff3b0 : 0xf3e6ff, 1)
+        .star(x + Phaser.Math.Between(16, Math.max(17, w - 16)), y + Phaser.Math.Between(16, legend ? Math.max(40, h - 70) : 130), 4, legend ? 2 : 1.5, legend ? 8 : 6, apoc ? 0xff7a3a : legend ? 0xfff3b0 : 0xf3e6ff, 1)
         .setBlendMode(Phaser.BlendModes.ADD)
         .setAlpha(0);
       c.add(sp);
       this.tweens.add({ targets: sp, alpha: { from: 0, to: 0.9 }, angle: 90, duration: 700, delay: Phaser.Math.Between(0, 2400), yoyo: true, repeat: -1, repeatDelay: Phaser.Math.Between(900, 2200) });
     }
+    if (apoc) this.apocBolts(c, x, y, w, h, r);
+  }
+
+  /**
+   * (13-12-2026, usuario) RAYOS ROJOS de la card APOCALIPSIS: cada ~0,5-1,3 s un rayo en zigzag entra desde el borde (con una rama)
+   * y otro chisporrotea a lo largo del marco; duran ~170 ms, parpadean y encienden el aro. Todo por código (Graphics ADD).
+   */
+  private apocBolts(c: Phaser.GameObjects.Container, x: number, y: number, w: number, h: number, r: number) {
+    const g = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
+    c.add(g);
+    const rnd = Phaser.Math.FloatBetween;
+    const jag = (ax: number, ay: number, bx: number, by: number, n: number, amp: number) => {
+      const len = Math.hypot(bx - ax, by - ay) || 1;
+      const nx = -(by - ay) / len;
+      const ny = (bx - ax) / len;
+      const pts: Phaser.Types.Math.Vector2Like[] = [{ x: ax, y: ay }];
+      for (let i = 1; i < n; i++) {
+        const k = i / n;
+        const o = rnd(-amp, amp);
+        pts.push({ x: ax + (bx - ax) * k + nx * o, y: ay + (by - ay) * k + ny * o });
+      }
+      pts.push({ x: bx, y: by });
+      return pts;
+    };
+    /** punto al azar sobre el borde (sin las esquinas redondeadas) */
+    const edge = () => {
+      const s = Phaser.Math.Between(0, 3);
+      if (s === 0) return { x: rnd(x + r, x + w - r), y, s };
+      if (s === 1) return { x: rnd(x + r, x + w - r), y: y + h, s };
+      if (s === 2) return { x, y: rnd(y + r, y + h - r), s };
+      return { x: x + w, y: rnd(y + r, y + h - r), s };
+    };
+    let bolts: Phaser.Types.Math.Vector2Like[][] = [];
+    let born = 0;
+    let nextAt = this.time.now + Phaser.Math.Between(200, 800);
+    const spawn = (now: number) => {
+      bolts = [];
+      // rayo que entra desde el borde hacia el centro, con una rama
+      const a = edge();
+      const k = rnd(0.35, 0.6);
+      const bx = a.x + (x + w / 2 + rnd(-w * 0.2, w * 0.2) - a.x) * k;
+      const by = a.y + (y + h / 2 + rnd(-h * 0.2, h * 0.2) - a.y) * k;
+      const main = jag(a.x, a.y, bx, by, 7, 9);
+      bolts.push(main);
+      const m = main[Phaser.Math.Between(2, 4)];
+      bolts.push(jag(m.x!, m.y!, m.x! + rnd(-40, 40), m.y! + rnd(-40, 40), 4, 6));
+      // chisporroteo a lo largo del marco
+      const e = edge();
+      const span = rnd(40, 90);
+      const horiz = e.s < 2;
+      const ex = horiz ? Phaser.Math.Clamp(e.x + span, x + r, x + w - r) : e.x;
+      const ey = horiz ? e.y : Phaser.Math.Clamp(e.y + span, y + r, y + h - r);
+      bolts.push(jag(e.x, e.y, ex, ey, 6, 5));
+      born = now;
+      nextAt = now + Phaser.Math.Between(500, 1300);
+    };
+    const LIFE = 170;
+    const tw = this.tweens.add({
+      targets: { t: 0 },
+      t: 1,
+      duration: 1000,
+      repeat: -1,
+      onUpdate: () => {
+        if (!g.active) {
+          tw.remove();
+          return;
+        }
+        if (!c.visible) return; // fuera de pantalla: no se redibuja
+        const now = this.time.now;
+        if (now >= nextAt) spawn(now);
+        const age = now - born;
+        g.clear();
+        if (age > LIFE || !bolts.length) return;
+        const a = age < 50 ? 1 : age < 90 ? 0.3 : 1 - (age - 90) / (LIFE - 90); // destello, parpadeo y se apaga
+        g.lineStyle(5, 0xff4a2a, 0.5 * a).strokeRoundedRect(x, y, w, h, r); // el aro se enciende
+        for (const p of bolts) {
+          g.lineStyle(7, 0xff1a0a, 0.3 * a).strokePoints(p, false);
+          g.lineStyle(3, 0xff4a2a, 0.95 * a).strokePoints(p, false);
+          g.lineStyle(1.2, 0xffe0d8, a).strokePoints(p, false);
+        }
+      },
+    });
+    this.cardTweens.push(tw);
   }
 
   private pill(x: number, y: number, w: number, label: string, color: number, textColor: string) {

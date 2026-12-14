@@ -18,8 +18,10 @@ import { passiveOf } from './characterPassives';
  * REGLA: cada habilidad o poder NUEVO se crea preguntando antes al usuario qué rareza tiene.
  */
 // (24-11-2026, usuario) rarezas: DEFAULT (lo inicial de todos) · especial · épica · legendaria. La rareza 'normal' ya no existe: lo que era normal pasó a especial
-export type ItemRarity = 'default' | 'especial' | 'epica' | 'legendaria';
-export const RARITY_LABEL: Record<ItemRarity, string> = { default: 'DEFAULT', especial: 'ESPECIAL', epica: 'ÉPICA', legendaria: 'LEGENDARIA' };
+export type ItemRarity = 'default' | 'especial' | 'epica' | 'legendaria' | 'apocalipsis'; // (13-12-2026, usuario) APOCALIPSIS: por encima de LEGENDARIA
+/** (13-12-2026) LEGENDARIA o APOCALIPSIS: lo más alto (solo dinero real, nunca rebaja, regalo, Pase ni ruleta; trato dorado en la interfaz) */
+export const isTopRarity = (r?: ItemRarity | null): boolean => r === 'legendaria' || r === 'apocalipsis';
+export const RARITY_LABEL: Record<ItemRarity, string> = { default: 'DEFAULT', especial: 'ESPECIAL', epica: 'ÉPICA', legendaria: 'LEGENDARIA', apocalipsis: 'APOCALIPSIS' };
 
 export interface ShopItem {
   id: ItemId;
@@ -95,6 +97,8 @@ const BASE_ITEMS: ShopItem[] = [
   // (17-11-2026) ULTI HURACÁN: segunda LEGENDARIA (precio de toda legendaria: LEGENDARY_PRICE, más abajo)
   { id: 'inferno:hurricane', kind: 'inferno', name: 'Huracán', price: 130, clp: 2990, minLevel: 1, available: true },
   { id: 'inferno:helicopter', kind: 'inferno', name: 'Tornado', price: 130, clp: 2990, minLevel: 1, available: true },
+  // (13-12-2026, usuario) ULTI APOCALIPSIS: rareza APOCALIPSIS (APOCALIPSIS_PRICE, más abajo). Solo sale en la Tienda UN día por semana (shopRotation.ts)
+  { id: 'inferno:apocalipsis', kind: 'inferno', name: 'Meteoro', /* (14-12-2026, usuario) antes 'Apocalipsis' (es la rareza) */ price: 13000, clp: 199990, minLevel: 1, available: true },
   // poderes del ESPECIAL (SMASH). El fuego es de todos
   { id: 'smash:fire', kind: 'smash', name: 'Fuego', price: 45, clp: 1390, minLevel: 1, available: true }, // (24-11-2026, usuario) FUEGO ya no es gratis
   { id: 'smash:ice', kind: 'smash', name: 'Hielo', price: 45, clp: 1390, minLevel: 1, available: true },
@@ -173,6 +177,11 @@ const DEFAULT_ITEMS = new Set<string>(['smash:default', 'inferno:default', 'defe
 /** (21-11-2026) precio en CLP de un EMOTE LEGENDARIO en la oferta de la Tienda (solo dinero real; pasarela pendiente). Provisional: tomado de la referencia ($4.990). */
 export const LEGENDARY_EMOTE_CLP = 4990;
 export const LEGENDARY_PRICE = { clp: 59990, price: 3500 } as const;
+/**
+ * (13-12-2026, usuario) PRECIO DE TODO APOCALIPSIS: $199.990 CLP. Su dinero virtual: 13.000 (docs/APOCALIPSIS.md: juntarlo con paquetes
+ * cuesta $209.960, cumple la regla de precios en CLP); queda de referencia. Nunca rebaja, regalo, Pase ni ruleta.
+ */
+export const APOCALIPSIS_PRICE = { clp: 199990, price: 13000 } as const;
 /** (21-11-2026, usuario) PRECIO EN DINERO VIRTUAL DE TODA ÉPICA: 600, alto a propósito (un casual junta ~274 en 60 días). Su CLP no cambia: sigue siendo más barato que juntar 600 con los paquetes. */
 export const EPIC_PRICE = 600;
 // REGLA DEL DINERO VIRTUAL (21-11-2026, usuario): todo se compra con dinero virtual Y con dinero real, MENOS lo LEGENDARIO (solo dinero real)
@@ -181,13 +190,13 @@ export const EPIC_PRICE = 600;
  * ESPECIAL y DEFENSIVO cuestan lo mismo entre sí: ~10 menos que la ULTI de su rareza (la legendaria, exagerada pero menor que la ULTI).
  */
 export const POWER_PRICE: Record<'inferno' | 'smash' | 'defensive', Partial<Record<ItemRarity, number>>> = {
-  inferno: { especial: 80, epica: EPIC_PRICE, legendaria: LEGENDARY_PRICE.price },
+  inferno: { especial: 80, epica: EPIC_PRICE, legendaria: LEGENDARY_PRICE.price, apocalipsis: APOCALIPSIS_PRICE.price },
   smash: { especial: 70, epica: EPIC_PRICE - 10, legendaria: 3000 },
   defensive: { especial: 70, epica: EPIC_PRICE - 10, legendaria: 3000 },
 };
 export const SHOP_ITEMS: ShopItem[] = BASE_ITEMS.map(withRarity).map((it) => {
   const { realMoneyOnly: _r, ...free } = it; // (02-12-2026) ya nada es solo dinero real
-  const legend = it.rarity === 'legendaria' ? { ...free, ...LEGENDARY_PRICE } : it.rarity === 'epica' ? { ...free, price: EPIC_PRICE } : free;
+  const legend = it.rarity === 'apocalipsis' ? { ...free, ...APOCALIPSIS_PRICE } : it.rarity === 'legendaria' ? { ...free, ...LEGENDARY_PRICE } : it.rarity === 'epica' ? { ...free, price: EPIC_PRICE } : free;
   const fixed = it.kind === 'inferno' || it.kind === 'smash' || it.kind === 'defensive' ? POWER_PRICE[it.kind][it.rarity ?? 'especial'] : undefined;
   return fixed === undefined ? legend : { ...legend, price: fixed };
 });
@@ -202,7 +211,7 @@ function withRarity(it: (typeof BASE_ITEMS)[number]): ShopItem {
   // (17-11-2026) BOLA DE ENERGÍA: primera ULTI LEGENDARIA
   if (it.kind === 'inferno') {
     const power = it.id.slice('inferno:'.length);
-    const rarity = isInfernoPower(power) && isLegendaryInferno(power) ? 'legendaria' : power === 'tulip' || power === 'ultra' || power === 'barrage' || power === 'acid' || power === 'meteor' ? 'epica' : 'especial';
+    const rarity = power === 'apocalipsis' ? 'apocalipsis' : isInfernoPower(power) && isLegendaryInferno(power) ? 'legendaria' : power === 'tulip' || power === 'ultra' || power === 'barrage' || power === 'acid' || power === 'meteor' ? 'epica' : 'especial';
     return { ...base, rarity };
   }
   // (16-11-2026) ESTILOS DE ZONA (decisión del usuario): FUEGO épica, SOMBRA legendaria; las dos, solo dinero real

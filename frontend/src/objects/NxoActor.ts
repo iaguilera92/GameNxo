@@ -1884,8 +1884,16 @@ export class NxoActor {
       this.looseAt = -1;
       this.playClip(this.xk('stunned'));
     }
-    this.scene.time.delayedCall(ms, () => this.endBusy('stun'));
+    // (13-12-2026) un aturdido nuevo reemplaza al anterior: el fin del viejo no corta el nuevo (APOCALIPSIS: el del meteorito y luego el real)
+    const tok = ++this.stunTok;
+    this.scene.time.delayedCall(ms, () => tok === this.stunTok && this.endBusy('stun'));
     return true;
+  }
+  private stunTok = 0;
+
+  /** (13-12-2026) quita la raqueta que tiró el propio dibujo (throwLooseRacket): la de la escena (MatchScene.loseRacket) toma su lugar */
+  dropThrownRacket() {
+    this.dropLooseRacket();
   }
 
   /** Resistencia del COMBO: sostiene la raqueta frente al golpe durante la recuperación. */

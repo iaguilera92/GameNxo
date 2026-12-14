@@ -41,6 +41,7 @@ import { LEAGUE_2V2 } from '../domain/league2v2';
 import { ZONE_KNOCK_MAX, ZONE_RAY_BONUS, ZONE_STAT_KEYS, ZONE_STAT_MAX, type ZoneStatKey, zoneStatMax, zoneStatsOf } from '../domain/zoneProgress';
 import { INFERNO_POWERS, infernoOwned, infernoPowerDef, isLegendaryInferno, type InfernoPower } from '../domain/infernoPowers';
 import { addBallPreview, ensureBallAnims, queueInfernoArt } from '../fx/InfernoFx';
+import { addMeteorPreview, queueApocalipsisArt } from '../fx/apocalipsisCine';
 import { queueAuraSmoke } from '../fx/SmashCinematic';
 import { type PowerSlot, openPowerDialog } from '../ui/PowerDialog';
 import { SMASH_POWERS, type SmashPower, smashOwned, smashPowerDef, smashPowerOf } from '../domain/smashPowers';
@@ -247,6 +248,7 @@ export class CustomizeScene extends Phaser.Scene {
     for (const k of ['estilos', 'efecto', 'cargando', 'mascotas']) if (!this.textures.exists(`personalizar-${k}`)) this.load.image(`personalizar-${k}`, `assets/personalizar-${k}.webp`);
     if (!this.textures.exists('mascota-conejo-bloqueado')) this.load.image('mascota-conejo-bloqueado', 'assets/mascotas/conejo-bloqueado.png');
     if (!this.textures.exists('mascota-tuga-bloqueada')) this.load.image('mascota-tuga-bloqueada', 'assets/mascotas/tuga-bloqueada.png');
+    if (!this.textures.exists('mascota-morita-bloqueada')) this.load.image('mascota-morita-bloqueada', 'assets/mascotas/morita-bloqueada.png');
     // (09-12-2026) JAMES y FLACA
     if (isDevMode() || isMascotaId(getPlayer().equipped.mascota) || petsUnlocked(getPlayer())) {
       for (const id of MASCOTA_IDS) { queueMascotaPerfil(this.load, id); queueMascotaQuieto(this.load, id); }
@@ -257,6 +259,7 @@ export class CustomizeScene extends Phaser.Scene {
     queueDefButtonArt(this.load); // (09-12-2026) botones de los DEFENSIVOS
     queueAuraSmoke(this.load); // (09-12-2026) humo de la pose de carga del ESPECIAL (EN ACCIÓN)
     queueInfernoArt(this.load); // bolas de los poderes del INFERNO (vista previa del selector)
+    queueApocalipsisArt(this.load, true); // (13-12-2026) el meteorito de la ULTI APOCALIPSIS (su icono)
     // sonidos del partido que usan las demostraciones del ESPECIAL y la ULTI (fx/powerDemo.ts): carga, golpe y golpe de la ULTI
     for (const [k, file] of [['cargando', 'mp3/cargando.mp3'], ['inferno-hit', 'mp3/inferno.mp3'], ['golpe-fuerte', 'mp3/golpe-fuerte.mp3']] as const) if (!this.cache.audio.exists(k)) this.load.audio(k, file);
     queueChargeFxArt(this.load, ['fire', 'energy', 'hielo', 'light', 'wild', 'glitch', 'tulip', 'shadow', 'luz', 'time', 'pulso', 'volcan', 'galaxia', 'arena']); // aros de carga (vista previa del diálogo CARGANDO GOLPE)
@@ -779,9 +782,23 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
         owned: false,
         equipped: false,
         showLocked: true,
+        rarity: 'legendaria',
         noDemo: true,
         preview: (x, y, size) => {
           const img = this.add.image(x, y, 'mascota-tuga-bloqueada');
+          return img.setScale((size * 0.9) / Math.max(img.width, img.height));
+        },
+      }, {
+        id: 'morita-preview',
+        name: 'MORITA',
+        desc: 'Nueva mascota.',
+        lockedNote: 'Próximamente.',
+        owned: false,
+        equipped: false,
+        showLocked: true,
+        noDemo: true,
+        preview: (x, y, size) => {
+          const img = this.add.image(x, y, 'mascota-morita-bloqueada');
           return img.setScale((size * 0.9) / Math.max(img.width, img.height));
         },
       }],
@@ -962,7 +979,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       onEquip: () => commit((st) => equipStyle(st, id)),
     }));
     // (22-11-2026, usuario) ordenados por rareza: normal (y los sin rareza) · especial · épica · legendaria; dentro de cada una, el orden de siempre
-    const RANK: Record<string, number> = { default: 0, especial: 1, epica: 2, legendaria: 3 };
+    const RANK: Record<string, number> = { default: 0, especial: 1, epica: 2, legendaria: 3, apocalipsis: 4 };
     slots.sort((a, b) => (RANK[a.rarity ?? 'default'] ?? 0) - (RANK[b.rarity ?? 'default'] ?? 0));
     openPowerDialog(this, {
       title: 'EFECTO PELOTA',
@@ -1678,7 +1695,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       this.guideOverlay?.destroy();
       this.guideOverlay = undefined;
     }
-    const rarityOrder = ['default', 'especial', 'epica', 'legendaria'];
+    const rarityOrder = ['default', 'especial', 'epica', 'legendaria', 'apocalipsis'];
     const orderedPowers = [...INFERNO_POWERS].sort((a, b) => rarityOrder.indexOf(itemRarity(`inferno:${a.id}`) ?? 'especial') - rarityOrder.indexOf(itemRarity(`inferno:${b.id}`) ?? 'especial'));
     const slots: PowerSlot[] = orderedPowers.filter((d) => !guided || d.id === cur).map((d) => ({
       id: d.id,
@@ -1738,6 +1755,11 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
   /** Bola de un poder: su hoja de sprites (animada si `animate`) o, si no cargó, un círculo de su color. */
   private ballIcon(power: InfernoPower, x: number, y: number, size: number, animate: boolean) {
     // con su rastro detrás si lo trae (tulipán); las alargadas caben a lo ancho del aro
+    // (13-12-2026, usuario) APOCALIPSIS: su meteorito (roca y fuego), no la bola de fuego
+    if (power === 'apocalipsis') {
+      const m = addMeteorPreview(this, x, y + size * 0.06, size * 0.78, animate);
+      if (m) return m;
+    }
     return addBallPreview(this, x, y, power, size, size, animate, infernoPowerDef(power).color);
   }
 
@@ -1997,6 +2019,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       title: `PODERES · ${a.name.toUpperCase()}`,
       color: a.color,
       slots,
+      onUpgrade: () => this.toast('La evolución del DEFENSIVO estará disponible pronto'),
       // televisión grande y sin marco; deslizando se ve al personaje usar el poder contra una máquina de pelotas (fx/powerDemo.ts)
       bigTv: true,
       requireDemoBeforeEquip: guided,

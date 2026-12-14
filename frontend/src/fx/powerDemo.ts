@@ -1,4 +1,4 @@
-﻿import Phaser from 'phaser';
+import Phaser from 'phaser';
 import { CHARGE_FULL_BURST } from '../domain/chargeFx';
 import { NetView } from './NetView';
 import { ALLEY, COURT, GRAVITY, HIT_MAX_Z, HIT_RANGE, LUNGE_ARM, NET_HEIGHT, NET_OVERHANG, NET_X, PLAYER_SPEED, SHOT_SPEED, SIDE_MARGIN, SMASH_SPEED_MULT } from '../config';
@@ -11,7 +11,26 @@ import { SmokeTrail } from './SmokeTrail';
 import { SmashElementFx, smashBounceImpactFx, smashStrikeFx } from './smashElementFx';
 import { INFERNO, INFERNO_CINE, planInfernoContact } from '../logic/InfernoDrive';
 import { lightDashFlash, shadowDashFlash, lightningBodyFx, lightningDashFlash, lightningFloorTrail } from './elementImpactFx';
-import { VIEW, project } from '../view/projection';
+import { COURT_SHIFT, VIEW, project } from '../view/projection';
+import { AMBIENTES, drawCourtView } from '../view/CourtView';
+import { apocalypseContactFx, apocalypseFinalImpact, drawApocClosingRing } from './ImpactFx';
+import { starPowerGlow } from './starPowerFx';
+
+/**
+ * (14-12-2026, usuario: PRUEBA) ambiente del PARTIDO en la pantalla completa (VISUALIZAR) del METEORO, para ajustar cómo queda la cinemática
+ * en las partidas: con él, la escena se encuadra como el partido (720 × 1280 del mundo) y la cámara se aleja y sube como en él (camOut, camUp).
+ * Lo pone ui/fullscreenDemo.ts solo mientras crea la demostración. null = la cancha de siempre de EN ACCIÓN.
+ */
+let testAmbiente: string | null = null;
+/** (14-12-2026, usuario) METEORO en EN ACCIÓN: DOS máquinas en medio de la cancha rival (lateral de cada una respecto del centro) */
+const APOC_M1_DY = -75;
+const APOC_M2_DY = 75;
+/** (14-12-2026, usuario) METEORO: tu personaje un poco a la IZQUIERDA (la columna de fuego se veía corrida a la derecha) */
+// (14-12-2026, usuario, después) -35 quedó muy a la izquierda: -15
+const APOC_PL_DY = -15;
+export function setDemoAmbiente(key: string | null) {
+  testAmbiente = key;
+}
 import { DashFx } from './dashFx';
 import { DASH, type DashRun, createRun, planSprint, sampleTrajectory, stepRun } from '../logic/DashSprint';
 import { SLOWMO_CINE } from './slowmoCine';
@@ -37,6 +56,9 @@ import { METEOR, METEOR_PREP, METEOR_PREP_S, applySuperJump, meteorLand, meteorP
 import type { DemoRect, PowerDemo } from '../ui/PowerDialog';
 import { type TrailFx, type TrailLook, TrailParticles, drawRibbon } from './ballTrailFx';
 import { EnergyDemo } from './energyDemo';
+import { APOC, APOC_CHARGE_PAL, ApocalipsisCine, ensureApocalipsisArt } from './apocalipsisCine';
+import { APOCALIPSIS, APOCALIPSIS_MATCH_CINE, ENERGY_MATCH_K, HURRICANE, apocalipsisPeakMs } from '../logic/EnergyRally';
+import { WindSphereFx } from './hurricaneFx';
 import { HELICOPTER } from '../logic/EnergyRally';
 import { DOG_DEF_PJ, dogDefHitMs, dogDefLayout, dogDefPose, dogDefRunMs, ensurePetAnims, petArt, petDashFx, petDefReady } from '../mascotas/mascotaArt';
 import { isDefensivePower, petOfDefensive } from '../domain/defensivePowers';
@@ -75,6 +97,8 @@ const BOUNDS = { xMin: P_X[0], xMax: P_X[1], yMin: Y_MIN, yMax: Y_MAX };
 const BOX = { xMin: P_X[0] - DASH_BACK_REACH, xMax: P_X[1] + 30, yMin: Y_MIN - 30, yMax: Y_MAX + 30 };
 /** de dónde sale la pelota (boca de la máquina) y dónde está su base */
 const MACHINE_X = COURT.right - 30; // (12-12-2026) 35 unidades más adelante hacia la T para que la demo se vea mejor.
+/** ULTI TULIPÁN: máquina en la T rival (intersección de línea de saque y centro) para ver mejor el impacto de la flor. */
+const TULIP_MACHINE_X = NET_X + (NET_X - COURT.left) * 0.538;
 const MUZZLE_Z = 59;
 /**
  * (17-11-2026, usuario: "la máquina tira muy lento") velocidad del tiro de la máquina en las demos de ESPECIAL / ULTI / CARGANDO GOLPE
@@ -197,10 +221,57 @@ class DefensiveDemo implements PowerDemo {
   private readonly trailPts: { x: number; y: number }[] = [];
   private readonly ball: BallState;
   private readonly crop: { cx: number; cy: number; w: number; h: number };
+  /** (14-12-2026, PRUEBA) ambiente del partido dibujado detrás (setDemoAmbiente) y el desplazamiento de la cancha que había antes (se devuelve) */
+  private ambKey: string | null = null;
+  /** (14-12-2026, usuario) METEORO: la 2.ª máquina (queda destruida en el suelo tras la explosión y el smash final la derriba otra vez) */
+  private machine2: Phaser.GameObjects.Container | null = null;
+  private apocM2Depth = 0;
+  private apocKnocked = false;
+  /** (14-12-2026) METEORO: las piezas de la 2.ª máquina en el suelo tras la explosión */
+  private apocPieces: (Phaser.GameObjects.Rectangle | Phaser.GameObjects.Arc)[] = [];
+  private apocRunFrom: { x: number; y: number } | null = null;
+  private get apocDemo() {
+    return this.special?.kind === 'inferno' && this.el === 'apocalipsis';
+  }
+  /** lateral de la máquina de siempre (con el METEORO va a un lado y la 2.ª al otro) */
+  private get m1Y() {
+    return this.apocDemo ? LAT_C + APOC_M1_DY : LAT_C;
+  }
+  private shiftWas = 0;
+  /** (14-12-2026, PRUEBA) la imagen del ambiente dibujada (centro y tamaño, mundo): el alejamiento del METEORO la encuadra entera */
+  private ambImg: { cx: number; cy: number; w: number; h: number } | null = null;
+  /** zoom (relativo al encuadre del partido) con el que entra la imagen entera del ambiente */
+  private ambFitZoom() {
+    const img = this.ambImg;
+    if (!img) return 1 - APOCALIPSIS.camOut;
+    const i = this.inner;
+    const k = Math.min(i.w / this.crop.w, i.h / this.crop.h);
+    return Math.min(1, Math.min(i.w / img.w, i.h / img.h) / k);
+  }
   private power: DefensivePower;
   private active = false;
   private destroyed = false;
   private phase: 'wait' | 'flight' | 'after' | 'cut' = 'wait';
+  /** (13-12-2026, usuario) ULTI APOCALIPSIS: su cinemática (la del partido, fx/apocalipsisCine.ts) contra la máquina, y su reloj (ms) */
+  private apoc: ApocalipsisCine | null = null;
+  private apocT = 0;
+  /** (14-12-2026) globo final del APOCALIPSIS: cuándo pega el remate (apocSwingAt) y cuándo pegó (apocHitAt); 0 = aún no */
+  private apocSwingAt = 0;
+  private apocHitAt = 0;
+  /** (14-12-2026) salto del smash final: hay hoja golpes-8 (rematePose), etapa (1 agachado, 2 saltó, 3 salió del círculo, 4 en el suelo) y el círculo rojo */
+  private apocPose = false;
+  private apocStage = 0;
+  private apocSphere: WindSphereFx | null = null;
+  /** (14-12-2026) brillo de estrella roja del salto final (para cerrarlo) */
+  private apocStar: (() => void) | null = null;
+  /** (14-12-2026) estrella roja de la carga del primer golpe */
+  private apocChargeStar: (() => void) | null = null;
+  /** (14-12-2026) aro que se cierra sobre la pelota antes del golpe final */
+  private apocRingG: Phaser.GameObjects.Graphics | null = null;
+  private apocMachineDepth = 0;
+  /** el encuadre de la cámara del escenario (worldView de this.st); con APOCALIPSIS sigue lo que se ve de verdad (zoom de la demostración) */
+  private camView!: Phaser.Geom.Rectangle;
+  private apocPlDepth = 0;
   private clock = 0;
   private bounces = 0;
   /** botes reales de la pelota devuelta (del otro lado) y cuánto lleva ya quieta: el ciclo espera a que termine de botear */
@@ -252,6 +323,8 @@ class DefensiveDemo implements PowerDemo {
   private chargeFx: ChargeSpriteFx | null = null;
   private chargeRing: Phaser.GameObjects.Ellipse | null = null;
   private chargeT: number | null = null;
+  /** CARGANDO GOLPE: espera hasta el frame de impacto antes de devolver la pelota. */
+  private chargeStrikeMs: number | null = null;
   /** (09-12-2026) efecto de carga en uso y si ya hizo su estallido de carga llena (VOLCÁN / GALAXIA) */
   private chargeId: ChargeFxId = 'classic';
   private chargeBurstDone = false;
@@ -263,11 +336,22 @@ class DefensiveDemo implements PowerDemo {
   private get energyOn() {
     return this.special?.kind === 'inferno' && (this.el === 'energy' || this.el === 'hurricane' || this.el === 'helicopter');
   }
+  private get tulipUltiDemo() {
+    return this.special?.kind === 'inferno' && this.el === 'tulip';
+  }
+  /** TULIPÁN abre el encuadre para enseñar más cancha y ambiente. */
+  private get demoZoom() {
+    return this.tulipUltiDemo ? 0.72 : 1;
+  }
+  /** Solo la demo de la ULTI TULIPÁN acerca la máquina a la T; las demás conservan su posición habitual. */
+  private get machineX() {
+    return this.tulipUltiDemo ? TULIP_MACHINE_X : MACHINE_X;
+  }
 
   constructor(
     private readonly scene: Phaser.Scene,
     parent: Phaser.GameObjects.Container,
-    outer: DemoRect,
+    private readonly outer: DemoRect,
     private readonly inner: DemoRect,
     private readonly skin: string,
     initial: DefensivePower,
@@ -277,6 +361,7 @@ class DefensiveDemo implements PowerDemo {
     this.power = initial;
     this.look = look ?? null;
     this.el = special?.el ?? 'fire';
+    this.special = special ?? null;
     this.stage = scene.add.container(0, 0);
     parent.add(this.stage);
     // proxy de `add`: cada objeto que crean los efectos se mete en el escenario (que tiene su propia escala y posición)
@@ -292,14 +377,21 @@ class DefensiveDemo implements PowerDemo {
         };
       },
     });
-    const foot = project(MACHINE_X, LAT_C);
+    // (14-12-2026, PRUEBA) con el ambiente del partido la cancha se corre como en él (courtDY) ANTES de proyectar nada
+    const ambTest = testAmbiente && special?.kind === 'inferno' && special.el === 'apocalipsis' && scene.textures.exists(testAmbiente) ? testAmbiente : null;
+    if (ambTest) {
+      this.shiftWas = COURT_SHIFT.y;
+      COURT_SHIFT.y = AMBIENTES.find((a) => a.key === ambTest)?.courtDY ?? 0;
+    }
+    const foot = project(this.machineX, LAT_C);
     const top = foot.sy - 150 * foot.s * VIEW.CHAR_K - 14;
     const bottom = project(COURT.left - 40, LAT_C).sy + 26;
-    this.crop = { cx: VIEW.W / 2, cy: (top + bottom) / 2, w: VIEW.W, h: bottom - top };
+    this.crop = ambTest ? { cx: VIEW.W / 2, cy: VIEW.H / 2, w: VIEW.W, h: VIEW.H } : { cx: VIEW.W / 2, cy: (top + bottom) / 2, w: VIEW.W, h: bottom - top };
     // la "escena" de los efectos: la real, pero con `add` hacia el escenario y una cámara propia del escenario (los efectos del partido sacuden y
     // destellan la pantalla: aquí sacuden y destellan solo la demostración). La cinemática del partido congela tweens y reloj: aquí no (el
     // diálogo sigue vivo); la demostración se para sola mientras dura (frame).
     const view = new Phaser.Geom.Rectangle(0, top, VIEW.W, bottom - top);
+    this.camView = view;
     const cam = {
       worldView: view,
       scrollX: 0,
@@ -337,12 +429,20 @@ class DefensiveDemo implements PowerDemo {
     });
     this.dashFx = new DashFx(this.st, DASH);
     this.hurDash = new DashFx(this.st, { ...DASH, ghostTint: 0xffd84a });
-    this.special = special ?? null;
     if (special?.kind === 'inferno') this.infDash = new DashFx(this.st, ultiGhosts(special.el));
+    if (special?.kind === 'inferno' && special.el === 'apocalipsis') ensureApocalipsisArt(scene);
 
+    // (14-12-2026, PRUEBA) el ambiente del partido (imagen, cielo, piso y su cancha) detrás de todo; si no se pudo, la cancha de siempre
+    if (ambTest) {
+      const dw = drawCourtView(this.st, ambTest);
+      this.ambKey = dw ? ambTest : null;
+      this.ambImg = dw ? { cx: dw.img.left + dw.img.w / 2, cy: dw.img.top + dw.img.h / 2, w: dw.img.w, h: dw.img.h } : null;
+      if (!this.ambKey) COURT_SHIFT.y = this.shiftWas;
+    }
     this.buildCourt();
-    const m = this.buildMachine();
+    const m = this.buildMachine(this.machineX, special?.kind === 'inferno' && special.el === 'apocalipsis' ? LAT_C + APOC_M1_DY : LAT_C);
     this.machine = m.container;
+    if (special?.kind === 'inferno' && special.el === 'apocalipsis') this.machine2 = this.buildMachine(this.machineX, LAT_C + APOC_M2_DY).container;
     this.machineLight = m.light;
     const b = this.buildBall();
     this.ballC = b.ball;
@@ -372,7 +472,7 @@ class DefensiveDemo implements PowerDemo {
     this.stage.add(this.pl);
     const color = getProfile().color;
     if (color !== 'classic') applyCharColor(this.pl, color, skin);
-    this.pa = { x: COURT.left - 40, y: LAT_C, warp: 1 };
+    this.pa = { x: COURT.left - 40, y: this.apocDemo ? LAT_C + APOC_PL_DY : LAT_C, warp: 1 };
     placeActor(this.pl, this.pa);
 
     // cortinilla (negra) sobre el escenario, para los cortes entre ciclos y al cambiar de poder
@@ -435,6 +535,7 @@ class DefensiveDemo implements PowerDemo {
   destroy() {
     if (this.destroyed) return;
     this.destroyed = true;
+    if (this.ambKey) COURT_SHIFT.y = this.shiftWas; // (14-12-2026, PRUEBA) la cancha vuelve a su sitio para lo demás
     this.active = false;
     this.scene.events.off(Phaser.Scenes.Events.UPDATE, this.tick);
     this.cleanupRun();
@@ -450,6 +551,8 @@ class DefensiveDemo implements PowerDemo {
     this.stopSpecial();
     this.energy?.destroy();
     this.energy = null;
+    this.apoc?.destroy();
+    this.apoc = null;
     this.cine?.dispose();
     this.dashFx.clear();
     this.hurDash.clear();
@@ -472,6 +575,10 @@ class DefensiveDemo implements PowerDemo {
     if (this.energyOn && this.energy) {
       // (17-11-2026) BOLA DE ENERGÍA: su secuencia con las 4 máquinas (fx/energyDemo.ts; la cinemática la mueve ella)
       if (this.phase !== 'cut') this.energy.update(dt);
+    } else if (this.apoc) {
+      // (13-12-2026) APOCALIPSIS: su cinemática (la de la ULTI puede seguir un instante tras el golpe)
+      if (this.cine?.active) this.cine.update();
+      this.stepApocalipsis(realDt);
     } else if (this.cine?.active) {
       this.cine.update();
     } else if (this.phase === 'wait') {
@@ -487,7 +594,7 @@ class DefensiveDemo implements PowerDemo {
         this.clock += dt;
         const b = this.ball;
         // ULTI: la pelota atravesó la máquina y se va; se corta cuando sale de la pantalla
-        const gone = this.special?.kind === 'inferno' && this.impacted && b.x > MACHINE_X + 260;
+        const gone = this.special?.kind === 'inferno' && this.impacted && b.x > this.machineX + 260;
         const stopped = gone || (this.special?.kind !== 'inferno' && this.afterBounces >= 3) || (this.afterBounces >= 1 && b.z <= 0.01 && Math.abs(b.vx) < 30 && Math.abs(b.vy) < 30);
         if (stopped) this.settle += dt;
         if (this.settle >= AFTER_S || this.clock >= 5) this.cut(true);
@@ -556,8 +663,31 @@ class DefensiveDemo implements PowerDemo {
         kk *= 1 + DOG_CAM.zoom * e;
       }
     }
+    // (14-12-2026, usuario: "más alto arriba") APOCALIPSIS: al alejarse, el encuadre también SUBE (12 % de lo que se ve, a medida que se aleja),
+    // como camUp en el partido; con 12 % la cancha de abajo sigue entera
+    // (14-12-2026, usuario: "un 20 % más arriba") 0,12 -> 0,21 (lo mismo que sube el partido, ~9 % más de lo que se ve)
+    if (this.apoc && this.ambKey && this.ambImg) {
+      // (PRUEBA) como en el partido: al alejarse se centra en la imagen ENTERA del ambiente
+      const fit = this.ambFitZoom();
+      const e = Phaser.Math.Clamp((1 - this.zoom) / Math.max(0.001, 1 - fit), 0, 1);
+      cx += (this.ambImg.cx - cx) * e;
+      // (14-12-2026, usuario) el ambiente un 10 % (de lo que se ve) más abajo, como en el partido
+      cy += (this.ambImg.cy - 0.05 * (i.h / kk) - cy) * e; // (después) 10 % más abajo (como APOC_AMB_DOWN 0,05 del partido) // (después) 15 % más arriba que antes (como APOC_AMB_DOWN del partido)
+    }
+    else if (this.apoc && !this.ambKey) cy -= 0.21 * (i.h / kk) * Phaser.Math.Clamp((1.08 - this.zoom) / (1.08 - 0.74), 0, 1);
     this.stage.setScale(kk);
     this.stage.setPosition(i.x + i.w / 2 - kk * cx + this.shakeX, i.y + i.h / 2 - kk * cy + this.shakeY);
+    // (13-12-2026, usuario) APOCALIPSIS: su cielo va pegado al borde de ARRIBA de la pantalla de EN ACCIÓN y con todo su ancho: el encuadre del
+    // escenario es lo que se ve de verdad (con el zoom de la demostración alejado se ve más que la cancha)
+    // (14-12-2026, usuario: "las nubes no están en el top de EN ACCIÓN") lo que se ve es TODA la pantalla de la tele (`outer`: en EN ACCIÓN no
+    // hay barras de cine), no solo el hueco entre las barras (`inner`, donde se centra la escena): antes el cielo empezaba en el borde de
+    // arriba de `inner` y sobre él quedaba una franja sin nubes
+    if (this.apoc && this.camView) {
+      const o = this.outer;
+      const icx = i.x + i.w / 2;
+      const icy = i.y + i.h / 2;
+      this.camView.setTo(cx + (o.x - icx) / kk, cy + (o.y - icy) / kk, o.w / kk, o.h / kk);
+    }
   }
 
   private shake(amp: number) {
@@ -577,9 +707,14 @@ class DefensiveDemo implements PowerDemo {
   /** Estado inicial de un ciclo: personaje en guardia, máquina cargada, sin pelota. */
   private reset() {
     this.cleanupRun();
+    this.apoc?.destroy(); // (13-12-2026) APOCALIPSIS cortado a mitad
+    this.apocChargeStar?.(); // (14-12-2026) y su estrella roja de la carga
+    this.apocChargeStar = null;
+    this.apoc = null;
+    this.resetCamView();
     const a = this.pa;
     a.x = COURT.left - 40;
-    a.y = LAT_C;
+    a.y = this.apocDemo ? LAT_C + APOC_PL_DY : LAT_C;
     a.warp = 1;
     a.lift = 0;
     a.spin = undefined;
@@ -610,13 +745,23 @@ class DefensiveDemo implements PowerDemo {
     this.stopSpecial();
     this.clearStun();
     this.scene.tweens.killTweensOf(this.machine);
-    this.machine.setAngle(0).setX(project(MACHINE_X, LAT_C).sx).setVisible(true).setAlpha(1);
+    this.machine.setAngle(0).setX(project(this.machineX, this.m1Y).sx).setVisible(true).setAlpha(1);
+    if (this.machine2) {
+      // (14-12-2026) METEORO: la 2.ª máquina vuelve entera a su sitio
+      this.scene.tweens.killTweensOf(this.machine2);
+      const q = project(this.machineX, LAT_C + APOC_M2_DY);
+      this.machine2.setAngle(0).setPosition(q.sx, q.sy).setDepth(q.sy).setVisible(true).setAlpha(1);
+      this.machine2.each((c: Phaser.GameObjects.GameObject) => {
+        (c as Phaser.GameObjects.Image).clearTint?.();
+        (c as Phaser.GameObjects.Arc).setVisible?.(true);
+      });
+    }
     this.wreck.forEach((o) => o.scene && o.destroy());
     this.wreck = [];
     this.syncEnergy();
     this.runT = 0;
-    this.targetZoom = 1;
-    this.zoom = 1;
+    this.targetZoom = this.demoZoom;
+    this.zoom = this.demoZoom;
     this.slowK = 1;
     this.focusOn = false;
     this.focusK = 0;
@@ -631,7 +776,7 @@ class DefensiveDemo implements PowerDemo {
     if (this.cutting) return;
     this.cutting = true;
     this.phase = 'cut';
-    this.targetZoom = 1.1;
+    this.targetZoom = this.demoZoom + 0.1;
     this.scene.tweens.add({
       targets: this.curtain,
       alpha: 1,
@@ -649,8 +794,8 @@ class DefensiveDemo implements PowerDemo {
   // ------------------------------------------------------------------ la pelota
   private fire() {
     const b = this.ball;
-    b.x = MACHINE_X - 15;
-    b.y = LAT_C;
+    b.x = this.machineX - 15;
+    b.y = this.m1Y;
     b.z = MUZZLE_Z;
     b.damp = undefined;
     if (this.special) {
@@ -676,7 +821,7 @@ class DefensiveDemo implements PowerDemo {
     // retroceso de la máquina y fogonazo en la boca
     const ks = this.machine.scaleX;
     this.scene.tweens.add({ targets: this.machine, scaleX: ks * 1.07, scaleY: ks * 0.93, duration: 70, yoyo: true, ease: 'Quad.easeOut' });
-    const mp = project(MACHINE_X, LAT_C);
+    const mp = project(this.machineX, LAT_C);
     const my = mp.sy - 76 * ks;
     const flash = this.st.add.circle(mp.sx, my, 26 * ks, 0xfff1b8, 0.9).setDepth(mp.sy + 3).setBlendMode(Phaser.BlendModes.ADD);
     this.scene.tweens.add({ targets: flash, scale: 2.4, alpha: 0, duration: 200, ease: 'Quad.easeOut', onComplete: () => flash.destroy() });
@@ -719,7 +864,7 @@ class DefensiveDemo implements PowerDemo {
 
   /** Mientras vuela hacia el jugador: al cruzar la red se activa el DEFENSIVO; luego se mueve el movimiento y se golpea en su momento. */
   private stepFlight(dt: number) {
-    if (this.special) return this.stepSpecial();
+    if (this.special) return this.stepSpecial(dt);
     if (!this.activated && this.ball.x < NET_X - 25) {
       this.activated = true;
       this.run = this.exec();
@@ -1755,8 +1900,17 @@ class DefensiveDemo implements PowerDemo {
    * carga congelada, cinemática del poder y golpe. ULTI (startInferno): pose de espera, cinemática del INFERNO con el dash de sombras hasta la
    * pelota y golpe.
    */
-  private stepSpecial() {
-    if (this.activated) return;
+  private stepSpecial(dt: number) {
+    if (this.activated) {
+      if (this.chargeStrikeMs !== null) {
+        this.chargeStrikeMs -= dt * 1000;
+        if (this.chargeStrikeMs <= 0) {
+          this.chargeStrikeMs = null;
+          this.strike();
+        }
+      }
+      return;
+    }
     const b = this.ball;
     // (por si acaso) la pelota pasó de largo sin llegar a la raqueta: se corta y se repite
     if (b.x < this.pa.x - 80) return this.cut(false);
@@ -1770,8 +1924,13 @@ class DefensiveDemo implements PowerDemo {
       this.pl.facing = 1;
       // (09-12-2026, usuario) la DERECHA FUERTE (golpes-3) desde su pose de carga, como al soltar la carga en el partido. Antes el 2.º argumento
       // (overhead) iba en true: salía un remate (smash) y, sin esa animación (en la Tienda), el personaje se quedaba en la pose de carga
-      this.pl.swing(true, false, false, false, true);
-      this.strike();
+      // Los personajes con sprites devuelven el tiempo exacto hasta impacto; el vectorial tarda 160 ms (preparación + barrido).
+      const hitMs = this.pl.swing(true, false, false, false, true) || 160;
+      // La pelota queda en el punto de contacto mientras la raqueta completa la preparación.
+      b.vx = 0;
+      b.vy = 0;
+      b.vz = 0;
+      this.chargeStrikeMs = hitMs;
       return;
     }
     const inf = this.special!.kind === 'inferno';
@@ -1779,7 +1938,7 @@ class DefensiveDemo implements PowerDemo {
     const reach = inf ? HIT_RANGE * 1.25 : 34;
     if (b.x > this.pa.x + reach || b.z > HIT_MAX_Z) return;
     this.activated = true;
-    this.targetZoom = 1.08;
+    this.targetZoom = inf && this.tulipUltiDemo ? this.demoZoom : this.ambKey ? 1 : 1.08; // (PRUEBA) con el ambiente del partido, su zoom (1)
     if (inf) this.startInfernoCine();
     else this.startSmashCine();
   }
@@ -1829,8 +1988,18 @@ class DefensiveDemo implements PowerDemo {
       const f = project(this.pa.x, this.pa.y);
       return { x: f.sx, y: f.sy, headY: f.sy - 150 * f.s * VIEW.CHAR_K * 0.9 };
     };
+    const apoc = el === 'apocalipsis'; // (13-12-2026, usuario) la carga de ENERGÍA en color fuego, sin el acercamiento a la pelota
+    if (apoc) {
+      // la ENERGÍA que llega al personaje mientras carga, como las demás ULTIS legendarias (fx/energyBallCine.ts)
+      this.dk ??= new EnergyCineFx(this.st);
+      this.dk.setPalette(APOC_CHARGE_PAL, APOCALIPSIS.chargeOrbs);
+      this.dk.start();
+      // (14-12-2026, usuario) la misma ESTRELLA ROJA del golpe final mientras carga; se quita al golpear (startApocalipsis)
+      this.apocChargeStar?.();
+      this.apocChargeStar = starPowerGlow(this.st, pl, 60000, 'red', 500);
+    }
     this.cine!.start({
-      profile: infernoCine(el),
+      profile: apoc ? APOCALIPSIS_MATCH_CINE : infernoCine(el),
       freeze: spritesIn(pl),
       executor: spritesIn(pl),
       leadMs: 0,
@@ -1841,7 +2010,8 @@ class DefensiveDemo implements PowerDemo {
       },
       onFrame: (e) => {
         if (e >= INFERNO_CINE.hitAtMs - 45) pl.infernoPre();
-        if (e < D.fromMs) return;
+        if (apoc && this.dk) this.dk.drawOrbs(e / ENERGY_MATCH_K, { ...this.focus(), feetY: 0 });
+        if (e < D.fromMs || apoc) return;
         const u = Math.min(1, (e - D.fromMs) / (D.toMs - D.fromMs - 120));
         // (18-11-2026, usuario) LUZ: como el RAYO (se teletransporta, sin sombras) pero todo blanco y con partículas blancas, sin electricidad
         // SOMBRA (18-11-2026): lo mismo en oscuridad
@@ -1885,9 +2055,247 @@ class DefensiveDemo implements PowerDemo {
         pl.setCharging(false);
         // (11-12-2026, usuario, cambio 868: 'mi personaje no golpea') sin remate (overhead): en la Tienda no está su clip y el personaje quedaba en la pose de carga; con la hoja de la ULTI sale su clip propio, sin ella la DERECHA FUERTE desde la carga
         pl.swing(false, true, false, false, true);
+        if (el === 'apocalipsis') {
+          this.dk?.hideCharge();
+          this.dk?.setPalette();
+          this.startApocalipsis();
+          return;
+        }
         this.strike();
       },
     });
+  }
+
+  /**
+   * (13-12-2026, usuario) EN ACCIÓN de la ULTI APOCALIPSIS (PERSONALIZAR y Tienda): el golpe al cielo con su columna de fuego, la oscuridad
+   * con el cielo y sus rayos, el meteorito que cae sobre la MÁQUINA (la víctima) y la explosión con el cráter; al volver la luz, corte y otra
+   * vez. La misma cinemática del partido (fx/apocalipsisCine.ts) dentro del escenario (this.st: su cámara es la de la demostración).
+   */
+  private startApocalipsis() {
+    this.stopChargeSnd();
+    this.ballOn = false;
+    this.rb?.setVisible(false);
+    this.pl.holdFollowThrough(7); // se queda en el cuadro 8 de ulti-1
+    const rf = this.focus();
+    const bp = { sx: rf.racketX, sy: rf.racketY, s: rf.s };
+    const mp = project(this.machineX, LAT_C);
+    const far = project(COURT.right, LAT_C);
+    const near = project(NET_X, LAT_C);
+    const nearW = Math.abs(project(NET_X, COURT.bottom + ALLEY).sx - project(NET_X, COURT.top - ALLEY).sx); // hasta las líneas de dobles
+    const af = project(this.pa.x, this.pa.y);
+    const AP = APOCALIPSIS;
+    const tP = project(NET_X + (COURT.right - NET_X) * AP.tFrac, LAT_C); // la T del rival: ahí cae
+    this.apocPlDepth = this.pl.depth;
+    const impactMs = AP.fallAt + AP.fallMs;
+    const peakMs = apocalipsisPeakMs();
+    this.apocT = 0;
+    this.apocSwingAt = this.apocHitAt = 0;
+    this.apocStage = 0;
+    this.apocPose = false;
+    this.apocChargeStar?.(); // ya golpeó: fuera la estrella de la carga
+    this.apocChargeStar = null;
+    this.apocKnocked = false;
+    this.apocRunFrom = null;
+    this.fireBall?.setApocEnergy(false);
+    this.apocStar?.();
+    this.apocStar = null;
+    this.apocRingG?.destroy();
+    this.apocRingG = null;
+    this.apocPieces = [];
+    this.apocM2Depth = this.machine2?.depth ?? 0;
+    this.apocMachineDepth = this.machine.depth;
+    this.apoc = new ApocalipsisCine(
+      this.st,
+      {
+        victim: this.machine,
+        land: { x: tP.sx, y: tP.sy },
+        attacker: this.pl,
+        feet: { x: af.sx, y: af.sy },
+        ball: { x: bp.sx, y: bp.sy },
+        attW: 62 * af.s * VIEW.CHAR_K,
+        half: { top: far.sy, bottom: near.sy, bottomW: nearW, cx: near.sx },
+        persp: mp.s,
+        impactMs,
+        peakMs,
+      },
+      {
+        impact: () => {
+          this.impacted = true;
+          this.snd('explosion-meteoro', 1); // (14-12-2026, usuario) la explosión del meteorito
+          this.apocWreck();
+        },
+        peak: () => {},
+      },
+    );
+    infernoImpactFx(this.st, bp.sx, bp.sy, bp.s, 'apocalipsis');
+    infernoSound.impact(this.st, 'apocalipsis', 1.35); // (14-12-2026, usuario) más fuerte // (14-12-2026, usuario) golpe al cielo: ulti-fuego
+  }
+
+  /** el encuadre de siempre del escenario (la cancha de la demostración) */
+  private resetCamView() {
+    const foot = project(this.machineX, LAT_C);
+    const top = foot.sy - 150 * foot.s * VIEW.CHAR_K - 14;
+    const bottom = project(COURT.left - 40, LAT_C).sy + 26;
+    this.camView?.setTo(0, top, VIEW.W, bottom - top);
+  }
+
+  /** Cada cuadro del APOCALIPSIS de la demostración (tiempo real). Termina un rato después de volver la luz. */
+  private stepApocalipsis(realDt: number) {
+    const a = this.apoc!;
+    this.apocT += realDt * 1000;
+    a.update(this.apocT, realDt * 1000);
+    this.machine.setDepth(a.lit ? 9002 : this.apocMachineDepth);
+    // la 2.ª máquina: sobre el negro mientras dura; ya destruida, sobre el cráter (9001,5) y bajo la explosión (9010); con la luz, en su sitio
+    this.machine2?.setDepth(a.lit ? 9002 : this.apocM2Depth);
+    // las piezas: sobre el cráter (9001,5) y bajo la explosión mientras dura el negro; con la luz, en su sitio
+    if (!this.apocKnocked) this.apocPieces.forEach((o, i) => o.setDepth(a.lit ? 9001.6 + i * 0.001 : this.apocM2Depth + i * 0.01));
+    this.pl.setDepth(a.lit ? 9002.5 : this.apocPlDepth); // tu personaje también se ve sobre el negro
+    a.drawBurn();
+    const AP = APOCALIPSIS;
+    const peak = apocalipsisPeakMs();
+    // la cámara de la demostración se aleja al terminar la columna y vuelve con la luz
+    // (PRUEBA, ambiente del partido) como en él: se aleja a 1 − camOut y vuelve a 1
+    this.targetZoom = this.apocT >= AP.camAt && this.apocT < peak ? (this.ambKey ? this.ambFitZoom() : 0.74) : this.ambKey ? 1 : 1.08;
+    // (14-12-2026, usuario) el SMASH final como el del HURACÁN, sin el tornado: con la luz, en su sitio, cuadro 1 y 2 de golpes-8; SALTA
+    // (HURRICANE.riseMs hasta HURRICANE.liftZ), en el aire se vuelve el CÍRCULO ROJO con rayos (lo que dura el tornado), sale de él con la
+    // pose del smash (hoverMs) y remata desde arriba el globo que salió del cráter; desde ese golpe el cráter se apaga y cae despacio
+    const H = HURRICANE;
+    const b = this.ball;
+    const rb = this.rb;
+    // (14-12-2026, usuario) apenas explotó corre a la T (como el HURACÁN), ahí cuadro 1 y 2 de golpes-8, salta con el 4 y sube con el 3; el globo
+    // del cráter va a la T, arriba
+    const spot = { x: NET_X - (NET_X - COURT.left) * H.tDepth, y: LAT_C };
+    const runEnd = peak + H.runMs;
+    const prepAt = runEnd + H.prepFrame1Ms;
+    const jump0 = prepAt + H.prepHoldMs;
+    const breakAt = jump0 + H.tornadoMs;
+    const fin0 = breakAt + H.hoverMs;
+    const from = { x: this.machineX - 10, y: LAT_C, z: 30 };
+    const to = { x: spot.x + 26, y: spot.y, z: H.apexZ };
+    const T = this.apocT;
+    // (14-12-2026, usuario) al saltar la pantalla se oscurece hasta el remate
+    this.darkWant = T >= peak && !this.apocHitAt ? 0.55 : 0; // (14-12-2026, usuario) desde que corre a la T
+    if (T >= peak && !this.apocHitAt) {
+      if (!this.ballOn) {
+        this.ballOn = true;
+        rb?.setKind('lob');
+        rb?.setVisible(true);
+        this.pl.releaseFollowThrough(); // deja la pose fija del golpe al cielo
+        this.apocRunFrom = { x: this.pa.x, y: this.pa.y };
+        // (14-12-2026, usuario) el globo es una pelota NORMAL; la energía roja sale con el smash final
+        this.pl.setMoving(true, 1, 1);
+      }
+      if (this.apocStage < 1 && T < runEnd) {
+        const k = (T - peak) / H.runMs;
+        const e = k * k * (3 - 2 * k);
+        const f0 = this.apocRunFrom ?? spot;
+        this.pa.x = f0.x + (spot.x - f0.x) * e;
+        this.pa.y = f0.y + (spot.y - f0.y) * e;
+      } else if (this.apocStage < 1) {
+        // en la T: de pie (cuadro 1)
+        this.apocStage = 1;
+        this.pa.x = spot.x;
+        this.pa.y = spot.y;
+        this.pl.setMoving(false, 0);
+        this.apocPose = this.pl.rematePose(0);
+      }
+      if (this.apocStage >= 1 && this.apocStage < 2 && T >= prepAt) {
+        this.apocStage = 2;
+        if (this.apocPose) this.pl.rematePose(1); // se agacha
+        // (14-12-2026, usuario) la estrella roja empieza agachado y va tomando fuerza hasta el salto; dura hasta el golpe
+        this.apocStar?.();
+        this.apocStar = starPowerGlow(this.st, this.pl, Math.max(400, fin0 - T + 250), 'red', H.prepHoldMs + 250);
+      }
+      if (this.apocStage >= 1 && this.apocStage < 3 && T >= jump0) {
+        this.apocStage = 3;
+        if (this.apocPose) this.pl.rematePose(3); // despega con el cuadro 4
+        defFx.superSmashTakeoff(this.st, this.pa.x, this.pa.y, this.pl.depth);
+
+      }
+      if (this.apocStage === 3 && T >= jump0 + 90) {
+        this.apocStage = 4;
+        if (this.apocPose) this.pl.rematePose(2); // y sube con el cuadro 3 hasta arriba
+      }
+      // el salto: sube en riseMs y se queda arriba hasta el golpe
+      this.pa.lift = T < jump0 ? 0 : H.liftZ * (1 - (1 - Math.min(1, (T - jump0) / H.riseMs)) ** 2);
+      // (sin el círculo rojo: el brillo de estrella) al terminar lo que duraba el círculo, la pose del smash
+      if (T >= breakAt && this.apocStage < 5) {
+        this.apocStage = 5;
+        if (this.apocPose) this.pl.rematePose(2);
+      }
+      const lobMs = fin0 - AP.lobWaitMs - peak; // (14-12-2026) la pelota llega antes y espera QUIETA (sale el aro)
+      const u = Math.min(1, (T - peak) / lobMs);
+      b.x = from.x + (to.x - from.x) * u;
+      b.y = from.y + (to.y - from.y) * u;
+      b.z = from.z + (to.z - from.z) * u + AP.lobArc * 4 * u * (1 - u); // quieta al llegar (sin el vaivén)
+      b.vx = u < 1 ? (to.x - from.x) / (lobMs / 1000) : 0;
+      b.vy = 0;
+      b.vz = 0;
+      // (14-12-2026, usuario) el ARO rojo que se cierra sobre la pelota (llega justo al golpear)
+      {
+        // sale cuando ya está ARRIBA esperando el smash (al terminar de subir) y se cierra hasta el golpe
+        const ringFrom = Math.max(peak + lobMs, jump0 + H.riseMs); // con la pelota ya quieta arriba
+        const ru = (T - ringFrom) / Math.max(1, fin0 - ringFrom);
+        if (ru > 0 && ru < 1) {
+          const bp2 = project(b.x, b.y, b.z);
+          this.apocRingG ??= this.st.add.graphics().setBlendMode(Phaser.BlendModes.ADD).setDepth(5000);
+          drawApocClosingRing(this.apocRingG, bp2.sx, bp2.sy, Math.max(0.6, bp2.s), ru);
+        } else if (this.apocRingG && ru >= 1) {
+          this.apocRingG.destroy();
+          this.apocRingG = null;
+        }
+      }
+      if (!this.apocSwingAt && T >= fin0 - 150) {
+        const lead = this.pl.swing(true, true, true, false); // el remate por arriba (como el del HURACÁN)
+        this.apocSwingAt = T + Math.max(60, Math.min(400, lead || 150));
+      }
+      if (this.apocSwingAt && T >= this.apocSwingAt) {
+        // el SUPER SMASH: va a la máquina que quedó destruida (la derriba otra vez) y la cancha destruida empieza a apagarse
+        this.apocHitAt = T;
+        this.apocRingG?.destroy(); // (14-12-2026, usuario) el aro se va al golpear (quedaba en pantalla)
+        this.apocRingG = null;
+        this.pl.holdFollowThrough(HURRICANE.finishFrame);
+        const p = project(b.x, b.y, b.z);
+        apocalypseContactFx(this.st, p.sx, p.sy, p.s * 1.3); // (14-12-2026, usuario) sin la hoja de la ULTI de fuego
+        this.flash(120, 0xffd2a0);
+        this.shake(10);
+        this.snd('inferno-hit', 0.8);
+        rb?.setPower(true);
+        this.infernoFlight = true;
+        this.fireBall?.setApocEnergy(true); // (14-12-2026, usuario) vuela como BOLA DE ENERGÍA ROJA (sin la bola de fuego)
+        // (14-12-2026, usuario) DIRECTO a la máquina destruida y potente (más rápido, más recto): bota en ella y sigue
+        aimShot(b, this.machineX, LAT_C + APOC_M2_DY, SHOT_SPEED * SMASH_SPEED_MULT * 1.45, 6);
+        a.releaseCrater();
+      }
+    } else if (this.apocHitAt) {
+      stepBall(b, realDt);
+      if (!this.apocKnocked && this.apocPieces.length && Math.abs(b.x - this.machineX) < 50 && Math.abs(b.y - (LAT_C + APOC_M2_DY)) < 70 && b.z < 140) this.apocKnockWreck();
+      else if (!this.apocKnocked && T >= this.apocHitAt + 900) this.apocKnockWreck(); // por si la pelota pasó alta
+      if (b.x > this.machineX + 420) this.ballOn = false;
+      // cae despacio con la pose del golpe y al tocar el suelo la suelta
+      const fall = Math.min(1, Math.max(0, (T - this.apocHitAt - H.downAfterMs) / H.fallMs));
+      this.pa.lift = H.liftZ * (1 - fall * fall);
+      if (fall >= 1 && this.apocStage < 6) {
+        this.apocStage = 6;
+        this.pa.lift = 0;
+        this.pl.releaseFollowThrough();
+      }
+    }
+    if (this.apocHitAt && this.apocT >= this.apocHitAt + APOC.craterFadeMs) {
+      this.ballOn = false;
+      this.infernoFlight = false;
+      rb?.setPower(false);
+      this.apocSwingAt = this.apocHitAt = 0;
+      this.apocStage = 0;
+      this.pa.lift = 0;
+      this.pl.setAlpha(1);
+      this.apocSphere?.hide();
+      a.destroy();
+      this.apoc = null;
+      this.resetCamView();
+      this.pl.releaseFollowThrough();
+      this.cut(true);
+    }
   }
 
   /** sonido de CARGA en curso (ESPECIAL armado, ULTI concentrándose, CARGANDO GOLPE): suena hasta el golpe */
@@ -1936,11 +2344,11 @@ class DefensiveDemo implements PowerDemo {
     }
     // la ULTI atraviesa la máquina y sigue de largo (sale de la pantalla); el ESPECIAL (17-11-2026, usuario) BOTA en la cancha de la máquina
     // y luego le llega, como el ESPECIAL del partido al rival (antes iba directo a la máquina por el aire); le pega y vuelve en globo
-    if (inf) aimShot(b, MACHINE_X + 700, LAT_C, SHOT_SPEED * SMASH_SPEED_MULT * INFERNO.speedMult, 6);
+    if (inf) aimShot(b, this.machineX + 700, LAT_C, SHOT_SPEED * SMASH_SPEED_MULT * INFERNO.speedMult, 6);
     else aimShot(b, SPECIAL_BOUNCE_X, LAT_C, SHOT_SPEED * SMASH_SPEED_MULT, 6);
     if (inf) {
       // tiro TENSO: que llegue a la máquina a la altura de su cuerpo (antes pasaba alta en globo y "la tocaba" en pantalla mucho antes de explotar)
-      const T = Math.max(0.2, (MACHINE_X - 40 - b.x) / b.vx);
+      const T = Math.max(0.2, (this.machineX - 40 - b.x) / b.vx);
       b.vz = (MACHINE_HIT_Z - b.z + 0.5 * GRAVITY * T * T) / T;
     }
     if (inf) {
@@ -1988,7 +2396,7 @@ class DefensiveDemo implements PowerDemo {
     this.infernoFlight = false;
     rb.quietFx = false;
     this.fireBall?.clear();
-    const mp = project(MACHINE_X, LAT_C);
+    const mp = project(this.machineX, LAT_C);
     const ks = mp.s * VIEW.CHAR_K;
     const s = this.ball;
     const at = kind === 'inferno' ? project(s.x, s.y, s.z) : { sx: mp.sx, sy: mp.sy - 70 * ks };
@@ -1996,7 +2404,7 @@ class DefensiveDemo implements PowerDemo {
     s.z = Math.max(s.z, 22);
     // (17-11-2026, usuario) la pelota NO vuelve al jugador: rebota en la máquina y cae hacia un lado (fuera de la cancha), botando allí
     const off = this.side >= 0 ? 1 : -1;
-    aimShot(s, MACHINE_X - 90, LAT_C + off * (COURT.bottom - COURT.top) * 0.62, SHOT_SPEED * 0.4, 0);
+    aimShot(s, this.machineX - 90, LAT_C + off * (COURT.bottom - COURT.top) * 0.62, SHOT_SPEED * 0.4, 0);
     s.vz = Math.max(s.vz, 260); // sale despedida hacia arriba un poco antes de caer
     rb.setPower(false);
     rb.setKind('lob');
@@ -2070,9 +2478,9 @@ class DefensiveDemo implements PowerDemo {
     const b = this.ball;
     if (b.x < NET_X) return false;
     // el ESPECIAL primero bota (en pantalla podía "tocar" la máquina al pasar alto antes del bote); si no botara, al llegar a ella igual
-    if (this.special?.kind === 'smash' && this.specialBounces < 1 && b.x < MACHINE_X - 45) return false;
-    if (b.x >= MACHINE_X - 45) return true;
-    const mp = project(MACHINE_X, LAT_C);
+    if (this.special?.kind === 'smash' && this.specialBounces < 1 && b.x < this.machineX - 45) return false;
+    if (b.x >= this.machineX - 45) return true;
+    const mp = project(this.machineX, LAT_C);
     const ks = mp.s * VIEW.CHAR_K;
     const p = project(b.x, b.y, b.z);
     return Math.abs(p.sx - mp.sx) < 55 * ks && p.sy > mp.sy - 145 * ks && p.sy < mp.sy + 5 * ks;
@@ -2086,14 +2494,84 @@ class DefensiveDemo implements PowerDemo {
    * máquina desaparece en un destello, salen volando sus piezas (chasis, ruedas, tolva y pelotas) y queda una mancha quemada con humo. La pelota sigue
    * de largo con su fuego (no vuelve).
    */
+  /**
+   * (14-12-2026, usuario) METEORO: en la explosión una máquina DESAPARECE y de la otra solo quedan sus PIEZAS desparramadas en el suelo
+   * (quemadas, humeando): el meteorito arrasó con todo. La explosión las tapa; en el cráter que queda sí se ven (stepApocalipsis les da la
+   * profundidad). El último golpe las hace volar (apocKnockWreck).
+   */
+  private apocWreck() {
+    this.scene.tweens.killTweensOf(this.machine);
+    this.machine.setVisible(false);
+    const m = this.machine2;
+    if (!m) return void this.destroyMachine();
+    this.scene.tweens.killTweensOf(m);
+    m.setVisible(false);
+    const q = project(this.machineX, LAT_C + APOC_M2_DY);
+    const ks = q.s * VIEW.CHAR_K;
+    const cols = [0x2a3450, 0x1a2036, 0x3a2a26, 0x4a3a30, 0x2f56b8, 0x16224a, 0x0b1224, 0x6a5a3a];
+    this.apocPieces = [];
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + rand(-0.3, 0.3);
+      const r = rand(10, 70) * ks;
+      const x = q.sx + Math.cos(a) * r * 1.4;
+      const y = q.sy + Math.sin(a) * r * 0.4;
+      const w = rand(14, 40) * ks;
+      const o = i % 4 === 0 ? this.st.add.circle(x, y - w * 0.25, w * 0.35, cols[i % cols.length]) : this.st.add.rectangle(x, y - w * 0.15, w, w * rand(0.25, 0.6), cols[i % cols.length]);
+      o.setStrokeStyle(2 * ks, 0x0a0606, 1).setAngle(rand(-60, 60)).setDepth(q.sy + i * 0.01);
+      this.apocPieces.push(o);
+      this.wreck.push(o);
+    }
+    // humo que sale de los restos (mientras siga la demostración)
+    for (let i = 0; i < 10; i++) {
+      this.scene.time.delayedCall(300 + i * 420, () => {
+        if (this.destroyed || this.apocKnocked || !this.apocPieces.length) return;
+        const puff = this.st.add.circle(q.sx + rand(-50, 50) * ks, q.sy - rand(5, 30) * ks, rand(10, 18) * ks, 0x3a2e2a, 0.5).setDepth((this.apocPieces[0]?.depth ?? q.sy) + 0.2);
+        this.wreck.push(puff);
+        this.scene.tweens.add({ targets: puff, y: puff.y - rand(50, 110) * ks, scale: rand(1.8, 2.6), alpha: 0, duration: rand(1100, 1600), ease: 'Sine.easeOut', onComplete: () => puff.destroy() });
+      });
+    }
+  }
+
+  /**
+   * (14-12-2026, usuario) el SUPER SMASH final llega a las piezas: el impacto de la última bola de ENERGÍA, ROJO y más fuerte
+   * (apocalypseFinalImpact) y las piezas salen volando hacia los lados
+   */
+  private apocKnockWreck() {
+    if (this.apocKnocked) return;
+    this.apocKnocked = true;
+    const q = project(this.machineX, LAT_C + APOC_M2_DY);
+    const ks = q.s * VIEW.CHAR_K;
+    apocalypseFinalImpact(this.st, q.sx, q.sy - 30 * ks, q.sy, q.s);
+    this.shake(12);
+    this.snd('golpe-fuerte', 1);
+    for (const o of this.apocPieces) {
+      this.scene.tweens.killTweensOf(o);
+      const side = o.x >= q.sx ? 1 : -1;
+      const dx = side * rand(140, 320) * ks;
+      const peak = rand(80, 220) * ks;
+      const land = q.sy + rand(-14, 30) * ks;
+      const x0 = o.x;
+      const y0 = o.y;
+      const a0 = o.angle;
+      const k = { v: 0 };
+      o.setDepth(q.sy + 6);
+      this.scene.tweens.add({
+        targets: k, v: 1, duration: rand(600, 950), ease: 'Linear',
+        onUpdate: () => {
+          o.setPosition(x0 + dx * k.v, y0 + (land - y0) * k.v - peak * 4 * k.v * (1 - k.v));
+          o.setAngle(a0 + side * 600 * k.v);
+        },
+      });
+    }
+  }
   private destroyMachine() {
     const el = this.el as InfernoElement;
     // (17-11-2026, usuario) tras destruir la máquina la bola sigue con su efecto pero sale un poco hacia arriba y DA UN BOTE detrás de
     // ella antes de salir de la pantalla (antes seguía derecho, sin caer ni botar)
     this.ball.vx *= 0.55;
     this.ball.vz = 230;
-    const mp = project(MACHINE_X, LAT_C);
-    const hit = project(MACHINE_X, LAT_C, MACHINE_HIT_Z);
+    const mp = project(this.machineX, LAT_C);
+    const hit = project(this.machineX, LAT_C, MACHINE_HIT_Z);
     const ks = mp.s * VIEW.CHAR_K;
     powerImpactFx(this.st, 'inferno', hit.sx, hit.sy, mp.s * 1.2, el as FxElement, mp.sy);
     if (el === 'tulip') this.fireBall?.hideTulipAfterImpact();
@@ -2103,9 +2581,9 @@ class DefensiveDemo implements PowerDemo {
     this.snd('golpe-fuerte', 1);
     this.scene.tweens.killTweensOf(this.machine);
     this.machine.setVisible(false);
-    // mancha quemada y humo donde estaba
-    const scorch = this.st.add.ellipse(mp.sx, mp.sy, 150 * ks, 44 * ks, 0x05060a, 0.7).setDepth(mp.sy - 1);
-    this.wreck.push(scorch);
+    // mancha quemada y humo donde estaba. (14-12-2026, usuario: "quedó la sombra de la máquina") en el APOCALIPSIS no: ahí queda el cráter,
+    // y al apagarse este la mancha oscura se veía como la sombra de una máquina que ya no está
+    if (el !== 'apocalipsis') this.wreck.push(this.st.add.ellipse(mp.sx, mp.sy, 150 * ks, 44 * ks, 0x05060a, 0.7).setDepth(mp.sy - 1));
     // piezas que salen volando, girando, y caen
     const pieces: [number, number, number, number, 'r' | 'c'][] = [
       [0x2f56b8, 88, 60, -1, 'r'], [0x16224a, 100, 26, 1, 'r'], [0x1c2f66, 70, 22, -1, 'r'],
@@ -2183,7 +2661,7 @@ class DefensiveDemo implements PowerDemo {
       rb: this.rb!,
       fire: this.fireBall!,
       cine: this.cine!,
-      machineX: MACHINE_X,
+      machineX: this.machineX,
       buildMachine: (x, y) => this.buildMachine(x, y),
       focus: () => this.focus(),
       shake: (a) => this.shake(a),

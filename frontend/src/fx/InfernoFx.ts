@@ -7,6 +7,10 @@ import type { CineProfile } from './SmashCinematic';
 import { DRAGON_BALL, KRAKEN_BALL, LAVA_BALL, PIXEL_BALL, PRISM_BALL, PAINT_BALL, SMASH_IMPACT_ART, DropZeroFx } from './smashElementFx';
 import { BarrageTrail, addBarragePreview, barrageFan, isShown } from './barrageFx';
 import { EnergyBallFx, addEnergyPreview, previewTicker } from './energyBallFx';
+/** (14-12-2026) METEORO: colores de su bola de energía roja del golpe final (los del impacto rojo, ImpactFx.APOC_ENERGY_COL) */
+// (14-12-2026, usuario: "un poco más rojo oscuro, con más rayos") rojo más oscuro (antes core 0xfff0e0, light 0xffb08a, cyan 0xff2a14, deep 0x8a0000)
+// (14-12-2026, usuario: "más intenso el rojo") núcleo menos blanco, cuerpo rojo puro y un disco rojo oscuro NORMAL debajo (under)
+const APOC_BALL_COL = { core: 0xff8a6a, light: 0xff1800, cyan: 0xd80000, deep: 0x4a0000, under: 0x9a0000 };
 import { HurricaneBallFx, addHurricanePreview, hurricaneBurst } from './hurricaneFx';
 
 /**
@@ -163,7 +167,7 @@ export type ProceduralBall = 'ultra' | 'barrage' | 'energy' | 'hurricane' | 'def
 export function isProceduralBall(el: InfernoElement): el is ProceduralBall {
   return el === 'ultra' || el === 'barrage' || el === 'energy' || el === 'hurricane' || el === 'default' || el === 'meteor';
 }
-export const BALL_ART: Record<Exclude<InfernoElement, ProceduralBall | 'helicopter'>, BallArt> = { fire: FIREBALL_ART, ice: ICEBALL_ART, acid: ACIDBALL_ART, wind: WINDBALL_ART, lightning: LIGHTNINGBALL_ART, tulip: TULIPBALL_ART, shadow: SHADOWBALL_ART, light: LIGHTBALL_ART };
+export const BALL_ART: Record<Exclude<InfernoElement, ProceduralBall | 'helicopter'>, BallArt> = { fire: FIREBALL_ART, apocalipsis: FIREBALL_ART, ice: ICEBALL_ART, acid: ACIDBALL_ART, wind: WINDBALL_ART, lightning: LIGHTNINGBALL_ART, tulip: TULIPBALL_ART, shadow: SHADOWBALL_ART, light: LIGHTBALL_ART };
 /** Hoja de la bola de un poder; undefined en las procedurales (ULTRA EFECTO, RÁFAGA). */
 export function ballArtOf(el: InfernoElement): BallArt | undefined {
   return isProceduralBall(el) ? undefined : BALL_ART[el === 'helicopter' ? 'lightning' : el];
@@ -433,6 +437,13 @@ const INFERNO_LOOK_BASE: Record<Exclude<InfernoElement, 'helicopter'>, InfernoLo
     ghostTint: INFERNO.dash.tint,
     cine: { colors: INFERNO_CINE.colors, aura: INFERNO_CINE.aura },
     hit: { ring: 0xff8a1e, star: 0xffd23f, flash: [255, 200, 120] },
+  },
+  // (13-12-2026) APOCALIPSIS: la carga del FUEGO, más roja
+  apocalipsis: {
+    ghostTint: 0xff3a1a,
+    ghostRamp: [0x3a0400, 0xffa060],
+    cine: { colors: INFERNO_CINE.colors, aura: INFERNO_CINE.aura },
+    hit: { ring: 0xff3a1a, star: 0xffd23f, flash: [255, 150, 100] },
   },
   ice: {
     ghostTint: 0x7fd4ff,
@@ -907,6 +918,7 @@ const BALL_FX_BASE: Record<Exclude<InfernoElement, 'helicopter'>, { halo: number
   // (24-11-2026) ULTI DEFAULT: esfera dorada con núcleo blanco y estela dorada
   default: { halo: 0xffb020, core: 0xffffff, trail: [0xfff1b8, 0xffc94a], bits: [0xffffff, 0xffe48a], rise: 0, glow: [0xfffbea, 0xffc94a], sparks: [0xffffff, 0xfff1b8, 0xffc94a] },
   fire: { halo: 0xff4a10, core: 0xfff1c0, trail: [0xffb347, 0xff5a1a], bits: [0xffd23a, 0xff6a12], rise: 0.8, glow: [0xfff1c8, 0xff7a1a], sparks: [0xfff2a0, 0xffa31a, 0xff3d1a] },
+  apocalipsis: { halo: 0xd8160a, core: 0xfff1c0, trail: [0xff7a1a, 0xc8100a], bits: [0xffa21a, 0xff2a0a], rise: 0.8, glow: [0xfff1c8, 0xff3a1a], sparks: [0xfff2a0, 0xff6a12, 0xc8100a] }, // (13-12-2026) APOCALIPSIS
   ice: { halo: 0x2f8cff, core: 0xe6fbff, trail: [0xbff0ff, 0x4aa8ff], bits: [0xe6fbff, 0x8fdcff], rise: -0.15, glow: [0xeafcff, 0x3a9bff], sparks: [0xffffff, 0xbff0ff, 0x4aa8ff] },
   // viento: hojas verdes que flotan un poco
   wind: { halo: 0x2fd68a, core: 0xeaffe0, trail: [0xd0ffe0, 0x3fd68a], bits: [0x9cf06a, 0x5fd16f], rise: 0.35, glow: [0xf0fff0, 0x3fd68a], sparks: [0xffffff, 0xb8ff9a, 0x5fd16f] },
@@ -1017,6 +1029,20 @@ export class InfernoFire {
    * Elemento de la bola que se va a lanzar (llamar al empezar su vuelo): el hielo usa su hoja y colores fríos.
    * Si la hoja de ese elemento no cargó, sigue la de fuego.
    */
+  /**
+   * (14-12-2026, usuario) METEORO, golpe final: la pelota vuela como BOLA DE ENERGÍA ROJA (EnergyBallFx con los colores del impacto rojo),
+   * sin el sprite de la bola de fuego. Lo pone MatchScene / la demostración al rematar y lo quita al terminar.
+   */
+  setApocEnergy(on: boolean) {
+    // (14-12-2026, usuario: "sigo viendo inferno-ball") con la energía, el elemento es SIEMPRE el METEORO (si la bola estaba como otro, p. ej.
+    // la de fuego por defecto de la demostración, se veía la hoja inferno-ball)
+    if (on) this.setElement('apocalipsis');
+    if (on === this.apocEnergy) return;
+    this.hide(); // fuera la bola de fuego (o la esfera) que se estaba dibujando
+    this.apocEnergy = on;
+  }
+  private apocEnergy = false;
+  private apocEnergyFx?: EnergyBallFx;
   setElement(el: InfernoElement) {
     this.tulipSpent = false;
     const elArt = ballArtOf(el);
@@ -1082,6 +1108,14 @@ export class InfernoFire {
       const gq = Math.min(1, this.energyT / Math.max(0.1, this.energyGrowSec));
       const grow = 0.3 + 0.7 * (1 - (1 - gq) * (1 - gq)); // 30 % al salir -> 100 % al llegar (nunca más)
       this.energy.draw(dt, air.sx, air.sy, R * ENERGY_BALL_SCALE * grow, d);
+      return;
+    }
+    if (this.el === 'apocalipsis' && this.apocEnergy) {
+      if (!this.apocEnergyFx) {
+        this.apocEnergyFx = new EnergyBallFx(this.scene);
+        this.apocEnergyFx.setPalette(APOC_BALL_COL, 2.2); // y más rayos (2,2 veces, más largos)
+      }
+      this.apocEnergyFx.draw(dt, air.sx, air.sy, R * ENERGY_BALL_SCALE, d);
       return;
     }
     if (this.el === 'default') {
@@ -1369,6 +1403,7 @@ export class InfernoFire {
     }
     this.barrage?.hide();
     this.energy?.hide();
+    this.apocEnergyFx?.hide();
     this.hurricane?.hide();
     this.energyT = 0;
     this.ultraAir?.hide();
@@ -1711,16 +1746,17 @@ export const infernoSound = {
     if (!c) return;
     tone(c, 1400, 300, c.currentTime, 0.28, 'sawtooth', 0.04);
   },
-  impact(scene: Phaser.Scene, el?: InfernoElement) {
+  /** `volume`: multiplicador (14-12-2026, usuario: el METEORO sube el del golpe al cielo, 1,35) */
+  impact(scene: Phaser.Scene, el?: InfernoElement, volume = 1) {
     chargeSnd?.stop();
     chargeSnd?.destroy();
     chargeSnd = null;
     // golpe de la ULTI: el suyo si el poder lo tiene (fuego, rayo); si no, el inferno.mp3 genérico (cargado en MatchScene.preload).
     // Si falta el archivo, el golpe sintetizado de siempre
     // (18-11-2026) ULTRA EFECTO: ulti-epica-1; HURACÁN (smash final): ulti-legendaria-1; SOMBRA y LUZ: ulti-sombra-luz
-    const own = el === 'fire' ? 'ulti-fuego' : (el === 'lightning' || el === 'helicopter') ? 'ulti-rayo' : el === 'ice' ? 'ulti-hielo' : el === 'ultra' || el === 'acid' ? 'ulti-epica-1' : el === 'hurricane' ? 'ulti-legendaria-1' : el === 'energy' ? 'ulti-legendaria-energia' : el === 'shadow' || el === 'light' ? 'ulti-sombra-luz' : '';
+    const own = el === 'fire' || el === 'apocalipsis' ? 'ulti-fuego' : (el === 'lightning' || el === 'helicopter') ? 'ulti-rayo' : el === 'ice' ? 'ulti-hielo' : el === 'ultra' || el === 'acid' ? 'ulti-epica-1' : el === 'hurricane' ? 'ulti-legendaria-1' : el === 'energy' ? 'ulti-legendaria-energia' : el === 'shadow' || el === 'light' ? 'ulti-sombra-luz' : '';
     const key = own && scene.cache.audio.exists(own) ? own : 'inferno-hit';
-    if (playUltiFile(scene, key)) return;
+    if (playUltiFile(scene, key, volume)) return;
     const c = audio(scene);
     if (!c) return;
     tone(c, 160, 40, c.currentTime, 0.45, 'square', 0.12);

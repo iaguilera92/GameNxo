@@ -6,6 +6,7 @@ import { barrageSlam } from './barrageFx';
 import { SMASH_LOOK } from './smashFx';
 import { smashPowerOf, type SmashPower } from '../domain/smashPowers';
 import { sfx } from './sfx';
+import { EnergyImpactFx } from './energyBallFx';
 import { shapeRing, shapeStar } from './shapeTex';
 import { cometBlast, cometCrater, dragonBlast, dragonScorch, flicker, zap, iceBlast, lightningBlast, lightningGroundFx, shadowBlast, lightBlast, windBlast, windGroundFx } from './elementImpactFx';
 
@@ -37,6 +38,8 @@ const BLAST: Record<Exclude<InfernoElement, 'helicopter'>, { flash: number; tong
   // (24-11-2026) ULTI DEFAULT: dorado y blanco
   default: { flash: 0xfffbea, tongues: [0xffb020, 0xffc94a, 0xffe48a, 0xffffff], puffs: [0xffc94a, 0xffe48a, 0xfff6dc], wave: 0xffe48a, frags: [0xffffff, 0xfff1b8, 0xffc94a], ground: 0xffc94a, groundFlash: 0xfffbea },
   fire: { flash: 0xfff6c8, tongues: [0xff2a0a, 0xff6a12, 0xffa21a, 0xffd23a], puffs: [0xff3a0a, 0xff7a1a, 0xffb02a], wave: 0xffa21a, frags: [0xfff2a0, 0xffa31a, 0xff3d1a], ground: 0xff7a1a, groundFlash: 0xfff1a0 },
+  // (13-12-2026) APOCALIPSIS: el fuego, más rojo (su impacto propio va en fx/apocalipsisCine.ts)
+  apocalipsis: { flash: 0xfff0d0, tongues: [0xc8100a, 0xff2a0a, 0xff6a12, 0xffb02a], puffs: [0x8a0a06, 0xff3a0a, 0xff7a1a], wave: 0xff4a1a, frags: [0xfff2a0, 0xff6a12, 0xc8100a], ground: 0xff3a1a, groundFlash: 0xfff1a0 },
   ice: { flash: 0xeafcff, tongues: [0x2f8cff, 0x4aa8ff, 0x8fdcff, 0xd8f6ff], puffs: [0x2f8cff, 0x6fc4ff, 0xbff0ff], wave: 0x8fdcff, frags: [0xffffff, 0xbff0ff, 0x4aa8ff], ground: 0x6fc4ff, groundFlash: 0xeafcff },
   wind: { flash: 0xf0fff0, tongues: [0x2fbf6a, 0x5fd68a, 0x9cf0b0, 0xe0ffe8], puffs: [0x3fd68a, 0x8ff0b0, 0xd0ffe0], wave: 0x8ff0b0, frags: [0xffffff, 0xb8ff9a, 0x5fd16f], ground: 0x6fe0a0, groundFlash: 0xf0fff0 },
   lightning: { flash: 0xfffbe0, tongues: [0x2f6bff, 0x5aa8ff, 0xfff36b, 0xffffff], puffs: [0x2f6bff, 0x6fb4ff, 0xbfe0ff], wave: 0xfff36b, frags: [0xffffff, 0xfff36b, 0x5aa8ff], ground: 0x5aa8ff, groundFlash: 0xfffbe0 },
@@ -189,7 +192,10 @@ export function comboImpactFx(scene: Phaser.Scene, x: number, y: number, persp: 
 const BOUNCE_FX = { key: 'fx-rebote-suelo', file: 'assets/fx/rebote-suelo.webp', w: 384, h: 139, frames: 8, fps: 24, scale: 0.3, groundY: 0.78 };
 const ACID_BOUNCE_FX = { key: 'fx-acid-bounce', file: 'assets/fx/acid-bounce.webp', w: 384, h: 192, frames: 8, fps: 24, scale: 0.48, groundY: 0.88 };
 const ACID_HIT_FX = { key: 'fx-acid-impact', file: 'assets/fx/acid-impact.webp', frame: 288, frames: 8, fps: 22, scale: 1.25 };
-const TULIP_ULTI_FX = { key: 'fx-tulip-ulti-impact', file: 'assets/fx/tulip-ulti-impact.png', frame: 256, frames: 8, fps: 14, scale: 1.15, impactY: 0.5 };
+// (12-12-2026, usuario: "no se ve mucho la flor, más grande") la hoja trae COLORES REALES sobre transparente (no es luz sobre negro): se dibuja en
+// mezcla NORMAL (en ADD el rosa y el verde se lavaban a blanco sobre la cancha), más grande, con el pie del tallo en el punto del golpe, y la flor
+// abierta se queda un momento y se apaga (antes desaparecía al último cuadro, ~0,6 s). WebP (fuente en art/fx/tulip-ulti-impact.png).
+const TULIP_ULTI_FX = { key: 'fx-tulip-ulti-impact', file: 'assets/fx/tulip-ulti-impact.webp', frame: 256, frames: 8, fps: 13, scale: 1.9, impactY: 0.86, holdMs: 650, fadeMs: 450 };
 
 function queueAcidHitFx(load: Phaser.Loader.LoaderPlugin) {
   if (!load.textureManager.exists(ACID_HIT_FX.key)) load.spritesheet(ACID_HIT_FX.key, ACID_HIT_FX.file, { frameWidth: ACID_HIT_FX.frame, frameHeight: ACID_HIT_FX.frame });
@@ -206,8 +212,14 @@ function tulipUltiImpactSprite(scene: Phaser.Scene, x: number, y: number, persp:
   const anim = `${TULIP_ULTI_FX.key}-play`;
   if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(TULIP_ULTI_FX.key, { start: 0, end: TULIP_ULTI_FX.frames - 1 }), frameRate: TULIP_ULTI_FX.fps, repeat: 0 });
   const k = TULIP_ULTI_FX.scale * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
-  const sp = scene.add.sprite(x, y, TULIP_ULTI_FX.key, 0).setOrigin(0.5, TULIP_ULTI_FX.impactY).setDepth(depth).setScale(k).setBlendMode(Phaser.BlendModes.ADD);
-  sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sp.destroy());
+  const sp = scene.add.sprite(x, y, TULIP_ULTI_FX.key, 0).setOrigin(0.5, TULIP_ULTI_FX.impactY).setDepth(depth).setScale(k * 0.85);
+  // brillo rosado detrás (ADD) para que resalte sobre cualquier cancha
+  const glow = scene.add.circle(x, y - 110 * k, 70 * k, 0xff8fc4, 0.35).setDepth(depth - 0.1).setBlendMode(Phaser.BlendModes.ADD).setScale(0.3);
+  scene.tweens.add({ targets: glow, scale: 1.25, duration: 420, ease: 'Back.easeOut' });
+  scene.tweens.add({ targets: sp, scale: k, duration: 260, ease: 'Back.easeOut' });
+  sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
+    scene.tweens.add({ targets: [sp, glow], alpha: 0, delay: TULIP_ULTI_FX.holdMs, duration: TULIP_ULTI_FX.fadeMs, onComplete: () => { sp.destroy(); glow.destroy(); } });
+  });
   sp.play(anim);
   return true;
 }
@@ -453,10 +465,73 @@ function tutorialPowerImpactBoost(scene: Phaser.Scene, kind: PowerKind, x: numbe
  * Ambas: destello blanco inicial muy breve, expansión rápida, chispas/fragmentos y sacudida moderada.
  * Objetos de vida corta que se destruyen solos (≈ 25 a 70 según el poder: el de FUEGO es el más pesado, el de RAYO el más ligero).
  */
+/** (14-12-2026, usuario) METEORO: colores ROJOS del impacto final (el de la BOLA DE ENERGÍA, `EnergyImpactFx`) */
+export const APOC_ENERGY_COL = { core: 0xfff0e0, light: 0xffb08a, cyan: 0xff2a14, deep: 0x8a0000 };
+const apocImpactPool = new WeakMap<Phaser.Scene, EnergyImpactFx>();
+/**
+ * (14-12-2026, usuario: "el último golpe como el de la ULTI legendaria de ENERGÍA, pero rojo y más fuerte") el impacto de la última bola de
+ * energía (estrella, columna, ondas, grietas, esquirlas y trozos de cancha), en rojo, 1,5 veces, con destello rojo y temblor fuerte. Lo usa el
+ * golpe final del METEORO al llegar (powerImpactFx: tú, el bot no la usa, el rival online) y EN ACCIÓN (fx/powerDemo.ts).
+ */
+export function apocalypseFinalImpact(scene: Phaser.Scene, x: number, y: number, feetY: number, k: number) {
+  let fx = apocImpactPool.get(scene);
+  if (!fx) {
+    fx = new EnergyImpactFx(scene);
+    apocImpactPool.set(scene, fx);
+  }
+  fx.play(x, y, feetY, k, { col: APOC_ENERGY_COL, boost: 1.5 });
+  scene.cameras.main.flash(200, 255, 70, 40);
+  scene.cameras.main.shake(520, 0.04);
+}
+
+/**
+ * (14-12-2026, usuario: "sigo viendo el sprite de la ULTI de fuego en el último golpe") METEORO: el CONTACTO del golpe final, sin la hoja de la
+ * ULTI de fuego: destello y aros de energía ROJA con púas, del color de su bola (APOC_ENERGY_COL). Partido y EN ACCIÓN.
+ */
+/**
+ * (14-12-2026, usuario) METEORO, antes del golpe final: un ARO rojo que viene de afuera y se cierra sobre la pelota; `u` 0..1 (1 = justo al
+ * golpear, ya está en la pelota). Se dibuja en `g` (lo limpia); `s` = escala de perspectiva
+ */
+export function drawApocClosingRing(g: Phaser.GameObjects.Graphics, x: number, y: number, s: number, u: number) {
+  g.clear();
+  if (u <= 0 || u >= 1) return void g.setVisible(false);
+  g.setVisible(true);
+  const C = APOC_ENERGY_COL;
+  const e = u * u;
+  const r = (170 - 154 * e) * s;
+  const a = Math.min(1, u * 4);
+  g.lineStyle(14 * s, C.cyan, 0.3 * a).strokeCircle(x, y, r);
+  g.lineStyle(6 * s, C.cyan, 0.9 * a).strokeCircle(x, y, r);
+  g.lineStyle(2.2 * s, C.core, a).strokeCircle(x, y, r);
+  // 4 destellos que giran sobre el aro
+  for (let i = 0; i < 4; i++) {
+    const ang = u * 6 + (i * Math.PI) / 2;
+    g.fillStyle(C.light, a).fillCircle(x + Math.cos(ang) * r, y + Math.sin(ang) * r, 4.5 * s);
+  }
+}
+
+export function apocalypseContactFx(scene: Phaser.Scene, x: number, y: number, k: number) {
+  const C = APOC_ENERGY_COL;
+  const s = Math.max(0.7, k);
+  const ADD = Phaser.BlendModes.ADD;
+  const D = 3800;
+  const glow = scene.add.circle(x, y, 40 * s, C.cyan, 0.7).setBlendMode(ADD).setDepth(D);
+  scene.tweens.add({ targets: glow, scale: 3.4, alpha: 0, duration: 340, ease: 'Cubic.easeOut', onComplete: () => glow.destroy() });
+  const core = scene.add.circle(x, y, 22 * s, C.core, 1).setBlendMode(ADD).setDepth(D + 0.1);
+  scene.tweens.add({ targets: core, scale: 2.2, alpha: 0, duration: 220, ease: 'Quad.easeOut', onComplete: () => core.destroy() });
+  for (const [r0, w, col, kk, ms] of [[18, 7, C.light, 5, 380], [24, 4, C.cyan, 7, 480]] as const) {
+    const ring = scene.add.circle(x, y, r0 * s, 0xffffff, 0).setStrokeStyle(w * s, col, 1).setBlendMode(ADD).setDepth(D + 0.2);
+    scene.tweens.add({ targets: ring, scale: kk, alpha: 0, duration: ms, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+  }
+  const star = scene.add.star(x, y, 8, 10 * s, 70 * s, C.light, 0.95).setBlendMode(ADD).setDepth(D + 0.15);
+  scene.tweens.add({ targets: star, scale: 2.4, angle: 30, alpha: 0, duration: 260, ease: 'Cubic.easeOut', onComplete: () => star.destroy() });
+  scene.cameras.main.shake(260, 0.02);
+}
+
 export function powerImpactFx(scene: Phaser.Scene, kind: PowerKind, x: number, y: number, k: number, el: FxElement = 'fire', feetY?: number) {
   // ULTI de FUEGO que impacta a quien la recibe (el bot, tú o el rival online): su sonido propio
   // (el pelotazo le llega al personaje y la raqueta sale volando; el golpe de la bola suena aparte, en infernoSound.impact)
-  if (kind === 'inferno') sfx(scene, el === 'fire' ? 'impacto-ulti-fuego' : el === 'lightning' || el === 'helicopter' ? 'impacto-ulti-rayo' : el === 'ice' ? 'impacto-ulti-hielo' : 'ball-recibir-ulti-ataque');
+  if (kind === 'inferno') sfx(scene, el === 'fire' || el === 'apocalipsis' ? 'impacto-ulti-fuego' : el === 'lightning' || el === 'helicopter' ? 'impacto-ulti-rayo' : el === 'ice' ? 'impacto-ulti-hielo' : 'ball-recibir-ulti-ataque');
   // el personaje queda ATURDIDO (SMASH o ULTI): sonido de stun, un instante después del golpe para que no se pisen
   scene.time.delayedCall(180, () => sfx(scene, 'stun'));
   const D = 3800; // por encima de personajes y pelota
@@ -466,6 +541,7 @@ export function powerImpactFx(scene: Phaser.Scene, kind: PowerKind, x: number, y
   if (sp === 'pixel') sfx(scene, 'hit-pixel'); // (10-12-2026, usuario) ESPECIAL PIXEL: su golpe de 8 bits al alcanzar al rival (con el K.O.)
   // (aturdir-impact) estallido con estrellas al quedar aturdido, en todos los poderes; teñido por elemento y más grande en la ULTI
   stunImpactFx(scene, STUN_LOOK[sp ?? el] ?? 'orange', x, y, kind === 'inferno' ? s * STUN_FX.ultiScale : s, D + 3);
+  if (kind === 'inferno' && el === 'apocalipsis') apocalypseFinalImpact(scene, x, y, feetY ?? y + 40 * s, s); // (14-12-2026, usuario) METEORO: el impacto de ENERGÍA, rojo y más fuerte
   const sh = POWER_IMPACT.shake[kind];
   if (kind === 'inferno' && el === 'fire' && smashPlayerImpactFx(scene, 'dragon', x, y, s * 2, D)) {
     const ring = shapeRing(scene, x, y, 28 * s, 5 * s, BLAST.fire.wave)

@@ -49,9 +49,9 @@ const SETS: Record<string, SpectatorSet> = {
     fps: 6,
     // Gradas laterales en el lienzo lógico alto de 977 px.
     seats: [
-      { row: 0, x: 149, y: 314, flip: false, every: [5000, 11000], size: 1.25 }, // niño, grada izquierda
-      { row: 2, x: 841, y: 321, flip: true, every: [10000, 20000], size: 1.35 }, // abuelo, grada derecha
-      { row: 1, x: 879, y: 350, flip: true, every: [4000, 9000], size: 1.35 }, // niña, grada derecha
+      { row: 0, x: 149, y: 634, flip: false, every: [5000, 11000], size: 1.25 }, // niño, grada izquierda
+      { row: 2, x: 841, y: 641, flip: true, every: [10000, 20000], size: 1.35 }, // abuelo, grada derecha
+      { row: 1, x: 879, y: 670, flip: true, every: [4000, 9000], size: 1.35 }, // niña, grada derecha
     ],
   },
   // (22-11-2026, usuario) ARCILLA (ambiente-2): hoja ambiente-2-figuras (4 filas x 8, fondo de tablero quitado con _temp/prep-figuras.mjs y
@@ -70,15 +70,15 @@ const SETS: Record<string, SpectatorSet> = {
       // (23-11-2026, usuario) perrito y mujer más abajo y a la izquierda (siguen el mismo escalón); los dos de la derecha más abajo y más separados
       // (antes 328,410 / 300,448 / 1240,413 / 1214,428). La cámara sigue al jugador en lateral: los bordes se ven al moverse
       // (23-11-2026, usuario) el perrito un poco más cerca de la mujer (antes 246,480)
-      { row: 3, x: 149, y: 314, flip: false, every: [7000, 14000] }, // grada izquierda: el perrito
+      { row: 3, x: 149, y: 634, flip: false, every: [7000, 14000] }, // grada izquierda: el perrito; y +320 por la extensión del cielo
       // (23-11-2026, usuario) la de lentes un poco más abajo por el mismo escalón (antes 217,520)
-      { row: 0, x: 123, y: 345, flip: false, every: [6000, 12000], clap: true, size: 1.15 }, // grada izquierda, escalón de abajo: lentes de sol
+      { row: 0, x: 123, y: 665, flip: false, every: [6000, 12000], clap: true, size: 1.15 }, // grada izquierda, escalón de abajo: lentes de sol; y +320
       // (23-11-2026, usuario) los dos de la derecha en el MISMO escalón (el de abajo), juntos sin taparse (~60 px de separación por el escalón);
       // la chica más abajo (antes 1268,440 / 1307,520)
       // (23-11-2026, usuario) las dos un poco más a la derecha (antes 1277 / 1337)
       // (23-11-2026, usuario) la del celular más abajo y a la derecha (antes 1302,490); la chica más a la derecha y más grande (antes 1362)
-      { row: 2, x: 841, y: 321, flip: true, every: [5000, 10000] }, // grada derecha, escalón de abajo: mira el celular
-      { row: 1, x: 879, y: 350, flip: true, every: [6000, 12000], clap: true, size: 1.15 }, // grada derecha, escalón de abajo: la chica
+      { row: 2, x: 841, y: 641, flip: true, every: [5000, 10000] }, // grada derecha, escalón de abajo: mira el celular; y +320
+      { row: 1, x: 879, y: 670, flip: true, every: [6000, 12000], clap: true, size: 1.15 }, // grada derecha, escalón de abajo: la chica; y +320
     ],
   },
 };

@@ -24,6 +24,12 @@ import { newBattlePass } from './battlePassState';
 /** Con qué modo arranca la app cuando el jugador aún no ha elegido. (27-11-2026, usuario) false: siempre empieza en modo TUTORIAL (perfil normal). */
 export const DEV_MODE_DEFAULT = false;
 /**
+ * (14-12-2026, usuario) PRODUCCIÓN: la app ya lanzada. Hoy false (todavía no se pasa a producción). Con true cambia lo que se ve con el modo
+ * desarrollo APAGADO (por ejemplo, la tarjeta del METEORO en la Tienda solo sale el día antes de su día de venta y ese día). Con el modo
+ * desarrollo encendido no cambia nada.
+ */
+export const PRODUCTION = false;
+/**
  * (27-11-2026, usuario) Contraseña para ENCENDER el modo desarrollo en AJUSTES (numérica, hasta 6 dígitos). Está en el cliente: solo
  * evita que se encienda por error, no es seguridad de verdad (con cuentas, el modo desarrollo lo debería decidir el servidor).
  */

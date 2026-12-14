@@ -1,0 +1,3 @@
+src/ui/PowerDialog.ts(757,34): error TS2304: Cannot find name 'o'.
+src/ui/PowerDialog.ts(762,7): error TS2304: Cannot find name 'o'.
+src/ui/PowerDialog.ts(777,7): error TS2304: Cannot find name 'o'.

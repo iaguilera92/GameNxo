@@ -809,6 +809,10 @@ Propio del servidor y SIN contraseñas (no se usa Supabase Auth: no trae Google 
   `pase_temporadas.producto_id` → `productos_tienda.temporada_id`, y los paquetes de DINERO → `productos_tienda.paquete_id`
   (`paquetes_dinero` ya no lleva precio ni ids de tienda).
 - Nueva marca **`items.admite_descuento`**: puede salir con la rebaja −30 % de la Tienda. Un legendario NUNCA (la BD lo impide con un CHECK).
+- (13-12-2026, usuario) Rareza nueva **`apocalipsis`** (por encima de legendaria; fila 4 de `rarezas`, sale sola de `RARITY_LABEL`). Su primer ítem es
+  `inferno:apocalipsis` (`.990` CLP, 13.000 de referencia; producto `inferno_apocalipsis`, sin `_oferta`). El CHECK de la rebaja ahora es
+  `not (admite_descuento and rareza_id in ('legendaria', 'apocalipsis'))` (gen-supabase-sql.mjs y check-supabase-sql.mjs). Solo se vende un día
+  por semana (`domain/shopRotation.ts` `isApocalipsisDay`, igual para todos: no es de `RANDOM_OPS`).
 - `items.tipo` sin `frame` ni `mascota`: en el código no son ítems. Los marcos se ganan al llegar a la liga (`marcos_perfil`) y las
   mascotas se abren por liga (`usuarios.mascotas_desbloqueadas`); lo que se compra es su DEFENSIVO (`defensive:perro`…).
 - `mascotas.item_id` / `defensivo_id` → `defensivos.mascota_id`; `mascotas` lleva `rareza_id`.

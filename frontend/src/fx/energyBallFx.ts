@@ -108,6 +108,27 @@ export class EnergyBallFx {
     this.ring = scene.add.graphics().setBlendMode(ADD).setVisible(false);
     this.bolts = scene.add.graphics().setBlendMode(ADD).setVisible(false);
   }
+  /** (14-12-2026) colores de la esfera: los de la BOLA DE ENERGÍA o, con setPalette, otros (METEORO: rojo) */
+  private C: { core: number; light: number; cyan: number; deep: number } = ENERGY_COL;
+  /** (14-12-2026) cuántos rayos más (METEORO: 2,2) */
+  private boltsK = 1;
+  /** (14-12-2026, usuario: "más intenso el rojo") disco NORMAL (no ADD) debajo de la esfera: el color se ve saturado aunque el fondo sea claro */
+  private under?: Phaser.GameObjects.Image;
+  setPalette(c: { core: number; light: number; cyan: number; deep: number; under?: number } = ENERGY_COL, boltsK = 1) {
+    this.C = c;
+    if (c.under !== undefined) {
+      this.under ??= this.halo.scene.add.image(0, 0, GLOW).setVisible(false);
+      this.under.setTint(c.under);
+    } else {
+      this.under?.destroy();
+      this.under = undefined;
+    }
+    this.boltsK = boltsK;
+    for (const o of this.trail) o.setTint(c.cyan);
+    this.halo.setTint(c.cyan);
+    this.body.setTint(c.light);
+    this.core.setTint(c.core);
+  }
 
   /**
    * Dibuja la esfera centrada en (x, y) con radio `R` (px) y profundidad `d`. `dt` en segundos. `trail` = deja estela (en
@@ -119,15 +140,16 @@ export class EnergyBallFx {
     const t = this.t;
     const pulse = 1 + 0.07 * Math.sin(t * 26) + 0.04 * Math.sin(t * 11);
     this.halo.setPosition(x, y).setDisplaySize(R * 4.2 * pulse, R * 4.2 * pulse).setAlpha(0.45 + 0.15 * Math.sin(t * 19)).setDepth(d - 0.03).setVisible(true);
+    this.under?.setPosition(x, y).setDisplaySize(R * 3 * pulse, R * 3 * pulse).setAlpha(0.95).setDepth(d - 0.035).setVisible(true);
     this.body.setPosition(x, y).setDisplaySize(R * 2.5 * pulse, R * 2.5 * pulse).setAlpha(0.95).setDepth(d).setVisible(true);
     this.core.setPosition(x, y).setDisplaySize(R * 1.5, R * 1.5).setAlpha(0.8 + 0.2 * Math.sin(t * 40)).setDepth(d + 0.01).setVisible(true);
     // aro del golpe cargado al máximo: dos anillos que laten (el de fuera más tenue) y un arco que gira
     const g = this.ring.clear().setDepth(d + 0.012).setVisible(true);
     const rk = 0.5 + 0.5 * Math.sin(t * 18);
-    strokeCircleLite(g.lineStyle(Math.max(2, R * 0.16), ENERGY_COL.cyan, 0.35 + 0.25 * rk), x, y, R * (1.25 + 0.12 * rk));
-    strokeCircleLite(g.lineStyle(Math.max(1.5, R * 0.08), ENERGY_COL.core, 0.85), x, y, R * (1.02 + 0.05 * rk));
+    strokeCircleLite(g.lineStyle(Math.max(2, R * 0.16), this.C.cyan, 0.35 + 0.25 * rk), x, y, R * (1.25 + 0.12 * rk));
+    strokeCircleLite(g.lineStyle(Math.max(1.5, R * 0.08), this.C.core, 0.85), x, y, R * (1.02 + 0.05 * rk));
     const a0 = t * 7;
-    g.lineStyle(Math.max(1.5, R * 0.1), ENERGY_COL.light, 0.9);
+    g.lineStyle(Math.max(1.5, R * 0.1), this.C.light, 0.9);
     strokeArcLite(g, x, y, R * 1.45, a0, a0 + 1.1);
     strokeArcLite(g, x, y, R * 1.45, a0 + Math.PI, a0 + Math.PI + 1.1);
     // rayos: se redibujan a saltos (parpadeo eléctrico)
@@ -167,7 +189,7 @@ export class EnergyBallFx {
       o.setPosition(this.hx[found], this.hy[found])
         .setDisplaySize(R * 2.6 * (0.5 + 0.5 * f), R * 2.6 * (0.5 + 0.5 * f))
         .setAlpha(0.55 * f)
-        .setTint(i < 2 ? ENERGY_COL.light : ENERGY_COL.cyan)
+        .setTint(i < 2 ? this.C.light : this.C.cyan)
         .setDepth(d - 0.02)
         .setVisible(true);
     }
@@ -176,13 +198,13 @@ export class EnergyBallFx {
   /** Rayos en zigzag que salen del borde de la esfera, respecto a su centro (se quedan hasta el siguiente salto). */
   private drawBolts(R: number) {
     const g = this.bolts.clear();
-    const n = 4 + Math.floor(Math.random() * 3);
+    const n = Math.round((4 + Math.floor(Math.random() * 3)) * this.boltsK);
     // (18-11-2026, rendimiento) el zigzag se calcula UNA vez por rayo (antes se recalculaba por capa) y sin arreglos nuevos
     const px = this.bx;
     const py = this.by;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
-      const r1 = R * (1.6 + Math.random() * 0.9);
+      const r1 = R * (1.6 + Math.random() * 0.9) * (this.boltsK > 1 ? 1.25 : 1); // (METEORO: también más largos)
       px[0] = Math.cos(a) * R * 0.9;
       py[0] = Math.sin(a) * R * 0.9;
       for (let k = 1; k <= 3; k++) {
@@ -192,8 +214,8 @@ export class EnergyBallFx {
         py[k] = Math.sin(a + j) * rr;
       }
       for (let layer = 0; layer < 2; layer++) {
-        if (layer === 0) g.lineStyle(Math.max(3, R * 0.2), ENERGY_COL.cyan, 0.5);
-        else g.lineStyle(Math.max(1.4, R * 0.08), ENERGY_COL.core, 1);
+        if (layer === 0) g.lineStyle(Math.max(3, R * 0.2), this.C.cyan, 0.5);
+        else g.lineStyle(Math.max(1.4, R * 0.08), this.C.core, 1);
         g.beginPath().moveTo(px[0], py[0]);
         for (let k = 1; k <= 3; k++) g.lineTo(px[k], py[k]);
         g.strokePath();
@@ -207,6 +229,7 @@ export class EnergyBallFx {
     if (!this.visible) return;
     this.visible = false;
     this.halo.setVisible(false);
+    this.under?.setVisible(false);
     this.body.setVisible(false);
     this.core.setVisible(false);
     this.ring.clear().setVisible(false);
@@ -217,6 +240,7 @@ export class EnergyBallFx {
 
   destroy() {
     for (const o of [this.halo, this.body, this.core, this.ring, this.bolts, ...this.trail]) o.destroy();
+    this.under?.destroy();
   }
 }
 
@@ -291,6 +315,8 @@ export class EnergyImpactFx {
   private readonly dg: Phaser.GameObjects.Graphics;
   private readonly glow: Phaser.GameObjects.Image;
   private on = false;
+  /** (14-12-2026) colores del impacto: los de la BOLA DE ENERGÍA o, con play(…, { col }), otros (METEORO: rojo) */
+  private C: { core: number; light: number; cyan: number; deep: number } = ENERGY_COL;
   private t = 0;
   private x = 0;
   private y = 0;
@@ -323,13 +349,16 @@ export class EnergyImpactFx {
     this.dg = scene.add.graphics().setDepth(depth - 0.2).setVisible(false);
     this.g = scene.add.graphics().setBlendMode(ADD).setDepth(depth).setVisible(false);
     this.pg = scene.add.graphics().setBlendMode(ADD).setDepth(depth + 0.1).setVisible(false);
-    this.glow = scene.add.image(0, 0, GLOW).setTint(ENERGY_COL.light).setBlendMode(ADD).setDepth(depth + 0.2).setVisible(false);
+    this.glow = scene.add.image(0, 0, GLOW).setTint(this.C.light).setBlendMode(ADD).setDepth(depth + 0.2).setVisible(false);
   }
 
   /** Lanza el impacto en (x, y) (centro del golpe), con el suelo en `feetY` y la escala de perspectiva `k`. */
-  play(x: number, y: number, feetY: number, k: number) {
+  play(x: number, y: number, feetY: number, k: number, opts?: { col?: { core: number; light: number; cyan: number; deep: number }; boost?: number }) {
     const R = Math.random;
-    k = Math.max(0.6, Math.min(1.25, k));
+    // (14-12-2026) boost: más grande y más rápido (METEORO); col: sus colores
+    k = Math.max(0.6, Math.min(1.25, k)) * (opts?.boost ?? 1);
+    this.C = opts?.col ?? ENERGY_COL;
+    this.glow.setTint(this.C.light);
     this.x = x;
     this.y = y;
     this.fy = feetY;
@@ -403,10 +432,10 @@ export class EnergyImpactFx {
       const H = k * 460 * Math.min(1, t / 0.1);
       const W = k * 64 * Math.sqrt(1 - u);
       const a = 1 - u;
-      g.fillStyle(ENERGY_COL.deep, 0.3 * a).fillRect(x - W * 1.1, fy - H, W * 2.2, H);
-      g.fillStyle(ENERGY_COL.cyan, 0.55 * a).fillRect(x - W * 0.6, fy - H, W * 1.2, H);
-      g.fillStyle(ENERGY_COL.core, a).fillRect(x - W * 0.22, fy - H, W * 0.44, H);
-      g.fillStyle(ENERGY_COL.light, 0.8 * a).fillEllipse(x, fy - H, W * 1.6, W * 0.9);
+      g.fillStyle(this.C.deep, 0.3 * a).fillRect(x - W * 1.1, fy - H, W * 2.2, H);
+      g.fillStyle(this.C.cyan, 0.55 * a).fillRect(x - W * 0.6, fy - H, W * 1.2, H);
+      g.fillStyle(this.C.core, a).fillRect(x - W * 0.22, fy - H, W * 0.44, H);
+      g.fillStyle(this.C.light, 0.8 * a).fillEllipse(x, fy - H, W * 1.6, W * 0.9);
     }
 
     // destello en ESTRELLA: 8 púas (las 4 rectas, largas)
@@ -420,8 +449,8 @@ export class EnergyImpactFx {
         const w = k * (i % 2 === 0 ? 9 : 5) * a + 1;
         const c = Math.cos(ang);
         const s = Math.sin(ang);
-        g.fillStyle(ENERGY_COL.cyan, 0.55 * a).fillTriangle(x - s * w * 2, y + c * w * 2, x + s * w * 2, y - c * w * 2, x + c * len * 1.08, y + s * len * 1.08);
-        g.fillStyle(ENERGY_COL.core, a).fillTriangle(x - s * w, y + c * w, x + s * w, y - c * w, x + c * len, y + s * len);
+        g.fillStyle(this.C.cyan, 0.55 * a).fillTriangle(x - s * w * 2, y + c * w * 2, x + s * w * 2, y - c * w * 2, x + c * len * 1.08, y + s * len * 1.08);
+        g.fillStyle(this.C.core, a).fillTriangle(x - s * w, y + c * w, x + s * w, y - c * w, x + c * len, y + s * len);
       }
     }
 
@@ -430,7 +459,7 @@ export class EnergyImpactFx {
       const u = (t - r * 0.07) / 0.55;
       if (u <= 0 || u >= 1) continue;
       const rad = k * (30 + 340 * impEase(u));
-      g.lineStyle(k * (11 * (1 - u)) + 1, r === 1 ? ENERGY_COL.core : ENERGY_COL.cyan, 0.9 * (1 - u));
+      g.lineStyle(k * (11 * (1 - u)) + 1, r === 1 ? this.C.core : this.C.cyan, 0.9 * (1 - u));
       g.strokeEllipse(x, fy, rad * 2, rad * 0.62, 32);
     }
 
@@ -439,8 +468,8 @@ export class EnergyImpactFx {
       const a = t < 0.08 ? 1 : 1 - (t - 0.08) / 0.82;
       const n = Math.max(2, Math.ceil(IMP_CRACK_PTS * Math.min(1, t / 0.1)));
       for (let layer = 0; layer < 2; layer++) {
-        if (layer === 0) g.lineStyle(6 * k + 1, ENERGY_COL.deep, 0.5 * a);
-        else g.lineStyle(2.4 * k + 0.8, ENERGY_COL.core, a);
+        if (layer === 0) g.lineStyle(6 * k + 1, this.C.deep, 0.5 * a);
+        else g.lineStyle(2.4 * k + 0.8, this.C.core, a);
         for (let c = 0; c < IMP_CRACKS; c++) {
           const o = c * IMP_CRACK_PTS;
           g.beginPath().moveTo(this.cx[o], this.cy[o]);
@@ -458,7 +487,7 @@ export class EnergyImpactFx {
         const r0 = Math.random() * 130 * k;
         let px = x + Math.cos(ang) * r0;
         let py = fy + Math.sin(ang) * r0 * 0.32;
-        g.lineStyle(2 * k + 0.6, i % 2 ? ENERGY_COL.cyan : ENERGY_COL.core, a).beginPath().moveTo(px, py);
+        g.lineStyle(2 * k + 0.6, i % 2 ? this.C.cyan : this.C.core, a).beginPath().moveTo(px, py);
         for (let j = 0; j < 3; j++) {
           px += (Math.random() - 0.5) * 40 * k;
           py += (Math.random() - 0.7) * 22 * k;
@@ -481,7 +510,7 @@ export class EnergyImpactFx {
         this.svy[i] *= -0.35;
         this.svx[i] *= 0.6;
       }
-      pg.lineStyle(2.6 * k + 0.6, i % 3 === 0 ? ENERGY_COL.cyan : ENERGY_COL.core, Math.min(1, this.sl[i] * 2));
+      pg.lineStyle(2.6 * k + 0.6, i % 3 === 0 ? this.C.cyan : this.C.core, Math.min(1, this.sl[i] * 2));
       pg.lineBetween(this.sx[i], this.sy[i], this.sx[i] - this.svx[i] * 0.025, this.sy[i] - this.svy[i] * 0.025);
     }
     for (let i = 0; i < IMP_EMBERS; i++) {
@@ -490,7 +519,7 @@ export class EnergyImpactFx {
       this.ex[i] += (this.evx[i] + Math.sin(t * 9 + i) * 30 * k) * dt;
       this.ey[i] += this.evy[i] * dt;
       const a = Math.min(1, this.el[i] * 1.6) * (0.6 + 0.4 * Math.sin(t * 30 + i * 2));
-      fillCircleLite(pg.fillStyle(i % 2 ? ENERGY_COL.light : ENERGY_COL.cyan, Math.max(0, a)), this.ex[i], this.ey[i], (2 + (i % 3)) * k);
+      fillCircleLite(pg.fillStyle(i % 2 ? this.C.light : this.C.cyan, Math.max(0, a)), this.ex[i], this.ey[i], (2 + (i % 3)) * k);
     }
 
     // trocitos de cancha que saltan y botan

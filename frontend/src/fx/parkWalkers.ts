@@ -61,7 +61,7 @@ const FARM_WALKERS: WalkSet = {
   key: 'farm-animals',
   meta: FARM,
   // Sendero de pasto justo detrás de la valla en el lienzo lógico alto de 977 px.
-  path: { feetY: 179, x0: -64, x1: 1041, adultH: 60 },
+  path: { feetY: 579, x0: -64, x1: 1041, adultH: 60 },
   shadow: true,
   walkers: [
     { speed: 68, fps: 5 }, // vaca
@@ -99,13 +99,13 @@ const SETS: Record<string, WalkSet> = {
     key: 'snow-walkers',
     meta: SNOW,
     // Pasillo nevado sobre la reja: el recorrido cubre el ancho del lienzo lógico de 962 px.
-    path: { feetY: 168, x0: -70, x1: 1032, adultH: 56 },
+    path: { feetY: 568, x0: -70, x1: 1032, adultH: 56 },
     walkers: [
       { speed: 34, fps: 8 }, // persona con bufanda
       { speed: 30, fps: 8 }, // chica con husky
       { speed: 38, fps: 9 }, // niño con trineo
       // El esquiador cruza en diagonal la ladera superior derecha.
-      { speed: 45, fps: 10, maxPlays: 2, slope: { x0: 940, y0: 72, x1: 730, y1: 164, adultH: 40 } },
+      { speed: 45, fps: 10, maxPlays: 2, slope: { x0: 940, y0: 472, x1: 730, y1: 564, adultH: 40 } },
     ],
   },
   'ambiente-granja-1v1': FARM_WALKERS,
@@ -117,12 +117,12 @@ const SETS: Record<string, WalkSet> = {
     faceLeft: true,
     noFade: true,
     shadow: true,
-    path: { feetY: 285, x0: 300, x1: -160, adultH: 20 },
+    path: { feetY: 645, x0: 300, x1: -160, adultH: 20 },
     lanes: [
-      { x0: 300, y0: 260, x1: -160, y1: 280, adultH: 16, adultH1: 36 },
-      { x0: 300, y0: 288, x1: -160, y1: 315, adultH: 20, adultH1: 44 },
+      { x0: 300, y0: 620, x1: -160, y1: 640, adultH: 16, adultH1: 36 },
+      { x0: 300, y0: 648, x1: -160, y1: 675, adultH: 20, adultH1: 44 },
     ],
-    walkers: [0, 1, 2, 3].map((i) => ({ speed: [125, 115, 120, 95][i], fps: 10, slope: { x0: 300, y0: 288, x1: -160, y1: 315, adultH: 20, adultH1: 44 } })),
+    walkers: [0, 1, 2, 3].map((i) => ({ speed: [125, 115, 120, 95][i], fps: 10, slope: { x0: 300, y0: 648, x1: -160, y1: 675, adultH: 20, adultH1: 44 } })),
   },
 };
 const MAX_AT_ONCE = 2;
@@ -230,7 +230,7 @@ export function startSnowFall(scene: Phaser.Scene, img: { left: number; top: num
   const x0 = img.left - 60 * img.s;
   const w = 1656 * img.s;
   const y0 = img.top;
-  const h = 380 * img.s;
+  const h = 780 * img.s;
   for (let i = 0; i < N; i++) {
     const r = Phaser.Math.FloatBetween(0.9, 2.1) * img.s;
     const flake = scene.add.circle(x0 + Math.random() * w, y0, r, 0xffffff, Phaser.Math.FloatBetween(0.45, 0.85)).setDepth(-19.4);

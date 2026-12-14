@@ -171,7 +171,7 @@ export function mysteryPool(cat: MysteryCat, legend: boolean): { item: ItemId; n
   if (cat === 'color') {
     return CHAR_COLOR_LIST.filter((c) => c.id !== 'classic').flatMap((c) => COLOR_SKINS.map((sk) => ({ item: charColorItem(c.id, sk) as ItemId, name: `${cap(c.name)} · ${sk.toUpperCase()}` })));
   }
-  return SHOP_ITEMS.filter((i) => i.kind === cat && i.rarity !== 'legendaria' && !i.petOnly).map((i) => ({ item: i.id, name: i.name }));
+  return SHOP_ITEMS.filter((i) => i.kind === cat && i.rarity !== 'legendaria' && i.rarity !== 'apocalipsis' && !i.petOnly).map((i) => ({ item: i.id, name: i.name }));
 }
 
 /** Reclama el bonus único compartido por ambos caminos al completar la temporada. */

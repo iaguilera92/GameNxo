@@ -3,7 +3,7 @@ import { FONT, textStyle } from './theme';
 import type { ArcadePalette } from './modeButtons';
 import { addBuyButtons } from './buyButtons';
 import { sfx } from '../fx/sfx';
-import { RARITY_LABEL, type ItemRarity } from '../domain/shopCatalog';
+import { RARITY_LABEL, isTopRarity, type ItemRarity } from '../domain/shopCatalog';
 import { RARITY_STYLE, drawRarityFrame } from './rarity';
 import { fillCircleLite, fillRoundRect, strokeRoundRect } from './roundRect';
 import { swipeHint, tapHint } from './guideFocus';
@@ -16,6 +16,7 @@ import { getProfile } from '../logic/Profile';
 import { getPlayer } from '../domain/playerStore';
 import { guidedStep } from '../domain/tutorial';
 import { isDevMode } from '../domain/devMode';
+import { apocalypseVisualize, openFullscreenDemo } from './fullscreenDemo';
 
 /** Cuántos huecos muestra el diálogo: 2 filas × 5. */
 export const POWER_SLOTS = 10;
@@ -96,6 +97,8 @@ export interface PowerDialogOpts {
   lockedNote?: string;
   /** al cerrar: `changed` = se equipó algo distinto (la escena puede refrescarse) */
   onClose?: (r: { changed: boolean }) => void;
+  /** (13-12-2026) acción secundaria junto a EQUIPAR / EQUIPADO (p. ej. evolucionar el DEFENSIVO). */
+  onUpgrade?: () => void;
   /**
    * true = la televisión muestra SOLO el dibujo, grande y centrado, sin nombre ni descripción (p. ej. el color del
    * personaje: se ve cómo queda). `preview` recibe entonces como `size` el alto disponible en la pantalla.
@@ -282,8 +285,31 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
   bg.fillStyle(0x0b1a3d, 1).fillRoundedRect(px, py, pw, ph, 24);
   // reflejo de la cabecera hasta el borde de la pantalla (usuario 16-11-2026: antes acababa en 50 y dejaba una franja oscura encima)
   bg.fillStyle(0xffffff, 0.06).fillRoundedRect(px + 3, py + 3, pw - 6, 67, { tl: 21, tr: 21, bl: 0, br: 0 });
-  bg.lineStyle(3, color, 1).strokeRoundedRect(px, py, pw, ph, 24);
   panel.add(bg);
+  // (14-12-2026, usuario) el BORDE del diálogo va aparte: con una ULTI de rareza APOCALIPSIS a la vista se pinta rojo y negro (como su marco,
+  // ui/rarity.ts) y vuelve al color del diálogo al ver otra. También su halo, el brillo que lo recorre y el aro del hueco elegido
+  const border = scene.add.graphics();
+  panel.add(border);
+  let apocOn = false;
+  const APOC_RS = RARITY_STYLE.apocalipsis;
+  /** color de acento del diálogo (el de siempre, o el rojo del APOCALIPSIS) */
+  const accent = () => (apocOn ? APOC_RS.main : color);
+  let halo: Phaser.GameObjects.Graphics | null = null;
+  let frameG: Phaser.GameObjects.Graphics | null = null;
+  const strokeBorder = (g: Phaser.GameObjects.Graphics) => {
+    g.clear();
+    if (apocOn) {
+      g.lineStyle(7, APOC_RS.dark, 1).strokeRoundedRect(px, py, pw, ph, 24);
+      g.lineStyle(3.5, APOC_RS.main, 1).strokeRoundedRect(px, py, pw, ph, 24);
+      g.lineStyle(1.2, APOC_RS.light, 0.7).strokeRoundedRect(px + 4, py + 4, pw - 8, ph - 8, 21);
+    } else g.lineStyle(3, color, 1).strokeRoundedRect(px, py, pw, ph, 24);
+  };
+  const paintBorder = () => {
+    strokeBorder(border);
+    if (frameG) strokeBorder(frameG);
+    halo?.clear().lineStyle(apocOn ? 14 : 10, accent(), apocOn ? 0.5 : 0.35).strokeRoundedRect(px - 2, py - 2, pw + 4, ph + 4, 26);
+  };
+  paintBorder();
 
   // ---------------------------------------------------------------- cabecera
   const title = scene.add.text(px + pw / 2, py + 36, titleText, { fontFamily: FONT, fontSize: '30px', color: '#ffffff' }).setOrigin(0.5).setLetterSpacing(2);
@@ -398,6 +424,30 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     const demoRoot = scene.add.container(0, 0).setVisible(false);
     demoRoot.setMask(tvMask);
     panel.add(demoRoot);
+    // (14-12-2026, usuario) excepción APOCALIPSIS: su EN ACCIÓN se abre a PANTALLA COMPLETA (ui/fullscreenDemo.ts; X arriba a la derecha) y en la
+    // tele queda el meteorito con el botón VISUALIZAR, que la vuelve a abrir. La capa va sobre la zona de arrastre (se añade después de ella)
+    const apocLayer = scene.add.container(0, 0).setVisible(false);
+    apocLayer.setMask(tvMask);
+    let fullClose: (() => void) | null = null;
+    // (14-12-2026, error) setOffset corre al armar el diálogo, ANTES de que exista 'selected': ahí se usa apocShown (lo pone syncDemo)
+    let apocShown = false;
+    const isApoc = () => apocShown;
+    const openFull = (id: string | undefined) => {
+      if (fullClose || closed) return;
+      const name = (slots[selected]?.demoName ?? slots[selected]?.name ?? '').toUpperCase();
+      fullClose = openFullscreenDemo(scene, `EN ACCIÓN · ${name}`, (pa, out, inn) => demo.create(pa, out, inn, id), () => (fullClose = null));
+    };
+    // (14-12-2026, usuario: "en PERSONALIZAR quitemos el deslizar: un botón VISUALIZAR como en la tienda") en la página de INFORMACIÓN, sin
+    // pasar a EN ACCIÓN: el botón abre la pantalla completa (cuando estén los sprites: createDemoWhenReady con apocWant)
+    let apocWant = false;
+    const requestFull = (id: string | undefined) => {
+      apocWant = true;
+      createDemoWhenReady(id);
+    };
+    const showApocUi = (id: string | undefined) => {
+      apocLayer.removeAll(true);
+      apocLayer.add(apocalypseVisualize(scene, sx + sw / 2, sy + sh / 2, sw, sh, () => requestFull(id), false));
+    };
     panel.bringToTop(scan);
     // barras de cine con el rótulo (encima de la demostración, dentro de la pantalla)
     const cine = scene.add.container(0, 0);
@@ -464,6 +514,8 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       sweep.setPosition(sx + (u * 1.5 - 0.25) * sw, mid.y).setAlpha(Math.sin(Math.PI * u) * 0.9);
       hintR.setAlpha(1 - u);
       hintL.setAlpha(u);
+      apocLayer.setVisible(apocLayer.length > 0 && (isApoc() ? u < 0.02 : u > 0.98));
+      if (isApoc()) hintR.setAlpha(0); // sin "EN ACCIÓN ›": se ve con VISUALIZAR
     };
 
     const createDemoWhenReady = (id: string | undefined, request = demoRequest) => {
@@ -478,6 +530,15 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
         && (!demoUsesBackSprites || !backSpriteId || nxoSpritesReady(scene, backSpriteId)) && (opts.demoReady?.() ?? true);
       if (ready()) {
         if (spriteId) registerNxoAnims(scene);
+        if (isApoc()) {
+          // APOCALIPSIS: sin demostración pequeña; al entrar a EN ACCIÓN se abre la pantalla completa
+          loading.setVisible(false);
+          if (apocWant) {
+            apocWant = false;
+            openFull(id);
+          }
+          return;
+        }
         demoCtl = safeDemo(() => demo.create(demoRoot, { x: sx, y: sy, w: sw, h: sh }, { x: sx, y: sy + 30, w: sw, h: sh - 30 - 40 }, id));
         loading.setVisible(false);
         if (activateDemoOnCreate && page === 1) {
@@ -507,6 +568,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
 
     const go = (p: 0 | 1) => {
       if (closed) return;
+      if (p === 1 && isApoc()) return void requestFull(slots[selected]?.id); // METEORO: pantalla completa, sin cambiar de página
       if (p === 1 && (!slots[selected] || slots[selected]?.noDemo || rareDemoBlocked())) return; // las épicas/legendarias se ven en TIENDA durante el tutorial
       const was = page;
       page = p;
@@ -556,6 +618,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     let startOff = 0;
     let startAt = 0;
     swipe.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
+      if (isApoc() && page === 0) return; // METEORO: sin deslizar (botón VISUALIZAR)
       // Las cards raras no entran a EN ACCIÓN durante el tutorial, pero desde allí siempre se puede volver.
       if (!slots[selected] || (page === 0 && rareDemoBlocked())) return;
       dragging = true;
@@ -597,9 +660,27 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       if (!moved && page === 1) go(0);
     });
     panel.add([zR, zL]);
+    panel.add(apocLayer);
 
     syncDemo = (i: number) => {
+      apocLayer.removeAll(true);
+      apocLayer.setVisible(false);
+      apocWant = false;
       const sl = slots[i];
+      apocShown = sl?.rarity === 'apocalipsis';
+      if (sl?.rarity === 'apocalipsis') {
+        // METEORO: sin demostración pequeña; en la página de INFORMACIÓN, el botón VISUALIZAR
+        if (page === 1) go(0);
+        demoRequest++;
+        demoCtl?.destroy();
+        demoCtl = null;
+        demoLoading = false;
+        cap.setText(`EN ACCIÓN · ${(sl.demoName ?? sl.name).toUpperCase()}`);
+        showApocUi(sl.id);
+        setOffset(curOff);
+        return;
+      }
+      hintR.setAlpha(1);
       if (!sl || sl.noDemo) {
         if (page === 1) go(0);
         return;
@@ -640,6 +721,8 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       if (opts.demoBuy && page === 1) renderBuy();
     };
     demoCleanup = () => {
+      fullClose?.();
+      apocLayer.removeAll(true);
       scene.input.off('pointermove', onMove);
       scene.input.off('pointerup', onUp);
       offTween?.remove();
@@ -671,8 +754,32 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     timers.push(noiseTimer);
   };
   // botón de acción: GRANDE y centrado justo debajo de la televisión (antes, una etiqueta pequeña dentro de la pantalla)
-  const action = scene.add.container(px + pw / 2, tvY + tvH + ACT_H / 2);
+  const actionX = px + pw / 2 - (opts.onUpgrade ? 34 : 0);
+  const actionY = tvY + tvH + ACT_H / 2;
+  const action = scene.add.container(actionX, actionY);
   panel.add(action);
+  let upgradeButton: Phaser.GameObjects.Container | null = null;
+  if (opts.onUpgrade) {
+    const bw = Math.min(opts.onUpgrade ? 350 : 380, pw - (opts.onUpgrade ? 140 : 110));
+    upgradeButton = scene.add.container(actionX + bw / 2 + 64, actionY);
+    const g = scene.add.graphics();
+    g.fillStyle(0x160a25, 1).fillRoundedRect(-40, -40, 80, 80, 10);
+    g.fillGradientStyle(0x54277c, 0x54277c, 0x210b3b, 0x210b3b, 1).fillRoundedRect(-36, -36, 72, 72, 8);
+    g.fillStyle(0xe6c6ff, 0.28).fillRoundedRect(-32, -32, 64, 19, { tl: 6, tr: 6, bl: 2, br: 2 });
+    g.lineStyle(3, 0xb879f5, 1).strokeRoundedRect(-36, -36, 72, 72, 8);
+    g.lineStyle(8, 0x190927, 1).beginPath().moveTo(0, 15).lineTo(0, -11).moveTo(-12, 1).lineTo(0, -12).lineTo(12, 1).strokePath();
+    g.lineStyle(4.5, 0xffffff, 1).beginPath().moveTo(0, 15).lineTo(0, -11).moveTo(-12, 1).lineTo(0, -12).lineTo(12, 1).strokePath();
+    const hit = scene.add.zone(0, 0, 80, 80).setInteractive({ useHandCursor: true });
+    hit.on('pointerdown', () => scene.tweens.add({ targets: upgradeButton, scale: 0.9, duration: 70, ease: 'Quad.easeOut' }));
+    hit.on('pointerout', () => scene.tweens.add({ targets: upgradeButton, scale: 1, duration: 120, ease: 'Quad.easeOut' }));
+    hit.on('pointerup', () => {
+      scene.tweens.add({ targets: upgradeButton, scale: 1, duration: 120, ease: 'Back.easeOut' });
+      opts.onUpgrade?.();
+    });
+    upgradeButton.add([g, hit]);
+    upgradeButton.setVisible(false);
+    panel.add(upgradeButton);
+  }
   let actionPulse: Phaser.Tweens.Tween | null = null;
   /**
    * Botón de acción: UN solo estilo para todos los estados (rectángulo liso, mismo tamaño y letra, sin la forma inclinada del botón arcade).
@@ -708,7 +815,8 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     actionPulse = null;
     for (const o of action.list) scene.tweens.killTweensOf(o); // el latido del botón anterior
     action.removeAll(true).setScale(1);
-    const bw = Math.min(380, pw - 110);
+    upgradeButton?.setVisible(label === 'EQUIPAR' || label === 'EQUIPADO');
+    const bw = Math.min(opts.onUpgrade ? 350 : 380, pw - (opts.onUpgrade ? 140 : 110));
     const bh = 80;
     const rare = (palette as string).startsWith('shop-') ? ((palette as string).slice(5) as ItemRarity) : null;
     const RSx = rare ? RARITY_STYLE[rare] : null;
@@ -730,7 +838,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     const lab = scene.add.text(0, 0, label, { fontFamily: FONT, fontSize: '34px', color: f.text, stroke: f.stroke, strokeThickness: 5 }).setOrigin(0.5).setLetterSpacing(2);
     if (lab.width > bw - 40) lab.setScale((bw - 40) / lab.width);
     action.add([rg, lab]);
-    if (rare === 'legendaria') {
+    if (isTopRarity(rare)) {
       // legendaria: destellos que titilan sobre el botón (shiny)
       for (const [sx0, sy0, d0] of [[-0.38, -0.28, 0], [0.33, -0.3, 350], [0.42, 0.22, 700], [-0.3, 0.26, 1050]] as const) {
         const st = scene.add.star(sx0 * bw, sy0 * bh, 4, 3, 11, 0xffffff).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
@@ -774,7 +882,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
   };
 
   let selected = Math.max(0, slots.findIndex((s) => s?.equipped));
-  const rareDemoBlocked = (s = slots[selected]) => tutorialActive && (s?.rarity === 'epica' || s?.rarity === 'legendaria');
+  const rareDemoBlocked = (s = slots[selected]) => tutorialActive && (s?.rarity === 'epica' || isTopRarity(s?.rarity));
   const rings: Phaser.GameObjects.Graphics[] = [];
   /** dibujo y rótulo de cada hueco (para apagar los no seleccionados) */
   const cellItems: Phaser.GameObjects.GameObject[][] = [];
@@ -792,7 +900,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       // cada fotograma (con fillRoundedRect, ~400 puntos por rectángulo). Mismo dibujo
       const x0 = cx - slot / 2;
       const y0 = cy - slot / 2;
-      if (on) fillRoundRect(g.fillStyle(color, 0.18), x0 - 4, y0 - 4, slot + 8, slot + 8, 20);
+      if (on) fillRoundRect(g.fillStyle(accent(), 0.18), x0 - 4, y0 - 4, slot + 8, slot + 8, 20);
       fillRoundRect(g.fillStyle(s?.owned ? 0x10224d : 0x08122b, 1), x0, y0, slot, slot, 16);
       if (s?.rarity) {
         // el marco de su rareza; lo equipado se marca con un aro exterior del color del diálogo
@@ -806,7 +914,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       // (17-11-2026) el que se está VIENDO: aro blanco con brillo del color del diálogo y fondo más claro (los demás se apagan un poco)
       if (on) {
         fillRoundRect(g.fillStyle(0xffffff, 0.1), x0, y0, slot, slot, 16);
-        strokeRoundRect(g.lineStyle(10, color, 0.4), x0 - 4, y0 - 4, slot + 8, slot + 8, 20);
+        strokeRoundRect(g.lineStyle(10, accent(), 0.4), x0 - 4, y0 - 4, slot + 8, slot + 8, 20);
         strokeRoundRect(g.lineStyle(4, 0xffffff, 1), x0 - 4, y0 - 4, slot + 8, slot + 8, 20);
       }
       // el que está EQUIPADO: sello verde con ✓ en la esquina (además de su aro de color)
@@ -833,6 +941,13 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     screen.removeAll(true);
     clearAction();
     const s = slots[i];
+    // (14-12-2026) borde rojo y negro solo mientras se ve una ULTI APOCALIPSIS
+    const apoc = s?.rarity === 'apocalipsis';
+    if (apoc !== apocOn) {
+      apocOn = apoc;
+      paintBorder();
+      paint();
+    }
     syncDemo(i);
     const side = layout === 'side';
     // dibujo: centrado arriba, o a la izquierda con el texto a la derecha
@@ -1177,28 +1292,29 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
               const a = pts[(head - k + N * 2) % N];
               const b = pts[(head - k - 1 + N * 2) % N];
               const f = 1 - k / TRAIL;
-              g.lineStyle(5 * f + 2, 0xffffff, 0.85 * f).lineBetween(a.x, a.y, b.x, b.y);
+              // (14-12-2026) APOCALIPSIS: estela roja con la punta clara (el resto, blanco como siempre)
+              g.lineStyle(5 * f + 2, apocOn ? (k < TRAIL * 0.25 ? APOC_RS.light : APOC_RS.main) : 0xffffff, 0.85 * f).lineBetween(a.x, a.y, b.x, b.y);
             }
             const h = pts[head % N];
-            g.fillStyle(0xffffff, 1).fillCircle(h.x, h.y, 4);
+            g.fillStyle(apocOn ? APOC_RS.light : 0xffffff, 1).fillCircle(h.x, h.y, 4);
           }
         },
       }),
     );
     // halo del borde que late
-    const halo = scene.add.graphics();
-    halo.lineStyle(10, color, 0.35).strokeRoundedRect(px - 2, py - 2, pw + 4, ph + 4, 26);
+    halo = scene.add.graphics();
     panel.addAt(halo, 1);
+    paintBorder(); // dibuja el halo con el color que toque (paintBorder)
     sparkTweens.push(scene.tweens.add({ targets: halo, alpha: { from: 0.3, to: 1 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }));
   }
 
   // (21-11-2026) el BORDE del diálogo, otra vez por encima de todo: la pantalla "En acción" (el fondo azul de la pista, el barrido de luz y la página que
   // entra con escala 1,1) llegaba hasta el borde izquierdo y derecho y lo tapaba; así el borde se ve siempre completo
   if (bigTv) {
-    const frame = scene.add.graphics();
-    frame.lineStyle(3, color, 1).strokeRoundedRect(px, py, pw, ph, 24);
-    panel.add(frame);
-    panel.bringToTop(frame);
+    frameG = scene.add.graphics();
+    panel.add(frameG);
+    panel.bringToTop(frameG);
+    paintBorder(); // (14-12-2026) con el color que toque (rojo y negro con una ULTI APOCALIPSIS)
   }
   if (shine) panel.bringToTop(shine);
 

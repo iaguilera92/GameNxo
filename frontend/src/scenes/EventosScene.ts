@@ -94,20 +94,20 @@ export class EventosScene extends Phaser.Scene {
     // El ambiente ocupa toda la tarjeta; se recorta para llenar sin deformar la cancha.
     const amb = AMBIENTES.find((a) => a.key === m.ambiente);
     if (amb && this.textures.exists(amb.key)) {
-      // La imagen y la máscara usan coordenadas de pantalla. Dentro de un Container la máscara
-      // recibía una segunda transformación y podía recortar el ambiente fuera de la tarjeta.
+      // El volcán queda en la franja superior del arte vertical. Recortarlo al centro mostraba
+      // solo el suelo; usamos una ventana panorámica desde arriba para que el volcán se vea en la card.
       const img = this.add.image(x, top + h / 2, amb.key).setOrigin(0.5);
-      img.setScale(Math.max(w / img.width, h / img.height));
+      const cropH = Math.min(img.height, (img.width * h) / w);
+      img.setCrop(0, 0, img.width, cropH).setDisplaySize(w, h);
       const shape = this.roundMask(x, top, w, h, 24);
       img.setMask(shape.createGeometryMask());
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => shape.destroy());
     }
     const c = this.add.container(x, top + h / 2);
     const g = this.add.graphics();
-    // El ambiente debe seguir reconocible a pantalla completa detrás del título y estado.
-    g.fillGradientStyle(NAVY, NAVY, 0x080d20, 0x080d20, 0.16).fillRoundedRect(-w / 2, -h / 2, w, h, 24);
-    g.fillStyle(0x000000, 0.12).fillRoundedRect(-w / 2, -h / 2, w, h, 24);
-    g.fillStyle(0x000000, 0.32).fillRoundedRect(-w / 2 + 3, -h / 2 + 6, w, h, 24);
+    // Overlay ligero para legibilidad, sin tapar el volcán.
+    g.fillGradientStyle(NAVY, NAVY, 0x080d20, 0x080d20, 0.08).fillRoundedRect(-w / 2, -h / 2, w, h, 24);
+    g.fillStyle(0x000000, 0.05).fillRoundedRect(-w / 2, -h / 2, w, h, 24);
     c.add(g);
     const edge = this.add.graphics();
     edge.lineStyle(3, m.color, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, 24);

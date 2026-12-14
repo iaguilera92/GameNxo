@@ -20,8 +20,8 @@ interface Lamp {
 const LAMPS: Record<string, Lamp[]> = {
   // Ambiente-1 v2: faroles laterales sobre el muro (1536 × 1536).
   'ambiente-1': [
-    { x: 410, y: 61, w: 72, coneY: 0, coneW: 0 },
-    { x: 1126, y: 61, w: 72, coneY: 0, coneW: 0 },
+    { x: 410, y: 381, w: 72, coneY: 0, coneW: 0 },
+    { x: 1126, y: 381, w: 72, coneY: 0, coneW: 0 },
   ],
 };
 /** parpadeos por partido y separación entre ellos (ms) */

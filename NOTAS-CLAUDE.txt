@@ -4042,3 +4042,103 @@ cambio 910 (usuario): figuras del gesto del COMBO cambiadas: PRECISION ahora con
 (12-12-2026) ULTI TULIPAN, ajuste visual: flor de impacto aumentada de escala 0.95 a 1.15; máquina de demo adelantada 35 unidades adicionales hacia la T (COURT.right+5 a -30).
 
 (12-12-2026) TSC FX METEOR: se completan tablas de impacto, bola (procedural), paleta de cinemática, pared y mirada para el id existente meteor; InfernoFire dibuja una esfera ardiente con cola de brasas reutilizando Graphics. Se elimina el import petsUnlocked que ShopScene no usaba. Sin cambios de dominio ni BD.
+
+== 13-12-2026 (Kiro) ==
+- Brillo de ESTRELLA del COMBO: fx/starPowerFx.ts lleva un registro de todos los brillos vivos por escena (stopAllStarPowerGlows) y se cierra solo si un cuadro falla. MatchScene.startPoint barre todos los brillos al empezar cada punto (antes podía quedar el aura en la cancha todo el partido). Vale para los tres casos (usuario, rival bot y rival online).
+- Figuras del gesto del COMBO (solo el usuario): MatchScene.comboGestureShapes. FUERZA, AGILIDAD y PRECISIÓN sacan 2 figuras distintas al azar en cada COMBO (PRECISIÓN solo las compactas: x, círculo, cuadrado, triángulo, V). EFECTO sigue con '(' y ')'; RESISTENCIA con el aro. Tutorial nivel 9: las de siempre. El aro con el radio del escudo es solo de RESISTENCIA.
+- Impacto de la ULTI TULIPÁN (ImpactFx.ts TULIP_ULTI_FX): la hoja es de colores reales sobre transparente, ahora en mezcla NORMAL (en ADD se lavaba a blanco), escala 1,9, pie del tallo en el golpe, brillo rosado detrás, se queda 0,65 s y se apaga. Pasó a WebP (public/assets/fx/tulip-ulti-impact.webp; fuente art/fx/tulip-ulti-impact.png).
+
+== 13-12-2026 (Kiro) APOCALIPSIS ==
+- Rareza 'apocalipsis' (encima de legendaria) y ULTI inferno:apocalipsis ($199.990 / 13.000). Detalle completo en docs/APOCALIPSIS.md (sección Hecho).
+- Cinemática: fx/apocalipsisCine.ts (MatchScene.apocBegin; congela con cineLock; la pelota del golpe sigue oculta con apocHideBall). Online por 'inferno-cine' + netDeferred.
+- Tienda: un día por semana (shopRotation.isApocalipsisDay); marco rojo y negro (ui/rarity.ts tier 4); isTopRarity() en ShopScene, PowerDialog y ShopPreviewDialog.
+- Imágenes: fuentes en frontend/art/fx/apocalipsis/, WebP en public/assets/fx/apocalipsis-*.webp.
+- npm test del backend en Windows: el glob test/*.test.ts no se expande; correr: npx tsx --test (Get-ChildItem test -Filter *.test.ts).FullName
+- Fallan de antes (no tocados): tools/test-energy-rally.mjs (HURACÁN termina 4170 vs 3434) y tools/test-ranked.mjs (RANK_UNLOCK_LEVEL 1 vs 20).
+
+[cambio 948] (13-12-2026, usuario) Tienda: la card de rareza APOCALIPSIS tiene RAYOS ROJOS por código (ShopScene.apocBolts): cada ~0,5-1,3 s un rayo
+en zigzag entra desde el borde (con una rama) y otro chisporrotea por el marco; duran ~170 ms, parpadean y encienden el aro rojo.
+Verificado solo con tsc.
+
+[cambio 949] (14-12-2026, usuario) TU COMBO con figura (DOBLE TOQUE): PANTALLA DIVIDIDA durante la pausa del gesto. Solo lo visual: no se
+tocaron domain/Combo.ts, los tiempos (gesturePauseMs, gestureZoomTransitionMs), el reconocimiento de figuras ni ai/botProduction.ts.
+- MatchScene.startComboSplit / tickComboSplit / endComboSplit (constantes COMBO_SPLIT). Se arma al final de startComboPause si hay figura
+  (pause.gesture) y se quita en clearComboPause.
+- Arriba (62 % de this.scale.height, el alto visible real, también en EXPAND): la cámara principal encuadra las figuras centradas y más grandes
+  (figK 1,45; tutorial 1,2) sobre un fondo oscuro con degradado del color de la pasiva (imagen horneada con ui/bakeGfx, profundidad 10900,
+  debajo de las figuras, 11000). Las figuras se agrandan con gestureZoom() (zoom de cámara / figK): círculos, alcance del dedo, trazo y mano
+  crecen igual, así que el reconocimiento queda igual en proporción. El dedo sigue pasando por getWorldPoint de la cámara principal.
+- PRECISIÓN: sin fondo; la cámara encuadra toda la mitad rival (mini cancha) con las X y la mira encima.
+- RESISTENCIA: el aro sobre el escudo ocupa ~2/3 del panel (centrado en el escudo).
+- Tutorial (nivel 9): su título y subtítulo van arriba del panel (y 64 / 118), con espacio reservado sobre las figuras.
+- Abajo (38 %): una 2.ª cámara de mundo ('combo-split') sobre tu personaje, de cuerpo entero (2x el zoom del partido o lo que quepa), con su
+  animación del COMBO, los efectos de comboPauseFx y la pelota si está en cuadro. view/uiCamera.ts tiene ahora addWorldCamera: esa cámara se
+  dibuja antes de la de interfaz y no dibuja la interfaz (scrollFactor 0) ni el fondo, las figuras, las manos y la mira del panel de arriba.
+- La cámara principal sigue con toda la pantalla y el panel de abajo la tapa (en vez de achicar su viewport): así, al salir, el panel se
+  funde (alfa de la cámara y de su fondo) y debajo queda la vista normal volviendo con gestureZoomTransitionMs.
+- Línea (interfaz, sin zoom): borde oscuro, brillo del color de la pasiva en ADD, núcleo y un destello que la recorre de izquierda a derecha
+  en 0,25 s; al salir se recoge hacia el centro en 0,25 s.
+- Solo el usuario. El COMBO del rival (bot u online) se ve como antes: sin figura no hay pantalla dividida.
+Verificado solo con tsc (0 errores). Falta probarlo en un teléfono, también en uno alto (EXPAND).
+[cambio 950] (14-12-2026, usuario: "donde van las figuras no tiene fondo, debe salir la cancha del rival") pantalla dividida del COMBO
+(cambio 949): el panel de arriba muestra en TODAS las pasivas la mitad RIVAL de la cancha (encuadra sus 4 esquinas y las figuras, como
+PRECISIÓN), sin el fondo oscuro. Solo RESISTENCIA conserva el fondo oscuro con degradado (su aro va alrededor de tu escudo, en tu lado).
+Con la cancha a la vista, el oscurecido de la pausa baja de 0,62 a 0,36 (MatchScene.startComboSplit). Verificado solo con tsc.
+[cambio 951] (14-12-2026, usuario: "en la pantalla de arriba del COMBO sale el personaje") pantalla dividida (cambio 949-950): la cámara
+principal (panel de arriba) ya no dibuja a TU personaje ni lo que va pegado a él; el panel de abajo (2.ª cámara) sí. view/uiCamera.ts tiene
+setMainHide(scene, pred): MatchScene.startComboSplit lo pone (tu ch y los objetos marcados con data 'starOf' = tu ch) y endComboSplit lo
+quita. Marcados 'starOf': las copias, halos y destellos de fx/starPowerFx.ts, los dibujos y estelas de fx/comboPauseFx.ts (aura, escudo,
+chispas; también los láseres de PRECISIÓN: quedan solo abajo) y las chispas y el humo de los pies de MatchScene.strengthChargeFx.
+Verificado solo con tsc.
+[cambio 952] (14-12-2026, usuario) pantalla dividida del COMBO: la LÍNEA del medio con el brillo de la estrella del COMBO: borde oscuro,
+brillo ancho del color de la pasiva, 24 tramos con el ARCOÍRIS que corre (starHue, brillo ancho y núcleo), un hilo blanco, un brillo
+blanco que la recorre cada 1,1 s y chispas de colores que saltan de ella (MatchScene.startComboSplit / tickComboSplit). La entrada (destello
+que la recorre) y la salida (se recoge al centro) siguen igual. Mientras dura la división se ocultan emotes, botones (saque, rendirse,
+automático, cambiar personaje, de prueba), joystick, barra del COMBO y MARCADOR (apocHideUi, el mismo del METEORO) y vuelven al terminar
+(endComboSplit). Verificado solo con tsc.
+[13-12-2026] AMBIENTE-2: se añadieron 640 px reales de cielo arriba (320 px lógicos), dejando el arte anterior intacto debajo. El PNG fuente queda en ambiente-2.png (1954x3860) y el juego usa frontend/public/ambiente-2-alto-hd.webp (1954x3860, ~536 KB). CourtView.ts aumenta h a 1930 y sube wallBottomY, wallTopY y fenceTopY en 320; spectators.ts sube en 320 las y de los cuatro espectadores del ambiente. La escala no cambia.
+Posiciones revisadas con rg: MatchScene solo carga espectadores para ambiente-2; MatchScene.ambienteFrame encuadra usando el alto de la textura. No encontré otras coordenadas de ambiente-2 en paseantes, luces, paloma, nieve, edges, matchIntro o matchEnd.
+Respaldo previo: _temp/respaldo_oficial/ambientes/ambiente-2-alto-hd-antes-cielo.webp (WebP activo) y _temp/respaldo_oficial/ambientes/ambiente-2-raiz-antes-cielo.png (PNG de raíz, era una versión nocturna distinta; el WebP activo fue la fuente).
+La generación se hizo desde el WebP activo respaldado; no se comprobó en pantalla de juego que cancha, muro, valla, red y espectadores mantengan la posición visual exacta al alejar la cámara.
+
+[cambio 953] (14-12-2026, usuario) pantalla dividida del COMBO, transiciones:
+- ENTRADA: la línea crece de DERECHA a IZQUIERDA (destello en la punta) mientras las DOS mitades se acercan con la misma transición
+  (COMBO.gestureZoomTransitionMs): arriba, a las figuras; abajo, la 2.ª cámara empieza mostrando lo mismo que la principal en esa franja y se
+  acerca a tu personaje (antes aparecía ya acercada, con un fundido).
+- SALIDA: las dos mitades se alejan a la vez y la línea se recoge al centro en ese mismo tiempo: al terminar, la pantalla ya está normal.
+- Marcador, botones, emotes y barra del COMBO se van y vuelven SUAVE (COMBO_SPLIT.uiFadeMs 280; apocHideUi(…, fadeMs); el marcador con
+  uiFade.k, porque el bucle le pone la opacidad en cada cuadro). El joystick sigue de golpe. ESPECIAL y DEFENSIVO ya no se ocultan de golpe al
+  empezar la pausa: se van con el fundido.
+- Panel de arriba más cerca: encuadra las figuras y solo las esquinas del FONDO rival (antes también las de la red) y COMBO_SPLIT.topCloser 1,12.
+- PRECISIÓN: al empezar una figura, el láser solo va a ESA (los de las demás se apagan, como las figuras).
+Verificado solo con tsc.
+[cambio 954] (14-12-2026, usuario) figuras del COMBO (MatchScene.comboGestureShapes): cada pasiva tiene SU figura y siempre sale una:
+AGILIDAD el rayo, PRECISIÓN la X, FUERZA la flecha, EFECTO la flecha curva ('(' si cae a tu izquierda, ')' a tu derecha). La otra figura
+varía (AGILIDAD: X, cuadrado o círculo; PRECISIÓN: círculo, cuadrado, triángulo o V; FUERZA: X, círculo, cuadrado, triángulo, V o rayo;
+EFECTO: X, círculo, cuadrado, triángulo o V) y la propia cae al azar en uno de los dos lugares (los lugares son los de siempre). RESISTENCIA
+sigue con su aro y el tutorial (nivel 9) con sus figuras. Verificado solo con tsc.[13-12-2026, ajuste tras revisión del usuario] AMBIENTE-2: se reemplazó el cielo añadido que formaba una franja horizontal. La nueva extensión usa nubes ilustradas del atardecer y continúa las copas laterales; el lienzo inferior original vuelve a ensamblarse desde el respaldo antes-cielo, sin alterar sus píxeles. WebP activo actualizado: frontend/public/ambiente-2-alto-hd.webp (1954x3860, ~652 KB). La revisión se hizo en una vista previa estática; falta comprobar el encuadre real durante ULTI METEORO.
+
+[cambio 955] (14-12-2026, usuario) COMBO dividido: la línea del medio se recoge recién en los ÚLTIMOS 0,5 s de la salida
+(COMBO_SPLIT.lineOutMs), cuando las dos mitades ya casi volvieron. La cámara de abajo sigue lo que SE VE del personaje (la caja de sus
+sprites, suavizada: sp.follow), no su x / y: en la estirada de AGILIDAD lo seguía mal. Figuras: la regla de cambio 954 (una propia de la
+pasiva + una al azar, lugares intercambiados al azar) también en el tutorial (nivel 9): antes ahí salían 2 rayos / 2 flechas fijas.
+Verificado con tsc: MatchScene sin errores. tsc marca 2 errores en ui/PowerDialog.ts (línea ~763, botón de mejorar de otro agente:
+`opts.onUpgrade ? … : …` dentro de `if (opts.onUpgrade)`), no tocados.[13-12-2026, segundo ajuste de integración] AMBIENTE-2: cielo corregido tras la captura del usuario. Se sustituyó la franja borrosa por nubes ilustradas de atardecer y copas laterales; una transición corta hacia el color del cielo original elimina el corte sin alterar la cancha. PNG/WebP finales: 1954x3860; WebP ~648 KB. Se revisó la imagen completa en vista estática; queda pendiente validar el encuadre real de ULTI METEORO.
+
+[cambio 956] (14-12-2026, usuario) COMBO dividido: la cámara de abajo queda CENTRADA en el personaje desde el principio (solo el zoom hace la
+transición; antes también el centro, y en AGILIDAD se quedaba atrás) y lo sigue más pegado (0,6 por cuadro). Arriba, el zoom se limita para
+que las figuras entren enteras a lo ancho (la de la izquierda se salía un poco con topCloser). El título del tutorial (APUNTA Y DESLIZA)
+baja un 5 % del alto (COMBO_SPLIT.titleY). Verificado con tsc (MatchScene sin errores; siguen los 2 de ui/PowerDialog.ts de otro agente).
+[cambio 957] (14-12-2026, usuario) COMBO dividido, SALIDA: las dos mitades vuelven a la vista normal al DOBLE de rápido (en la 1.ª mitad de
+COMBO.gestureZoomTransitionMs, ~0,33 s) y recién con el zoom completo se recoge la línea del medio (2.ª mitad). COMBO_SPLIT.lineOutMs ya no
+se usa (la línea va con la mitad de la transición). Verificado con tsc (MatchScene sin errores; siguen los 2 de ui/PowerDialog.ts de otro agente).[13-12-2026, reversión solicitada] AMBIENTE-2: se retiró la ampliación de cielo. frontend/public/ambiente-2-alto-hd.webp volvió al respaldo anterior (1954x3220); ambiente-2.png volvió a su versión previa de la raíz. CourtView.ts recuperó h 1610, wallBottomY 251, wallTopY 203 y fenceTopY 150; spectators.ts recuperó las cuatro posiciones y originales. Se quitó el generador temporal de la ampliación.
+[13-12-2026, nueva extensión recibida] AMBIENTE-2: se aplicó el cielo creado por otra IA desde el adjunto de 892x1763, tomando solo los 293 px superiores y escalándolos a 1954x640. Debajo se compuso sin escalar el WebP original respaldado de 1954x3220. Resultado 1954x3860 en ambiente-2.png y frontend/public/ambiente-2-alto-hd.webp; CourtView.ts h 1930 y anclas +320, spectators.ts asientos +320. La vista previa no mostró el corte de la versión anterior. La siguiente cancha para ampliar es ambiente-1 (art/ambientes/ambiente-1-v3-alto-hd.png, 1954x3220).
+[13-12-2026, precisión del montaje] La primera composición con GDI+ alteraba algunas muestras del arte anterior. Se rehízo ambiente-2.png copiando con LockBits todos los píxeles del WebP original decodificado a y+640: 0 diferencias en 4.000+ muestras. WebP final 1954x3860, 580.652 bytes. npx tsc --noEmit informó dos TS2774 preexistentes en frontend/src/ui/PowerDialog.ts:763, fuera del cambio del ambiente.
+[13-12-2026, ampliaciones recibidas] AMBIENTE-1 nocturno: adjunto 892x1763; se tomaron sus 293 px superiores, escalados a 1954x640, y se copió el WebP original debajo sin cambiar píxeles. Fuente art/ambientes/ambiente-1-v3-alto-hd.png y WebP public/ambiente-1-v3-alto-hd.webp: 1954x3860. CourtView h 1930 y anclas +320; los 3 espectadores y los 2 faroles se subieron 320 en coordenadas de la imagen.
+AMBIENTE-3 ciudad/parque: adjunto 1254x1254 tenía el contenido anterior desplazado 360 px y el piso cortado. Se tomaron sus 360 px superiores y se copió el original íntegro debajo: art/ambientes/ambiente-3-ampliado.png y public/ambiente-3-ampliado.webp quedan 1254x1614. CourtView h 1614, anclas +360 y sky/edges.top 0x010d59 acorde con el nuevo borde. Autos de parkWalkers: path, carriles y pendientes y +360.
+Respaldos anteriores de ambos PNG y WebP en _temp/respaldo_oficial/ambientes/ con sufijo -antes-cielo. Vistas previas estáticas revisadas. Siguiente: ambiente-4.
+[cambio 958] (14-12-2026, usuario) COMBO de RESISTENCIA del jugador: SIN pantalla dividida. Solo el acercamiento al que se defiende
+  (pause.cam sobre el aro del escudo, como antes del cambio 949); la interfaz igual se va y vuelve suave (apocHideUi, pause.uiHidden).
+  Las demás pasivas siguen con la pantalla dividida. Rival bot / online con RESISTENCIA: sin cambios (ya solo acercaba la cámara a él).
+[13-12-2026, ambiente-4] Se aplicó el cielo nevado recibido. El adjunto 823x1912 incluía unos 1200 px reales extra; para respetar el máximo de 4096 de textura se conservaron los 800 px superiores de cielo y se fundieron con el color del borde original. La montaña, reja y cancha anteriores se copiaron sin escalar a y+800: 0 diferencias en las muestras. Fuente art/ambientes/ambiente-4-alto-hd.png y WebP public/ambiente-4-alto-hd.webp: 1924x4070. CourtView h 2035, wallBottomY/wallTopY/fenceTopY +400 lógicos y cielo superior azul oscuro. Los paseantes/esquiador y el alcance de la nieve de parkWalkers se desplazaron +400. Respaldos PNG/WebP previos en _temp/respaldo_oficial/ambientes/ con sufijo -antes-cielo. Vista previa estática revisada. tsc solo informó los TS2774 ya presentes en PowerDialog.ts:763.
+[13-12-2026, granja] Se amplió el cielo del asset compartido por ambiente-granja-1v1 y ambiente-granja-2v2. Del adjunto 853x1844 se tomaron 349 px del cielo justo antes del inicio del original (recorte y=91..439), escalados a 1954x800; el original de 1954x3220 se copió completo y sin escalar debajo. PNG y WebP 1954x4020 (<4096); 0 diferencias en muestras del arte anterior. FARM_AMBIENTE h2010, anchorY y anclas +400; farmWalkers feetY +400. Cielo superior ajustado al azul del borde. Respaldos PNG/WebP previos en _temp/respaldo_oficial/ambientes/ con sufijo -antes-cielo. Vista previa estática revisada; tsc solo informa los TS2774 existentes en PowerDialog.ts:763.

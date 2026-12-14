@@ -31,7 +31,7 @@ export const STYLE_OFFERS = 2;
  * las épicas; las demás categorías no tienen rebaja. En la BD es `items.admite_descuento` (tools/gen-supabase-sql.mjs).
  */
 export function discountable(item: ShopItem): boolean {
-  if (item.rarity === 'legendaria') return false;
+  if (item.rarity === 'legendaria' || item.rarity === 'apocalipsis') return false;
   if (item.kind === 'inferno') return true;
   return (item.kind === 'zone' || item.kind === 'style') && item.rarity === 'epica';
 }
@@ -49,8 +49,8 @@ export function offerClp(clp: number): number {
 export type ShopOffer = ShopItem & { discount?: { percent: number; originalPrice: number; originalClp: number } };
 /** Categorías con rotación: frecuencia, espacios visibles, contador y oferta fija opcional. */
 export const ROTATION: Partial<Record<ItemKind, { hours: 12 | 24; show?: number; alwaysTimer?: boolean; fixed?: ItemId }>> = {
-  // PERSONAJES: Isa siempre a la venta y un segundo espacio que cambia cada 24 h.
-  skin: { hours: 24, show: 2, alwaysTimer: true, fixed: 'skin:isa' },
+  // PERSONAJES: dos espacios cambian juntos cada 24 h, sin repetir los de la ventana anterior.
+  skin: { hours: 24, show: 2, alwaysTimer: true },
   charge: { hours: 12, alwaysTimer: true }, // (21-11-2026, usuario) con contador en el titulo como la ULTI (hoy solo hay 3, se ven todas)
   // Kraken ocupa un espacio fijo y los otros dos poderes siguen rotando.
   smash: { hours: 12, fixed: 'smash:kraken' },
@@ -93,7 +93,8 @@ function seeded(seed: number): () => number {
 
 /** Ítems a la venta de una categoría (los "próximamente" no entran en la rotación), en el orden del catálogo. */
 function pool(kind: ItemKind): ShopItem[] {
-  return SHOP_ITEMS.filter((i) => i.kind === kind && i.available && !i.petOnly); // (usuario) los poderes de mascota solo se venden en MASCOTAS
+  // (13-12-2026, usuario) lo de rareza APOCALIPSIS no rota: sale solo su día de la semana (apocalipsisOffer)
+  return SHOP_ITEMS.filter((i) => i.kind === kind && i.available && !i.petOnly && i.rarity !== 'apocalipsis'); // (usuario) los poderes de mascota solo se venden en MASCOTAS
 }
 
 /** Orden fijo de la rotación de una categoría (mezcla con semilla del nombre de la categoría, sobre los ids ordenados). */
@@ -105,6 +106,37 @@ function rotationOrder(kind: ItemKind, items: ShopItem[]): ShopItem[] {
     [list[i], list[j]] = [list[j], list[i]];
   }
   return list;
+}
+
+const RARITY_ORDER = ['default', 'especial', 'epica', 'legendaria', 'apocalipsis'];
+
+/**
+ * (13-12-2026, usuario) APOCALIPSIS: cada semana (de lunes a domingo, la de la liga) se sortea UN día y solo ese día sale a la venta.
+ * Determinista con la semana como semilla: el mismo día para todos y el mismo en la app y en el servidor (no va en RANDOM_OPS, que es para
+ * lo que el servidor sortea por jugador). Devuelve 0..6 = días desde el lunes.
+ */
+export function apocalipsisDayOfWeek(week: string): number {
+  return Math.floor(seeded(hash(`apocalipsis:${week}`))() * 7);
+}
+/** ¿Hoy (ciclo de la Tienda, que cambia a las 23:59 de Chile) es el día APOCALIPSIS de esta semana? */
+export function isApocalipsisDay(now: number): boolean {
+  const week = weekIdAt(now);
+  const [y, m, d] = cycleIdAt(now).split('-').map(Number);
+  const day = Math.round(Date.UTC(y, m - 1, d) / 86400_000);
+  const monday = Math.round(Date.parse(`${week}T00:00:00Z`) / 86400_000);
+  return (((day - monday) % 7) + 7) % 7 === apocalipsisDayOfWeek(week);
+}
+/** Días que faltan para el próximo día APOCALIPSIS (0 = hoy). */
+export function apocalipsisInDays(now: number): number {
+  for (let d = 0; d < 14; d++) if (isApocalipsisDay(now + d * 86400_000)) return d;
+  return 7;
+}
+/** El ítem APOCALIPSIS a la venta hoy: solo su día y si no lo tienes (salvo lo comprado en esta ventana); undefined los demás días. */
+function apocalipsisOffer(now: number, s?: RerollView): ShopItem | undefined {
+  if (!isApocalipsisDay(now)) return undefined;
+  const it = SHOP_ITEMS.find((i) => i.kind === 'inferno' && i.available && i.rarity === 'apocalipsis');
+  if (!it || (s?.owned?.includes(it.id) && !s.keep?.includes(it.id))) return undefined;
+  return it;
 }
 
 /** Ofertas visibles ahora. Una oferta fija ocupa uno de los espacios de la categoría. */
@@ -145,11 +177,21 @@ function discounted(offer: ShopItem): ShopOffer {
   };
 }
 function shopOffersRaw(kind: ItemKind, now: number, s?: RerollView): ShopItem[] {
+  const show = ROTATION[kind]?.show ?? ROTATION_SHOW;
+  if (kind === 'inferno') {
+    // (13-12-2026, usuario) su día de la semana, la ULTI APOCALIPSIS se vende ADEMÁS de las que rotan (la Tienda la muestra en su
+    // tarjeta propia, que se ve todos los días; solo ese día se puede comprar)
+    const apoc = apocalipsisOffer(now, s);
+    if (apoc) return [...rotatingOffers(kind, now, s, show), apoc];
+  }
+  return rotatingOffers(kind, now, s, show);
+}
+/** Lo que rota de una categoría: show espacios (sin APOCALIPSIS). */
+function rotatingOffers(kind: ItemKind, now: number, s: RerollView | undefined, show: number): ShopItem[] {
   const rot = ROTATION[kind];
   const items = pool(kind);
-  const show = rot?.show ?? ROTATION_SHOW;
   const byRarity = (list: ShopItem[]) => kind === 'charge'
-    ? list.sort((a, b) => ['default', 'especial', 'epica', 'legendaria'].indexOf(a.rarity ?? 'default') - ['default', 'especial', 'epica', 'legendaria'].indexOf(b.rarity ?? 'default') || a.name.localeCompare(b.name, 'es'))
+    ? list.sort((a, b) => RARITY_ORDER.indexOf(a.rarity ?? 'default') - RARITY_ORDER.indexOf(b.rarity ?? 'default') || a.name.localeCompare(b.name, 'es'))
     : list;
   if (!rot || items.length <= show) return byRarity(items);
   const fixed = items.find((item) => item.id === rot.fixed);

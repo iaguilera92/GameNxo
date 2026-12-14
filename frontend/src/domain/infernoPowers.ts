@@ -6,7 +6,7 @@
  * - Sin elegir, cada personaje usa el suyo: Mai = hielo; el resto = fuego.
  * - Solo cambia cómo se ve la bola y sus efectos (fx/InfernoFx.ts, fx/ImpactFx.ts); el golpe es el mismo.
  */
-export type InfernoPower = 'default' | 'fire' | 'ice' | 'wind' | 'lightning' | 'tulip' | 'shadow' | 'light' | 'ultra' | 'barrage' | 'acid' | 'meteor' | 'energy' | 'hurricane' | 'helicopter';
+export type InfernoPower = 'default' | 'fire' | 'ice' | 'wind' | 'lightning' | 'tulip' | 'shadow' | 'light' | 'ultra' | 'barrage' | 'acid' | 'meteor' | 'energy' | 'hurricane' | 'helicopter' | 'apocalipsis';
 
 export interface InfernoPowerDef {
   id: InfernoPower;
@@ -54,6 +54,10 @@ export const INFERNO_POWERS: InfernoPowerDef[] = [
   // planHurricane). Mismos tiempos que la BOLA DE ENERGÍA y el mismo golpe de toda ULTI.
   { id: 'hurricane', name: 'HURACÁN', ball: 'HURACÁN', desc: 'Legendaria: un golpe de viento que estrella al rival y un smash desde un tornado.', color: 0xffd23f, css: '#fff1a0', legendary: true },
   { id: 'helicopter', name: 'TORNADO', ball: 'TORNADO', desc: 'Derriba al rival, gira en el aire y remata su globo con una pelota eléctrica que atrae un rayo.', color: 0x5aa8ff, css: '#bfe0ff', legendary: true },
+  // (13-12-2026, usuario) APOCALIPSIS: primera ULTI de la rareza APOCALIPSIS (por encima de LEGENDARIA). Cinemática propia: fx/apocalipsisCine.ts
+  // (golpe al cielo, pantalla negra, un meteorito gigante cae sobre la mitad del rival y la destruye). legendary = trato de legendaria
+  // (botón dorado, cinemática, fuera del 2v2 online); la rareza la pone shopCatalog. Sin hoja de bola: se dibuja como la de FUEGO.
+  { id: 'apocalipsis', name: 'METEORO', ball: 'METEORO', /* (14-12-2026, usuario) el nombre visible es METEORO: APOCALIPSIS es su rareza (el id no cambia) */ desc: 'Apocalipsis: lanza la pelota al cielo y un meteorito gigante destruye la cancha del rival.', color: 0xff3a1a, css: '#ff9a7a', legendary: true },
 ];
 
 const IDS = new Set<string>(INFERNO_POWERS.map((p) => p.id));

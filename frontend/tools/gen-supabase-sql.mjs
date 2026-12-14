@@ -712,7 +712,7 @@ create table if not exists public.items (
   disponible boolean not null default false,
   activo boolean not null default true,
   actualizado_en timestamptz not null default now(),
-  check (not (admite_descuento and rareza_id = 'legendaria'))
+  check (not (admite_descuento and rareza_id in ('legendaria', 'apocalipsis')))
 );
 create index if not exists items_tipo_idx on public.items (tipo);
 
@@ -1374,7 +1374,7 @@ const TABLE_COMMENTS = {
   usuarios: 'La cuenta de cada jugador (lo que es un solo valor). numero: su número de jugador (desde 111), nunca cambia. pais / pais_codigo / plataforma: dónde y desde qué (web, android, ios) se creó.',
   usuarios_identidades: 'Llaves de inicio de sesión de una cuenta: Google Play Juegos, Facebook, Google, Apple o invitado (id del teléfono).',
   sesiones: 'Sesiones abiertas (solo el hash del token). Se borran a los 30 días de vencer o cerrarse.',
-  rarezas: 'Rarezas de los ítems (default, especial, épica, legendaria).',
+  rarezas: 'Rarezas de los ítems (default, especial, épica, legendaria, apocalipsis).',
   personajes_pasivas: 'Las 5 pasivas (varios personajes comparten una). valor_min / valor_max: de nivel 1 a 10 de maestría.',
   personajes: 'Personajes. jugable = false: solo retrato (aún no se puede jugar, como el del final del Pase).',
   items: 'TODO lo que se tiene o se compra. precio_dinero = dinero virtual; precio_clp = dinero real (null = no se vende así). personaje_id: ítems de un personaje (reacciones, colores). admite_descuento: puede salir con la rebaja −30 % de la Tienda (nunca un legendario).',
@@ -1463,8 +1463,8 @@ begin
   -- (09-12-2026) ofertas −30 % con dinero real: qué ítems pueden salir rebajados (los legendarios nunca)
   if not exists (select 1 from pg_attribute where attrelid = 'public.items'::regclass and attname = 'admite_descuento' and not attisdropped) then
     alter table public.items add column admite_descuento boolean not null default false;
-    alter table public.items add check (not (admite_descuento and rareza_id = 'legendaria'));
-    update public.items set admite_descuento = true where id in (${idList(conDescuento, 'ítems con rebaja')}) and rareza_id <> 'legendaria';
+    alter table public.items add check (not (admite_descuento and rareza_id in ('legendaria', 'apocalipsis')));
+    update public.items set admite_descuento = true where id in (${idList(conDescuento, 'ítems con rebaja')}) and rareza_id not in ('legendaria', 'apocalipsis');
   end if;
   -- (09-12-2026) productos de dinero real: normal, rebaja (personaje con su pasiva repetida) u oferta (rebaja −30 % de la Tienda)
   if not exists (select 1 from pg_attribute where attrelid = 'public.productos_tienda'::regclass and attname = 'variante' and not attisdropped) then

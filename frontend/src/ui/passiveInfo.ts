@@ -35,6 +35,7 @@ export function skinName(skin: string): string {
 export function drawPassiveIcon(g: Phaser.GameObjects.Graphics, id: PassiveId, r: number, color: number) {
   if (id === 'agility') {
     // AGILIDAD A: rayo sólido para comunicar aceleración inmediata.
+    g.fillStyle(color, 1);
     g.fillPoints([
       { x: r * 0.14, y: -r * 0.94 }, { x: -r * 0.48, y: -r * 0.02 }, { x: -r * 0.08, y: -r * 0.02 },
       { x: -r * 0.28, y: r * 0.94 }, { x: r * 0.55, y: -r * 0.18 }, { x: r * 0.12, y: -r * 0.18 },
@@ -48,6 +49,7 @@ export function drawPassiveIcon(g: Phaser.GameObjects.Graphics, id: PassiveId, r
     g.fillStyle(color, 1).fillCircle(0, 0, r * 0.12);
   } else if (id === 'strength') {
     // FUERZA A: flecha ascendente gruesa, símbolo directo de potencia.
+    g.fillStyle(color, 1);
     g.fillPoints([
       { x: -r * 0.22, y: r * 0.88 }, { x: -r * 0.22, y: -r * 0.2 }, { x: -r * 0.68, y: -r * 0.2 },
       { x: 0, y: -r * 0.94 }, { x: r * 0.68, y: -r * 0.2 }, { x: r * 0.22, y: -r * 0.2 }, { x: r * 0.22, y: r * 0.88 },

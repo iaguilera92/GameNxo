@@ -700,6 +700,10 @@ export class Character extends Phaser.GameObjects.Container {
   impactStun(kind: 'smash' | 'inferno', ms: number, throwRacket = true): boolean {
     return this.nxo?.impactStun(kind, ms, throwRacket) ?? false;
   }
+  /** (13-12-2026) quita la raqueta que el propio dibujo tiró al aturdirse (impactStun con throwRacket): la cambia la de la escena */
+  dropThrownRacket() {
+    this.nxo?.dropThrownRacket();
+  }
 
   /** (usuario) fin del bloqueo de RESISTENCIA (tras devolver) */
   endComboBlock() {

@@ -8,14 +8,14 @@
 -- Si la BD se creó con una versión anterior de este script, la sección 8 le agrega primero las columnas nuevas.
 --
 -- 70 tablas. Datos iniciales:
---   rarezas                       4
+--   rarezas                       5
 --   personajes_pasivas            5
 --   personajes                   11
---   items                       209
+--   items                       210
 --   mascotas                      4
 --   especiales                   14
 --   defensivos                   14
---   ultis                        15
+--   ultis                        16
 --   efectos_carga                15
 --   estilos_pelota               14
 --   colores_personaje             7
@@ -41,7 +41,7 @@
 --   regalos_amigos_opciones      10
 --   tienda_regalo_opciones        6
 --   paquetes_dinero               6
---   productos_tienda            129
+--   productos_tienda            130
 --   configuracion                18
 -- =====================================================================================================================
 
@@ -134,7 +134,7 @@ create table if not exists public.items (
   disponible boolean not null default false,
   activo boolean not null default true,
   actualizado_en timestamptz not null default now(),
-  check (not (admite_descuento and rareza_id = 'legendaria'))
+  check (not (admite_descuento and rareza_id in ('legendaria', 'apocalipsis')))
 );
 create index if not exists items_tipo_idx on public.items (tipo);
 
@@ -799,8 +799,8 @@ begin
   -- (09-12-2026) ofertas −30 % con dinero real: qué ítems pueden salir rebajados (los legendarios nunca)
   if not exists (select 1 from pg_attribute where attrelid = 'public.items'::regclass and attname = 'admite_descuento' and not attisdropped) then
     alter table public.items add column admite_descuento boolean not null default false;
-    alter table public.items add check (not (admite_descuento and rareza_id = 'legendaria'));
-    update public.items set admite_descuento = true where id in ('style:tulip', 'style:hearts', 'inferno:fire', 'inferno:ice', 'inferno:wind', 'inferno:lightning', 'inferno:tulip', 'inferno:shadow', 'inferno:light', 'inferno:ultra', 'inferno:barrage', 'inferno:acid', 'inferno:meteor', 'zone:fire', 'zone:ice', 'zone:toxic') and rareza_id <> 'legendaria';
+    alter table public.items add check (not (admite_descuento and rareza_id in ('legendaria', 'apocalipsis')));
+    update public.items set admite_descuento = true where id in ('style:tulip', 'style:hearts', 'inferno:fire', 'inferno:ice', 'inferno:wind', 'inferno:lightning', 'inferno:tulip', 'inferno:shadow', 'inferno:light', 'inferno:ultra', 'inferno:barrage', 'inferno:acid', 'inferno:meteor', 'zone:fire', 'zone:ice', 'zone:toxic') and rareza_id not in ('legendaria', 'apocalipsis');
   end if;
   -- (09-12-2026) productos de dinero real: normal, rebaja (personaje con su pasiva repetida) u oferta (rebaja −30 % de la Tienda)
   if not exists (select 1 from pg_attribute where attrelid = 'public.productos_tienda'::regclass and attname = 'variante' and not attisdropped) then
@@ -1011,7 +1011,7 @@ $$;
 comment on table public.usuarios is 'La cuenta de cada jugador (lo que es un solo valor). numero: su número de jugador (desde 111), nunca cambia. pais / pais_codigo / plataforma: dónde y desde qué (web, android, ios) se creó.';
 comment on table public.usuarios_identidades is 'Llaves de inicio de sesión de una cuenta: Google Play Juegos, Facebook, Google, Apple o invitado (id del teléfono).';
 comment on table public.sesiones is 'Sesiones abiertas (solo el hash del token). Se borran a los 30 días de vencer o cerrarse.';
-comment on table public.rarezas is 'Rarezas de los ítems (default, especial, épica, legendaria).';
+comment on table public.rarezas is 'Rarezas de los ítems (default, especial, épica, legendaria, apocalipsis).';
 comment on table public.personajes_pasivas is 'Las 5 pasivas (varios personajes comparten una). valor_min / valor_max: de nivel 1 a 10 de maestría.';
 comment on table public.personajes is 'Personajes. jugable = false: solo retrato (aún no se puede jugar, como el del final del Pase).';
 comment on table public.items is 'TODO lo que se tiene o se compra. precio_dinero = dinero virtual; precio_clp = dinero real (null = no se vende así). personaje_id: ítems de un personaje (reacciones, colores). admite_descuento: puede salir con la rebaja −30 % de la Tienda (nunca un legendario).';
@@ -1080,12 +1080,13 @@ comment on table public.amigos_regalos is 'Regalos entre amigos (se borran al d�
 comment on table public.reportes_errores is 'Reportes de errores de la app (se borran a los 30 días).';
 
 -- ================================================================ 12. DATOS INICIALES (catálogo, precios, pase, ruleta, ligas, configuración…)
--- rarezas (4)
+-- rarezas (5)
 insert into public.rarezas (id, nombre, orden) values
   ('default', 'DEFAULT', 0),
   ('especial', 'ESPECIAL', 1),
   ('epica', 'ÉPICA', 2),
-  ('legendaria', 'LEGENDARIA', 3)
+  ('legendaria', 'LEGENDARIA', 3),
+  ('apocalipsis', 'APOCALIPSIS', 4)
 on conflict do nothing;
 
 -- personajes_pasivas (5)
@@ -1112,7 +1113,7 @@ insert into public.personajes (id, nombre, pasiva_id, jugable, activo) values
   ('ant', 'Ant', null, false, true)
 on conflict do nothing;
 
--- items (209)
+-- items (210)
 insert into public.items (id, tipo, nombre, rareza_id, personaje_id, precio_dinero, precio_clp, nivel_minimo, solo_dinero_real, solo_mascotas, en_rotacion, admite_descuento, disponible, activo) values
   ('ability:dash', 'ability', 'Defensivo', null, null, null, null, 1, false, false, false, false, false, true),
   ('ability:smash', 'ability', 'Especial', null, null, null, null, 1, false, false, false, false, false, true),
@@ -1154,6 +1155,7 @@ insert into public.items (id, tipo, nombre, rareza_id, personaje_id, precio_dine
   ('inferno:energy', 'inferno', 'Bola de Energía', 'legendaria', null, 3500, 59990, 1, false, false, true, false, true, true),
   ('inferno:hurricane', 'inferno', 'Huracán', 'legendaria', null, 3500, 59990, 1, false, false, true, false, true, true),
   ('inferno:helicopter', 'inferno', 'Tornado', 'legendaria', null, 3500, 59990, 1, false, false, true, false, true, true),
+  ('inferno:apocalipsis', 'inferno', 'Meteoro', 'apocalipsis', null, 13000, 199990, 1, false, false, true, false, true, true),
   ('inferno:default', 'inferno', 'Default', 'default', null, null, null, 1, false, false, false, false, false, true),
   ('charge:fire', 'charge', 'Fuego', 'especial', null, 35, 1290, 1, false, false, true, false, true, true),
   ('charge:energy', 'charge', 'Energía', 'especial', null, 35, 1290, 1, false, false, true, false, true, true),
@@ -1369,7 +1371,7 @@ insert into public.defensivos (id, item_id, mascota_id, por_defecto) values
   ('oddie', 'defensive:oddie', 'oddie', false)
 on conflict do nothing;
 
--- ultis (15)
+-- ultis (16)
 insert into public.ultis (id, item_id, por_defecto) values
   ('default', 'inferno:default', true),
   ('fire', 'inferno:fire', false),
@@ -1385,7 +1387,8 @@ insert into public.ultis (id, item_id, por_defecto) values
   ('meteor', 'inferno:meteor', false),
   ('energy', 'inferno:energy', false),
   ('hurricane', 'inferno:hurricane', false),
-  ('helicopter', 'inferno:helicopter', false)
+  ('helicopter', 'inferno:helicopter', false),
+  ('apocalipsis', 'inferno:apocalipsis', false)
 on conflict do nothing;
 
 -- efectos_carga (15)
@@ -1826,7 +1829,7 @@ insert into public.paquetes_dinero (id, nombre, dinero, cinta, orden, activo) va
   ('cash-max', 'Caja fuerte', 4500, 'best', 6, true)
 on conflict do nothing;
 
--- productos_tienda (129)
+-- productos_tienda (130)
 insert into public.productos_tienda (id, tipo_tienda, entrega, variante, item_id, paquete_id, temporada_id, nombre, descripcion, precio_clp, en_google, en_apple, activo) values
   ('skin_flo', 'no_consumible', 'item', 'normal', 'skin:flo', null, null, 'Personaje Flo', 'Personaje jugable · Resistencia', 6990, false, false, true),
   ('skin_flo_rebaja', 'no_consumible', 'item', 'rebaja', 'skin:flo', null, null, 'Personaje Flo (rebaja)', 'Rebaja: ya tienes otro con su pasiva', 5990, false, false, true),
@@ -1884,6 +1887,7 @@ insert into public.productos_tienda (id, tipo_tienda, entrega, variante, item_id
   ('inferno_energy', 'no_consumible', 'item', 'normal', 'inferno:energy', null, null, 'Ulti Bola de Energía', 'Bola de energía gigante', 59990, false, false, true),
   ('inferno_hurricane', 'no_consumible', 'item', 'normal', 'inferno:hurricane', null, null, 'Ulti Huracán', 'Viento y tornado', 59990, false, false, true),
   ('inferno_helicopter', 'no_consumible', 'item', 'normal', 'inferno:helicopter', null, null, 'Ulti Tornado', 'Giro y remate eléctrico', 59990, false, false, true),
+  ('inferno_apocalipsis', 'no_consumible', 'item', 'normal', 'inferno:apocalipsis', null, null, 'Ulti Meteoro', 'Apocalipsis: lanza la pelota', 199990, false, false, true),
   ('charge_fire', 'no_consumible', 'item', 'normal', 'charge:fire', null, null, 'Cargando golpe Fuego', 'Aro de llamas', 1290, false, false, true),
   ('charge_energy', 'no_consumible', 'item', 'normal', 'charge:energy', null, null, 'Cargando golpe Energía', 'Aro de energía azul', 1290, false, false, true),
   ('charge_hielo', 'no_consumible', 'item', 'normal', 'charge:hielo', null, null, 'Cargando golpe Hielo', 'Aro de hielo y cristales', 1990, false, false, true),

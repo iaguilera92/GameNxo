@@ -15,6 +15,8 @@ import { fillCircleLite } from '../ui/roundRect';
  * Todo se crea UNA vez (pool) y se anima con tiempo real (el partido está congelado).
  */
 const ORBS = 24; // (09-12-2026, usuario) el DOBLE de partículas en la carga de las 3 ULTIS LEGENDARIAS (antes 12; 18-11-2026: 18 → 12)
+/** (14-12-2026) tope del pool de partículas (se crean todas una vez; se usan nOrbs) */
+const MAX_ORBS = 56;
 const GLOW = 'fx-energy-glow';
 
 export interface EnergyFocus {
@@ -34,9 +36,9 @@ export interface EnergyFocus {
 export class EnergyCineFx {
   private sphere: EnergyBallFx;
   private orbs: Phaser.GameObjects.Image[] = [];
-  private orbA = new Float32Array(ORBS);
-  private orbR = new Float32Array(ORBS);
-  private orbV = new Float32Array(ORBS);
+  private orbA = new Float32Array(MAX_ORBS);
+  private orbR = new Float32Array(MAX_ORBS);
+  private orbV = new Float32Array(MAX_ORBS);
   private rings: Phaser.GameObjects.Graphics;
   private bolts: Phaser.GameObjects.Graphics;
   private dark: Phaser.GameObjects.Rectangle;
@@ -53,8 +55,11 @@ export class EnergyCineFx {
 
   /** (17-11-2026) colores de la carga: los de la BOLA DE ENERGÍA o, con setPalette, los de otra ULTI LEGENDARIA (HURACÁN: oro y viento) */
   private C: { core: number; light: number; cyan: number; deep: number } = ENERGY_COL;
-  setPalette(p: { core: number; light: number; cyan: number; deep: number } = ENERGY_COL) {
+  /** (14-12-2026) `orbs`: cuántas partículas llegan al cuerpo en la carga (APOCALIPSIS, más: hasta MAX_ORBS) */
+  private nOrbs = ORBS;
+  setPalette(p: { core: number; light: number; cyan: number; deep: number } = ENERGY_COL, orbs = ORBS) {
     this.C = p;
+    this.nOrbs = Math.max(1, Math.min(MAX_ORBS, orbs));
     this.bodyHalo.setTint(p.cyan);
     this.bodyCore.setTint(p.core);
   }
@@ -67,14 +72,14 @@ export class EnergyCineFx {
     this.bolts = scene.add.graphics().setBlendMode(ADD).setVisible(false);
     this.bodyHalo = scene.add.image(0, 0, GLOW).setTint(this.C.cyan).setBlendMode(ADD).setVisible(false);
     this.bodyCore = scene.add.image(0, 0, GLOW).setTint(this.C.core).setBlendMode(ADD).setVisible(false);
-    for (let i = 0; i < ORBS; i++) this.orbs.push(scene.add.image(0, 0, GLOW).setBlendMode(ADD).setVisible(false));
+    for (let i = 0; i < MAX_ORBS; i++) this.orbs.push(scene.add.image(0, 0, GLOW).setBlendMode(ADD).setVisible(false));
     this.sphere = new EnergyBallFx(scene);
     this.resetOrbs();
   }
 
   private resetOrbs() {
-    for (let i = 0; i < ORBS; i++) {
-      this.orbA[i] = (i / ORBS) * Math.PI * 2;
+    for (let i = 0; i < MAX_ORBS; i++) {
+      this.orbA[i] = (i / this.nOrbs) * Math.PI * 2;
       this.orbR[i] = 1 + (i % 5) * 0.12; // radio relativo (1 = lejos)
       this.orbV[i] = 0;
     }
@@ -95,9 +100,9 @@ export class EnergyCineFx {
    */
   private stepOrbs(dt: number, cx: number, cy: number, far: number, speed: number, k: number, on: boolean): number {
     let hits = 0;
-    for (let i = 0; i < ORBS; i++) {
+    for (let i = 0; i < MAX_ORBS; i++) {
       const o = this.orbs[i];
-      if (!on) {
+      if (!on || i >= this.nOrbs) {
         o.setVisible(false);
         continue;
       }
@@ -233,7 +238,7 @@ export class EnergyCineFx {
       this.growing = true;
       this.growT = 0;
       this.resetOrbs();
-      for (let i = 0; i < ORBS; i++) this.orbR[i] = 0.5 + (i % 6) * 0.1;
+      for (let i = 0; i < MAX_ORBS; i++) this.orbR[i] = 0.5 + (i % 6) * 0.1;
     }
     this.growT += dt;
     const q = Math.max(0, Math.min(1, u));

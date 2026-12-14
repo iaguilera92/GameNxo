@@ -75,6 +75,19 @@ export const HURRICANE_MATCH_CINE: CineProfile = {
   flashTint: 0xfff6c8,
 };
 
+/** (13-12-2026, usuario) carga del APOCALIPSIS: la de la BOLA DE ENERGÍA (1,8 s) en color FUEGO, SIN el acercamiento a la pelota */
+export const APOCALIPSIS_MATCH_CINE: CineProfile = {
+  ...ENERGY_MATCH_CINE,
+  ultiCharge: true,
+  colors: { core: 0xfff6d8, gold: 0xffd27a, hot: 0xff5a12, cyan: 0xffa02a },
+  aura: [
+    [1.6, 0xe8400a, 0.26],
+    [1.25, 0xff8a1a, 0.3],
+    [0.95, 0xfff0c0, 0.3],
+  ],
+  flashTint: 0xfff0d0,
+};
+
 export const ENERGY_RALLY = {
   /**
    * el desplazamiento fantasma de la ULTI (INFERNO.dash 1000-1650, el MISMO acercamiento a la pelota que las demás ULTIS) se corre a este
@@ -165,8 +178,10 @@ export interface EnergyRallyPlan {
   hit: P3;
   /** fin del guion (llega la bola final) en ms desde el inicio del peloteo */
   endMs: number;
-  /** (17-11-2026) 'hurricane' = guion del HURACÁN (planHurricane); sin él, el de la BOLA DE ENERGÍA */
-  kind?: 'energy' | 'hurricane';
+  /** (17-11-2026) 'hurricane' = guion del HURACÁN (planHurricane); 'apocalipsis' = el del METEORITO (planApocalipsis); sin él, el de la BOLA DE ENERGÍA */
+  kind?: 'energy' | 'hurricane' | 'apocalipsis';
+  /** (13-12-2026) APOCALIPSIS: impacto del meteorito y máximo de la explosión (sale el globo), en ms del guion */
+  apoc?: { impactMs: number; peakMs: number };
   /** HURACÁN: el rival sale despedido de `vic` a `knockTo` entre t0 y t1 (ms) y queda tendido; `side` = hacia dónde cae */
   knock?: { t0: number; t1: number; to: P2; side: 1 | -1 };
   /** El atacante sube entre t0 y t1 y baja desde down0 hasta down1 (o endMs). */
@@ -295,6 +310,137 @@ export function planHurricane(a: P2, v: P2, seed: number, helicopter = false): E
       : { t0: fin0 - H.tornadoMs - H.hoverMs, t1: fin0 - H.tornadoMs - H.hoverMs + H.riseMs, down0: fin0 + H.downAfterMs, down1: fin0 + H.downAfterMs + H.fallMs, z: H.liftZ },
     move,
     ...(helicopter ? { hop: { t0: jump0, t1: arrival, spinAt, prepAt: jump0 - HC.prepHoldMs, from: { ...spot }, to: { x: apex.x - 26, y: apex.y } } } : {}),
+  };
+}
+
+/**
+ * (13-12-2026, usuario) ULTI APOCALIPSIS (docs/APOCALIPSIS.md), sobre el guion del HURACÁN. Tiempos en ms desde que termina la carga:
+ *   0          golpe al cielo: la pelota roja sale disparada hacia arriba y deja la COLUMNA DE FUEGO (se mantiene y se afina)
+ *   darkAt     empieza la oscuridad lenta (darkMs a negro); el CIELO de nubes y fuego entra mientras oscurece
+ *   fallAt     el METEORITO nace de la grieta del cielo y baja allMs creciendo hasta todo el ancho
+ *   impactMs   impacto sobre la mitad del rival: explosión (8 cuadros a expFps), el rival queda aturdido y SIN RAQUETA (solo visual)
+ *   peakMs     máximo de la explosión: la pelota sale del humo del cráter como un GLOBO alto y lento (lobMs) hacia el que la lanza,
+ *              que corre a ponerse debajo; vuelve la luz (lightMs)
+ *   fin0       ÚLTIMO GOLPE (smash-power, con slowMs de cámara lenta antes del contacto): el golpe REAL de la ULTI (legendFinalSwing)
+ *              y desde ahí la devolución de toda ULTI (legendRelease)
+ * El cráter se queda hasta después del último golpe y se desvanece. Los dos teléfonos calculan lo mismo (como las demás legendarias).
+ */
+export const APOCALIPSIS = {
+  // (13-12-2026, usuario) la columna sale de los pies, sube fuerte y rápido (columnUpMs), se mantiene un instante y se va rápido
+  columnUpMs: 140,
+  // (14-12-2026, usuario: "un poco más larga la columna") se mantiene más (160 -> 600) y se apaga algo más despacio (260 -> 360)
+  columnHoldMs: 600,
+  columnThinMs: 360,
+  // después se pone oscura la pantalla (y la cámara se aleja, camOut); luego entran las nubes
+  darkAt: 520,
+  darkMs: 800,
+  /** (13-12-2026, usuario: "no tan oscuro: que se vea la cancha y el personaje") opacidad máxima del negro */
+  darkMax: 0.6,
+  skyAt: 900,
+  skyMs: 600,
+  /** (13-12-2026, usuario) la cámara se aleja APENAS golpea (se va alejando), casi el doble de lejos, y muestra más arriba que abajo */
+  camAt: 0,
+  // (14-12-2026, usuario: "en la partida el ambiente se aleja mucho y queda muy abajo") 0,55 -> 0,42 (se aleja menos)
+  camOut: 0.42,
+  camMs: 1400,
+  /** (13-12-2026, usuario) al alejarse enfoca MÁS ARRIBA del ambiente (px del mundo que sube la cámara); lo que falte, degradado oscuro */
+  // (14-12-2026, usuario: "40 % más de alto arriba") 420 -> 900: con camOut 0,55 lo que se ve sobre el borde de arriba de antes pasa de
+  // ~1200 a ~1680 px del mundo (+40 %); abajo se pierden ~120 px (el borde queda en ~1160, bajo los pies de tu personaje en 1010)
+  // (14-12-2026, usuario: "subamos un poco más, 20 %: más del lado del rival, menos del jugador") 900 -> 1156 (+20 % del alto de la pantalla,
+  // 1280): el borde de abajo queda en ~906 px del mundo, sobre tus pies (1010): de tu personaje se ve de las rodillas para arriba
+  // (14-12-2026, usuario, en partida) 1156 -> 760: sube menos (el ambiente ya no queda tan abajo); el borde de abajo sigue en ~980 px
+  // (14-12-2026, usuario: "menos alto arriba, un 20 %") 760 -> 608
+  camUp: 608,
+  // el meteorito viene desde ARRIBA (fuera de la pantalla), ya GRANDE (meteorFrom × el ancho), y baja lento hasta la T del rival, frenando
+  // (meteorTo × el ancho al llegar)
+  fallAt: 1400,
+  // (14-12-2026, usuario: "que caiga 1 s más rápido y que la explosión se vea ese segundo más") 4000 -> 3000 (holdMs +1000: el resto no se corre)
+  // (14-12-2026, usuario: "a la caída dale un segundo más") 3000 -> 4000 otra vez
+  // (14-12-2026, usuario: "que caiga un poco más lento, +0,5 s") 4000 -> 4500
+  fallMs: 4500,
+  /** (14-12-2026, usuario) cuánto antes del impacto empieza a temblar la pantalla (sube hasta el choque) */
+  preShakeMs: 900,
+  // (13-12-2026, usuario: "no debe agrandarse") viene GRANDE desde arriba (del mismo tamaño todo el camino) y solo BAJA hasta la T
+  meteorFrom: 0.57, // (13-12-2026, usuario) un 15 % menos de ancho por cada lado (30 % en total) que antes (0,82): se ve el meteorito entero
+  /** deriva de las nubes (px por s): la de atrás hacia un lado y la de adelante más rápido hacia el otro */
+  skyDrift: 7,
+  skyFrontDrift: -15,
+  meteorTo: 0.57,
+  /** la explosión, un poco más grande que el meteorito */
+  // (14-12-2026, usuario: "la explosión un poco más grande") 1,3 -> 1,6 veces el ancho del meteorito
+  // (14-12-2026, usuario: "la explosión más grande") 1,6 -> 2,0
+  expK: 2.0,
+  /** la T: fracción del medio campo desde la red (la línea de saque) */
+  tFrac: 0.538,
+  /** (14-12-2026, usuario: "más partículas al cargar") partículas que llegan al cuerpo en la carga (las demás legendarias: 24) */
+  chargeOrbs: 52,
+  /** (14-12-2026, usuario: "el doble de tiempo, no se aprecia el impacto") 14 -> 7: la explosión dura el doble (8 cuadros, ~1,1 s) */
+  expFps: 7,
+  /** cuadro (1..8) de la explosión desde el que se cuenta holdMs hasta que sale el globo */
+  peakFrame: 5,
+  /** (14-12-2026, usuario: "unos 3 s más para ver la explosión y cómo quedó la cancha") espera tras el máximo, aún oscuro y con la cámara
+   *  alejada, antes de que vuelva la luz y salga el globo */
+  // (14-12-2026, usuario: "quítale 1 o 2 s a la cancha con el cráter; al terminar la explosión debe aparecer el globo") 4000 -> 2000; la
+  // explosión se apaga justo hasta este momento (apocalipsisCine: su fundido termina en peakMs), así el globo sale cuando ella termina
+  // (14-12-2026, usuario: "el globo un poco antes, justo a la mitad de la explosión") 2000 -> 0: sale en el cuadro peakFrame (5 de 8)
+  holdMs: 0,
+  lobMs: 1200,
+  /** (14-12-2026) el globo llega arriba de la T este tiempo antes del smash final (queda flotando, como en el HURACÁN) */
+  // (14-12-2026, usuario: "el aro se ve mal con la pelota en movimiento") 300 -> 700: la pelota llega antes y espera QUIETA mientras sale el aro
+  lobWaitMs: 700,
+  /** altura de la pelota al llegar al golpe final (alta: smash por arriba) y del arco del globo */
+  hitZ: 175,
+  lobArc: 300,
+  lightMs: 1000,
+  /** el que la lanza corre bajo el globo (desde el máximo) */
+  moveMs: 700,
+  /** cámara lenta antes del contacto: dura slowMs de guion a slowK de velocidad */
+  slowMs: 200,
+  slowK: 0.3,
+  /** vuelo del golpe final hasta el rival (lo lleva el tiro real tras legendRelease) */
+  finalMs: 700,
+} as const;
+
+/** (14-12-2026) ms del guion en que vuelve la luz y sale el globo: el cuadro peakFrame de la explosión + holdMs (partido y EN ACCIÓN) */
+export function apocalipsisPeakMs(): number {
+  const AP = APOCALIPSIS;
+  return AP.fallAt + AP.fallMs + Math.round(((AP.peakFrame - 1) * 1000) / AP.expFps) + AP.holdMs;
+}
+
+/** Guion del APOCALIPSIS.  = sitio del que la lanza (su contacto de la ULTI);  = el rival (canónico). */
+export function planApocalipsis(a: P2, v: P2, _seed: number): EnergyRallyPlan {
+  const AP = APOCALIPSIS;
+  const att: P2 = { x: clamp(a.x, COURT.left - 120, NET_X - 60), y: clamp(a.y, COURT.top, COURT.bottom) };
+  const vic: P2 = { x: clamp(v.x, NET_X + 60, COURT.right + 140), y: clamp(v.y, COURT.top, COURT.bottom) };
+  const impactMs = AP.fallAt + AP.fallMs;
+  const peakMs = apocalipsisPeakMs();
+  // (14-12-2026, usuario: "el smash final simula el del HURACÁN, sin el tornado; el círculo rojo fuerte, con rayos") con la luz corre a la T
+  // (HURRICANE.runMs), ahí cuadro 1 y 2 de golpes-8, SALTA (lift, como el HURACÁN) y en el aire se vuelve el círculo rojo con rayos (lo que
+  // en el HURACÁN dura el tornado), sale de él con la pose del smash (hoverMs) y remata desde arriba. El globo sale del cráter y llega
+  // arriba de la T (apexZ) un poco antes del golpe
+  const H = HURRICANE;
+  const spot: P2 = { x: NET_X - (NET_X - COURT.left) * H.tDepth, y: LAT_C };
+  const move = { t0: peakMs, t1: peakMs + H.runMs, from: { ...att }, to: spot };
+  const lift0 = move.t1 + H.prepFrame1Ms + H.prepHoldMs;
+  const fin0 = lift0 + H.tornadoMs + H.hoverMs;
+  const apex: P3 = { x: spot.x + 26, y: spot.y, z: H.apexZ };
+  const hit: P3 = { x: vic.x - 6, y: vic.y, z: 30 };
+  const shots: RallyShot[] = [
+    // el globo sale del humo del cráter (el rival) y sube alto y lento hasta arriba de la T
+    { by: 'vic', from: { x: vic.x - 10, y: vic.y, z: 30 }, to: apex, t0: peakMs, t1: fin0 - AP.lobWaitMs, arc: AP.lobArc },
+    { by: 'att', from: apex, to: hit, t0: fin0, t1: fin0 + AP.finalMs, arc: 20, final: true },
+  ];
+  return {
+    kind: 'apocalipsis',
+    att,
+    vic,
+    shots,
+    lie: { ...vic },
+    hit,
+    endMs: fin0 + AP.finalMs,
+    move,
+    lift: { t0: lift0, t1: lift0 + H.riseMs, down0: fin0 + H.downAfterMs, down1: fin0 + H.downAfterMs + H.fallMs, z: H.liftZ },
+    apoc: { impactMs, peakMs },
   };
 }
 

@@ -7,6 +7,7 @@ import { ballSpray } from './barrageFx';
 const POWER_WALL: Record<FxElement, { hot: number; ring: number }> = {
   default: { hot: 0xfffbea, ring: 0xffc94a }, // (24-11-2026) DEFAULT (ESPECIAL y ULTI): blanco y dorado
   fire: { hot: 0xffb347, ring: 0xff7a1e },
+  apocalipsis: { hot: 0xff7a3a, ring: 0xd8160a }, // (13-12-2026) APOCALIPSIS
   ice: { hot: 0xbff0ff, ring: 0x4aa8ff },
   wind: { hot: 0xd8ffe0, ring: 0x3fd68a },
   lightning: { hot: 0xfff36b, ring: 0x3a7bff },

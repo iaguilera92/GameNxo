@@ -22,9 +22,8 @@ export const BUTTON_ART = {
  * (09-12-2026, usuario) BOTONES de los DEFENSIVOS (tools/build-def-buttons.py → assets/ui/btn-def-<id>.webp, 256, recortados al disco): el botón del
  * partido muestra el DEFENSIVO equipado y PERSONALIZAR / Tienda usan la misma imagen. El DASH usa btn-dash; el de la mascota (perro) aún no.
  */
-// (09-12-2026, usuario) 'slowmo' ya no: su imagen era la del TIEMPO LENTO (reloj); el METEORO usa su icono dibujado (ui/icons.ts drawMeteorIcon)
-// hasta que haya una imagen nueva (assets/ui/btn-def-slowmo.webp, con tools/build-def-buttons.py)
-const DEF_BUTTON_IDS = ['blink', 'shadow', 'jump', 'flip', 'skate', 'lightning', 'flash', 'wings'] as const;
+// (13-12-2026) METEORO (`slowmo`) usa su insignia propia de meteorito; la imagen de 256 px se carga como PNG.
+const DEF_BUTTON_IDS = ['blink', 'shadow', 'jump', 'flip', 'skate', 'lightning', 'flash', 'wings', 'slowmo'] as const;
 export function defButtonKey(id: string): string | null {
   if (id === 'dash') return BUTTON_ART.dash.key;
   return (DEF_BUTTON_IDS as readonly string[]).includes(id) ? `ui-btn-def-${id}` : null;
@@ -33,7 +32,7 @@ export function queueDefButtonArt(load: Phaser.Loader.LoaderPlugin, only?: strin
   for (const id of DEF_BUTTON_IDS) {
     if (only && id !== only) continue;
     const key = `ui-btn-def-${id}`;
-    if (!load.textureManager.exists(key)) load.image(key, `assets/ui/btn-def-${id}.webp`);
+    if (!load.textureManager.exists(key)) load.image(key, `assets/ui/btn-def-${id}.${id === 'slowmo' ? 'png' : 'webp'}`);
   }
 }
 /** Imagen del botón de un DEFENSIVO con `r` de radio (el del disco dibujado al que reemplaza); null si no hay imagen (se dibuja como antes). */

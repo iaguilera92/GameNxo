@@ -75,25 +75,25 @@ export interface Ambiente {
 
 // Los dos modos comparten el fondo y la geometría de la valla de madera.
 const FARM_AMBIENTE: Omit<Ambiente, 'key' | 'only'> = {
-  file: 'ambiente-granja-alto-hd.webp', w: 977, h: 1610, pixelScale: 2, scaleH: 1024,
-  courtDY: 12, zoom: 1.1, fixedScale: true, anchorY: 302,
-  wallBottomY: 246, wallTopY: 197, fenceTopY: 197,
-  surface: 'grass', sky: 0x27bcfe, footer: 0x43aa02, edges: { top: 0x27bcfe, bottom: 0x43aa02 }, coversControls: true,
+  file: 'ambiente-granja-alto-hd.webp', w: 977, h: 2010, pixelScale: 2, scaleH: 1024,
+  courtDY: 12, zoom: 1.1, fixedScale: true, anchorY: 702,
+  wallBottomY: 646, wallTopY: 597, fenceTopY: 597,
+  surface: 'grass', sky: 0x0046d4, footer: 0x43aa02, edges: { top: 0x0046d4, bottom: 0x43aa02 }, coversControls: true,
 };
 
 /** Ambientes panorámicos optimizados en WebP, cargados aleatoriamente al iniciar cada partido. */
 export const AMBIENTES: Ambiente[] = [
   // BARRIO nocturno: lienzo extendido con suelo continuo hasta los controles.
-  { key: 'ambiente-1', file: 'ambiente-1-v3-alto-hd.webp', w: 977, h: 1610, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 251, wallTopY: 203, fenceTopY: 150, surface: 'hard', court: 'night', sky: 0x031d6b, footer: 0x153889, edges: { top: 0x102e81, bottom: 0x153889 }, coversControls: true },
+  { key: 'ambiente-1', file: 'ambiente-1-v3-alto-hd.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 571, wallTopY: 523, fenceTopY: 470, surface: 'hard', court: 'night', sky: 0x031d6b, footer: 0x153889, edges: { top: 0x102e81, bottom: 0x153889 }, coversControls: true },
   // (22-11-2026, usuario) ARCILLA nueva (1536 x 1536, estructura est�ndar): muro verde del fondo medido sobre la imagen (borde de arriba en y 318,
   // pie en y 396; postes de la malla hasta y ~251). Gradas a los dos costados: zoom 0.6 (con 0.7 casi no entraban en pantalla y los espectadores no se veian, 22-11-2026)
   // (23-11-2026, usuario) ambiente-2 v2 de ChatGPT: gradas abiertas siguiendo la cancha (pie de la grada izquierda (293,330)->(27,590) de 1254);
   // el muro verde no se movió (pie y 322 de 1254), mismos valores
-  { key: 'ambiente-2', file: 'ambiente-2-alto-hd.webp', w: 977, h: 1610, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 251, wallTopY: 203, fenceTopY: 150, surface: 'clay', sky: 0x0c2e35, footer: 0xb5532c, edges: { top: 0x7a57a0, bottom: 0xc52f06 }, coversControls: true },
+  { key: 'ambiente-2', file: 'ambiente-2-alto-hd.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 571, wallTopY: 523, fenceTopY: 470, surface: 'clay', sky: 0x0c2e35, footer: 0xb5532c, edges: { top: 0x7a57a0, bottom: 0xc52f06 }, coversControls: true },
   // AMBIENTE-3 rediseñado: ciudad y parque al atardecer, pista de autos a la izquierda, arcilla y muro verde.
-  { key: 'ambiente-3', file: 'ambiente-3-ampliado.webp', w: 1254, h: 1254, scaleH: 1254, courtDY: 52, wallBottomY: 289, wallTopY: 251, fenceTopY: 228, surface: 'clay', sky: 0x743bb5, footer: 0xc8440b, edges: { top: 0x743bb5, bottom: 0xc8440b }, coversControls: true },
+  { key: 'ambiente-3', file: 'ambiente-3-ampliado.webp', w: 1254, h: 1614, scaleH: 1254, courtDY: 52, wallBottomY: 649, wallTopY: 611, fenceTopY: 588, surface: 'clay', sky: 0x010d59, footer: 0xc8440b, edges: { top: 0x010d59, bottom: 0xc8440b }, coversControls: true },
   // Nieve: lienzo vertical extendido y zoom cercano; el cielo y el piso se prolongan con degradados al alejar mucho la cámara.
-  { key: 'ambiente-4', file: 'ambiente-4-alto-hd.webp', w: 962, h: 1635, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.9, fixedScale: true, wallBottomY: 255, wallTopY: 228, fenceTopY: 180, surface: 'hard', sky: 0x63adf1, skyFar: 0x244b78, footer: 0x9fc6f5, floorFar: 0x527ba8, coversControls: true },
+  { key: 'ambiente-4', file: 'ambiente-4-alto-hd.webp', w: 962, h: 2035, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.9, fixedScale: true, wallBottomY: 655, wallTopY: 628, fenceTopY: 580, surface: 'hard', sky: 0x011869, skyFar: 0x000b38, footer: 0x9fc6f5, floorFar: 0x527ba8, coversControls: true },
   // (19-11-2026, usuario) PARQUE con varias canchas: SOLO para el 2v2. Imagen con un PASEO de lado a lado detrás del muro (los paseantes
   // cruzan toda la pantalla). Muro del fondo medido sobre la imagen (borde de arriba en y 313, pie en y 397); no tiene valla encima:
   // fenceTopY = el alto de las vallas verdes del fondo (~236). Piso verde de la imagen y cancha azul (hard)

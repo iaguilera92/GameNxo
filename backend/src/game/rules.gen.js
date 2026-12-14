@@ -1,5 +1,5 @@
 // GENERADO por frontend/tools/build-server-rules.mjs (cambio 830): NO editar. Reglas del juego para el servidor.
-// huella: fe8c600ad0c9fbf3
+// huella: f55ae23ed967271b
 // archivos: ../backend/src/friends/playerName.ts src/characters/catalog.ts src/config.ts src/domain/account.ts src/domain/battlePass.ts src/domain/battlePassConfig.ts src/domain/battlePassState.ts src/domain/charColors.ts src/domain/characterPassives.ts src/domain/chargeFx.ts src/domain/chest.ts src/domain/coins2v2.ts src/domain/dailyLogin.ts src/domain/dailyWheel.ts src/domain/defensivePowers.ts src/domain/earnings.ts src/domain/emotes.ts src/domain/friends.ts src/domain/infernoPowers.ts src/domain/league2v2.ts src/domain/league2v2State.ts src/domain/matchMissions.ts src/domain/matchRewards.ts src/domain/matchStats.ts src/domain/migrate.ts src/domain/operations.ts src/domain/pets.ts src/domain/player.ts src/domain/profileFrames.ts src/domain/profileWire.ts src/domain/ranked.ts src/domain/rankedBots.ts src/domain/rankedConfig.ts src/domain/rankedState.ts src/domain/riskMode.ts src/domain/serverBundle.ts src/domain/serverOps.ts src/domain/shopCatalog.ts src/domain/shopGift.ts src/domain/shopRotation.ts src/domain/smashPowers.ts src/domain/timeSource.ts src/domain/tutorial.ts src/domain/tutorialMatch.ts src/domain/tutorialMissions.ts src/domain/unlocks.ts src/domain/wheelConfig.ts src/domain/wheelState.ts src/domain/zoneProgress.ts
 // src/config.ts
 var MAX_LEVEL = 20;
@@ -467,7 +467,20 @@ var INFERNO_POWERS = [
   // que manda al rival contra el fondo, globito, tornado que sube al que la lanza, esfera amarilla y SMASH final (logic/EnergyRally.ts
   // planHurricane). Mismos tiempos que la BOLA DE ENERGÍA y el mismo golpe de toda ULTI.
   { id: "hurricane", name: "HURAC\xC1N", ball: "HURAC\xC1N", desc: "Legendaria: un golpe de viento que estrella al rival y un smash desde un tornado.", color: 16765503, css: "#fff1a0", legendary: true },
-  { id: "helicopter", name: "TORNADO", ball: "TORNADO", desc: "Derriba al rival, gira en el aire y remata su globo con una pelota el\xE9ctrica que atrae un rayo.", color: 5941503, css: "#bfe0ff", legendary: true }
+  { id: "helicopter", name: "TORNADO", ball: "TORNADO", desc: "Derriba al rival, gira en el aire y remata su globo con una pelota el\xE9ctrica que atrae un rayo.", color: 5941503, css: "#bfe0ff", legendary: true },
+  // (13-12-2026, usuario) APOCALIPSIS: primera ULTI de la rareza APOCALIPSIS (por encima de LEGENDARIA). Cinemática propia: fx/apocalipsisCine.ts
+  // (golpe al cielo, pantalla negra, un meteorito gigante cae sobre la mitad del rival y la destruye). legendary = trato de legendaria
+  // (botón dorado, cinemática, fuera del 2v2 online); la rareza la pone shopCatalog. Sin hoja de bola: se dibuja como la de FUEGO.
+  {
+    id: "apocalipsis",
+    name: "METEORO",
+    ball: "METEORO",
+    /* (14-12-2026, usuario) el nombre visible es METEORO: APOCALIPSIS es su rareza (el id no cambia) */
+    desc: "Apocalipsis: lanza la pelota al cielo y un meteorito gigante destruye la cancha del rival.",
+    color: 16726554,
+    css: "#ff9a7a",
+    legendary: true
+  }
 ];
 var IDS = new Set(INFERNO_POWERS.map((p) => p.id));
 var DEFAULT_BY_SKIN = {};
@@ -655,6 +668,17 @@ var BASE_ITEMS = [
   // (17-11-2026) ULTI HURACÁN: segunda LEGENDARIA (precio de toda legendaria: LEGENDARY_PRICE, más abajo)
   { id: "inferno:hurricane", kind: "inferno", name: "Hurac\xE1n", price: 130, clp: 2990, minLevel: 1, available: true },
   { id: "inferno:helicopter", kind: "inferno", name: "Tornado", price: 130, clp: 2990, minLevel: 1, available: true },
+  // (13-12-2026, usuario) ULTI APOCALIPSIS: rareza APOCALIPSIS (APOCALIPSIS_PRICE, más abajo). Solo sale en la Tienda UN día por semana (shopRotation.ts)
+  {
+    id: "inferno:apocalipsis",
+    kind: "inferno",
+    name: "Meteoro",
+    /* (14-12-2026, usuario) antes 'Apocalipsis' (es la rareza) */
+    price: 13e3,
+    clp: 199990,
+    minLevel: 1,
+    available: true
+  },
   // poderes del ESPECIAL (SMASH). El fuego es de todos
   { id: "smash:fire", kind: "smash", name: "Fuego", price: 45, clp: 1390, minLevel: 1, available: true },
   // (24-11-2026, usuario) FUEGO ya no es gratis
@@ -718,15 +742,16 @@ var BASE_ITEMS = [
   { id: "zone:divine", kind: "zone", name: "Luz", price: 100, clp: 2490, minLevel: 1, available: true }
 ];
 var LEGENDARY_PRICE = { clp: 59990, price: 3500 };
+var APOCALIPSIS_PRICE = { clp: 199990, price: 13e3 };
 var EPIC_PRICE = 600;
 var POWER_PRICE = {
-  inferno: { especial: 80, epica: EPIC_PRICE, legendaria: LEGENDARY_PRICE.price },
+  inferno: { especial: 80, epica: EPIC_PRICE, legendaria: LEGENDARY_PRICE.price, apocalipsis: APOCALIPSIS_PRICE.price },
   smash: { especial: 70, epica: EPIC_PRICE - 10, legendaria: 3e3 },
   defensive: { especial: 70, epica: EPIC_PRICE - 10, legendaria: 3e3 }
 };
 var SHOP_ITEMS = BASE_ITEMS.map(withRarity).map((it) => {
   const { realMoneyOnly: _r, ...free } = it;
-  const legend = it.rarity === "legendaria" ? { ...free, ...LEGENDARY_PRICE } : it.rarity === "epica" ? { ...free, price: EPIC_PRICE } : free;
+  const legend = it.rarity === "apocalipsis" ? { ...free, ...APOCALIPSIS_PRICE } : it.rarity === "legendaria" ? { ...free, ...LEGENDARY_PRICE } : it.rarity === "epica" ? { ...free, price: EPIC_PRICE } : free;
   const fixed = it.kind === "inferno" || it.kind === "smash" || it.kind === "defensive" ? POWER_PRICE[it.kind][it.rarity ?? "especial"] : void 0;
   return fixed === void 0 ? legend : { ...legend, price: fixed };
 });
@@ -734,7 +759,7 @@ function withRarity(it) {
   const base = { ...it, minLevel: 1 };
   if (it.kind === "inferno") {
     const power = it.id.slice("inferno:".length);
-    const rarity = isInfernoPower(power) && isLegendaryInferno(power) ? "legendaria" : power === "tulip" || power === "ultra" || power === "barrage" || power === "acid" || power === "meteor" ? "epica" : "especial";
+    const rarity = power === "apocalipsis" ? "apocalipsis" : isInfernoPower(power) && isLegendaryInferno(power) ? "legendaria" : power === "tulip" || power === "ultra" || power === "barrage" || power === "acid" || power === "meteor" ? "epica" : "especial";
     return { ...base, rarity };
   }
   if (it.kind === "zone") return { ...base, rarity: it.id === "zone:shadow" || it.id === "zone:divine" ? "legendaria" : "epica" };
@@ -2857,7 +2882,7 @@ var ROTATION_SHOW = 3;
 var OFFER_DISCOUNT = 30;
 var STYLE_OFFERS = 2;
 function discountable(item) {
-  if (item.rarity === "legendaria") return false;
+  if (item.rarity === "legendaria" || item.rarity === "apocalipsis") return false;
   if (item.kind === "inferno") return true;
   return (item.kind === "zone" || item.kind === "style") && item.rarity === "epica";
 }
@@ -2866,8 +2891,8 @@ function offerClp(clp) {
   return Math.max(90, Math.floor((exact + 10) / 100) * 100 - 10);
 }
 var ROTATION = {
-  // PERSONAJES: Isa siempre a la venta y un segundo espacio que cambia cada 24 h.
-  skin: { hours: 24, show: 2, alwaysTimer: true, fixed: "skin:isa" },
+  // PERSONAJES: dos espacios cambian juntos cada 24 h, sin repetir los de la ventana anterior.
+  skin: { hours: 24, show: 2, alwaysTimer: true },
   charge: { hours: 12, alwaysTimer: true },
   // (21-11-2026, usuario) con contador en el titulo como la ULTI (hoy solo hay 3, se ven todas)
   // Kraken ocupa un espacio fijo y los otros dos poderes siguen rotando.
@@ -2903,7 +2928,7 @@ function seeded(seed) {
   };
 }
 function pool(kind) {
-  return SHOP_ITEMS.filter((i) => i.kind === kind && i.available && !i.petOnly);
+  return SHOP_ITEMS.filter((i) => i.kind === kind && i.available && !i.petOnly && i.rarity !== "apocalipsis");
 }
 function rotationOrder(kind, items) {
   const list = [...items].sort((a, b) => a.id < b.id ? -1 : 1);
@@ -2913,6 +2938,23 @@ function rotationOrder(kind, items) {
     [list[i], list[j]] = [list[j], list[i]];
   }
   return list;
+}
+var RARITY_ORDER = ["default", "especial", "epica", "legendaria", "apocalipsis"];
+function apocalipsisDayOfWeek(week) {
+  return Math.floor(seeded(hash2(`apocalipsis:${week}`))() * 7);
+}
+function isApocalipsisDay(now) {
+  const week = weekIdAt(now);
+  const [y, m, d] = cycleIdAt(now).split("-").map(Number);
+  const day = Math.round(Date.UTC(y, m - 1, d) / 864e5);
+  const monday = Math.round(Date.parse(`${week}T00:00:00Z`) / 864e5);
+  return ((day - monday) % 7 + 7) % 7 === apocalipsisDayOfWeek(week);
+}
+function apocalipsisOffer(now, s) {
+  if (!isApocalipsisDay(now)) return void 0;
+  const it = SHOP_ITEMS.find((i) => i.kind === "inferno" && i.available && i.rarity === "apocalipsis");
+  if (!it || s?.owned?.includes(it.id) && !s.keep?.includes(it.id)) return void 0;
+  return it;
 }
 function shopOffers(kind, now, s) {
   const lv = s?.level;
@@ -2947,10 +2989,17 @@ function discounted(offer) {
   };
 }
 function shopOffersRaw(kind, now, s) {
+  const show = ROTATION[kind]?.show ?? ROTATION_SHOW;
+  if (kind === "inferno") {
+    const apoc = apocalipsisOffer(now, s);
+    if (apoc) return [...rotatingOffers(kind, now, s, show), apoc];
+  }
+  return rotatingOffers(kind, now, s, show);
+}
+function rotatingOffers(kind, now, s, show) {
   const rot = ROTATION[kind];
   const items = pool(kind);
-  const show = rot?.show ?? ROTATION_SHOW;
-  const byRarity = (list) => kind === "charge" ? list.sort((a, b) => ["default", "especial", "epica", "legendaria"].indexOf(a.rarity ?? "default") - ["default", "especial", "epica", "legendaria"].indexOf(b.rarity ?? "default") || a.name.localeCompare(b.name, "es")) : list;
+  const byRarity = (list) => kind === "charge" ? list.sort((a, b) => RARITY_ORDER.indexOf(a.rarity ?? "default") - RARITY_ORDER.indexOf(b.rarity ?? "default") || a.name.localeCompare(b.name, "es")) : list;
   if (!rot || items.length <= show) return byRarity(items);
   const fixed = items.find((item) => item.id === rot.fixed);
   const slots = fixed ? show - 1 : show;
@@ -3127,7 +3176,7 @@ function mysteryPool(cat, legend) {
   if (cat === "color") {
     return CHAR_COLOR_LIST.filter((c) => c.id !== "classic").flatMap((c) => COLOR_SKINS.map((sk) => ({ item: charColorItem(c.id, sk), name: `${cap(c.name)} \xB7 ${sk.toUpperCase()}` })));
   }
-  return SHOP_ITEMS.filter((i) => i.kind === cat && i.rarity !== "legendaria" && !i.petOnly).map((i) => ({ item: i.id, name: i.name }));
+  return SHOP_ITEMS.filter((i) => i.kind === cat && i.rarity !== "legendaria" && i.rarity !== "apocalipsis" && !i.petOnly).map((i) => ({ item: i.id, name: i.name }));
 }
 function bpClaimBonus(s) {
   if (!isUnlocked("pass", s.level)) return { ok: false, error: "locked" };

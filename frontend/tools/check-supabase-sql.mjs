@@ -310,7 +310,7 @@ for (const [name, rows] of data) {
       else if ((mm = ch.match(/^\(\((\w+) = '([^']+)'\) = \((\w+) is not null and (\w+) is not null\)\)$/)))
         ok((r[mm[1]] === mm[2]) === (r[mm[3]] !== null && r[mm[4]] !== null), `${name} fila ${k + 1}: falla check ${ch}`);
       else if (ch === '(fin > inicio)') ok(r.fin.ts > r.inicio.ts, `${name} fila ${k + 1}: fin antes que inicio`);
-      else if (ch === "(not (admite_descuento and rareza_id = 'legendaria'))") ok(!(r.admite_descuento && r.rareza_id === 'legendaria'), `${name} fila ${k + 1}: legendario con rebaja`);
+      else if (ch === "(not (admite_descuento and rareza_id in ('legendaria', 'apocalipsis')))") ok(!(r.admite_descuento && (r.rareza_id === 'legendaria' || r.rareza_id === 'apocalipsis')), `${name} fila ${k + 1}: legendario con rebaja`);
       else if (ch === "(variante = 'normal' or entrega = 'item')") ok(r.variante === 'normal' || r.entrega === 'item', `${name} fila ${k + 1}: variante sin ítem`);
       else if (ch === '(inicio is null or fin is null or fin > inicio)') ok(r.inicio === null || r.fin === null, `${name}: revisar fechas`);
       else if (ch.startsWith('(usuario_id') || ch.startsWith('(de_id')) continue;
@@ -392,7 +392,7 @@ for (const it of shop.SHOP_ITEMS) {
   if (rot.discountable(it) && it.clp) ok(of?.variante === 'oferta' && of?.item_id === it.id && of?.precio_clp === rot.offerClp(it.clp) && of?.activo === it.available, `${it.id}: producto _oferta`);
   else ok(!of, `${it.id}: producto _oferta de más`);
 }
-for (const r of D('items')) ok(!(r.admite_descuento && r.rareza_id === 'legendaria'), `${r.id}: legendario con rebaja`);
+for (const r of D('items')) ok(!(r.admite_descuento && (r.rareza_id === 'legendaria' || r.rareza_id === 'apocalipsis')), `${r.id}: legendario con rebaja`);
 ok(D('productos_tienda').filter((p) => p.variante === 'oferta').length === shop.SHOP_ITEMS.filter((it) => rot.discountable(it) && it.clp).length, 'productos de oferta: cantidad');
 // lo que la Tienda de la app rebaja de verdad (60 ventanas de 12 h): la marca y el precio del producto coinciden con lo que muestra
 let deals = 0;
@@ -439,7 +439,7 @@ ok(cfgTienda.descuento_oferta_pct === rot.OFFER_DISCOUNT && cfgTienda.efectos_pe
   ok(added.join() === 'items.admite_descuento,productos_tienda.variante,usuarios.pais,usuarios.pais_codigo,usuarios.plataforma',`actualización: columnas agregadas ${added.join(', ')}`);
   const ids = (re) => (up.match(re)?.[1] ?? '').split(',').map((s) => s.trim().replace(/^'|'$/g, '')).filter(Boolean).sort().join();
   const want = (rows) => rows.map((r) => r.id).sort().join();
-  ok(ids(/^    update public\.items set admite_descuento = true where id in \(([^)]*)\) and rareza_id <> 'legendaria';$/m) === want(D('items').filter((r) => r.admite_descuento)), 'actualización: ítems con rebaja distintos de los datos');
+  ok(ids(/^    update public\.items set admite_descuento = true where id in \(([^)]*)\) and rareza_id not in \('legendaria', 'apocalipsis'\);$/m) === want(D('items').filter((r) => r.admite_descuento)), 'actualización: ítems con rebaja distintos de los datos');
   ok(ids(/^    update public\.productos_tienda set variante = 'rebaja' where id in \(([^)]*)\);$/m) === want(D('productos_tienda').filter((p) => p.variante === 'rebaja')), 'actualización: productos de rebaja distintos de los datos');
   const cfgUp = up.match(/^    set valor = '([^']*)'::jsonb \|\| valor, descripcion = '((?:[^']|'')*)'\n    where clave = 'tienda' and valor -> 'sufijo_producto_oferta' is null;$/m);
   const nuevas = cfgUp ? Object.entries(JSON.parse(cfgUp[1])) : [];

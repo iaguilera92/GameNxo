@@ -44,6 +44,8 @@ export interface PetArt {
   buttMs?: readonly number[];
 }
 export const MASCOTA_IDS: readonly MascotaId[] = ['perro', 'flaca', 'gorda', 'oddie'];
+/** Mascotas disponibles en la rotación de cartas misteriosas de la Tienda (puede incluir mascotas aún bloqueadas/no jugables). */
+export const MASCOTA_CARD_IDS = [...MASCOTA_IDS, 'morita'] as const;
 /** nombre que se muestra */
 export const MASCOTA_NAME: Record<MascotaId, string> = { perro: 'JAMES', flaca: 'FLACA', gorda: 'GORDA', oddie: 'ODDIE' };
 const A = (f: string) => `assets/mascotas/${f}.webp`;

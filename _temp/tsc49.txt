@@ -1,0 +1,2 @@
+src/scenes/MatchScene.ts(5456,11): error TS2451: Cannot redeclare block-scoped variable 'x0'.
+src/scenes/MatchScene.ts(5483,11): error TS2451: Cannot redeclare block-scoped variable 'x0'.

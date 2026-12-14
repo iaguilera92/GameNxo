@@ -103,6 +103,8 @@ import { isInfernoPower, isLegendaryInferno } from '../domain/infernoPowers';
 import { HELICOPTER, HELICOPTER_GUARD_LEAD_MS, HURRICANE, HURRICANE_MATCH_CINE, attackerLiftAt, helicopterPose, planHurricane } from '../logic/EnergyRally';
 import { ENERGY_CINE, ENERGY_MATCH_CINE, ENERGY_MATCH_K, ENERGY_RALLY, attackerAt, mirrorP, planEnergyRally, shotAt, shotBallAt, victimAt, type EnergyRallyPlan, type P2, type P3, type RallyShot } from '../logic/EnergyRally';
 import { EnergyCineFx, type EnergyFocus } from '../fx/energyBallCine';
+import { APOC_CHARGE_PAL, ApocalipsisCine, ensureApocalipsisArt, queueApocalipsisArt } from '../fx/apocalipsisCine';
+import { APOCALIPSIS, APOCALIPSIS_MATCH_CINE, planApocalipsis } from '../logic/EnergyRally';
 import { HeliRingFx } from '../fx/heliRing';
 import { MATCH_PROBE_METHODS, MatchProbe, matchPerfEnabled } from '../fx/matchProbe';
 import { BodyTintFx } from '../fx/bodyTintFx';
@@ -206,15 +208,16 @@ const G9_ULTI_SPEED = 2.4;
 const G9_ULTI_CHEST_Z = 60;
 /** (23-11-2026) DASH del ALIADO bot del 2v2: los mismos números que el del rival (BotBrain DASH_AI): falta de tiempo, duración, velocidad y frenada */
 const ALLY_DASH = { needS: 0.62, time: 0.34, mult: 2.4, landDist: 30 };
-import { bounceImpactFx, comboImpactFx, defensiveImpactFx, infernoGroundFx, powerImpactFx, queueBounceFx, queueComboImpactFx, queueDefensiveImpactFx, queueRunDustFx, queueSpecialImpactFx, queueStunImpactFx, queueUltiImpactFx, runDustFx, skidMarksFx, specialImpactFx, ultiImpactFx } from '../fx/ImpactFx';
+import { apocalypseContactFx, drawApocClosingRing, bounceImpactFx, comboImpactFx, defensiveImpactFx, infernoGroundFx, powerImpactFx, queueBounceFx, queueComboImpactFx, queueDefensiveImpactFx, queueRunDustFx, queueSpecialImpactFx, queueStunImpactFx, queueUltiImpactFx, runDustFx, skidMarksFx, specialImpactFx, ultiImpactFx } from '../fx/ImpactFx';
 
 import { releasePortraits } from '../characters/portrait';
 import { electricWave, ensureElementFx, lightDashFlash, shadowDashFlash, lightningBodyFx, lightningDashFlash, lightningFloorTrail, ultiStunFx, windBlast } from '../fx/elementImpactFx';
-import { drawTornadoSpinLightning, ensureHurricaneFx, HURRICANE_COL, TORNADO_ART, TornadoFx, TornadoSprite, WindSphereFx, sphereBreakFx, wallKnockFx, windShotFx } from '../fx/hurricaneFx';
+import { APOC_SPHERE_COL, drawTornadoSpinLightning, ensureHurricaneFx, HURRICANE_COL, TORNADO_ART, TornadoFx, TornadoSprite, WindSphereFx, sphereBreakFx, wallKnockFx, windShotFx } from '../fx/hurricaneFx';
 import { playMatchEnd } from '../fx/matchEnd';
 import { INTRO, playMatchIntro } from '../fx/matchIntro';
 import { ServeTurnTag, queueServeTagArt } from '../ui/ServeTurnTag';
-import { setupUiCamera } from '../view/uiCamera';
+import { addWorldCamera, setMainHide, setupUiCamera } from '../view/uiCamera';
+import { bakedImage } from '../ui/bakeGfx';
 import { queueWalkers, startWalkers, startSnowFall } from '../fx/parkWalkers';
 import { AmbientClock } from '../fx/ambientClock';
 import { startAmbientLights } from '../fx/ambientLights';
@@ -230,7 +233,7 @@ import { queueMissionAlertArt, showMissionAlert } from '../fx/missionAlert';
 import { queueGazeArt, showInfernoGaze } from '../fx/infernoGaze';
 import { ZONE, ZoneTracker, type Side as ZoneSide } from '../logic/Zone';
 import { ZoneFx } from '../fx/ZoneFx';
-import { drawDefensiveIcon, drawDisc, drawWarningIcon } from '../ui/icons';
+import { drawWarningIcon } from '../ui/icons';
 import type { MatchNet } from '../net/MatchNet';
 import type { ActionMsg, HitMsg, PointMsg, ScoreMsg, StateMsg } from '../net/protocol';
 import { mirrorX, mirrorY } from '../net/mirror';
@@ -246,7 +249,7 @@ import { getSettings } from '../logic/Settings';
 import { MOTION, type MotionEvent, createMotion, runAnimRate, stepMotion, stopMotion } from '../logic/PlayerMotion';
 import { DASH, type DashRun, arrivalTime, createRun, guaranteeStep, planSprint, sampleTrajectory, shouldCancelRun, stepRun } from '../logic/DashSprint';
 import { DashFx } from '../fx/dashFx';
-import { STAR_GLOW_MS, starPowerGlow } from '../fx/starPowerFx';
+import { STAR_GLOW_MS, starPowerGlow, stopAllStarPowerGlows } from '../fx/starPowerFx';
 import { HitDebug, type HitActor } from '../fx/hitDebug';
 import { IceTrail, iceSprayFx } from '../fx/iceTrailFx';
 import { SLOWMO_CINE } from '../fx/slowmoCine';
@@ -274,7 +277,20 @@ interface LegendRun {
   /** (03-12-2026) velocidad REAL del golpe final de la ULTI (infernoImpact): la pelota sale con ella al soltar la cinemática */
   finalVel?: { vx: number; vy: number; vz: number };
   /** (17-11-2026) qué ULTI LEGENDARIA: 'energy' (BOLA DE ENERGÍA) o 'hurricane' (HURACÁN) */
-  power: 'energy' | 'hurricane' | 'helicopter';
+  power: 'energy' | 'hurricane' | 'helicopter' | 'apocalipsis';
+  /** (13-12-2026) APOCALIPSIS: ya cayó el meteorito / ya salió el globo / corre bajo el globo (1 corriendo, 2 llegó) */
+  apocHit?: boolean;
+  apocPeak?: boolean;
+  apocMove?: number;
+  /** (14-12-2026) METEORO: ya pasó al cuadro 3 de golpes-8 al subir; la pantalla se oscureció en el salto */
+  apocRise?: boolean;
+  apocDark?: boolean;
+  /** (14-12-2026) el brillo de estrella roja del salto (para cerrarlo) */
+  apocStar?: () => void;
+  /** (14-12-2026) la estrella roja de la CARGA del primer golpe (se quita al golpear) */
+  apocChargeStar?: () => void;
+  /** (14-12-2026) el aro que se cierra sobre la pelota antes del golpe final */
+  apocRingG?: Phaser.GameObjects.Graphics;
   /** (30-11-2026) HELICÓPTERO: ya saltó (salto del smash) / ya empezó a girar (sonido de aspas) / usa la hoja del helicóptero (null = aún no se sabe) */
   helicopterJump?: boolean;
   helicopterSpin?: boolean;
@@ -335,10 +351,11 @@ interface LegendRun {
 
 /** (17-11-2026) qué ULTI LEGENDARIA es `p` (lo que no sea HURACÁN, la BOLA DE ENERGÍA de siempre: así un aviso viejo sin `power` sigue igual). */
 function legendPowerOf(p: unknown): LegendRun['power'] {
-  return p === 'hurricane' || p === 'helicopter' ? p : 'energy';
+  return p === 'hurricane' || p === 'helicopter' || p === 'apocalipsis' ? p : 'energy';
 }
 /** Guion de la ULTI LEGENDARIA (los dos teléfonos lo calculan igual con los mismos datos). */
 function legendPlan(power: LegendRun['power'], a: P2, v: P2, seed: number): EnergyRallyPlan {
+  if (power === 'apocalipsis') return planApocalipsis(a, v, seed); // (13-12-2026)
   return power === 'energy' ? planEnergyRally(a, v, seed) : planHurricane(a, v, seed, power === 'helicopter');
 }
 /** colores de la carga del HURACÁN (fx/energyBallCine.ts setPalette): oro, crema y blanco */
@@ -349,6 +366,16 @@ const HURRICANE_RUN_GHOST_MS = 70;
 const SERVE_CUE_S = 0.5;
 /** (08-12-2026, usuario) HURACÁN: ms del salto antes de que aparezca el tornado */
 const HURRICANE_TORNADO_DELAY_MS = 220;
+/** (14-12-2026, usuario) METEORO: ms tras despegar (cuadro 4) en que pasa al cuadro 3 de golpes-8 para subir; oscuridad del salto y cuánto antes empieza */
+const APOC_RISE_FRAME_MS = 90;
+/** (14-12-2026, usuario) METEORO: lo que tarda el aro rojo en cerrarse sobre la pelota hasta el golpe final */
+const APOC_RING_MS = 650;
+/** (14-12-2026, usuario) METEORO: al alejarse, el ambiente queda este tanto (del alto de lo que se ve) más abajo que centrado */
+// (14-12-2026, usuario, después: "que se vea un 15 % más arriba") 0,1 -> -0,05 (negativo = el ambiente sube)
+// (14-12-2026, usuario: "subiste mucho el fondo, bájalo un 10 %") -0,05 -> 0,05
+const APOC_AMB_DOWN = 0.05;
+const APOC_JUMP_DARK = 0.55;
+const APOC_JUMP_DARK_LEAD_MS = 120;
 const HURRICANE_COL_CHARGE = { core: HURRICANE_COL.core, light: HURRICANE_COL.light, cyan: HURRICANE_COL.gold, deep: HURRICANE_COL.deep };
 
 /** Bandera de desarrollo apagada a propósito (localStorage = '0'); sin definir cuenta como encendida. */
@@ -611,6 +638,30 @@ const G9C_INTRO_MS = 3500;
 const GESTURE_OK = 0.8;
 /** (cambio 904) profundidad de las figuras del gesto: sobre tu personaje y los escudos (el aro de RESISTENCIA quedaba tapado) */
 const GESTURE_DEPTH = 11000;
+/**
+ * (cambio 949, usuario) TU COMBO con figura: PANTALLA DIVIDIDA durante la pausa del gesto (solo se ve así; lógica y tiempos, los de siempre).
+ * Arriba (topFrac del alto visible real) la cámara principal con las figuras (más grandes: figK) sobre un fondo oscuro con degradado del color
+ * de la pasiva (en PRECISIÓN, la mini vista de la cancha rival); abajo, una 2.ª cámara con tu personaje de cerca (botZoomK veces el zoom del
+ * partido). La línea entre los dos aparece con un destello que la recorre (lineMs) y al salir se recoge al centro.
+ */
+const COMBO_SPLIT = {
+  topFrac: 0.62,
+  lineMs: 250,
+  figK: 1.45,
+  figKTutorial: 1.2,
+  botZoomK: 2,
+  /** zoom máximo del panel de arriba (veces el del partido) */
+  topZoomMax: 2.6,
+  bgDepth: GESTURE_DEPTH - 100,
+  /** (14-12-2026, usuario) lo que tardan en irse y volver marcador, botones y emotes */
+  uiFadeMs: 280,
+  /** (14-12-2026, usuario) el panel de arriba, este tanto más cerca que el encuadre justo de las figuras y el fondo rival */
+  topCloser: 1.12,
+  /** (14-12-2026, usuario) la línea se recoge en los últimos lineOutMs de la salida */
+  lineOutMs: 500,
+  /** (14-12-2026, usuario) alto del centro del título del tutorial (APUNTA Y DESLIZA) en la pantalla dividida: 5 % del alto más abajo que antes (92) */
+  titleY: (H: number) => 92 + H * 0.05,
+};
 /** (cambio 901-904) color del brillo de la ESTRELLA (arcoíris que cambia con el tiempo y a lo largo de la línea, como fx/starPowerFx) */
 const starHue = (now: number, i: number, l: number) => Phaser.Display.Color.HSLToColor((((now / 700 + i * 0.015) % 1) + 1) % 1, 1, l).color;
 /** (cambio 904) `n` puntos repartidos parejo a lo largo de un camino */
@@ -2254,6 +2305,10 @@ export class MatchScene extends Phaser.Scene {
   /** (17-11-2026) ULTI LEGENDARIA (BOLA DE ENERGÍA) en curso: el partido está congelado (cineLock) */
   private legend: LegendRun | null = null;
   private energyCine!: EnergyCineFx;
+  /** (13-12-2026) ULTI APOCALIPSIS: el dibujo de su guion (fx/apocalipsisCine.ts); sigue vivo tras el último golpe hasta que se va el cráter */
+  private apoc: ApocalipsisCine | null = null;
+  /** (13-12-2026) APOCALIPSIS: la víctima que quedó con el aturdido de la cinemática (sin raqueta de mentira) hasta que llegue el golpe real */
+  private apocVictim: { a: Actor; until: number } | null = null;
   private readonly orbFocusBuf: EnergyFocus = { x: 0, y: 0, racketX: 0, racketY: 0, s: 1, depth: 0, feetY: 0 };
   /** (17-11-2026) impacto final DESTRUCTIVO de la BOLA DE ENERGÍA (pool, fx/energyBallFx.ts) */
   private energyImpact!: EnergyImpactFx;
@@ -2509,6 +2564,27 @@ export class MatchScene extends Phaser.Scene {
   rivalBoost?: { actor: number; ball: number };
     /** Durante la pausa del gesto, jugador y pelota quedan por encima del oscurecido. */
     depthBoost?: { player: number; ball: number };
+    /** (14-12-2026) RESISTENCIA (sin pantalla dividida): la interfaz se ocultó con apocHideUi y vuelve al terminar */
+    uiHidden?: boolean;
+    /** (cambio 949) pantalla dividida de TU COMBO con figura (startComboSplit / tickComboSplit / endComboSplit) */
+    split?: {
+      figK: number;
+      /** panel de arriba: zoom y centro (mundo) de destino de la cámara principal */
+      zoom: number;
+      cx: number;
+      cy: number;
+      cam2: Phaser.Cameras.Scene2D.Camera;
+      unregister: () => void;
+      bg?: Phaser.GameObjects.Image;
+      line: Phaser.GameObjects.Rectangle[];
+      flash: Phaser.GameObjects.Ellipse;
+      /** (14-12-2026) tramos de la línea con el ARCOÍRIS de la estrella del COMBO (brillo ancho y núcleo), el brillo que la recorre y sus chispas */
+      segs: { glow: Phaser.GameObjects.Rectangle; core: Phaser.GameObjects.Rectangle }[];
+      shine: Phaser.GameObjects.Ellipse;
+      nextSpark: number;
+      /** (14-12-2026) a dónde mira la cámara de abajo (lo que se ve del personaje, suavizado) */
+      follow?: { x: number; y: number };
+    };
   } | null = null;
   /** el sprite combo-block ya está puesto desde la pausa de RESISTENCIA (el impacto no lo vuelve a empezar) */
   private comboBlockHeld = false;
@@ -2616,6 +2692,7 @@ export class MatchScene extends Phaser.Scene {
     queueDefensiveImpactFx(this.load); // hoja del impacto del DEFENSIVO (fx/ImpactFx.ts)
     queueSpecialImpactFx(this.load, [getProfile().smash, getProfile().inferno]); // hojas del golpe del ESPECIAL, una por color (fx/ImpactFx.ts)
     queueUltiImpactFx(this.load, [getProfile().inferno]); // hojas del golpe de la ULTI, una por color (fx/ImpactFx.ts)
+    if (getProfile().inferno === 'apocalipsis') queueApocalipsisArt(this.load); // (13-12-2026) la del rival online se pide al llegar su aviso
     queueHitFx(this.load); // (08-12-2026, usuario) hoja del GOLPE normal (fx/shotFx.ts)
     if (!this.textures.exists('ui-victoria')) this.load.image('ui-victoria', 'assets/ui/victoria.webp'); // imagen de la pantalla de VICTORIA (scenes/MatchEndScene.ts; si falta, la corona dibujada)
     queueServeTagArt(this.load); // globo SERVICIO sobre quien saca (ui/ServeTurnTag.ts; si falta, se dibuja por código)
@@ -3090,12 +3167,7 @@ export class MatchScene extends Phaser.Scene {
     // (09-12-2026, usuario) ahora con el botón de SU poder (btn-def-<id>); el DASH y el de la mascota, el de siempre
     const defId = getProfile().defensive;
     const defKey = defButtonKey(defId);
-    if (defId === 'slowmo') {
-      this.dashBtn.setDrawnFace((g, R) => {
-        drawDisc(g, R, 0xff7a1a, 0x7b230b);
-        drawDefensiveIcon(g, defId, R);
-      });
-    } else this.dashBtn.setArt(defKey && this.textures.exists(defKey) ? defKey : BUTTON_ART.dash.key);
+    this.dashBtn.setArt(defKey && this.textures.exists(defKey) ? defKey : BUTTON_ART.dash.key);
     this.smashEl = getProfile().smash;
     this.smashFlightEl = 'fire';
     this.netRivalSmashEl = 'fire';
@@ -3152,6 +3224,9 @@ export class MatchScene extends Phaser.Scene {
     this.netWeak = null;
     this.netBotLockUntil = 0;
     this.netRemoteCine = false;
+    this.apoc?.destroy();
+    this.apoc = null;
+    this.apocVictim = null;
     this.netFlashSwing = undefined;
     this.flashCineActive = false;
     this.duel = null;
@@ -5075,8 +5150,7 @@ export class MatchScene extends Phaser.Scene {
     if (actor === this.player) this.comboGesturePerfect = false;
     if (actor === this.player && this.comboArmed) {
       this.joy.setHidden(true);
-      this.dashBtn.setVisible(false);
-      this.smashBtn.setVisible(false);
+      // (14-12-2026) ESPECIAL y DEFENSIVO se van SUAVE con la pantalla dividida (apocHideUi en startComboSplit), no de golpe aquí
       this.comboControlsHidden = true;
       pause.depthBoost = { player: this.player.depthBoost ?? 0, ball: this.ball.depthBoost };
       this.player.depthBoost = 6000;
@@ -5209,7 +5283,7 @@ export class MatchScene extends Phaser.Scene {
     if (actor === this.player && this.comboArmed) {
       this.createComboGesture(pause, this.comboArmed);
       // (cambio 897, usuario) mientras deslizas la figura: sin marcador y sin el botón de cambiar personaje (pruebas del nivel 9)
-      this.hud.setAlpha(0);
+      // (14-12-2026) el marcador se va SUAVE con la pantalla dividida (apocHideUi)
       this.skinBtn?.setVisible(false);
       this.rivalComboBtn?.setVisible(false);
       // (cambio 908, usuario: "en la nieve hay un fondo detrás de DESLIZA LA FIGURA") sin la franja de los controles: con el zoom de la pausa la
@@ -5237,12 +5311,269 @@ export class MatchScene extends Phaser.Scene {
       // (usuario) PRECISIÓN: la vista más abajo (un 15 % menos del ambiente de arriba y un 15 % más de abajo)
       const lower = this.comboArmed === 'precision' ? (cam.height * PRECISION_CAM_DOWN) / toZoom : 0;
       pause.cam = { zoom: cam.zoom, x: cam.scrollX, y: cam.scrollY, toZoom, toX: (minX + maxX) / 2 - cam.width / 2, toY: (minY + maxY) / 2 - cam.height / 2 + lower };
+      // (cambio 949, usuario) y la pantalla se DIVIDE: figuras arriba, tu personaje de cerca abajo (solo tu COMBO; el del rival, como siempre)
+      // (14-12-2026, usuario: "en RESISTENCIA no es necesario dividir la pantalla") RESISTENCIA: sin dividir, solo el acercamiento al que se
+      // defiende (pause.cam sobre el aro del escudo); la interfaz igual se va y vuelve SUAVE
+      if (pause.gesture?.kind === 'resistance') {
+        this.apocHideUi(true, COMBO_SPLIT.uiFadeMs);
+        pause.uiHidden = true;
+      } else if (pause.gesture) this.startComboSplit(pause);
     }
     const tag = this.net2Tag(actor);
     // (09-12-2026, log online) la pausa real (3 s con el gesto) viaja con el aviso: antes el rival la suponía de 0,75 s (AGILIDAD) y la pelota seguía rodando en su pantalla mientras aquí estaba congelada
     if (tag) this.net?.sendAction('combo-pause', { ...tag, ms: Math.round(total) });
     this.ball.render(0);
     return pause;
+  }
+
+  /** (cambio 949) zoom con el que las figuras del gesto pasan de px de pantalla a mundo: con la pantalla dividida, figK veces más grandes */
+  private gestureZoom() {
+    const z = this.cameras.main.zoom;
+    const sp = this.comboPause?.split;
+    return sp ? z / sp.figK : z;
+  }
+
+  /**
+   * (cambio 949, usuario) TU COMBO con figura: la pantalla se DIVIDE con una línea horizontal. Arriba (COMBO_SPLIT.topFrac del alto visible
+   * real) la cámara principal: la mitad RIVAL de la cancha con las figuras encima, más grandes (cambio 950: todas las pasivas, como PRECISIÓN;
+   * solo RESISTENCIA, cuyo aro va sobre tu escudo, lleva el fondo oscuro con degradado de su color). Abajo, una 2.ª cámara sobre tu personaje de cuerpo entero,
+   * con su animación del COMBO y los efectos de su pasiva (comboPauseFx); no dibuja la interfaz ni lo del panel de arriba, y tapa la parte de
+   * abajo de la principal (que sigue con toda la pantalla: al salir, el panel se funde y debajo queda la vista normal). Solo se ve así: el dedo
+   * sigue pasando por getWorldPoint de la cámara principal, con las figuras donde se ven, y la lógica y los tiempos son los de siempre.
+   */
+  private startComboSplit(pause: NonNullable<MatchScene['comboPause']>) {
+    const gesture = pause.gesture;
+    if (!gesture || pause.split) return;
+    const cam = this.cameras.main;
+    pause.cam ??= { zoom: cam.zoom, x: cam.scrollX, y: cam.scrollY, toZoom: cam.zoom, toX: cam.scrollX, toY: cam.scrollY };
+    const c = pause.cam;
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const topH = H * COMBO_SPLIT.topFrac;
+    const tutorial = this.g9cPoint();
+    const figK = tutorial ? COMBO_SPLIT.figKTutorial : COMBO_SPLIT.figK;
+    const color = Object.values(PASSIVES).find((d) => d.id === gesture.kind)?.color ?? 0xffd23f;
+    // encuadre del panel de arriba: los centros de las figuras (mundo) y su tamaño en pantalla (px, ya agrandado)
+    const figs = this.gestureFigs(gesture);
+    let ex = 0;
+    let ey = 0;
+    for (const f of figs) for (const d of f.layout.dots) {
+      ex = Math.max(ex, Math.abs(d.x) + f.layout.r);
+      ey = Math.max(ey, Math.abs(d.y) + f.layout.r);
+    }
+    ex *= figK;
+    ey *= figK;
+    const pts = figs.map((f) => ({ x: f.cx, y: f.cy }));
+    // (14-12-2026, usuario: "donde van las figuras no tiene fondo: debe salir la cancha del rival") TODAS las pasivas (menos RESISTENCIA, cuyo
+    // aro va sobre tu escudo) muestran arriba la mitad RIVAL de la cancha con las figuras encima, como PRECISIÓN; sin el fondo oscuro
+    const courtView = gesture.kind !== 'resistance';
+    if (courtView) {
+      // la mini vista: toda la mitad rival (las figuras van sobre ella)
+      const far = NET_X + (COURT.right - NET_X) * (this.player.dir > 0 ? 1 : -1);
+      // (14-12-2026, usuario: "la cancha del rival sigue lejos, que se vea más encima") solo las esquinas del FONDO rival (antes también las
+      // de la red): el encuadre se ciñe a las figuras y al fondo y la cámara se acerca más
+      for (const [x, y] of [[far, COURT.top], [far, COURT.bottom]] as const) pts.push(this.P(x, y));
+    }
+    const minX = Math.min(...pts.map((q) => q.x)), maxX = Math.max(...pts.map((q) => q.x));
+    const minY = Math.min(...pts.map((q) => q.y)), maxY = Math.max(...pts.map((q) => q.y));
+    const padX = 30;
+    const padTop = tutorial ? 160 : 44; // el tutorial pone arriba su título
+    const padBot = 34;
+    const availW = Math.max(40, W - 2 * padX - 2 * ex);
+    const availH = Math.max(40, topH - padTop - padBot - 2 * ey);
+    let zoom = Math.min(maxX - minX > 1 ? availW / (maxX - minX) : Infinity, maxY - minY > 1 ? availH / (maxY - minY) : Infinity);
+    let cx = (minX + maxX) / 2;
+    let cy = (minY + maxY) / 2;
+    if (gesture.kind === 'resistance') {
+      // el aro va sobre el escudo (mundo): que ocupe ~2/3 del panel; centrado en el escudo o, si aún no está, en el cuerpo
+      const sh = pause.fx?.shield ?? (this.resistAura ? { cx: this.resistAura.bubble.x, cy: this.resistAura.bubble.y, r: this.resistAura.r } : null);
+      const head = this.headPos(this.player);
+      const feet = this.P(this.player.x, this.player.y);
+      const R = sh?.r ?? Math.max(60, (feet.y - head.y) * 0.7);
+      zoom = (0.34 * Math.min(W - 2 * padX, topH - padTop - padBot)) / R;
+      cx = sh?.cx ?? feet.x;
+      cy = sh?.cy ?? (feet.y + head.y) / 2;
+    }
+    if (!Number.isFinite(zoom)) zoom = c.zoom * 1.4;
+    if (courtView) zoom *= COMBO_SPLIT.topCloser; // (14-12-2026) un poco más cerca todavía
+    zoom = clamp(zoom, c.zoom * 0.6, c.zoom * COMBO_SPLIT.topZoomMax);
+    // (14-12-2026, usuario: "la figura de la izquierda queda un poco fuera") que las figuras ENTREN siempre a lo ancho (con su tamaño)
+    if (gesture.kind !== 'resistance' && figs.length) {
+      const far2 = Math.max(...figs.map((f) => Math.abs(f.cx - cx)));
+      if (far2 > 1) zoom = Math.min(zoom, Math.max(c.zoom * 0.6, (W / 2 - padX - ex) / far2));
+    }
+    // la cámara principal sigue con TODA la pantalla (el panel de abajo la tapa): su centro se baja para que el bloque de figuras quede al
+    // medio del espacio libre del panel de arriba (entre el título, si hay, y la línea)
+    cy += (H / 2 - (padTop + topH - padBot) / 2) / zoom;
+    // panel de abajo: 2.ª cámara (de mundo, se dibuja antes de la de interfaz), opaca: tapa la parte de abajo de la principal. Entra y sale
+    // fundiéndose (alfa), así al salir aparece debajo la vista normal
+    const cam2 = this.cameras.add(0, Math.round(topH), W, H - Math.round(topH), false, 'combo-split');
+    cam2.setAlpha(0).setVisible(false);
+    let bg: Phaser.GameObjects.Image | undefined;
+    // con la cancha a la vista, el oscurecido de la pausa más suave (0,62 la dejaba casi negra en el panel)
+    if (courtView) pause.dim.setFillStyle(0x020817, 0.36);
+    if (!courtView) {
+      // fondo oscuro con un degradado suave del color de la pasiva (horneado: un Graphics fijo no se deja por cuadro)
+      const key = `combo-split-bg-${color.toString(16)}`;
+      const base = 0x04070f;
+      const mix = (a: number, b: number, k: number) => {
+        const ch = (s: number) => Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * k);
+        return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+      };
+      bg = bakedImage(this, key, 64, 256, (g) => {
+        for (let i = 0; i < 32; i++) {
+          const k = i / 31;
+          g.fillStyle(mix(base, color, 0.08 + 0.3 * k * k), 1).fillRect(-32, -128 + i * 8, 64, 9);
+        }
+      }, 1).setDepth(COMBO_SPLIT.bgDepth).setAlpha(0);
+    }
+    // la LÍNEA (interfaz: sin zoom): borde oscuro, brillo del color (ADD), núcleo y el destello que la recorre
+    const ADD = Phaser.BlendModes.ADD;
+    // (14-12-2026, usuario: "la línea más bonita, con el brillo del COMBO, que se note que partimos la cámara") borde oscuro, brillo del color
+    // de la pasiva y, encima, tramos con el ARCOÍRIS que corre de la estrella del COMBO (brillo ancho y núcleo), un hilo blanco, un brillo que la
+    // recorre una y otra vez y chispas que saltan de ella (tickComboSplit)
+    const line = [
+      this.add.rectangle(W / 2, H, W, 16, 0x000000, 0.85),
+      this.add.rectangle(W / 2, H, W, 40, color, 0.22).setBlendMode(ADD),
+      this.add.rectangle(W / 2, H, W, 2, 0xffffff, 0.95).setBlendMode(ADD),
+    ];
+    for (const r of line) r.setScrollFactor(0).setDepth(6075).setScale(0, 1);
+    const NSEG = 24;
+    const segW = W / NSEG;
+    const segs = Array.from({ length: NSEG }, (_, i) => ({
+      glow: this.add.rectangle(segW * (i + 0.5), H, segW + 1, 22, 0xffffff, 0.45).setBlendMode(ADD).setScrollFactor(0).setDepth(6075.1),
+      core: this.add.rectangle(segW * (i + 0.5), H, segW + 1, 6, 0xffffff, 1).setBlendMode(ADD).setScrollFactor(0).setDepth(6075.2),
+    }));
+    const flash = this.add.ellipse(0, H, 170, 38, 0xffffff, 0.95).setBlendMode(ADD).setScrollFactor(0).setDepth(6076);
+    const shine = this.add.ellipse(0, H, 120, 20, 0xffffff, 0.8).setBlendMode(ADD).setScrollFactor(0).setDepth(6076).setVisible(false);
+    // (14-12-2026, usuario) mientras dura: sin emotes, botones, joystick ni marcador; se van y vuelven SUAVE (endComboSplit)
+    this.apocHideUi(true, COMBO_SPLIT.uiFadeMs);
+    // la 2.ª cámara no dibuja lo del panel de arriba: fondo, figuras, manos y la mira
+    const unregister = addWorldCamera(this, cam2, (o) => o === bg || o === gesture.graphics || o === gesture.hand || !!gesture.tapHands?.includes(o as Phaser.GameObjects.Image) || o === pause.aim?.graphics);
+    pause.split = { figK, zoom, cx, cy, cam2, unregister, bg, line, flash, segs, shine, nextSpark: 0 };
+    // (14-12-2026, usuario: "en la pantalla de arriba sale el personaje") arriba solo la cancha rival y las figuras: la cámara principal no
+    // dibuja a tu personaje ni lo que va pegado a él (brillo de estrella, aura, escudo, estelas: marcados 'starOf'); abajo sí se ve
+    const me = this.player.ch;
+    setMainHide(this, (o) => o === me || (o as Phaser.GameObjects.GameObject & { data?: Phaser.Data.DataManager | null }).data?.values?.starOf === me);
+    // el título del tutorial ya salió (createComboGesture): arriba del panel
+    if (this.comboGestureTitle?.active) this.comboGestureTitle.setY(COMBO_SPLIT.titleY(H) - 28);
+    this.comboGestureSub?.setY(COMBO_SPLIT.titleY(H) + 26);
+    this.tickComboSplit(pause, pause.remaining);
+  }
+
+  /** (cambio 949) un cuadro de la pantalla dividida: entra con la línea (lineMs) y sale en COMBO.gestureZoomTransitionMs (la línea se recoge al centro) */
+  private tickComboSplit(pause: NonNullable<MatchScene['comboPause']>, remaining: number) {
+    const sp = pause.split;
+    const c = pause.cam;
+    if (!sp || !c) return;
+    const cam = this.cameras.main;
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const T = COMBO.gestureZoomTransitionMs;
+    const L = COMBO_SPLIT.lineMs;
+    const sm = (v: number) => {
+      const u = clamp(v, 0, 1);
+      return u * u * (3 - 2 * u);
+    };
+    const el = pause.total - pause.remaining;
+    const left = Math.max(0, remaining);
+    // (14-12-2026, usuario) ENTRADA: la línea crece de DERECHA a IZQUIERDA mientras las DOS mitades se acercan (la de arriba a las figuras, la de
+    // abajo a tu personaje) con la misma transición; SALIDA: las dos se alejan a la vez y la línea se recoge al centro, así al terminar la
+    // pantalla ya está normal. Las dos usan COMBO.gestureZoomTransitionMs
+    // (14-12-2026, usuario) SALIDA: las dos mitades vuelven al DOBLE de rápido (en la 1.ª mitad de la salida) y recién con el zoom completo se
+    // recoge la línea (en la 2.ª mitad, LO)
+    const LO = T / 2;
+    const kIn = sm(el / T);
+    const kOut = sm((left - LO) / (T - LO));
+    const k = Math.min(kIn, kOut);
+    void L;
+    const vh = Math.round(H * COMBO_SPLIT.topFrac); // alto visible real (EXPAND: scale.height)
+    // arriba: la cámara principal (toda la pantalla; el centro pasa del de antes al de las figuras)
+    const z = c.zoom + (sp.zoom - c.zoom) * k;
+    const x0 = c.x + W / 2;
+    const y0 = c.y + H / 2;
+    const mx = x0 + (sp.cx - x0) * k;
+    const my = y0 + (sp.cy - y0) * k;
+    cam.setZoom(z).centerOn(mx, my);
+    sp.bg?.setPosition(mx, my).setDisplaySize(W / z + 8, H / z + 8).setAlpha(k);
+    // abajo: empieza mostrando LO MISMO que la principal en esa franja (sin corte) y se acerca a tu personaje, de cuerpo entero y centrado
+    const bh = H - vh;
+    const a = pause.actor;
+    const feet = this.P(a.x, a.y);
+    const head = this.headPos(a);
+    const body = Math.max(80, feet.y - head.y);
+    const z2 = Math.min(c.zoom * COMBO_SPLIT.botZoomK, (bh * 0.7) / (body * 1.3));
+    const by0 = y0 + (vh + bh / 2 - H / 2) / c.zoom; // centro (mundo) de esa franja con la cámara de antes
+    // (14-12-2026, usuario: "en AGILIDAD el zoom no sigue bien al personaje") se sigue lo que SE VE del personaje (sus sprites: la estirada o el
+    // salto lo mueven sin cambiar su x / y), suavizado para que no salte
+    let tx = feet.x;
+    let bty = (feet.y + head.y) / 2 - body * 0.06;
+    const vis = spritesIn(a.ch).filter((o) => o.visible && o.frame);
+    if (vis.length) {
+      const bb = vis[0].getBounds();
+      for (let i = 1; i < vis.length; i++) Phaser.Geom.Rectangle.Union(bb, vis[i].getBounds(), bb);
+      if (bb.width > 4 && bb.height > 4) {
+        tx = bb.centerX;
+        bty = bb.centerY;
+      }
+    }
+    sp.follow ??= { x: tx, y: bty };
+    sp.follow.x += (tx - sp.follow.x) * 0.6;
+    sp.follow.y += (bty - sp.follow.y) * 0.6;
+    sp.cam2.setViewport(0, vh, W, bh).setVisible(true).setAlpha(1);
+    sp.cam2.backgroundColor.setTo(3, 6, 15, 255);
+    sp.cam2.transparent = false;
+    // (14-12-2026, usuario: "en AGILIDAD la mitad de abajo no está centrada, se queda atrás") centrada en el personaje DESDE EL PRINCIPIO
+    // (solo el zoom hace la transición), así su movimiento no se sale de cuadro
+    void by0;
+    sp.cam2.setZoom(c.zoom + (z2 - c.zoom) * k).centerOn(sp.follow.x, sp.follow.y);
+    // la línea: entra de DERECHA a IZQUIERDA (con su destello en la punta) y al salir se recoge hacia el centro
+    const sweep = kIn;
+    // (14-12-2026, usuario) la línea no se recoge hasta los ÚLTIMOS 0,5 s (COMBO_SPLIT.lineOutMs) antes de que la pantalla quede normal
+    const shut = left < LO ? 1 - sm(left / LO) : 0;
+    const len = W * sweep * (1 - shut);
+    const lx = shut > 0 ? W / 2 : W - len / 2;    const now = this.time.now;
+    const pulse = 0.85 + 0.15 * Math.sin(now / 90);
+    sp.line.forEach((r, i) => r.setPosition(lx, vh).setScale(len / Math.max(1, r.width), 1).setAlpha(i === 1 ? 0.28 * pulse : i === 0 ? 0.85 : 0.95).setVisible(len > 1));
+    // tramos con el arcoíris de la estrella (corre a lo largo de la línea); solo los que caen dentro de lo que ya está dibujado
+    const lx0 = lx - len / 2;
+    const lx1 = lx + len / 2;
+    sp.segs.forEach(({ glow, core }, i) => {
+      const on = len > 1 && glow.x >= lx0 - glow.width / 2 && glow.x <= lx1 + glow.width / 2;
+      glow.setY(vh).setVisible(on).setFillStyle(starHue(now, i * 6, 0.6), 0.42 * pulse);
+      core.setY(vh).setVisible(on).setFillStyle(starHue(now, i * 6 + 3, 0.72), 1);
+    });
+    // el brillo blanco que la recorre (una pasada cada 1,1 s) cuando ya está entera
+    const full = len >= W - 1 && shut === 0;
+    sp.shine.setVisible(full).setPosition(((now % 1100) / 1100) * (W + 240) - 120, vh).setAlpha(0.75 * pulse);
+    // chispas de colores que saltan de la línea
+    if (full && now >= sp.nextSpark) {
+      sp.nextSpark = now + 55;
+      const sx2 = Math.random() * W;
+      const st = this.add.star(sx2, vh, 4, 2, 6, starHue(now, Math.random() * 60, 0.75), 1).setBlendMode(Phaser.BlendModes.ADD).setScrollFactor(0).setDepth(6077);
+      this.tweens.add({ targets: st, y: vh + (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 26), x: sx2 + (Math.random() - 0.5) * 30, angle: 180, alpha: 0, scale: 0.4, duration: 420 + Math.random() * 260, onComplete: () => st.destroy() });
+    }
+    const fa = el < T * 1.15 ? 1 - Math.max(0, el - T) / (T * 0.15) : 0;
+    sp.flash.setPosition(Math.max(0, W - W * sweep), vh).setAlpha(0.95 * fa).setVisible(fa > 0);
+  }
+
+  /** (cambio 949) quita la pantalla dividida (clearComboPause devuelve luego el zoom y la posición de la cámara principal) */
+  private endComboSplit(pause: NonNullable<MatchScene['comboPause']>) {
+    const sp = pause.split;
+    if (!sp) return;
+    pause.split = undefined;
+    sp.unregister();
+    setMainHide(this, null); // (14-12-2026) la cámara principal vuelve a dibujar a tu personaje
+    this.cameras.remove(sp.cam2);
+    sp.bg?.destroy();
+    for (const r of sp.line) r.destroy();
+    for (const q of sp.segs) {
+      q.glow.destroy();
+      q.core.destroy();
+    }
+    sp.shine.destroy();
+    sp.flash.destroy();
+    this.apocHideUi(false, COMBO_SPLIT.uiFadeMs); // (14-12-2026) vuelven SUAVE emotes, botones, joystick y marcador
   }
 
   private clearComboPause(releaseCharge = true) {
@@ -5255,6 +5586,8 @@ export class MatchScene extends Phaser.Scene {
       this.comboBlockHeld = false; // pausa cortada (fin de punto…): sin golpe que bloquear
       if (pause?.zoomPlayer) this.resistShieldClear();
     }
+    if (pause?.split) this.endComboSplit(pause); // (cambio 949) sin el panel de abajo ni la línea
+    if (pause?.uiHidden) this.apocHideUi(false, COMBO_SPLIT.uiFadeMs); // (14-12-2026) RESISTENCIA sin dividir: vuelve la interfaz
     if (pause?.cam) this.cameras.main.setZoom(pause.cam.zoom).setScroll(pause.cam.x, pause.cam.y); // la cámara vuelve a como estaba
     if (pause?.depthBoost) {
       // (cambio 896) si mientras tanto se apagó el oscurecido del tutorial (o el de TIEMPO LENTO), sin realce
@@ -5281,7 +5614,7 @@ export class MatchScene extends Phaser.Scene {
     for (const hd of pause?.gesture?.tapHands ?? []) hd.destroy();
     if (pause?.gesture) {
       // (cambio 897) vuelven el marcador y el botón de cambiar personaje (el marcador, con la opacidad que le toque en el siguiente cuadro)
-      this.hud.setAlpha(this.g6Zoom() ? 0 : this.guideDim?.visible ? 0.3 : 1);
+      this.hud.setAlpha((this.g6Zoom() ? 0 : this.guideDim?.visible ? 0.3 : 1) * this.uiFade.k);
       this.skinBtn?.setVisible(this.guide === 'l9');
       this.rivalComboBtn?.setVisible(this.guide === 'l9');
       this.controlsBackdrop?.setVisible(true);
@@ -5348,8 +5681,7 @@ export class MatchScene extends Phaser.Scene {
       // (usuario) EFECTO: siempre la de tu izquierda '(' y la de tu derecha ')', como la curva del golpe
       // (10-12-2026, usuario) PRECISIÓN: un CÍRCULO (un deslizamiento, se juzga al dar la vuelta) y una X (dos deslizamientos). Antes la lista de
       // PRECISIÓN había quedado dentro de un comentario: la 2.ª figura no tenía forma (se dibujaba como X por defecto) y se cerraba con el 1.er desliz
-      shapes: kind === 'spin' ? ['curveL', 'curveR'] : kind === 'precision' ? ['circle', 'x']
-        : kind === 'strength' ? ['arrow', 'arrow'] : kind === 'agility' ? ['bolt', 'bolt'] : ['circle'], // (cambio 917) AGILIDAD: 2 rayos (antes triángulos)
+      shapes: this.comboGestureShapes(kind),
       selected: null,
       completed: false,
       drawing: false,
@@ -5367,6 +5699,32 @@ export class MatchScene extends Phaser.Scene {
     this.drawComboGesture(pause.gesture);
   }
 
+  /**
+   * Figuras del gesto del COMBO (solo el usuario: el bot y el rival online no dibujan figuras).
+   * (12-12-2026, usuario: "como PRECISIÓN, dos figuras distintas en los demás, y que varíen para que no sepan qué figura toca") FUERZA, AGILIDAD
+   * y PRECISIÓN sacan 2 figuras DISTINTAS al azar en cada COMBO. PRECISIÓN solo de las compactas (van en las esquinas de la cancha; el rayo y la
+   * flecha son altos y se saldrían). EFECTO sigue con sus dos flechas curvas '(' y ')' (indican hacia dónde curva el golpe) y RESISTENCIA con
+   * el aro del escudo alrededor del personaje. En el tutorial (nivel 9) las figuras de siempre, las que enseña.
+   */
+  private comboGestureShapes(kind: ComboKind): GestureShape[] {
+    if (kind !== 'precision' && kind !== 'strength' && kind !== 'agility' && kind !== 'spin') return ['circle'];
+    // (14-12-2026, usuario: "sigue saliendo AGILIDAD con 2 rayos") la misma regla también en el tutorial (antes, 2 rayos / 2 flechas fijas)
+    // (14-12-2026, usuario) cada pasiva tiene SU figura y SIEMPRE sale una: AGILIDAD el rayo, PRECISIÓN la X, FUERZA la flecha, EFECTO la flecha
+    // curva. La otra varía (nunca la misma) y la propia cae al azar en uno de los dos lugares (los lugares no cambian). EFECTO: su flecha curva
+    // abre hacia el lado de su lugar ('(' a tu izquierda, ')' a tu derecha), como el golpe
+    const own: Record<'precision' | 'strength' | 'agility' | 'spin', GestureShape> = { agility: 'bolt', precision: 'x', strength: 'arrow', spin: 'curveL' };
+    const others: Record<'precision' | 'strength' | 'agility' | 'spin', GestureShape[]> = {
+      agility: ['x', 'square', 'circle'],
+      precision: ['circle', 'square', 'triangle', 'v'], // compactas: van en las esquinas de la cancha
+      strength: ['x', 'circle', 'square', 'triangle', 'v', 'bolt'],
+      spin: ['x', 'circle', 'square', 'triangle', 'v'],
+    };
+    const other = Phaser.Utils.Array.GetRandom(others[kind]);
+    const ownAt = Math.random() < 0.5 ? 0 : 1;
+    const mine: GestureShape = kind === 'spin' ? (ownAt === 0 ? 'curveL' : 'curveR') : own[kind];
+    return ownAt === 0 ? [mine, other] : [other, mine];
+  }
+
   private showComboGestureTutorial() {
     if (this.comboGestureTitle?.active) return; // (cambio 895) se llama en cada cuadro de la pausa: una sola vez
     const W = this.scale.width, H = this.scale.height;
@@ -5375,7 +5733,9 @@ export class MatchScene extends Phaser.Scene {
     // (cambio 904, usuario) más grande; PRECISIÓN un poco más arriba; FUERZA y EFECTO, ARRIBA DEL RIVAL (abajo tapaba a tu personaje):
     // placeComboGestureText los sigue en cada cuadro
     const kind = this.comboPause?.gesture?.kind;
-    const midY = H - Math.min(360, H * 0.3) / 2 - (kind === 'precision' ? 46 : 0);
+    // (cambio 949) con la pantalla dividida, arriba del panel de las figuras (startComboSplit les deja ese espacio)
+    // (14-12-2026, usuario) un 5 % más abajo (COMBO_SPLIT.titleY)
+    const midY = this.comboPause?.split ? COMBO_SPLIT.titleY(H) : H - Math.min(360, H * 0.3) / 2 - (kind === 'precision' ? 46 : 0);
     this.comboGestureTitle = this.add.text(W / 2, midY - 28, '¡APUNTA Y DESLIZA!', { ...textStyle(54, '#ffd23f'), align: 'center', stroke: '#2a1600', strokeThickness: 9 }).setOrigin(0.5).setScrollFactor(0).setDepth(6070);
     this.comboGestureSub = this.add.text(W / 2, midY + 26, 'COMPLETA LA FIGURA', { ...textStyle(32, '#ffffff'), align: 'center', stroke: '#071332', strokeThickness: 7 }).setOrigin(0.5).setScrollFactor(0).setDepth(6070);
     this.placeComboGestureText();
@@ -5384,7 +5744,7 @@ export class MatchScene extends Phaser.Scene {
   /** (cambio 904) FUERZA y EFECTO: la instrucción sobre la cabeza del rival (en pantalla, con el zoom de la pausa) */
   private placeComboGestureText() {
     const kind = this.comboPause?.gesture?.kind;
-    if (!this.comboGestureTitle?.active || !this.comboGestureSub || (kind !== 'strength' && kind !== 'spin')) return;
+    if (!this.comboGestureTitle?.active || !this.comboGestureSub || (kind !== 'strength' && kind !== 'spin') || this.comboPause?.split) return;
     const cam = this.cameras.main;
     const h = this.headPos(this.bot);
     const sy = cam.y + (h.y - cam.scrollY - cam.height / 2) * cam.zoom + cam.height / 2;
@@ -5467,11 +5827,12 @@ export class MatchScene extends Phaser.Scene {
    * pausa, fx/comboPauseFx.ts; si aún no está, el del escudo naranja)
    */
   private gestureFigs(gesture: NonNullable<NonNullable<MatchScene['comboPause']>['gesture']>) {
-    const zoom = this.cameras.main.zoom;
+    const zoom = this.gestureZoom();
     const big = this.g9cPoint();
     return gesture.targets.map((t, i) => {
       const shape = gesture.shapes[i];
-      if (shape === 'circle') {
+      // el aro alrededor del escudo es solo de RESISTENCIA (12-12-2026: el círculo ahora también sale al azar en las demás pasivas)
+      if (shape === 'circle' && gesture.kind === 'resistance') {
         const sh = this.comboPause?.fx?.shield ?? (this.resistAura ? { cx: this.resistAura.bubble.x, cy: this.resistAura.bubble.y, r: this.resistAura.r } : null);
         if (sh) return { cx: sh.cx, cy: sh.cy, layout: shapeLayout(shape, big, sh.r * zoom) };
       }
@@ -5481,7 +5842,7 @@ export class MatchScene extends Phaser.Scene {
   }
   /** (cambio 901) posiciones (mundo) de los círculos de cada figura */
   private gestureDotsWorld(gesture: NonNullable<NonNullable<MatchScene['comboPause']>['gesture']>) {
-    const zoom = this.cameras.main.zoom;
+    const zoom = this.gestureZoom();
     return this.gestureFigs(gesture).map(({ cx, cy, layout: l }) => ({
       r: l.r,
       center: l.dots.findIndex((d) => Math.abs(d.x) < 0.5 && Math.abs(d.y) < 0.5),
@@ -5490,7 +5851,7 @@ export class MatchScene extends Phaser.Scene {
   }
   /** (cambio 901, usuario) el dedo pasa por un círculo: desaparece (se anota cuándo, para su animación). Solo los de la figura elegida */
   private eatGestureDots(gesture: NonNullable<NonNullable<MatchScene['comboPause']>['gesture']>, x: number, y: number) {
-    const zoom = this.cameras.main.zoom;
+    const zoom = this.gestureZoom();
     const now = this.time.now;
     const t = now - gesture.createdAt;
     this.gestureDotsWorld(gesture).forEach((f, i) => {
@@ -5588,7 +5949,7 @@ export class MatchScene extends Phaser.Scene {
     const f = this.gestureDotsWorld(gesture)[i];
     const pts = [...gesture.oldStrokes.flat(), ...gesture.points];
     if (!f || pts.length < 4) return false;
-    const near = ((f.r + 16) / this.cameras.main.zoom) * GESTURE_NEAR_K;
+    const near = ((f.r + 16) / this.gestureZoom()) * GESTURE_NEAR_K;
     const close = pts.filter((q) => f.dots.some((d) => Phaser.Math.Distance.Squared(d.x, d.y, q.x, q.y) <= near * near)).length;
     return close / pts.length < GESTURE_NEAR_MIN;
   }
@@ -5649,7 +6010,7 @@ export class MatchScene extends Phaser.Scene {
    */
   private gestureMorph(gesture: NonNullable<NonNullable<MatchScene['comboPause']>['gesture']>, i: number) {
     const N = 64;
-    const zoom = this.cameras.main.zoom;
+    const zoom = this.gestureZoom();
     const fig = this.gestureFigs(gesture)[i];
     const world = (q: { x: number; y: number }) => ({ x: fig.cx + q.x / zoom, y: fig.cy + q.y / zoom });
     // (cambio 918, usuario) figuras de DOS trazos (X, flechas): cada deslizamiento se acomoda a SU trazo perfecto (en el orden y sentido en que
@@ -5732,7 +6093,7 @@ export class MatchScene extends Phaser.Scene {
   private drawComboGesture(gesture: NonNullable<NonNullable<MatchScene['comboPause']>['gesture']>) {
     const g = gesture.graphics.clear();
     const color = Object.values(PASSIVES).find((d) => d.id === gesture.kind)?.color ?? 0xffd23f;
-    const zoom = this.cameras.main.zoom;
+    const zoom = this.gestureZoom();
     const now = this.time.now;
     const t = now - gesture.createdAt;
     this.placeComboGestureText();
@@ -5967,7 +6328,8 @@ export class MatchScene extends Phaser.Scene {
       this.slowCamX = 0;
       this.slowmoCamera();
     }
-    if (pause.cam) {
+    if (pause.split) this.tickComboSplit(pause, remaining);
+    else if (pause.cam) {
       // entra en 0,3 s y vuelve en los últimos 0,3 s (suave)
       const c = pause.cam;
       const transitionMs = COMBO.gestureZoomTransitionMs;
@@ -5999,7 +6361,8 @@ export class MatchScene extends Phaser.Scene {
         footX: f.sx, footY: f.sy, bodyH: Math.max(60, f.sy - head.y), actorDepth: f.sy + 6000, // sobre los oscurecidos (como el personaje realzado)
         ballX: b.sx, ballY: b.sy, ballDepth: bg.sy + 2 + 6000, ballK: b.s,
         // (cambio 924) PRECISIÓN: las X de TU figura (láseres); RESISTENCIA: el dedo mientras deslizas (hexágonos del escudo)
-        targets: gesture && gesture.kind === 'precision' && !gesture.completed && gesture.failedAt === undefined ? this.gestureFigs(gesture).map((f) => ({ x: f.cx, y: f.cy })) : undefined,
+        // (14-12-2026, usuario) al empezar una figura, el láser solo a ESA (las demás figuras se apagan)
+        targets: gesture && gesture.kind === 'precision' && !gesture.completed && gesture.failedAt === undefined ? this.gestureFigs(gesture).filter((_, i) => gesture.selected === null || i === gesture.selected).map((f) => ({ x: f.cx, y: f.cy })) : undefined,
         finger: gesture?.drawing ? gesture.points[gesture.points.length - 1] ?? null : this.rivalShieldFinger(pause),
       });
     }
@@ -6105,6 +6468,7 @@ export class MatchScene extends Phaser.Scene {
   /** Cierra las copias visuales del aura al cambiar de fase para evitar sprites residuales. */
   private stopAllStarGlows() {
     for (const a of [...this.starGlows.keys()]) this.stopStarGlow(a);
+    stopAllStarPowerGlows(this); // también los que ya no están en el mapa (referencia perdida)
   }
 
   private clearComboWhite() {
@@ -8336,7 +8700,9 @@ export class MatchScene extends Phaser.Scene {
     // la bola es la del poder elegido en PERSONALIZACIÓN (sin elegir: la del personaje, Mai = hielo)
     this.infernoEl = getProfile().inferno;
     this.fire.setElement(this.infernoEl);
-    infernoImpactFx(this, b.sx, b.sy, b.s, this.infernoEl);
+    // (14-12-2026, usuario) METEORO (su golpe final): sin la hoja de la ULTI de fuego; el contacto de energía roja
+    if (this.infernoEl === 'apocalipsis') apocalypseContactFx(this, b.sx, b.sy, b.s);
+    else infernoImpactFx(this, b.sx, b.sy, b.s, this.infernoEl);
     infernoShake(this);
     infernoSound.impact(this, this.infernoEl);
     this.ball.quietFx = true; // la pelota es ahora la esfera de fuego (sin estela propia)
@@ -8372,9 +8738,11 @@ export class MatchScene extends Phaser.Scene {
     // (17-11-2026, usuario) el que la lanza se ACERCA a la pelota como en las demás ULTIS (desplazamiento al contacto c) y desde ahí
     // pelotea; el rival se queda en su sitio (su fila)
     const power = legendPowerOf(getProfile().inferno);
-    const plan = legendPlan(power, { x: c.x, y: c.y }, bot, seed);
+    // (13-12-2026, usuario) APOCALIPSIS: sin el acercamiento a la pelota (golpea al cielo desde donde está)
+    const at = power === 'apocalipsis' ? from : { x: c.x, y: c.y };
+    const plan = legendPlan(power, at, bot, seed);
     this.legendCharge('player', from, plan, false, power);
-    this.net?.sendAction('inferno-cine', { x: from.x, y: from.y, tx: c.x, ty: c.y, ms: ENERGY_MATCH_CINE.hitAtMs, power, bx: bot.x, by: bot.y, seed });
+    this.net?.sendAction('inferno-cine', { x: from.x, y: from.y, tx: at.x, ty: at.y, ms: ENERGY_MATCH_CINE.hitAtMs, power, bx: bot.x, by: bot.y, seed });
   }
 
   /** ULTI LEGENDARIA del rival (red): el mismo guion, espejado, visto desde aquí (mi jugador es la víctima, de espaldas). */
@@ -8458,10 +8826,17 @@ export class MatchScene extends Phaser.Scene {
     this.legendZoneOn(run);
     // (09-12-2026, usuario) TORNADO: la MISMA carga del HURACÁN (sprite de concentración de la ULTI, oro y viento)
     const hurCharge = power === 'hurricane' || power === 'helicopter';
-    this.energyCine.setPalette(hurCharge ? HURRICANE_COL_CHARGE : undefined); // HURACÁN: la misma carga en oro y viento
+    const apocCharge = power === 'apocalipsis';
+    if (apocCharge) ensureApocalipsisArt(this);
+    // (14-12-2026, usuario) la misma ESTRELLA ROJA del golpe final mientras CARGA el primer golpe; se quita al golpear (apocStart)
+    if (apocCharge) {
+      run.apocChargeStar?.();
+      run.apocChargeStar = starPowerGlow(this, A.ch, 60000, 'red', 500);
+    }
+    this.energyCine.setPalette(apocCharge ? APOC_CHARGE_PAL : hurCharge ? HURRICANE_COL_CHARGE : undefined, apocCharge ? APOCALIPSIS.chargeOrbs : undefined); // HURACÁN: la misma carga en oro y viento; APOCALIPSIS, en rojo y con más partículas
     this.energyCine.start();
     this.cine.start({
-      profile: hurCharge ? HURRICANE_MATCH_CINE : ENERGY_MATCH_CINE, // (17-11-2026) 1,8 s (antes 6 s)
+      profile: apocCharge ? APOCALIPSIS_MATCH_CINE : hurCharge ? HURRICANE_MATCH_CINE : ENERGY_MATCH_CINE, // (17-11-2026) 1,8 s (antes 6 s)
       freeze: this.doubles ? this.freezeSprites() : [...sprites, ...spritesIn(V.ch)], // 2v2: los cuatro (como las demás cinemáticas)
       executor: sprites,
       leadMs: 0,
@@ -8478,7 +8853,7 @@ export class MatchScene extends Phaser.Scene {
         // el desplazamiento fantasma de la ULTI al final de la carga: el MISMO acercamiento a la pelota que las demás ULTIS (hasta el contacto).
         // El rival se queda en su sitio (solo se corre lo justo si el guion acotó su posición, pegado a una banda)
         const de = e - ENERGY_RALLY.dashShiftMs;
-        if (de >= D.fromMs) {
+        if (de >= D.fromMs && power !== 'apocalipsis') {
           const u = Math.min(1, (de - D.fromMs) / (D.toMs - D.fromMs));
           V.x = run.v0.x + (run.vTo.x - run.v0.x) * u;
           V.y = run.v0.y + (run.vTo.y - run.v0.y) * u;
@@ -8555,6 +8930,10 @@ export class MatchScene extends Phaser.Scene {
     run.stage = 'rally';
     run.t = 0;
     this.energyCine.hideCharge();
+    if (run.power === 'apocalipsis') {
+      this.apocStart(run);
+      return;
+    }
     this.energyCine.setDark(ENERGY_CINE.darken);
     // la pelota del peloteo: la del golpe cargado al máximo (brillo y rayos, sin estela)
     this.fire.clear();
@@ -8579,6 +8958,10 @@ export class MatchScene extends Phaser.Scene {
     const t = run.t;
     if (run.plan.kind === 'hurricane') {
       this.tickHurricane(run, t, dtMs);
+      return;
+    }
+    if (run.plan.kind === 'apocalipsis') {
+      this.tickApocalipsis(run, dtMs);
       return;
     }
     const plan = run.plan;
@@ -8848,6 +9231,231 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /**
+   * (13-12-2026, usuario) ULTI APOCALIPSIS (logic/EnergyRally.ts planApocalipsis; dibujo: fx/apocalipsisCine.ts). Fin de la carga: el golpe al
+   * cielo (el swing de la ULTI, que se queda en el cuadro 8 de ulti-1) y empieza el dibujo. La pelota real no se ve hasta que sale el globo.
+   */
+  private apocStart(run: LegendRun) {
+    const A = run.att === 'player' ? this.player : this.bot;
+    const V = run.att === 'player' ? this.bot : this.player;
+    this.fire.clear();
+    this.infernoFlight = false;
+    this.ball.quietFx = false;
+    this.ball.setPower(false);
+    this.ball.setKind('normal');
+    this.ball.setMaxCharge(false);
+    this.netCineSeen = true;
+    // el golpe al cielo: el swing de la ULTI desde su pose de espera, y se queda en el cuadro 8
+    A.ch.setCharging(false);
+    A.ch.facing = 1;
+    if (A.ch.infernoHold()) A.ch.infernoPre();
+    A.ch.swing(true, false, false, false);
+    A.ch.holdFollowThrough(7);
+    const rf = this.cineFocus(A);
+    const bp = { sx: rf.racketX ?? rf.x, sy: rf.racketY ?? rf.y, s: rf.s };
+    infernoImpactFx(this, bp.sx, bp.sy, bp.s, 'apocalipsis');
+    infernoSound.impact(this, 'apocalipsis', 1.35); // (14-12-2026, usuario) más fuerte // (14-12-2026, usuario) el golpe al cielo con la columna: el sonido de la ULTI de FUEGO (ulti-fuego)
+    this.apocHideUi(true); // (14-12-2026, usuario) sin controles mientras dura
+    run.apocChargeStar?.(); // (14-12-2026) fuera la estrella roja de la carga: ya golpeó
+    run.apocChargeStar = undefined;
+    this.fire.setApocEnergy(false); // la bola de fuego del golpe al cielo (la de energía roja es solo del golpe final)
+    this.ball.sprite.setVisible(false);
+    this.ball.shadow.setVisible(false);
+    // la mitad de la víctima en pantalla: el rival = de su fondo a la red; yo = de la red a mi fondo
+    const mine = V === this.player;
+    const far = project(mine ? NET_X : COURT.right, LAT_C);
+    const near = project(mine ? COURT.left : NET_X, LAT_C);
+    const nearX = mine ? COURT.left : NET_X;
+    const nearW = Math.abs(project(nearX, COURT.bottom + ALLEY).sx - project(nearX, COURT.top - ALLEY).sx); // hasta las líneas de dobles (el cráter: la media cancha entera)
+    const feet = project(V.x, V.y);
+    const af = project(A.x, A.y);
+    // (13-12-2026, usuario) el meteorito cae en la T de la mitad de la víctima
+    const tX = mine ? NET_X - (NET_X - COURT.left) * APOCALIPSIS.tFrac : NET_X + (COURT.right - NET_X) * APOCALIPSIS.tFrac;
+    const tP = project(tX, LAT_C);
+    this.apoc?.destroy();
+    const plan = run.plan;
+    this.apoc = new ApocalipsisCine(
+      this,
+      {
+        victim: V.ch,
+        land: { x: tP.sx, y: tP.sy },
+        attacker: A.ch,
+        feet: { x: af.sx, y: af.sy },
+        ball: { x: bp.sx, y: bp.sy },
+        attW: 62 * af.s * VIEW.CHAR_K,
+        half: { top: far.sy, bottom: near.sy, bottomW: nearW, cx: near.sx },
+        persp: feet.s,
+        impactMs: plan.apoc!.impactMs,
+        peakMs: plan.apoc!.peakMs,
+      },
+      {
+        // el meteorito: la víctima queda como con toda ULTI, aturdida y sin raqueta (solo el dibujo: el golpe real es el último)
+        impact: () => {
+          if (this.legend !== run) return;
+          run.apocHit = true;
+          sfx(this, 'explosion-meteoro', 1); // (14-12-2026, usuario) el meteorito choca: su explosión (antes ulti-fuego + impacto-ulti-fuego; ulti-fuego suena ahora en el golpe al cielo)
+          const stunMs = plan.endMs - plan.apoc!.impactMs + 1200;
+          this.tweens.killTweensOf(V);
+          V.ch.impactStun('inferno', stunMs, true);
+        },
+        peak: () => {},
+      },
+    );
+  }
+
+  /**
+   * (13-12-2026, usuario) Cada fotograma del APOCALIPSIS (partido congelado): el dibujo (golpe al cielo, columna, negro, cielo, rayos, meteorito,
+   * explosión y cráter) y, en el máximo de la explosión, el GLOBO que sale del cráter hacia el que la lanza; éste corre a ponerse debajo y lo
+   * devuelve con su smash (smash-power, ~0,2 s de cámara lenta antes del contacto) = el golpe REAL de la ULTI (legendFinalSwing) y la
+   * devolución de toda ULTI (legendRelease). Los tres casos: usuario (att = player), rival online (att = bot, espejado; aquí soy la víctima) y el
+   * bot no la usa.
+   */
+  private tickApocalipsis(run: LegendRun, dtMs: number) {
+    const plan = run.plan;
+    const AP = APOCALIPSIS;
+    const A = run.att === 'player' ? this.player : this.bot;
+    const V = run.att === 'player' ? this.bot : this.player;
+    const [lob, fin] = plan.shots;
+    // cámara lenta justo antes del contacto (el reloj del guion avanza menos)
+    if (run.t > fin.t0 - AP.slowMs && run.t - dtMs < fin.t0) run.t -= dtMs * (1 - AP.slowK);
+    const t = run.t;
+    const dt = dtMs / 1000;
+    // (13-12-2026, usuario) al ponerse oscuro la cámara se ALEJA (como en el globo máximo), con transición; vuelve con la luz
+    // (14-12-2026) ANTES de la cinemática: el cielo se pega al borde de arriba de la cámara de ESTE cuadro (antes iba un cuadro atrasado)
+    {
+      const cam = this.cameras.main;
+      const f = (run.camFrom ??= { zoom: cam.zoom, x: cam.scrollX, y: cam.scrollY });
+      const kin = clamp((t - AP.camAt) / AP.camMs, 0, 1);
+      const kout = clamp((t - plan.apoc!.peakMs) / AP.camMs, 0, 1);
+      const u = Math.min(kin, 1 - kout);
+      const e = u * u * (3 - 2 * u);
+      const fr = this.ambienteFrame;
+      if (fr) {
+        // (14-12-2026, usuario: "el ambiente queda muy abajo: que se vea toda su imagen, en medio, y el alejamiento también en medio") se aleja
+        // hasta que entra la imagen ENTERA del ambiente y se centra en ella
+        const toZoom = Math.min(f.zoom, cam.width / fr.w, cam.height / fr.h);
+        const c0x = f.x + cam.width / 2;
+        const c0y = f.y + cam.height / 2;
+        cam.setZoom(f.zoom + (toZoom - f.zoom) * e);
+        // (14-12-2026, usuario: "bajemos el ambiente un 10 %") el centro sube un 10 % de lo que se ve: la imagen queda más abajo
+        const ty = fr.cy - APOC_AMB_DOWN * (cam.height / toZoom);
+        cam.centerOn(c0x + (fr.cx - c0x) * e, c0y + (ty - c0y) * e);
+      } else {
+        // sin imagen de ambiente: como antes (se aleja y sube)
+        cam.setZoom(f.zoom * (1 - AP.camOut * e));
+        cam.setScroll(f.x, f.y - AP.camUp * e);
+      }
+    }
+    this.apoc?.update(t, dtMs);
+    // posiciones: el rival quieto en su sitio; el que la lanza corre a la T y salta (como el HURACÁN)
+    this.legendLocal(run, attackerAt(plan, t, run.pa), run.pa);
+    A.x = run.pa.x;
+    A.y = run.pa.y;
+    A.lift = attackerLiftAt(plan, t);
+    this.legendLocal(run, plan.vic, run.pv);
+    V.x = run.pv.x;
+    V.y = run.pv.y;
+    // el globo sale del humo del cráter: se ve la pelota, con su estela de fuego roja
+    if (!run.apocPeak && t >= lob.t0) {
+      run.apocPeak = true;
+      this.ball.sprite.setVisible(true);
+      this.ball.shadow.setVisible(true);
+      this.ball.setKind('lob');
+      this.infernoEl = 'apocalipsis';
+      this.fire.setElement('apocalipsis');
+      // (14-12-2026, usuario) el globo es una pelota NORMAL (la energía roja sale recién con el smash final)
+    }
+    const M = plan.move;
+    if (M && !run.apocMove && t >= M.t0) {
+      run.apocMove = 1;
+      A.ch.releaseFollowThrough(); // deja la pose fija (cuadro 8 de ulti-1)
+      A.ch.setMoving(true, run.mirror ? -1 : 1, 1);
+    }
+    if (M && run.apocMove === 1 && t >= M.t1) {
+      run.apocMove = 2;
+      A.ch.setMoving(false, 0);
+      // (14-12-2026, usuario) como el HURACÁN: llega a la T de pie (golpes-8 cuadro 1); el cuadro 2, el salto y el círculo los pone tickHurricaneLift
+      A.ch.setCharging(false);
+      run.hPoseOk = A.ch.rematePose(0);
+      if (!run.hPoseOk) {
+        if (!A.ch.remateJump()) A.ch.setCharging(true);
+        run.hJumpPose = true;
+      }
+    }
+    // (14-12-2026, usuario) el salto en la T con el círculo ROJO con rayos (sin el sprite del tornado)
+    if (M && run.apocMove === 2) this.tickHurricaneLift(run, A, t, dt);
+    // ÚLTIMO GOLPE: el smash del HURACÁN (smash-power, por arriba: la pelota llega en globo y alta)
+    if (!(run.done[1] & 1) && t >= fin.t0 - ENERGY_RALLY.swingLeadMs) {
+      run.done[1] |= 1;
+      A.ch.setCharging(false);
+      A.ch.setMoving(false, 0);
+      this.ball.setKind('lob');
+      this.legendFinalSwing(run, fin);
+      if (this.legend !== run) return;
+    }
+    if (!(run.done[1] & 2) && t >= fin.t0) {
+      run.done[1] |= 2;
+      this.cameras.main.shake(180, 0.012);
+      // (14-12-2026, usuario) el golpe final vuela como BOLA DE ENERGÍA ROJA (sin la bola de fuego)
+      this.fire.setApocEnergy(true);
+      run.apocRingG?.destroy(); // (14-12-2026, usuario) el aro se va al golpear
+      run.apocRingG = undefined;
+      // (14-12-2026, usuario: "al hacer el super smash debe ir desapareciendo la cancha destruida") el cráter se apaga desde el smash
+      // (antes, recién al soltar la cinemática). Ya hay luz (peakMs + lightMs < fin.t0)
+      this.apoc?.releaseCrater();
+      this.legendFinalLaunch(run, fin);
+      if (this.legend !== run) return;
+    }
+    // la pelota (oculta hasta el globo)
+    const sh = shotAt(plan, t);
+    shotBallAt(sh, t, run.pb);
+    this.legendLocal(run, run.pb, run.pb);
+    const s = this.ball.s;
+    const fl = Math.max(1, sh.t1 - sh.t0) / 1000;
+    const m = run.mirror ? -1 : 1;
+    s.vx = (m * (sh.to.x - sh.from.x)) / fl;
+    s.vy = (m * (sh.to.y - sh.from.y)) / fl;
+    s.vz = 0;
+    s.x = run.pb.x;
+    s.y = run.pb.y;
+    s.z = run.pb.z;
+    this.ball.depthBoost = this.apoc?.lit ? 9003 : 0; // sobre el negro mientras vuelve la luz
+    this.ball.render(dt);
+    // (14-12-2026, usuario) antes del golpe final, el ARO rojo que se cierra sobre la pelota (llega justo al golpear)
+    {
+      // (14-12-2026, usuario) sale cuando ya está ARRIBA esperando el smash (al terminar de subir) y se cierra hasta el golpe
+      // (después) con la pelota ya QUIETA arriba (cuando termina el globo, lob.t1)
+      const ringFrom = Math.max(lob.t1, plan.lift ? plan.lift.t0 + HURRICANE.riseMs : fin.t0 - APOC_RING_MS);
+      const u = (t - ringFrom) / Math.max(1, fin.t0 - ringFrom);
+      if (u > 0 && u < 1) {
+        const bp2 = project(s.x, s.y, s.z);
+        run.apocRingG ??= this.add.graphics().setBlendMode(Phaser.BlendModes.ADD).setDepth(5000);
+        drawApocClosingRing(run.apocRingG, bp2.sx, bp2.sy, Math.max(0.6, bp2.s), u);
+      } else if (run.apocRingG) {
+        run.apocRingG.destroy();
+        run.apocRingG = undefined;
+      }
+    }
+    this.fire.update(s, (run.done[1] & 2) !== 0, this.ball.sprite.visible); // (14-12-2026) el globo, pelota normal; desde el smash, la bola de energía roja
+    this.renderActors();
+    // la víctima y el que la lanza, iluminados sobre el negro; el brillo de fuego del golpe al cielo
+    if (this.apoc?.lit) {
+      V.ch.setDepth(9002);
+      A.ch.setDepth(9002.5);
+    }
+    this.apoc?.drawBurn();
+    // (14-12-2026) sin el tinte rojo del cuerpo (el del HURACÁN es amarillo): ahora brilla la estrella roja desde que se agacha
+    // (14-12-2026, usuario) al saltar la pantalla se oscurece (como el HURACÁN) hasta el remate; después queda una penumbra que se va al soltar
+    // (14-12-2026, usuario: "cuando se mueva a la T que se empiece a oscurecer") desde que empieza a correr (plan.move.t0)
+    const LJ = plan.lift;
+    if (LJ && t >= (plan.move?.t0 ?? LJ.t0 - APOC_JUMP_DARK_LEAD_MS)) {
+      run.apocDark = true;
+      this.energyCine.drawDark(t < fin.t0 + 120 ? APOC_JUMP_DARK : 0.12, dt);
+    }
+    this.legendZoneFrame(run, dt);
+    if (t >= plan.endMs) this.legendFinish(run);
+  }
+
+  /**
    * (09-12-2026, usuario) HURACÁN: desde el cuadro 2 de golpes-8 en la T el cuerpo se va poniendo AMARILLO (silueta con opacidad creciente, fx/bodyTintFx.ts)
    * hasta que el tornado lo tapa y es la esfera. Se llama tras colocar a los actores.
    */
@@ -8860,7 +9468,7 @@ export class MatchScene extends Phaser.Scene {
     const full = L.t0 + coverAt - 120;
     if (t < start || t >= full) return run.hGlow?.hide();
     const u = clamp((t - start) / Math.max(1, full - start), 0, 1);
-    run.hGlow ??= new BodyTintFx(this, HURRICANE_COL.gold);
+    run.hGlow ??= new BodyTintFx(this, run.power === 'apocalipsis' ? APOC_SPHERE_COL.gold : HURRICANE_COL.gold);
     run.hGlow.update(A.ch, 0.92 * u, A.ch.depth);
   }
 
@@ -8979,10 +9587,13 @@ export class MatchScene extends Phaser.Scene {
   private tickHurricaneLift(run: LegendRun, A: Actor, t: number, dt: number) {
     // 4) TORNADO (hoja de 8 cuadros, como en la demostración): sale al saltar desde la T, lo cubre completo; desde el cuadro 5 es el CÍRCULO
     // AMARILLO; al terminar el tornado el círculo se desarma y se le ve con la pose del smash (hoverMs) hasta el golpe
+    // (14-12-2026, usuario) APOCALIPSIS: el mismo salto SIN el tornado; el círculo, ROJO fuerte con rayos (WindSphereFx.setPalette)
+    const apoc = run.power === 'apocalipsis';
     this.tornadoImg ??= new TornadoSprite(this);
     if (!run.hWarm) {
       run.hWarm = true;
-      this.tornadoImg.warm(-500, -500, 0); // se sube a la GPU ahora (no al saltar)
+      if (!apoc) this.tornadoImg.warm(-500, -500, 0); // se sube a la GPU ahora (no al saltar)
+      this.windSphere.setPalette(apoc ? APOC_SPHERE_COL : undefined, apoc);
     }
     const HU = HURRICANE;
     const af = this.cineFocus(A);
@@ -8993,6 +9604,11 @@ export class MatchScene extends Phaser.Scene {
     if (run.hPoseOk && !run.hStage2 && t >= prepAt && j < 0) {
       run.hStage2 = true;
       A.ch.rematePose(1);
+    }
+    // (14-12-2026, usuario) METEORO: la estrella roja empieza AGACHADO (cuadro 2 de golpes-8) y va tomando fuerza hasta el salto; dura hasta el golpe
+    if (apoc && !run.apocStar && t >= prepAt) {
+      const finT0 = run.plan.shots[run.plan.shots.length - 1].t0;
+      run.apocStar = starPowerGlow(this, A.ch, Math.max(400, finT0 - t + 250), 'red', HU.prepHoldMs + 250);
     }
     const coverAt = HURRICANE_TORNADO_DELAY_MS + (HU.tornadoMs - HURRICANE_TORNADO_DELAY_MS) * (4 / TORNADO_ART.frames); // (08-12-2026) con el retraso del tornado
     if (j >= 0 && j < HU.tornadoMs) {
@@ -9007,17 +9623,31 @@ export class MatchScene extends Phaser.Scene {
           if (!A.ch.remateJump()) A.ch.setCharging(true);
         }
         this.energyCine.hideCharge();
-        this.tornadoSndStart(); // empieza el tornado (el que la lanza: tú, o el rival online en tu pantalla); termina con el golpe final
+        if (!apoc) this.tornadoSndStart(); // empieza el tornado (el que la lanza: tú, o el rival online en tu pantalla); termina con el golpe final
+        else {
+          // APOCALIPSIS: despega con el polvo del SUPER SMASH (sin tornado ni su sonido)
+          defFx.superSmashTakeoff(this, A.x, A.y, A.ch.depth); // (en la cancha, como el salto del TORNADO)
+          // (sin el círculo: brilla con la estrella roja, que ya empezó agachado; aquí solo si no hubo cuadro de agacharse)
+          if (!run.apocStar) {
+            const finT0 = run.plan.shots[run.plan.shots.length - 1].t0;
+            run.apocStar = starPowerGlow(this, A.ch, Math.max(400, finT0 - t + 250), 'red', 250);
+          }
+        }
       }
       const top = project(A.x, A.y, HU.liftZ + 170).sy;
       // (08-12-2026, usuario) el tornado aparece un poco DESPUÉS de empezar el salto (se le ve despegar con la pose); sus cuadros se reparten en lo que queda
       const tj = Math.max(0, (j - HURRICANE_TORNADO_DELAY_MS) / (HU.tornadoMs - HURRICANE_TORNADO_DELAY_MS));
-      if (j >= HURRICANE_TORNADO_DELAY_MS) {
+      if (j >= HURRICANE_TORNADO_DELAY_MS && !apoc) {
         if (this.tornadoImg.ok) this.tornadoImg.draw(tj * TORNADO_ART.frames, feet.sx, feet.sy, top, A.ch.depth + 0.6);
         else this.tornado.draw(dt, tj, feet.sx, feet.sy, top, feet.s * VIEW.CHAR_K, A.ch.depth);
       }
-      // dentro del tornado ya no se le ve; desde el cuadro 5 es la esfera
-      A.ch.setAlpha(j >= coverAt - 120 ? 0 : 1);
+      // (14-12-2026, usuario) METEORO: despega con el cuadro 4 de golpes-8 y en seguida, mientras sube, el cuadro 3 hasta arriba
+      if (apoc && run.hPoseOk && !run.apocRise && j >= APOC_RISE_FRAME_MS) {
+        run.apocRise = true;
+        A.ch.rematePose(2);
+      }
+      // dentro del tornado ya no se le ve; desde el cuadro 5 es la esfera (APOCALIPSIS, sin tornado: se esconde justo cuando sale el círculo)
+      A.ch.setAlpha(!apoc && j >= coverAt - 120 ? 0 : 1); // (METEORO: sin círculo, siempre a la vista)
     }
     if (!(j >= 0 && j < HU.tornadoMs) && run.hTornado) {
       this.tornado.hide();
@@ -9028,10 +9658,10 @@ export class MatchScene extends Phaser.Scene {
     const sx = af.x;
     const sy = af.y - liftPx - (af.hh ?? 60) * 0.3;
     const sr = (af.hh ?? 60) * 1.5;
-    const sphereA = j < coverAt || j >= HU.tornadoMs ? 0 : Math.min(1, (j - coverAt) / 80);
+    const sphereA = apoc || j < coverAt || j >= HU.tornadoMs ? 0 : Math.min(1, (j - coverAt) / 80);
     if (j >= HU.tornadoMs && run.hTornado && !run.hBroke) {
       run.hBroke = true;
-      sphereBreakFx(this, sx, sy, sr, A.ch.depth);
+      if (!apoc) sphereBreakFx(this, sx, sy, sr, A.ch.depth);
       A.ch.setAlpha(1);
       run.hGlow?.hide(); // sale de la esfera con sus colores
       if (run.hPoseOk) A.ch.rematePose(2); // (09-12-2026, usuario) se le ve con el cuadro 3 de golpes-8; el golpe sigue en el 4 y el 5 (impacto)
@@ -9108,7 +9738,8 @@ export class MatchScene extends Phaser.Scene {
       // lanza) y el otro teléfono, que ahora aplica ese golpe al soltar la cinemática, la veía irse hacia el fondo del atacante (FUERA)
       this.netFlushHit();
       // (21-11-2026, usuario) HURACÁN: tras el golpe se queda en el aire con la pose del golpe (frame 7) hasta caer (legendEnd lo suelta)
-      if (run.power === 'hurricane') pl.ch.holdFollowThrough(HURRICANE.finishFrame);
+      if (run.power === 'hurricane' || run.power === 'apocalipsis') pl.ch.holdFollowThrough(HURRICANE.finishFrame); // (14-12-2026) APOCALIPSIS: ahora también remata en el aire
+      // (13-12-2026) APOCALIPSIS: su golpe va en el suelo (el smash termina solo)
       // (21-11-2026, usuario) BOLA DE ENERGÍA: se queda con el frame 9 del swing de la ULTI (raqueta del último golpe) 1 s y luego siguen sus sprites
       else if (run.power === 'energy') pl.ch.holdFollowThrough(ENERGY_RALLY.finishFrame, ENERGY_RALLY.finishHoldMs);
     } else {
@@ -9187,7 +9818,13 @@ export class MatchScene extends Phaser.Scene {
     // el rival se levanta (estaba tendido tras sus estiradas / el golpe de viento)
     this.tweens.killTweensOf(V);
     V.lift = 0;
-    V.ch.resetPose();
+    if (run.power === 'apocalipsis') {
+      // (13-12-2026, usuario) APOCALIPSIS: sigue aturdido y sin raqueta (el dibujo del meteorito) hasta que le llega el golpe real de la ULTI;
+      // quieto mientras tanto. Si el golpe no lo alcanza, se levanta solo (apocVictimTick)
+      const hold = APOCALIPSIS.finalMs + 900;
+      V.stun = Math.max(V.stun, hold / 1000);
+      this.apocVictim = { a: V, until: this.time.now + hold };
+    } else V.ch.resetPose();
     const todo = this.legendTodo;
     this.legendTodo = [];
     for (const f of todo) f();
@@ -9266,10 +9903,28 @@ export class MatchScene extends Phaser.Scene {
     this.fire.hurricaneSpin = 1; // (19-11-2026) por si se cortó en el vuelo del 1.er golpe (bola más grande)
     this.windSphere.hide();
     this.energyCine.setPalette();
+    if (run.power === 'apocalipsis') {
+      // (13-12-2026) tras el último golpe el cráter se desvanece; cortado antes, fuera todo
+      if (cancel || !run.finalFired) this.apoc?.destroy();
+      else this.apoc?.releaseCrater();
+      if (run.camFrom) this.cameras.main.setZoom(run.camFrom.zoom).setScroll(run.camFrom.x, run.camFrom.y); // la cámara vuelve a como estaba
+      this.apoc = null;
+      this.apocHideUi(false); // (14-12-2026) vuelven los controles
+      if (cancel) run.apocStar?.(); // cortado: fuera el brillo rojo del salto
+      run.apocChargeStar?.();
+      run.apocChargeStar = undefined;
+      run.apocRingG?.destroy();
+      run.apocRingG = undefined;
+      this.ball.depthBoost = 0;
+      this.ball.sprite.setVisible(true);
+      this.ball.shadow.setVisible(true);
+      this.legendFade = !!run.apocDark; // (14-12-2026) la oscuridad del salto se va sola
+      if (cancel) (run.att === 'player' ? this.player : this.bot).ch.releaseFollowThrough();
+    }
     {
       const A = run.att === 'player' ? this.player : this.bot;
       // (09-12-2026, usuario) HURACÁN: la caída sigue tras el guion (lift.down1 pasa de endMs), despacio y en el frame 7 del smash hasta tocar el suelo
-      const hurFall = run.power === 'hurricane' && !cancel;
+      const hurFall = (run.power === 'hurricane' || run.power === 'apocalipsis') && !cancel; // (14-12-2026) APOCALIPSIS: también salta
       const landingMs = (run.power === 'helicopter' || hurFall) && !cancel ? Math.max(0, (run.plan.lift?.down1 ?? run.t) - run.t) : 0;
       if (run.power === 'helicopter') {
         A.spin = 0;
@@ -9524,6 +10179,62 @@ export class MatchScene extends Phaser.Scene {
    */
   /** (02-12-2026) botones ocultos mientras el rival vuela ¡A LAS ESTRELLAS! (cada uno con su visibilidad de antes, para devolverla) */
   private skyHidden: { o: Phaser.GameObjects.Components.Visible; was: boolean }[] = [];
+  /**
+   * (14-12-2026, usuario) APOCALIPSIS: mientras dura su cinemática se ocultan los controles (joystick, ESPECIAL, DEFENSIVO, barra del COMBO,
+   * emotes, los botones chicos y el marcador, que tapaba las nubes); cada uno vuelve con la visibilidad que tenía. Los dos teléfonos (también la víctima)
+   */
+  private apocHidden: { o: Phaser.GameObjects.Components.Visible & Partial<Phaser.GameObjects.Components.Alpha>; was: boolean; a: number }[] = [];
+  private apocJoyHidden = false;
+  private apocHudWas = true;
+  /** (14-12-2026) multiplica la opacidad del marcador (el bucle la pone en cada cuadro): para que vuelva SUAVE tras el COMBO dividido */
+  private uiFade = { k: 1 };
+  /** `fadeMs` (14-12-2026, usuario: COMBO dividido) > 0: se van y vuelven SUAVE (alfa) en vez de golpe; el joystick, siempre de golpe */
+  private apocHideUi(on: boolean, fadeMs = 0) {
+    if (on) {
+      if (this.apocHidden.length) return;
+      const list = [this.serveNormalBtn, this.serveSpinBtn, this.dashBtn, this.smashBtn, this.emotes.button, this.surrenderBtn, this.autoBtn, this.comboHud, this.skinBtn, this.rivalComboBtn, this.testBtn, this.duelTestBtn, this.skyMeBtn, this.controlsBackdrop] as unknown as ((Phaser.GameObjects.Components.Visible & Partial<Phaser.GameObjects.Components.Alpha>) | undefined)[];
+      for (const o of list) {
+        if (!o) continue;
+        const a = o.alpha ?? 1;
+        this.apocHidden.push({ o, was: o.visible, a });
+        this.tweens.killTweensOf(o);
+        if (fadeMs > 0 && o.visible && o.setAlpha) this.tweens.add({ targets: o, alpha: 0, duration: fadeMs, onComplete: () => o.setVisible(false).setAlpha?.(a) });
+        else o.setVisible(false);
+      }
+      this.emotes.setVisible(false);
+      this.joy.release();
+      this.joy.setHidden(true);
+      this.apocJoyHidden = true;
+      // (14-12-2026, usuario: "oculta el marcador también: tapa las nubes")
+      this.apocHudWas = this.hud.visible;
+      if (fadeMs > 0) {
+        this.tweens.killTweensOf(this.hud);
+        this.tweens.add({ targets: this.hud, alpha: 0, duration: fadeMs, onComplete: () => this.hud.setVisible(false) });
+      } else this.hud.setVisible(false);
+      return;
+    }
+    for (const h of this.apocHidden) {
+      this.tweens.killTweensOf(h.o);
+      h.o.setVisible(h.was);
+      if (fadeMs > 0 && h.was && h.o.setAlpha) {
+        h.o.setAlpha(0);
+        this.tweens.add({ targets: h.o, alpha: h.a, duration: fadeMs });
+      } else h.o.setAlpha?.(h.a);
+    }
+    this.apocHidden = [];
+    if (this.apocJoyHidden) {
+      this.apocJoyHidden = false;
+      this.joy.setHidden(false);
+      this.emotes.setVisible(true);
+      this.tweens.killTweensOf(this.hud);
+      this.hud.setVisible(this.apocHudWas);
+      if (fadeMs > 0) {
+        this.tweens.killTweensOf(this.uiFade);
+        this.uiFade.k = 0;
+        this.tweens.add({ targets: this.uiFade, k: 1, duration: fadeMs });
+      }
+    }
+  }
   private skyHideUi(on: boolean) {
     if (on) {
       if (this.skyHidden.length) return;
@@ -10214,6 +10925,7 @@ export class MatchScene extends Phaser.Scene {
       decAt: 0,
     };
     this.duel = d;
+    this.comboHud.setVisible(false);
     if (this.cache.audio.exists('vs')) this.sound.play('vs', { volume: 0.7 }); // (27-11-2026, usuario) al aparecer las 2 miradas: sonido de aparición
     this.duelHideButtons(true); // (26-11-2026, usuario) sin RENDIRSE, EMOTES ni AUTO durante el duelo
     this.duelControls(true); // (09-12-2026, usuario) ni joystick ni botones hasta el globo máximo
@@ -11400,6 +12112,9 @@ export class MatchScene extends Phaser.Scene {
     // en red, un saque / lanzamiento del rival puede adelantar el punto: la llamada retrasada ya no hace nada
     if (this.net && this.phase !== 'pointover' && this.phase !== 'intro') return;
     this.resetRallyClock();
+    // (12-12-2026, usuario) punto nuevo: ningún brillo de ESTRELLA del punto anterior sigue en la cancha (al completar la barra o al activar el COMBO)
+    this.stopAllStarGlows();
+    this.clearComboWhite();
     // (27-11-2026, usuario) ESPECIAL pulsado tras sacar (falta, o con el punto ya decidido) que no salió: se desarma al volver a sacar
     // (también su sonido de carga, que seguía sonando)
     this.disarmUnusedSmash();
@@ -14555,7 +15270,7 @@ export class MatchScene extends Phaser.Scene {
       callback: () => {
         for (let i = 0; i < 2; i++) {
           const p = this.add.circle(f.sx + rand(-h * 0.22, h * 0.22), f.sy - rand(0, 6), rand(1.5, 3), Phaser.Math.RND.pick([0xffffff, 0xffd23f, 0xff9a3a, col]), 1)
-            .setDepth(depth + 1).setBlendMode(Phaser.BlendModes.ADD);
+            .setDepth(depth + 1).setBlendMode(Phaser.BlendModes.ADD).setData('starOf', a.ch); // (14-12-2026) fuera del panel de arriba del COMBO dividido
           this.tweens.add({ targets: p, x: p.x + rand(-h * 0.35, h * 0.35), y: p.y - rand(h * 0.15, h * 0.45), alpha: 0, scale: 0.3, duration: rand(220, 380), ease: 'Quad.easeOut', onComplete: () => p.destroy() });
         }
       },
@@ -14566,7 +15281,7 @@ export class MatchScene extends Phaser.Scene {
       loop: true,
       callback: () => {
         const r = rand(7, 12) * (h / 120);
-        const q = this.add.circle(f.sx + rand(-h * 0.18, h * 0.18), f.sy - rand(0, 8), r, Phaser.Math.RND.pick([0xb9b2ad, 0xd8d2cc, 0x8e8782]), 0.55).setDepth(depth);
+        const q = this.add.circle(f.sx + rand(-h * 0.18, h * 0.18), f.sy - rand(0, 8), r, Phaser.Math.RND.pick([0xb9b2ad, 0xd8d2cc, 0x8e8782]), 0.55).setDepth(depth).setData('starOf', a.ch);
         const dist = rand(50, 90) * (h / 120);
         this.tweens.add({ targets: q, x: q.x + bx * dist + rand(-8, 8), y: q.y + by * dist - rand(4, 14), scale: rand(2, 2.8), alpha: 0, duration: rand(520, 760), ease: 'Sine.easeOut', onComplete: () => q.destroy() });
       },
@@ -19329,7 +20044,8 @@ export class MatchScene extends Phaser.Scene {
     this.setAmbientPaused((this.guide === 'spin' && !!this.l2Freeze) || (!!this.spKind() && (this.spSt === 'approach' || this.spSt === 'hold' || this.spSt === 'defwait' || this.spSt === 'approach2')) || g4Pause || this.l2AimPause === 'on' || this.l2AimPause === 'wait' || (!!this.guide && !!this.guideDim?.visible));
     // (25-11-2026, usuario) el marcador se ve siempre, salvo con el oscurecido de una instrucción
     const hudA = this.g6Zoom() || this.comboPause?.gesture ? 0 : this.guideDim?.visible ? 0.3 : 1; // (cambio 897) al deslizar la figura del COMBO, sin marcador // (27-11-2026, usuario) nivel 6: en el zoom al rival, sin marcador
-    if (this.hud.alpha !== hudA) this.hud.setAlpha(hudA);
+    const hudAK = hudA * this.uiFade.k; // (14-12-2026) vuelve suave tras el COMBO dividido
+    if (this.hud.alpha !== hudAK) this.hud.setAlpha(hudAK);
     if (text === this.guideNotice) return;
     this.guideNotice = text;
     this.guideText ??= this.add.text(this.scale.width / 2, 320, '', { ...textStyle(27, '#fff3bb'), align: 'center', wordWrap: { width: this.scale.width - 56 } }).setOrigin(0.5).setScrollFactor(0).setDepth(6070);
@@ -19684,7 +20400,8 @@ export class MatchScene extends Phaser.Scene {
     const comboVisible = this.comboOn() && (this.playerCombo.energy < COMBO.max || this.comboReadyPending) && !this.playerCombo.used && !this.serveUiOn();
     // Durante el drenaje, `ComboHud` se mantiene visible por sí mismo hasta que la última
     // fracción de energía sale; no lo apagamos antes desde el bucle principal.
-    if (!this.comboHud.isAbsorbing) this.comboHud.setVisible((comboVisible || (this.g9cPoint() && (this.g9cSt === 'intro' || this.g9cSt === 'fly'))) && !(this.g9cPoint() && this.g9cSt === 'serve') && !this.skyHidden.length); // (02-12-2026) nivel 9, P1: presenta la barra antes de cargarla // (02-12-2026) oculto mientras el rival vuela
+    if (this.duel) this.comboHud.setVisible(false);
+    else if (!this.comboHud.isAbsorbing) this.comboHud.setVisible((comboVisible || (this.g9cPoint() && (this.g9cSt === 'intro' || this.g9cSt === 'fly'))) && !(this.g9cPoint() && this.g9cSt === 'serve') && !this.skyHidden.length && !this.apocHidden.length); // (02-12-2026) nivel 9, P1: presenta la barra antes de cargarla // (02-12-2026) oculto mientras el rival vuela
     if (this.comboPause) {
       this.flu.lastFrame = 0; // (02-12-2026, log) la pausa del COMBO (1 s, a propósito) no cuenta como tirón: salía como jank de ~1 s
       this.flu.at = 0;
@@ -19723,6 +20440,7 @@ export class MatchScene extends Phaser.Scene {
       this.tickRallyClock(deltaMs / 1000);
     }
     this.ultiTick(); // ULTI en juego
+    this.apocVictimTick(); // (13-12-2026) APOCALIPSIS: la víctima aturdida por el meteorito hasta el golpe real
     this.tickPowerUiDim(); // (usuario) controles atenuados mientras se ve un poder (sin ULTI contra ULTI): se libera cuando su golpe se resolvió
     // cinemática del SMASH: el partido queda congelado (física, jugadores, IA, relojes); solo se animan sus efectos
     if (this.cine.active) {
@@ -21088,7 +21806,25 @@ export class MatchScene extends Phaser.Scene {
    * pasando por encima (RACKET_LOSS.pickR) y vuelve sola al empezar el punto siguiente. `at` = dónde cae (red: lo
    * decide el teléfono del que la pierde).
    */
+  /**
+   * (13-12-2026) APOCALIPSIS: tras el último golpe la víctima sigue con el aturdido del meteorito (sin raqueta de dibujo) hasta que le llega el
+   * golpe real (loseRacket pone la de verdad). Si no la alcanza, se levanta al pasar el tiempo.
+   */
+  private apocVictimTick() {
+    const v = this.apocVictim;
+    if (!v) return;
+    if (v.a.racket || this.phase !== 'rally') {
+      this.apocVictim = null;
+      if (this.phase !== 'rally') v.a.ch.resetPose();
+      return;
+    }
+    if (this.time.now < v.until) return;
+    this.apocVictim = null;
+    v.a.ch.resetPose();
+  }
+
   private loseRacket(a: Actor, at?: { x: number; y: number }) {
+    a.ch.dropThrownRacket(); // (13-12-2026) la que tiró el dibujo del aturdido (APOCALIPSIS) se cambia por la de verdad
     this.clearRacket(a);
     a.ch.setNoRacket(true); // reposo y carrera sin raqueta (si la hoja los trae) hasta recogerla
 
@@ -23426,6 +24162,8 @@ export class MatchScene extends Phaser.Scene {
       const power = a.data?.power;
       this.netRivalInferno = isInfernoPower(power) ? power : null;
       // (17-11-2026) su ULTI LEGENDARIA: la cinemática extra (mismo guion, espejado)
+      // (13-12-2026) APOCALIPSIS: legendaria (su guion, espejado); sus imágenes se piden ya si no estaban (el meteorito sale segundos después)
+      if (power === 'apocalipsis') ensureApocalipsisArt(this);
       if (isInfernoPower(power) && isLegendaryInferno(power)) this.netRemoteLegend(a.data);
       else this.netRemoteInfernoCine(a.data);
     }

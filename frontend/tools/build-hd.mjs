@@ -60,8 +60,8 @@ mkdirSync(TMP, { recursive: true });
 // (18-11-2026, usuario) `point-sad` = reacción TRISTE al perder un punto (se alterna con point-lost, el enojado): `<pack>-extras-5`
 const NEW_CLIPS = {
   'walk-intro': { json: 'extra', fps: 8, loop: true },
-  // Paso corto de NXO rival: anticipación progresiva hasta el primer paso de carrera.
-  'walk-short': { json: 'extra', fps: 12, loop: false, grid: [3, 2], sequence: [0, 1, 2, 3, 4], standRatio: 1.31 },
+  // Paso corto aprobado de NXO rival; termina repitiendo la guardia antes de correr.
+  'walk-short': { json: 'extra', fps: 12, loop: false, grid: [4, 1], sequence: [0, 1, 2, 3, 0], standRatio: 1.31 },
   'victory-big': { json: 'extra', fps: 10, loop: false },
   'point-sad': { json: 'extra', fps: 8, loop: false },
   // (18-11-2026, usuario) 3.ª reacción al perder punto: incrédulo (manos a la cadera, mira al cielo): `<pack>-reacciones-4`

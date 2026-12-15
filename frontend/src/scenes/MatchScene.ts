@@ -109,7 +109,6 @@ import { type BotKit, botKitFor, randomBotKit, randomDoublesKits } from '../ai/b
 import { ZONE_SKINS, isZoneSkin, zoneSkinOf } from '../domain/zoneSkins';
 import { NetView } from '../fx/NetView';
 import { applyCharColor, devCharColor } from '../fx/CharColorFx';
-import { charColorOf } from '../domain/charColors';
 import { type UnlockKey, isUnlocked, unlockLabel } from '../domain/unlocks';
 import { queueAmbientBird, spawnAmbientBird } from '../fx/AmbientBird';
 import { racketSwingFx } from '../fx/racketSwingFx';

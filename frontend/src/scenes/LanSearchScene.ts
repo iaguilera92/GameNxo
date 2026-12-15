@@ -19,7 +19,6 @@ import { queueNxoSpriteLoads, sheetsOf } from '../objects/NxoActor';
 import { lastSinglesAmbiente, queueAmbiente } from '../view/CourtView';
 import type { SkinId } from '../characters/skins';
 import { getProfile } from '../logic/Profile';
-import { charColorOf } from '../domain/charColors';
 import { connect } from '../net/NetClient';
 import { clearMatchStage, markMatchStage } from '../debug/crashWatch';
 import { SINGLES_SEARCH_MS } from '../net/config';

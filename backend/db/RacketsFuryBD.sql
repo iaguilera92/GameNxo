@@ -7,7 +7,7 @@
 -- Se puede ejecutar más de una vez: crea solo lo que falta y NO pisa filas que ya existen (los precios cambiados en la BD se conservan).
 -- Si la BD se creó con una versión anterior de este script, la sección 8 le agrega primero las columnas nuevas.
 --
--- 70 tablas. Datos iniciales:
+-- 72 tablas. Datos iniciales:
 --   rarezas                       5
 --   personajes_pasivas            5
 --   personajes                   11
@@ -37,12 +37,13 @@
 --   cofres_premios                3
 --   login_diario_premios          7
 --   maestria_premios             10
+--   defensivo_evolucion_niveles    5
 --   tienda_rotacion               6
 --   regalos_amigos_opciones      10
 --   tienda_regalo_opciones        6
 --   paquetes_dinero               6
 --   productos_tienda            128
---   configuracion                18
+--   configuracion                19
 -- =====================================================================================================================
 
 begin;
@@ -355,6 +356,14 @@ create table if not exists public.maestria_premios (
   color_id text references public.colores_personaje(id)
 );
 
+create table if not exists public.defensivo_evolucion_niveles (
+  nivel integer primary key check (nivel >= 1),
+  usos_nivel integer not null check (usos_nivel >= 1),
+  usos_acumulados integer not null check (usos_acumulados >= 1),
+  xp integer not null default 0 check (xp >= 0),
+  dinero integer not null default 0 check (dinero >= 0),
+  da_evolucion boolean not null default false
+);
 create table if not exists public.tienda_rotacion (
   tipo text primary key check (tipo in ('ability', 'skin', 'style', 'inferno', 'charge', 'defensive', 'smash', 'emote', 'color', 'zone')),
   horas integer not null check (horas in (12, 24)),
@@ -472,6 +481,14 @@ create table if not exists public.usuarios_maestria_premios (
   primary key (usuario_id, personaje_id, nivel)
 );
 
+create table if not exists public.usuarios_defensivo_evolucion (
+  usuario_id uuid not null references public.usuarios(id) on delete cascade,
+  defensivo_id text not null references public.defensivos(id),
+  usos integer not null default 0 check (usos >= 0),
+  nivel_cobrado integer not null default 0 check (nivel_cobrado >= 0),
+  activa boolean not null default false check (not activa or nivel_cobrado >= 5),
+  primary key (usuario_id, defensivo_id)
+);
 create table if not exists public.usuarios_zona (
   usuario_id uuid primary key references public.usuarios(id) on delete cascade,
   rayos integer not null default 0 check (rayos >= 0)
@@ -927,6 +944,7 @@ alter table public.cofres enable row level security;
 alter table public.cofres_premios enable row level security;
 alter table public.login_diario_premios enable row level security;
 alter table public.maestria_premios enable row level security;
+alter table public.defensivo_evolucion_niveles enable row level security;
 alter table public.tienda_rotacion enable row level security;
 alter table public.regalos_amigos_opciones enable row level security;
 alter table public.tienda_regalo_opciones enable row level security;
@@ -938,6 +956,7 @@ alter table public.usuarios_equipamiento enable row level security;
 alter table public.usuarios_reacciones enable row level security;
 alter table public.usuarios_personajes enable row level security;
 alter table public.usuarios_maestria_premios enable row level security;
+alter table public.usuarios_defensivo_evolucion enable row level security;
 alter table public.usuarios_zona enable row level security;
 alter table public.usuarios_tutorial enable row level security;
 alter table public.usuarios_misiones enable row level security;
@@ -971,7 +990,7 @@ declare
   t text;
   f text;
 begin
-  foreach t in array array['usuarios', 'usuarios_identidades', 'sesiones', 'rarezas', 'personajes_pasivas', 'personajes', 'items', 'mascotas', 'especiales', 'defensivos', 'ultis', 'efectos_carga', 'estilos_pelota', 'colores_personaje', 'estilos_zona', 'ligas', 'ligas_economia', 'ligas_premios_posicion', 'marcos_perfil', 'niveles', 'desbloqueos', 'misiones', 'misiones_tutorial_niveles', 'eventos', 'eventos_retos', 'pase_temporadas', 'pase_recompensas', 'ruleta_premios', 'cofres', 'cofres_premios', 'login_diario_premios', 'maestria_premios', 'tienda_rotacion', 'regalos_amigos_opciones', 'tienda_regalo_opciones', 'paquetes_dinero', 'productos_tienda', 'configuracion', 'usuarios_items', 'usuarios_equipamiento', 'usuarios_reacciones', 'usuarios_personajes', 'usuarios_maestria_premios', 'usuarios_zona', 'usuarios_tutorial', 'usuarios_misiones', 'usuarios_eventos', 'usuarios_pase', 'usuarios_pase_recompensas', 'usuarios_ruleta', 'usuarios_ruleta_giros', 'usuarios_cofre', 'usuarios_login_diario', 'usuarios_tienda_ofertas', 'usuarios_tienda_cambios', 'usuarios_modo_riesgo', 'usuarios_estadisticas', 'usuarios_partidas_pagadas', 'usuarios_rivales_recientes', 'usuarios_ranked', 'usuarios_liga_2v2', 'ranking_semanal', 'partidas_pendientes', 'transacciones', 'anuncios_recompensas', 'usuarios_ganancias', 'amigos', 'amigos_solicitudes', 'amigos_regalos', 'reportes_errores'] loop
+  foreach t in array array['usuarios', 'usuarios_identidades', 'sesiones', 'rarezas', 'personajes_pasivas', 'personajes', 'items', 'mascotas', 'especiales', 'defensivos', 'ultis', 'efectos_carga', 'estilos_pelota', 'colores_personaje', 'estilos_zona', 'ligas', 'ligas_economia', 'ligas_premios_posicion', 'marcos_perfil', 'niveles', 'desbloqueos', 'misiones', 'misiones_tutorial_niveles', 'eventos', 'eventos_retos', 'pase_temporadas', 'pase_recompensas', 'ruleta_premios', 'cofres', 'cofres_premios', 'login_diario_premios', 'maestria_premios', 'defensivo_evolucion_niveles', 'tienda_rotacion', 'regalos_amigos_opciones', 'tienda_regalo_opciones', 'paquetes_dinero', 'productos_tienda', 'configuracion', 'usuarios_items', 'usuarios_equipamiento', 'usuarios_reacciones', 'usuarios_personajes', 'usuarios_maestria_premios', 'usuarios_defensivo_evolucion', 'usuarios_zona', 'usuarios_tutorial', 'usuarios_misiones', 'usuarios_eventos', 'usuarios_pase', 'usuarios_pase_recompensas', 'usuarios_ruleta', 'usuarios_ruleta_giros', 'usuarios_cofre', 'usuarios_login_diario', 'usuarios_tienda_ofertas', 'usuarios_tienda_cambios', 'usuarios_modo_riesgo', 'usuarios_estadisticas', 'usuarios_partidas_pagadas', 'usuarios_rivales_recientes', 'usuarios_ranked', 'usuarios_liga_2v2', 'ranking_semanal', 'partidas_pendientes', 'transacciones', 'anuncios_recompensas', 'usuarios_ganancias', 'amigos', 'amigos_solicitudes', 'amigos_regalos', 'reportes_errores'] loop
     if exists (select 1 from pg_roles where rolname = 'anon') then
       execute format('revoke all on table public.%I from anon', t);
     end if;
@@ -1051,6 +1070,8 @@ comment on table public.usuarios_equipamiento is 'Lo que lleva puesto cada jugad
 comment on table public.usuarios_reacciones is 'Reacciones equipadas. personaje_id = * es la selección compartida por todos los personajes.';
 comment on table public.usuarios_personajes is 'Progreso por personaje: puntos de maestría y atributos de la ZONA.';
 comment on table public.usuarios_maestria_premios is 'Premios de maestría alcanzados (cobrado_en null = por cobrar).';
+comment on table public.defensivo_evolucion_niveles is 'EVOLUCIÓN DEL DEFENSIVO: los 5 niveles (usos, EXP y dinero al cobrar; el último da la evolución).';
+comment on table public.usuarios_defensivo_evolucion is 'Usos de cada defensivo, nivel de evolución cobrado y si la evolución está activada.';
 comment on table public.usuarios_zona is 'Rayos de la ZONA de la cuenta (se gastan en los atributos de cada personaje).';
 comment on table public.usuarios_tutorial is 'Avisos del tutorial ya vistos.';
 comment on table public.usuarios_misiones is 'Misiones del tutorial ya cumplidas (las del partido no se guardan: se cobran al terminar).';
@@ -1784,6 +1805,15 @@ insert into public.maestria_premios (nivel, puntos_necesarios, monedas, monedas_
   (10, 158, 750, 45, 20, false, 'dorado')
 on conflict do nothing;
 
+-- defensivo_evolucion_niveles (5)
+insert into public.defensivo_evolucion_niveles (nivel, usos_nivel, usos_acumulados, xp, dinero, da_evolucion) values
+  (1, 10, 10, 100, 0, false),
+  (2, 20, 30, 200, 0, false),
+  (3, 30, 60, 300, 2, false),
+  (4, 40, 100, 400, 0, false),
+  (5, 50, 150, 500, 5, true)
+on conflict do nothing;
+
 -- tienda_rotacion (6)
 insert into public.tienda_rotacion (tipo, horas, cantidad, item_fijo_id, siempre_contador, precio_cambio) values
   ('skin', 24, 2, null, true, 100),
@@ -1960,7 +1990,7 @@ insert into public.productos_tienda (id, tipo_tienda, entrega, variante, item_id
   ('cambio_nombre', 'consumible', 'cambio_nombre', 'normal', null, null, null, 'Cambio de nombre', 'Cambia tu nombre de usuario', 19990, false, false, true)
 on conflict do nothing;
 
--- configuracion (18)
+-- configuracion (19)
 insert into public.configuracion (clave, valor, descripcion) values
   ('reinicio_diario', '{"zona_horaria":"America/Santiago","hora":23,"minuto":59}'::jsonb, 'Corte del día del juego (ruleta, premio diario, Tienda, semanas): 23:59 hora de Chile.'),
   ('progresion', '{"nivel_maximo":20,"xp_victoria":190,"xp_derrota":95,"xp_rendicion":0,"monedas_victoria":50,"monedas_derrota":10,"monedas_rendicion":0}'::jsonb, 'EXP y monedas por partido 1v1 (la EXP de cada nivel está en niveles).'),
@@ -1975,6 +2005,7 @@ insert into public.configuracion (clave, valor, descripcion) values
   ('ranked', '{"premio_mult":2,"apuestas":[1,2],"bono_rendicion":0.5,"tamano_tabla":100,"descenso_mensual":false,"bots_cuentan_para_premios":false,"cofre_semanal_dinero":{"min":3,"max":10}}'::jsonb, 'Ranked 1v1 (entrada y premio de cada liga en ligas_economia) y liga 2v2: apuestas x1 / x2, tabla de 100, cofre de fin de semana (dinero al azar), descenso mensual en pausa. Con servidor los bots no quitan premios por posición (D7).'),
   ('modo_riesgo', '{"duracion_min":10,"multiplicador":2,"dia":"lunes"}'::jsonb, 'MODO RIESGO x2: una vez por semana, los lunes.'),
   ('maestria', '{"desde_nivel_cuenta":1,"nivel_maximo":10,"valor_por_nivel":0.01,"sorpresa_reacciones":["happy","cool","wow","cry","furious","laugh2","nervous","heartbreak"],"sorpresa_duplicado_dinero":3}'::jsonb, 'Maestrías: +1 % de pasiva por nivel; reacciones posibles en la SORPRESA del nivel 5.'),
+  ('defensivo_evolucion', '{"carga_partido":4,"tope_usos_partido":40}'::jsonb, 'EVOLUCIÓN DEL DEFENSIVO: defensivos usados en un partido para cargar la evolución y tope de usos que cuenta un partido.'),
   ('premio_diario', '{"primer_premio":{"monedas":500,"dinero":5}}'::jsonb, 'El PRIMER premio diario (guía del nivel 3) es siempre este.'),
   ('apuesta_tutorial', '{"desde_nivel":10,"entrada":100,"premio":200}'::jsonb, 'Apuesta de los partidos del tutorial.'),
   ('mascotas', '{"liga_desbloqueo":"silver"}'::jsonb, 'Las MASCOTAS se abren al llegar a esta liga (1v1 o 2v2).'),
@@ -2016,6 +2047,7 @@ union all select 'cofres' as tabla, count(*) as filas from public.cofres
 union all select 'cofres_premios' as tabla, count(*) as filas from public.cofres_premios
 union all select 'login_diario_premios' as tabla, count(*) as filas from public.login_diario_premios
 union all select 'maestria_premios' as tabla, count(*) as filas from public.maestria_premios
+union all select 'defensivo_evolucion_niveles' as tabla, count(*) as filas from public.defensivo_evolucion_niveles
 union all select 'tienda_rotacion' as tabla, count(*) as filas from public.tienda_rotacion
 union all select 'regalos_amigos_opciones' as tabla, count(*) as filas from public.regalos_amigos_opciones
 union all select 'tienda_regalo_opciones' as tabla, count(*) as filas from public.tienda_regalo_opciones

@@ -183,8 +183,9 @@ import { SlowDashCtl } from './match/powers/SlowDashCtl';
 import { MeteorCtl } from './match/powers/MeteorCtl';
 import { DefDim } from './match/powers/DefDim';
 import { SamuraiCtl } from './match/powers/SamuraiCtl';
+import { DefensiveEvoCtl } from './match/powers/DefensiveEvoCtl';
 import { endPowerFx } from './match/powers/endPowerFx';
-import { RIVAL_SIZE_K } from './match/constants';
+import { RIVAL_SIZE_K, CONTACT_NEAR, NET_SPECIAL_SPEED_K, COMBO_ARMED_GLOW_MS } from './match/constants';
 import { inInnerCircle } from './match/rally/innerCircle';
 import { HurricaneCtl } from './match/powers/HurricaneCtl';
 import { DogDefenseCtl } from './match/powers/DogDefenseCtl';
@@ -1320,7 +1321,7 @@ export class MatchScene extends Phaser.Scene {
   /** en red: poder del último SMASH del rival (llega en 'smash-armed' / 'smash-cine') */
   private netRivalSmashEl: SmashPower = 'fire';
   /** red de tenis dibujada (fx/NetView.ts): ondula y suena cuando la pelota pega o roza la cinta */
-  private netView!: NetView;
+  netView!: NetView;
   private readonly netCrossing: NetCrossing = { y: 0 };
   /** modo BOT: defensivo, especial, ulti y carga según su personaje (ai/botKit.ts: Mai = destello/hielo/tulipán, Nxo = dash/fuego) */
   botKit: BotKit = botKitFor('nxo');
@@ -1980,6 +1981,7 @@ export class MatchScene extends Phaser.Scene {
     }
     this.tutDirector.resetMatch(); // (paso 6, B4) siempre, como antes (deja los niveles en su valor de partida)
     this.resetMatchSlowDash();
+    this.defEvoCtl.resetMatch(); // (15-12-2026) usos y carga de la EVOLUCIÓN DEL DEFENSIVO
     this.tutDirector.resetMatchUi();
     this.serveControlsOn = false;
     this.finaleBall = null; // (la escena se reutiliza entre partidos)
@@ -3906,7 +3908,7 @@ export class MatchScene extends Phaser.Scene {
     this.comboHud.setEnergy(this.playerCombo.energy);
     this.comboArmed = kind;
     // Confirmación inmediata del doble toque: solo el pulso de activación (pulso.m4a).
-    this.starGlow(this.player, COMBO.gesturePauseMs);
+    this.starGlow(this.player, kind === 'agility' && this.lastHitter === 'player' ? COMBO_ARMED_GLOW_MS : COMBO.gesturePauseMs); // (15-12-2026, usuario) AGILIDAD armada ANTES de que llegue la pelota: queda ACTIVADA (brillo de estrella) hasta usarla, como el ESPECIAL armado
     const passive = this.passiveFor(this.player);
     const pp = pointer ? { x: pointer.x, y: pointer.y } : (() => { const p = project(this.player.x, this.player.y); return { x: p.sx, y: p.sy - 48 }; })();
     this.comboActivatePulse(pp.x, pp.y, passive?.color ?? 0xffffff);
@@ -5547,6 +5549,7 @@ export class MatchScene extends Phaser.Scene {
     }
     const ok = this.activateDash();
     if (ok) this.ev?.mark('defensive');
+    if (ok) this.defEvoCtl.onDefensiveUsed(); // (15-12-2026) cuenta el uso (evolución del defensivo)
     if (ok) this.clearDefFail('player');
     if (!ok && !guided && !(this.net2 && petOfDefensive(getProfile().defensive))) this.defFail('player', why);
     return ok;
@@ -9777,6 +9780,7 @@ export class MatchScene extends Phaser.Scene {
         ...(this.botRank ? { botRank: this.botRank } : {}), // (09-12-2026) y con el mismo nivel
         ...(this.doubles ? { likes: this.likeData(), doubles: { allyName: this.allyName, rival2Name: this.rival2Name, duo: this.duo ?? undefined }, pointStats: this.bot === this.rivalActors[1] ? { ...this.pointStats, r1: this.pointStats.r2, r2: this.pointStats.r1 } : { ...this.pointStats } } : {}),
         lan: !!this.net,
+        ...(this.defEvoCtl.report() ? { defUses: this.defEvoCtl.report() } : {}), // (15-12-2026) usos de DEFENSIVO del partido (evolución)
         // MISIONES POR PARTIDA cumplidas (MatchEndScene las paga en ADICIONALES); en 2v2 no hay
         // (08-12-2026, usuario) EVENTOS: sin misiones; el resumen de retos y errores
         ...(this.ev ? { eventos: { map: this.ev.map, summary: this.ev.summary(), ambiente: this.ambienteKey } } : { missions: [...this.missions.done] }), // (23-11-2026, usuario) también en el 2v2: sección ADICIONALES al final del resultado
@@ -10203,7 +10207,7 @@ export class MatchScene extends Phaser.Scene {
     }
     return false;
   }
-  atContact(a: Actor, s: BallState, near = 0.45) {
+  atContact(a: Actor, s: BallState, near = CONTACT_NEAR) {
     // (03-12-2026, auditoría) TÚ (de espaldas, cerca de la cámara): el contacto se mide a la altura de tus pies (la raqueta 15 por delante,
     // como reachDist, dejaba la pelota ~100 px de pantalla por delante del dibujo al golpear)
     const dist = (b: { x: number; y: number }) => (a === this.player ? Math.hypot(b.x - (a.x + a.dir * 2), (b.y - a.y) * 1.25) : this.reachDist(a, b as BallState));
@@ -10539,6 +10543,7 @@ export class MatchScene extends Phaser.Scene {
    */
   startComboAgilityCine(c: { t: number; x: number; y: number; z: number }) {
     const pl = this.player;
+    this.stopStarGlow(pl); // (15-12-2026) ya se usa: fuera el brillo de AGILIDAD armada
     const side = c.y > pl.y ? 1 : -1;
     const tx = clamp(c.x - pl.dir * 12, P_X[0], P_X[1]);
     const ty = clamp(c.y - side * 26, Y_MIN, Y_MAX);
@@ -10907,7 +10912,7 @@ export class MatchScene extends Phaser.Scene {
       if (far && this.reachDist(this.player, s0) > HIT_RANGE && !this.atContact(this.player, s0)) return; // aún viene hacia él: espera
       if (far) this.snapToBall(this.player, true);
       // La nueva figura aparece solo con el personaje ya colocado frente a la pelota, justo antes del contacto.
-      if (!this.atContact(this.player, this.ball.s, 0.55)) return;
+      if (!this.atContact(this.player, this.ball.s, CONTACT_NEAR)) return;
       if (this.startComboPause(this.player, (target) => this.playerHit(false, false, spin ? { target, ...spinAim() } : { target }), this.comboArmed === 'precision')) return;
     }
     // PUNTO ÉPICO: devolución del DASH (defensivo) o de un ESPECIAL / ULTI del rival
@@ -11043,7 +11048,7 @@ export class MatchScene extends Phaser.Scene {
         else ty = Math.abs(aimX) > 0.3 ? LAT_C + Math.sign(aimX) * rand(0.7, 0.92) * (HALF_W - 30) : LAT_C + rand(-0.08, 0.08) * HALF_W;
       }
       // multiplicadores una sola vez (el potenciado del globo solo existe armando el SMASH normal)
-      speed = SHOT_SPEED * SMASH_SPEED_MULT * (inferno ? INFERNO.speedMult : superHit ? LOB_SMASH.powerMult : 1);
+      speed = SHOT_SPEED * SMASH_SPEED_MULT * (inferno ? INFERNO.speedMult : superHit ? LOB_SMASH.powerMult : 1) * (shortSpecial ? NET_SPECIAL_SPEED_K : 1); // (15-12-2026, usuario) ESPECIAL en la red: +30 %
       margin = 6;
     } else if (remate && rs) {
       // REMATE con cámara lenta: al cuadro elegido; SMASH! = más fuerte
@@ -11286,6 +11291,7 @@ export class MatchScene extends Phaser.Scene {
     if (!power && this.smashArmed) this.ball.setIgnited(false);
     this.ball.setKind(kind, charged || remate, this.trailLook);
     if (spinCombo) this.ball.setComboSpin(true);
+    if ((forced || aerialDefensive) && !power && this.defEvoCtl.takeCharge()) this.defEvoCtl.shapeReturn(s); // (15-12-2026, usuario) EVOLUCIÓN: pega en la red y cae una cortita
     if (comboKind === 'precision') this.ball.setComboPrecision(true); // (03-12-2026, usuario) estela morada de PRECISIÓN
     // (usuario) figura al 100 %: rastro de la ESTRELLA (el color del COMBO); si no, del color de la pasiva
     if (comboKind) this.ball.setComboTrail(passiveOf(getPlayer().equipped.skin)?.color ?? 0xffffff, this.comboGesturePerfect);
@@ -13099,6 +13105,7 @@ export class MatchScene extends Phaser.Scene {
   readonly defDimCtl = new DefDim(this);
   /** (paso 9) SAMURAI */
   readonly samuraiCtl = new SamuraiCtl(this);
+  readonly defEvoCtl = new DefensiveEvoCtl(this); // (15-12-2026) EVOLUCIÓN DEL DEFENSIVO
   /** (paso 9) HURACÁN (y HELICÓPTERO) */
   readonly hurricaneCtl = new HurricaneCtl(this);
   /** (paso 9) DEFENSA DEL PERRO */
@@ -13646,6 +13653,7 @@ export class MatchScene extends Phaser.Scene {
           this.netView.brush(crossing.y, Math.hypot(this.ball.s.vx, this.ball.s.vy));
           if (this.serving && this.phase === 'rally' && !this.doingGuidePoint()) this.serveLet = true;
         }
+        this.defEvoCtl.onSubstep(px, pvx); // (15-12-2026) la devolución evolucionada pega en la red
         this.contactClock = this.simClock + ((i + 1) * dt) / sub; // instante del contacto si golpea en este subpaso
         if (ev === 'bounce' && this.rallyOutMarkPending) {
           this.rallyOutMarkPending = false;
@@ -16291,6 +16299,7 @@ export class MatchScene extends Phaser.Scene {
    * y luego cambian de lugar; SUPERSALTO = salto en parábola con estela y caída con onda de choque.
    */
   private netRemoteDefensive(d: ActionMsg['data']) {
+    if (d?.kind === 'evo') return this.defEvoCtl.netRemoteEvo(); // (15-12-2026) su devolución evolucionada: la red también la sacude aquí
     if (d?.kind) this.diagDef = { kind: String(d.kind), at: performance.now() };
     if (d?.kind === 'flash') {
       this.netRemoteFlash(this.bot, d);

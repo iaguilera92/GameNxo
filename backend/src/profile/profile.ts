@@ -141,6 +141,8 @@ export interface Perfil {
   login_diario?: LoginPerfil | null;
   /** (cambio 822) PREMIOS DE MAESTRÍA alcanzados (cobrados o por cobrar) */
   maestria_premios?: MaestriaPremioPerfil[];
+  /** (15-12-2026) EVOLUCIÓN DEL DEFENSIVO (usuarios_defensivo_evolucion): la cuenta el servidor al pagar cada partido */
+  defensivo_evolucion?: DefensivoEvolucionPerfil[];
   /** (cambio 823) CAMBIO de ofertas de la Tienda de la semana (usuarios_tienda_cambios). Opcional */
   tienda_cambios?: { semana: string; tipos: string[] } | null;
   /** (cambio 824) ESTADÍSTICAS por modo. La app solo puede mandar los modos contra bots (MODOS_ESTADISTICA_APP); el GET trae todos */
@@ -195,6 +197,12 @@ export interface LoginPerfil {
   dias_cobrados: number[];
   ultimo_cobro: string | null;
   anuncio_dia: string | null;
+}
+export interface DefensivoEvolucionPerfil {
+  defensivo_id: string;
+  usos: number;
+  nivel_cobrado: number;
+  activa: boolean;
 }
 export interface MaestriaPremioPerfil {
   personaje_id: string;
@@ -452,8 +460,8 @@ function validatePaseGanancias(r: Record<string, unknown>, cat: Catalog): Pick<P
 }
 
 /** (cambio 822) ruleta, cofre, premio diario y premios de maestría; cada parte solo si vino */
-function validateDiarios(r: Record<string, unknown>, cat: Catalog): Pick<Perfil, 'ruleta' | 'cofre' | 'login_diario' | 'maestria_premios' | 'tienda_cambios' | 'estadisticas' | 'partidas_pagadas'> {
-  const out: Pick<Perfil, 'ruleta' | 'cofre' | 'login_diario' | 'maestria_premios' | 'tienda_cambios' | 'estadisticas' | 'partidas_pagadas'> = {};
+function validateDiarios(r: Record<string, unknown>, cat: Catalog): Pick<Perfil, 'ruleta' | 'cofre' | 'login_diario' | 'maestria_premios' | 'defensivo_evolucion' | 'tienda_cambios' | 'estadisticas' | 'partidas_pagadas'> {
+  const out: Pick<Perfil, 'ruleta' | 'cofre' | 'login_diario' | 'maestria_premios' | 'defensivo_evolucion' | 'tienda_cambios' | 'estadisticas' | 'partidas_pagadas'> = {};
   if (r.ruleta !== undefined) {
     if (r.ruleta === null) out.ruleta = null;
     else {
@@ -561,6 +569,17 @@ function validateDiarios(r: Record<string, unknown>, cat: Catalog): Pick<Perfil,
       if (seen.has(k)) fail('maestria_premios.nivel', `repetido: ${k}`);
       seen.add(k);
       return { personaje_id, nivel, cobrado: bool(x.cobrado, 'maestria_premios.cobrado'), duplicado_anuncio: bool(x.duplicado_anuncio, 'maestria_premios.duplicado_anuncio') };
+    });
+  }
+  if (r.defensivo_evolucion !== undefined) {
+    const seen = new Set<string>();
+    out.defensivo_evolucion = arr(r.defensivo_evolucion, 'defensivo_evolucion', 40).map((v): DefensivoEvolucionPerfil => {
+      const x = obj(v, 'defensivo_evolucion');
+      const defensivo_id = text(x.defensivo_id, 'defensivo_evolucion.defensivo_id');
+      if (!/^[a-z0-9_]{1,20}$/.test(defensivo_id)) fail('defensivo_evolucion.defensivo_id', `no vale: ${defensivo_id}`);
+      if (seen.has(defensivo_id)) fail('defensivo_evolucion.defensivo_id', `repetido: ${defensivo_id}`);
+      seen.add(defensivo_id);
+      return { defensivo_id, usos: int(x.usos, 'defensivo_evolucion.usos', 0, 150), nivel_cobrado: int(x.nivel_cobrado, 'defensivo_evolucion.nivel_cobrado', 0, 5), activa: bool(x.activa, 'defensivo_evolucion.activa') };
     });
   }
   return out;

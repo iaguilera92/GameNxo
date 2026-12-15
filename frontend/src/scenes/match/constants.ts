@@ -51,6 +51,12 @@ export const COMBO_PUSH_MAX_MS = ZONE_PUSH_MS * 2;
 export const COMBO_PUSH_MIN_MS = 150;
 /** (18-11-2026, usuario: "el bot con el DASH no alcanza mi ESPECIAL") alcance del rival (× HIT_RANGE) en la pelota para la que usó su DEFENSIVO */
 export const BOT_DASH_REACH = 1.35;
+/** (15-12-2026, usuario) radio del CÍRCULO DE CONTACTO (atContact) como fracción de HIT_RANGE, para el jugador, el aliado, el bot y el rival online (antes 0,45). Ver docs/ALCANCE-DE-GOLPE.md */
+export const CONTACT_NEAR = 0.55;
+/** (15-12-2026, usuario) cuánto dura el brillo de estrella del COMBO de AGILIDAD armado antes de que llegue la pelota (se corta al usarlo o al terminar el punto) */
+export const COMBO_ARMED_GLOW_MS = 15000;
+/** (15-12-2026, usuario) ESPECIAL pegado en la red (jugador y rival online): velocidad ×1,3 (se sentía muy lento). Un solo valor para afinarlo. */
+export const NET_SPECIAL_SPEED_K = 1.3;
 /** (09-12-2026) tope (ms) de la pelota retenida por el DEFENSIVO: si su golpe no llega, se suelta sola */
 export const DEF_HOLD_MAX_MS = 3000;
 /** (09-12-2026, usuario) la pelota solo se retiene a una altura que se devuelve de pie (no un globo alto en la red) */

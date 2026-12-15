@@ -20,6 +20,8 @@ import { EARN_ORIGINS, type EarnOrigin, type EarnedByOrigin, mergeEarned } from 
 import { cloneBattlePass } from './battlePassState';
 import type { WheelReward, WheelSpin, WheelState } from './wheelState';
 import { MASTERY, masteryLevel } from './characterPassives';
+import { sanitizeDefEvo } from './defensiveEvolution';
+import { isDefensivePower } from './defensivePowers';
 import { LOCAL_STAT_MODES, type LocalStatMode, type MatchStats, mergeStats } from './matchStats';
 
 export interface EquipamientoPerfil {
@@ -127,6 +129,8 @@ export interface Perfil {
   login_diario?: LoginPerfil | null;
   /** (cambio 822) PREMIOS DE MAESTRÍA alcanzados por personaje: cobrado o por cobrar, y si ya se duplicó con anuncio */
   maestria_premios?: MaestriaPremioPerfil[];
+  /** (15-12-2026) EVOLUCIÓN DEL DEFENSIVO: usos, nivel cobrado y si está activada, por defensivo (usuarios_defensivo_evolucion) */
+  defensivo_evolucion?: DefensivoEvolucionPerfil[];
   /** (cambio 823) CAMBIO de ofertas de la Tienda pagado esta semana: su lunes y las categorías ya cambiadas */
   tienda_cambios?: { semana: string; tipos: string[] } | null;
   /** (cambio 824) ESTADÍSTICAS por modo. La app manda solo los modos contra bots; el servidor devuelve todos (también los online) */
@@ -173,6 +177,12 @@ export interface LoginPerfil {
   dias_cobrados: number[];
   ultimo_cobro: string | null;
   anuncio_dia: string | null;
+}
+export interface DefensivoEvolucionPerfil {
+  defensivo_id: string;
+  usos: number;
+  nivel_cobrado: number;
+  activa: boolean;
 }
 export interface MaestriaPremioPerfil {
   personaje_id: string;
@@ -338,6 +348,7 @@ export function toPerfil(s: Readonly<PlayerState>): Perfil {
     cofre: s.chest && isoOf(s.chest.readyAt) ? { cofre_nivel: s.chest.level, listo_en: isoOf(s.chest.readyAt)! } : null,
     login_diario: loginOut(s),
     maestria_premios: maestriaOut(s),
+    defensivo_evolucion: Object.entries(s.defEvo ?? {}).map(([defensivo_id, e]) => ({ defensivo_id, usos: e.uses, nivel_cobrado: e.claimed, activa: e.active === true })),
     // (cambio 823) CAMBIO de ofertas de la Tienda
     // (cambio 824) estadísticas contra bots
     estadisticas: LOCAL_STAT_MODES.flatMap((modo) => {
@@ -581,6 +592,12 @@ export function applyPerfil(base: PlayerState, p: Perfil): PlayerState {
     const q = p.login_diario;
     const days = q ? [...q.dias_cobrados] : [];
     n.login = { last: q?.ultimo_cobro ?? '', streak: days.length, adBonusDay: q?.anuncio_dia ?? '', week: q?.semana ?? '', days };
+  }
+  // (15-12-2026) EVOLUCIÓN DEL DEFENSIVO: lo del servidor manda (los usos los cuenta él al pagar cada partido)
+  if (p.defensivo_evolucion) {
+    const d = sanitizeDefEvo(Object.fromEntries(p.defensivo_evolucion.map((r) => [r.defensivo_id, { uses: r.usos, claimed: r.nivel_cobrado, active: r.activa }])), isDefensivePower);
+    if (d) n.defEvo = d;
+    else delete n.defEvo;
   }
   if (p.maestria_premios) {
     const pending: Record<string, number[]> = {};

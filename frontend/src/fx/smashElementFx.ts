@@ -66,7 +66,7 @@ export const LAVA_BALL = { key: 'ball-lava', file: 'assets/ball-lava.webp', cell
  * cuadraditos viene en la hoja (eje a −36°: rotationOffset) */
 export const PIXEL_BALL = { key: 'ball-pixel', file: 'assets/ball-pixel.webp', cell: 320, frames: 8, fps: 12, anim: 'ball-pixel-fly', size: 108, lead: 0, rotationOffset: -0.63 };
 /** COMETA ÉPICO: roca al frente, cola de fuego azul y estrellas; la cabeza coincide con la pelota. */
-export const COMET_BALL = { key: 'ball-cometa', file: 'assets/ball-cometa.webp', cell: 512, frames: 6, fps: 12, anim: 'ball-cometa-fly', size: 110, lead: 0.28 };
+export const COMET_BALL = { key: 'ball-cometa', file: 'assets/ball-cometa.webp', cell: 400, frames: 6, fps: 12, anim: 'ball-cometa-fly', size: 172, lead: 0 }; // (15-12-2026, usuario) roca CENTRADA como la LAVA (tools/build-cometa-ball.py); 172 = misma roca en pantalla que antes
 /** Flor pintada del ESPECIAL Girasol: seis cuadros de 512 px, con una cola corta de pétalos dorados. */
 export const GIRASOL_BALL = { key: 'ball-girasol', file: 'assets/ball-girasol.webp', cell: 512, frames: 6, fps: 12, anim: 'ball-girasol-fly', size: 82, lead: 0, sequence: [2, 3, 4, 5, 4, 3] };
 export const PAINT_BALL = { key: 'pintura', file: 'assets/pintura.webp', cell: 256, frames: 4, fps: 12, anim: 'pintura-fly', size: 97, lead: 0, rotationOffset: -Math.PI / 5 }; // (10-12-2026, usuario) 81 -> 97 (+20 %)

@@ -66,6 +66,9 @@ import { refitWhenFontsReady } from '../ui/fitText';
 import { BUTTON_ART, addDefButton, queueDefButtonArt } from '../ui/buttonArt';
 import { EmoteLoadoutScene } from './EmoteLoadoutScene';
 import { MasteryScene } from './MasteryScene';
+import { openDefensiveEvoView } from '../ui/DefensiveEvoView';
+import { addNotifDot } from '../ui/notifDot';
+import { defEvoHasPending } from '../domain/defensiveEvolution';
 
 /** Arte de los botones de habilidad. `box` = círculo visible en px de la imagen (sin margen transparente). */
 const ABILITY_ART: Partial<Record<AbilityId, { key: string; file: string; w: number; h: number; box: { x0: number; y0: number; x1: number; y1: number } }>> = {
@@ -821,7 +824,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
         },
       }, {
         id: 'tuga-preview',
-        name: 'TER',
+        name: 'TUGA',
         desc: 'Tortuga de tierra de mirada seria.',
         lockedNote: 'Próximamente.',
         owned: false,
@@ -1858,6 +1861,10 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     } else this.abilityIcon(a, x + 48, y + h / 2, 64, smashEl);
     // tocar la tarjeta abre el diálogo con los poderes de la habilidad (televisión + 10 huecos)
     const open = this.add.zone(x + w / 2, y + h / 2, w, h).setInteractive({ useHandCursor: true });
+    // (15-12-2026, usuario) aviso rojo con pulso: algún DEFENSIVO tiene un nivel de EVOLUCIÓN por cobrar
+    if (a.id === 'dash' && (isDevMode() || isUnlocked('defensiveEvolve', getPlayer().level)) && DEFENSIVE_POWERS.some((d) => !d.pet && defensiveOwned(getPlayer().owned, d.id) && defEvoHasPending(getPlayer(), d.id))) {
+      addNotifDot(this, x + w - 10, y + 10, 12, 5);
+    }
     open.on('pointerup', () => {
       // el DEFENSIVO (dash) tiene varios poderes: DASH y DESTELLO (domain/defensivePowers.ts)
       if (a.id === 'dash') return this.openDefensiveDialog(a);
@@ -2049,12 +2056,19 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       onEquip: () => setDefensive(d.id),
     }));
     const evoLocked = !isDevMode() && !isUnlocked('defensiveEvolve', getPlayer().level);
+    let evoTouched = false; // se abrió la EVOLUCIÓN: al cerrar, la tarjeta DEFENSIVO se rehace (aviso rojo al día)
     openPowerDialog(this, {
       title: `PODERES · ${a.name.toUpperCase()}`,
       color: a.color,
       slots,
       // (cambio 984, usuario) bloqueado hasta el nivel 20 (todo el tutorial)
-      onUpgrade: () => this.toast(evoLocked ? `La EVOLUCIÓN se desbloquea en el nivel ${UNLOCK_LEVEL.defensiveEvolve}` : 'La evolución del DEFENSIVO estará disponible pronto'),
+      // (15-12-2026, usuario) EVOLUCIÓN del defensivo elegido: sus 5 niveles, COBRAR y ACTIVAR (ui/DefensiveEvoDialog.ts); el círculo rojo avisa si hay un nivel por cobrar
+      onUpgrade: () => this.toast(`La EVOLUCIÓN se desbloquea en el nivel ${UNLOCK_LEVEL.defensiveEvolve}`), // solo se llama bloqueado (sin nivel)
+      upgradeView: (host, slotId) => {
+        const did = defensivePowerOf(slotId ?? cur);
+        return openDefensiveEvoView(host, did, { name: defensivePowerDef(did).name, icon: (ix, iy, size) => slots.find((s) => s.id === did)?.preview?.(ix, iy, size * 0.92) ?? this.add.container(ix, iy), onChange: () => { evoTouched = true; } });
+      },
+      upgradeBadge: (slotId) => !evoLocked && defEvoHasPending(getPlayer(), defensivePowerOf(slotId ?? cur)),
       upgradeLocked: evoLocked ? unlockLabel('defensiveEvolve') : undefined,
       // televisión grande y sin marco; deslizando se ve al personaje usar el poder contra una máquina de pelotas (fx/powerDemo.ts)
       bigTv: true,
@@ -2074,6 +2088,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
           if (changed) this.equipDefensiveGuide();
           else this.focusDefensiveGuide(false);
         } else if (changed) this.restartEquipped('defensive');
+        else if (evoTouched) this.scene.restart();
       },
     });
   }

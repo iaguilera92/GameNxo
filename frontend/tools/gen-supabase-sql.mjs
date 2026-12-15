@@ -29,6 +29,7 @@ const colors = await dom('charColors');
 const zone = await dom('zoneSkins');
 const emotes = await dom('emotes');
 const passives = await dom('characterPassives');
+const defEvo = await dom('defensiveEvolution');
 const frames = await dom('profileFrames');
 const pets = await dom('pets');
 const ranks = await dom('ranks');
@@ -477,6 +478,15 @@ const MAESTRIA = range(1, M.maxLevel).map((n) => {
   };
 });
 refs(MAESTRIA, 'color_id', colorIds, 'maestria_premios');
+// (15-12-2026, usuario) EVOLUCIÓN DEL DEFENSIVO: los 5 niveles (usos que pide cada uno, EXP y dinero al cobrar; el 5 activa la evolución)
+const DEFENSIVO_EVOLUCION = range(1, defEvo.DEF_EVO.levels).map((n) => ({
+  nivel: n,
+  usos_nivel: defEvo.DEF_EVO.usesPerLevel[n - 1],
+  usos_acumulados: defEvo.DEF_EVO_TOTALS[n - 1],
+  xp: defEvo.DEF_EVO.xp[n - 1],
+  dinero: defEvo.DEF_EVO.cash[n] ?? 0,
+  da_evolucion: n === defEvo.DEF_EVO.levels,
+}));
 
 // ---- rotación de la Tienda y regalos
 const ROTACION = Object.entries(rot.ROTATION).map(([tipo, r]) => ({
@@ -595,6 +605,7 @@ const CONFIG = [
     sorpresa_reacciones: [...passives.MASTERY_MYSTERY_EMOTES],
     sorpresa_duplicado_dinero: passives.MASTERY_MYSTERY_DUP_CASH,
   }, 'Maestrías: +1 % de pasiva por nivel; reacciones posibles en la SORPRESA del nivel 5.'],
+  ['defensivo_evolucion', { carga_partido: defEvo.DEF_EVO.matchCharge, tope_usos_partido: defEvo.DEF_EVO.matchUseCap }, 'EVOLUCIÓN DEL DEFENSIVO: defensivos usados en un partido para cargar la evolución y tope de usos que cuenta un partido.'],
   ['premio_diario', { primer_premio: enEspanol(login.TUTORIAL_LOGIN_REWARD, 'TUTORIAL_LOGIN_REWARD') }, 'El PRIMER premio diario (guía del nivel 3) es siempre este.'],
   ['apuesta_tutorial', { desde_nivel: tutorialMatch.TUTORIAL_BET.fromLevel, entrada: tutorialMatch.TUTORIAL_BET.entry, premio: tutorialMatch.TUTORIAL_BET.prize }, 'Apuesta de los partidos del tutorial.'],
   ['mascotas', { liga_desbloqueo: pets.PETS_UNLOCK_LEAGUE }, 'Las MASCOTAS se abren al llegar a esta liga (1v1 o 2v2).'],
@@ -933,6 +944,14 @@ create table if not exists public.maestria_premios (
   color_id text references public.colores_personaje(id)
 );
 
+create table if not exists public.defensivo_evolucion_niveles (
+  nivel integer primary key check (nivel >= 1),
+  usos_nivel integer not null check (usos_nivel >= 1),
+  usos_acumulados integer not null check (usos_acumulados >= 1),
+  xp integer not null default 0 check (xp >= 0),
+  dinero integer not null default 0 check (dinero >= 0),
+  da_evolucion boolean not null default false
+);
 create table if not exists public.tienda_rotacion (
   tipo text primary key ${ITEM_TIPO_CHECK},
   horas integer not null check (horas in (12, 24)),
@@ -1046,6 +1065,14 @@ create table if not exists public.usuarios_maestria_premios (
   primary key (usuario_id, personaje_id, nivel)
 );
 
+create table if not exists public.usuarios_defensivo_evolucion (
+  usuario_id ${U},
+  defensivo_id text not null references public.defensivos(id),
+  usos integer not null default 0 check (usos >= 0),
+  nivel_cobrado integer not null default 0 check (nivel_cobrado >= 0),
+  activa boolean not null default false check (not activa or nivel_cobrado >= 5),
+  primary key (usuario_id, defensivo_id)
+);
 create table if not exists public.usuarios_zona (
   usuario_id uuid primary key references public.usuarios(id) on delete cascade,
   rayos integer not null default 0 check (rayos >= 0)
@@ -1414,6 +1441,8 @@ const TABLE_COMMENTS = {
   usuarios_reacciones: 'Reacciones equipadas. personaje_id = * es la selección compartida por todos los personajes.',
   usuarios_personajes: 'Progreso por personaje: puntos de maestría y atributos de la ZONA.',
   usuarios_maestria_premios: 'Premios de maestría alcanzados (cobrado_en null = por cobrar).',
+  defensivo_evolucion_niveles: 'EVOLUCIÓN DEL DEFENSIVO: los 5 niveles (usos, EXP y dinero al cobrar; el último da la evolución).',
+  usuarios_defensivo_evolucion: 'Usos de cada defensivo, nivel de evolución cobrado y si la evolución está activada.',
   usuarios_zona: 'Rayos de la ZONA de la cuenta (se gastan en los atributos de cada personaje).',
   usuarios_tutorial: 'Avisos del tutorial ya vistos.',
   usuarios_misiones: 'Misiones del tutorial ya cumplidas (las del partido no se guardan: se cobran al terminar).',
@@ -1641,6 +1670,7 @@ const SEEDS = [
   ['cofres_premios', COFRES_PREMIOS],
   ['login_diario_premios', LOGIN],
   ['maestria_premios', MAESTRIA],
+  ['defensivo_evolucion_niveles', DEFENSIVO_EVOLUCION],
   ['tienda_rotacion', ROTACION],
   ['regalos_amigos_opciones', REGALOS_AMIGOS],
   ['tienda_regalo_opciones', REGALO_TIENDA],

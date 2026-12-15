@@ -393,7 +393,7 @@ export function specialImpactFx(scene: Phaser.Scene, el: string | undefined, x: 
 const ULTI_FX = { frame: 288, frames: 8, fps: 22, scale: 1.5 };
 const ultiKey = (c: SpecialColor) => `fx-ulti-impact-${c}`;
 const ULTI_LOOK: Partial<Record<string, SpecialColor>> = {
-  fire: 'red',
+  fire: 'red', apocalipsis: 'red', // (15-12-2026, usuario) METEORO: el golpe de la ULTI en rojo
   ice: 'blue', energy: 'blue',
   wind: 'green', ultra: 'green', acid: 'green',
   shadow: 'violet', tulip: 'violet',

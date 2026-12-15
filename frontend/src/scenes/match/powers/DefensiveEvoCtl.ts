@@ -1,0 +1,130 @@
+/**
+ * TEMA: EVOLUCIÓN DEL DEFENSIVO (15-12-2026, usuario; domain/defensiveEvolution.ts): cuenta los DEFENSIVOS que usas en el partido (suben el nivel de la
+ *       evolución de ese defensivo: se mandan en el informe del partido, `defUses`); con la evolución ACTIVADA, tras 4 defensivos el botón del DEFENSIVO
+ *       brilla (morado) y el siguiente devuelve EVOLUCIONADO: la pelota pega en la red sí o sí (la red se sacude) y pasa como un mini globo que cae
+ *       cerca de la red, del lado del rival (cortita). Una vez usada, vuelve a contar 4.
+ * NO HACE: los defensivos en sí (cada uno tiene su archivo / método), la física de la pelota (stepBall), la red visual (NetView), el botón (AbilityButton).
+ * ESTADO PROPIO (private): usos del partido por defensivo, defensivos seguidos hasta la carga, evolución lista, golpe evolucionado en vuelo.
+ * ESCRIBE COMPARTIDO: la velocidad de la pelota (solo en el golpe evolucionado y al cruzar la red), el brillo del botón DEFENSIVO (setEvoReady), la red ('defensive' kind 'evo').
+ * LEE: m.ball, m.bot, m.player, m.phase, m.lastHitter, m.dashBtn, m.netView, getPlayer().defEvo, getProfile().defensive.
+ * ETAPA del cuadro: pelota (stageBall: onSubstep tras cada subpaso de stepBall). CICLO: resetMatch() al empezar el partido.
+ * CASOS: usuario ✔ (cuenta, brilla y devuelve) · rival bot — (no la usa) · rival online ✔ (netRemoteEvo: ve el mismo golpe a la red y la cortita).
+ *        No vale en el 2v2 online (descuadraría a los bots del host).
+ */
+import Phaser from 'phaser';
+import type { MatchScene } from '../../MatchScene';
+import type { BallState } from '../../../objects/Ball';
+import { GRAVITY, NET_BALL_CLEARANCE, NET_X, NET_Y_MAX, NET_Y_MIN, netTapeHeight } from '../../../config';
+import { getPlayer } from '../../../domain/playerStore';
+import { getProfile } from '../../../logic/Profile';
+import { DEF_EVO, defEvoActive } from '../../../domain/defensiveEvolution';
+import { LAT_C } from '../constants';
+import { project } from '../../../view/projection';
+import { sfx } from '../../../fx/sfx';
+
+/** velocidad horizontal del golpe antes de la red (u/s) y mínimo de tiempo hasta ella */
+const EVO_VX = 470;
+const EVO_MIN_T = 0.22;
+/** lo que queda de la velocidad al pegar en la red y el impulso del mini globo */
+const TAP = { vx: 0.28, vy: 0.5, vz: 210 };
+
+export class DefensiveEvoCtl {
+  constructor(private readonly m: MatchScene) {}
+  /** usos de cada defensivo en este partido (id → veces) */
+  private uses: Record<string, number> = {};
+  /** defensivos usados desde la última evolución (con la evolución activada) */
+  private chain = 0;
+  private ready = false;
+  /** quién pegó el golpe evolucionado que vuela (null = ninguno) */
+  private tapBy: 'player' | 'bot' | null = null;
+
+  resetMatch() {
+    this.uses = {};
+    this.chain = 0;
+    this.ready = false;
+    this.tapBy = null;
+    this.m.dashBtn?.setEvoReady(false);
+  }
+  /** usos del partido para el informe (`MatchReport.defUses`); undefined = ninguno */
+  report(): Record<string, number> | undefined {
+    const e = Object.entries(this.uses).filter(([, n]) => n > 0);
+    return e.length ? Object.fromEntries(e.map(([k, n]) => [k, Math.min(n, DEF_EVO.matchUseCap)])) : undefined;
+  }
+  private enabled() {
+    return !this.m.net2;
+  }
+  /** El jugador usó su DEFENSIVO (dashPress ok): suma el uso y, con la evolución activada, la carga. */
+  onDefensiveUsed() {
+    const id = getProfile().defensive;
+    this.uses[id] = (this.uses[id] ?? 0) + 1;
+    if (!this.enabled() || !defEvoActive(getPlayer(), id) || this.ready) return;
+    if (++this.chain >= DEF_EVO.matchCharge) {
+      this.ready = true;
+      this.m.dashBtn.setEvoReady(true);
+    }
+  }
+  /** playerHit: ¿esta devolución del DEFENSIVO sale evolucionada? Consume la carga. */
+  takeCharge(): boolean {
+    if (!this.ready || !this.enabled() || !defEvoActive(getPlayer(), getProfile().defensive)) return false;
+    this.ready = false;
+    this.chain = 0;
+    this.m.dashBtn.setEvoReady(false);
+    return true;
+  }
+  /**
+   * La devolución evolucionada: la pelota (ya golpeada, en `s`) sale hacia la red rozando la cinta; al cruzarla se sacude y pasa en mini globo
+   * (onSubstep). El lado de la red es el contrario al del rival.
+   */
+  shapeReturn(s: BallState) {
+    const m = this.m;
+    const yNet = Phaser.Math.Clamp(LAT_C + (m.bot.y > LAT_C ? -1 : 1) * 70, NET_Y_MIN + 40, NET_Y_MAX - 40);
+    const dx = Math.max(10, NET_X - s.x);
+    const tn = Math.max(EVO_MIN_T, dx / EVO_VX);
+    const zc = netTapeHeight(yNet) + NET_BALL_CLEARANCE + 3; // pasa la cinta por muy poco: nunca es falta
+    s.damp = undefined;
+    s.fric = undefined;
+    s.ay = undefined;
+    s.g = undefined;
+    s.back = undefined;
+    s.backBounced = undefined;
+    s.vx = dx / tn;
+    s.vy = (yNet - s.y) / tn;
+    s.vz = (zc - s.z + 0.5 * GRAVITY * tn * tn) / tn;
+    m.ball.setKind('drop');
+    this.tapBy = 'player';
+    m.net?.sendAction('defensive', { kind: 'evo' });
+    const h = m.headPos(m.player);
+    m.popText(h.x, h.y - 10, 'EVOLUCIÓN', '#d9b3ff', 28);
+  }
+  /** El rival online evolucionó su devolución: aquí la pelota también pega en la red al cruzarla. */
+  netRemoteEvo() {
+    if (!this.enabled()) return;
+    this.tapBy = 'bot';
+    const h = this.m.headPos(this.m.bot);
+    this.m.popText(h.x, h.y - 10, 'EVOLUCIÓN', '#d9b3ff', 28);
+  }
+  /** Tras cada subpaso de la pelota (stageBall): al cruzar la red el golpe evolucionado pega en ella y salta en mini globo. */
+  onSubstep(prevX: number, prevVx: number) {
+    const by = this.tapBy;
+    if (!by) return;
+    const m = this.m;
+    if (m.phase !== 'rally' || m.lastHitter !== by) {
+      this.tapBy = null;
+      return;
+    }
+    const s = m.ball.s;
+    const crossed = by === 'player' ? prevX <= NET_X && s.x > NET_X : prevX >= NET_X && s.x < NET_X;
+    if (!crossed) return;
+    this.tapBy = null;
+    s.vx *= TAP.vx;
+    s.vy *= TAP.vy;
+    s.vz = TAP.vz;
+    s.damp = 0.36; // bota bajo, como una cortita
+    s.fric = 0.6;
+    m.netView.hit(s.y, s.z, prevVx);
+    sfx(m, 'golpe-fuerte', 0.35);
+    const p = project(s.x, s.y, s.z);
+    const ring = m.add.circle(p.sx, p.sy, 14 * p.s, 0xb06bff, 0).setStrokeStyle(4, 0xe3ccff, 0.9).setDepth(p.sy + 20).setBlendMode(Phaser.BlendModes.ADD);
+    m.tweens.add({ targets: ring, scale: 3.4, alpha: 0, duration: 320, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+  }
+}

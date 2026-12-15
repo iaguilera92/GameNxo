@@ -173,7 +173,7 @@ export class LegendCtl {
       run.apocChargeStar?.();
       run.apocChargeStar = starPowerGlow(this.m, A.ch, 60000, 'red', 500);
     }
-    this.m.energyCine.setPalette(apocCharge ? APOC_CHARGE_PAL : hurCharge ? HURRICANE_COL_CHARGE : undefined, apocCharge ? APOCALIPSIS.chargeOrbs : undefined); // HURACÁN: la misma carga en oro y viento; APOCALIPSIS, en rojo y con más partículas
+    this.m.energyCine.setPalette(apocCharge ? APOC_CHARGE_PAL : hurCharge ? HURRICANE_COL_CHARGE : undefined, apocCharge ? APOCALIPSIS.chargeOrbs : undefined, apocCharge); // HURACÁN: la misma carga en oro y viento; APOCALIPSIS, en rojo y con más partículas
     this.m.energyCine.start();
     this.m.cine.start({
       profile: apocCharge ? APOCALIPSIS_MATCH_CINE : hurCharge ? HURRICANE_MATCH_CINE : ENERGY_MATCH_CINE, // (17-11-2026) 1,8 s (antes 6 s)
@@ -661,13 +661,9 @@ export class LegendCtl {
     // el rival se levanta (estaba tendido tras sus estiradas / el golpe de viento)
     this.m.tweens.killTweensOf(V);
     V.lift = 0;
-    if (run.power === 'apocalipsis') {
-      // (13-12-2026, usuario) APOCALIPSIS: sigue aturdido y sin raqueta (el dibujo del meteorito) hasta que le llega el golpe real de la ULTI;
-      // quieto mientras tanto. Si el golpe no lo alcanza, se levanta solo (apocVictimTick)
-      const hold = APOCALIPSIS.finalMs + 900;
-      V.stun = Math.max(V.stun, hold / 1000);
-      this.m.apocVictim = { a: V, until: this.m.time.now + hold };
-    } else V.ch.resetPose();
+    // (15-12-2026, usuario) APOCALIPSIS como las demás ULTIS: tras el último golpe el rival se levanta YA (con raqueta y sin aturdido) y tiene tiempo para devolver;
+    // antes se quedaba quieto y aturdido APOCALIPSIS.finalMs + 900 ms (1,6 s) y no podía responder
+    V.ch.resetPose();
     const todo = this.legendTodo;
     this.legendTodo = [];
     for (const f of todo) f();

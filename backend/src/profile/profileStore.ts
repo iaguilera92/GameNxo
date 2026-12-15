@@ -6,7 +6,7 @@
  * la app vuelve a mandar el perfil entero y queda igual (cada paso reemplaza, no suma).
  */
 import { eq, inList, type SupabaseDb } from '../db/supabase.js';
-import type { Catalog, CatalogRef, CofrePerfil, EquipamientoPerfil, EstadisticaPerfil, GananciaPerfil, GiroPerfil, LoginPerfil, MaestriaPremioPerfil, LigaPerfil, PasePerfil, PendientePerfil, Perfil, PerfilRespuesta, PersonajePerfil, ProfileStore, RankedPerfil, ReaccionPerfil, SemanaPerfil } from './profile.js';
+import type { Catalog, CatalogRef, CofrePerfil, EquipamientoPerfil, EstadisticaPerfil, GananciaPerfil, GiroPerfil, LoginPerfil, DefensivoEvolucionPerfil, MaestriaPremioPerfil, LigaPerfil, PasePerfil, PendientePerfil, Perfil, PerfilRespuesta, PersonajePerfil, ProfileStore, RankedPerfil, ReaccionPerfil, SemanaPerfil } from './profile.js';
 import { PARTIDAS_PAGADAS_MAX } from './profile.js';
 
 const USUARIO = 'nombre,nivel,xp,monedas,monedas_2v2,dinero,regalo_tienda_dia,onboarding_listo,mascotas_desbloqueadas';
@@ -103,7 +103,7 @@ export class SupabaseProfileStore implements ProfileStore {
     const id = eq('usuario_id', usuarioId);
     // (cambio 851, usuario: la ruleta tardaba >2 s) TODO en un solo viaje en paralelo: antes el usuario iba primero y la temporada activa
     // del pase al final (3 viajes seguidos a Supabase)
-    const [[u], [activa], items, [equipo], reacciones, personajes, [zona], tutorial, [ranked], [liga2], semanas, pendientes, pases, cobrados, ganancias, [ruleta], giros, [cofre], [login], maestria, cambios, estadisticas, pagadas] = await Promise.all([
+    const [[u], [activa], items, [equipo], reacciones, personajes, [zona], tutorial, [ranked], [liga2], semanas, pendientes, pases, cobrados, ganancias, [ruleta], giros, [cofre], [login], maestria, defEvo, cambios, estadisticas, pagadas] = await Promise.all([
       this.db.select<Row>('usuarios', `select=${USUARIO}&${eq('id', usuarioId)}`),
       this.db.select<{ id: string }>('pase_temporadas', 'select=id&activa=is.true&limit=1'),
       this.db.select<{ item_id: string }>('usuarios_items', `select=item_id&${id}&order=obtenido_en`),
@@ -124,6 +124,7 @@ export class SupabaseProfileStore implements ProfileStore {
       this.db.select<CofrePerfil>('usuarios_cofre', `select=cofre_nivel,listo_en&${id}`),
       this.db.select<LoginPerfil>('usuarios_login_diario', `select=${LOGIN}&${id}`),
       this.db.select<{ personaje_id: string; nivel: number; cobrado_en: string | null; duplicado_anuncio: boolean }>('usuarios_maestria_premios', `select=personaje_id,nivel,cobrado_en,duplicado_anuncio&${id}&order=personaje_id,nivel`),
+      this.db.select<{ defensivo_id: string; usos: number; nivel_cobrado: number; activa: boolean }>('usuarios_defensivo_evolucion', `select=defensivo_id,usos,nivel_cobrado,activa&${id}&order=defensivo_id`),
       this.db.select<{ semana: string; tipo: string }>('usuarios_tienda_cambios', `select=semana,tipo&${id}&order=semana.desc`),
       this.db.select<EstadisticaPerfil>('usuarios_estadisticas', `select=${ESTADISTICA}&${id}&order=modo`),
       this.db.select<{ partida_id: string; pagada_en: string }>('usuarios_partidas_pagadas', `select=partida_id,pagada_en&${id}&order=pagada_en`),
@@ -163,6 +164,7 @@ export class SupabaseProfileStore implements ProfileStore {
         estadisticas: estadisticas.map((e) => ({ ...e, ultima_partida: e.ultima_partida ? new Date(e.ultima_partida).toISOString() : null })),
         partidas_pagadas: pagadas.map((x) => ({ partida_id: x.partida_id, pagada_en: new Date(x.pagada_en).toISOString() })),
         tienda_cambios: semanaCambios ? { semana: semanaCambios, tipos: cambios.filter((c) => c.semana === semanaCambios).map((c) => c.tipo) } : null,
+        defensivo_evolucion: defEvo.map((d) => ({ defensivo_id: d.defensivo_id, usos: Number(d.usos), nivel_cobrado: Number(d.nivel_cobrado), activa: d.activa === true })),
         maestria_premios: maestria.map((m) => ({ personaje_id: m.personaje_id, nivel: Number(m.nivel), cobrado: !!m.cobrado_en, duplicado_anuncio: m.duplicado_anuncio === true })),
       },
       nuevo: !equipo,
@@ -285,6 +287,19 @@ export class SupabaseProfileStore implements ProfileStore {
       const all = [...have.map((x) => ({ partida_id: x.partida_id, t: Date.parse(x.pagada_en) })), ...add.map((x) => ({ partida_id: x.partida_id, t: Date.parse(x.pagada_en) }))].sort((a, b) => a.t - b.t);
       const old = all.slice(0, Math.max(0, all.length - PARTIDAS_PAGADAS_MAX)).map((x) => x.partida_id);
       if (old.length) await this.db.remove('usuarios_partidas_pagadas', `${id}&${inList('partida_id', old)}`);
+    }
+    // (15-12-2026) EVOLUCIÓN DEL DEFENSIVO: usos y niveles cobrados solo suben (el servidor los cuenta); activa la pone quien la activa
+    if (p.defensivo_evolucion?.length && diff('defensivo_evolucion')) {
+      const before = new Map((await this.db.select<{ defensivo_id: string; usos: number; nivel_cobrado: number; activa: boolean }>('usuarios_defensivo_evolucion', `select=defensivo_id,usos,nivel_cobrado,activa&${id}`)).map((r) => [r.defensivo_id, r]));
+      const rows = p.defensivo_evolucion.flatMap((d: DefensivoEvolucionPerfil) => {
+        const o = before.get(d.defensivo_id);
+        const usos = Math.max(o ? Number(o.usos) : 0, d.usos);
+        const nivel_cobrado = Math.max(o ? Number(o.nivel_cobrado) : 0, d.nivel_cobrado);
+        const activa = nivel_cobrado >= 5 && d.activa;
+        if (o && Number(o.usos) === usos && Number(o.nivel_cobrado) === nivel_cobrado && o.activa === activa) return [];
+        return [{ usuario_id: usuarioId, defensivo_id: d.defensivo_id, usos, nivel_cobrado, activa }];
+      });
+      if (rows.length) await this.db.upsert('usuarios_defensivo_evolucion', rows, 'usuario_id,defensivo_id', 'usuario_id');
     }
     if (p.maestria_premios?.length && diff('maestria_premios')) {
       const before = new Map((await this.db.select<{ personaje_id: string; nivel: number; cobrado_en: string | null; duplicado_anuncio: boolean }>('usuarios_maestria_premios', `select=personaje_id,nivel,cobrado_en,duplicado_anuncio&${id}`))

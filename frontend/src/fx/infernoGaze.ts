@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { InfernoPower } from '../domain/infernoPowers';
+import { type InfernoPower, isLegendaryInferno } from '../domain/infernoPowers';
 
 /**
  * INFERNO DRIVE · "mirada": entra de lado a lado una franja con
@@ -93,6 +93,10 @@ const GAZE_FX: Record<Exclude<InfernoPower, 'helicopter'>, { edge: number; edgeI
  */
 export function showInfernoGaze(scene: Phaser.Scene, holdMs = 700, centerY?: number, skin = 'nxo', power: InfernoPower = 'fire') {
   const C = GAZE_FX[power === 'helicopter' ? 'lightning' : power];
+  /** (15-12-2026, usuario) METEORO: rayos NEGROS con borde rojo en la mirada y alrededor de la franja, bordes negro y rojo, y los ojos ROJOS */
+  const apoc = power === 'apocalipsis';
+  /** (15-12-2026, usuario) ULTI LEGENDARIA (ENERGÍA, HURACÁN, TORNADO): bordes DORADOS y rayos dorados en los ojos (que sobresalga de las normales) */
+  const gold = !apoc && isLegendaryInferno(power);
   const art = GAZE_ARTS[skin];
   if (!art || !scene.textures.exists(art.key)) return;
   // una sola a la vez: pulsar varias veces no la duplica
@@ -111,8 +115,20 @@ export function showInfernoGaze(scene: Phaser.Scene, holdMs = 700, centerY?: num
   // franja: marco negro con filos del color del poder arriba y abajo
   const frame = scene.add.graphics();
   frame.fillStyle(0x000000, 0.92).fillRect(0, -bh / 2 - 14, W, bh + 28);
-  frame.fillStyle(C.edge, 1).fillRect(0, -bh / 2 - 14, W, 4).fillRect(0, bh / 2 + 10, W, 4);
-  frame.fillStyle(C.edgeIn, 1).fillRect(0, -bh / 2 - 10, W, 2).fillRect(0, bh / 2 + 8, W, 2);
+  if (apoc) {
+    // (METEORO) bordes NEGRO con ROJO: filo rojo fuerte, banda negra y filo rojo oscuro por dentro
+    frame.fillStyle(0xff1a0a, 1).fillRect(0, -bh / 2 - 14, W, 3).fillRect(0, bh / 2 + 11, W, 3);
+    frame.fillStyle(0x050000, 1).fillRect(0, -bh / 2 - 11, W, 6).fillRect(0, bh / 2 + 5, W, 6);
+    frame.fillStyle(0x9a0000, 1).fillRect(0, -bh / 2 - 5, W, 2).fillRect(0, bh / 2 + 3, W, 2);
+  } else if (gold) {
+    // (LEGENDARIA) marco DORADO más grueso: oro, línea clara y oro oscuro por dentro
+    frame.fillStyle(0xb8860b, 1).fillRect(0, -bh / 2 - 14, W, 6).fillRect(0, bh / 2 + 8, W, 6);
+    frame.fillStyle(0xffd23f, 1).fillRect(0, -bh / 2 - 13, W, 3).fillRect(0, bh / 2 + 9, W, 3);
+    frame.fillStyle(0xfff6c8, 1).fillRect(0, -bh / 2 - 8, W, 2).fillRect(0, bh / 2 + 6, W, 2);
+  } else {
+    frame.fillStyle(C.edge, 1).fillRect(0, -bh / 2 - 14, W, 4).fillRect(0, bh / 2 + 10, W, 4);
+    frame.fillStyle(C.edgeIn, 1).fillRect(0, -bh / 2 - 10, W, 2).fillRect(0, bh / 2 + 8, W, 2);
+  }
   const img = scene.add.image(W / 2, iy, art.key).setDisplaySize(W, full);
   // máscara: la imagen solo se ve dentro de la franja
   const maskG = scene.make.graphics({}, false);
@@ -124,7 +140,7 @@ export function showInfernoGaze(scene: Phaser.Scene, holdMs = 700, centerY?: num
     const y = Phaser.Math.Between(-bh / 2 + 6, bh / 2 - 6);
     const len = Phaser.Math.Between(60, 200);
     const x = Phaser.Math.Between(0, W);
-    lines.lineStyle(Phaser.Math.Between(1, 3), i % 3 ? 0xffffff : C.line, 0.35).lineBetween(x, y, x + len, y);
+    lines.lineStyle(Phaser.Math.Between(1, 3), apoc ? (i % 3 ? 0xff2a12 : 0x8a0000) : i % 3 ? 0xffffff : C.line, 0.35).lineBetween(x, y, x + len, y);
   }
   lines.setMask(maskG.createGeometryMask());
   root.add([frame, img, lines]);
@@ -135,6 +151,23 @@ export function showInfernoGaze(scene: Phaser.Scene, holdMs = 700, centerY?: num
   // rayo de los ojos (estilo "zona"): estelas eléctricas que salen de cada ojo hacia atrás
   const bolt = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
   root.add(bolt);
+  // (METEORO) los rayos negros necesitan mezcla normal (con ADD el negro no se ve): uno dentro de la franja (mirada) y otro por fuera (bordes)
+  const darkEye = apoc ? scene.add.graphics() : null;
+  const darkEdge = apoc ? scene.add.graphics() : null;
+  if (darkEye) root.add(darkEye);
+  if (darkEdge) root.add(darkEdge);
+  /** rayo en zigzag negro con borde rojo, de (x0, y0) a (x1, y1) */
+  const darkBolt = (g: Phaser.GameObjects.Graphics, x0: number, y0: number, x1: number, y1: number, n: number, amp: number, w: number) => {
+    const pts: { x: number; y: number }[] = [{ x: x0, y: y0 }];
+    for (let i = 1; i < n; i++) {
+      const u = i / n;
+      pts.push({ x: x0 + (x1 - x0) * u + Phaser.Math.Between(-amp, amp), y: y0 + (y1 - y0) * u + Phaser.Math.Between(-amp, amp) });
+    }
+    pts.push({ x: x1, y: y1 });
+    g.lineStyle(w * 2.6, 0xff1208, 0.35).strokePoints(pts, false);
+    g.lineStyle(w * 1.6, 0xff2a12, 0.95).strokePoints(pts, false);
+    g.lineStyle(w * 0.7, 0x070000, 1).strokePoints(pts, false);
+  };
   /** ojos en la imagen (fracción del ancho / alto de su mirada) */
   const EYES = art.eyes;
   let t = 0;
@@ -146,15 +179,28 @@ export function showInfernoGaze(scene: Phaser.Scene, holdMs = 700, centerY?: num
       // resplandor hacia FUERA de la franja (más intenso pegado al borde)
       for (let i = 0; i < 8; i++) {
         const k = i / 8;
-        g.fillStyle(i < 2 ? C.glowIn : C.glow, a * (1 - k) * 0.95).fillRect(0, y0 + dir * (i * 5) - (dir < 0 ? 5 : 0), W, 5);
+        g.fillStyle(apoc ? (i < 2 ? 0xff1a0a : 0x9a0000) : gold ? (i < 2 ? 0xfff1b8 : 0xffc42e) : i < 2 ? C.glowIn : C.glow, a * (1 - k) * (apoc ? 0.8 : 0.95)).fillRect(0, y0 + dir * (i * 5) - (dir < 0 ? 5 : 0), W, 5);
       }
       // chispas a lo largo del borde
       for (let i = 0; i < 6; i++) {
         const x = (t * 13 + i * (W / 6)) % W;
-        g.fillStyle(C.spark, a).fillCircle(x, y0 + dir * 2, 2.5);
+        g.fillStyle(apoc ? 0xff3a1a : gold ? 0xfff6c8 : C.spark, a).fillCircle(x, y0 + dir * 2, gold ? 3.2 : 2.5);
+      }
+    }
+    // (METEORO) rayos negros de borde rojo POR FUERA de la franja: saltan desde los bordes hacia arriba y abajo, y algunos a lo largo
+    if (darkEdge) {
+      darkEdge.clear();
+      for (const [y0, dir] of [[-bh / 2 - 14, -1], [bh / 2 + 14, 1]] as const) {
+        for (let i = 0; i < 4; i++) {
+          const x = Phaser.Math.Between(0, W);
+          darkBolt(darkEdge, x, y0, x + Phaser.Math.Between(-70, 70), y0 + dir * Phaser.Math.Between(40, 95), 6, 9, 3.2);
+        }
+        const x = Phaser.Math.Between(0, W * 0.6);
+        darkBolt(darkEdge, x, y0 + dir * 4, x + Phaser.Math.Between(140, 280), y0 + dir * Phaser.Math.Between(4, 18), 8, 7, 2.6);
       }
     }
     const b = bolt.clear();
+    darkEye?.clear();
     const ix = img.x - W / 2;
     for (const e of EYES) {
       const ex = ix + e.fx * W;
@@ -162,18 +208,38 @@ export function showInfernoGaze(scene: Phaser.Scene, holdMs = 700, centerY?: num
       // estela hacia la izquierda (como si la mirada dejara un rastro al moverse), con quiebres eléctricos
       const pts: { x: number; y: number }[] = [{ x: ex, y: ey }];
       for (let i = 1; i <= 9; i++) pts.push({ x: ex - i * 34, y: ey - i * 2 + Phaser.Math.Between(-7, 7) });
+      if (darkEye) {
+        // (METEORO) estela NEGRA con borde rojo y ojos ROJOS que brillan
+        for (let i = 0; i < pts.length - 1; i++) {
+          const f = 1 - i / pts.length;
+          darkEye.lineStyle(16 * f + 2, 0xff1208, 0.45 * f).lineBetween(pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y);
+          darkEye.lineStyle(9 * f + 1.5, 0xff2a12, 0.95 * f).lineBetween(pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y);
+          darkEye.lineStyle(4 * f + 1, 0x070000, f).lineBetween(pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y);
+        }
+        // ramitas que salen de la estela
+        for (let r = 0; r < 2; r++) {
+          const q = pts[2 + r * 3];
+          darkBolt(darkEye, q.x, q.y, q.x - Phaser.Math.Between(20, 50), q.y + Phaser.Math.Between(-28, 28), 4, 6, 2.2);
+        }
+        const pr = Math.sin(t * 0.8);
+        b.fillStyle(0xff1a0a, 0.55).fillCircle(ex, ey, 18 + pr * 3);
+        b.fillStyle(0xff3a1a, 0.95).fillCircle(ex, ey, 8 + pr * 2);
+        b.fillStyle(0xffb0a0, 0.9).fillCircle(ex, ey, 3);
+        continue;
+      }
       for (let i = 0; i < pts.length - 1; i++) {
         const f = 1 - i / pts.length;
-        // azul neón
-        b.lineStyle(14 * f, 0x1ec8ff, 0.4 * f).lineBetween(pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y);
-        b.lineStyle(5 * f, 0xd6f7ff, 0.95 * f).lineBetween(pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y);
+        // azul neón (LEGENDARIA: dorado, más grueso)
+        b.lineStyle((gold ? 18 : 14) * f, gold ? 0xffb000 : 0x1ec8ff, 0.45 * f).lineBetween(pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y);
+        b.lineStyle((gold ? 6 : 5) * f, gold ? 0xfff6c8 : 0xd6f7ff, 0.95 * f).lineBetween(pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y);
       }
       b.fillStyle(0xffffff, 0.9).fillCircle(ex, ey, 7 + Math.sin(t * 0.8) * 2);
-      b.fillStyle(0x1ec8ff, 0.55).fillCircle(ex, ey, 14 + Math.sin(t * 0.8) * 3);
+      b.fillStyle(gold ? 0xffc42e : 0x1ec8ff, 0.55).fillCircle(ex, ey, (gold ? 17 : 14) + Math.sin(t * 0.8) * 3);
     }
   };
   draw();
   bolt.setMask(maskG.createGeometryMask());
+  darkEye?.setMask(maskG.createGeometryMask());
 
   // TIEMPO REAL (no el del partido): durante la cinemática la escena pausa tweens y temporizadores, y la franja se
   // quedaba "pegada". Aquí todo se anima con performance.now + requestAnimationFrame.

@@ -3,14 +3,14 @@
 -- GENERADO por frontend/tools/gen-supabase-sql.mjs junto con RacketsFuryBD.sql. No editar a mano: regenerar.
 --
 -- Para qué: en PRUEBAS, empezar de nuevo sin jugadores sin volver a crear la BD. Borra cuentas, llaves de inicio de sesión, sesiones,
--- progreso, compras, amigos, rankings y reportes. NO toca el catálogo (35 tablas con sus datos: personajes, ítems y precios,
+-- progreso, compras, amigos, rankings y reportes. NO toca el catálogo (36 tablas con sus datos: personajes, ítems y precios,
 -- poderes, mascotas, ligas, pase, ruleta, premios, productos y configuración): un precio cambiado en la BD se conserva.
 -- El número de jugador vuelve a empezar en 111. NO SE PUEDE DESHACER.
 --
 -- Cómo usarlo: Supabase › SQL Editor › pegar TODO este archivo › Run (el editor avisará "operación destructiva": es esto).
 -- Los teléfonos con una sesión vieja crean otra cuenta al confirmar su personaje (o al abrir, si ya lo habían elegido).
 --
--- 35 tablas de jugadores que se vacían:
+-- 36 tablas de jugadores que se vacían:
 --   usuarios
 --   usuarios_identidades
 --   sesiones
@@ -19,6 +19,7 @@
 --   usuarios_reacciones
 --   usuarios_personajes
 --   usuarios_maestria_premios
+--   usuarios_defensivo_evolucion
 --   usuarios_zona
 --   usuarios_tutorial
 --   usuarios_misiones
@@ -58,6 +59,7 @@ truncate table
   public.usuarios_reacciones,
   public.usuarios_personajes,
   public.usuarios_maestria_premios,
+  public.usuarios_defensivo_evolucion,
   public.usuarios_zona,
   public.usuarios_tutorial,
   public.usuarios_misiones,
@@ -100,6 +102,7 @@ union all select 'usuarios_equipamiento' as tabla, count(*) as filas from public
 union all select 'usuarios_reacciones' as tabla, count(*) as filas from public.usuarios_reacciones
 union all select 'usuarios_personajes' as tabla, count(*) as filas from public.usuarios_personajes
 union all select 'usuarios_maestria_premios' as tabla, count(*) as filas from public.usuarios_maestria_premios
+union all select 'usuarios_defensivo_evolucion' as tabla, count(*) as filas from public.usuarios_defensivo_evolucion
 union all select 'usuarios_zona' as tabla, count(*) as filas from public.usuarios_zona
 union all select 'usuarios_tutorial' as tabla, count(*) as filas from public.usuarios_tutorial
 union all select 'usuarios_misiones' as tabla, count(*) as filas from public.usuarios_misiones

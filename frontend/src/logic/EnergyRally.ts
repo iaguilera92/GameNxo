@@ -79,13 +79,15 @@ export const HURRICANE_MATCH_CINE: CineProfile = {
 export const APOCALIPSIS_MATCH_CINE: CineProfile = {
   ...ENERGY_MATCH_CINE,
   ultiCharge: true,
-  colors: { core: 0xfff6d8, gold: 0xffd27a, hot: 0xff5a12, cyan: 0xffa02a },
+  // (15-12-2026, usuario) toda la carga NEGRA con ROJO: sprite de concentración oscuro con borde rojo, aura y brillos rojos
+  darkCharge: true,
+  colors: { core: 0xff4a3a, gold: 0xff1a0a, hot: 0x8a0000, cyan: 0xff2a12 },
   aura: [
-    [1.6, 0xe8400a, 0.26],
-    [1.25, 0xff8a1a, 0.3],
-    [0.95, 0xfff0c0, 0.3],
+    [1.6, 0x8a0000, 0.3],
+    [1.25, 0xd80000, 0.32],
+    [0.95, 0xff2a12, 0.26],
   ],
-  flashTint: 0xfff0d0,
+  flashTint: 0xff4a3a,
 };
 
 export const ENERGY_RALLY = {
@@ -451,7 +453,7 @@ export function planApocalipsis(a: P2, v: P2, _seed: number): EnergyRallyPlan {
  * (`spinMs`, giro más lento: `turnMs`) arranca en diagonal (`diagTilt`) y se va acomodando todo el giro hasta quedar volteado; el cuadro 5 pasa rápido (`frame5Ms`) y queda en el
  * 6 (`windupMs`: aparece el aro y la pelota se carga); golpea en el 7 y cae en el 8.
  */
-export const HELICOPTER = { jumpLeadMs: 450, spinLeadMs: 220, spinMs: 1400, turnMs: 260, tiltMs: 70, windupMs: 700, swing1Ms: 35, prepHoldMs: 600, diagTilt: Math.PI / 4, frame5Ms: 80, landingHoldMs: 1000, flightMs: 560, hopX: 60, hopY: 0.5, zoom: 1.4, zoomInMs: 700, zoomOutMs: 450 } as const;
+export const HELICOPTER = { jumpLeadMs: 450, spinLeadMs: 220, spinMs: 1400, turnMs: 340, /* (15-12-2026, usuario) 260 -> 340: cada vuelta del giro del TORNADO ~30 % más lenta (la duración total del giro no cambia) */ tiltMs: 70, windupMs: 700, swing1Ms: 35, prepHoldMs: 600, diagTilt: Math.PI / 4, frame5Ms: 80, landingHoldMs: 1000, flightMs: 560, hopX: 60, hopY: 0.5, zoom: 1.4, zoomInMs: 700, zoomOutMs: 450 } as const;
 export const HELICOPTER_GUARD_LEAD_MS = 120;
 
 function helicopterHopProgress(t: number, hop: NonNullable<EnergyRallyPlan['hop']>) {

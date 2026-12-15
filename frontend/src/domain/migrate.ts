@@ -15,6 +15,7 @@ import { EMOTE_VARIANTS, LEGACY_LEGENDARY_EMOTE_ITEMS, legacyCommonEmoteItem, sa
 import { sanitizeRanked } from './ranked';
 import { sanitizeLogin } from './dailyLogin';
 import { sanitizeZoneProgress } from './zoneProgress';
+import { sanitizeDefEvo } from './defensiveEvolution';
 import { MASTERY_MAX_POINTS, MASTERY_STYLE, masteryStyleItem, sanitizeMastery, sanitizeMasteryPending } from './characterPassives';
 import { infernoOwned, isInfernoPower } from './infernoPowers';
 import { chargeFxOwned, isChargeFx } from './chargeFx';
@@ -75,6 +76,8 @@ export function migratePlayer(raw: unknown, starter: StarterSkin = 'nxo'): Playe
   if (masteryPending) s.masteryPending = masteryPending;
   const masteryAdBonus = sanitizeMasteryPending(r.masteryAdBonus, mastery); // (03-12-2026) mismos límites: niveles alcanzados
   if (masteryAdBonus) s.masteryAdBonus = masteryAdBonus;
+  const defEvo = sanitizeDefEvo(r.defEvo, isDefensivePower); // (15-12-2026) EVOLUCIÓN DEL DEFENSIVO (domain/defensiveEvolution.ts)
+  if (defEvo) s.defEvo = defEvo;
   // tutorial por nivel: solo ids de avisos que existen
   if (Array.isArray(r.tutorial)) s.tutorial = [...new Set(r.tutorial.filter(isTutorialId))];
   if (r.onboarded === true) s.onboarded = true; // (24-11-2026) pantalla de inicio ya hecha

@@ -36,6 +36,8 @@ export interface EnergyFocus {
 export class EnergyCineFx {
   private sphere: EnergyBallFx;
   private orbs: Phaser.GameObjects.Image[] = [];
+  /** (15-12-2026, usuario) METEORO: borde rojo de cada bola de energía (detrás de la bola negra) */
+  private orbRims: Phaser.GameObjects.Image[] = [];
   private orbA = new Float32Array(MAX_ORBS);
   private orbR = new Float32Array(MAX_ORBS);
   private orbV = new Float32Array(MAX_ORBS);
@@ -57,11 +59,30 @@ export class EnergyCineFx {
   private C: { core: number; light: number; cyan: number; deep: number } = ENERGY_COL;
   /** (14-12-2026) `orbs`: cuántas partículas llegan al cuerpo en la carga (APOCALIPSIS, más: hasta MAX_ORBS) */
   private nOrbs = ORBS;
-  setPalette(p: { core: number; light: number; cyan: number; deep: number } = ENERGY_COL, orbs = ORBS) {
+  /** (15-12-2026, usuario) APOCALIPSIS: el aura de la carga es NEGRA con bordes ROJOS (detrás del personaje, que se sigue viendo), con rayos negros de borde rojo */
+  private blackMode = false;
+  setPalette(p: { core: number; light: number; cyan: number; deep: number } = ENERGY_COL, orbs = ORBS, black = false) {
     this.C = p;
     this.nOrbs = Math.max(1, Math.min(MAX_ORBS, orbs));
-    this.bodyHalo.setTint(p.cyan);
-    this.bodyCore.setTint(p.core);
+    this.blackMode = black;
+    // negro: el halo es NEGRO normal (no aditivo) y el núcleo, el borde rojo aditivo más grande detrás; los rayos, normales para que el negro se vea
+    this.bodyHalo.setTint(black ? 0x000000 : p.cyan).setBlendMode(black ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD);
+    this.bodyCore.setTint(black ? 0xff1a0a : p.core);
+    this.bolts.setBlendMode(black ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD);
+    // bolas de energía NEGRAS (mezcla normal) con su borde rojo (orbRims); las demás ULTIS, las de siempre
+    for (const o of this.orbs) o.setBlendMode(black ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD);
+    if (!black) for (const r of this.orbRims) r.setVisible(false);
+  }
+  /** (APOCALIPSIS) coloca el borde rojo (más grande) y el halo negro DETRÁS del personaje, copiando la posición del halo */
+  private blackAura(f: EnergyFocus) {
+    this.bodyCore.setPosition(f.x, f.y).setDisplaySize(this.bodyHalo.displayWidth * 1.28, this.bodyHalo.displayHeight * 1.22).setDepth(f.depth - 0.6);
+    this.bodyHalo.setDepth(f.depth - 0.5);
+  }
+  /** capas de los rayos [grosor, color, alfa]: los de siempre, o negros con borde rojo */
+  private boltLayers(k: number) {
+    return this.blackMode
+      ? ([[7 * k + 1.5, 0xff1208, 0.4], [4.2 * k + 1.2, 0xff2a12, 0.95], [2 * k + 0.8, 0x070000, 1]] as const)
+      : ([[6 * k + 1, this.C.deep, 0.35], [2.6 * k + 1, this.C.cyan, 0.9], [1.2 * k + 0.6, this.C.core, 1]] as const);
   }
 
   constructor(private scene: Phaser.Scene) {
@@ -73,6 +94,7 @@ export class EnergyCineFx {
     this.bodyHalo = scene.add.image(0, 0, GLOW).setTint(this.C.cyan).setBlendMode(ADD).setVisible(false);
     this.bodyCore = scene.add.image(0, 0, GLOW).setTint(this.C.core).setBlendMode(ADD).setVisible(false);
     for (let i = 0; i < MAX_ORBS; i++) this.orbs.push(scene.add.image(0, 0, GLOW).setBlendMode(ADD).setVisible(false));
+    for (let i = 0; i < MAX_ORBS; i++) this.orbRims.push(scene.add.image(0, 0, GLOW).setBlendMode(ADD).setTint(0xff1208).setVisible(false));
     this.sphere = new EnergyBallFx(scene);
     this.resetOrbs();
   }
@@ -104,6 +126,7 @@ export class EnergyCineFx {
       const o = this.orbs[i];
       if (!on || i >= this.nOrbs) {
         o.setVisible(false);
+        this.orbRims[i].setVisible(false);
         continue;
       }
       this.orbV[i] += dt * (0.5 + 1.6 * speed);
@@ -117,12 +140,22 @@ export class EnergyCineFx {
       }
       const r = this.orbR[i] * far;
       const size = (10 + 16 * (1 - this.orbR[i])) * (0.7 + 0.4 * k);
-      o.setTint(i % 3 === 0 ? this.C.core : i % 3 === 1 ? this.C.cyan : this.C.light)
-        .setPosition(cx + Math.cos(this.orbA[i]) * r, cy + Math.sin(this.orbA[i]) * r * 0.8)
-        .setDisplaySize(size, size)
-        .setAlpha(Math.min(1, 0.3 + (1 - this.orbR[i])))
-        .setDepth(3690)
-        .setVisible(true);
+      const ox = cx + Math.cos(this.orbA[i]) * r;
+      const oy = cy + Math.sin(this.orbA[i]) * r * 0.8;
+      const oa = Math.min(1, 0.3 + (1 - this.orbR[i]));
+      if (this.blackMode) {
+        // (METEORO) bola NEGRA con borde rojo: el resplandor rojo detrás (más grande) y el centro negro encima
+        this.orbRims[i].setPosition(ox, oy).setDisplaySize(size * 1.9, size * 1.9).setAlpha(oa).setDepth(3689.5).setVisible(true);
+        o.setTint(0x050000).setPosition(ox, oy).setDisplaySize(size * 1.1, size * 1.1).setAlpha(Math.min(1, oa + 0.2)).setDepth(3690).setVisible(true);
+      } else {
+        this.orbRims[i].setVisible(false);
+        o.setTint(i % 3 === 0 ? this.C.core : i % 3 === 1 ? this.C.cyan : this.C.light)
+          .setPosition(ox, oy)
+          .setDisplaySize(size, size)
+          .setAlpha(oa)
+          .setDepth(3690)
+          .setVisible(true);
+      }
     }
     return hits;
   }
@@ -159,6 +192,7 @@ export class EnergyCineFx {
       .setAlpha((0.1 + 0.5 * grow + 0.3 * this.absorb) * end)
       .setDepth(f.depth + 0.46)
       .setVisible(on);
+    if (this.blackMode) this.blackAura(f);
 
     // aros de energía que giran alrededor del cuerpo (inclinados) + onda en el suelo en cada latido
     const g = this.rings.clear().setDepth(f.depth + 0.5).setVisible(true);
@@ -210,11 +244,7 @@ export class EnergyCineFx {
       const sy = cy + Math.sin(a) * r0 * 0.9;
       const tx = cx + (Math.random() - 0.5) * rin * 0.6;
       const ty = cy + (Math.random() - 0.5) * rin * 0.9;
-      for (const [w, col, al] of [
-        [6 * k + 1, this.C.deep, 0.35],
-        [2.6 * k + 1, this.C.cyan, 0.9],
-        [1.2 * k + 0.6, this.C.core, 1],
-      ] as const) {
+      for (const [w, col, al] of this.boltLayers(k)) {
         b.lineStyle(w, col, al).beginPath().moveTo(sx, sy);
         for (let j = 1; j <= 5; j++) {
           const q = j / 5;
@@ -263,6 +293,7 @@ export class EnergyCineFx {
       .setAlpha(0.6 + 0.3 * this.absorb)
       .setDepth(f.depth + 0.46)
       .setVisible(true);
+    if (this.blackMode) this.blackAura(f);
     this.rings.clear().setVisible(false);
     // rayos que SALEN del cuerpo hacia fuera, a saltos
     this.boltT -= dt;
@@ -282,11 +313,7 @@ export class EnergyCineFx {
       const sy = cy + Math.sin(a) * rin * 0.9;
       const tx = cx + Math.cos(a + (Math.random() - 0.5) * 0.5) * r1;
       const ty = cy + Math.sin(a + (Math.random() - 0.5) * 0.5) * r1 * 0.9;
-      for (const [w, col, al] of [
-        [6 * k + 1, this.C.deep, 0.35],
-        [2.6 * k + 1, this.C.cyan, 0.9],
-        [1.2 * k + 0.6, this.C.core, 1],
-      ] as const) {
+      for (const [w, col, al] of this.boltLayers(k)) {
         b.lineStyle(w, col, al).beginPath().moveTo(sx, sy);
         for (let j = 1; j <= 5; j++) {
           const qq = j / 5;
@@ -326,6 +353,7 @@ export class EnergyCineFx {
     this.bodyHalo.setVisible(false);
     this.bodyCore.setVisible(false);
     this.orbs.forEach((o) => o.setVisible(false));
+    this.orbRims.forEach((o) => o.setVisible(false));
     this.rings.clear().setVisible(false);
     this.bolts.clear().setVisible(false);
   }

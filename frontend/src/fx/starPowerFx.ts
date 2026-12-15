@@ -38,6 +38,8 @@ export function starPowerGlow(scene: Phaser.Scene, ch: Phaser.GameObjects.Contai
   const red = look === 'red';
   const lit: Phaser.GameObjects.Image[] = [];
   const rim: Phaser.GameObjects.Image[] = [];
+  /** (15-12-2026, usuario) METEORO: segundo borde rojo, más ancho y suave (por fuera rojo fuerte; por dentro oscuro) */
+  const rim2: Phaser.GameObjects.Image[] = [];
   const glowKey = scene.textures.exists('fx-glow') ? 'fx-glow' : null;
   const halos = [0, 1].map(() =>
     (glowKey ? scene.add.image(0, 0, glowKey) : scene.add.circle(0, 0, 60, 0xffffff, 1)).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setData('starOf', ch),
@@ -51,7 +53,7 @@ export function starPowerGlow(scene: Phaser.Scene, ch: Phaser.GameObjects.Contai
     done = true;
     scene.events.off('postupdate', tick);
     LIVE.get(scene)?.delete(end);
-    for (const o of [...lit, ...rim, ...halos, ...sparks]) if (o.active) o.destroy();
+    for (const o of [...lit, ...rim, ...rim2, ...halos, ...sparks]) if (o.active) o.destroy();
     sparks.clear();
   };
   if (!LIVE.has(scene)) LIVE.set(scene, new Set());
@@ -100,7 +102,9 @@ export function starPowerGlow(scene: Phaser.Scene, ch: Phaser.GameObjects.Contai
       // (09-12-2026, log: "Cannot read properties of undefined (reading 'sys')" en setTexture) si otra cosa destruyó la copia (limpieza de la escena), se crea otra
       // (14-12-2026) marcadas con su personaje (starOf): el COMBO dividido las oculta del panel de arriba junto con él
       if (!rim[i]?.active) rim[i] = scene.add.image(0, 0, o.texture.key).setBlendMode(Phaser.BlendModes.ADD).setData('starOf', ch);
-      if (!lit[i]?.active) lit[i] = scene.add.image(0, 0, o.texture.key).setBlendMode(Phaser.BlendModes.ADD).setData('starOf', ch);
+      // (15-12-2026, usuario) METEORO: el cuerpo se OSCURECE (mezcla normal, semitransparente: el personaje se sigue viendo) y el borde es rojo fuerte
+      if (!lit[i]?.active) lit[i] = scene.add.image(0, 0, o.texture.key).setBlendMode(red ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD).setData('starOf', ch);
+      if (red && !rim2[i]?.active) rim2[i] = scene.add.image(0, 0, o.texture.key).setBlendMode(Phaser.BlendModes.ADD).setData('starOf', ch);
       const r = rim[i];
       const l = lit[i];
       copy(r, o, 1.08);
@@ -108,7 +112,14 @@ export function starPowerGlow(scene: Phaser.Scene, ch: Phaser.GameObjects.Contai
       // aro exterior de arcoíris (colores distintos en cada esquina, cambiando) y cuerpo casi blanco con un velo de color
       r.setTintFill(hue(h0), hue(h0 + 0.25), hue(h0 + 0.5), hue(h0 + 0.75)).setAlpha(0.95 * fade * breath).setDepth(ch.depth - 0.4).setVisible(true);
       // (rojo: el cuerpo se tiñe ROJO, no casi blanco)
-      if (red) l.setTintFill(hue(h0, 0.6), hue(h0 + 0.3, 0.55), hue(h0 + 0.6, 0.5), hue(h0 + 0.9, 0.6)).setAlpha(0.7 * fade * breath).setDepth(ch.depth + 0.3).setVisible(true);
+      if (red) {
+        // por dentro OSCURO (negro rojizo, un poco opaco); por fuera dos bordes rojos fuertes
+        l.setTintFill(0x140000, 0x0a0000, 0x0a0000, 0x1e0202).setAlpha(0.55 * fade).setDepth(ch.depth + 0.3).setVisible(true);
+        r.setTintFill(0xff1a0a, 0xff2a12, 0xff1a0a, 0xff3a1a).setAlpha(1 * fade * breath);
+        const r2 = rim2[i];
+        copy(r2, o, 1.16);
+        r2.setTintFill(0xd00000, 0xff1208, 0xd00000, 0xff1208).setAlpha(0.6 * fade * breath).setDepth(ch.depth - 0.45).setVisible(true);
+      }
       else l.setTintFill(0xffffff, hue(h0 + 0.15, 0.88), hue(h0 + 0.6, 0.88), 0xffffff).setAlpha(0.9 * fade * breath).setDepth(ch.depth + 0.3).setVisible(true);
       if (i === 0) {
         // (en las coordenadas de la copia: dentro de un contenedor, getBounds daría las de mundo)
@@ -120,6 +131,7 @@ export function starPowerGlow(scene: Phaser.Scene, ch: Phaser.GameObjects.Contai
     for (let i = parts.length; i < lit.length; i++) {
       if (lit[i]?.active) lit[i].setVisible(false);
       if (rim[i]?.active) rim[i].setVisible(false);
+      if (rim2[i]?.active) rim2[i].setVisible(false);
     }
     // halo suave detrás del cuerpo (dos capas de colores que giran)
     halos.forEach((o, i) => {

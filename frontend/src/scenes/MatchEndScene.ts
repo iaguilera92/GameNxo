@@ -98,6 +98,8 @@ export interface MatchEndData {
   tutBet?: TutorialBetResult;
   /** (24-11-2026) misiones del tutorial de ese nivel (domain/tutorialMissions.ts); sin ellas, las normales. Sin TODAS hechas no se sube */
   missionList?: MissionId[];
+  /** (15-12-2026) usos de cada DEFENSIVO en el partido (evolución del defensivo) */
+  defUses?: Record<string, number>;
   /** (24-11-2026) en ese nivel las misiones son obligatorias para subir */
   missionsRequired?: boolean;
     /** clave de la escena del partido (la rellena playMatchEnd) */
@@ -369,6 +371,7 @@ export class MatchEndScene extends Phaser.Scene {
         mvp: !!ps && max > 0 && ps.me === max,
         skin: d.skins?.me ?? getProfile().skin,
         tutBet: takeTutorialBet(this.registry),
+        ...(d.defUses ? { defUses: d.defUses } : {}),
       };
       const res = playOp('partido.fin', [rw._payId, report]);
       rw._rw = res.ok ? (res.out as MatchRewards) : null;

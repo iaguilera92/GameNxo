@@ -104,7 +104,7 @@ export function addMeteorPreview(scene: Phaser.Scene, x: number, y: number, size
 }
 
 /** (13-12-2026) colores de la carga del APOCALIPSIS (la energía que llega al personaje, fx/energyBallCine.ts setPalette): FUEGO */
-export const APOC_CHARGE_PAL = { core: 0xfff6d8, light: 0xffd27a, cyan: 0xff8a1a, deep: 0xc83a06 };
+export const APOC_CHARGE_PAL = { core: 0xff4a3a, light: 0xff2a14, cyan: 0xff1208, deep: 0x7a0000 }; // (15-12-2026, usuario) ROJO (el aura es negra con bordes rojos: EnergyCineFx.setPalette(..., true))
 
 /** Medidas del dibujo (los tiempos del guion están en logic/EnergyRally.ts APOCALIPSIS). */
 export const APOC = {
@@ -349,7 +349,7 @@ export class ApocalipsisCine {
     this.redFlash = scene.add.rectangle(view.centerX, view.centerY, view.width * 3, view.height * 3, 0xff2a12, 1).setDepth(D + 8).setBlendMode(ADD).setAlpha(0);
     this.victimGlow = scene.add.ellipse(tg.land.x, tg.land.y - 40 * tg.persp, 150 * tg.persp, 220 * tg.persp, 0xff5a2a, 0).setBlendMode(ADD).setDepth(D + 1.2);
     this.shadow = scene.add.ellipse(tg.land.x, tg.land.y, 10, 4, 0xff1a0a, 0).setBlendMode(ADD).setDepth(D + 1.2);
-    this.boltGfx = scene.add.graphics().setBlendMode(ADD).setDepth(D + 1.2); // rayos detrás del meteorito, sobre la capa de fondo y debajo de la frontal
+    this.boltGfx = scene.add.graphics().setDepth(D + 1.2); // (15-12-2026, usuario) rayos NEGROS con borde rojo: sin ADD (con ADD el negro no se ve) // rayos detrás del meteorito, sobre la capa de fondo y debajo de la frontal
     // detrás de TODO (solo se ve donde no hay ambiente): negro arriba que baja a un rojo muy oscuro
     this.backdrop = scene.add.graphics().setDepth(-100000);
     this.backdrop.fillGradientStyle(0x020004, 0x020004, 0x1a0505, 0x1a0505, 1).fillRect(view.centerX - 3000, view.y - 3000, 6000, 3200);
@@ -654,9 +654,9 @@ export class ApocalipsisCine {
       for (const p of b.paths) {
         const main = p === b.paths[0];
         const ww = main ? w : w * 0.6;
-        gfx.lineStyle(7 * ww, 0xff2a12, 0.35 * blink).strokePoints(p, false);
-        gfx.lineStyle(3 * ww, 0xff2a12, 0.9 * blink).strokePoints(p, false);
-        gfx.lineStyle(1.3 * ww, 0xffe2ea, blink).strokePoints(p, false);
+        gfx.lineStyle(10 * ww, 0xff1208, 0.35 * blink).strokePoints(p, false); // halo rojo
+        gfx.lineStyle(5.5 * ww, 0xff2a12, 0.95 * blink).strokePoints(p, false); // borde rojo
+        gfx.lineStyle(2.4 * ww, 0x070000, blink).strokePoints(p, false); // centro negro
       }
       return true;
     });
@@ -907,7 +907,7 @@ export class ApocalipsisCine {
       return;
     }
     const s = this.scene;
-    const g = (this.screenBoltG ??= s.add.graphics().setBlendMode(ADD).setDepth(APOC.depth + 10.5));
+    const g = (this.screenBoltG ??= s.add.graphics().setDepth(APOC.depth + 10.5)); // (15-12-2026, usuario) NEGROS con borde rojo (sin ADD)
     const v = this.view;
     const k = this.W / 720;
     const after = t >= this.tg.impactMs;
@@ -990,7 +990,7 @@ export class ApocalipsisCine {
       for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
       g.strokePath();
     };
-    const LAYERS = [[22, 0x7a0000, 0.28], [11, 0xff1208, 0.45], [5, 0xff3a1a, 0.9], [2, 0xffe6d6, 1]] as const;
+    const LAYERS = [[22, 0x7a0000, 0.3], [11, 0xff1208, 0.5], [7, 0xff2a12, 0.95], [3, 0x050000, 1]] as const; // halo y borde rojos, centro NEGRO (15-12-2026, usuario)
     this.screenBolts = this.screenBolts.filter((b) => t - b.born < b.life);
     for (const b of this.screenBolts) {
       const p = (t - b.born) / b.life;

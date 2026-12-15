@@ -21,7 +21,7 @@ const STAND_H = 150;
  * Centro del círculo (fracción del alto de pie, desde los pies) y su radio (fracción del alto). Medido sobre la referencia del usuario (pose de
  * revés de NXO): centro a mitad del cuerpo y el borde de los hombros a las rodillas.
  */
-export const INNER_CIRCLE = { centerY: 0.55, radius: 0.4 } as const;
+export const INNER_CIRCLE = { centerY: 0.55, radius: 0.60 } as const; // (15-12-2026, usuario) radio 0,40 -> 0,52 -> 0,58 -> 0,60 (+50 % en total): no respondía pelotas que pasaban cerca
 
 /** Para comparar (desarrollo): `localStorage['dev.circuloInterno'] = '0'` lo apaga (golpe solo con el alcance del suelo, como antes). Se lee al cargar. */
 const INNER_CIRCLE_ON = (() => {

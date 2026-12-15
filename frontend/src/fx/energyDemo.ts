@@ -1,4 +1,4 @@
-﻿import Phaser from 'phaser';
+import Phaser from 'phaser';
 import { COURT, NET_X, SHOT_SPEED } from '../config';
 import { VIEW, project } from '../view/projection';
 import type { Character } from '../objects/Character';
@@ -617,6 +617,8 @@ export class EnergyDemo {
         rb.setPower(true);
         h.fire.setElement('hurricane');
         h.setBall(true, true);
+        // (15-12-2026, usuario) el último golpe también con el sprite del golpe de la ULTI (como los primeros)
+        ultiImpactFx(h.st, 'hurricane', p.sx, p.sy, p.s, 3502);
         // (18-11-2026) impacto del smash en la raqueta, más grande (infernoImpactFx ya trae hurricaneBurst: no se repite, rendimiento)
         infernoImpactFx(h.st, p.sx, p.sy, p.s * 1.4, 'hurricane');
         infernoSound.impact(h.st, 'hurricane');
@@ -897,6 +899,7 @@ export class EnergyDemo {
       h.rb.setPower(true);
       h.setBall(true, true);
       const p = project(final.from.x, final.from.y, final.from.z);
+      ultiImpactFx(h.st, 'helicopter', p.sx, p.sy, p.s, 3502); // (15-12-2026, usuario) el último golpe también con el sprite del golpe de la ULTI
       infernoImpactFx(h.st, p.sx, p.sy, p.s, 'helicopter');
       electricWave(h.st, p.sx, p.sy, p.s, pl.depth + 4);
       infernoSound.impact(h.st, 'helicopter');

@@ -96,9 +96,11 @@ export class EventosScene extends Phaser.Scene {
     if (amb && this.textures.exists(amb.key)) {
       // El volcán queda en la franja superior del arte vertical. Recortarlo al centro mostraba
       // solo el suelo; usamos una ventana panorámica desde arriba para que el volcán se vea en la card.
-      const img = this.add.image(x, top + h / 2, amb.key).setOrigin(0.5);
-      const cropH = Math.min(img.height, (img.width * h) / w);
-      img.setCrop(0, 0, img.width, cropH).setDisplaySize(w, h);
+      // (15-12-2026, usuario) la imagen llena TODA la card: escala pareja por el ancho y ventana desde arriba (antes setDisplaySize estiraba
+      // la imagen entera y el recorte quedaba en una franja chica de la card)
+      const img = this.add.image(x - w / 2, top, amb.key).setOrigin(0, 0);
+      const k = w / img.width;
+      img.setCrop(0, 0, img.width, Math.min(img.height, h / k)).setScale(k);
       const shape = this.roundMask(x, top, w, h, 24);
       img.setMask(shape.createGeometryMask());
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => shape.destroy());

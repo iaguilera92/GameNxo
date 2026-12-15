@@ -15,6 +15,7 @@ import { recordMatch, type LocalStatMode } from './matchStats';
 import { missionCoins, type MissionId } from './matchMissions';
 import { tutorialBetLevel, tutorialStakes, xpToLevelUp } from './tutorialMatch';
 import { GUIDE, type GuidedMatch } from './tutorial';
+import { addDefensiveUses } from './defensiveEvolution';
 import type { SkinId } from '../characters/skins';
 
 /** partidos pagados que se recuerdan */
@@ -54,6 +55,8 @@ export interface MatchReport {
   skin: string;
   /** con la APUESTA DEL TUTORIAL (niveles 10 a 19) */
   tutBet: boolean;
+  /** (15-12-2026) veces que usaste cada DEFENSIVO en el partido (id → usos): sube la EVOLUCIÓN (domain/defensiveEvolution.ts) */
+  defUses?: Record<string, number>;
 }
 
 export interface MatchRewards {
@@ -192,6 +195,19 @@ export function payMissionsOnly(s0: PlayerState, matchId: string, r: MatchReport
   return { ok: true, state: s, out: { ...out, duplicate: false, missionCoins: mc } };
 }
 
+/**
+ * (15-12-2026, usuario) suma los usos de DEFENSIVO de un partido a su EVOLUCIÓN, una vez por partido (el id `<partido>:def` queda en paidMatches).
+ * Va aparte de los premios porque en los partidos online el servidor solo paga las misiones de la app.
+ */
+export function applyDefensiveUses(s: PlayerState, matchId: string, uses: Readonly<Record<string, number>> | undefined, now: number): PlayerState {
+  if (!uses || !Object.keys(uses).length) return s;
+  const key = `${matchId.slice(0, 54)}:def`;
+  const paid = s.paidMatches ?? [];
+  if (paid.some((m) => m.id === key)) return s;
+  const n = clonePlayer(addDefensiveUses(s, uses));
+  n.paidMatches = [...paid, { id: key, at: now }].slice(-PAID_MATCHES_MAX);
+  return n;
+}
 // ---------------------------------------------------------------- guardado
 
 const MATCH_ID = /^[A-Za-z0-9:._-]{1,60}$/;

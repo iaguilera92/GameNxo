@@ -3,7 +3,7 @@
 -- GENERADO por frontend/tools/gen-supabase-sql.mjs junto con RacketsFuryBD.sql. No editar a mano: regenerar.
 --
 -- Para qué: dejar el proyecto de Supabase vacío y volver a crear la BD desde cero con RacketsFuryBD.sql.
--- Borra las 70 tablas (jugadores Y catálogo: un precio cambiado en la BD se pierde), sus índices y disparadores, las
+-- Borra las 72 tablas (jugadores Y catálogo: un precio cambiado en la BD se pierde), sus índices y disparadores, las
 -- 3 funciones y la secuencia del número de jugador. NO toca lo de Supabase (auth, storage…) ni el esquema public.
 -- NO SE PUEDE DESHACER. Para borrar solo a los jugadores y conservar el catálogo: RestaurarBD.sql.
 --
@@ -39,6 +39,7 @@ drop table if exists public.usuarios_eventos cascade;
 drop table if exists public.usuarios_misiones cascade;
 drop table if exists public.usuarios_tutorial cascade;
 drop table if exists public.usuarios_zona cascade;
+drop table if exists public.usuarios_defensivo_evolucion cascade;
 drop table if exists public.usuarios_maestria_premios cascade;
 drop table if exists public.usuarios_personajes cascade;
 drop table if exists public.usuarios_reacciones cascade;
@@ -50,6 +51,7 @@ drop table if exists public.paquetes_dinero cascade;
 drop table if exists public.tienda_regalo_opciones cascade;
 drop table if exists public.regalos_amigos_opciones cascade;
 drop table if exists public.tienda_rotacion cascade;
+drop table if exists public.defensivo_evolucion_niveles cascade;
 drop table if exists public.maestria_premios cascade;
 drop table if exists public.login_diario_premios cascade;
 drop table if exists public.cofres_premios cascade;
@@ -92,4 +94,4 @@ notify pgrst, 'reload schema';
 
 -- comprobación: 0 tablas del juego
 select count(*) as tablas_que_quedan from information_schema.tables
-where table_schema = 'public' and table_name in ('usuarios', 'usuarios_identidades', 'sesiones', 'rarezas', 'personajes_pasivas', 'personajes', 'items', 'mascotas', 'especiales', 'defensivos', 'ultis', 'efectos_carga', 'estilos_pelota', 'colores_personaje', 'estilos_zona', 'ligas', 'ligas_economia', 'ligas_premios_posicion', 'marcos_perfil', 'niveles', 'desbloqueos', 'misiones', 'misiones_tutorial_niveles', 'eventos', 'eventos_retos', 'pase_temporadas', 'pase_recompensas', 'ruleta_premios', 'cofres', 'cofres_premios', 'login_diario_premios', 'maestria_premios', 'tienda_rotacion', 'regalos_amigos_opciones', 'tienda_regalo_opciones', 'paquetes_dinero', 'productos_tienda', 'configuracion', 'usuarios_items', 'usuarios_equipamiento', 'usuarios_reacciones', 'usuarios_personajes', 'usuarios_maestria_premios', 'usuarios_zona', 'usuarios_tutorial', 'usuarios_misiones', 'usuarios_eventos', 'usuarios_pase', 'usuarios_pase_recompensas', 'usuarios_ruleta', 'usuarios_ruleta_giros', 'usuarios_cofre', 'usuarios_login_diario', 'usuarios_tienda_ofertas', 'usuarios_tienda_cambios', 'usuarios_modo_riesgo', 'usuarios_estadisticas', 'usuarios_partidas_pagadas', 'usuarios_rivales_recientes', 'usuarios_ranked', 'usuarios_liga_2v2', 'ranking_semanal', 'partidas_pendientes', 'transacciones', 'anuncios_recompensas', 'usuarios_ganancias', 'amigos', 'amigos_solicitudes', 'amigos_regalos', 'reportes_errores');
+where table_schema = 'public' and table_name in ('usuarios', 'usuarios_identidades', 'sesiones', 'rarezas', 'personajes_pasivas', 'personajes', 'items', 'mascotas', 'especiales', 'defensivos', 'ultis', 'efectos_carga', 'estilos_pelota', 'colores_personaje', 'estilos_zona', 'ligas', 'ligas_economia', 'ligas_premios_posicion', 'marcos_perfil', 'niveles', 'desbloqueos', 'misiones', 'misiones_tutorial_niveles', 'eventos', 'eventos_retos', 'pase_temporadas', 'pase_recompensas', 'ruleta_premios', 'cofres', 'cofres_premios', 'login_diario_premios', 'maestria_premios', 'defensivo_evolucion_niveles', 'tienda_rotacion', 'regalos_amigos_opciones', 'tienda_regalo_opciones', 'paquetes_dinero', 'productos_tienda', 'configuracion', 'usuarios_items', 'usuarios_equipamiento', 'usuarios_reacciones', 'usuarios_personajes', 'usuarios_maestria_premios', 'usuarios_defensivo_evolucion', 'usuarios_zona', 'usuarios_tutorial', 'usuarios_misiones', 'usuarios_eventos', 'usuarios_pase', 'usuarios_pase_recompensas', 'usuarios_ruleta', 'usuarios_ruleta_giros', 'usuarios_cofre', 'usuarios_login_diario', 'usuarios_tienda_ofertas', 'usuarios_tienda_cambios', 'usuarios_modo_riesgo', 'usuarios_estadisticas', 'usuarios_partidas_pagadas', 'usuarios_rivales_recientes', 'usuarios_ranked', 'usuarios_liga_2v2', 'ranking_semanal', 'partidas_pendientes', 'transacciones', 'anuncios_recompensas', 'usuarios_ganancias', 'amigos', 'amigos_solicitudes', 'amigos_regalos', 'reportes_errores');

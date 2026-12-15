@@ -399,7 +399,12 @@ Reglas de los productos:
 - `usuario_id` uuid · `personaje_id` text · `nivel` integer · clave (`usuario_id`, `personaje_id`, `nivel`)
 - `cobrado_en` timestamptz (null = por cobrar) · `duplicado_anuncio` boolean
 
-**usuarios_zona** (1 a 1)
+**usuarios_defensivo_evolucion** (15-12-2026, usuario; `PlayerState.defEvo`, `domain/defensiveEvolution.ts`): EVOLUCIÓN DEL DEFENSIVO, una fila por defensivo usado
+- `usuario_id` uuid · `defensivo_id` text (→ `defensivos`) · clave (`usuario_id`, `defensivo_id`)
+- `usos` integer (tope 150) · `nivel_cobrado` integer (0 a 5) · `activa` boolean (solo con `nivel_cobrado` = 5)
+- Los usos los cuenta el SERVIDOR al pagar cada partido (`MatchReport.defUses`, tope `tope_usos_partido` por defensivo; una vez por partido: `<partido>:def` en `paidMatches`). Operaciones: `defensivo.cobrar` (nivel en orden: EXP y dinero del nivel) y `defensivo.evolucion` (activar / desactivar, solo con el nivel 5 cobrado).
+**defensivo_evolucion_niveles** (catálogo, `DEF_EVO`): `nivel` 1 a 5 · `usos_nivel` (10, 20, 30, 40, 50) · `usos_acumulados` · `xp` · `dinero` (2 en el nivel 3, 5 en el 5) · `da_evolucion` (nivel 5). La configuración `defensivo_evolucion` trae `carga_partido` (4 defensivos para que brille el botón) y `tope_usos_partido`.
+- En el partido (`scenes/match/powers/DefensiveEvoCtl.ts`): con la evolución activada, tras 4 defensivos el botón DEFENSIVO brilla (morado) y el siguiente devuelve pegando en la red y cayendo como cortita del lado del rival. El rival online lo ve (`defensive` kind `evo`); el bot no la usa; no vale en el 2v2 online. Los defensivos de MASCOTA suben de nivel pero su pantalla de evolución aún no existe (hoy solo en PODERES › DEFENSIVO).**usuarios_zona** (1 a 1)
 - `usuario_id` uuid · `rayos` integer
 
 **usuarios_tutorial**: avisos ya vistos (`tutorial`)

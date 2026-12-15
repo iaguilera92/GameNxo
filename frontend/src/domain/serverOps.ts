@@ -25,14 +25,15 @@ import { syncPetsUnlock } from './pets';
 import { tutorialBetLevel, tutorialStakes } from './tutorialMatch';
 import { ROTATION_SHOW } from './shopRotation';
 import { itemId, type ItemId, type ItemKind, type MascotaId } from './player';
-import { PET_DEFENSIVE } from './defensivePowers';
+import { PET_DEFENSIVE, isDefensivePower } from './defensivePowers';
+import { DEF_EVO, claimDefEvo, setDefEvoActive } from './defensiveEvolution';
 import { petsUnlocked } from './pets';
 import { bpBuyPremium, bpClaim, bpClaimBonus, bpClaimWelcome, syncSeason } from './battlePass';
 import { claimMasteryAdBonus, claimMasteryReward } from './operations';
 import { abandonPending, claimWeekly, enterRanked, markRankedSeen, settleRanked, syncRanked } from './ranked';
 import { claimWeekly2v2, markLeague2v2Seen, syncLeague2v2 } from './league2v2';
 import { applyFriendGift, type FriendGiftKind } from './friends';
-import { finishMatch, payMissionsOnly, type MatchReport } from './matchRewards';
+import { applyDefensiveUses, finishMatch, payMissionsOnly, type MatchReport } from './matchRewards';
 import type { MissionId } from './matchMissions';
 
 /**
@@ -262,6 +263,22 @@ export const OPS: Record<string, OpFn> = {
     return r.ok ? { ok: true, state: r.state, out: { given: r.given } } : bad(r.error);
   },
 
+  // ---------------------------------------------------------------- Evolución del DEFENSIVO (defensiveEvolution.ts)
+  /** (15-12-2026) cobrar el siguiente nivel de la evolución de un defensivo (EXP, dinero del nivel; el 5 deja la evolución lista) */
+  'defensivo.cobrar': (s, [defensive, level]) => {
+    const d = typeof defensive === 'string' && isDefensivePower(defensive) ? defensive : null;
+    const n = idx(level, DEF_EVO.levels + 1);
+    if (!d || n === null) return bad();
+    const r = claimDefEvo(s, d, n);
+    return r.ok ? { ok: true, state: r.state, out: { given: r.given } } : bad(r.error);
+  },
+  /** (15-12-2026) activar o desactivar la evolución de un defensivo (solo con el nivel 5 cobrado) */
+  'defensivo.evolucion': (s, [defensive, on]) => {
+    const d = typeof defensive === 'string' && isDefensivePower(defensive) ? defensive : null;
+    if (!d || typeof on !== 'boolean') return bad();
+    const r = setDefEvoActive(s, d, on);
+    return r.ok ? { ok: true, state: r.state } : bad(r.error);
+  },
   // ---------------------------------------------------------------- Ligas (ranked.ts, league2v2.ts)
   /** entrar a una partida de LIGA: el servidor cobra la entrada según la liga, la apuesta (de la lista) y el MODO RIESGO */
   'liga.entrar': (s, [match, bet], c) => {
@@ -306,8 +323,9 @@ export const OPS: Record<string, OpFn> = {
     const r = matchReport(report);
     if (!m || !r) return bad();
     // (cambio 839) partido ONLINE: el resultado lo paga el servidor al terminar ('partido.online'); de la app solo valen las MISIONES
-    if (r.lan && c.server) return payMissionsOnly(s, m, r, c.now);
-    return finishMatch(s, m, r, c.now);
+    const paid = r.lan && c.server ? payMissionsOnly(s, m, r, c.now) : finishMatch(s, m, r, c.now);
+    // (15-12-2026) los usos de DEFENSIVO suben su EVOLUCIÓN (una vez por partido, también en los online)
+    return paid.ok ? { ...paid, state: applyDefensiveUses(paid.state, m, r.defUses, c.now) } : paid;
   },
   // ---------------------------------------------------------------- Cuenta, tutorial, zona y avisos de liga (cambio 836)
   /** cambiar el NOMBRE (cuesta dinero) */
@@ -369,8 +387,19 @@ function matchReport(v: unknown): MatchReport | null {
   if (guide === undefined || !missions || missionList === undefined || (x.missionList !== null && !missionList) || pg === null || rg === null || !skin) return null;
   if (x.bet2v2 !== 1 && x.bet2v2 !== 2) return null;
   if (x.win === true && x.surrendered === true) return null;
+  // (15-12-2026) usos de DEFENSIVO del partido: ids que existen y topes por partido
+  let defUses: Record<string, number> | undefined;
+  if (x.defUses !== undefined) {
+    const e = x.defUses && typeof x.defUses === 'object' && !Array.isArray(x.defUses) ? Object.entries(x.defUses as Record<string, unknown>) : null;
+    if (!e || e.length > 20) return null;
+    defUses = {};
+    for (const [k, v] of e) {
+      if (!isDefensivePower(k) || int0(v, DEF_EVO.matchUseCap) === null) return null;
+      defUses[k] = v as number;
+    }
+  }
   const b = x as Record<(typeof bools)[number], boolean>;
-  return { win: b.win, surrendered: b.surrendered, rivalLeft: b.rivalLeft, lan: b.lan, doubles: b.doubles, eventos: b.eventos, ranked: b.ranked, tutorial: b.tutorial, guide, l11: b.l11, noBet: b.noBet, missions, missionList, missionsRequired: b.missionsRequired, playerGames: pg, rivalGames: rg, bet2v2: x.bet2v2, mvp: b.mvp, skin, tutBet: b.tutBet };
+  return { win: b.win, surrendered: b.surrendered, rivalLeft: b.rivalLeft, lan: b.lan, doubles: b.doubles, eventos: b.eventos, ranked: b.ranked, tutorial: b.tutorial, guide, l11: b.l11, noBet: b.noBet, missions, missionList, missionsRequired: b.missionsRequired, playerGames: pg, rivalGames: rg, bet2v2: x.bet2v2, mvp: b.mvp, skin, tutBet: b.tutBet, ...(defUses ? { defUses } : {}) };
 }
 
 /**

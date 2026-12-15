@@ -300,35 +300,45 @@ export class ComboPauseFx {
     }
     // (usuario: "no está en el centro del personaje y le falta brillar del color de la pasiva") las rayas giran en el CENTRO DEL CUERPO,
     // del color de la pasiva (centro claro del mismo color, no blanco), con un halo que late
-    const pulse = 1 + 0.1 * Math.sin(this.t * 9);
-    const k = Math.max(0.9, v.bodyH / 70) * 1.3 * pulse;
+    // (15-12-2026, usuario) las rayas de antes del golpe, MÁS GRANDES, más numerosas y más BLANCAS con un toque VERDE al girar, y con más efecto: una segunda
+    // tanda que gira al revés, chispas que orbitan y un aro blanco que se abre cada tanto. Siguen girando en el CENTRO DEL CUERPO
+    const GREEN = 0x62ffb0;
+    const pulse = 1 + 0.12 * Math.sin(this.t * 9);
+    const k = Math.max(0.9, v.bodyH / 70) * 1.9 * pulse; // antes ×1,3
     const x = v.footX;
     const y = v.footY - v.bodyH * 0.5;
-    const light = mixColor(this.color, 0xffffff, 0.45);
+    const mid = mixColor(0xffffff, GREEN, 0.4);
     g.setDepth(v.actorDepth + 0.5);
-    g.fillStyle(this.color, 0.16 * I * pulse).fillCircle(x, y, 30 * k);
-    g.fillStyle(light, 0.12 * I).fillCircle(x, y, 16 * k);
+    g.fillStyle(GREEN, 0.14 * I * pulse).fillCircle(x, y, 46 * k);
+    g.fillStyle(0xffffff, 0.14 * I).fillCircle(x, y, 22 * k);
     const spin = this.t * (5 + 9 * I);
-    // (cambio 936, usuario) vuelven las rayas del efecto (como las del DROP SHOT 0), MÁS: de 5 a 10 según la intensidad, de color con el
-    // centro blanco, más largas al crecer. Sin los aros (cambio 927)
-    const n = 5 + Math.round(5 * I);
-    for (let b = 0; b < n; b++) {
-      const a0 = spin + (b * Math.PI * 2) / n;
-      const r0 = 13 * k;
-      const r1 = (24 + 22 * I) * k;
+    const ray = (a0: number, r0: number, r1: number, turn: number, w: number, a: number) => {
       const pts: { x: number; y: number }[] = [];
-      for (let j = 0; j <= 8; j++) {
-        const u = j / 8;
+      for (let j = 0; j <= 9; j++) {
+        const u = j / 9;
         const r = r0 + (r1 - r0) * u;
-        const a = a0 + u * 1.35;
-        pts.push({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * r });
+        const ang = a0 + u * turn;
+        pts.push({ x: x + Math.cos(ang) * r, y: y + Math.sin(ang) * r });
       }
-      g.lineStyle((7 + 4 * I) * k, this.color, 0.22 * I).strokePoints(pts, false); // brillo
-      g.lineStyle((3.5 + 3 * I) * k, this.color, 0.55 * I).strokePoints(pts, false);
-      g.lineStyle((1.4 + 1.2 * I) * k, light, 0.85 * I).strokePoints(pts, false);
+      g.lineStyle(w * 2.2, GREEN, 0.2 * a * I).strokePoints(pts, false); // halo verde
+      g.lineStyle(w * 1.2, mid, 0.6 * a * I).strokePoints(pts, false); // cuerpo blanco-verdoso
+      g.lineStyle(w * 0.5, 0xffffff, 0.95 * a * I).strokePoints(pts, false); // núcleo blanco
+    };
+    const n = 8 + Math.round(6 * I); // de 8 a 14 (antes 5 a 10)
+    for (let b = 0; b < n; b++) ray(spin + (b * Math.PI * 2) / n, 14 * k, (26 + 26 * I) * k, 1.35, (3.6 + 3 * I) * k, 1);
+    // segunda tanda: más larga y fina, gira al revés
+    const m = 6 + Math.round(4 * I);
+    for (let b = 0; b < m; b++) ray(-spin * 0.7 + (b * Math.PI * 2) / m, 20 * k, (40 + 30 * I) * k, -1.0, (2 + 1.6 * I) * k, 0.8);
+    // chispas que orbitan siguiendo las rayas
+    for (let s = 0; s < 8; s++) {
+      const ang = spin * 1.3 + (s * Math.PI * 2) / 8;
+      const r = (30 + 22 * I) * k * (0.85 + 0.15 * Math.sin(this.t * 5 + s));
+      g.fillStyle(s % 2 ? 0xffffff : GREEN, 0.9 * I).fillCircle(x + Math.cos(ang) * r, y + Math.sin(ang) * r, (2.2 + 1.6 * (s % 3 === 0 ? 1 : 0)) * k);
     }
+    // aro blanco que se abre y se apaga (cada ~0,7 s)
+    const ringT = (this.t % 0.7) / 0.7;
+    g.lineStyle(3 * k * (1 - ringT) + 0.6, 0xffffff, 0.55 * I * (1 - ringT)).strokeCircle(x, y, (16 + 56 * ringT) * k);
   }
-
   /** AGILIDAD: imágenes residuales MUY tenues (se borran solas) y rayitas de desplazamiento detrás del movimiento */
   private drawAgility(g: Phaser.GameObjects.Graphics, dt: number, v: ComboPauseView) {
     g.setDepth(v.actorDepth - 0.8);

@@ -16,6 +16,8 @@ import { getProfile } from '../logic/Profile';
 import { getPlayer } from '../domain/playerStore';
 import { guidedStep } from '../domain/tutorial';
 import { isDevMode } from '../domain/devMode';
+import { addNotifDot } from './notifDot';
+import type { EvoView, PowerDialogHost } from './DefensiveEvoView';
 import { apocalypseVisualize, openFullscreenDemo } from './fullscreenDemo';
 
 /** Cuántos huecos muestra el diálogo: 2 filas × 5. */
@@ -98,7 +100,11 @@ export interface PowerDialogOpts {
   /** al cerrar: `changed` = se equipó algo distinto (la escena puede refrescarse) */
   onClose?: (r: { changed: boolean }) => void;
   /** (13-12-2026) acción secundaria junto a EQUIPAR / EQUIPADO (p. ej. evolucionar el DEFENSIVO). */
-  onUpgrade?: () => void;
+  onUpgrade?: (slotId?: string) => void;
+  /** (15-12-2026) aviso (círculo rojo con pulso) en el botón de onUpgrade para el hueco elegido; se vuelve a pedir al elegir otro */
+  upgradeBadge?: (slotId?: string) => boolean;
+  /** (15-12-2026) vista que REEMPLAZA el contenido del diálogo (mismo panel) al tocar onUpgrade; host.back() lo deja como estaba */
+  upgradeView?: (host: PowerDialogHost, slotId?: string) => EvoView;
   /** (cambio 984) el botón de `onUpgrade` bloqueado: gris, con candado y este texto debajo (p. ej. "NIVEL 20"); tocarlo sigue llamando a onUpgrade */
   upgradeLocked?: string;
   /**
@@ -347,7 +353,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
   // (25-11-2026, usuario) solo cierra un toque que EMPIEZA fuera (soltar fuera al terminar un deslizamiento no cierra)
   let dimDown = false;
   dim.on('pointerdown', () => { dimDown = true; });
-  dim.on('pointerup', () => { if (dimDown) close(); dimDown = false; });
+  dim.on('pointerup', () => { if (dimDown && !upgradeView) close(); dimDown = false; });
   dim.on('pointerout', () => { dimDown = false; });
   const cx0 = px + pw - 38;
   const cy0 = py + 36;
@@ -761,6 +767,20 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
   const action = scene.add.container(actionX, actionY);
   panel.add(action);
   let upgradeButton: Phaser.GameObjects.Container | null = null;
+  let upgradeDot: Phaser.GameObjects.Container | null = null;
+  /** (15-12-2026) la vista de EVOLUCIÓN abierta sobre el panel (mientras tanto el panel se oculta y tocar fuera no cierra) */
+  let upgradeView: EvoView | null = null;
+  const leaveUpgradeView = () => {
+    upgradeView?.destroy();
+    upgradeView = null;
+    panel.setVisible(true);
+    upgradeDot?.setVisible(opts.upgradeBadge?.(slots[selected]?.id) ?? false); // pudo cobrar: el aviso se pone al día
+  };
+  const enterUpgradeView = (slotId?: string) => {
+    if (upgradeView || !opts.upgradeView) return;
+    panel.setVisible(false);
+    upgradeView = opts.upgradeView({ scene, parent: root, x: px, y: py, w: pw, h: ph, color, back: leaveUpgradeView }, slotId);
+  };
   if (opts.onUpgrade) {
     const bw = Math.min(350, pw - 140);
     upgradeButton = scene.add.container(actionX + bw / 2 + 64, actionY);
@@ -788,11 +808,17 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     hit.on('pointerout', () => scene.tweens.add({ targets: upgradeButton, scale: 1, duration: 120, ease: 'Quad.easeOut' }));
     hit.on('pointerup', () => {
       scene.tweens.add({ targets: upgradeButton, scale: 1, duration: 120, ease: 'Back.easeOut' });
-      opts.onUpgrade?.();
+      if (opts.upgradeView && !locked) enterUpgradeView(slots[selected]?.id);
+      else opts.onUpgrade?.(slots[selected]?.id);
     });
     if (locked) upgradeButton.add(hit);
     else upgradeButton.add([g, hit]);
     upgradeButton.setVisible(false);
+    if (opts.upgradeBadge && !locked) {
+      upgradeDot = addNotifDot(scene, 34, -34, 11);
+      upgradeDot.setVisible(false);
+      upgradeButton.add(upgradeDot);
+    }
     panel.add(upgradeButton);
   }
   let actionPulse: Phaser.Tweens.Tween | null = null;
@@ -956,6 +982,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     screen.removeAll(true);
     clearAction();
     const s = slots[i];
+    upgradeDot?.setVisible(opts.upgradeBadge?.(s?.id) ?? false); // (15-12-2026) aviso de la EVOLUCIÓN por cobrar
     // (14-12-2026) borde rojo y negro solo mientras se ve una ULTI APOCALIPSIS
     const apoc = s?.rarity === 'apocalipsis';
     if (apoc !== apocOn) {

@@ -114,6 +114,16 @@ export class EnergyBallFx {
   private boltsK = 1;
   /** (14-12-2026, usuario: "más intenso el rojo") disco NORMAL (no ADD) debajo de la esfera: el color se ve saturado aunque el fondo sea claro */
   private under?: Phaser.GameObjects.Image;
+  /** (15-12-2026, usuario) METEORO: esfera OSCURA (cuerpo y núcleo negros, sin ADD) con bordes rojos en degradado y rayos negros de borde rojo */
+  private dark = false;
+  setDark(on: boolean) {
+    this.dark = on;
+    const N = Phaser.BlendModes.NORMAL;
+    const A = Phaser.BlendModes.ADD;
+    this.body.setBlendMode(on ? N : A).setTint(on ? 0x120000 : this.C.light);
+    this.core.setBlendMode(on ? N : A).setTint(on ? 0x000000 : this.C.core);
+    this.bolts.setBlendMode(on ? N : A);
+  }
   setPalette(c: { core: number; light: number; cyan: number; deep: number; under?: number } = ENERGY_COL, boltsK = 1) {
     this.C = c;
     if (c.under !== undefined) {
@@ -126,8 +136,8 @@ export class EnergyBallFx {
     this.boltsK = boltsK;
     for (const o of this.trail) o.setTint(c.cyan);
     this.halo.setTint(c.cyan);
-    this.body.setTint(c.light);
-    this.core.setTint(c.core);
+    this.body.setTint(this.dark ? 0x120000 : c.light);
+    this.core.setTint(this.dark ? 0x000000 : c.core);
   }
 
   /**
@@ -142,7 +152,7 @@ export class EnergyBallFx {
     this.halo.setPosition(x, y).setDisplaySize(R * 4.2 * pulse, R * 4.2 * pulse).setAlpha(0.45 + 0.15 * Math.sin(t * 19)).setDepth(d - 0.03).setVisible(true);
     this.under?.setPosition(x, y).setDisplaySize(R * 3 * pulse, R * 3 * pulse).setAlpha(0.95).setDepth(d - 0.035).setVisible(true);
     this.body.setPosition(x, y).setDisplaySize(R * 2.5 * pulse, R * 2.5 * pulse).setAlpha(0.95).setDepth(d).setVisible(true);
-    this.core.setPosition(x, y).setDisplaySize(R * 1.5, R * 1.5).setAlpha(0.8 + 0.2 * Math.sin(t * 40)).setDepth(d + 0.01).setVisible(true);
+    this.core.setPosition(x, y).setDisplaySize(R * 1.5, R * 1.5).setAlpha(this.dark ? 0.95 : 0.8 + 0.2 * Math.sin(t * 40)).setDepth(d + 0.01).setVisible(true);
     // aro del golpe cargado al máximo: dos anillos que laten (el de fuera más tenue) y un arco que gira
     const g = this.ring.clear().setDepth(d + 0.012).setVisible(true);
     const rk = 0.5 + 0.5 * Math.sin(t * 18);
@@ -213,8 +223,10 @@ export class EnergyBallFx {
         px[k] = Math.cos(a + j) * rr;
         py[k] = Math.sin(a + j) * rr;
       }
-      for (let layer = 0; layer < 2; layer++) {
-        if (layer === 0) g.lineStyle(Math.max(3, R * 0.2), this.C.cyan, 0.5);
+      for (let layer = 0; layer < (this.dark ? 3 : 2); layer++) {
+        // (METEORO oscuro) rayo NEGRO con borde rojo: halo rojo, borde rojo vivo y centro negro
+        if (this.dark) g.lineStyle(layer === 0 ? Math.max(5, R * 0.3) : layer === 1 ? Math.max(3, R * 0.17) : Math.max(1.6, R * 0.08), layer === 0 ? 0xff1208 : layer === 1 ? 0xff2a12 : 0x070000, layer === 0 ? 0.35 : 1);
+        else if (layer === 0) g.lineStyle(Math.max(3, R * 0.2), this.C.cyan, 0.5);
         else g.lineStyle(Math.max(1.4, R * 0.08), this.C.core, 1);
         g.beginPath().moveTo(px[0], py[0]);
         for (let k = 1; k <= 3; k++) g.lineTo(px[k], py[k]);

@@ -55,6 +55,8 @@ export interface CineProfile {
   flashTint?: number;
   /** Usa el sprite de concentración de las ULTI antes del primer golpe. */
   ultiCharge?: boolean;
+  /** (15-12-2026, usuario) METEORO: el sprite de concentración OSCURO (negro, sin ADD) con su borde rojo, en vez de dorado */
+  darkCharge?: boolean;
   /** (18-11-2026) ESPECIAL LEGENDARIO DRAGÓN: un dragón gigante de fuego se alza detrás del que golpea y ruge (drawDragon) */
   dragon?: boolean;
   /** Ondas de agua bajo quien golpea con Kraken. */
@@ -245,6 +247,8 @@ export class SmashCinematic {
   private racketGlow: Phaser.GameObjects.Image;
   private flashImg: Phaser.GameObjects.Image;
   private ultiCharge?: Phaser.GameObjects.Image;
+  /** (darkCharge) copia roja, algo más grande y aditiva, detrás del sprite oscuro: su borde rojo */
+  private ultiChargeRim?: Phaser.GameObjects.Image;
   private smokeImg?: Phaser.GameObjects.Image;
   private smokeSnd?: Phaser.Sound.BaseSound;
   private smokeOn = false;
@@ -402,6 +406,7 @@ export class SmashCinematic {
   private finish() {
     const o = this.opts;
     this.ultiCharge?.setVisible(false);
+    this.ultiChargeRim?.setVisible(false);
     this.smokeImg?.setVisible(false);
     this.smokeOn = false;
     this.smokeBox = undefined;
@@ -463,6 +468,7 @@ export class SmashCinematic {
     this.racketGlow.setVisible(false);
     this.flashImg.setVisible(false);
     this.ultiCharge?.setVisible(false);
+    this.ultiChargeRim?.setVisible(false);
     this.smokeImg?.setVisible(false);
     this.smokeOn = false;
     this.smokeBox = undefined;
@@ -659,11 +665,23 @@ export class SmashCinematic {
       this.ultiCharge ??= this.scene.add.image(0, 0, art.key, 0).setBlendMode(Phaser.BlendModes.ADD);
       const height = hh * (2.9 + 0.65 * energy);
       const fade = clamp01((P.hitAtMs - e) / 120);
-      this.ultiCharge.setFrame(Math.floor(e * art.fps / 1000) % art.frames)
+      const fr = Math.floor(e * art.fps / 1000) % art.frames;
+      const al = (0.2 + 0.7 * energy) * darkK * fade;
+      this.ultiCharge.setFrame(fr)
         .setPosition(f.x, f.y).setDisplaySize(height * art.w / art.h, height)
-        .setDepth(f.depth + 0.5).setTint(C.gold)
-        .setAlpha((0.2 + 0.7 * energy) * darkK * fade).setVisible(true);
-    } else this.ultiCharge?.setVisible(false);
+        .setBlendMode(P.darkCharge ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD)
+        .setDepth(f.depth + 0.5).setTint(P.darkCharge ? 0x0a0000 : C.gold)
+        .setAlpha(P.darkCharge ? al * 0.7 : al).setVisible(true);
+      if (P.darkCharge) {
+        // borde rojo: la misma forma, más grande y aditiva, justo detrás
+        this.ultiChargeRim ??= this.scene.add.image(0, 0, art.key, 0).setBlendMode(Phaser.BlendModes.ADD);
+        this.ultiChargeRim.setFrame(fr).setPosition(f.x, f.y).setDisplaySize(height * 1.12 * art.w / art.h, height * 1.08)
+          .setDepth(f.depth + 0.49).setTint(0xff1208).setAlpha(Math.min(1, al * 1.2)).setVisible(true);
+      } else this.ultiChargeRim?.setVisible(false);
+    } else {
+      this.ultiCharge?.setVisible(false);
+      this.ultiChargeRim?.setVisible(false);
+    }
     // --- aura de HUMO detrás del personaje (pose de carga del ESPECIAL): cuadrado del alto de su cuadro, el humo a la izquierda (espalda)
     const smokeSp = this.opts?.smoke;
     const sm = AURA_SMOKE;

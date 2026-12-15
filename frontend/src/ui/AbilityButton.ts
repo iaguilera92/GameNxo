@@ -1,4 +1,4 @@
-﻿import Phaser from 'phaser';
+import Phaser from 'phaser';
 import { C, textStyle } from './theme';
 import { drawAbilityIcon, drawDisc } from './icons';
 import type { AbilityIcon } from '../logic/Abilities';
@@ -16,6 +16,9 @@ export class AbilityButton extends Phaser.GameObjects.Container {
   private armed = false;
   private hintGlow: Phaser.GameObjects.Arc;
   private hinting = false;
+  /** (15-12-2026) brillo MORADO de la EVOLUCIÓN del defensivo lista (independiente del aviso dorado del tutorial) */
+  private evoGlow: Phaser.GameObjects.Arc;
+  private evoOn = false;
   enabled = true;
   // variante INFERNO DRIVE (mismo botón): aspecto de fuego, sin enfriamiento, con medidor de carga
   private infernoMode = false;
@@ -52,6 +55,8 @@ export class AbilityButton extends Phaser.GameObjects.Container {
     // aviso dorado (p. ej. SMASH potenciado disponible); independiente del brillo de "armado"
     this.hintGlow = scene.add.circle(0, 0, R + 16, 0xffc42e, 0).setStrokeStyle(5, 0xfff1b8, 0);
     this.add(this.hintGlow);
+    this.evoGlow = scene.add.circle(0, 0, R + 16, 0xb06bff, 0).setStrokeStyle(5, 0xe3ccff, 0);
+    this.add(this.evoGlow);
 
     this.face = scene.add.container(0, 0);
     this.add(this.face);
@@ -363,6 +368,18 @@ export class AbilityButton extends Phaser.GameObjects.Container {
     }
   }
 
+  /** (15-12-2026, usuario) EVOLUCIÓN del defensivo lista: brillo morado pulsante en este botón (y solo en él). */
+  setEvoReady(on: boolean) {
+    if (on === this.evoOn) return;
+    this.evoOn = on;
+    this.scene.tweens.killTweensOf(this.evoGlow);
+    if (on) {
+      this.evoGlow.setScale(1).setFillStyle(0xb06bff, 0.4).setStrokeStyle(6, 0xe3ccff, 0.95);
+      this.scene.tweens.add({ targets: this.evoGlow, scale: 1.22, alpha: { from: 1, to: 0.4 }, duration: 320, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    } else {
+      this.evoGlow.setScale(1).setAlpha(1).setFillStyle(0xb06bff, 0).setStrokeStyle(6, 0xe3ccff, 0);
+    }
+  }
   /** Deja la habilidad lista otra vez, sin recarga (p. ej. ESPECIAL armado que no llegó a usarse en el punto). */
   resetCooldown() {
     this.remaining = 0;

@@ -1969,7 +1969,7 @@ class DefensiveDemo implements PowerDemo {
     if (apoc) {
       // la ENERGÍA que llega al personaje mientras carga, como las demás ULTIS legendarias (fx/energyBallCine.ts)
       this.dk ??= new EnergyCineFx(this.st);
-      this.dk.setPalette(APOC_CHARGE_PAL, APOCALIPSIS.chargeOrbs);
+      this.dk.setPalette(APOC_CHARGE_PAL, APOCALIPSIS.chargeOrbs, true);
       this.dk.start();
       // (14-12-2026, usuario) la misma ESTRELLA ROJA del golpe final mientras carga; se quita al golpear (startApocalipsis)
       this.apocChargeStar?.();
@@ -2234,7 +2234,8 @@ class DefensiveDemo implements PowerDemo {
         this.apocRingG = null;
         this.pl.holdFollowThrough(HURRICANE.finishFrame);
         const p = project(b.x, b.y, b.z);
-        apocalypseContactFx(this.st, p.sx, p.sy, p.s * 1.3); // (14-12-2026, usuario) sin la hoja de la ULTI de fuego
+        ultiImpactFx(this.st, 'apocalipsis', p.sx, p.sy, p.s, 3502); // (15-12-2026, usuario) METEORO: el sprite del golpe de la ULTI (rojo), como en los primeros golpes de ENERGÍA
+        apocalypseContactFx(this.st, p.sx, p.sy, p.s * 1.3);
         this.flash(120, 0xffd2a0);
         this.shake(10);
         this.snd('inferno-hit', 0.8);

@@ -1111,13 +1111,14 @@ export class InfernoFire {
       if (!this.apocEnergyFx) {
         this.apocEnergyFx = new EnergyBallFx(this.scene);
         this.apocEnergyFx.setPalette(APOC_BALL_COL, 2.2); // y más rayos (2,2 veces, más largos)
+        this.apocEnergyFx.setDark(true); // (15-12-2026, usuario) NEGRA con bordes rojos (degradado) y rayos negros de borde rojo
       }
       // (cambio 959, usuario: "en el golpe final del APOCALIPSIS se ve la pelota; la energía debe cubrirla más denso") la pelota real va con
       // realce (9003, sobre el negro) y la esfera se dibujaba debajo, a su profundidad normal: ahora por encima (APOC_COVER_DEPTH) y con un
       // núcleo SÓLIDO (sin ADD) del rojo de la energía que la tapa entera
       const dd = this.apocCoverBase > 0 ? this.apocCoverBase + d * 1e-5 : d; // (14-12-2026, usuario) en el partido, como toda pelota: por posición (el personaje que rematá queda delante si está más abajo); la demostración fija una capa bajo el personaje (apocCoverBase)
       this.apocEnergyFx.draw(dt, air.sx, air.sy, R * ENERGY_BALL_SCALE, dd);
-      this.apocCover ??= this.scene.add.circle(0, 0, 10, APOC_BALL_COL.light, 1);
+      this.apocCover ??= this.scene.add.circle(0, 0, 10, 0x0a0000, 1).setStrokeStyle(3, 0xff1a0a, 1); // (15-12-2026) núcleo NEGRO con filo rojo (tapa la pelota)
       const pulse = 1 + Math.sin(this.t * 28) * 0.06;
       this.apocCover.setPosition(air.sx, air.sy).setRadius(Math.max(6, R * 1.25 * pulse)).setDepth(dd - 0.02).setVisible(true);
       return;

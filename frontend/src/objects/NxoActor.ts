@@ -256,6 +256,12 @@ type HitAnim = 'forehand' | 'backhand' | 'forehand-power' | 'backhand-power' | '
 type RacketSpot = { dx: number; z: number };
 const ALT_FOREHAND = 'forehand-power-alt';
 const ALT_BACKHAND = 'backhand-power-alt';
+/**
+ * (15-12-2026, usuario) REVÉS CARGADO ALT del RIVAL de FRENTE (nxo-front: backhand-power-alt, 8 cuadros, contacto en el 6 = índice 5): cargando y ESPECIAL con la pelota a
+ * la derecha de la pantalla (facing > 0). Cuadros 1-3 normales y el 4 quieto mientras dura la carga (o la pausa del ESPECIAL), luego 5 y 6 (el 6 se queda
+ * impactHoldMs) y 7 y 8 normales. holdFrame = índice del cuadro 4.
+ */
+const BACK_ALT = { holdFrame: 3, impactHoldMs: 500 };
 const HITS = nxoHits as { cell: { w: number; h: number }; origin: { x: number; y: number }; standHeight: number; hold: number; serveWait: number; smashStart: number; serveRacket: { normal: RacketSpot; spin: RacketSpot }; animations: Record<HitAnim, AnimInfo> & Partial<Record<typeof ALT_FOREHAND | typeof ALT_BACKHAND, AnimInfo>> };
 const HIT_ANIMS = (Object.keys(HITS.animations) as (HitAnim | typeof ALT_FOREHAND | typeof ALT_BACKHAND)[]).filter((a): a is HitAnim => a !== ALT_FOREHAND && a !== ALT_BACKHAND);
 const hitKey = (a: HitAnim | typeof ALT_FOREHAND | typeof ALT_BACKHAND, pk = 'nxo') => `${pk}-hit-${a}`;
@@ -761,6 +767,8 @@ export class NxoActor {
   private swingPower = false;
   private nextSpecialForehandAlt = false;
   private swingHitDone = false;
+  /** (15-12-2026) el golpe en curso es el revés ALT del rival de frente (BACK_ALT) */
+  private swingBackAlt = false;
   /** tras el impacto + 1 frame ya se puede salir a correr (la recuperaciÃ³n no bloquea el movimiento) */
   private swingInterruptible = false;
   /**
@@ -1307,9 +1315,11 @@ export class NxoActor {
     const comboInfo = comboStroke && !inferno && !useSpecial && !precisionRelease && this.v2 && this.xr('combo-passive') && !this.xr('combo-block')
       ? this.P.extra.animations['combo-passive']
       : undefined;
+    // (15-12-2026, usuario) REVÉS ALT del rival de frente: cargando fuerte / ESPECIAL con la pelota a la derecha de la pantalla (ni remate, ni volea, ni INFERNO, ni combo)
+    const backAlt = power && !overhead && !inferno && !useVolley && !comboInfo && !precisionRelease && !useSpecial && !this.swingFromStart ? this.frontBackAlt(true) : null; // (swingFromStart = peloteo de la BOLA DE ENERGÍA: no se toca)
     const altInfo = this.P.hits.animations[ALT_FOREHAND];
     const altKey = hitKey(ALT_FOREHAND, this.P.key);
-    const alternateForehand = this.hits && (anim === 'forehand-power' || (forcedAlternate && anim === 'backhand-power')) && forehandSpecial && !inferno && !useVolley
+    const alternateForehand = !backAlt && this.hits && (anim === 'forehand-power' || (forcedAlternate && anim === 'backhand-power')) && forehandSpecial && !inferno && !useVolley
       && !!altInfo && this.scene.anims.exists(altKey);
     const useAlt = alternateForehand && (forcedAlternate ?? this.nextSpecialForehandAlt) && altInfo;
     if (alternateForehand && forcedAlternate === undefined) this.nextSpecialForehandAlt = !this.nextSpecialForehandAlt;
@@ -1317,7 +1327,7 @@ export class NxoActor {
     const altBackhandKey = hitKey(ALT_BACKHAND, this.P.key);
     const useBackhandAlt = this.hits && !this.noBackhandAlt && anim === 'backhand-power' && !inferno && !useVolley && !!altBackhandInfo
       && this.scene.anims.exists(altBackhandKey) && Math.random() < 0.5;
-    const { key, info } = useBackhandAlt ? { key: altBackhandKey, info: altBackhandInfo } : useAlt ? { key: altKey, info: useAlt } : inferno
+    const { key, info } = backAlt ?? (useBackhandAlt ? { key: altBackhandKey, info: altBackhandInfo } : useAlt ? { key: altKey, info: useAlt } : inferno
       ? { key: infernoKey(this.P.key), info: this.P.inf.animations['inferno-swing'] }
       : useSpecial
         ? { key: this.sk('smash-power'), info: this.P.special.animations['smash-power'] }
@@ -1327,17 +1337,17 @@ export class NxoActor {
             ? { key: this.xk('combo-passive'), info: comboInfo }
             : useVolley && volleyInfo
               ? { key: this.xk('volley'), info: volleyInfo }
-              : this.clip(anim);
+              : this.clip(anim));
     const geo = this.geo;
     // desde la preparaciÃ³n se continÃºa justo despuÃ©s; sin ella se arranca EN la preparaciÃ³n (se ve la raqueta atrÃ¡s)
     // ESPECIAL (cinemática): se congela en la pose de carga (frame 4) aunque viniera corriendo o de la guardia
     const comboStart = comboInfo?.comboHold === undefined ? 0 : comboInfo.comboHold + 1;
-    const start = useAlt || this.swingFromStart ? 0 : rivalRemateFall ? 4 : precisionRelease ? this.holdOf('forehand', true) + 1
+    const start = backAlt ? (chargePose ? 0 : wasHold ? BACK_ALT.holdFrame + 1 : BACK_ALT.holdFrame) : useAlt || this.swingFromStart ? 0 : rivalRemateFall ? 4 : precisionRelease ? this.holdOf('forehand', true) + 1
       : inferno ? this.P.inf.strikeFrom : useSpecial ? this.P.special.start : comboInfo ? comboStart : useVolley ? 1 : overhead ? geo.smashStart : chargePose ? holdFrame : wasHold ? holdFrame + 1 : holdFrame;
     const impact = inferno ? this.P.inf.impact : Math.max(start, info.impact ?? start + 2);
     this.stopShake();
     this.stopLean();
-    const plain = !inferno && !useSpecial && !precisionRelease && !comboInfo && !useVolley && !overhead;
+    const plain = !inferno && !useSpecial && !precisionRelease && !comboInfo && !useVolley && !overhead && !backAlt; // el revés ALT del rival ya viene dibujado hacia la derecha: sin espejo
     this.swingMirror = mirror && plain;
     this.sprite.setFlipX(this.swingMirror); // de espaldas nunca volteados; de frente, la derecha en espejo para la pelota a la derecha
     this.state = 'swing';
@@ -1345,15 +1355,16 @@ export class NxoActor {
     this.swingFrames = info.frames;
     this.swingPower = power;
     this.swingOverhead = overhead;
+    this.swingBackAlt = !!backAlt;
     this.swingHitDone = false;
     this.swingInterruptible = false;
-    this.impactHoldMs = 0;
+    this.impactHoldMs = backAlt ? BACK_ALT.impactHoldMs : 0; // revés ALT: el cuadro 6 (contacto) se queda 0,5 s
     this.rivalRemateFall = rivalRemateFall;
     this.followHold = useAlt ? 7 : rivalRemateFall ? 6 : -1;
     this.followHeld = false;
     this.followMs = useAlt ? SWING.altHoldMs : 0;
     // la velocidad sube lo justo para que el contacto llegue dentro de maxImpactMs aunque el golpe arranque lejos del impacto
-    const maxImpactMs = useAlt && chargePose ? 150 : SWING.maxImpactMs;
+    const maxImpactMs = (useAlt || backAlt) && chargePose ? 150 : SWING.maxImpactMs;
     const need = (impact - start) / (info.fps * (maxImpactMs / 1000));
     const accel = Math.max(power ? SWING.accelPower : SWING.accel, need);
     this.sprite.anims.timeScale = accel;
@@ -1372,7 +1383,8 @@ export class NxoActor {
   specialCineWindup() {
     const anims = this.sprite.anims;
     const clip = anims.currentAnim;
-    if (this.state !== 'swing' || clip?.key !== hitKey(ALT_FOREHAND, this.P.key)) return undefined;
+    const backAltKey = hitKey(ALT_BACKHAND, this.P.key);
+    if (this.state !== 'swing' || (clip?.key !== hitKey(ALT_FOREHAND, this.P.key) && clip?.key !== backAltKey)) return undefined;
     const frameMs = 1000 / clip.frameRate;
     const durationMs = 3 * frameMs;
     return {
@@ -1382,7 +1394,8 @@ export class NxoActor {
         const pose = clip.frames[index];
         if (pose && anims.currentFrame !== pose) anims.pause(pose);
       },
-      impact: () => anims.resume(clip.frames[this.swingImpact]),
+      // revés ALT: sigue por el cuadro 5 y llega al 6 (los demás saltan directo al contacto)
+      impact: () => anims.resume(clip.frames[clip.key === backAltKey ? this.swingImpact - 1 : this.swingImpact]),
     };
   }
 
@@ -2319,8 +2332,27 @@ export class NxoActor {
     return this.k('run');
   }
 
+  /**
+   * (15-12-2026, usuario) el clip backhand-power-alt del rival de FRENTE, si toca: golpe cargado / ESPECIAL (power), pelota a la derecha de la pantalla (facing > 0),
+   * sin SAMURAI (noBackhandAlt) y con la hoja cargada. De espaldas (jugador) sigue la alternancia de siempre.
+   */
+  private frontBackAlt(power: boolean): { key: string; info: AnimInfo } | null {
+    if (this.cfg.view !== 'front' || !this.hits || !power || this.forceBackhand || this.noBackhandAlt || this.facing <= 0) return null;
+    const info = this.P.hits.animations[ALT_BACKHAND];
+    const key = hitKey(ALT_BACKHAND, this.P.key);
+    return info && this.scene.anims.exists(key) ? { key, info } : null;
+  }
   private enterHold() {
+    const wasHold = this.state === 'hold';
     this.state = 'hold';
+    // (15-12-2026, usuario) REVÉS CARGADO ALT del rival de frente: cuadros 1-3 y se queda en el 4 mientras dura la carga (si ya está así, no se reinicia)
+    const backAlt = this.charging ? this.frontBackAlt(true) : null;
+    if (backAlt) {
+      this.sprite.setFlipX(false);
+      if (!(wasHold && this.sprite.anims.currentAnim?.key === backAlt.key)) this.playBackAltCharge(backAlt.key);
+      this.chargeFeel();
+      return;
+    }
     this.sprite.anims.stop();
     // (cambio 845, usuario) DE FRENTE la pose de carga es la de la DERECHA (en espejo con la pelota a la derecha), igual que el golpe de
     // swing(): antes cargaba de REVÉS (golpes-4) y golpeaba de derecha. De espaldas, como siempre (derecha o revés según el lado)
@@ -2331,8 +2363,11 @@ export class NxoActor {
     const holdKey = this.clip(this.charging ? (side === 'forehand' ? 'forehand-power' : 'backhand-power') : side).key;
     this.fitTo(holdKey);
     this.sprite.setTexture(holdKey, this.holdOf(side, this.charging));
+    this.chargeFeel();
+  }
+  /** carga: anticipación marcada (cuerpo echado hacia atrás y algo agachado) + temblor; sin cargar, quieto */
+  private chargeFeel() {
     if (this.charging) {
-      // carga: anticipaciÃ³n marcada (cuerpo echado hacia atrÃ¡s y algo agachado) + temblor
       if (!this.lean) {
         this.lean = this.scene.tweens.add({
           targets: this.sprite,
@@ -2347,6 +2382,19 @@ export class NxoActor {
       this.stopShake();
       this.stopLean();
     }
+  }
+  /** (15-12-2026) pose de carga del REVÉS ALT: cuadros 1, 2 y 3 normales y se queda en el 4 (hasta soltar el golpe o la pausa del ESPECIAL) */
+  private playBackAltCharge(key: string) {
+    this.sprite.anims.timeScale = 1;
+    this.playClip(key, 0);
+    const onUpdate = (a: Phaser.Animations.Animation, f: Phaser.Animations.AnimationFrame) => {
+      if (this.state !== 'hold' || a.key !== key) return void this.sprite.off(Phaser.Animations.Events.ANIMATION_UPDATE, onUpdate);
+      if (Number(f.textureFrame) >= BACK_ALT.holdFrame) {
+        this.sprite.anims.pause();
+        this.sprite.off(Phaser.Animations.Events.ANIMATION_UPDATE, onUpdate);
+      }
+    };
+    this.sprite.on(Phaser.Animations.Events.ANIMATION_UPDATE, onUpdate);
   }
 
   /**
@@ -2526,11 +2574,12 @@ export class NxoActor {
       if (!this.swingInferno) this.playSwoosh(power);
       // (20-11-2026, usuario) ESPECIAL: se queda en el frame del golpe `impactHoldMs` (holdImpact) y luego sigue
       const isAlt = anim?.key === hitKey(ALT_FOREHAND, this.P.key);
+      const isBackAlt = anim?.key === hitKey(ALT_BACKHAND, this.P.key) && this.swingBackAlt;
       const stopMs = Math.max(isAlt ? SWING.altHitStopMs : power ? SWING.hitStopPowerMs : SWING.hitStopMs, this.impactHoldMs);
       this.impactHoldMs = 0;
       this.scene.time.delayedCall(stopMs, () => {
         if (this.state !== 'swing') return;
-        this.sprite.anims.timeScale = isAlt ? SWING.altFollow : power ? SWING.followPower : SWING.follow;
+        this.sprite.anims.timeScale = isAlt ? SWING.altFollow : isBackAlt ? 1 : power ? SWING.followPower : SWING.follow; // revés ALT: 7 y 8 a ritmo normal
         this.sprite.anims.resume();
       });
       return;
@@ -2549,10 +2598,10 @@ export class NxoActor {
       }
       return;
     }
-    if (!this.rivalRemateFall && !advancingCombo && anim?.key !== hitKey(ALT_FOREHAND, this.P.key) &&
+    if (!this.rivalRemateFall && !advancingCombo && anim?.key !== hitKey(ALT_FOREHAND, this.P.key) && !this.swingBackAlt &&
       this.swingHitDone && frame >= Math.min(this.swingFrames - 1, this.swingImpact + SWING.followLock)) this.swingInterruptible = true;
     // recuperaciÃ³n: los dos Ãºltimos frames algo mÃ¡s lentos (no salta de golpe al reposo)
-    if (frame >= this.swingFrames - 2 && anim?.key !== hitKey(ALT_FOREHAND, this.P.key)) this.sprite.anims.timeScale = SWING.recover; // (la variante alt no se frena al final)
+    if (frame >= this.swingFrames - 2 && anim?.key !== hitKey(ALT_FOREHAND, this.P.key) && !this.swingBackAlt) this.sprite.anims.timeScale = SWING.recover; // (la variante alt no se frena al final)
     // si el jugador ya se mueve o carga, sale de la recuperaciÃ³n sin esperar al final
     const wantsRun = this.moving && !this.charging;
     const wantsHold = this.charging && !this.moving;

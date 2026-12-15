@@ -127,7 +127,7 @@ for (const m of sql.matchAll(/create table if not exists public\.(\w+) \(\n([\s\
   tables.set(name, t);
   order.push(name);
 }
-ok(tables.size === 70, `se esperaban 70 tablas y hay ${tables.size}`); // (cambio 821) + usuarios_ganancias; (cambio 835) + usuarios_partidas_pagadas
+ok(tables.size === 72, `se esperaban 72 tablas y hay ${tables.size}`); // (15-12-2026) + defensivo_evolucion_niveles y usuarios_defensivo_evolucion; (cambio 821) + usuarios_ganancias; (cambio 835) + usuarios_partidas_pagadas
 // (10-12-2026, cambio 814) la liga 1v1 y 2v2 se guardan enteras desde /api/perfil (backend/src/profile/profileStore.ts): sus columnas
 for (const [t, cols] of [
   ['usuarios_ranked', ['desbloqueado', 'liga_id', 'mejor_liga_id', 'liga_vista_id', 'semana', 'mes', 'temporada_cerrada', 'semana_partidas', 'semana_neto', 'semana_victorias', 'semana_derrotas', 'semana_neto_en', 'total_victorias', 'total_derrotas', 'racha', 'mejor_racha', 'semana_racha', 'semana_mejor_racha']],
@@ -143,6 +143,7 @@ for (const [t, cols] of [
   ['usuarios_cofre', ['cofre_nivel', 'listo_en']],
   ['usuarios_login_diario', ['semana', 'dias_cobrados', 'ultimo_cobro', 'anuncio_dia']],
   ['usuarios_maestria_premios', ['personaje_id', 'nivel', 'cobrado_en', 'duplicado_anuncio']],
+  ['usuarios_defensivo_evolucion', ['defensivo_id', 'usos', 'nivel_cobrado', 'activa']],
   // (cambio 823) amigos, modo riesgo y CAMBIO de ofertas por cuenta (friendsDb.ts, riskMode.ts, profileStore.ts)
   ['amigos', ['usuario_id', 'amigo_id', 'desde']],
   ['amigos_solicitudes', ['de_id', 'para_id', 'enviada_en']],
@@ -273,7 +274,7 @@ for (const m of sql.matchAll(/insert into public\.(\w+) \(([^)]+)\) values\n([\s
   });
   data.set(name, rows);
 }
-ok(insertOrder.length === 35, `se esperaban 35 inserts y hay ${insertOrder.length}`);
+ok(insertOrder.length === 36, `se esperaban 36 inserts y hay ${insertOrder.length}`);
 for (let k = 1; k < insertOrder.length; k++) ok(order.indexOf(insertOrder[k - 1]) < order.indexOf(insertOrder[k]), `orden de datos: ${insertOrder[k - 1]} antes que ${insertOrder[k]}`);
 // el resumen de la cabecera coincide con las filas
 for (const [name, rows] of data) {
@@ -533,6 +534,12 @@ for (let n = 1; n <= passives.MASTERY.maxLevel; n++) {
   const row = by('maestria_premios', 'nivel').get(n);
   ok(row?.monedas === r.coins && row?.monedas_2v2 === r.coins2v2 && row?.dinero === r.cash && row?.sorpresa === r.mystery && row?.puntos_necesarios === passives.MASTERY_THRESHOLDS[n - 1], `maestría nivel ${n}`);
   for (const k of Object.keys(r)) ok(['coins', 'coins2v2', 'cash', 'mystery'].includes(k), `maestría: campo ${k} sin columna`);
+}
+// (15-12-2026) evolución del defensivo
+const evoMod = await dom('defensiveEvolution');
+for (let n = 1; n <= evoMod.DEF_EVO.levels; n++) {
+  const row = by('defensivo_evolucion_niveles', 'nivel').get(n);
+  ok(row?.usos_nivel === evoMod.DEF_EVO.usesPerLevel[n - 1] && row?.usos_acumulados === evoMod.DEF_EVO_TOTALS[n - 1] && row?.xp === evoMod.DEF_EVO.xp[n - 1] && row?.dinero === (evoMod.DEF_EVO.cash[n] ?? 0) && row?.da_evolucion === (n === evoMod.DEF_EVO.levels), `evolución del defensivo nivel ${n}`);
 }
 // ligas
 const ranked = (await dom('rankedConfig')).RANKED;

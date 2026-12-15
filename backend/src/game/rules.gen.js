@@ -1,6 +1,6 @@
 // GENERADO por frontend/tools/build-server-rules.mjs (cambio 830): NO editar. Reglas del juego para el servidor.
-// huella: 3765c0a56cc53a20
-// archivos: ../backend/src/friends/playerName.ts src/characters/catalog.ts src/config.ts src/domain/account.ts src/domain/battlePass.ts src/domain/battlePassConfig.ts src/domain/battlePassState.ts src/domain/charColors.ts src/domain/characterPassives.ts src/domain/chargeFx.ts src/domain/chest.ts src/domain/coins2v2.ts src/domain/dailyLogin.ts src/domain/dailyWheel.ts src/domain/defensivePowers.ts src/domain/earnings.ts src/domain/emotes.ts src/domain/friends.ts src/domain/infernoPowers.ts src/domain/league2v2.ts src/domain/league2v2State.ts src/domain/matchMissions.ts src/domain/matchRewards.ts src/domain/matchStats.ts src/domain/migrate.ts src/domain/operations.ts src/domain/pets.ts src/domain/player.ts src/domain/profileFrames.ts src/domain/profileWire.ts src/domain/ranked.ts src/domain/rankedBots.ts src/domain/rankedConfig.ts src/domain/rankedState.ts src/domain/riskMode.ts src/domain/serverBundle.ts src/domain/serverOps.ts src/domain/shopCatalog.ts src/domain/shopGift.ts src/domain/shopRotation.ts src/domain/smashPowers.ts src/domain/timeSource.ts src/domain/tutorial.ts src/domain/tutorialMatch.ts src/domain/tutorialMissions.ts src/domain/unlocks.ts src/domain/wheelConfig.ts src/domain/wheelState.ts src/domain/zoneProgress.ts
+// huella: 5ca39a8b75ce40d7
+// archivos: ../backend/src/friends/playerName.ts src/characters/catalog.ts src/config.ts src/domain/account.ts src/domain/battlePass.ts src/domain/battlePassConfig.ts src/domain/battlePassState.ts src/domain/charColors.ts src/domain/characterPassives.ts src/domain/chargeFx.ts src/domain/chest.ts src/domain/coins2v2.ts src/domain/dailyLogin.ts src/domain/dailyWheel.ts src/domain/defensiveEvolution.ts src/domain/defensivePowers.ts src/domain/earnings.ts src/domain/emotes.ts src/domain/friends.ts src/domain/infernoPowers.ts src/domain/league2v2.ts src/domain/league2v2State.ts src/domain/matchMissions.ts src/domain/matchRewards.ts src/domain/matchStats.ts src/domain/migrate.ts src/domain/operations.ts src/domain/pets.ts src/domain/player.ts src/domain/profileFrames.ts src/domain/profileWire.ts src/domain/ranked.ts src/domain/rankedBots.ts src/domain/rankedConfig.ts src/domain/rankedState.ts src/domain/riskMode.ts src/domain/serverBundle.ts src/domain/serverOps.ts src/domain/shopCatalog.ts src/domain/shopGift.ts src/domain/shopRotation.ts src/domain/smashPowers.ts src/domain/timeSource.ts src/domain/tutorial.ts src/domain/tutorialMatch.ts src/domain/tutorialMissions.ts src/domain/unlocks.ts src/domain/wheelConfig.ts src/domain/wheelState.ts src/domain/zoneProgress.ts
 // src/config.ts
 var MAX_LEVEL = 20;
 var XP_WIN = 190;
@@ -432,7 +432,7 @@ function clonePlayer(s) {
   const masteryPending = s.masteryPending && Object.fromEntries(
     Object.entries(s.masteryPending).map(([skin, levels]) => [skin, [...levels]])
   );
-  return { ...s, owned: [...s.owned], equipped, wheel: cloneWheel(s.wheel), bp: cloneBattlePass(s.bp), ranked: cloneRanked(s.ranked), ...s.league2v2 ? { league2v2: cloneLeague2v2(s.league2v2) } : {}, login: { ...s.login, days: [...s.login.days ?? []] }, zone: cloneZoneProgress(s.zone), ...s.tutorial ? { tutorial: [...s.tutorial] } : {}, ...s.chest ? { chest: { ...s.chest } } : {}, ...s.mastery ? { mastery: { ...s.mastery } } : {}, ...masteryPending ? { masteryPending } : {}, ...s.masteryAdBonus ? { masteryAdBonus: Object.fromEntries(Object.entries(s.masteryAdBonus).map(([k, v]) => [k, [...v]])) } : {}, ...s.riskMode ? { riskMode: { ...s.riskMode } } : {}, ...s.shopReroll ? { shopReroll: { week: s.shopReroll.week, kinds: [...s.shopReroll.kinds] } } : {}, ...s.earned ? { earned: Object.fromEntries(Object.entries(s.earned).map(([k, v]) => [k, { ...v }])) } : {}, ...s.stats ? { stats: Object.fromEntries(Object.entries(s.stats).map(([k, v]) => [k, { ...v }])) } : {}, ...s.paidMatches ? { paidMatches: s.paidMatches.map((m) => ({ ...m })) } : {}, ...s.statsOnline ? { statsOnline: { ...s.statsOnline } } : {} };
+  return { ...s, owned: [...s.owned], equipped, wheel: cloneWheel(s.wheel), bp: cloneBattlePass(s.bp), ranked: cloneRanked(s.ranked), ...s.league2v2 ? { league2v2: cloneLeague2v2(s.league2v2) } : {}, login: { ...s.login, days: [...s.login.days ?? []] }, zone: cloneZoneProgress(s.zone), ...s.tutorial ? { tutorial: [...s.tutorial] } : {}, ...s.chest ? { chest: { ...s.chest } } : {}, ...s.mastery ? { mastery: { ...s.mastery } } : {}, ...masteryPending ? { masteryPending } : {}, ...s.masteryAdBonus ? { masteryAdBonus: Object.fromEntries(Object.entries(s.masteryAdBonus).map(([k, v]) => [k, [...v]])) } : {}, ...s.defEvo ? { defEvo: Object.fromEntries(Object.entries(s.defEvo).map(([k, v]) => [k, { ...v }])) } : {}, ...s.riskMode ? { riskMode: { ...s.riskMode } } : {}, ...s.shopReroll ? { shopReroll: { week: s.shopReroll.week, kinds: [...s.shopReroll.kinds] } } : {}, ...s.earned ? { earned: Object.fromEntries(Object.entries(s.earned).map(([k, v]) => [k, { ...v }])) } : {}, ...s.stats ? { stats: Object.fromEntries(Object.entries(s.stats).map(([k, v]) => [k, { ...v }])) } : {}, ...s.paidMatches ? { paidMatches: s.paidMatches.map((m) => ({ ...m })) } : {}, ...s.statsOnline ? { statsOnline: { ...s.statsOnline } } : {} };
 }
 
 // src/domain/infernoPowers.ts
@@ -3093,6 +3093,81 @@ function rerollShop(s, kind, now = Date.now()) {
   return { ok: true, state: n };
 }
 
+// src/domain/defensiveEvolution.ts
+var DEF_EVO = {
+  levels: 5,
+  /** usos que pide CADA nivel (el 1.º 10, el 2.º 20 … el 5.º 50) */
+  usesPerLevel: [10, 20, 30, 40, 50],
+  /** EXP de cuenta que da cobrar cada nivel (1 a 5) */
+  xp: [100, 200, 300, 400, 500],
+  /** DINERO (billetes) por nivel cobrado */
+  cash: { 3: 2, 5: 5 },
+  /** defensivos usados en un partido para que el botón brille y el siguiente salga evolucionado */
+  matchCharge: 4,
+  /** tope de usos que cuenta UN partido por defensivo (el informe lo manda la app) */
+  matchUseCap: 40
+};
+var DEF_EVO_TOTALS = DEF_EVO.usesPerLevel.reduce((a, n) => [...a, (a[a.length - 1] ?? 0) + n], []);
+var DEF_EVO_MAX_USES = DEF_EVO_TOTALS[DEF_EVO_TOTALS.length - 1];
+function defEvoLevel(uses) {
+  let lv = 0;
+  for (const t of DEF_EVO_TOTALS) if (uses >= t) lv++;
+  return lv;
+}
+var defEvoOf = (s, id2) => s.defEvo?.[id2] ?? { uses: 0, claimed: 0 };
+function addDefensiveUses(s, uses) {
+  const ids = Object.keys(uses).filter((k) => Number.isFinite(uses[k]) && uses[k] > 0);
+  if (!ids.length) return s;
+  const n = clonePlayer(s);
+  const map = { ...n.defEvo };
+  let changed = false;
+  for (const id2 of ids) {
+    const e = map[id2] ?? { uses: 0, claimed: 0 };
+    const total = Math.min(DEF_EVO_MAX_USES, e.uses + Math.min(DEF_EVO.matchUseCap, Math.floor(uses[id2])));
+    if (total === e.uses) continue;
+    map[id2] = { ...e, uses: total };
+    changed = true;
+  }
+  if (!changed) return s;
+  n.defEvo = map;
+  return n;
+}
+function claimDefEvoRaw(s, id2, level2) {
+  const e = defEvoOf(s, id2);
+  if (!Number.isInteger(level2) || level2 !== e.claimed + 1 || level2 > defEvoLevel(e.uses)) return { ok: true, state: s, given: false };
+  let n = clonePlayer(s);
+  n.defEvo = { ...n.defEvo, [id2]: { ...e, claimed: level2 } };
+  const xp = addXp(n, DEF_EVO.xp[level2 - 1]);
+  if (xp.ok) n = xp.state;
+  n.gems += DEF_EVO.cash[level2] ?? 0;
+  return { ok: true, state: n, given: true };
+}
+function claimDefEvo(s, id2, level2) {
+  return tally(s, claimDefEvoRaw(s, id2, level2), "maestria");
+}
+function setDefEvoActive(s, id2, on) {
+  const e = defEvoOf(s, id2);
+  if (e.claimed < DEF_EVO.levels) return { ok: false, error: "evolucion_bloqueada" };
+  if (e.active === true === on) return { ok: true, state: s, given: false };
+  const n = clonePlayer(s);
+  n.defEvo = { ...n.defEvo, [id2]: { uses: e.uses, claimed: e.claimed, ...on ? { active: true } : {} } };
+  return { ok: true, state: n, given: true };
+}
+function sanitizeDefEvo(raw, validId) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return void 0;
+  const out = {};
+  for (const [id2, v] of Object.entries(raw)) {
+    if (!validId(id2) || !v || typeof v !== "object") continue;
+    const x = v;
+    const uses = typeof x.uses === "number" && Number.isFinite(x.uses) ? Math.max(0, Math.min(DEF_EVO_MAX_USES, Math.floor(x.uses))) : 0;
+    const claimedRaw = typeof x.claimed === "number" && Number.isFinite(x.claimed) ? Math.floor(x.claimed) : 0;
+    const claimed = Math.max(0, Math.min(DEF_EVO.levels, defEvoLevel(uses), claimedRaw));
+    if (!uses && !claimed) continue;
+    out[id2] = { uses, claimed, ...x.active === true && claimed >= DEF_EVO.levels ? { active: true } : {} };
+  }
+  return Object.keys(out).length ? out : void 0;
+}
+
 // src/domain/battlePass.ts
 var BP_TIERS = BP_SEASON.tiers.length;
 function bpLevel(xp) {
@@ -3509,6 +3584,15 @@ function payMissionsOnly(s0, matchId, r, now) {
   }
   return { ok: true, state: s, out: { ...out, duplicate: false, missionCoins: mc } };
 }
+function applyDefensiveUses(s, matchId, uses, now) {
+  if (!uses || !Object.keys(uses).length) return s;
+  const key = `${matchId.slice(0, 54)}:def`;
+  const paid = s.paidMatches ?? [];
+  if (paid.some((m) => m.id === key)) return s;
+  const n = clonePlayer(addDefensiveUses(s, uses));
+  n.paidMatches = [...paid, { id: key, at: now }].slice(-PAID_MATCHES_MAX);
+  return n;
+}
 var MATCH_ID = /^[A-Za-z0-9:._-]{1,60}$/;
 function sanitizePaidMatches(raw) {
   if (!Array.isArray(raw)) return [];
@@ -3709,6 +3793,22 @@ var OPS = {
     const r = claimMasteryAdBonus(s, k, n);
     return r.ok ? { ok: true, state: r.state, out: { given: r.given } } : bad(r.error);
   },
+  // ---------------------------------------------------------------- Evolución del DEFENSIVO (defensiveEvolution.ts)
+  /** (15-12-2026) cobrar el siguiente nivel de la evolución de un defensivo (EXP, dinero del nivel; el 5 deja la evolución lista) */
+  "defensivo.cobrar": (s, [defensive, level2]) => {
+    const d = typeof defensive === "string" && isDefensivePower(defensive) ? defensive : null;
+    const n = idx(level2, DEF_EVO.levels + 1);
+    if (!d || n === null) return bad();
+    const r = claimDefEvo(s, d, n);
+    return r.ok ? { ok: true, state: r.state, out: { given: r.given } } : bad(r.error);
+  },
+  /** (15-12-2026) activar o desactivar la evolución de un defensivo (solo con el nivel 5 cobrado) */
+  "defensivo.evolucion": (s, [defensive, on]) => {
+    const d = typeof defensive === "string" && isDefensivePower(defensive) ? defensive : null;
+    if (!d || typeof on !== "boolean") return bad();
+    const r = setDefEvoActive(s, d, on);
+    return r.ok ? { ok: true, state: r.state } : bad(r.error);
+  },
   // ---------------------------------------------------------------- Ligas (ranked.ts, league2v2.ts)
   /** entrar a una partida de LIGA: el servidor cobra la entrada según la liga, la apuesta (de la lista) y el MODO RIESGO */
   "liga.entrar": (s, [match, bet], c) => {
@@ -3751,8 +3851,8 @@ var OPS = {
     const m = id(match, 60);
     const r = matchReport(report);
     if (!m || !r) return bad();
-    if (r.lan && c.server) return payMissionsOnly(s, m, r, c.now);
-    return finishMatch(s, m, r, c.now);
+    const paid = r.lan && c.server ? payMissionsOnly(s, m, r, c.now) : finishMatch(s, m, r, c.now);
+    return paid.ok ? { ...paid, state: applyDefensiveUses(paid.state, m, r.defUses, c.now) } : paid;
   },
   // ---------------------------------------------------------------- Cuenta, tutorial, zona y avisos de liga (cambio 836)
   /** cambiar el NOMBRE (cuesta dinero) */
@@ -3810,8 +3910,18 @@ function matchReport(v) {
   if (guide === void 0 || !missions || missionList === void 0 || x.missionList !== null && !missionList || pg === null || rg === null || !skin) return null;
   if (x.bet2v2 !== 1 && x.bet2v2 !== 2) return null;
   if (x.win === true && x.surrendered === true) return null;
+  let defUses;
+  if (x.defUses !== void 0) {
+    const e = x.defUses && typeof x.defUses === "object" && !Array.isArray(x.defUses) ? Object.entries(x.defUses) : null;
+    if (!e || e.length > 20) return null;
+    defUses = {};
+    for (const [k, v2] of e) {
+      if (!isDefensivePower(k) || int03(v2, DEF_EVO.matchUseCap) === null) return null;
+      defUses[k] = v2;
+    }
+  }
   const b = x;
-  return { win: b.win, surrendered: b.surrendered, rivalLeft: b.rivalLeft, lan: b.lan, doubles: b.doubles, eventos: b.eventos, ranked: b.ranked, tutorial: b.tutorial, guide, l11: b.l11, noBet: b.noBet, missions, missionList, missionsRequired: b.missionsRequired, playerGames: pg, rivalGames: rg, bet2v2: x.bet2v2, mvp: b.mvp, skin, tutBet: b.tutBet };
+  return { win: b.win, surrendered: b.surrendered, rivalLeft: b.rivalLeft, lan: b.lan, doubles: b.doubles, eventos: b.eventos, ranked: b.ranked, tutorial: b.tutorial, guide, l11: b.l11, noBet: b.noBet, missions, missionList, missionsRequired: b.missionsRequired, playerGames: pg, rivalGames: rg, bet2v2: x.bet2v2, mvp: b.mvp, skin, tutBet: b.tutBet, ...defUses ? { defUses } : {} };
 }
 var INTERNAL_OPS = {
   /**
@@ -3933,6 +4043,8 @@ function migratePlayer(raw, starter = "nxo") {
   if (masteryPending) s.masteryPending = masteryPending;
   const masteryAdBonus = sanitizeMasteryPending(r.masteryAdBonus, mastery);
   if (masteryAdBonus) s.masteryAdBonus = masteryAdBonus;
+  const defEvo = sanitizeDefEvo(r.defEvo, isDefensivePower);
+  if (defEvo) s.defEvo = defEvo;
   if (Array.isArray(r.tutorial)) s.tutorial = [...new Set(r.tutorial.filter(isTutorialId))];
   if (r.onboarded === true) s.onboarded = true;
   {
@@ -4171,6 +4283,7 @@ function toPerfil(s) {
     cofre: s.chest && isoOf(s.chest.readyAt) ? { cofre_nivel: s.chest.level, listo_en: isoOf(s.chest.readyAt) } : null,
     login_diario: loginOut(s),
     maestria_premios: maestriaOut(s),
+    defensivo_evolucion: Object.entries(s.defEvo ?? {}).map(([defensivo_id, e2]) => ({ defensivo_id, usos: e2.uses, nivel_cobrado: e2.claimed, activa: e2.active === true })),
     // (cambio 823) CAMBIO de ofertas de la Tienda
     // (cambio 824) estadísticas contra bots
     estadisticas: LOCAL_STAT_MODES.flatMap((modo) => {
@@ -4404,6 +4517,11 @@ function applyPerfil(base, p) {
     const q = p.login_diario;
     const days = q ? [...q.dias_cobrados] : [];
     n.login = { last: q?.ultimo_cobro ?? "", streak: days.length, adBonusDay: q?.anuncio_dia ?? "", week: q?.semana ?? "", days };
+  }
+  if (p.defensivo_evolucion) {
+    const d = sanitizeDefEvo(Object.fromEntries(p.defensivo_evolucion.map((r) => [r.defensivo_id, { uses: r.usos, claimed: r.nivel_cobrado, active: r.activa }])), isDefensivePower);
+    if (d) n.defEvo = d;
+    else delete n.defEvo;
   }
   if (p.maestria_premios) {
     const pending = {};

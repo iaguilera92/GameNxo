@@ -10,8 +10,9 @@ import { queueAmbiente } from '../view/CourtView';
 /**
  * (14-12-2026, usuario: PRUEBA) ambiente del partido detrás de la demostración a pantalla completa del METEORO, encuadrada como el partido, para
  * ajustar cómo queda en las partidas. Cuando el usuario avise, volver a null (EN ACCIÓN de siempre, en PERSONALIZAR y la TIENDA).
+ * (14-12-2026, usuario) ya avisó: null, la cancha de siempre de EN ACCIÓN (como todas las demostraciones)
  */
-export const APOC_TEST_AMBIENTE: string | null = 'ambiente-2';
+export const APOC_TEST_AMBIENTE: string | null = null;
 
 /**
  * (14-12-2026, usuario) EN ACCIÓN a PANTALLA COMPLETA: excepción solo para las ULTIS de rareza APOCALIPSIS (su cinemática no cabe en la tele del
@@ -31,7 +32,7 @@ export function openFullscreenDemo(
   root.add(scene.add.rectangle(0, 0, W, H, 0x02040c, 1).setOrigin(0).setInteractive());
   const stage = scene.add.container(0, 0);
   root.add(stage);
-  const loading = scene.add.text(W / 2, H / 2, 'Preparando demostración…', { fontFamily: FONT, fontSize: '22px', color: '#b9cdee' }).setOrigin(0.5);
+  const loading = scene.add.text(W / 2, H / 2, 'Preparando preview…', { fontFamily: FONT, fontSize: '22px', color: '#b9cdee' }).setOrigin(0.5);
   root.add(loading);
   // rótulo "● EN ACCIÓN · NOMBRE" y la X para cerrar
   const dot = scene.add.circle(26, 34, 6, 0xff4f5e, 1);

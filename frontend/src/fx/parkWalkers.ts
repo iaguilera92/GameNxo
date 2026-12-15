@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import PARK from '../view/paseantes-parque.json';
 import FARM from '../view/animales-granja.json';
 import SNOW from '../view/paseantes-nieve.json';
-import CARS from '../view/autos-ciudad.json';
 import type { AmbientClock } from './ambientClock';
 /**
  * (19-11-2026, usuario) PASEANTES del mapa del 2v2 (PARQUE, `ambiente-1-2v2`): 4 personajes (señora con perro, niño con pelota, chico
@@ -110,20 +109,6 @@ const SETS: Record<string, WalkSet> = {
   },
   'ambiente-granja-1v1': FARM_WALKERS,
   'ambiente-granja-2v2': FARM_WALKERS,
-  /** Autos de CIUDAD: recorren la calzada despejada del extremo izquierdo del ambiente-3 rediseñado. */
-  'ambiente-3': {
-    key: 'city-cars',
-    meta: CARS,
-    faceLeft: true,
-    noFade: true,
-    shadow: true,
-    path: { feetY: 645, x0: 300, x1: -160, adultH: 20 },
-    lanes: [
-      { x0: 300, y0: 620, x1: -160, y1: 640, adultH: 16, adultH1: 36 },
-      { x0: 300, y0: 648, x1: -160, y1: 675, adultH: 20, adultH1: 44 },
-    ],
-    walkers: [0, 1, 2, 3].map((i) => ({ speed: [125, 115, 120, 95][i], fps: 10, slope: { x0: 300, y0: 648, x1: -160, y1: 675, adultH: 20, adultH1: 44 } })),
-  },
 };
 const MAX_AT_ONCE = 2;
 

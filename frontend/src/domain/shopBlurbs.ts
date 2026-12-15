@@ -31,6 +31,7 @@ const BLURBS: Record<BlurbKind, Record<string, string>> = {
     prism: 'Cristal que se refracta',
     paint: 'Brochazos de dos colores',
     pixel: 'Pixel art de 8 bits',
+    girasol: 'Flor dorada y pétalos',
     dragon: 'Dragón de fuego',
     kraken: 'Tentáculos y espuma',
     lava: 'Lava viva y roca ardiente',

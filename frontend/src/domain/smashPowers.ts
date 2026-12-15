@@ -7,7 +7,7 @@
  * - Cambia lo que se ve: la pelota, su estela, el aura al armarlo, la cinemática del golpe y el impacto. El golpe es el mismo
  *   (misma potencia, mismo aturdido). Lo ve también el rival en el 1v1 (acciones `smash-armed` / `smash-cine`, `data.element`).
  */
-export type SmashPower = 'default' | 'fire' | 'ice' | 'wind' | 'lightning' | 'shadow' | 'light' | 'comet' | 'prism' | 'paint' | 'dragon' | 'kraken' | 'lava' | 'pixel';
+export type SmashPower = 'default' | 'fire' | 'ice' | 'wind' | 'lightning' | 'shadow' | 'light' | 'comet' | 'prism' | 'paint' | 'girasol' | 'dragon' | 'kraken' | 'lava' | 'pixel';
 
 export interface SmashPowerDef {
   id: SmashPower;
@@ -39,6 +39,7 @@ export const SMASH_POWERS: SmashPowerDef[] = [
   // (10-12-2026, usuario) PIXEL (ÉPICA): la pelota en pixel art de 8 bits con estela de cuadraditos; bote y golpe al rival en píxeles, con un "K.O."
   // (hojas de Codex: art/especiales/pixel.png, impacto-pixel-suelo.png, impacto-pixel-rival.png). Solo visual: el golpe es el mismo.
   { id: 'pixel', name: 'PIXEL', ball: 'SMASH PIXEL', desc: 'La pelota se vuelve pixel art de 8 bits con una estela de cuadraditos y estalla con un K.O. de videojuego retro. Si el rival la toca, sale despedido.', color: 0xff3bd0, css: '#ffb3ee' },
+  { id: 'girasol', name: 'GIRASOL', ball: 'SMASH GIRASOL', desc: 'Una flor dorada acompaña la pelota y deja pétalos al volar. Al impactar florece un girasol más pequeño que el de una ulti.', color: 0xf5bd28, css: '#ffe27a' },
   // (18-11-2026) DRAGÓN (LEGENDARIA, decisión del usuario): al cargarlo un DRAGÓN gigante de fuego se alza detrás del jugador y ruge (cinemática
   // propia); la pelota vuela como la cabeza de un dragón con su cuerpo serpenteando detrás y al impactar ruge una llamarada. Solo visual.
   { id: 'dragon', name: 'DRAGÓN', ball: 'SMASH DRAGÓN', desc: 'Un dragón de fuego se alza detrás de ti y la pelota vuela como su cabeza. Al impactar, ruge una llamarada y quema la cancha. Si el rival lo toca, sale despedido.', color: 0xff3b1e, css: '#ff9a6a' },
@@ -50,7 +51,7 @@ export const SMASH_POWERS: SmashPowerDef[] = [
 const IDS = new Set<string>(SMASH_POWERS.map((p) => p.id));
 
 /** (09-12-2026, usuario) ÉPICOS y LEGENDARIOS: sin el halo de color alrededor del personaje mientras el ESPECIAL espera el golpe */
-const NO_ARMED_GLOW = new Set<SmashPower>(['comet', 'prism', 'paint', 'pixel', 'dragon', 'kraken', 'lava']);
+const NO_ARMED_GLOW = new Set<SmashPower>(['comet', 'prism', 'paint', 'pixel', 'girasol', 'dragon', 'kraken', 'lava']);
 export function smashArmedGlow(el: SmashPower): boolean {
   return !NO_ARMED_GLOW.has(el);
 }

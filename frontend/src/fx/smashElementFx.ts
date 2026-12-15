@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { BallState } from '../objects/Ball';
 import type { SmashPower } from '../domain/smashPowers';
+import { drawGirasolFlight, girasolPlayerImpactFx } from './girasolFx';
 import { project } from '../view/projection';
 
 /**
@@ -25,7 +26,7 @@ interface Part {
 }
 
 const MAX_PARTS = 90;
-/** (10-12-2026, usuario: "un poco el de cometa") el meteorito del COMETA en vuelo, un 10 % más grande (dibujo por código, drawMeteor) */
+/** Escala de respaldo del COMETA dibujado por código si no se carga su hoja. */
 const COMET_FLY_SCALE = 1.1;
 const TRAIL_HISTORY: Partial<Record<SmashPower, number>> = { prism: 8, paint: 12, comet: 18 };
 const METEOR_TAIL_LENGTH = 1.3;
@@ -46,6 +47,7 @@ const GLOW: Record<SmashPower, [number, number]> = {
   kraken: [0x087ab9, 0x9dfaff],
   lava: [0xd9261c, 0xffb03a], // (09-12-2026) LAVA
   pixel: [0xff3bd0, 0xffe14a], // (10-12-2026) PIXEL
+  girasol: [0xe2a927, 0xffe66e],
 };
 
 const R = Phaser.Math.FloatBetween;
@@ -63,6 +65,10 @@ export const LAVA_BALL = { key: 'ball-lava', file: 'assets/ball-lava.webp', cell
 /** (10-12-2026, usuario) PELOTA PIXEL (ÉPICA): art/especiales/pixel.png → tools/build-pixel-ball.py → ball-pixel.webp, 8 cuadros de 320 con la pelota CENTRADA; la estela de
  * cuadraditos viene en la hoja (eje a −36°: rotationOffset) */
 export const PIXEL_BALL = { key: 'ball-pixel', file: 'assets/ball-pixel.webp', cell: 320, frames: 8, fps: 12, anim: 'ball-pixel-fly', size: 108, lead: 0, rotationOffset: -0.63 };
+/** COMETA ÉPICO: roca al frente, cola de fuego azul y estrellas; la cabeza coincide con la pelota. */
+export const COMET_BALL = { key: 'ball-cometa', file: 'assets/ball-cometa.webp', cell: 512, frames: 6, fps: 12, anim: 'ball-cometa-fly', size: 110, lead: 0.28 };
+/** Flor pintada del ESPECIAL Girasol: seis cuadros de 512 px, con una cola corta de pétalos dorados. */
+export const GIRASOL_BALL = { key: 'ball-girasol', file: 'assets/ball-girasol.webp', cell: 512, frames: 6, fps: 12, anim: 'ball-girasol-fly', size: 82, lead: 0, sequence: [2, 3, 4, 5, 4, 3] };
 export const PAINT_BALL = { key: 'pintura', file: 'assets/pintura.webp', cell: 256, frames: 4, fps: 12, anim: 'pintura-fly', size: 97, lead: 0, rotationOffset: -Math.PI / 5 }; // (10-12-2026, usuario) 81 -> 97 (+20 %)
 const KRAKEN_IMPACT = { key: 'kraken-impact', file: 'assets/kraken-impact.webp', w: 384, h: 256, anchorY: 185 / 256, scale: 0.52 };
 const KRAKEN_PLAYER_HIT = { key: 'kraken-player-hit', file: 'assets/kraken-player-hit.webp', w: 384, h: 288, anchorY: 0.5, scale: 0.70 };
@@ -134,6 +140,7 @@ export function smashBounceImpactFx(scene: Phaser.Scene, power: SmashPower, x: n
 }
 
 export function smashPlayerImpactFx(scene: Phaser.Scene, power: SmashPower, x: number, y: number, scale: number, depth: number) {
+  if (power === 'girasol') return girasolPlayerImpactFx(scene, x, y, scale, depth);
   const art = PLAYER_HIT_ART[power];
   return art ? playSmashImpact(scene, art, x, y, scale, depth) : false;
 }
@@ -242,7 +249,7 @@ export class SmashElementFx {
       const S = strong ? 1.25 : 1;
       this.dark.setDepth(ground.sy + 2.9);
       this.drawGroundGlow(ground.sx, ground.sy, k * S, ball.z);
-      if (this.el !== 'fire' && this.el !== 'dragon' && this.el !== 'pixel') this.drawComet(k * S); // (10-12-2026) PIXEL: su estela de cuadraditos viene en la hoja
+      if (this.el !== 'fire' && this.el !== 'dragon' && this.el !== 'pixel' && this.el !== 'girasol' && this.el !== 'comet') this.drawComet(k * S); // PIXEL, GIRASOL y COMETA traen su estela en la hoja
       if (this.el === 'ice') this.drawIce(bx, by, k * S, dx, dy, dt);
       else if (this.el === 'wind') this.drawWind(bx, by, k * S, dx, dy, dt);
       else if (this.el === 'shadow') this.drawShadow(bx, by, k * S, dx, dy, dt);
@@ -250,10 +257,15 @@ export class SmashElementFx {
       else if (this.el === 'fire') this.drawFire(bx, by, k * S, dx, dy, dt, strong);
       else if (this.el === 'default') {
         // (24-11-2026) ESPECIAL DEFAULT: solo el brillo del suelo y la cola blanca (drawComet), sin partículas propias
-      } else if (this.el === 'comet') this.drawMeteor(bx, by, k * S * COMET_FLY_SCALE, dx, dy, dt, strong);
+      } else if (this.el === 'comet') {
+        if (!this.drawProjectile(COMET_BALL, bx, by, k * S, dx, dy, ground.sy)) this.drawMeteor(bx, by, k * S * COMET_FLY_SCALE, dx, dy, dt, strong);
+      }
       else if (this.el === 'prism') this.drawProjectile(PRISM_BALL, bx, by, k * S, dx, dy, ground.sy);
       else if (this.el === 'paint') this.drawProjectile(PAINT_BALL, bx, by, k * S, dx, dy, ground.sy);
       else if (this.el === 'pixel') this.drawProjectile(PIXEL_BALL, bx, by, k * S, dx, dy, ground.sy);
+      else if (this.el === 'girasol') {
+        if (!this.drawProjectile(GIRASOL_BALL, bx, by, k * S, dx, dy, ground.sy)) drawGirasolFlight(g, this.dark, bx, by, k * S, dx, dy, this.t, this.hist);
+      }
       else if (this.el === 'dragon') {
         if (!this.drawDragonSprite(bx, by, k * S, dx, dy, dt, strong, ground.sy)) this.drawDragon(bx, by, k * S, dx, dy, dt, strong);
       } else if (this.el === 'lava') {
@@ -808,11 +820,11 @@ export class SmashElementFx {
     return true;
   }
 
-  private drawProjectile(art: typeof DRAGON_BALL & { rotationOffset?: number }, x: number, y: number, k: number, dx: number, dy: number, groundY: number) {
+  private drawProjectile(art: typeof DRAGON_BALL & { rotationOffset?: number; sequence?: number[] }, x: number, y: number, k: number, dx: number, dy: number, groundY: number) {
     const sc = this.scene;
     if (!sc.textures.exists(art.key)) return false;
     if (!sc.anims.exists(art.anim)) {
-      sc.anims.create({ key: art.anim, frames: sc.anims.generateFrameNumbers(art.key, { start: 0, end: art.frames - 1 }), frameRate: art.fps, repeat: -1 });
+      sc.anims.create({ key: art.anim, frames: sc.anims.generateFrameNumbers(art.key, art.sequence ? { frames: art.sequence } : { start: 0, end: art.frames - 1 }), frameRate: art.fps, repeat: -1 });
     }
     if (!this.projectile?.active) this.projectile = sc.add.sprite(0, 0, art.key, 0);
     const img = this.projectile.play(art.anim, true).setVisible(true);

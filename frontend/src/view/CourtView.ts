@@ -4,6 +4,7 @@ import { COURT_SHIFT, VIEW, project } from './projection';
 import { freshPick, markSeen } from '../fx/tutorialVariety';
 import { getPlayer } from '../domain/playerStore';
 import { isDevMode } from '../domain/devMode';
+import { startAmbientWaves } from '../fx/ambientWaves';
 import { isTutorialMatch } from '../domain/tutorialMatch';
 
 /**
@@ -90,7 +91,6 @@ export const AMBIENTES: Ambiente[] = [
   // (23-11-2026, usuario) ambiente-2 v2 de ChatGPT: gradas abiertas siguiendo la cancha (pie de la grada izquierda (293,330)->(27,590) de 1254);
   // el muro verde no se movió (pie y 322 de 1254), mismos valores
   { key: 'ambiente-2', file: 'ambiente-2-alto-hd.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 571, wallTopY: 523, fenceTopY: 470, surface: 'clay', sky: 0x0c2e35, footer: 0xb5532c, edges: { top: 0x7a57a0, bottom: 0xc52f06 }, coversControls: true },
-  // AMBIENTE-3 rediseñado: ciudad y parque al atardecer, pista de autos a la izquierda, arcilla y muro verde.
   // (14-12-2026) PLAYA CARIBE: el suelo lo sigue dibujando la app; el mar queda solo como fondo.
   { key: 'ambiente-3', file: 'ambiente-3-ampliado.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 571, wallTopY: 523, fenceTopY: 470, surface: 'clay', sky: 0x39a9ef, footer: 0xecc58c, edges: { top: 0x39a9ef, bottom: 0xe5b878 }, coversControls: true },
   // (14-12-2026) AMBIENTES DE LIGA BRONCE: se eligen explícitamente desde Matchmaking, no entran al sorteo normal.
@@ -145,9 +145,12 @@ function firstTutorialMap(pool: Ambiente[]): string | null {
 }
 /** (22-11-2026, usuario) ambientes que entran al sorteo del 1v1; null = aleatorio entre todos */
 const SORTEO_1V1: string[] | null = ['ambiente-1', 'ambiente-2', 'ambiente-3', 'ambiente-4', 'ambiente-granja-1v1'];
-/** Cancha Bronce que se muestra por defecto en los partidos locales 1v1. */
-const DEFAULT_1V1_AMBIENTE = 'ambiente-bronce-club';
-const BRONZE_AMBIENTES = ['ambiente-bronce-club']; // la cancha escolar queda fuera de los partidos hasta terminar el club
+/**
+ * (14-12-2026, usuario) los mapas de LIGA BRONCE (club y escolar) NO están disponibles: el 1v1 sortea entre los 5 de SORTEO_1V1 (en desarrollo
+ * también; para probar uno, dev.ambiente). Antes un ajuste de prueba abría SIEMPRE el club (fuera de desarrollo) o el Caribe (en desarrollo) y
+ * el sorteo no corría. Sus datos siguen en AMBIENTES para cuando se habiliten: basta con ponerlos aquí.
+ */
+const BRONZE_AMBIENTES: string[] = [];
 const LAST_SINGLES_AMBIENTE = 'gamenxo.lastSinglesAmbiente';
 
 export function lastSinglesAmbiente(): string | null {
@@ -241,7 +244,7 @@ export function pickAmbiente(scene: Phaser.Scene, doubles = false): string | nul
   const forced = selectedDevAmbiente();
   return AMBIENTES.find((a) => a.key === forced)?.key
     ?? (!doubles ? firstTutorialMap(available) : null)
-    ?? (doubles ? Phaser.Utils.Array.GetRandom(available).key : DEFAULT_1V1_AMBIENTE);
+    ?? (doubles ? Phaser.Utils.Array.GetRandom(available).key : freshPick('map', available.map((a) => a.key), () => randomSinglesAmbiente(available)));
 }
 
 /** (21-11-2026) Ambiente que se usará en el partido (mismo criterio que drawCourtView): 'dev.ambiente' puede forzar cualquiera, luego el elegido (preferred) y si no, sorteo. null = no hay imágenes cargadas. */
@@ -256,8 +259,6 @@ export function resolveAmbiente(scene: Phaser.Scene, preferred?: string | null, 
   if (doubles) return Phaser.Utils.Array.GetRandom(pool);
   const first = firstTutorialMap(pool); // (cambio 887) nivel 1: siempre el mismo mapa
   if (first) return pool.find((a) => a.key === first) ?? null;
-  const preview = loaded.find((a) => a.key === DEFAULT_1V1_AMBIENTE);
-  if (preview) return preview;
   const k = freshPick('map', pool.map((a) => a.key), () => randomSinglesAmbiente(pool));
   return pool.find((a) => a.key === k) ?? null;
 }
@@ -294,7 +295,8 @@ export function drawCourtView(scene: Phaser.Scene, preferred?: string | null, do
     .fillRect(-1000, imgBottom - 4, VIEW.W + 2000, Math.max(0, H - imgBottom) + FLOOR_EXTENT);
   // '__BASE' explícito: los recortes del cielo (extendTop) se añaden como frames de esta misma textura y Phaser cambia su
   // primer frame al añadir uno: sin esto, desde el 2º partido el estadio se dibujaba con la franja de 3 px (todo negro)
-  scene.add.image(VIEW.W / 2, top, amb.key, '__BASE').setOrigin(0.5, 0).setScale(s / (amb.pixelScale ?? 1)).setDepth(-20);
+  const background = scene.add.image(VIEW.W / 2, top, amb.key, '__BASE').setOrigin(0.5, 0).setScale(s / (amb.pixelScale ?? 1)).setDepth(-20);
+  startAmbientWaves(scene, amb.key, background);
   extendTop(scene, amb, top, s);
   const fade = scene.add.graphics().setDepth(-19);
   fade.fillGradientStyle(FOOT, FOOT, FOOT, FOOT, 0, 0, 1, 1)

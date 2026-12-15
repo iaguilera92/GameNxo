@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { APOCALIPSIS } from '../logic/EnergyRally';
 import { BodyTintFx } from './bodyTintFx';
+import { SparkLayer } from './apocSparks';
 
 /**
  * (13-12-2026, usuario) ULTI APOCALIPSIS (rareza APOCALIPSIS, docs/APOCALIPSIS.md): el DIBUJO de su guion (logic/EnergyRally.ts
@@ -150,6 +151,8 @@ export const APOC = {
    *  segundo antes del choque (nearTMs, más fuerte) y el choque (más que eso), que se apaga con sus empujones */
   shakePx: { sky: 8, fallFrom: 1.6, fallTo: 9.6, preFrom: 3.2, preTo: 10, nearT: 5, impact: 18, kickFrom: 16, kickTo: 4 },
   nearTMs: 500,
+  /** (14-12-2026, usuario) ms antes del choque desde los que caen los rayos de pantalla fuertes (3-4 cada 60-110 ms) */
+  boltNearMs: 900,
   /** cráter v2: sus líneas en la imagen (px): fondo (arriba) y red (abajo), y el centro */
   craterTopY: 230,
   craterBotY: 795,
@@ -211,6 +214,16 @@ function rumble(scene: Phaser.Scene, durS: number) {
   }
 }
 
+/** (14-12-2026, rendimiento) las animaciones de la explosión (cuadros 1-2 rápidos y el resto a su ritmo): se crean al empezar la cinemática, no en el cuadro del choque */
+function ensureExplosionAnims(s: Phaser.Scene) {
+  if (!s.textures.exists(APOC_TEX.exp1) || !s.textures.exists(APOC_TEX.exp2)) return;
+  const frames = [APOC_TEX.exp1, APOC_TEX.exp2].flatMap((key): Phaser.Types.Animations.AnimationFrame[] => [0, 1, 2, 3].map((frame) => ({ key, frame })));
+  // (14-12-2026, usuario) los cuadros 1 y 2 de la explosión salen YA, rápidos y POR ENCIMA del meteorito (que sigue ahí); con el 2 se va el
+  // meteorito y sigue el resto de la explosión a su ritmo
+  if (!s.anims.exists(APOC_TEX.expAnim + '-a')) s.anims.create({ key: APOC_TEX.expAnim + '-a', frames: frames.slice(0, 2), frameRate: APOC.expFirstFps, repeat: 0 });
+  if (!s.anims.exists(APOC_TEX.expAnim + '-b')) s.anims.create({ key: APOC_TEX.expAnim + '-b', frames: frames.slice(2), frameRate: AP.expFps, repeat: 0 });
+}
+
 /** Un rayo vivo: puntos (zigzag + ramas) y cuándo nació. */
 interface Bolt {
   paths: { x: number; y: number }[][];
@@ -229,6 +242,21 @@ export class ApocalipsisCine {
   private columnCore?: Phaser.GameObjects.Sprite;
   private columnHalo?: Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse;
   private nextColSpark = 0;
+  /** (14-12-2026, rendimiento) chispas, brasas y humo: un emisor por capa (fx/apocSparks.ts) en vez de un objeto + tween por chispa */
+  private sparks: Partial<Record<'col' | 'sky' | 'trail' | 'puff' | 'hit' | 'cPuff' | 'cEmb', SparkLayer>> = {};
+  private layer(k: 'col' | 'sky' | 'trail' | 'puff' | 'hit' | 'cPuff' | 'cEmb') {
+    const D = APOC.depth;
+    const mk: Record<typeof k, () => SparkLayer> = {
+      col: () => new SparkLayer(this.scene, D + 3.2, true),
+      sky: () => new SparkLayer(this.scene, D + 1.2, true),
+      trail: () => new SparkLayer(this.scene, D + 4, true),
+      puff: () => new SparkLayer(this.scene, D + 3, false),
+      hit: () => new SparkLayer(this.scene, D + 11.5, true, true),
+      cPuff: () => new SparkLayer(this.scene, D + 1.7, false),
+      cEmb: () => new SparkLayer(this.scene, D + 1.8, true),
+    };
+    return (this.sparks[k] ??= mk[k]());
+  }
   /** (14-12-2026) impacto: líneas rojas de los bordes (se redibujan cada ~70 ms), cuándo empezó, próximo redibujo, chispas y empujón */
   private impactG?: Phaser.GameObjects.Graphics;
   private impactAt = 0;
@@ -368,6 +396,9 @@ export class ApocalipsisCine {
       : scene.add.ellipse(tg.feet.x, tg.feet.y, 10, 10, 0xff5a1a, 1).setOrigin(0.5, 1).setBlendMode(ADD).setDepth(D + 2.9).setAlpha(0);
     // el personaje brilla como fuego al golpear
     this.burn = new BodyTintFx(scene, 0xff5a1a);
+    // (14-12-2026, rendimiento) las capas de chispas, listas desde ya: crearlas a mitad de la caída daba un tirón
+    for (const k of ['col', 'sky', 'trail', 'puff', 'hit', 'cPuff', 'cEmb'] as const) this.layer(k);
+    ensureExplosionAnims(scene);
     this.shake(380, APOC.shakePx.sky); // (14-12-2026) más fuerte (antes 220 ms, 0,012) // (cambio 984) en px
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.destroy());
   }
@@ -478,15 +509,16 @@ export class ApocalipsisCine {
     // chispas y lenguas de energía que suben pegadas a la columna, por los dos lados
     if (colW > 8 && thin < 0.9 && t >= this.nextColSpark) {
       this.nextColSpark = t + 26; // (14-12-2026, rendimiento) antes cada 16 ms
-      const s = this.scene;
-      const D = APOC.depth;
+      const L = this.layer('col');
       for (let i = 0; i < 3; i++) {
         const side = Math.random() < 0.5 ? -1 : 1;
         const x0 = fx + side * colW * rnd(0.32, 0.75);
         const y0 = fy - rnd(0, Math.max(20, h * 0.75));
         const big = Math.random() < 0.3;
-        const p = s.add.ellipse(x0, y0, big ? rnd(5, 8) : rnd(2.5, 4.5), big ? rnd(22, 40) : rnd(8, 16), Phaser.Utils.Array.GetRandom([0xffffff, 0xffd27a, 0xff8a2a, 0xff5a1a]), 1).setBlendMode(ADD).setDepth(D + 3.2);
-        s.tweens.add({ targets: p, y: y0 - rnd(180, 420), x: x0 + side * rnd(4, 26), alpha: 0, scaleX: 0.3, duration: rnd(260, 520), ease: 'Quad.easeIn', onComplete: () => p.destroy() });
+        const ew = big ? rnd(5, 8) : rnd(2.5, 4.5);
+        const eh = big ? rnd(22, 40) : rnd(8, 16);
+        // (antes el tween achicaba solo el ancho a 0,3: aquí el alto también se achica un poco; se ve igual de fino)
+        L.spawn(x0, y0, { tx: x0 + side * rnd(4, 26), ty: y0 - rnd(180, 420), r: eh / 2, sx: ew / eh, sy: 1, scaleEnd: 0.65, life: rnd(260, 520), color: Phaser.Utils.Array.GetRandom([0xffffff, 0xffd27a, 0xff8a2a, 0xff5a1a]), ease: 'quadIn' });
       }
     }
   }
@@ -531,8 +563,7 @@ export class ApocalipsisCine {
       this.nextEmber = t + 90;
       const ex = this.cx + rnd(-0.48, 0.48) * this.W;
       const ey = this.top + rnd(0.35, 0.8) * this.skyH;
-      const e = s.add.circle(ex, ey, rnd(1.5, 3.2), Phaser.Utils.Array.GetRandom([0xffb04a, 0xff5a1a, 0xffd27a]), 1).setBlendMode(ADD).setDepth(D + 1.2);
-      s.tweens.add({ targets: e, y: ey + rnd(80, 220), x: ex + rnd(-30, 30), alpha: 0, duration: rnd(900, 1500), ease: 'Sine.easeIn', onComplete: () => e.destroy() });
+      this.layer('sky').spawn(ex, ey, { tx: ex + rnd(-30, 30), ty: ey + rnd(80, 220), r: rnd(1.5, 3.2), scaleEnd: 1, life: rnd(900, 1500), color: Phaser.Utils.Array.GetRandom([0xffb04a, 0xff5a1a, 0xffd27a]), ease: 'sineIn' });
     }
   }
 
@@ -718,21 +749,17 @@ export class ApocalipsisCine {
   }
 
   private trailBits(x: number, y: number, R: number, u: number) {
-    const s = this.scene;
-    const D = APOC.depth;
     const n = 2 + Math.round(u * 3);
     for (let i = 0; i < n; i++) {
       const a = rnd(-Math.PI, 0); // la mitad de arriba (de donde sale la cola)
       const px = x + Math.cos(a) * R * rnd(0.6, 1);
       const py = y + Math.sin(a) * R * rnd(0.4, 0.9);
-      const ember = s.add.circle(px, py, rnd(2, 5) * (0.6 + u), Phaser.Utils.Array.GetRandom([0xffd27a, 0xff5a1a, 0xff2a12]), 1).setBlendMode(ADD).setDepth(D + 4);
-      s.tweens.add({ targets: ember, y: py - rnd(30, 120) * (0.5 + u), x: px + rnd(-40, 40), alpha: 0, scale: 0.3, duration: rnd(450, 900), ease: 'Quad.easeOut', onComplete: () => ember.destroy() });
+      this.layer('trail').spawn(px, py, { tx: px + rnd(-40, 40), ty: py - rnd(30, 120) * (0.5 + u), r: rnd(2, 5) * (0.6 + u), scaleEnd: 0.3, life: rnd(450, 900), color: Phaser.Utils.Array.GetRandom([0xffd27a, 0xff5a1a, 0xff2a12]), ease: 'quadOut' });
     }
     if (Math.random() < 0.55) {
       const px = x + rnd(-0.6, 0.6) * R;
       const py = y - R * rnd(0.5, 0.9);
-      const puff = s.add.circle(px, py, R * rnd(0.12, 0.22), Phaser.Utils.Array.GetRandom([0x2a1612, 0x3a2018, 0x4a2a1e]), 0.7).setDepth(D + 3);
-      s.tweens.add({ targets: puff, y: py - R * rnd(0.3, 0.7), scale: rnd(1.6, 2.4), alpha: 0, duration: rnd(700, 1200), ease: 'Sine.easeOut', onComplete: () => puff.destroy() });
+      this.layer('puff').spawn(px, py, { tx: px, ty: py - R * rnd(0.3, 0.7), r: R * rnd(0.12, 0.22), scaleEnd: rnd(1.6, 2.4), life: rnd(700, 1200), color: Phaser.Utils.Array.GetRandom([0x2a1612, 0x3a2018, 0x4a2a1e]), alpha: 0.7, ease: 'sineOut' });
     }
   }
 
@@ -769,11 +796,7 @@ export class ApocalipsisCine {
       this.rockGfx = undefined;
     };
     if (s.textures.exists(APOC_TEX.exp1) && s.textures.exists(APOC_TEX.exp2)) {
-      const frames = [APOC_TEX.exp1, APOC_TEX.exp2].flatMap((key): Phaser.Types.Animations.AnimationFrame[] => [0, 1, 2, 3].map((frame) => ({ key, frame })));
-      // (14-12-2026, usuario) los cuadros 1 y 2 de la explosión salen YA, rápidos y POR ENCIMA del meteorito (que sigue ahí); con el 2 se va el
-      // meteorito y sigue el resto de la explosión a su ritmo
-      if (!s.anims.exists(APOC_TEX.expAnim + '-a')) s.anims.create({ key: APOC_TEX.expAnim + '-a', frames: frames.slice(0, 2), frameRate: APOC.expFirstFps, repeat: 0 });
-      if (!s.anims.exists(APOC_TEX.expAnim + '-b')) s.anims.create({ key: APOC_TEX.expAnim + '-b', frames: frames.slice(2), frameRate: AP.expFps, repeat: 0 });
+      ensureExplosionAnims(s);
       // el punto de impacto (abajo al centro del cuadro) justo donde cae; del ancho de lo que se ve; por encima de la víctima
       // (13-12-2026, usuario) un poco más grande que el meteorito
       const ex = s.add.sprite(tg.land.x, tg.land.y, APOC_TEX.exp1, 0).setOrigin(0.5, APOC.expOriginY).setScale(((this.lastRockW || this.W * AP.meteorTo) * AP.expK) / (768 * TEX_K)).setDepth(D + 10);
@@ -808,8 +831,6 @@ export class ApocalipsisCine {
       this.impactG = undefined;
       return;
     }
-    const s = this.scene;
-    const D = APOC.depth;
     const v = this.view;
     const fade = e < APOC.impactFxMs * 0.55 ? 1 : 1 - (e - APOC.impactFxMs * 0.55) / (APOC.impactFxMs * 0.45);
     const k = this.W / 720; // escala de lo que se ve (la cámara alejada ve más mundo)
@@ -861,9 +882,9 @@ export class ApocalipsisCine {
         }
         const d = rnd(180, 520) * k;
         const len = rnd(10, 26) * k;
-        const sp = s.add.rectangle(x0, y0, len, rnd(2, 4.5) * k, Phaser.Utils.Array.GetRandom([0xffffff, 0xffd27a, 0xff8a2a, 0xff2a14, 0xff2a14]), 1)
-          .setRotation(a).setBlendMode(ADD).setDepth(D + 11.5);
-        s.tweens.add({ targets: sp, x: x0 + Math.cos(a) * d, y: y0 + Math.sin(a) * d, alpha: 0, scaleX: 0.3, duration: rnd(260, 560), ease: 'Cubic.easeOut', onComplete: () => sp.destroy() });
+        const th = rnd(2, 4.5) * k;
+        // rectángulo rotado: largo len y grosor th (antes el tween achicaba solo el largo a 0,3; aquí también el grosor, ya casi invisible)
+        this.layer('hit').spawn(x0, y0, { tx: x0 + Math.cos(a) * d, ty: y0 + Math.sin(a) * d, r: len / 2, sx: 1, sy: th / len, rot: a, scaleEnd: 0.3, life: rnd(260, 560), color: Phaser.Utils.Array.GetRandom([0xffffff, 0xffd27a, 0xff8a2a, 0xff2a14, 0xff2a14]), ease: 'cubicOut' });
       }
     }
   }
@@ -894,9 +915,10 @@ export class ApocalipsisCine {
     const fallK = Phaser.Math.Clamp((t - AP.fallAt) / Math.max(1, this.tg.impactMs - AP.fallAt), 0, 1);
     const fade = after ? Math.max(0, 1 - (t - this.tg.impactMs) / APOC.impactFxMs) : 0.45 + 0.55 * fallK;
     if (t >= this.nextScreenBolt) {
-      const near = after || this.tg.impactMs - t < APOC.nearTMs;
-      this.nextScreenBolt = t + (near ? rnd(80, 140) : rnd(220, 360));
-      const n = near ? 2 + (Math.random() < 0.5 ? 1 : 0) : 1;
+      // (14-12-2026, usuario: "cuando está por explotar le faltan rayos") la tanda fuerte empieza antes (boltNearMs, no nearTMs: ese es el del temblor) y es más tupida
+      const near = after || this.tg.impactMs - t < APOC.boltNearMs;
+      this.nextScreenBolt = t + (near ? rnd(60, 110) : rnd(220, 360));
+      const n = near ? 3 + (Math.random() < 0.5 ? 1 : 0) : 1;
       for (let i = 0; i < n; i++) this.spawnScreenBolt(t, v, k, fade);
       this.screenFlash = Math.max(this.screenFlash, 0.1 * fade);
     }
@@ -1019,10 +1041,12 @@ export class ApocalipsisCine {
         const depth = this.craterLow ? 0.7 : D + 1.7;
         const px = cx + rnd(-0.45, 0.45) * w;
         const py = h.top + rnd(0.1, 0.95) * (h.bottom - h.top);
-        const puff = s.add.circle(px, py, rnd(14, 30), Phaser.Utils.Array.GetRandom([0x3a2a26, 0x4a3430, 0x2a1c18]), 0.5).setDepth(depth);
-        s.tweens.add({ targets: puff, y: py - rnd(40, 110), scale: rnd(1.8, 2.8), alpha: 0, duration: rnd(900, 1400), ease: 'Sine.easeOut', onComplete: () => puff.destroy() });
-        const ember = s.add.circle(px, py, rnd(2, 4), Phaser.Utils.Array.GetRandom([0xffd27a, 0xff8a2a]), 1).setBlendMode(ADD).setDepth(depth + 0.1);
-        s.tweens.add({ targets: ember, y: py - rnd(60, 160), x: px + rnd(-30, 30), alpha: 0, duration: rnd(600, 1000), onComplete: () => ember.destroy() });
+        const cp = this.layer('cPuff');
+        const ce = this.layer('cEmb');
+        cp.setDepth(depth);
+        ce.setDepth(depth + 0.1);
+        cp.spawn(px, py, { tx: px, ty: py - rnd(40, 110), r: rnd(14, 30), scaleEnd: rnd(1.8, 2.8), life: rnd(900, 1400), color: Phaser.Utils.Array.GetRandom([0x3a2a26, 0x4a3430, 0x2a1c18]), alpha: 0.5, ease: 'sineOut' });
+        ce.spawn(px, py, { tx: px + rnd(-30, 30), ty: py - rnd(60, 160), r: rnd(2, 4), scaleEnd: 1, life: rnd(600, 1000), color: Phaser.Utils.Array.GetRandom([0xffd27a, 0xff8a2a]), ease: 'quadOut' });
       },
     });
   }
@@ -1047,7 +1071,12 @@ export class ApocalipsisCine {
       // (14-12-2026, usuario) se apaga SUAVE (entra y sale despacio); el brillo de la lava, desde su alfa de ese momento
       s.tweens.add({ targets: im, alpha: 0, duration: APOC.craterFadeMs, ease: 'Sine.easeInOut', onComplete: () => im.destroy() });
     }
-    s.time.delayedCall(APOC.craterFadeMs * 0.55, () => this.craterEv?.remove(false)); // el humo deja de salir antes (el que ya salió se apaga solo)
+    s.time.delayedCall(APOC.craterFadeMs * 0.55, () => {
+      this.craterEv?.remove(false); // el humo deja de salir antes (el que ya salió se apaga solo)
+      this.sparks.cPuff?.retire();
+      this.sparks.cEmb?.retire();
+    });
+    for (const k of ['col', 'sky', 'trail', 'puff', 'hit'] as const) this.sparks[k]?.retire();
     this.craterObjs = [];
     this.craterGfx = undefined;
     this.dead = true;
@@ -1063,6 +1092,8 @@ export class ApocalipsisCine {
     this.burn?.destroy();
     this.burn = undefined;
     this.craterEv?.remove(false);
+    for (const L of Object.values(this.sparks)) L?.retire(); // las chispas en el aire terminan solas
+    this.sparks = {};
     for (const o of [this.dark, this.redFlash, this.shadow, this.victimGlow, this.upBall, this.upGlow, this.boltGfx, this.impactG, this.screenBoltG, this.column, this.columnCore, this.columnHalo, this.sky, this.skyGlow, this.skyFront, this.skyTop, this.backdrop, this.rock, this.rockGlow, this.fire, this.rockGfx, this.craterGfx, ...this.craterObjs]) if (o?.active) o.destroy();
     this.craterObjs = [];
     this.bolts = [];

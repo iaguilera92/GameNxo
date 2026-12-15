@@ -189,3 +189,15 @@ Probado en el **navegador** (Chrome sin ventana, AUTO contra el bot de nivel 8).
 - Comprobado que el resto baja a 0 en 80 ms (−37 → −20 → −8 → −2 → 0). En AUTO casi no hubo snaps (2–4 por partido, de 4–8
   unidades), así que **falta verlo en el teléfono con defensivos**.
 - Si se nota raro: `SNAP_VIS_MAX_MS = 0` lo apaga.
+
+## 9. CÍRCULO INTERNO del personaje (14-12-2026, usuario)
+Tus golpes NORMALES y con CARGANDO GOLPE ahora piden, además del alcance en el suelo (`inReach`), que la pelota (como se ve, con su altura) toque un
+círculo dentro del dibujo del personaje: centro al 55 % del alto de pie desde los pies y radio del 40 % (`frontend/src/scenes/match/rally/innerCircle.ts`,
+`INNER_CIRCLE`). La estirada, el DEFENSIVO, el remate por arriba y el saque siguen con su alcance de siempre. El rival bot y el aliado no cambian; el rival
+online usa la misma regla en su teléfono.
+- Medido con AUTO contra el bot (Chrome sin ventana; ~5 min por prueba): sin el círculo, 81 % de tus golpes con la pelota dentro (fuera: z 110-115 sobre la
+  cabeza o z 0-15 pegada al suelo; el más lejano a 2,1 radios). Con el círculo, 88-89 % dentro y el más lejano a 1,1-1,2 (los que quedan fuera son remates
+  por arriba). Pelotas a tu alcance que se pasaron: 3 de 13 puntos sin círculo, 2 de 12 con él: no se pierden más pelotas.
+- El rival bot golpea con la pelota fuera de su círculo ~30-40 % de las veces, casi siempre al costado o abajo: su posición lógica salta a la pelota
+  (snapToBall) y el dibujo llega deslizándose (snapVis). No se tocó.
+- Para comparar: `localStorage['dev.circuloInterno'] = '0'` lo apaga.

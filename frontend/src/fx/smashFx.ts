@@ -187,6 +187,23 @@ export const SMASH_LOOK: Record<SmashPower, SmashLook> = {
       flashTint: 0xcfe2ff,
     },
   },
+  girasol: {
+    ball: { core: 0x9b5d20, trail: 0xffd23f, flames: [0xffef88, 0xffd23f, 0xf5a924, 0x79b947], rise: -0.2, shards: false },
+    smoke: {
+      normal: { colors: [0xffe58a, 0xf5c84c, 0x9fcb61], alpha: 0.15 },
+      strong: { colors: [0xfff0a0, 0xffd34f, 0xb5d774], alpha: 0.22 },
+      sparks: [0xfff3b8, 0xffd638, 0x9fcb61],
+      additive: false,
+    },
+    aura: { col: 0xb58024, hot: 0xffd23f, core: 0xfff3b8 },
+    blast: { flash: 0xfff4c2, core: 0xffd247, ring: 0xe9a827, lines: [0xffe270, 0x9fcb61], sparks: [0xfff3b8, 0xffd638, 0xa6d46d] },
+    ring: 0xffcf40,
+    cine: {
+      colors: { core: 0xfff5d5, gold: 0xffd23f, hot: 0xd99b27, cyan: 0xb3d868 },
+      aura: [[1.16, 0x9f7220, 0.20], [1.0, 0xffd23f, 0.20], [0.82, 0xfff3b8, 0.18]],
+      flashTint: 0xffedb0,
+    },
+  },
   prism: {
     ball: { core: 0xf9edff, trail: 0xac6cff, flames: [0xe9bdff, 0x75dbff, 0xffd283, 0xac6cff], rise: 0, shards: true },
     smoke: {

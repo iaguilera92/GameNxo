@@ -127,7 +127,6 @@ import { queueWalkers, startWalkers, startSnowFall } from '../fx/parkWalkers';
 import { AmbientClock } from '../fx/ambientClock';
 import { startAmbientLights } from '../fx/ambientLights';
 import { queueSpectators, startSpectators } from '../fx/spectators';
-import { startAmbientWaves } from '../fx/ambientWaves';
 import { createMissionTracker, missionCombo, missionDef, missionHit, missionPoint, missionPointStart, missionReward, type MissionId, type MissionShot } from '../domain/matchMissions';
 import { isDevMode } from '../domain/devMode';
 import { TUTORIAL_BET, botForcedOutChance, isTutorialMatch } from '../domain/tutorialMatch';
@@ -164,7 +163,7 @@ import { type FireWings, WINGS, attachFireWings, wingsLand, wingsTakeoff } from 
 import { placeActor } from '../fx/actorPose';
 import { StunFog } from '../fx/stunFog';
 import { SFX_SEEK, dashSfx, sfx } from '../fx/sfx';
-import { WALL, type WallGeom, wallFromArt, wallHit, wallOutcome } from '../logic/BackWall';
+import { WALL, type WallGeom, wallForAmbiente, wallFromArt, wallHit, wallOutcome } from '../logic/BackWall';
 import { type ZoneStatLevels, emptyZoneStats, zoneStatPercent } from '../domain/zoneProgress';
 import { WallFx } from '../fx/wallFx';
 import { ensureShapeTex, shapeRing, shapeStar } from '../fx/shapeTex';
@@ -185,6 +184,8 @@ import { MeteorCtl } from './match/powers/MeteorCtl';
 import { DefDim } from './match/powers/DefDim';
 import { SamuraiCtl } from './match/powers/SamuraiCtl';
 import { endPowerFx } from './match/powers/endPowerFx';
+import { RIVAL_SIZE_K } from './match/constants';
+import { inInnerCircle } from './match/rally/innerCircle';
 import { HurricaneCtl } from './match/powers/HurricaneCtl';
 import { DogDefenseCtl } from './match/powers/DogDefenseCtl';
 import { SkyCtl } from './match/powers/SkyCtl';
@@ -3426,16 +3427,17 @@ export class MatchScene extends Phaser.Scene {
 
     // ambiente-1 + cancha nueva (view/CourtView.ts); si falta la imagen, se usa este dibujo de siempre
     const drawn = drawCourtView(this, this.ambienteHint, this.doubles); // (19-11-2026) el 2v2 usa su mapa propio (PARQUE)
-    if (drawn) startAmbientWaves(this, drawn.key, drawn.img);
     // pared del fondo donde se ve: la del estadio (muro + valla) o, en el dibujo de siempre, la valla de x = ax1 (z 70)
     this.ambienteKey = drawn?.key ?? '';
     if (drawn && !this.doubles && !this.evMap) rememberSinglesAmbiente(this, drawn.key);
     this.ambienteFrame = drawn ? { cx: drawn.img.left + drawn.img.w / 2, cy: drawn.img.top + drawn.img.h / 2, w: drawn.img.w, h: drawn.img.h, key: drawn.key } : null;
     if (drawn) startWalkers(this, drawn.key, drawn.img, this.ambientClock);
-    this.spectatorsCheer = drawn ? startSpectators(this, drawn.key, drawn.img, this.ambientClock) : null; // (21-11-2026, usuario) espectadores sentados (ambiente-1 y 2)
+    const spectators = drawn ? startSpectators(this, drawn.key, drawn.img, this.ambientClock) : null;
+    this.spectatorsCheer = spectators?.cheer ?? null;
+    this.spectatorsServe = spectators?.serve ?? null;
     if (drawn) startAmbientLights(this, drawn.key, drawn.img, this.ambientClock); // (21-11-2026, usuario) farol que parpadea (ambiente-1)
     if (drawn?.key === 'ambiente-4') startSnowFall(this, drawn.img, this.ambientClock);
-    this.backWall = drawn ? wallFromArt(project, LAT_C, drawn.wallAtY, drawn.padPx, drawn.fencePx, VIEW.Z_K) : { x: ax1, padZ: WALL_Z, fenceZ: WALL_Z };
+    this.backWall = wallForAmbiente(drawn?.key ?? null, drawn ? wallFromArt(project, LAT_C, drawn.wallAtY, drawn.padPx, drawn.fencePx, VIEW.Z_K) : { x: ax1, padZ: WALL_Z, fenceZ: WALL_Z });
     if (!drawn) {
       const BX = -1000;
       const BY = -700; // (14-11-2026) incluye el cielo de arriba: al alejar la cámara (globo) no queda franja negra
@@ -8878,6 +8880,7 @@ export class MatchScene extends Phaser.Scene {
     // si el flujo visual o una acción de red intenta resolver el mismo saque otra vez.
     if (this.serveContactDone) return;
     this.serveContactDone = true;
+    this.spectatorsServe?.();
     this.srvActor().ch.serveContact(); // (cambio 821) el frame del golpe (5) cae justo en el contacto: tú, el bot y el rival online
     this.ball.setServeCue(false); // (09-12-2026) por si golpeó con la pelota en blanco
     const who = this.server;
@@ -9505,6 +9508,7 @@ export class MatchScene extends Phaser.Scene {
 
   /** (22-11-2026, usuario) los espectadores que aplauden (ambiente-2) lo hacen solo al ganarse un punto */
   private spectatorsCheer: (() => void) | null = null;
+  private spectatorsServe: (() => void) | null = null;
   pointTo(w: Who, reason: string, color: string) {
     if (this.phase !== 'rally') return;
     // (07-12-2026) el BOT usó su DEFENSIVO para esta pelota y no llegó: el motivo sobre él
@@ -10425,6 +10429,16 @@ export class MatchScene extends Phaser.Scene {
     return 1 - (1 - zonePart) * (1 - this.passivePrecision);
   }
 
+  /**
+   * (14-12-2026, usuario) el COMBO de AGILIDAD llega adonde llega el DEFENSIVO: el mismo punto de contacto (dashPlan: toda tu mitad, mejor tras el bote que en
+   * la red) y sale cuando la pelota está a LUNGE_CONTACT_S de él. Antes salía apenas la pelota entraba en su alcance, casi pegada a la red.
+   */
+  private comboAgilityContact(): { t: number; x: number; y: number; z: number } | null {
+    const pl = this.player;
+    if (pl.vanished || pl.stun > 0) return null;
+    const plan = this.dashPlan(0);
+    return plan && plan.t <= LUNGE_CONTACT_S + 1e-6 ? plan : null;
+  }
   private comboAgilityReach() {
     return 1 + 0.75 * comboMasteryMultiplier(masteryLevel(getProfile().masteryPoints));
   }
@@ -10611,7 +10625,9 @@ export class MatchScene extends Phaser.Scene {
     const corner = figAim ? { x: NET_X + (COURT.right - NET_X) * rand(0.72, 0.85), y: clamp(figAim.y, COURT.top + 30, COURT.bottom - 30) }
       : normalReturn && this.comboNoFigure ? { x: NET_X + (COURT.right - NET_X) * rand(0.72, 0.85), y: LAT_C }
         : normalReturn ? this.tut.comboCornerSpot() : null;
-    const tgx = corner?.x ?? NET_X + (COURT.right - NET_X) * rand(0.6, 0.85);
+    // (14-12-2026, usuario) COMBO de AGILIDAD: la calidad del golpe sigue a la figura (0 = trazo malo, 1 = círculos completos): golpe NORMAL y poco profundo si salió mal
+    const q = normalReturn ? (this.comboGesturePerfect ? 1 : clamp(this.comboGestureScore, 0, 1)) : 0;
+    const tgx = normalReturn && !figAim && !this.comboGesturePerfect ? NET_X + (COURT.right - NET_X) * (0.5 + 0.28 * q + rand(0, 0.07)) : corner?.x ?? NET_X + (COURT.right - NET_X) * rand(0.6, 0.85);
     const comboAgilityY = this.comboArmed === 'agility' && this.comboAgilitySide !== 0 ? LAT_C + this.comboAgilitySide * (HALF_W - 30) : undefined;
     const tgy = corner?.y ?? comboAgilityY ?? LAT_C + rand(-0.45, 0.45) * (HALF_W - 30);
     s.z = Math.max(s.z, 18);
@@ -10622,8 +10638,8 @@ export class MatchScene extends Phaser.Scene {
     else if (normalReturn && this.comboGesturePerfect) {
       aimShot(s, tgx, tgy, SHOT_SPEED * SMASH_SPEED_MULT * AGILITY_COMBO_K, 6);
       this.flattenShot(s, tgx, tgy, SHOT_SPEED * SMASH_SPEED_MULT * AGILITY_COMBO_K, 6);
-    } else aimShot(s, tgx, tgy, normalReturn ? SHOT_SPEED * AGILITY_COMBO_K * (1 + 0.4 * this.comboGestureScore) : SHOT_SPEED * 0.72, normalReturn ? 30 : 80);
-    if (normalReturn) this.oneBounce(s, tgx); // (usuario) el golpe del COMBO bota UNA vez en la cancha rival
+    } else aimShot(s, tgx, tgy, normalReturn ? SHOT_SPEED * (1 + (AGILITY_COMBO_K * 1.4 - 1) * q) : SHOT_SPEED * 0.72, normalReturn ? 18 : 80); // (14-12-2026, usuario) de un golpe normal (q 0) a lo más rápido (q 1), sin arco de globo
+    if (normalReturn && q >= 0.6) this.oneBounce(s, tgx); // (usuario) el golpe del COMBO bota UNA vez en la cancha rival; (14-12-2026) solo si la figura salió bien: el empujón del bote hacía un globo raro con el golpe flojo
     this.ball.setPower(false);
     // ESPECIAL armado: la estirada NO lo gasta (se pagó su recarga al armarlo) y sigue armado para tu próximo golpe, pero
     // este globo no es un tiro de poder: se apaga el fuego de la pelota y vuelve a encenderse cuando el rival la devuelve
@@ -10744,7 +10760,8 @@ export class MatchScene extends Phaser.Scene {
       // (02-12-2026, log 2v2 online: 2 golpes a la vez descartados por el host) si tu COMPAÑERO humano también la alcanza y está claramente
       // más cerca, la deja él: solo pega uno (antes pegaban los dos y al invitado se le "deshacía" el golpe)
       if (this.net2 && this.allyRemote && this.ally && !this.serveLock && this.inReach(this.ally, s) && this.reachDist(this.ally, s) + 10 < this.reachDist(this.player, s)) return;
-      if (!this.comboAgilityDive && this.inReach(this.player, s, reach)) {
+      // (14-12-2026, usuario) golpe normal / cargado: además del alcance en el suelo, la pelota tiene que tocar el CÍRCULO INTERNO del personaje (match/rally/innerCircle.ts)
+      if (!this.comboAgilityDive && this.inReach(this.player, s, reach) && inInnerCircle(this.player, s)) {
         // (03-12-2026, auditoría: 79 % de tus golpes con la pelota aún ~35 por delante, hacia la red, y se veía muy por encima de la raqueta)
         // espera al punto MÁS CERCANO de la pelota a la raqueta (antes bastaba con 0,45 del alcance)
         const nextS = { ...s, x: s.x + s.vx / 60, y: s.y + s.vy / 60, z: s.z + s.vz / 60 };
@@ -10754,7 +10771,7 @@ export class MatchScene extends Phaser.Scene {
         if (!(this.smashArmed && !this.serveLock && this.startSmashCine())) this.playerHit();
       }
       else {
-        const c = this.lungeContact(this.comboAgilityDive ? this.comboAgilityReach() : 1);
+        const c = this.comboAgilityDive ? this.comboAgilityContact() : this.lungeContact(1);
         if (c) {
           if (this.comboAgilityDive) this.startComboAgilityCine(c);
           else this.playerLunge(c);
@@ -11938,7 +11955,7 @@ export class MatchScene extends Phaser.Scene {
     if (chargePerfect && !power) playChargePerfectImpact(this, x, y, p.s, 3502 + boost);
     if (!power) racketSwingFx(this, x, y, p.s, bx < NET_X ? 1 : -1, 3500 + boost);
     if (power) {
-      if ((el === 'kraken' || el === 'dragon' || el === 'lava' || el === 'pixel' || el === 'paint' || el === 'prism' || el === 'comet') && smashStrikeFx(this, el, x, y, p.s, 3500 + boost)) {
+      if (isSmashPower(el) && smashStrikeFx(this, el, x, y, p.s, 3500 + boost)) {
         this.cameras.main.shake(90, 0.005);
         return;
       }
@@ -12319,7 +12336,9 @@ export class MatchScene extends Phaser.Scene {
 
   private actorPoseBoost(a: Actor) {
     const active = a === this.player ? this.aura.active : a === this.bot && !!this.botAura?.active;
-    return active ? 1.1 + Math.sin(this.time.now / 70) * 0.015 : 1;
+    // (14-12-2026, usuario) el rival (el que está atrás, de frente) se ve un 3 % más grande (RIVAL_SIZE_K); el aura lo agranda encima
+    const sizeK = a === this.bot || this.rivalActors.includes(a) ? RIVAL_SIZE_K : 1;
+    return (active ? 1.1 + Math.sin(this.time.now / 70) * 0.015 : 1) * sizeK;
   }
 
   rivalWallLimit() {

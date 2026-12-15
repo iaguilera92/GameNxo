@@ -11,9 +11,9 @@
 --   rarezas                       5
 --   personajes_pasivas            5
 --   personajes                   11
---   items                       208
+--   items                       209
 --   mascotas                      4
---   especiales                   14
+--   especiales                   15
 --   defensivos                   13
 --   ultis                        15
 --   efectos_carga                15
@@ -41,7 +41,7 @@
 --   regalos_amigos_opciones      10
 --   tienda_regalo_opciones        6
 --   paquetes_dinero               6
---   productos_tienda            127
+--   productos_tienda            128
 --   configuracion                18
 -- =====================================================================================================================
 
@@ -1113,7 +1113,7 @@ insert into public.personajes (id, nombre, pasiva_id, jugable, activo) values
   ('ant', 'Ant', null, false, true)
 on conflict do nothing;
 
--- items (208)
+-- items (209)
 insert into public.items (id, tipo, nombre, rareza_id, personaje_id, precio_dinero, precio_clp, nivel_minimo, solo_dinero_real, solo_mascotas, en_rotacion, admite_descuento, disponible, activo) values
   ('ability:dash', 'ability', 'Defensivo', null, null, null, null, 1, false, false, false, false, false, true),
   ('ability:smash', 'ability', 'Especial', null, null, null, null, 1, false, false, false, false, false, true),
@@ -1194,6 +1194,7 @@ insert into public.items (id, tipo, nombre, rareza_id, personaje_id, precio_dine
   ('smash:prism', 'smash', 'Prisma', 'epica', null, 590, 2490, 1, false, false, true, false, true, true),
   ('smash:paint', 'smash', 'Pintura', 'epica', null, 590, 2490, 1, false, false, true, false, true, true),
   ('smash:pixel', 'smash', 'Pixel', 'epica', null, 590, 2490, 1, false, false, true, false, true, true),
+  ('smash:girasol', 'smash', 'Girasol', 'epica', null, 590, 2490, 1, false, false, true, false, true, true),
   ('smash:dragon', 'smash', 'Dragón', 'legendaria', null, 3000, 59990, 1, false, false, true, false, true, true),
   ('smash:kraken', 'smash', 'Kraken', 'legendaria', null, 3000, 59990, 1, false, false, true, false, true, true),
   ('smash:lava', 'smash', 'Lava', 'legendaria', null, 3000, 59990, 1, false, false, true, false, true, true),
@@ -1333,7 +1334,7 @@ insert into public.mascotas (id, nombre, rareza_id, activo) values
   ('oddie', 'ODDIE', 'epica', true)
 on conflict do nothing;
 
--- especiales (14)
+-- especiales (15)
 insert into public.especiales (id, item_id, por_defecto) values
   ('default', 'smash:default', true),
   ('fire', 'smash:fire', false),
@@ -1346,6 +1347,7 @@ insert into public.especiales (id, item_id, por_defecto) values
   ('prism', 'smash:prism', false),
   ('paint', 'smash:paint', false),
   ('pixel', 'smash:pixel', false),
+  ('girasol', 'smash:girasol', false),
   ('dragon', 'smash:dragon', false),
   ('lava', 'smash:lava', false),
   ('kraken', 'smash:kraken', false)
@@ -1826,7 +1828,7 @@ insert into public.paquetes_dinero (id, nombre, dinero, cinta, orden, activo) va
   ('cash-max', 'Caja fuerte', 4500, 'best', 6, true)
 on conflict do nothing;
 
--- productos_tienda (127)
+-- productos_tienda (128)
 insert into public.productos_tienda (id, tipo_tienda, entrega, variante, item_id, paquete_id, temporada_id, nombre, descripcion, precio_clp, en_google, en_apple, activo) values
   ('skin_flo', 'no_consumible', 'item', 'normal', 'skin:flo', null, null, 'Personaje Flo', 'Personaje jugable · Resistencia', 6990, false, false, true),
   ('skin_flo_rebaja', 'no_consumible', 'item', 'rebaja', 'skin:flo', null, null, 'Personaje Flo (rebaja)', 'Rebaja: ya tienes otro con su pasiva', 5990, false, false, true),
@@ -1918,6 +1920,7 @@ insert into public.productos_tienda (id, tipo_tienda, entrega, variante, item_id
   ('smash_prism', 'no_consumible', 'item', 'normal', 'smash:prism', null, null, 'Especial Prisma', 'Cristal que se refracta', 2490, false, false, true),
   ('smash_paint', 'no_consumible', 'item', 'normal', 'smash:paint', null, null, 'Especial Pintura', 'Brochazos de dos colores', 2490, false, false, true),
   ('smash_pixel', 'no_consumible', 'item', 'normal', 'smash:pixel', null, null, 'Especial Pixel', 'Pixel art de 8 bits', 2490, false, false, true),
+  ('smash_girasol', 'no_consumible', 'item', 'normal', 'smash:girasol', null, null, 'Especial Girasol', 'Flor dorada y pétalos', 2490, false, false, true),
   ('smash_dragon', 'no_consumible', 'item', 'normal', 'smash:dragon', null, null, 'Especial Dragón', 'Dragón de fuego', 59990, false, false, true),
   ('smash_kraken', 'no_consumible', 'item', 'normal', 'smash:kraken', null, null, 'Especial Kraken', 'Tentáculos y espuma', 59990, false, false, true),
   ('smash_lava', 'no_consumible', 'item', 'normal', 'smash:lava', null, null, 'Especial Lava', 'Lava viva y roca ardiente', 59990, false, false, true),

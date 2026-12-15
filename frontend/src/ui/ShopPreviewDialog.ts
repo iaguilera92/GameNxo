@@ -137,7 +137,7 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
   const dot = scene.add.circle(sx + 24, sy + 24, 5, 0xff4f5e, 1);
   const cap = scene.add.text(sx + 38, sy + 24, `EN ACCIÓN · ${o.name.toUpperCase()}`, { fontFamily: FONT, fontSize: '16px', color: '#ffffff', stroke: '#061431', strokeThickness: 4 }).setOrigin(0, 0.5).setLetterSpacing(2);
   fitText(cap, sw - 60);
-  const loading = scene.add.text(sx + sw / 2, sy + sh / 2, 'Preparando demostración…', { fontFamily: FONT, fontSize: '20px', color: '#b9cdee' }).setOrigin(0.5);
+  const loading = scene.add.text(sx + sw / 2, sy + sh / 2, 'Preparando preview…', { fontFamily: FONT, fontSize: '20px', color: '#b9cdee' }).setOrigin(0.5);
   panel.add([dot, cap, loading]);
   scene.tweens.add({ targets: dot, alpha: 0.25, duration: 520, yoyo: true, repeat: -1 });
   // líneas de la pantalla: ~120 rectángulos que un Graphics recorrería en cada fotograma; pintadas una vez en una textura

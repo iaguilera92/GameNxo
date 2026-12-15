@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { ballArtOf, ballDims, type InfernoElement } from './InfernoFx';
+import { sharedSparks } from './apocSparks';
 
 /**
  * Impactos PROPIOS de la ULTI de RAYO y de VIENTO (cada poder tiene sus efectos; fuego, hielo y tulipán usan las
@@ -184,8 +185,9 @@ function burstSparks(scene: Phaser.Scene, x: number, y: number, s: number, cols:
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2;
     const d = FB(90, 190) * s;
-    const p = scene.add.star(x, y, 4, 2, 6 * s, pick(cols)).setDepth(depth + 1).setBlendMode(Phaser.BlendModes.ADD);
-    scene.tweens.add({ targets: p, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d * 0.7, angle: 280, alpha: 0, scale: 0.3, duration: IB(320, 520), ease: 'Cubic.easeOut', onComplete: kill(p) });
+    // (14-12-2026, rendimiento) partícula de una capa compartida (fx/apocSparks.ts) en vez de una estrella + tween por chispa: el impacto creaba
+    // 10-16 figuras en el mismo cuadro (pico de ~10 ms). Misma estrella de 4 puntas (radio 6·s), recorrido, giro de 280°, curva y desvanecido
+    sharedSparks(scene, depth + 1, true, 'star').spawn(x, y, { tx: x + Math.cos(a) * d, ty: y + Math.sin(a) * d * 0.7, r: 6 * s, scaleEnd: 0.3, spin: 280, life: IB(320, 520), color: pick(cols), ease: 'cubicOut' });
   }
 }
 

@@ -110,6 +110,7 @@ const BASE_ITEMS: ShopItem[] = [
   { id: 'smash:prism', kind: 'smash', name: 'Prisma', price: 85, clp: 2490, minLevel: 1, available: true },
   { id: 'smash:paint', kind: 'smash', name: 'Pintura', price: 85, clp: 2490, minLevel: 1, available: true },
   { id: 'smash:pixel', kind: 'smash', name: 'Pixel', price: 85, clp: 2490, minLevel: 1, available: true }, // (10-12-2026, usuario) ÉPICO
+  { id: 'smash:girasol', kind: 'smash', name: 'Girasol', price: 85, clp: 2490, minLevel: 1, available: true },
   // (18-11-2026) DRAGÓN: primer ESPECIAL LEGENDARIO (precio de toda legendaria: LEGENDARY_PRICE)
   { id: 'smash:dragon', kind: 'smash', name: 'Dragón', price: 130, clp: 2990, minLevel: 1, available: true },
   { id: 'smash:kraken', kind: 'smash', name: 'Kraken', price: 130, clp: 2990, minLevel: 1, available: true },
@@ -220,7 +221,7 @@ function withRarity(it: (typeof BASE_ITEMS)[number]): ShopItem {
   if (it.id === 'defensive:lightning') return { ...base, rarity: 'epica' as const }; // (18-11-2026) RELÁMPAGO
   if (it.id === 'defensive:wings') return { ...base, rarity: 'epica' as const }; // (12-12-2026) ALAS DE FUEGO: ÉPICO
   if (it.id === 'defensive:perro' || it.id === 'defensive:flaca' || it.id === 'defensive:gorda' || it.id === 'defensive:oddie') return { ...base, rarity: 'epica' as const };
-  if (it.id === 'smash:comet' || it.id === 'smash:prism' || it.id === 'smash:paint' || it.id === 'smash:pixel') return { ...base, rarity: 'epica' as const };
+  if (it.id === 'smash:comet' || it.id === 'smash:prism' || it.id === 'smash:paint' || it.id === 'smash:pixel' || it.id === 'smash:girasol') return { ...base, rarity: 'epica' as const };
   if (it.id === 'smash:dragon' || it.id === 'smash:kraken' || it.id === 'smash:lava') return { ...base, rarity: 'legendaria' as const, realMoneyOnly: true };
   if (it.kind === 'smash' || it.kind === 'defensive') return { ...base, rarity: 'especial' as const }; // (24-11-2026) DESTELLO: de normal a especial
   // CARGANDO GOLPE: Fuego normal; Energía, Hielo, Rayo y Viento especiales; Glitch, Tulipán, Sombra y Luz épicos; Tiempo legendario.

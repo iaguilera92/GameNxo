@@ -18,7 +18,7 @@ const ROTATE_MS = 2000;
 const STEPS: Record<string, string[]> = {
   Menu: ['Mascotas', 'Retratos', 'Marcos de liga', 'Personajes'],
   Customize: ['Personajes', 'Habilidades', 'Efectos de carga'], // (09-12-2026, usuario) los poderes de la ULTI van dentro de Habilidades
-  Shop: ['Ofertas', 'Demostraciones', 'Emotes', 'El Pase'],
+  Shop: ['Ofertas', 'Preview', 'Emotes', 'El Pase'], // (14-12-2026, usuario) 'Preview' en vez de 'Demostraciones'
   Matchmaking: ['Buscando rival', 'Retratos', 'Pantalla VS'],
   Match: ['La cancha', 'Personajes', 'Mascotas', 'Emotes y botones'],
   BattlePass: ['El Pase', 'Premios', 'Personajes'],

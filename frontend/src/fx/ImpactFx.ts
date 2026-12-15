@@ -680,6 +680,7 @@ const AFTER: Record<SmashPower | 'tulip', { main: number; light: number; flash: 
   kraken: { main: 0x16cbea, light: 0xc4ffff, flash: [100, 215, 255] },
   lava: { main: 0xff5a1a, light: 0xfff06a, flash: [255, 140, 60] }, // (09-12-2026) LAVA
   pixel: { main: 0xff3bd0, light: 0xffe14a, flash: [255, 120, 220] }, // (10-12-2026) PIXEL
+  girasol: { main: 0xf5bd28, light: 0xfff1a0, flash: [255, 230, 145] },
 };
 
 /** Elementos de la ULTI que dejan también la huella del ESPECIAL (suelo y cuerpo). Ultra efecto, ráfaga y energía tienen la suya propia. */

@@ -122,7 +122,7 @@ test('pedido inválido y sesión', async () => {
 // ---------------------------------------------------------------- (cambio 832) Tienda y Pase
 test('tienda: el precio lo pone el servidor; el cambio de ofertas una vez por semana; la ULTI sorpresa da EXP una vez', async () => {
   const { saved, run } = setup({ nivel: 20, dinero: 150 });
-  const r = await run(['tienda.comprar', 'skin:isa', 1, []], ['tienda.comprar', 'skin:nadie', 1, []], ['tienda.comprar', 'skin:isa', -5, []]);
+  const r = await run(['tienda.comprar', 'smash:kraken', 1, []], ['tienda.comprar', 'skin:nadie', 1, []], ['tienda.comprar', 'smash:kraken', -5, []]);
   assert.deepEqual(r.results.map((x) => !x.ok && x.error), ['price_changed', 'not_in_shop', 'argumentos'], 'no se puede elegir el precio');
   assert.equal(saved.p.dinero, 150);
   const c = await run(['tienda.cambiar', 'inferno'], ['tienda.cambiar', 'inferno']);

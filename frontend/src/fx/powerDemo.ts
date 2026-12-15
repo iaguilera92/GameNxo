@@ -74,6 +74,8 @@ const DOG_PJ = DOG_DEF_PJ; // (09-12-2026, usuario) mascota más lenta (520) per
 /** cámara de la EMBESTIDA: se acerca a la pelota y vuelve (zoom extra y cuánto se centra en ella), penumbra y estela ancha de la devolución */
 /** (14-12-2026, usuario) IMPACTO (id slowmo): oscuridad de la preparación, la misma del partido (MeteorCtl: darken 0,9) */
 const METEOR_DARK = 0.9;
+/** (14-12-2026, usuario) APOCALIPSIS EN ACCIÓN: el fondo donde rebota la pelota del golpe final (la pared del partido queda a B_X[1] = COURT.right + 130) */
+const APOC_BACK_WALL_X = COURT.right + 130;
 const DOG_CAM = { zoom: 0.55, center: 0.75, dark: 0.55, trailK: 1.9 };
 
 /**
@@ -781,8 +783,10 @@ class DefensiveDemo implements PowerDemo {
     this.wreck = [];
     this.syncEnergy();
     this.runT = 0;
-    this.targetZoom = this.demoZoom;
-    this.zoom = this.demoZoom;
+    // (14-12-2026, usuario) TULIPÁN: el ciclo empieza con el encuadre de siempre (1) y se aleja SUAVE mientras la ULTI carga (armSpecial); antes arrancaba ya alejado y,
+    // al pasar de otra habilidad a esta en EN ACCIÓN, el zoom saltaba
+    this.targetZoom = 1;
+    this.zoom = 1;
     this.slowK = 1;
     this.focusOn = false;
     this.focusK = 0;
@@ -1796,6 +1800,7 @@ class DefensiveDemo implements PowerDemo {
       this.playCharge(0.5);
       return;
     }
+    if (this.tulipUltiDemo) this.targetZoom = this.demoZoom; // (14-12-2026, usuario) TULIPÁN: se aleja mientras carga (lo suaviza el zoom de cada cuadro)
     this.rb?.setElement((sp.kind === 'smash' ? this.el : 'fire') as SmashPower);
     if (sp.kind === 'smash') {
       this.playCharge(0.6);
@@ -2244,7 +2249,13 @@ class DefensiveDemo implements PowerDemo {
       stepBall(b, realDt);
       if (!this.apocKnocked && this.apocPieces.length && Math.abs(b.x - this.machineX) < 50 && Math.abs(b.y - (LAT_C + APOC_M2_DY)) < 70 && b.z < 140) this.apocKnockWreck();
       else if (!this.apocKnocked && T >= this.apocHitAt + 900) this.apocKnockWreck(); // por si la pelota pasó alta
-      if (b.x > this.machineX + 420) this.ballOn = false;
+      // (14-12-2026, usuario: "la pelota desaparece al tocar la pared") ya no se oculta al pasar la máquina: rebota en el fondo (como en la pared
+      // del partido) y sigue a la vista hasta que termina la animación y se corta (craterFadeMs, abajo)
+      if (b.x > APOC_BACK_WALL_X && b.vx > 0) {
+        b.x = APOC_BACK_WALL_X;
+        b.vx = -b.vx * 0.45;
+        b.vy *= 0.6;
+      }
       // cae despacio con la pose del golpe y al tocar el suelo la suelta
       const fall = Math.min(1, Math.max(0, (T - this.apocHitAt - H.downAfterMs) / H.fallMs));
       this.pa.lift = H.liftZ * (1 - fall * fall);
@@ -2342,11 +2353,8 @@ class DefensiveDemo implements PowerDemo {
       this.elFx?.setElement(el);
       rb.setPower(true);
       rb.setKind('normal', true);
-      if (el === 'kraken' || el === 'dragon' || el === 'lava' || el === 'pixel' || el === 'paint' || el === 'prism' || el === 'comet') {
-        const p = project(b.x, b.y, b.z);
-        smashStrikeFx(this.st, el, p.sx, p.sy, p.s, 3500);
-      } else {
-        const p = project(b.x, b.y, b.z);
+      const p = project(b.x, b.y, b.z);
+      if (!smashStrikeFx(this.st, el, p.sx, p.sy, p.s, 3500)) {
         specialImpactFx(this.st, el, p.sx, p.sy, p.s, 3501); // (09-12-2026) el golpe del ESPECIAL del partido (sprite del color del poder)
       }
       // (18-11-2026, usuario) ESPECIAL de SOMBRA o de LUZ: su propio golpe (especial-sombra-luz)

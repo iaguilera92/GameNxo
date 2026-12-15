@@ -147,10 +147,7 @@ export class MatchmakingScene extends Phaser.Scene {
       this.queueMatchSprites();
     }
     this.ambiente = prepareMatchMusic(this, this.doubles);
-    // Liga Bronce: por ahora solo el club, hasta terminar de ajustar esta cancha.
-    if (!this.doubles && this.rankedBet && rankedView().league === LEAGUE_ORDER[0]) {
-      this.ambiente = 'ambiente-bronce-club';
-    }
+    // (14-12-2026, usuario) la Liga Bronce ya no fuerza su mapa (club): sale el del sorteo, como en las demás ligas
     if (this.evMap) this.ambiente = eventoMap(this.evMap)?.ambiente ?? this.ambiente;
     // (25-11-2026) y su imagen, mientras se busca (el partido ya la encuentra cargada)
     queueAmbiente(this.load, this.ambiente);

@@ -42,7 +42,7 @@ export function botKitFor(skin: string | undefined): BotKit {
  * DEFENSIVO: los 6 (DASH y DESTELLO propios del bot; SOMBRA, SUPERSALTO y PATINAJE con MatchScene.botFly).
  */
 const BOT_DEFENSIVES: DefensivePower[] = ['dash', 'blink', 'shadow', 'jump', 'skate']; // (cambio 985) sin VOLTERETA
-const SMASHES: SmashPower[] = ['default', 'fire', 'ice', 'wind', 'lightning', 'shadow', 'light', 'comet', 'dragon']; // comet (épica) y dragon (legendaria) quedan fuera por `allowed`
+const SMASHES: SmashPower[] = ['default', 'fire', 'ice', 'wind', 'lightning', 'shadow', 'light', 'comet', 'girasol', 'dragon']; // épicos y legendarios quedan fuera del bot 1v1 por `allowed`
 const INFERNOS: InfernoPower[] = ['default', 'fire', 'ice', 'wind', 'lightning', 'tulip', 'shadow', 'light', 'ultra', 'barrage', 'acid']; // (cambio 985) sin METEORITOS // shadow = ULTI de SOMBRA, light = ULTI de LUZ, ultra = ULTRA EFECTO, barrage = RÁFAGA (17-11-2026)
 const CHARGES: ChargeFxId[] = ['classic', 'fire', 'energy', 'tulip'];
 const COLORS: CharColorId[] = ['azul', 'verde', 'morado', 'dorado', 'sombra'];

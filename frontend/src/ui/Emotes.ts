@@ -11,6 +11,9 @@ import { EMOTES, LEGENDARY_EMOTE_VARIANTS, MAX_EQUIPPED_EMOTES, type EmoteKind, 
  */
 export const EMOTE_COOLDOWN_MS = 10000;
 const BUBBLE_MS = 2200;
+/** (14-12-2026, usuario) tamaño de la carita dentro del globo del partido (el globo no cambia: 116 × 104 y el legendario 132 × 120) */
+const EMOJI_PX = 100;
+const EMOJI_ANIM_PX = 118;
 /** Globo apenas sobre la cabeza: el contenedor ya incluye la altura de la burbuja. */
 const REMOTE_LIFT = 28;
 const SELF_LIFT = 40;
@@ -388,14 +391,14 @@ export class Emotes {
     g.fillStyle(0xffffff).fillRoundedRect(-W / 2, -H, W, H, 24);
     g.fillStyle(0xffffff).fillTriangle(-14, -5, 14, -5, 0, 18);
     if (!anim) {
-      const face = this.scene.add.image(0, -H / 2, emoteTexture(this.scene, kind, skin)).setDisplaySize(88, 88);
+      const face = this.scene.add.image(0, -H / 2, emoteTexture(this.scene, kind, skin)).setDisplaySize(EMOJI_PX, EMOJI_PX); // (14-12-2026, usuario) la carita un poco más grande (antes 88); el globo igual
       c.add([g, face]);
       return c;
     }
     // ANIMADO: la entrada una vez y luego la risa en bucle
     ensureEmoteAnims(this.scene);
     const key = emoteTexture(this.scene, kind, skin);
-    const spr = this.scene.add.sprite(0, -H / 2, key, 0).setDisplaySize(108, 108);
+    const spr = this.scene.add.sprite(0, -H / 2, key, 0).setDisplaySize(EMOJI_ANIM_PX, EMOJI_ANIM_PX); // (14-12-2026, usuario) antes 108; el globo igual
     c.add([g, spr]);
     if (this.scene.anims.exists(`${key}-intro`)) {
       spr.play(`${key}-intro`);

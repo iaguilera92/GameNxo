@@ -37,6 +37,8 @@ const SEASON_LID_Y = 100;
  */
 // `ar` = proporción de la CAJA; `pad` = cuánto del alto de la caja es transparente arriba y abajo (medido con tools/bbox, _temp/bbox-liga.mjs).
 // Para que las secciones no queden con huecos enormes, se colocan por el DIBUJO visible (restando ese padding), no por la caja.
+/** (14-12-2026, usuario) cuántas veces más rápido se llena la barra de la liga al tocar la pantalla */
+const BAR_SPEEDUP = 5;
 const LIGA_ART = {
   bg: { key: 'liga-bg', file: 'assets/liga/fondo-liga.webp', ar: 1024 / 1536, pad: [0, 0] },
   // (25-11-2026) `w0` = ancho ORIGINAL del archivo: los recortes (LIGA_PIECES, `off`) siguen en px del original y piece() los escala al
@@ -97,6 +99,14 @@ export class RankedScene extends Phaser.Scene {
   private dragging = false;
   private overlayReturnScroll = 0;
   private rankedIntroPending = false;
+  /** (14-12-2026, usuario) lo que llena la barra de la liga (relleno y saldo) y la espera hasta mostrar el resto: un toque lo acelera */
+  private barTweens: Phaser.Tweens.Tween[] = [];
+  private introTimer?: Phaser.Time.TimerEvent;
+  private readonly speedUpBar = () => {
+    const live = this.barTweens.filter((t) => !t.isFinished() && !t.isDestroyed());
+    for (const t of live) t.timeScale = BAR_SPEEDUP;
+    if (this.introTimer && this.introTimer.getProgress() < 1) this.introTimer.timeScale = BAR_SPEEDUP;
+  };
   private tabIntroParts: Phaser.GameObjects.GameObject[] = [];
   /** pestaña abierta: LIGA (1v1, sin decirlo) o LIGA 2V2; se recuerda al volver */
   private tab: '1v1' | '2v2' = '1v1';
@@ -262,10 +272,15 @@ export class RankedScene extends Phaser.Scene {
     const FILL_DELAY = introNow ? 400 : 0;
     const FILL_DUR = introNow ? 1800 : 1000;
     const FILL_EASE = introNow ? 'Sine.easeInOut' : 'Cubic.easeOut';
+    // (14-12-2026, usuario) tocar la pantalla mientras la barra se llena la ACELERA (barra, saldo y la aparición del resto de la pantalla)
+    this.barTweens = [];
+    this.introTimer = undefined;
+    this.input.off('pointerdown', this.speedUpBar);
+    this.input.on('pointerdown', this.speedUpBar);
     /** cuenta el texto de 0 a `to` al ritmo de la barra */
     const countUp = (t: Phaser.GameObjects.Text, to: number, fmt: (n: number) => string) => {
       t.setText(fmt(0));
-      this.tweens.addCounter({ from: 0, to, delay: FILL_DELAY, duration: FILL_DUR, ease: FILL_EASE, onUpdate: (tw) => t.active && t.setText(fmt(Math.round(tw.getValue() ?? 0))), onComplete: () => t.active && t.setText(fmt(to)) });
+      this.barTweens.push(this.tweens.addCounter({ from: 0, to, delay: FILL_DELAY, duration: FILL_DUR, ease: FILL_EASE, onUpdate: (tw) => t.active && t.setText(fmt(Math.round(tw.getValue() ?? 0))), onComplete: () => t.active && t.setText(fmt(to)) }));
     };
     if (hasStage) {
       // (21-11-2026, revisión) posiciones en px de escenario-liga.png: el emblema GRANDE apoyado en el pedestal (como el mockup, montado
@@ -296,27 +311,31 @@ export class RankedScene extends Phaser.Scene {
       const fillCol = v.promoting ? 0x3ad65a : is2 ? 0x8a4bff : 0xffcc1f;
       const fillHi = v.promoting ? 0x8cf59a : is2 ? 0xc9a3ff : 0xffe55a;
       const fillLo = v.promoting ? 0x1f9c3c : is2 ? 0x5a2bc0 : 0xd98a00;
-      const fw = prog > 0 ? Math.max(bh, railW * prog) : 0;
+      // (14-12-2026, usuario) el 0 % está en el MEDIO de la moneda (la moneda tapa el comienzo del riel): con pocas monedas (p. ej. 500) antes
+      // el relleno quedaba entero bajo la moneda y no se veía subir. Ahora el recorrido va del centro de la moneda al final del riel
+      const COIN_R0 = Math.round(Math.min(19, trackH * 0.6));
+      const fill0 = trackX + COIN_R0 * 0.55 - railX; // lo que queda bajo la mitad izquierda de la moneda
+      const fw = prog > 0 ? (railW - fill0) * prog : 0;
       if (fw > 0) {
         const g = this.add.graphics();
         // (22-11-2026, usuario) al entrar (y al cambiar de pestaña) la barra parte de 0 y se llena hasta lo que llevamos
         const paint = (w: number) => {
           g.clear();
           if (w <= 0) return;
-          const ww = Math.max(bh, w); // ancho mínimo: la cápsula redonda no se deforma
-          g.setAlpha(Math.min(1, w / bh));
+          const ww = Math.max(bh, fill0 + w); // desde el borde del riel hasta el centro de la moneda + lo avanzado; ancho mínimo: la cápsula no se deforma
+          g.setAlpha(Math.min(1, w / (bh * 0.5)));
           g.fillStyle(fillCol, 1).fillRoundedRect(railX, railY - bh / 2, ww, bh, bh / 2);
           g.fillStyle(fillLo, 0.8).fillRoundedRect(railX, railY + bh * 0.14, ww, bh * 0.36, { tl: 0, tr: 0, bl: bh / 2, br: bh / 2 });
           g.fillStyle(fillHi, 0.7).fillRoundedRect(railX + bh * 0.25, railY - bh / 2 + bh * 0.14, Math.max(0, ww - bh * 0.5), bh * 0.26, bh * 0.13);
         };
         paint(0);
-        this.tweens.addCounter({ from: 0, to: fw, delay: FILL_DELAY, duration: FILL_DUR, ease: FILL_EASE, onUpdate: (tw) => g.active && paint(tw.getValue() ?? 0) });
+        this.barTweens.push(this.tweens.addCounter({ from: 0, to: fw, delay: FILL_DELAY, duration: FILL_DUR, ease: FILL_EASE, onUpdate: (tw) => g.active && paint(tw.getValue() ?? 0) }));
       }
       // moneda + saldo DENTRO de la barra a la izquierda; la meta DENTRO a la derecha. Cifras grandes: se achican (fitText) y desde 1.000.000 se
       // abrevian (1,2M); los dos lados quedan del MISMO tamaño
       const net = v.weekNet;
       const fmtBar = (n: number) => (Math.abs(n) >= 1_000_000 ? `${(n / 1_000_000).toLocaleString('es-CL', { maximumFractionDigits: 1 })}M` : fmtCoins(n));
-      const COIN_R = Math.round(Math.min(19, trackH * 0.6));
+      const COIN_R = COIN_R0;
       const pad = bh * 0.45;
       const sideW = railW * 0.38;
       const numStyle = { fontFamily: FONT, fontSize: `${Math.round(Math.min(24, bh * 0.9))}px`, color: '#ffffff', stroke: '#2a1500', strokeThickness: 4 };
@@ -879,7 +898,7 @@ export class RankedScene extends Phaser.Scene {
       tabGroup.y = offsetY;
       stageGroup.y = offsetY;
       // (09-12-2026, usuario) el resto se despliega cuando la barra ya se llenó (+ un respiro), no a los 3 s fijos
-      this.time.delayedCall(FILL_DELAY + FILL_DUR + 600, () => {
+      this.introTimer = this.time.delayedCall(FILL_DELAY + FILL_DUR + 600, () => {
         if (!this.scene.isActive()) return;
         this.tweens.add({ targets: [tabGroup, stageGroup], y: 0, duration: 700, ease: 'Cubic.easeInOut' });
         this.time.delayedCall(500, () => {

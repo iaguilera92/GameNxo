@@ -27,6 +27,7 @@ const POWER_WALL: Record<FxElement, { hot: number; ring: number }> = {
   kraken: { hot: 0xdbffff, ring: 0x16cbea },
   lava: { hot: 0xfff06a, ring: 0xff5a1a }, // (09-12-2026) LAVA
   pixel: { hot: 0xffe14a, ring: 0xff3bd0 }, // (10-12-2026) PIXEL
+  girasol: { hot: 0xffe879, ring: 0xe9ae28 },
 };
 
 /**

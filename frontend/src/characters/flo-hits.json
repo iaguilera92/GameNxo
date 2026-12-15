@@ -131,6 +131,21 @@
         "x": 0.5,
         "y": 0.98086
       }
+    },
+    "backhand-power-alt": {
+      "file": "backhand-power-alt.webp",
+      "frames": 8,
+      "fps": 15,
+      "loop": false,
+      "impact": 5,
+      "cell": {
+        "w": 180,
+        "h": 209
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.98086
+      }
     }
   }
 }

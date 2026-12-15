@@ -616,3 +616,5 @@ export const READY_DIST = 200;
 export const INFERNO_PRE_MS = 45;
 /** (21-11-2026) cuerpo de un personaje para la regla del saque al cuerpo (checkServeBodyTouch): radio en el suelo y alto (unidades de cancha) */
 export const SERVE_BODY = { r: 24, z: 95 };
+/** (14-12-2026, usuario) el rival (el personaje de atrás) se dibuja un 3 % más grande que su tamaño base */
+export const RIVAL_SIZE_K = 1.03;

@@ -1,5 +1,5 @@
 // GENERADO por frontend/tools/build-server-rules.mjs (cambio 830): NO editar. Reglas del juego para el servidor.
-// huella: 093c21c6828249d5
+// huella: 3765c0a56cc53a20
 // archivos: ../backend/src/friends/playerName.ts src/characters/catalog.ts src/config.ts src/domain/account.ts src/domain/battlePass.ts src/domain/battlePassConfig.ts src/domain/battlePassState.ts src/domain/charColors.ts src/domain/characterPassives.ts src/domain/chargeFx.ts src/domain/chest.ts src/domain/coins2v2.ts src/domain/dailyLogin.ts src/domain/dailyWheel.ts src/domain/defensivePowers.ts src/domain/earnings.ts src/domain/emotes.ts src/domain/friends.ts src/domain/infernoPowers.ts src/domain/league2v2.ts src/domain/league2v2State.ts src/domain/matchMissions.ts src/domain/matchRewards.ts src/domain/matchStats.ts src/domain/migrate.ts src/domain/operations.ts src/domain/pets.ts src/domain/player.ts src/domain/profileFrames.ts src/domain/profileWire.ts src/domain/ranked.ts src/domain/rankedBots.ts src/domain/rankedConfig.ts src/domain/rankedState.ts src/domain/riskMode.ts src/domain/serverBundle.ts src/domain/serverOps.ts src/domain/shopCatalog.ts src/domain/shopGift.ts src/domain/shopRotation.ts src/domain/smashPowers.ts src/domain/timeSource.ts src/domain/tutorial.ts src/domain/tutorialMatch.ts src/domain/tutorialMissions.ts src/domain/unlocks.ts src/domain/wheelConfig.ts src/domain/wheelState.ts src/domain/zoneProgress.ts
 // src/config.ts
 var MAX_LEVEL = 20;
@@ -689,6 +689,7 @@ var BASE_ITEMS = [
   { id: "smash:paint", kind: "smash", name: "Pintura", price: 85, clp: 2490, minLevel: 1, available: true },
   { id: "smash:pixel", kind: "smash", name: "Pixel", price: 85, clp: 2490, minLevel: 1, available: true },
   // (10-12-2026, usuario) ÉPICO
+  { id: "smash:girasol", kind: "smash", name: "Girasol", price: 85, clp: 2490, minLevel: 1, available: true },
   // (18-11-2026) DRAGÓN: primer ESPECIAL LEGENDARIO (precio de toda legendaria: LEGENDARY_PRICE)
   { id: "smash:dragon", kind: "smash", name: "Drag\xF3n", price: 130, clp: 2990, minLevel: 1, available: true },
   { id: "smash:kraken", kind: "smash", name: "Kraken", price: 130, clp: 2990, minLevel: 1, available: true },
@@ -762,7 +763,7 @@ function withRarity(it) {
   if (it.id === "defensive:lightning") return { ...base, rarity: "epica" };
   if (it.id === "defensive:wings") return { ...base, rarity: "epica" };
   if (it.id === "defensive:perro" || it.id === "defensive:flaca" || it.id === "defensive:gorda" || it.id === "defensive:oddie") return { ...base, rarity: "epica" };
-  if (it.id === "smash:comet" || it.id === "smash:prism" || it.id === "smash:paint" || it.id === "smash:pixel") return { ...base, rarity: "epica" };
+  if (it.id === "smash:comet" || it.id === "smash:prism" || it.id === "smash:paint" || it.id === "smash:pixel" || it.id === "smash:girasol") return { ...base, rarity: "epica" };
   if (it.id === "smash:dragon" || it.id === "smash:kraken" || it.id === "smash:lava") return { ...base, rarity: "legendaria", realMoneyOnly: true };
   if (it.kind === "smash" || it.kind === "defensive") return { ...base, rarity: "especial" };
   if (it.kind === "charge") {
@@ -1301,6 +1302,7 @@ var SMASH_POWERS = [
   // (10-12-2026, usuario) PIXEL (ÉPICA): la pelota en pixel art de 8 bits con estela de cuadraditos; bote y golpe al rival en píxeles, con un "K.O."
   // (hojas de Codex: art/especiales/pixel.png, impacto-pixel-suelo.png, impacto-pixel-rival.png). Solo visual: el golpe es el mismo.
   { id: "pixel", name: "PIXEL", ball: "SMASH PIXEL", desc: "La pelota se vuelve pixel art de 8 bits con una estela de cuadraditos y estalla con un K.O. de videojuego retro. Si el rival la toca, sale despedido.", color: 16726992, css: "#ffb3ee" },
+  { id: "girasol", name: "GIRASOL", ball: "SMASH GIRASOL", desc: "Una flor dorada acompa\xF1a la pelota y deja p\xE9talos al volar. Al impactar florece un girasol m\xE1s peque\xF1o que el de una ulti.", color: 16104744, css: "#ffe27a" },
   // (18-11-2026) DRAGÓN (LEGENDARIA, decisión del usuario): al cargarlo un DRAGÓN gigante de fuego se alza detrás del jugador y ruge (cinemática
   // propia); la pelota vuela como la cabeza de un dragón con su cuerpo serpenteando detrás y al impactar ruge una llamarada. Solo visual.
   { id: "dragon", name: "DRAG\xD3N", ball: "SMASH DRAG\xD3N", desc: "Un drag\xF3n de fuego se alza detr\xE1s de ti y la pelota vuela como su cabeza. Al impactar, ruge una llamarada y quema la cancha. Si el rival lo toca, sale despedido.", color: 16726814, css: "#ff9a6a" },

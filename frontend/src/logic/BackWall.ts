@@ -31,6 +31,11 @@ export interface WallGeom {
   fenceZ: number;
 }
 
+/** La playa del Caribe no tiene muro: la pelota continúa hacia el mar. */
+export function wallForAmbiente(ambiente: string | null, wall: WallGeom): WallGeom | null {
+  return ambiente === 'ambiente-3' ? null : wall;
+}
+
 interface BallLike {
   x: number;
   y: number;

@@ -49,15 +49,19 @@ interface SpectatorSet {
   fps: number;
   seats: Seat[];
 }
+interface SpectatorActions {
+  serve: () => void;
+  cheer: () => void;
+}
 const SETS: Record<string, SpectatorSet> = {
   'ambiente-bronce-club': {
     key: 'spect-club', meta: CLUB, h: 70, fps: 6,
     // Escalones centrales y bancos laterales, en los 977 px lógicos del ambiente.
     seats: [
-      { row: 0, x: 430, y: 680, flip: false, every: [7000, 14000], clap: true, size: 0.72 },
-      { row: 1, x: 535, y: 680, flip: true, every: [7000, 14000], clap: true, size: 0.72 },
-      { row: 2, x: 95, y: 665, flip: false, every: [5000, 11000], size: 1.1 }, // sentada con teléfono, sobre el banco izquierdo
-      { row: 3, x: 850, y: 690, flip: true, every: [5000, 10000], size: 0.62 }, // mujer de pie tomando nota, lado derecho
+      { row: 0, x: 380, y: 680, flip: false, every: [7000, 14000], clap: true, size: 0.72 },
+      { row: 1, x: 430, y: 680, flip: true, every: [7000, 14000], clap: true, size: 0.72 },
+      { row: 2, x: 80, y: 710, flip: false, every: [5000, 11000], size: 1.1 }, // sentada con teléfono, sobre el asiento del banco izquierdo
+      { row: 3, x: 210, y: 880, flip: false, every: [5000, 10000], size: 1.15 }, // mujer de pie tomando nota, junto a la red a la izquierda
     ],
   },
   'ambiente-bronce-escolar': {
@@ -128,11 +132,13 @@ export function queueSpectators(load: Phaser.Loader.LoaderPlugin, ambiente: stri
   if (ambiente === 'ambiente-bronce-club' && !load.textureManager.exists('club-dog')) load.spritesheet('club-dog', 'assets/ambientes/perro-club.webp', { frameWidth: 272, frameHeight: 724 });
 }
 
-/** Pone los espectadores. Devuelve cheer(): los que aplauden hacen su movimiento (llamarlo al ganarse un punto); null si no hay. */
-export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { left: number; top: number; s: number }, clock: AmbientClock): (() => void) | null {
+/** Pone los espectadores y devuelve las reacciones al saque y al cierre del punto. */
+export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { left: number; top: number; s: number }, clock: AmbientClock): SpectatorActions | null {
   const set = SETS[ambiente];
   if (!set || !scene.textures.exists(set.key)) return null;
   const clappers: { spr: Phaser.GameObjects.Sprite; anim: string }[] = [];
+  let noteTaker: Phaser.GameObjects.Sprite | null = null;
+  let noteFrame = 0;
   const { key, meta } = set;
   const hMax = Math.max(...meta.heights);
   for (const seat of set.seats) {
@@ -154,6 +160,11 @@ export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { le
       clappers.push({ spr, anim });
       continue; // sin temporizador: solo aplaude en los puntos
     }
+    if (ambiente === 'ambiente-bronce-club' && seat.row === 3) {
+      noteTaker = spr;
+      noteFrame = first;
+      continue; // mira el saque y el punto; entre puntos se queda apuntando
+    }
     const next = () =>
       clock.delayedCall(Phaser.Math.Between(seat.every[0], seat.every[1]), () => {
         if (!scene.sys.isActive() || !spr.active) return;
@@ -163,18 +174,22 @@ export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { le
     next();
   }
   if (ambiente === 'ambiente-bronce-club' && scene.textures.exists('club-dog')) {
-    const dog = scene.add.sprite(img.left + 600 * img.s, img.top + 680 * img.s, 'club-dog', 0)
-      .setOrigin(0.5, 1).setDepth(-19.5).setScale((45 * img.s) / 724);
+    const dog = scene.add.sprite(img.left + 460 * img.s, img.top + 680 * img.s, 'club-dog', 0)
+      .setOrigin(0.5, 0.7).setDepth(-19.5).setScale((64 * img.s) / 724);
     if (!scene.anims.exists('club-dog-idle')) scene.anims.create({ key: 'club-dog-idle', frames: scene.anims.generateFrameNumbers('club-dog', { start: 0, end: 7 }), frameRate: 5, repeat: -1 });
     dog.play('club-dog-idle');
   }
-  if (!clappers.length) return null;
-  return () => {
-    for (const c of clappers) {
-      // cada uno con su peque�o retraso, como una reacci�n
-      clock.delayedCall(Phaser.Math.Between(150, 550), () => {
-        if (scene.sys.isActive() && c.spr.active) c.spr.play(c.anim);
-      });
-    }
+  if (!clappers.length && !noteTaker) return null;
+  return {
+    serve: () => { if (noteTaker?.active) noteTaker.setFrame(noteFrame + 1); },
+    cheer: () => {
+      if (noteTaker?.active) noteTaker.setFrame(noteFrame);
+      for (const c of clappers) {
+        // cada uno con su peque�o retraso, como una reacci�n
+        clock.delayedCall(Phaser.Math.Between(150, 550), () => {
+          if (scene.sys.isActive() && c.spr.active) c.spr.play(c.anim);
+        });
+      }
+    },
   };
 }

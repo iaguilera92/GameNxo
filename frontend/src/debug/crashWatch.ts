@@ -41,7 +41,60 @@ const scenesNow = () => {
   }
 };
 
-/** guarda y (una vez por motivo) manda un reporte automático */
+/**
+ * (15-12-2026, usuario: "creo que es timeout, no alcanza a cargar la multimedia") DIAGNÓSTICO que viaja con cada reporte automático, para saber
+ * exactamente por qué salió "EL JUEGO SE TRABÓ": escenas (activas, visibles, cargando), por cada carga en curso su avance, los archivos que
+ * siguen en vuelo (con su URL y hace cuánto) y los que FALLARON, las texturas cargadas, la memoria, la red y lo último que quedó en el log local.
+ */
+const failedFiles: string[] = [];
+const fileStart = new Map<string, number>();
+const hooked = new WeakSet<object>();
+function hookLoader(s: Phaser.Scene) {
+  const load = s.load as Phaser.Loader.LoaderPlugin | undefined;
+  if (!load || hooked.has(load)) return;
+  hooked.add(load);
+  const key = s.sys.settings.key;
+  load.on('loaderror', (f: Phaser.Loader.File) => {
+    failedFiles.push(`${new Date().toISOString().slice(11, 19)} ${key}:${f.key} ${String(f.url ?? f.src ?? '').slice(-80)} (${f.xhrLoader?.status ?? '?'})`);
+    if (failedFiles.length > 12) failedFiles.shift();
+  });
+  load.on('fileprogress', (f: Phaser.Loader.File) => {
+    if (!fileStart.has(f.src)) fileStart.set(f.src, performance.now());
+  });
+  load.on('load', (f: Phaser.Loader.File) => fileStart.delete(f.src));
+}
+function diagnose(): string {
+  const out: string[] = [];
+  const now = performance.now();
+  try {
+    const g = gameRef;
+    if (g) {
+      const all = g.scene.getScenes(false);
+      out.push(`escenas: ${all.map((s) => `${s.sys.settings.key}[${s.sys.settings.status}${s.sys.isVisible() ? '' : ',oculta'}]`).join(' ')}`);
+      for (const s of all) {
+        const ld = s.load as Phaser.Loader.LoaderPlugin & { inflight?: Set<Phaser.Loader.File>; list?: Set<Phaser.Loader.File> };
+        if (!ld || (s.sys.settings.status !== 3 && !(ld.inflight?.size ?? 0))) continue;
+        const infl = [...(ld.inflight ?? [])].slice(0, 6).map((f) => `${f.key}=${String(f.url ?? f.src ?? '').slice(-60)} ${fileStart.has(f.src) ? Math.round((now - (fileStart.get(f.src) ?? now)) / 1000) + 's' : ''}`);
+        out.push(`carga ${s.sys.settings.key}: ${ld.totalComplete}/${ld.totalToLoad} ok, ${ld.totalFailed} fallaron, en cola ${ld.list?.size ?? '?'}, en vuelo ${ld.inflight?.size ?? 0}${infl.length ? ': ' + infl.join(' | ') : ''}`);
+      }
+      out.push(`texturas: ${Object.keys(g.textures.list).length} · loop ${g.loop.running ? 'corriendo' : 'parado'} fps ${Math.round(g.loop.actualFps)}`);
+    }
+  } catch (e) {
+    out.push(`(diagnóstico falló: ${(e as Error).message})`);
+  }
+  if (failedFiles.length) out.push(`archivos fallidos: ${failedFiles.slice(-6).join(' | ')}`);
+  out.push(`memoria: ${memNow() || '?'}`);
+  const c = (navigator as Navigator & { connection?: { effectiveType?: string; downlink?: number; rtt?: number; saveData?: boolean } }).connection;
+  out.push(`red: ${navigator.onLine ? 'en línea' : 'SIN RED'}${c ? ` ${c.effectiveType ?? ''} ${c.downlink ?? '?'}Mbps rtt ${c.rtt ?? '?'}ms${c.saveData ? ' ahorro' : ''}` : ''}`);
+  out.push(`app abierta hace ${Math.round(now / 1000)} s · visible ${typeof document !== 'undefined' ? document.visibilityState : '?'}`);
+  try {
+    const raw = JSON.parse(localStorage.getItem(LOG_KEY) ?? '[]') as string[];
+    if (Array.isArray(raw) && raw.length) out.push(`log previo: ${raw.slice(-4).join(' || ').slice(0, 700)}`);
+  } catch {
+    /* sin almacenamiento */
+  }
+  return out.join('\n');
+}/** guarda y (una vez por motivo) manda un reporte automático, con su DIAGNÓSTICO (diagnose) */
 export function crashReport(kind: string, detail: string) {
   const line = `[auto ${kind}] ${detail} | escenas=${scenesNow()}`;
   saveLocal(line);
@@ -49,7 +102,7 @@ export function crashReport(kind: string, detail: string) {
   if (sent.has(key) || reports >= MAX_REPORTS) return;
   sent.add(key);
   reports++;
-  queueAutoReport(line);
+  queueAutoReport(line, diagnose());
 }
 
 let overlay: HTMLDivElement | null = null;
@@ -196,6 +249,7 @@ export function installCrashWatch(game: Phaser.Game) {
       showStuck('negro');
     }
     for (const s of scenes) {
+      hookLoader(s); // (15-12-2026) anota los archivos que fallan y cuándo empezó cada uno (diagnose)
       const key = s.sys.settings.key;
       // Phaser.Scenes.LOADING = 3
       if (s.sys.settings.status === 3) {

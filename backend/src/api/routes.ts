@@ -56,7 +56,7 @@ export function apiRouter(getRooms: () => RoomManager | null, getDb: () => DbSta
   });
   // (26-11-2026, usuario) REPORTAR BUG (AJUSTES del juego): se guarda cada reporte (hasta 200 caracteres) en un archivo NDJSON
   const bugFile = process.env.BUG_DATA_FILE ?? 'data/bug-reports.ndjson';
-  r.post('/bug-report', express.json({ limit: '2kb' }), async (req, res) => {
+  r.post('/bug-report', express.json({ limit: '8kb' }), async (req, res) => {
     const b = (req.body ?? {}) as Record<string, unknown>;
     const text = typeof b.text === 'string' ? b.text.trim().slice(0, 200) : '';
     if (text.length < 3) return res.status(400).json({ ok: false });
@@ -67,7 +67,11 @@ export function apiRouter(getRooms: () => RoomManager | null, getDb: () => DbSta
       level: typeof b.level === 'number' ? b.level : null,
       version: typeof b.version === 'string' ? b.version.slice(0, 20) : '',
       ua: typeof b.ua === 'string' ? b.ua.slice(0, 160) : '',
+      // (15-12-2026, usuario) reportes AUTOMÁTICOS ("el juego se trabó"): el diagnóstico del teléfono (cargas pendientes, archivos fallidos, memoria, red)
+      ...(typeof b.detail === 'string' && b.detail ? { detail: b.detail.slice(0, 3000) } : {}),
     };
+    // también al log del proceso (pm2 logs nxogames): se ve al momento, sin pedir el archivo
+    if (text.startsWith('[auto')) console.warn(`bug-report ${row.at} ${row.name} nv${row.level}: ${text}` + (row.detail ? `\n${row.detail}` : ''));
     try {
       await mkdir(dirname(bugFile), { recursive: true });
       await appendFile(bugFile, JSON.stringify(row) + '\n', 'utf8');

@@ -147,7 +147,9 @@ export class DogDefenseCtl {
       : { x: clamp(ball.x + DOG_DEF_PJ.ahead, B_X[0], B_X[1]), y: clamp(ball.y - plSide * DOG_DEF_PJ.back, Y_MIN, Y_MAX) };
     const plDist = Math.hypot(plTo.x - plFrom.x, plTo.y - plFrom.y);
     const plRun = plDist > 6;
-    const plRunMs = Math.max(1, (plDist / DOG_DEF_PJ.speed) * 1000);
+    // (15-12-2026, usuario: "tras un duelo en la red la mascota devolvió y el personaje no la siguió") llega SIEMPRE junto a la pelota antes del golpe de la
+    // mascota (como el DASH, que te deja donde devuelves): si a su velocidad no alcanzaba, corre más rápido para llegar a tiempo
+    const plRunMs = Math.max(1, Math.min((plDist / DOG_DEF_PJ.speed) * 1000, hitMs - 40));
     const plDir = Math.sign(plTo.y - plFrom.y) || 1;
     const plSprites = spritesIn(pl.ch);
     const plAnimRate = (r: number) => plSprites.forEach((sp) => sp.anims && (sp.anims.timeScale = r));
@@ -191,6 +193,7 @@ export class DogDefenseCtl {
       },
       onHit: () => {
         restoreCam();
+        placePl(plRunMs); // (15-12-2026) ya junto a la pelota (aunque un cuadro lento no lo haya dejado allí); antes de anclar su posición de red
         // (09-12-2026, log online: el rival "se teletransporta" 265-305 px al terminar su DEFENSIVO de mascota) durante la cinemática no llegan estados suyos: al
         // acabar, la interpolación lo devolvía al sitio de ANTES de correr. Su posición de red pasa a ser donde quedó junto a la pelota (como el DESTELLO / RELÁMPAGO)
         if (who === 'bot' && this.m.net && !this.m.net2) {

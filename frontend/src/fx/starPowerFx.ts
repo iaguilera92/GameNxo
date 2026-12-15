@@ -94,7 +94,9 @@ export function starPowerGlow(scene: Phaser.Scene, ch: Phaser.GameObjects.Contai
     const fade = (rampMs > 0 ? Math.min(1, (now - t0) / rampMs) : Math.min(1, p * 8)) * (p > 0.8 ? (1 - p) / 0.2 : 1);
     const breath = 0.85 + 0.15 * Math.sin(now / 70);
     const h0 = (now / 900) % 1; // el arcoíris recorre los colores (~1 vuelta por segundo)
-    const parts = spritesIn(ch).filter((s) => s.visible && s.frame);
+    // (15-12-2026) solo los sprites del CUERPO: los efectos aditivos que vivan dentro del personaje (hojas sobre negro) no se copian; con la copia
+    // oscura (mezcla normal) del METEORO su fondo negro se vería como un cuadro
+    const parts = spritesIn(ch).filter((s) => s.visible && s.frame && s.blendMode !== Phaser.BlendModes.ADD);
     let cx = ch.x;
     let cy = ch.y;
     let H = 70;

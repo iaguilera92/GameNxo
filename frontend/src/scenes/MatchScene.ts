@@ -2138,10 +2138,10 @@ export class MatchScene extends Phaser.Scene {
     if (charColor !== 'classic') applyCharColor(this.player.ch, charColor, getProfile().skin);
     // en red, el rival con SU estilo de color (llega en opponent.color; uno desconocido se ignora)
     // contra el bot: su CROMA del kit de esta partida (ai/botKit.ts)
-    const rivalColor = this.vsOpp ? charColorOf(this.vsOpp.color) : (this.botKit.color ?? 'classic');
-    if (rivalColor !== 'classic') applyCharColor(this.bot.ch, rivalColor, this.vsOpp?.skin ?? this.rivalSkin());
+    const rivalColor = this.vsOpp ? 'classic' : (this.botKit.color ?? 'classic'); // TEMPORAL: NXO usa sus colores originales en online 1v1
+    if (rivalColor !== 'classic') applyCharColor(this.bot.ch, rivalColor, this.rivalSkin());
     // (la raqueta que sale volando con la ULTI usa el mismo estilo: loseRacket)
-    this.colorStyle = { player: { id: charColor, skin: getProfile().skin }, bot: { id: rivalColor, skin: this.vsOpp?.skin ?? this.rivalSkin() } };
+    this.colorStyle = { player: { id: charColor, skin: getProfile().skin }, bot: { id: rivalColor, skin: this.rivalSkin() } };
     // aura de la ZONA con los colores de tu ESTILO DE ZONA (domain/zoneSkins.ts); se crea ya con ellos (encenderla no rehace emisores)
     const myZone = zoneSkinOf(getPlayer() as PlayerState);
     this.aura = new HyperAura(this, this.player.ch, myZone.aura, myZone.auraPal);
@@ -4660,6 +4660,9 @@ export class MatchScene extends Phaser.Scene {
     // (usuario) UN SOLO INTENTO, también en el tutorial (antes el nivel 9 dejaba reintentar): la figura se hace bien en el primer deslizamiento
     if (gesture.completed || gesture.failedAt !== undefined) return; // (cambio 895) un solo intento: completado o fallado ya no cambia
     const p = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    // (15-12-2026, usuario: "presioné cualquier parte de la pantalla y disparó") durante la pausa del COMBO SOLO cuentan los toques sobre las figuras:
+    // un toque lejos de todas no elige figura ni dibuja (antes elegía la más cercana y, al soltar, la daba por fallada y salía el golpe). Vale para todas las pasivas
+    if (!this.touchOnGestureFig(gesture, p.x, p.y)) return;
     gesture.drawing = true;
     if (gesture.points.length > 1) gesture.oldStrokes.push(gesture.points); // (cambio 902) X: el trazo anterior queda dibujado
     gesture.points = [new Phaser.Math.Vector2(p.x, p.y)];
@@ -4675,7 +4678,15 @@ export class MatchScene extends Phaser.Scene {
     this.drawComboGesture(gesture);
   }
 
-  private moveComboGesture(pointer: Phaser.Input.Pointer) {
+  /** ¿el punto (mundo) cae sobre alguna figura del COMBO (o sobre la ya elegida)? Margen: el radio de sus círculos y un poco más alrededor */
+  private touchOnGestureFig(gesture: NonNullable<NonNullable<MatchScene['comboPause']>['gesture']>, x: number, y: number) {
+    const figs = this.gestureDotsWorld(gesture);
+    return figs.some((f, i) => {
+      if (gesture.selected !== null && gesture.selected !== i) return false;
+      const pad = Math.max(28, f.r * 2.2);
+      return f.dots.some((d) => Math.abs(d.x - x) <= pad && Math.abs(d.y - y) <= pad);
+    });
+  }  private moveComboGesture(pointer: Phaser.Input.Pointer) {
     const gesture = this.comboPause?.gesture;
     if (!gesture?.drawing) return;
     const p = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
@@ -6611,7 +6622,8 @@ export class MatchScene extends Phaser.Scene {
    * contra el BOT el otro personaje del catálogo. Sprite y mirada del INFERNO salen de aquí para que coincidan siempre.
    */
   private rivalLk() {
-    if (this.vsOpp) return lookForSkin(this.vsOpp.skin, 'front', getProfile().skin);
+    // TEMPORAL: mostrar NXO como rival online mientras revisamos sus nuevos movimientos.
+    if (this.vsOpp) return lookForSkin('nxo', 'front', getProfile().skin);
     if (this.duo) return lookForSkin(this.duo.rival1, 'front', getProfile().skin); // (25-11-2026) 2v2 contra bots
     if (this.rivalPick) return lookForSkin(this.rivalPick, 'front', getProfile().skin);
     // En el tutorial 1v1, la cancha usa la misma rotación que la pantalla VS.

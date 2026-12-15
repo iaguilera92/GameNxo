@@ -112,7 +112,7 @@ import { runAnimRate } from '../logic/PlayerMotion';
  */
 const V2_DIR = 'nxo-v2';
 const sheetDir = (id: SheetId) => PACKS[id]?.dir ?? `${id}-sprites`;
-type ExtraAnim = keyof typeof nxoExtra.animations | 'combo-passive' | 'combo-block' | 'combo-precision-hold';
+type ExtraAnim = keyof typeof nxoExtra.animations | 'combo-passive' | 'combo-block' | 'combo-precision-hold' | 'walk-short';
 const EXTRA = nxoExtra as { cell: { w: number; h: number }; origin: { x: number; y: number }; standHeight: number; animations: Record<keyof typeof nxoExtra.animations, AnimInfo> };
 /** animaciones extra de un pack: cada personaje trae las que tiene su hoja (MAI no trae el bote ni el lanzamiento del saque) */
 type ExtraCfg = Omit<typeof EXTRA, 'animations'> & { animations: Partial<Record<ExtraAnim, AnimInfo>> };
@@ -1079,7 +1079,9 @@ export class NxoActor {
     if (this.v2 && this.state === 'run' && this.sprite.anims.currentAnim?.key !== this.runKey()) this.enter('run');
     else if (this.state === 'run' || this.state === 'runstop') this.flipMovement(this.sprite.anims.currentAnim?.key);
     // carrera al ritmo de la velocidad real (sin patinar al ir despacio)
-    if (this.state === 'run' && !this.legacyMove) this.sprite.anims.timeScale = runAnimRate(this.speedK);
+    if (this.state === 'run' && !this.legacyMove) {
+      this.sprite.anims.timeScale = this.startupWalk === 'walk-short' && this.sprite.anims.currentAnim?.key === this.xk('walk-short') ? 1 : runAnimRate(this.speedK);
+    }
   }
 
   /**
@@ -2240,13 +2242,14 @@ export class NxoActor {
     if (this.moving && !this.charging) {
       if (this.state !== 'run') {
         // arranca caminando (WALK_MS) y luego corre; viniendo del DASH, corre directamente
+        this.startupWalk = this.xr('walk-short') ? 'walk-short' : 'walk';
         this.runStartAt = this.skipWalk ? this.scene.time.now - this.walkMs() : this.scene.time.now;
         this.skipWalk = false;
         this.enter('run');
         // pasar a la carrera al cumplirse el tiempo (setMoving no se llama en cada fotograma)
         this.walkTimer?.remove();
         this.walkTimer = this.scene.time.delayedCall(this.walkMs() + 10, () => {
-          if (this.state === 'run' && this.sprite.anims.currentAnim?.key === this.xk('walk')) this.enter('run');
+          if (this.state === 'run' && this.sprite.anims.currentAnim?.key === this.xk(this.startupWalk)) this.enter('run');
         });
       }
     } else if (wantHold) {
@@ -2275,13 +2278,11 @@ export class NxoActor {
     this.state = s;
     if (s === 'idle') this.skipWalk = false; // ya paró: el próximo arranque vuelve a caminar
     this.sprite.anims.timeScale = 1;
-    if (!this.legacyMove) {
-      if (s === 'run') this.sprite.anims.timeScale = runAnimRate(this.speedK);
-      if (s === 'runstop') this.sprite.anims.timeScale = 1.3; // la parada real dura ~50 ms: frenada mÃ¡s viva
-    }
+    if (s === 'runstop' && !this.legacyMove) this.sprite.anims.timeScale = 1.3; // la parada real dura ~50 ms: frenada mÃ¡s viva
     this.skidArmed = false;
     // solo la carrera (y su frenada) se voltea segÃºn la direcciÃ³n; el reposo mira siempre igual (hojas nuevas: nunca)
     const runKey = s === 'run' ? this.runKey() : undefined;
+    if (s === 'run' && !this.legacyMove) this.sprite.anims.timeScale = runKey === this.xk('walk-short') ? 1 : runAnimRate(this.speedK);
     if (s === 'run' || s === 'runstop') this.flipMovement(runKey);
     else this.flip(false);
     if (runKey) this.playClip(runKey);
@@ -2293,6 +2294,8 @@ export class NxoActor {
   /** instante en que empezÃ³ a moverse (para caminar al principio) */
   private runStartAt = 0;
   private walkTimer?: Phaser.Time.TimerEvent;
+  /** Clip elegido al azar para el primer paso de NXO rival en cada arranque. */
+  private startupWalk: 'walk' | 'walk-short' = 'walk';
   /** acaba de terminar un sprint del DASH: la próxima carrera no empieza caminando */
   private skipWalk = false;
 
@@ -2318,7 +2321,7 @@ export class NxoActor {
    * tenista, 8 frames a 40 fps = 0,2 s, una sola vez), como mucho WALK_MS.
    */
   private walkMs() {
-    const w = this.P.extra.animations.walk;
+    const w = this.P.extra.animations[this.startupWalk];
     return w && !w.loop ? Math.min(WALK_MS, (w.frames / w.fps) * 1000) : WALK_MS;
   }
 
@@ -2328,7 +2331,7 @@ export class NxoActor {
     const now = this.scene.time.now;
     // (14-11-2026) ENTRADA a la cancha: caminata lenta y tranquila propia (`walk-intro`, sprites HD) si el pack la trae
     if (this.v2 && now < this.walkUntil && this.xr(WALK_INTRO)) return this.xk(WALK_INTRO);
-    if (this.v2 && this.xr('walk') && (now - this.runStartAt < this.walkMs() || now < this.walkUntil)) return this.xk('walk');
+    if (this.v2 && this.xr(this.startupWalk) && (now - this.runStartAt < this.walkMs() || now < this.walkUntil)) return this.xk(this.startupWalk);
     return this.k('run');
   }
 

@@ -13,7 +13,10 @@ const VERSION = '1.0.0';
 
 export const BUG_MAX = 200;
 const QUEUE_KEY = 'bug.queue';
-type BugReport = { text: string; name: string; level: number; version: string; at: string; ua: string };
+/** (15-12-2026) detail: el diagnóstico completo de un reporte AUTOMÁTICO (crashWatch: cargas pendientes, archivos fallidos, memoria, red…) */
+type BugReport = { text: string; name: string; level: number; version: string; at: string; ua: string; detail?: string };
+/** tope del diagnóstico (el servidor acepta lo mismo) */
+export const BUG_DETAIL_MAX = 3000;
 
 function readQueue(): BugReport[] {
   try {
@@ -47,8 +50,9 @@ async function post(r: BugReport): Promise<boolean> {
 }
 
 /** (cambio 959) reporte AUTOMÁTICO (debug/crashWatch.ts: errores, congelado, pantalla negra): a la misma cola y se intenta mandar ya */
-export function queueAutoReport(text: string) {
-  if (isDevMode()) return; // MODO DESARROLLO: no se contacta el servidor (queda solo el log local de crashWatch)
+export function queueAutoReport(text: string, detail = '') {
+  // (15-12-2026, usuario) también en MODO DESARROLLO: así llega al servidor el porqué de cada "el juego se trabó" (antes solo quedaba en el teléfono)
+  void isDevMode;
   let name = '';
   let level = 0;
   try {
@@ -58,7 +62,7 @@ export function queueAutoReport(text: string) {
   } catch {
     /* perfil aún sin cargar */
   }
-  const r: BugReport = { text: text.slice(0, BUG_MAX), name, level, version: VERSION, at: new Date().toISOString(), ua: typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 160) : '' };
+  const r: BugReport = { text: text.slice(0, BUG_MAX), name, level, version: VERSION, at: new Date().toISOString(), ua: typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 160) : '', ...(detail ? { detail: detail.slice(0, BUG_DETAIL_MAX) } : {}) };
   writeQueue([...readQueue(), r]);
   void flushBugQueue();
 }

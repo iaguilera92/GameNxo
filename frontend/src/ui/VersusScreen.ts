@@ -13,6 +13,8 @@ import { MASTERY_CHARACTER_COUNT } from '../domain/characterPassives';
 import { LEAGUE_STYLE } from './leagueStyle';
 import INTRO_2V2 from './intro-2v2.json';
 import INTRO_2 from './intro-2.json';
+import { RankBadge } from './RankBadge';
+import { RANKS, type RankId } from '../domain/ranks';
 
 /**
  * Pantalla VS (vertical, estilo juego de pelea): pantalla partida en diagonal, RIVAL arriba en rojo
@@ -38,6 +40,27 @@ export interface VersusSide {
   color?: string;
   /** MARCO del perfil (domain/profileFrames.ts): borde de la placa con el color de esa liga. Sin marco = azul / rojo */
   frame?: FrameId | null;
+  /** (15-12-2026, usuario) partido de LIGA: la insignia de su liga ACTUAL junto a su placa (bot o jugador online) */
+  league?: RankId | null;
+}
+/**
+ * Insignia de la liga junto a la placa: si su imagen aún no está cargada (la del rival online puede ser otra liga), se pide y aparece al llegar.
+ */
+function addLeagueBadge(scene: Phaser.Scene, c: Phaser.GameObjects.Container, x: number, y: number, size: number, league: RankId) {
+  const key = `rank-${league}`;
+  const put = () => {
+    if (!c.active || !scene.textures.exists(key)) return;
+    const b = new RankBadge(scene, x, y, { rank: league, level: 99, size, locked: false });
+    c.add(b);
+    b.setScale(0.3);
+    scene.tweens.add({ targets: b, scale: 1, duration: 380, ease: 'Back.easeOut' });
+  };
+  if (scene.textures.exists(key)) return put();
+  const img = RANKS.find((r) => r.id === league)?.image;
+  if (!img) return;
+  scene.load.image(key, img);
+  scene.load.once(`filecomplete-image-${key}`, put);
+  if (!scene.load.isLoading()) scene.load.start();
 }
 
 /** Borde de la placa con el MARCO de una liga (mismo estilo que el de la card del perfil: ui/ProfileDialog.drawProfileFrame). */
@@ -312,7 +335,10 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
   const plate = (side: VersusSide, top: boolean, slot?: { x: number; tag: string; dy?: number }) => {
     const me = !top; // tú abajo
     const pal = me ? BLUE : RED;
-    const pw = slot ? Math.min(250, (W - 56) / 2) : Math.min(330, W * 0.46);
+    // (15-12-2026, usuario) con insignia de LIGA la placa es más ancha: la insignia va DENTRO, a la izquierda, y el resto se corre a la derecha
+    const hasLeague = !!side.league && !slot;
+    const pw = slot ? Math.min(250, (W - 56) / 2) : Math.min(hasLeague ? 370 : 330, W * (hasLeague ? 0.5 : 0.46)); // (15-12-2026, usuario) 430 -> 370: tapaba mucho
+    const ox = hasLeague ? 36 : 0;
     const ph = slot ? DUO_PLATE_H : 132;
     const sc = ph / 132; // todo lo de dentro se achica con la card
     const x = slot ? slot.x : top ? W - pw / 2 - 20 : pw / 2 + 20;
@@ -345,17 +371,17 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
     c.add([tag, tagT]);
     // nombre (se reduce si es largo)
     const name = scene.add
-      .text(0, (side.hideLevel ? 8 : -10) * sc, side.name, // sin NIVEL (tutorial), el nombre va centrado en la placa
+      .text(ox, (side.hideLevel ? 8 : -10) * sc, side.name, // sin NIVEL (tutorial), el nombre va centrado en la placa
  { fontFamily: FONT, fontSize: `${Math.round(40 * sc)}px`, color: '#ffffff', stroke: '#050b1c', strokeThickness: Math.max(3, Math.round(6 * sc)) })
       .setOrigin(0.5);
-    if (name.width > pw - 40 * sc) name.setScale((pw - 40 * sc) / name.width);
+    if (name.width > pw - 40 * sc - ox * 2) name.setScale((pw - 40 * sc - ox * 2) / name.width);
     c.add(name);
     // nivel
     const masteryCount = side.masteredCharacters === undefined ? 0 : Phaser.Math.Clamp(side.masteredCharacters, 0, MASTERY_CHARACTER_COUNT);
     const hasMastery = masteryCount > 0;
     const compactMastery = !!slot && hasMastery;
     if (!side.hideLevel) {
-      const levelX = compactMastery ? -56 : 0;
+      const levelX = compactMastery ? -56 : ox;
       const lv = scene.add.graphics({ x: levelX });
       lv.fillStyle(pal.deep, 1).fillRoundedRect(-62 * sc, 22 * sc, 124 * sc, 32 * sc, 16 * sc);
       lv.lineStyle(2, pal.main, 1).strokeRoundedRect(-62 * sc, 22 * sc, 124 * sc, 32 * sc, 16 * sc);
@@ -364,7 +390,7 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
     }
     if (side.streak && side.streak > 0 && !slot) { // (26-11-2026, usuario) sin racha (0): no sale
       // (26-11-2026, usuario) RACHA actual: fuego con el contador dentro, en la fila del nivel
-      const fx0 = 62 * sc + 30 * sc;
+      const fx0 = ox + 62 * sc + 30 * sc;
       const fy = 34 * sc;
       const f = scene.add.graphics({ x: fx0, y: fy });
       const k = sc;
@@ -393,6 +419,8 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
     }
     scene.tweens.add({ targets: c, x, delay: 260, duration: 460, ease: 'Back.easeOut' });
     if (side.wins && side.wins > 0 && !slot) winsBadge(scene, c, ph, side.wins); // (cards chicas del 2v2: sin insignia)
+    // (15-12-2026, usuario) LIGA: su insignia DENTRO de la placa, a la izquierda
+    if (hasLeague && side.league) addLeagueBadge(scene, c, -pw / 2 + 72, 6, 100, side.league); // más adentro de la placa (antes quedaba muy a la izquierda)
     if (hasMastery) {
       const label = scene.add.text(compactMastery ? 55 : 0, compactMastery ? 38 * sc : ph / 2 + (side.wins ? 96 : 48),
         `${masteryCount}`, { fontFamily: FONT, fontSize: compactMastery ? '17px' : '21px', color: '#ffe097', stroke: '#24152f', strokeThickness: 3 }).setOrigin(0.5);

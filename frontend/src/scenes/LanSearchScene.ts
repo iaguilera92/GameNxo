@@ -33,6 +33,7 @@ import { preloadSearchTimer, searchTimer, styleSearchTitle } from '../ui/searchT
 import { startIntroMusic, stopIntroMusic } from '../fx/introMusic';
 import { preloadRankBadges } from '../ui/RankBadge';
 import { rankedView } from '../logic/Ranked';
+import { RANKS, type RankId } from '../domain/ranks';
 import { EV, type ErrorMsg, type MatchedMsg, type SearchingMsg } from '../net/protocol';
 
 /**
@@ -308,11 +309,11 @@ export class LanSearchScene extends Phaser.Scene {
     const masteredCharacters = completedMasteries(getPlayer().mastery);
     showVersusScreen(
       this,
-      { name: duo ? p.name + ' / ' + opp.name : p.name, level: p.level, look: playerLook(p.skin), portraitSkin: p.skin as SkinId, mascota: getPlayer().equipped.mascota, wins: totalWins(), masteredCharacters, color: p.color, frame: equippedFrame(getPlayer() as PlayerState) },
-      // el rival con SU personaje (opponent.skin); si no se conoce, el respaldo de siempre
+      { name: duo ? p.name + ' / ' + opp.name : p.name, level: p.level, look: playerLook(p.skin), portraitSkin: p.skin as SkinId, mascota: getPlayer().equipped.mascota, wins: totalWins(), masteredCharacters, color: p.color, frame: equippedFrame(getPlayer() as PlayerState), league: this.rk && !this.duelKey && !duo ? rankedView().league : null }, // (15-12-2026) LIGA: tu insignia
+      // TEMPORAL: en online 1v1 mostrar NXO como personaje rival; el nombre y los datos siguen siendo los del oponente real.
       duo
         ? { name: b1 + ' / ' + b2, level: Math.round((p.level + opp.level) / 2), look: lookForSkin(bots.rival1, 'front', p.skin), portraitSkin: bots.rival1, wins: 0, frame: null }
-        : { name: opp.name, level: opp.level, look: lookForSkin(opp.skin, 'front', p.skin), portraitSkin: opp.skin as SkinId, color: charColorOf(opp.color), wins: opp.wins, masteredCharacters: opp.masteredCharacters, frame: isFrameId(opp.frame) ? opp.frame : null, mascota: isMascotaId(opp.mascota) ? opp.mascota : undefined }, // (cambio 867) su mascota
+        : { name: opp.name, level: opp.level, look: lookForSkin('nxo', 'front', p.skin), portraitSkin: 'nxo', color: 'classic', wins: opp.wins, masteredCharacters: opp.masteredCharacters, frame: isFrameId(opp.frame) ? opp.frame : null, mascota: isMascotaId(opp.mascota) ? opp.mascota : undefined, league: this.rk && !this.duelKey && RANKS.some((r) => r.id === opp.league) ? (opp.league as RankId) : null }, // TEMPORAL: avatar NXO para online 1v1
       // (19-11-2026) 2v2: abajo, tú y tu compañero en su entrada; arriba, los 2 bots del host (los mismos personajes que en el partido)
       duo
         ? {
@@ -330,7 +331,7 @@ export class LanSearchScene extends Phaser.Scene {
         : undefined,
     );
     // Misma cancha y misma música en los dos teléfonos.
-    const rival = duo ? bots.rival1 : lookForSkin(opp.skin, 'front', p.skin).id;
+    const rival = duo ? bots.rival1 : 'nxo'; // TEMPORAL: cargar NXO para el avatar rival online
     queueNxoSpriteLoads(this.load, sheetsOf([[rival, 'front'], [opp.skin, duo ? 'back' : 'front'], ...(duo ? [[bots.rival2, 'front']] as [string, 'front'][] : [])]));
     this.ambiente = setRoomMatchMusic(this, net.roomId, net.mode === '2v2', serverAmbiente);
     queueAmbiente(this.load, this.ambiente);

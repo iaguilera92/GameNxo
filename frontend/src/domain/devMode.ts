@@ -20,6 +20,7 @@ import { EMOTE_VARIANTS } from './emotes';
 import { CHAR_COLOR_LIST, COLOR_SKINS, charColorItem } from './charColors';
 import { BP_SEASON } from './battlePassConfig';
 import { newBattlePass } from './battlePassState';
+import { DEF_EVO, DEF_EVO_MAX_USES } from './defensiveEvolution';
 
 /** Con qué modo arranca la app cuando el jugador aún no ha elegido. (27-11-2026, usuario) false: siempre empieza en modo TUTORIAL (perfil normal). */
 export const DEV_MODE_DEFAULT = false;
@@ -120,9 +121,21 @@ export function devProfile(s: PlayerState): PlayerState {
   n.gems = Math.max(n.gems, DEV_CASH);
   n.coins = Math.max(n.coins, DEV_COINS);
   devSoonCharacterTiers(n);
+  devLegendDefEvo(n);
   return n;
 }
 
+/**
+ * (15-12-2026, usuario) EVOLUCIÓN DEL DEFENSIVO: en el perfil de pruebas los DEFENSIVOS LEGENDARIOS vienen con la evolución completa (usos al tope y el
+ * nivel 5 cobrado): se puede ACTIVAR en su diálogo y probar en el partido. Se respeta si ya estaba activada. Solo en MODO DESARROLLO.
+ */
+function devLegendDefEvo(n: PlayerState) {
+  const ids = SHOP_ITEMS.filter((i) => i.kind === 'defensive' && i.rarity === 'legendaria').map((i) => i.id.split(':')[1]);
+  if (!ids.length) return;
+  const map = { ...(n.defEvo ?? {}) };
+  for (const id of ids) map[id] = { uses: DEF_EVO_MAX_USES, claimed: DEF_EVO.levels, ...(map[id]?.active ? { active: true } : {}) };
+  n.defEvo = map;
+}
 /**
  * (21-11-2026, usuario) PASE DE BATALLA: para probar cómo se ve al DESBLOQUEAR el personaje nuevo (JUN, aún no jugable: `soon`), el perfil de pruebas lo
  * deja DISPONIBLE para reclamar en el camino GRATIS y en el PREMIUM en cada arranque: el pase llega al nivel de ese premio, se activa el Premium y el

@@ -109,17 +109,18 @@ export function openDefensiveEvoView(host: PowerDialogHost, id: DefensivePower, 
   };
 
   /** (15-12-2026) NIVEL 5: el botón del defensivo con brillo morado que lo cruza y fuego morado alrededor (la habilidad evoluciona) */
-  const addEvoIcon = (cx: number, cy: number, size: number) => {
+  const addEvoIcon = (cx: number, cy: number, size: number, pulse = false) => {
+    // (15-12-2026) todo lo del botón va en un contenedor centrado en él: así puede LATIR entero (pulse)
+    const box = scene.add.container(cx, cy);
+    body.add(box);
     const R = size / 2;
     const ADD = Phaser.BlendModes.ADD;
-    const glow = scene.add.circle(cx, cy, R * 1.55, 0x8a3dff, 0.3).setBlendMode(ADD);
-    body.add(glow);
-    scene.tweens.add({ targets: glow, scale: { from: 0.9, to: 1.18 }, alpha: { from: 0.2, to: 0.42 }, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    // (15-12-2026, usuario) sin el círculo que pulsaba detrás
     // lenguas de fuego morado alrededor
     const N = 14;
     for (let i = 0; i < N; i++) {
       const a = -Math.PI / 2 + (i / N) * Math.PI * 2;
-      const f = scene.add.graphics({ x: cx + Math.cos(a) * R * 0.95, y: cy + Math.sin(a) * R * 0.95 }).setBlendMode(ADD);
+      const f = scene.add.graphics({ x: Math.cos(a) * R * 0.95, y: Math.sin(a) * R * 0.95 }).setBlendMode(ADD);
       f.rotation = a + Math.PI / 2;
       const L = R * (0.5 + 0.12 * ((i * 7) % 4));
       const W = R * 0.2;
@@ -128,14 +129,17 @@ export function openDefensiveEvoView(host: PowerDialogHost, id: DefensivePower, 
       tear(L, W, 0x5a1fd8, 0.55);
       tear(L * 0.7, W * 0.62, 0x9b5cff, 0.75);
       tear(L * 0.4, W * 0.3, 0xe9d5ff, 0.9);
-      body.add(f);
+      box.add(f);
       scene.tweens.add({ targets: f, scaleY: { from: 0.6, to: 1.25 }, scaleX: { from: 0.85, to: 1.1 }, alpha: { from: 0.7, to: 1 }, duration: 300 + (i % 5) * 70, yoyo: true, repeat: -1, delay: (i * 53) % 300, ease: 'Sine.easeInOut' });
     }
     // el botón del defensivo, con un velo morado y un brillo que lo cruza
-    const disc = scene.add.circle(cx, cy, R + 3, 0x120633, 1);
-    body.add(disc);
-    if (opts.icon) body.add(opts.icon(cx, cy, size));
-    body.add(scene.add.circle(cx, cy, R, 0x9b5cff, 0.2).setBlendMode(ADD));
+    // (15-12-2026, usuario) el morado oscuro va en el DISCO de detrás (el tinte sobre la imagen le borraba los blancos)
+    const disc = scene.add.circle(0, 0, R + 5, 0x2a0a66, 1).setStrokeStyle(3, 0x5a2bc4, 1);
+    box.add(disc);
+    if (opts.icon) {
+      const ic = opts.icon(0, 0, size);
+      box.add(ic);
+    }
     const m = scene.make.graphics({}, false);
     m.fillStyle(0xffffff).fillCircle(cx, cy, R);
     masks.push(m);
@@ -144,8 +148,9 @@ export function openDefensiveEvoView(host: PowerDialogHost, id: DefensivePower, 
     band.setPosition(cx - R - size * 0.4, cy - R).setMask(m.createGeometryMask());
     body.add(band);
     scene.tweens.add({ targets: band, x: cx + R + size * 0.5, duration: 1200, ease: 'Sine.easeInOut', repeat: -1, repeatDelay: 900 });
-    const star = scene.add.star(cx + R * 0.45, cy - R * 0.5, 4, 1.4, size * 0.2, 0xffffff, 1).setBlendMode(ADD).setAlpha(0);
-    body.add(star);
+    const star = scene.add.star(R * 0.45, -R * 0.5, 4, 1.4, size * 0.2, 0xffffff, 1).setBlendMode(ADD).setAlpha(0);
+    box.add(star);
+    if (pulse) scene.tweens.add({ targets: box, scale: { from: 1, to: 1.08 }, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }); // (15-12-2026, usuario) late el botón con su efecto
     scene.tweens.add({ targets: star, alpha: { from: 0, to: 1 }, scale: { from: 0.4, to: 1.2 }, angle: 60, duration: 650, yoyo: true, repeat: -1, repeatDelay: 600 });
     // brasas moradas que suben
     timers.push(scene.time.addEvent({
@@ -157,12 +162,48 @@ export function openDefensiveEvoView(host: PowerDialogHost, id: DefensivePower, 
         scene.tweens.add({ targets: e, y: e.y - 30 - Math.random() * 30, x: e.x + (Math.random() - 0.5) * 20, alpha: 0, scale: 0.3, duration: 600 + Math.random() * 400, onComplete: () => e.destroy() });
       },
     }));
+  };  /**
+   * (15-12-2026, usuario) el mismo efecto de EQUIPAR de PERSONALIZAR (CustomizeScene.playEquipFx) sobre la fila de la evolución: destello blanco, borde que
+   * late dos veces, aro que se abre y chispas del borde; además vibra el teléfono y la cámara. Dorado al ACTIVAR, morado claro al desactivar.
+   * Va en `root` (no en `body`): sigue aunque la lista se rehaga.
+   */
+  const playToggleFx = (x: number, y: number, w: number, h: number, on: boolean) => {
+    const COL = on ? 0xffd23f : 0xc9a0ff;
+    const RAD = 18;
+    const ADD = Phaser.BlendModes.ADD;
+    const flash = scene.add.graphics().setBlendMode(ADD);
+    flash.fillStyle(0xffffff, 0.6).fillRoundedRect(x, y, w, h, RAD);
+    root.add(flash);
+    scene.tweens.add({ targets: flash, alpha: 0, duration: 520, ease: 'Cubic.easeOut', onComplete: () => flash.destroy() });
+    const edge = scene.add.graphics().setBlendMode(ADD);
+    edge.lineStyle(10, COL, 0.35).strokeRoundedRect(x - 2, y - 2, w + 4, h + 4, RAD + 2);
+    edge.lineStyle(4, 0xfff6c8, 1).strokeRoundedRect(x, y, w, h, RAD);
+    root.add(edge);
+    scene.tweens.add({ targets: edge, alpha: { from: 1, to: 0.25 }, duration: 260, yoyo: true, repeat: 1, onComplete: () => scene.tweens.add({ targets: edge, alpha: 0, duration: 420, onComplete: () => edge.destroy() }) });
+    const ring = scene.add.graphics({ x: x + w / 2, y: y + h / 2 }).setBlendMode(ADD);
+    ring.lineStyle(5, COL, 0.9).strokeRoundedRect(-w / 2, -h / 2, w, h, RAD);
+    root.add(ring);
+    scene.tweens.add({ targets: ring, scale: 1.12, alpha: 0, duration: 620, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+    for (let i = 0; i < 14; i++) {
+      const px2 = x + Math.random() * w;
+      const top2 = Math.random() < 0.5;
+      const py2 = top2 ? y : y + h;
+      const star = scene.add.star(px2, py2, 4, 2, 7, i % 2 ? COL : 0xffffff).setBlendMode(ADD).setScale(0.4);
+      root.add(star);
+      scene.tweens.add({ targets: star, y: py2 + (top2 ? -1 : 1) * Phaser.Math.Between(14, 38), x: px2 + Phaser.Math.Between(-16, 16), scale: 1.1, alpha: 0, angle: 140, duration: Phaser.Math.Between(420, 680), ease: 'Cubic.easeOut', onComplete: () => star.destroy() });
+    }
+    try {
+      navigator.vibrate?.(on ? [40, 30, 60] : 35);
+    } catch {
+      /* sin vibración */
+    }
+    scene.cameras.main.shake(on ? 160 : 110, on ? 0.006 : 0.004);
   };  const render = () => {
     clearBody();
     const e = defEvoOf(getPlayer(), id);
     const reached = defEvoLevel(e.uses);
     const claimable = defEvoClaimable(getPlayer(), id);
-    const top = py + HEAD_H + 6;
+    const top = py + HEAD_H + 22; // (15-12-2026, usuario) más espacio entre la cabecera y las 5 filas
     const noteH = 78; // el informativo de abajo (como el aviso de ELIGE TU PERSONAJE)
     const bottom = py + ph - noteH - 34;
     const gap = 10;
@@ -198,10 +239,46 @@ export function openDefensiveEvoView(host: PowerDialogHost, id: DefensivePower, 
         g.fillStyle(0x1f3f82, 1).fillRoundedRect(rx, y, rw, rh, 16);
         g.fillStyle(0xffffff, 0.08).fillRoundedRect(rx + 3, y + 3, rw - 6, rh * 0.38, { tl: 13, tr: 13, bl: 3, br: 3 });
       }
+      // (15-12-2026, usuario) con la EVOLUCIÓN completa (nivel 5 cobrado), los niveles ya cobrados llevan su card con borde verde
+      if (!last && done && e.claimed >= DEF_EVO.levels) {
+        g.fillStyle(0x14392b, 0.9).fillRoundedRect(rx, y, rw, rh, 16);
+        g.lineStyle(3, 0x3ddc84, 1).strokeRoundedRect(rx, y, rw, rh, 16);
+      }
       body.add(g);
       if (last) {
         addShine(rx, y, rw, rh, 18);
         addSparkles(rx, y, rw, rh);
+      }
+      // (15-12-2026, usuario) EVOLUCIÓN ya cobrada: toda la fila es el BOTÓN de la evolución (el ícono con su fuego y "Activar" / "Desactivar"),
+      // sin el ✓, sin barra y sin el botón aparte. Tocarla la activa o la desactiva
+      if (last && done) {
+        const on = e.active === true;
+        // ACTIVADA: la fila se ve SELECCIONADA (borde dorado con brillo y velo claro), como el hueco elegido de PODERES
+        if (on) {
+          const sel = scene.add.graphics();
+          sel.fillStyle(0xffffff, 0.1).fillRoundedRect(rx, y, rw, rh, 18);
+          sel.lineStyle(12, 0xffd23f, 0.3).strokeRoundedRect(rx - 3, y - 3, rw + 6, rh + 6, 21);
+          sel.lineStyle(4, 0xfff1a8, 1).strokeRoundedRect(rx, y, rw, rh, 18);
+          body.add(sel);
+        }
+        // el botón (con su efecto) y el texto, CENTRADOS juntos en la fila; el botón late
+        const isz = Math.min(rh * 0.7, 96);
+        const lab = scene.add.text(0, cy, on ? 'Desactivar' : 'Activar', { fontFamily: FONT, fontSize: '50px', color: '#ffffff', stroke: '#2a1180', strokeThickness: 9 }).setOrigin(0, 0.5);
+        fitText(lab, rw - isz - 90);
+        const gap2 = 30;
+        const groupW = isz + gap2 + lab.displayWidth;
+        const icx = rx + rw / 2 - groupW / 2 + isz / 2;
+        addEvoIcon(icx, cy, isz, true);
+        lab.setX(icx + isz / 2 + gap2);
+        body.add(lab);
+        if (!on) scene.tweens.add({ targets: lab, scale: { from: 1, to: 1.06 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });        const hit = scene.add.zone(rx + rw / 2, cy, rw, rh).setInteractive({ useHandCursor: true });
+        hit.on('pointerup', () => {
+          playToggleFx(rx, y, rw, rh, !on);
+          setActive(!on);
+        });
+        body.add(hit);
+        y += rh + gap;
+        continue;
       }
       // marca del paso: el nivel 5 con su número; el que está en curso, un aro que gira; el resto, un círculo (✓ verde si ya se cobró)
       const br = Math.min(26, rh * 0.3) * (last ? 1.15 : 1);
@@ -255,7 +332,7 @@ export function openDefensiveEvoView(host: PowerDialogHost, id: DefensivePower, 
         const on = e.active === true;
         body.add(arcadeButton(scene, ax, cy, actW, 52, on ? 'ACTIVADA' : 'ACTIVAR', () => setActive(!on), { palette: on ? 'green' : 'yellow', pulse: !on, noShadow: true }));
       } else if (done) body.add(scene.add.text(ax, cy, '✓', { fontFamily: FONT, fontSize: '34px', color: '#7dffa8', stroke: '#0b2a14', strokeThickness: 5 }).setOrigin(0.5));
-      else if (current) body.add(scene.add.text(ax, cy, 'en curso', { fontFamily: FONT, fontSize: '16px', color: '#9db6ff' }).setOrigin(0.5));
+      else if (current) body.add(scene.add.text(ax, cy, 'En curso', { fontFamily: FONT, fontSize: '21px', color: '#9db6ff' }).setOrigin(0.5));
       else if (n <= reached) body.add(scene.add.text(ax, cy, 'COBRA EL ANTERIOR', { fontFamily: FONT, fontSize: '13px', color: '#5a3a00', align: 'center', wordWrap: { width: actW } }).setOrigin(0.5));
       else {
         const lk = scene.add.graphics();

@@ -667,16 +667,18 @@ export class SmashCinematic {
       const fade = clamp01((P.hitAtMs - e) / 120);
       const fr = Math.floor(e * art.fps / 1000) % art.frames;
       const al = (0.2 + 0.7 * energy) * darkK * fade;
+      // (15-12-2026, usuario: se veía el CUADRO entero de la hoja) ulti-charge.webp está dibujada sobre NEGRO: SOLO se puede mostrar con ADD (con NORMAL
+      // el fondo negro tapa un rectángulo). En el METEORO (darkCharge) va ROJO; lo oscuro lo ponen el aura negra y la estrella oscura (texturas con alfa)
       this.ultiCharge.setFrame(fr)
         .setPosition(f.x, f.y).setDisplaySize(height * art.w / art.h, height)
-        .setBlendMode(P.darkCharge ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD)
-        .setDepth(f.depth + 0.5).setTint(P.darkCharge ? 0x0a0000 : C.gold)
-        .setAlpha(P.darkCharge ? al * 0.7 : al).setVisible(true);
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(f.depth + 0.5).setTint(P.darkCharge ? 0xff2a12 : C.gold)
+        .setAlpha(al).setVisible(true);
       if (P.darkCharge) {
-        // borde rojo: la misma forma, más grande y aditiva, justo detrás
+        // brillo rojo más ancho detrás (también ADD: la hoja es sobre negro)
         this.ultiChargeRim ??= this.scene.add.image(0, 0, art.key, 0).setBlendMode(Phaser.BlendModes.ADD);
         this.ultiChargeRim.setFrame(fr).setPosition(f.x, f.y).setDisplaySize(height * 1.12 * art.w / art.h, height * 1.08)
-          .setDepth(f.depth + 0.49).setTint(0xff1208).setAlpha(Math.min(1, al * 1.2)).setVisible(true);
+          .setDepth(f.depth + 0.49).setTint(0x9a0000).setAlpha(Math.min(1, al * 0.8)).setVisible(true);
       } else this.ultiChargeRim?.setVisible(false);
     } else {
       this.ultiCharge?.setVisible(false);

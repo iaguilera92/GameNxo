@@ -8,7 +8,7 @@ import { completedMasteries } from '../domain/characterPassives';
 import { FONT, restartOnResize, textStyle } from '../ui/theme';
 import { UI, flatButton, stadiumBg } from '../ui/ui';
 import { lookForSkin, playerLook } from '../objects/Character';
-import { type DoublesSkins, doublesSkinsFor, randomRivalFor, rivalFor, skinById, tutorialRivalFor } from '../characters/catalog';
+import { type DoublesSkins, doublesSkinsFor, rivalFor, skinById, tutorialRivalFor } from '../characters/catalog';
 import { isTutorialMatch } from '../domain/tutorialMatch';
 import { rivalLevelFor } from '../ai/BotProfile';
 import { nextLocalBotNames } from '../ai/botNames';
@@ -87,8 +87,8 @@ export class MatchmakingScene extends Phaser.Scene {
       // (25-11-2026, usuario) 2v2: compañero y rivales, tres personajes distintos al azar (doublesSkinsFor); se pasan al partido
       const { skin, name } = getProfile();
       this.duo = doublesSkinsFor(skin);
-      // (25-11-2026, usuario) 1v1 con el modo desarrollo encendido: el rival varía entre los personajes listos (se pasa al partido)
-      this.devRival = !this.doubles && isDevMode() ? randomRivalFor(skin) : null;
+      // TEMPORAL: en modo desarrollo, usar NXO como rival 1v1 para revisar su sprite; después se restaura el sorteo.
+      this.devRival = !this.doubles && isDevMode() ? 'nxo' : null;
       if (this.guide || this.intro2v2) {
         this.botName = charName(this.rival1Skin());
         this.allyName = charName(this.duo.ally);
@@ -230,7 +230,7 @@ export class MatchmakingScene extends Phaser.Scene {
     const masteredCharacters = tutorial ? undefined : completedMasteries(getPlayer().mastery);
     showVersusScreen(
       this,
-      { name: this.doubles ? `${p.name} + ${this.allyName}` : p.name, level: p.level, look: playerLook(p.skin), portraitSkin: p.skin as SkinId, mascota: getPlayer().equipped.mascota, wins: tutorial ? undefined : totalWins(), masteredCharacters, streak: p.level >= STREAK_LEVEL ? (getPlayer() as PlayerState).ranked.total.streak : 0, color: p.color, frame: tutorial ? null : equippedFrame(getPlayer() as PlayerState) },
+      { name: this.doubles ? `${p.name} + ${this.allyName}` : p.name, level: p.level, look: playerLook(p.skin), portraitSkin: p.skin as SkinId, mascota: getPlayer().equipped.mascota, wins: tutorial ? undefined : totalWins(), masteredCharacters, streak: p.level >= STREAK_LEVEL ? (getPlayer() as PlayerState).ranked.total.streak : 0, color: p.color, frame: tutorial ? null : equippedFrame(getPlayer() as PlayerState), league: !tutorial && !this.doubles && (this.rankedBet || this.unranked) ? rankedView().league : null }, // (15-12-2026) LIGA: tu insignia
       {
         name: botName,
         level: rivalLevel,
@@ -242,6 +242,8 @@ export class MatchmakingScene extends Phaser.Scene {
         wins: tutorial ? undefined : this.botRank ? Phaser.Math.Between(botRankDef(this.botRank)!.wins[0], botRankDef(this.botRank)!.wins[1]) : Math.round(rivalLevel * Phaser.Math.FloatBetween(2, 5)),
         // en la Liga el rival simulado también luce un marco (de su liga o de una anterior; a veces ninguno), como un jugador real
         frame: !tutorial && tier >= 0 && (this.rankedBet || this.unranked) && Math.random() < 0.75 ? LEAGUE_ORDER[Phaser.Math.Between(0, tier)] : null,
+        // (15-12-2026, usuario) partido de LIGA: el bot es de TU liga (su insignia junto a su placa)
+        league: !tutorial && !this.doubles && (this.rankedBet || this.unranked) ? rankedView().league : null,
       },
       // (19-11-2026) 2v2: abajo, tú y tu aliado (el otro personaje, como en el partido: rivalFor) en su entrada
       // arriba, los 2 rivales con los mismos personajes que en el partido (el 1.º: rivalFor; el 2.º: el tuyo)

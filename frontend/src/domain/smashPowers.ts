@@ -53,7 +53,10 @@ const IDS = new Set<string>(SMASH_POWERS.map((p) => p.id));
 /** (09-12-2026, usuario) ÉPICOS y LEGENDARIOS: sin el halo de color alrededor del personaje mientras el ESPECIAL espera el golpe */
 const NO_ARMED_GLOW = new Set<SmashPower>(['comet', 'prism', 'paint', 'pixel', 'girasol', 'dragon', 'kraken', 'lava']);
 export function smashArmedGlow(el: SmashPower): boolean {
-  return !NO_ARMED_GLOW.has(el);
+  // (15-12-2026, usuario) sin el círculo (halo) alrededor del personaje antes de golpear el ESPECIAL, en todos (partido, Tienda y PERSONALIZAR)
+  void NO_ARMED_GLOW;
+  void el;
+  return false;
 }
 
 export function isSmashPower(v: unknown): v is SmashPower {

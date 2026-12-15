@@ -68,7 +68,7 @@ export const NET_BALL_CLEARANCE = 16; // espacio bajo el centro de la pelota par
  * `rushK` (30-11-2026, usuario): mientras corre la cuenta, los golpes de todos salen a esta velocidad (×2; globo y cortita no) para que
  * el punto se defina antes del 0.
  */
-export const RALLY_LIMIT = { warnAfter: 35, countdown: 10, dangerAt: 5, rushK: 2 };
+export const RALLY_LIMIT = { warnAfter: 30, /* (15-12-2026, usuario) 35 -> 30: la DESCONCENTRACIÓN empieza 5 s antes */ countdown: 10, dangerAt: 5, rushK: 2 };
 
 export function netTapeHeight(y: number) {
   const edge = Math.min(1, Math.abs((2 * y - NET_Y_MIN - NET_Y_MAX) / (NET_Y_MAX - NET_Y_MIN)));

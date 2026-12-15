@@ -93,7 +93,7 @@ export function openCashConfirmation(scene: Phaser.Scene, options: {
   const artObj = art?.(0, ay, artH * 0.62);
   if (artObj) {
     // (08-12-2026, usuario) el DIBUJO del artículo (no la card), en el centro y flotando
-    const holder = scene.add.container(0, 0, [artObj]);
+    const holder = scene.add.container(0, 0, [artObj]).setData('buyArt', true);
     panel.add(holder);
     scene.tweens.add({ targets: holder, y: -5, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   } else panel.add(shopCashIcon(scene, 0, ay, 100, price, big));  // ---- nombre, rebaja y precio
@@ -129,6 +129,9 @@ export function openCashConfirmation(scene: Phaser.Scene, options: {
     onBuy();
   }, { palette: 'yellow', noShadow: true, shape: 'rounded' }); // (08-12-2026, usuario) sin la sombra 3D
   panel.add(buy);
+  // (15-12-2026, usuario) el dibujo de lo que se compra va POR ENCIMA de todo el diálogo (si se sale del borde, se ve sobre él)
+  const artHolder = panel.list.find((o) => o.getData?.('buyArt'));
+  if (artHolder) panel.bringToTop(artHolder);
   scene.tweens.add({ targets: buy, scale: { from: 1, to: 1.06 }, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: 400 });
   return root;
 }

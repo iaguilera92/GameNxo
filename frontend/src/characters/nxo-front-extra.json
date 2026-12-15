@@ -308,6 +308,20 @@
         "x": 0.5,
         "y": 0.98049
       }
+    },
+    "walk-short": {
+      "file": "walk-short.webp",
+      "frames": 5,
+      "fps": 12,
+      "loop": false,
+      "cell": {
+        "w": 152,
+        "h": 196
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.97959
+      }
     }
   }
 }

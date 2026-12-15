@@ -53,5 +53,6 @@ Hoy se están cambiando sprites pesados por efectos en código o por hojas chica
   Las variantes de color se hacen con las herramientas Pillow (`build-stun-fx.py`, `build-special-fx.py`), no con `setTint`.
 - **En el código:** `queueXxx(load)` en `MatchScene.preload` (y en `queuePowerDemoFx` de `fx/powerDemo.ts` si PERSONALIZAR / la Tienda también lo dibuja), sprite en `ADD`,
   devolver `false` si falta la hoja para usar el dibujo de antes, y revisarlo en los tres casos del partido. **Sin preFX ni postFX.**
+- **Una hoja dibujada sobre NEGRO (ADD) se muestra SIEMPRE con `ADD`.** Nunca con `NORMAL` ni para oscurecerla: su fondo negro tapa un rectángulo (pasó con `ulti-charge` en el METEORO, 15-12-2026). Para algo oscuro usar texturas con alfa (`fx-glow`, `fx-disc`, copias del sprite del personaje) o `Graphics`.
 - **Un `Graphics` que no cambia no se deja por cuadro** (se re-triangula entero en cada cuadro): se hornea a textura con `ui/bakeGfx.ts` o un `RenderTexture`.
 - Al terminar: `npx tsc --noEmit` y anotar en `NOTAS-CLAUDE.txt`.

@@ -632,6 +632,11 @@ export class ShopScene extends Phaser.Scene {
         return this.add.image(x, y, elementTexture(this, key, id as SmashPower) ?? key).setDisplaySize(size * 0.85, size * 0.85);
       }
       if (kind === 'charge') return chargePreview(this, id as ChargeFxId, x, y + size * 0.15, size);
+      // (15-12-2026, usuario) METEORO: la roca con su fuego, entera (su fuego sube mucho: se baja y se achica para que no choque con el borde del diálogo)
+      if (kind === 'inferno' && id === 'apocalipsis') {
+        const m = addMeteorPreview(this, x, y + size * 0.22, size * 0.62);
+        if (m) return m;
+      }
       if (kind === 'inferno') return addBallPreview(this, x, y, id as InfernoPower, size, size * 0.8, true, infernoPowerDef(id as InfernoPower).color);
       if (kind === 'style') {
         const c = this.add.container(0, 0);

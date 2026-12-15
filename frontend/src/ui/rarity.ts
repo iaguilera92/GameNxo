@@ -44,7 +44,7 @@ function gem(g: Phaser.GameObjects.Graphics, cx: number, cy: number, r: number, 
  * Dibuja el marco de `rarity` sobre el rectángulo (x, y, w, h) de esquinas `r`. `tint` = además tiñe el fondo (tarjetas de la Tienda; va
  * debajo del contenido: dibujar en el Graphics del fondo).
  */
-export function drawRarityFrame(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, r: number, rarity: ItemRarity, tint = false, soft = false) {
+export function drawRarityFrame(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, r: number, rarity: ItemRarity, tint = false, soft = false, noGlow = false) {
   // soft (huecos chicos de las listas): marco más leve: borde más fino, casi sin brillo exterior y sin gemas en las esquinas ni corona
   const B = RARITY_STYLE[rarity];
   const S = soft ? { ...B, width: Math.max(2.5, B.width * 0.6), glow: B.glow * 0.25, studs: false } : B;
@@ -102,7 +102,7 @@ export function drawRarityFrame(g: Phaser.GameObjects.Graphics, x: number, y: nu
   // brillo exterior (doble en la legendaria)
   // (03-12-2026, rendimiento) bordes LIVIANOS (ui/roundRect.ts): Phaser vuelve a teselar los Graphics en cada fotograma y strokeRoundedRect usa
   // ~400 tramos por borde (aquí van hasta 5 por hueco). Mismo dibujo
-  if (S.glow) {
+  if (S.glow && !noGlow) {
     strokeRoundRect(g.lineStyle(S.width + 8, S.main, S.glow * 0.6), x - 2, y - 2, w + 4, h + 4, r + 2);
     if (t >= 3) strokeRoundRect(g.lineStyle(S.width + 16, S.main, t === 4 ? 0.2 : 0.12), x - 4, y - 4, w + 8, h + 8, r + 4);
     if (t === 4) strokeRoundRect(g.lineStyle(S.width + 26, 0xff2a14, 0.08), x - 7, y - 7, w + 14, h + 14, r + 7); // APOCALIPSIS: triple halo rojo

@@ -60,6 +60,8 @@ mkdirSync(TMP, { recursive: true });
 // (18-11-2026, usuario) `point-sad` = reacción TRISTE al perder un punto (se alterna con point-lost, el enojado): `<pack>-extras-5`
 const NEW_CLIPS = {
   'walk-intro': { json: 'extra', fps: 8, loop: true },
+  // Paso corto de NXO rival: anticipación progresiva hasta el primer paso de carrera.
+  'walk-short': { json: 'extra', fps: 12, loop: false, grid: [3, 2], sequence: [0, 1, 2, 3, 4], standRatio: 1.31 },
   'victory-big': { json: 'extra', fps: 10, loop: false },
   'point-sad': { json: 'extra', fps: 8, loop: false },
   // (18-11-2026, usuario) 3.ª reacción al perder punto: incrédulo (manos a la cadera, mira al cielo): `<pack>-reacciones-4`
@@ -80,7 +82,7 @@ if (ONLY_CLIP !== undefined && !CLIPS.includes(ONLY_CLIP)) fail(`clip desconocid
 const RUN_LIKE = new Set(['runstop', 'brake-turn', 'run-left', 'dash']);
 const LAST_STAND = new Set(['recover-right', 'recover-left']);
 /** clips cuyo frame 1 tampoco es "de pie" normal: copian la escala de otro clip */
-const SCALE_AS = { 'point-cheer': 'idle', 'point-doubt': 'idle', 'point-sad': 'idle', 'victory-big': 'idle', 'inferno-hit': 'idle', stunned: 'idle', defeat: 'idle', 'dive-right': 'idle', 'dive-left': 'idle' };
+const SCALE_AS = { 'walk-short': 'idle', 'point-cheer': 'idle', 'point-doubt': 'idle', 'point-sad': 'idle', 'victory-big': 'idle', 'inferno-hit': 'idle', stunned: 'idle', defeat: 'idle', 'dive-right': 'idle', 'dive-left': 'idle' };
 
 // ------------------------------------------------------------------ croma (igual que build-moves.mjs)
 function chroma(px, i) {
@@ -376,7 +378,11 @@ for (const clip of CLIPS.filter((clip) => selected.has(clip))) {
     const old = !process.argv.includes('--no-old') && existsSync(join(OUT, `${clip}.webp`))
       ? framesOld(clip, ai.cell ?? c.j.cell, ai.origin ?? c.j.origin, ai.frames ?? 8)
       : null;
-    data[clip] = { frames: framesHd(hd, NEW_CLIPS[clip]?.grid), hd: true, old, oldStand: c.j.standHeight };
+    const hdFrames = framesHd(hd, NEW_CLIPS[clip]?.grid);
+    const sequence = NEW_CLIPS[clip]?.sequence;
+    const frames = sequence ? sequence.map((i) => hdFrames[i]) : hdFrames;
+    if (sequence) frames.imgW = hdFrames.imgW;
+    data[clip] = { frames, hd: true, old, oldStand: c.j.standHeight };
     hdUsed.push(clip);
   } else if (existsSync(join(OUT, `${clip}.webp`))) {
     const ai = c.j.animations[clip];
@@ -408,7 +414,7 @@ for (const [clip, d] of Object.entries(data)) {
 // (17-11-2026) misma escala que su referencia EN EL DIBUJO: si la imagen fuente es de otro tamaño (p. ej. 2512 o 1024 px de ancho en vez de
 // 1536), el personaje viene dibujado más grande o más chico en píxeles y se corrige con la proporción de anchos (antes la estirada de MAI
 // rival salía 1,5 veces más grande hacia un lado y casi la mitad hacia el otro)
-for (const d of Object.values(data)) if (d.k === null) d.k = data[d.ref].k * ((data[d.ref].frames.imgW ?? 1) / (d.frames.imgW ?? 1));
+for (const [clip, d] of Object.entries(data)) if (d.k === null) d.k = data[d.ref].k * ((data[d.ref].frames.imgW ?? 1) / (d.frames.imgW ?? 1)) * (NEW_CLIPS[clip]?.standRatio ?? 1);
 for (const clip of RUN_LIKE) if (data[clip]?.hd && !data[clip].old && data.run?.hd) data[clip].k = data.run.k * ((data.run.frames.imgW ?? 1) / (data[clip].frames.imgW ?? 1)); // sin referencia: al tamaño de `run` (corregido por el tamaño de la imagen)
 // (21-11-2026, usuario: "la estirada de MAI se ve más pequeña") las ESTIRADAS nuevas traen la levantada y la guardia (cuadros de pie): copiar el alto
 // mediano de la tira VIEJA (solo el personaje tirado) las achicaba enteras. Se escalan para que su cuadro 1 (la guardia, de pie) mida lo mismo

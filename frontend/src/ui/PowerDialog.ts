@@ -943,9 +943,23 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       const y0 = cy - slot / 2;
       if (on) fillRoundRect(g.fillStyle(accent(), 0.18), x0 - 4, y0 - 4, slot + 8, slot + 8, 20);
       fillRoundRect(g.fillStyle(s?.owned ? 0x10224d : 0x08122b, 1), x0, y0, slot, slot, 16);
-      if (s?.rarity) {
+      // (15-12-2026, usuario) APOCALIPSIS: sin borde, fondo ROJO en degradado (oscuro arriba, rojo vivo abajo); el dibujo al medio y el nombre abajo
+      const apocCell = s?.rarity === 'apocalipsis';
+      if (apocCell) {
+        const bands = 8;
+        for (let b = 0; b < bands; b++) {
+          const u = b / (bands - 1);
+          const col = Phaser.Display.Color.Interpolate.ColorWithColor(Phaser.Display.Color.ValueToColor(0x2a0000), Phaser.Display.Color.ValueToColor(0xd81e0a), 100, Math.round(u * 100));
+          const top = y0 + (slot * b) / bands;
+          const hgt = slot / bands + 1;
+          g.fillStyle(Phaser.Display.Color.GetColor(col.r, col.g, col.b), 1).fillRoundedRect(x0, top, slot, hgt, b === 0 ? { tl: 16, tr: 16, bl: 0, br: 0 } : b === bands - 1 ? { tl: 0, tr: 0, bl: 16, br: 16 } : 0);
+        }
+        fillRoundRect(g.fillStyle(0xffffff, 0.08), x0 + 3, y0 + 3, slot - 6, slot * 0.3, 13);
+        if (s?.equipped) strokeRoundRect(g.lineStyle(4, EQUIP_GREEN, 1), x0 - 5, y0 - 5, slot + 10, slot + 10, 20);
+      } else if (s?.rarity) {
         // el marco de su rareza; lo equipado se marca con un aro exterior del color del diálogo
-        drawRarityFrame(g, x0, y0, slot, slot, 16, s.rarity, false, true);
+        // (15-12-2026, usuario) sin el brillo de fuera del borde en LEGENDARIA y APOCALIPSIS
+        drawRarityFrame(g, x0, y0, slot, slot, 16, s.rarity, false, true, isTopRarity(s.rarity));
         if (s.equipped) strokeRoundRect(g.lineStyle(4, EQUIP_GREEN, 1), x0 - 5, y0 - 5, slot + 10, slot + 10, 20);
       } else strokeRoundRect(g.lineStyle(on || s?.equipped ? 4 : 2, s?.equipped ? EQUIP_GREEN : on ? 0x6f86bd : 0x24365f, 1), x0, y0, slot, slot, 16);
       // equipado: fondo con un toque verde y borde verde (con rareza, el aro verde de fuera)
@@ -955,8 +969,8 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       // (17-11-2026) el que se está VIENDO: aro blanco con brillo del color del diálogo y fondo más claro (los demás se apagan un poco)
       if (on) {
         fillRoundRect(g.fillStyle(0xffffff, 0.1), x0, y0, slot, slot, 16);
-        strokeRoundRect(g.lineStyle(10, accent(), 0.4), x0 - 4, y0 - 4, slot + 8, slot + 8, 20);
-        strokeRoundRect(g.lineStyle(4, 0xffffff, 1), x0 - 4, y0 - 4, slot + 8, slot + 8, 20);
+        if (!isTopRarity(s?.rarity)) strokeRoundRect(g.lineStyle(10, accent(), 0.4), x0 - 4, y0 - 4, slot + 8, slot + 8, 20); // (sin brillo de fuera en legendaria / apocalipsis)
+        if (!apocCell) strokeRoundRect(g.lineStyle(4, 0xffffff, 1), x0 - 4, y0 - 4, slot + 8, slot + 8, 20);
       }
       // el que está EQUIPADO: sello verde con ✓ en la esquina (además de su aro de color)
       if (s?.equipped) {

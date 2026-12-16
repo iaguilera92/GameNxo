@@ -46,7 +46,7 @@ export class InfernoCtl {
   // ---------------------------------------------------------------- INFERNO DRIVE
   /** Punto ganado: +1 de carga; al completarla el botón SMASH pasa a INFERNO DRIVE. */
   onInfernoPoint() {
-    if (!this.m.unlocked('ulti')) return; // ULTI bloqueada por nivel: no se carga
+    if (!this.m.chargeCtl.unlocked('ulti')) return; // ULTI bloqueada por nivel: no se carga
     const nowReady = this.m.inferno.onPointWon();
     this.m.smashBtn.setMeter(this.m.inferno.charge, INFERNO.pointsToCharge);
     if (nowReady) {
@@ -58,20 +58,20 @@ export class InfernoCtl {
   armInferno(): boolean {
     if (this.m.remateCine || this.m.remateFall) return false;
     if (this.m.net2NoCine()) return false;
-    if (this.m.ultiBlocked('player')) return false; // el rival lanzó su ULTI primero: la tuya espera a que recupere la raqueta el que la recibe
-    if (this.m.paused || this.m.cine.busy || this.m.legend || this.m.duel || this.m.phase !== 'rally' || this.m.smashArmed || this.m.player.vanished || !this.m.unlocked('ulti')) return false;
-    if (this.m.player.racket) return this.m.noRacketHint();
-    if (this.m.serveLock) return this.m.serveLockHint();
+    if (this.m.ultiCtl.ultiBlocked('player')) return false; // el rival lanzó su ULTI primero: la tuya espera a que recupere la raqueta el que la recibe
+    if (this.m.paused || this.m.cine.busy || this.m.legendCtl.legend || this.m.duel || this.m.phase !== 'rally' || this.m.smashArmed || this.m.player.vanished || !this.m.chargeCtl.unlocked('ulti')) return false;
+    if (this.m.player.racket) return this.m.racketCtl.noRacketHint();
+    if (this.m.serveLock) return this.m.serveFlow.serveLockHint();
     if (!this.m.inferno.arm()) return false;
     this.m.smashBtn.setArmed(true);
-    // (21-11-2026, usuario) al armar la ULTI estando cargando, se quita YA el panel de carga (no debe ensuciar la pantalla ni la ULTI)
-    if (this.m.charging) this.m.stopCharge(false);
+    // al armar la ULTI estando cargando, se quita YA el panel de carga (no debe ensuciar la pantalla ni la ULTI)
+    if (this.m.charging) this.m.chargeCtl.stopCharge(false);
     return true;
   }
   /** Valida el contacto con el alcance especial (+25 %) y, si es viable, lanza la cinemática. */
   tryInferno(): boolean {
     if (this.m.cineLock || this.m.phase !== 'rally') return false;
-    if (this.m.ultiBlocked('player')) return false; // sin ULTI contra ULTI (queda armada hasta que se libere)
+    if (this.m.ultiCtl.ultiBlocked('player')) return false; // sin ULTI contra ULTI (queda armada hasta que se libere)
     const pl = this.m.player;
     if (pl.vanished || pl.stun > 0) return false;
     const c = planInfernoContact({
@@ -92,16 +92,16 @@ export class InfernoCtl {
    * hasta la posición de contacto validada · 1650 golpe (una vez) y el partido sigue · hasta 2000 la luz vuelve.
    */
   startInferno(c: { x: number; y: number }) {
-    this.m.ultiStart('player', this.m.bot); // la tuya salió primero: la ULTI del rival queda bloqueada hasta que recupere la raqueta
-    this.m.ui.set('ulti', { controlsDim: ULTI_HUD_DIM }); // (21-11-2026, usuario) controles más opacos mientras dura la ULTI
-    // (17-11-2026) ULTI LEGENDARIA (BOLA DE ENERGÍA): su cinemática extra (carga de 6 s, peloteo automático y bola final)
+    this.m.ultiCtl.ultiStart('player', this.m.bot); // la tuya salió primero: la ULTI del rival queda bloqueada hasta que recupere la raqueta
+    this.m.ui.set('ulti', { controlsDim: ULTI_HUD_DIM }); // controles más opacos mientras dura la ULTI
+    // ULTI LEGENDARIA (BOLA DE ENERGÍA): su cinemática extra (carga de 6 s, peloteo automático y bola final)
     if (isLegendaryInferno(getProfile().inferno)) {
-      this.m.startLegend(c);
+      this.m.legendCtl.startLegend(c);
       return;
     }
     const pl = this.m.player;
     this.m.inferno.begin();
-    this.m.stopCharge();
+    this.m.chargeCtl.stopCharge();
     // cargando: pose de espera con la raqueta atrás (la de "guardia" de siempre), congelada; el golpe
     // de máxima potencia arranca desde ahí al llegar a la pelota
     // NXO con la hoja del INFERNO: su pose de espera propia (frame 8); si no hay hoja, la guardia de siempre
@@ -114,14 +114,14 @@ export class InfernoCtl {
     // aspecto del poder elegido (fuego, hielo…): franja de la mirada, energía de la carga, sombras y golpe
     const el = getProfile().inferno;
     // franja con la mirada del personaje (NXO, MAI) apenas empieza el INFERNO (toda la cinemática, ~2 s)
-    showInfernoGaze(this.m, INFERNO_CINE.hitAtMs - GAZE_END_BEFORE_HIT_MS, this.m.gazeY(), getProfile().skin, el);
+    showInfernoGaze(this.m, INFERNO_CINE.hitAtMs - GAZE_END_BEFORE_HIT_MS, this.m.smashImpact.gazeY(), getProfile().skin, el);
     this.m.ghosts.setLook(INFERNO_LOOK[el].ghostTint, INFERNO_LOOK[el].ghostRamp, this.m.doubles);
     this.m.cine.start({
       profile: infernoCine(el),
       freeze: this.m.doubles ? this.m.freezeSprites() : [...sprites, ...spritesIn(this.m.bot.ch)],
       executor: sprites,
       leadMs: 0, // la pose de espera no avanza: el golpe empieza al llegar
-      focus: () => this.m.cineFocus(pl),
+      focus: () => this.m.smashImpact.cineFocus(pl),
       onCancel: () => {
         pl.ch.infernoRelease();
         pl.ch.setCharging(false);
@@ -134,7 +134,7 @@ export class InfernoCtl {
         this.m.inferno.phase = 'GHOST_DASH';
         this.infernoDashStep(e, pl, from, c, sprites, dashSt, el);
       },
-      onHit: () => this.infernoImpact(el === 'default' ? from : c), // (cambio 984) DEFAULT: golpea desde donde está
+      onHit: () => this.infernoImpact(el === 'default' ? from : c), // DEFAULT: golpea desde donde está
     });
     // en red: el rival ve la misma cinemática (desde dónde sale, a dónde llega y cuánto dura la parte congelada)
     // `power`: poder del INFERNO elegido, para que el rival vea la misma bola (el servidor reenvía `data` tal cual)
@@ -149,8 +149,8 @@ export class InfernoCtl {
     const D = INFERNO.dash;
     // RAYO: sin sombras. El cuerpo se carga de electricidad (brillante, con rayos) en su sitio y luego viaja como un
     // destello-rayo hasta la pelota; allí golpea con la pose de la ULTI de siempre
-    // (18-11-2026, usuario) LUZ: igual que el RAYO (sin sombras, se teletransporta) pero todo blanco, con partículas blancas y sin electricidad
-    // (18-11-2026, usuario) SOMBRA: lo mismo en oscuridad (cuerpo negro, sombras que irradian, estela oscura)
+    // LUZ: igual que el RAYO (sin sombras, se teletransporta) pero todo blanco, con partículas blancas y sin electricidad
+    // SOMBRA: lo mismo en oscuridad (cuerpo negro, sombras que irradian, estela oscura)
     if (el === 'lightning' || el === 'light' || el === 'shadow') {
       const light = el === 'light' || el === 'shadow';
       const anchor = () => {
@@ -177,10 +177,10 @@ export class InfernoCtl {
         a.x = to.x;
         a.y = to.y;
       }
-      this.m.renderActors();
+      this.m.view.renderActors();
       return;
     }
-    // (26-11-2026, usuario) ULTI DEFAULT: el mismo avance rápido hasta la pelota, pero SIN sombras de colores (la Default no lleva tanto estilo)
+    // ULTI DEFAULT: el mismo avance rápido hasta la pelota, pero SIN sombras de colores (la Default no lleva tanto estilo)
     const plain = el === 'default';
     if (!st.sound) {
       st.sound = true;
@@ -189,7 +189,7 @@ export class InfernoCtl {
     }
     const u = Math.min(1, (e - D.fromMs) / (D.toMs - D.fromMs - 120));
     if (plain) {
-      // (cambio 984, usuario: "que no haga ese avance, que se quede quieto y le pegue") ULTI DEFAULT: el personaje queda en su sitio y es la
+      // ULTI DEFAULT: el personaje queda en su sitio y es la
       // PELOTA (congelada) la que llega a él, con el mismo recorrido: queda igual de cerca de la raqueta que antes al llegar él
       const s = this.m.ball.s;
       st.b0 ??= { x: s.x, y: s.y };
@@ -198,15 +198,15 @@ export class InfernoCtl {
       this.m.ball.render(0);
       a.x = from.x;
       a.y = from.y;
-      this.m.renderActors();
+      this.m.view.renderActors();
       return;
     }
     a.x = from.x + (to.x - from.x) * u;
     a.y = from.y + (to.y - from.y) * u;
-    this.m.renderActors();
+    this.m.view.renderActors();
     // 4 sombras en posiciones anteriores reales (solo mientras se desplaza; luego se quedan y se desvanecen)
     if (u < 1) this.m.ghosts.record(sprites[0], a.ch.depth);
-    else this.m.ghosts.end(Math.max(0, INFERNO_CINE.hitAtMs - e) + 60); // (29-11-2026, usuario) enteras hasta el impacto; luego se desvanecen
+    else this.m.ghosts.end(Math.max(0, INFERNO_CINE.hitAtMs - e) + 60); // enteras hasta el impacto; luego se desvanecen
   }
   /** Impacto de INFERNO DRIVE: golpe único, consumo de la carga y efectos. */
   infernoImpact(c: { x: number; y: number }) {
@@ -223,27 +223,27 @@ export class InfernoCtl {
     this.m.inferno.phase = 'SPECIAL_IMPACT';
     this.infernoPending = true;
     try {
-      this.m.playerHit();
+      this.m.hitsCtl.playerHit();
     } finally {
       this.infernoPending = false;
     }
     this.m.inferno.consume();
-    this.m.infernoFlight = true;
+    this.m.shot.infernoFlight = true;
     this.m.smashBtn.setArmed(false);
     this.m.smashBtn.setInferno(false);
     this.m.smashBtn.setMeter(0, INFERNO.pointsToCharge);
     const s = this.m.ball.s;
     const b = project(s.x, s.y, s.z);
     // la bola es la del poder elegido en PERSONALIZACIÓN (sin elegir: la del personaje, Mai = hielo)
-    this.m.infernoEl = getProfile().inferno;
-    this.m.fire.setElement(this.m.infernoEl);
-    // (14-12-2026, usuario) METEORO (su golpe final): sin la hoja de la ULTI de fuego; el contacto de energía roja
-    if (this.m.infernoEl === 'apocalipsis') apocalypseContactFx(this.m, b.sx, b.sy, b.s);
-    else infernoImpactFx(this.m, b.sx, b.sy, b.s, this.m.infernoEl);
+    this.m.shot.infernoEl = getProfile().inferno;
+    this.m.fire.setElement(this.m.shot.infernoEl);
+    // METEORO (su golpe final): sin la hoja de la ULTI de fuego; el contacto de energía roja
+    if (this.m.shot.infernoEl === 'apocalipsis') apocalypseContactFx(this.m, b.sx, b.sy, b.s);
+    else infernoImpactFx(this.m, b.sx, b.sy, b.s, this.m.shot.infernoEl);
     infernoShake(this.m);
-    infernoSound.impact(this.m, this.m.infernoEl);
+    infernoSound.impact(this.m, this.m.shot.infernoEl);
     this.m.ball.quietFx = true; // la pelota es ahora la esfera de fuego (sin estela propia)
-    this.m.infernoBounced = false; // su primer bote tendrá explosión de fuego
+    this.m.shot.infernoBounced = false; // su primer bote tendrá explosión de fuego
   }
   /**
    * INFERNO DRIVE del rival visto desde aquí: concentración congelada, desplazamiento con sombras hasta el punto de
@@ -251,11 +251,11 @@ export class InfernoCtl {
    */
   netRemoteInfernoCine(d: ActionMsg['data']) {
     if (this.m.cineLock || this.m.phase === 'over') return;
-    const from = this.m.netBotPos(d?.x, d?.y);
-    const to = this.m.netBotPos(d?.tx, d?.ty);
+    const from = this.m.netRemotePowers.netBotPos(d?.x, d?.y);
+    const to = this.m.netRemotePowers.netBotPos(d?.tx, d?.ty);
     if (!from || !to) return;
     const bt = this.m.bot;
-    this.m.netBotSnap(from);
+    this.m.netRemotePowers.netBotSnap(from);
     this.m.netDeferred = [];
     this.m.netRemoteCine = true;
     // misma pose de espera que en su teléfono (hoja del INFERNO) o, sin ella, la guardia de siempre
@@ -268,19 +268,19 @@ export class InfernoCtl {
     const el = infernoElementFor(this.m.vsOpp?.skin, this.netRivalInferno);
     // la franja con SUS ojos, igual que la ve él (necesita su imagen cargada: preload)
     const gazeSkin = this.m.skinOf(bt); // 2v2: el compañero y cada bot con SUS ojos
-    showInfernoGaze(this.m, INFERNO_CINE.hitAtMs - GAZE_END_BEFORE_HIT_MS, this.m.gazeY(), gazeSkin, el);
+    showInfernoGaze(this.m, INFERNO_CINE.hitAtMs - GAZE_END_BEFORE_HIT_MS, this.m.smashImpact.gazeY(), gazeSkin, el);
     this.m.ghosts.setLook(INFERNO_LOOK[el].ghostTint, INFERNO_LOOK[el].ghostRamp, this.m.doubles);
     this.m.cine.start({
       profile: infernoCine(el),
       freeze: this.m.net2 ? this.m.freezeSprites() : [...sprites, ...spritesIn(this.m.player.ch)],
       executor: sprites,
       leadMs: 0,
-      focus: () => this.m.cineFocus(bt),
+      focus: () => this.m.smashImpact.cineFocus(bt),
       onCancel: () => {
         bt.ch.infernoRelease();
         bt.ch.setCharging(false);
         this.m.ghosts.clear();
-        this.m.netEndRemoteCine(true);
+        this.m.netRemotePowers.netEndRemoteCine(true);
       },
       onFrame: (e) => {
         if (e >= INFERNO_CINE.hitAtMs - INFERNO_PRE_MS) bt.ch.infernoPre();
@@ -288,17 +288,17 @@ export class InfernoCtl {
         this.infernoDashStep(e, bt, from, to, sprites, dashSt, el);
       },
       onHit: () => {
-        const at = el === 'default' ? from : to; // (cambio 984) DEFAULT: no avanzó
+        const at = el === 'default' ? from : to; // DEFAULT: no avanzó
         bt.x = at.x;
         bt.y = at.y;
-        if (this.m.net2) this.m.netPlaceRemote(bt, at.x, at.y);
+        if (this.m.net2) this.m.netRemotePowers.netPlaceRemote(bt, at.x, at.y);
         else {
           if (this.m.netRemote) this.m.netRemote = { ...this.m.netRemote, x: at.x, y: at.y };
-          this.m.netAnchor(at.x, at.y);
+          this.m.netRival.netAnchor(at.x, at.y);
         }
         bt.ch.setCharging(false); // suelta la pose de espera: su golpe sigue desde la raqueta atrás
         this.m.ghosts.end();
-        this.m.netEndRemoteCine();
+        this.m.netRemotePowers.netEndRemoteCine();
       },
     });
   }

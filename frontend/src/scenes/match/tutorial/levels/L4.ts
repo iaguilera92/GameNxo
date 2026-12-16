@@ -26,7 +26,7 @@ import { Y_MIN, Y_MAX } from '../../lane';
 export class L4 {
   constructor(private readonly m: MatchScene, private readonly gs: GuideShared) {}
 
-  // ---------------------------------------------------------------- NIVEL 4 GUIADO (26-11-2026, usuario)
+  // ---------------------------------------------------------------- NIVEL 4 GUIADO
   /**
    * P1 = ESPECIAL: sacas, el rival devuelve a tu T, la pelota se para; vas a ella, reloj y USA EL ESPECIAL (punto tuyo).
    * P2 = CARGANDO: saca el rival; antes de su lanzamiento, TOCA A LA DERECHA PARA CARGAR (cuadro azul) hasta el máximo; su saque se
@@ -46,7 +46,7 @@ export class L4 {
 
   private g4Pulse = 0;
 
-  /** (26-11-2026) nivel 4, P2: los botones de habilidad se ocultaron (se muestran otra vez al terminar) */
+  /** nivel 4, P2: los botones de habilidad se ocultaron (se muestran otra vez al terminar) */
   g4HidBtns = false;
 
   /** punto guiado del nivel 4 en curso (0, 1, 2) o null */
@@ -107,7 +107,7 @@ export class L4 {
     // armado directo (sin las reglas del saque y su resto): sale su golpe ya
     this.m.smashArmed = true;
     this.m.smashBtn.setArmed(true);
-    // (26-11-2026, usuario) los mismos sonidos que al armar el ESPECIAL (activateSmash): el de CARGANDO hasta el golpe
+    // los mismos sonidos que al armar el ESPECIAL (activateSmash): el de CARGANDO hasta el golpe
     this.m.smashSnd?.destroy();
     this.m.smashSnd = null;
     if (this.m.cache.audio.exists('cargando')) {
@@ -116,14 +116,14 @@ export class L4 {
     }
     this.g4St = 'cine';
     Object.assign(this.m.ball.s, this.g4Hold);
-    if (!this.m.startSmashCine()) this.m.playerHit();
+    if (!this.m.smashImpact.startSmashCine()) this.m.hitsCtl.playerHit();
     return true;
   }
 
   /** el rival devuelve (desde donde está la pelota) hacia `tx, ty` con un golpe normal */
   private g4BotShot(tx: number, ty: number, speed: number) {
     this.gs.g4Unfreeze();
-    this.m.applyBotShot({ tx, ty, speed, kind: 'normal', margin: 16, intent: 'normal', quality: 1 }, false, 'fire');
+    this.m.botDriver.applyBotShot({ tx, ty, speed, kind: 'normal', margin: 16, intent: 'normal', quality: 1 }, false, 'fire');
     this.m.lastHitter = 'bot';
     this.gs.spLate = false;
   }
@@ -140,7 +140,7 @@ export class L4 {
   /** la pelota del rival, ya botada en tu lado, llega a ti: true = se para aquí */
   private g4Arrived() {
     const s = this.m.ball.s;
-    // (26-11-2026, usuario) se para MÁS CERCA de ti (antes a 1,3 veces el alcance: quedaba muy atrás)
+    // se para MÁS CERCA de ti (antes a 1,3 veces el alcance: quedaba muy atrás)
     return this.m.lastHitter === 'bot' && s.x < NET_X && this.m.bounces > 0 && (this.m.inReach(this.m.player, s, HIT_RANGE * 0.7) || s.x <= this.m.player.x + 22);
   }
 
@@ -167,11 +167,11 @@ export class L4 {
       if (this.m.meServes && (this.m.phase === 'serve' || this.m.phase === 'toss')) return SP_TEXT.serve;
       if (this.m.phase !== 'rally') return '';
       const chase = this.m.lastHitter === 'player' && this.g4St === 'fly';
-      if (chase && this.m.steerBotToBall()) {
+      if (chase && this.m.botDriver.steerBotToBall()) {
         this.g4BotShot(NET_X - (NET_X - COURT.left) * 0.538, LAT_C, SHOT_SPEED); // a tu T
         this.g4St = 'fed';
       }
-      // (26-11-2026, usuario) se para un poco DESPUÉS de la T (antes, en lo alto del bote: muy atrás)
+      // se para un poco DESPUÉS de la T (antes, en lo alto del bote: muy atrás)
       const tT = NET_X - (NET_X - COURT.left) * 0.538;
       if (this.g4St === 'fed' && this.m.lastHitter === 'bot' && s.x < NET_X && this.m.bounces > 0 && (s.x <= tT - 45 || s.vz <= 0)) {
         this.g4St = 'approach';
@@ -179,7 +179,7 @@ export class L4 {
       }
       if (this.g4St === 'approach') {
         this.g4Freeze();
-        if (this.m.reachDist(pl, s) <= HIT_RANGE * 0.5) { // (27-11-2026, usuario) bien encima de la pelota
+        if (this.m.reachDist(pl, s) <= HIT_RANGE * 0.5) { // bien encima de la pelota
           this.g4St = 'wait';
           this.g4Pin = null;
           this.m.guideSnapToBall((p) => {
@@ -190,7 +190,7 @@ export class L4 {
       }
       if (this.g4St === 'wait') {
         this.g4Freeze();
-        // (26-11-2026, usuario) quieto en la pose de CARGAR golpe (sin temblar) hasta pulsar ESPECIAL
+        // quieto en la pose de CARGAR golpe (sin temblar) hasta pulsar ESPECIAL
         pl.ch.setCharging(true);
         if (now - this.g4At > 300) pl.ch.freezePose();
         if (this.g4ClockDone() && now - this.g4At >= SP_LOB_CLOCK_MS + L2_DEF_AUTO_MS) this.g4Special(); // 15 s: sale solo
@@ -219,7 +219,7 @@ export class L4 {
           this.m.time.delayedCall(350, () => {
             if (this.g4Point() !== 1 || this.m.phase !== 'serve' || this.m.serveCtl.state !== 'POSITIONING') return;
             this.gs.g4Unfreeze();
-            this.m.beginToss('normal');
+            this.m.serveFlow.beginToss('normal');
           });
           return '';
         }
@@ -233,7 +233,7 @@ export class L4 {
       }
       if (this.g4St === 'aim') {
         this.g4Freeze();
-        const v = this.m.inputVector();
+        const v = this.m.hitsCtl.inputVector();
         if (now - this.g4Pulse > 1100) {
           this.g4Pulse = now;
           this.m.joy.pulse(Math.floor(now / 1100) % 2 ? 1 : -1);
@@ -242,7 +242,7 @@ export class L4 {
         if (side) {
           Object.assign(s, this.g4Hold);
           this.g4Hold = null;
-          this.m.playerHit();
+          this.m.hitsCtl.playerHit();
           // a la esquina de ese lado (en pantalla derecha = +y), fuerte y dentro
           aimShot(s, COURT.right - 70, side > 0 ? COURT.bottom - 45 : COURT.top + 45, SHOT_SPEED * 1.35, 10);
           this.m.tutMission('tCharge');
@@ -259,13 +259,13 @@ export class L4 {
       // saca el rival (limpio, en lo más alto del lanzamiento)
       if (this.m.server === 'bot' && this.m.phase === 'serve' && this.m.serveCtl.state === 'POSITIONING' && now - this.g4At >= 1400) {
         this.m.botPlan.pressAt = Math.max(0, SERVE.tossVz / GRAVITY - this.m.bot.ch.serveContactDelay());
-        this.m.beginToss('normal');
+        this.m.serveFlow.beginToss('normal');
       }
       if (this.m.phase === 'rally' && !this.m.serving && this.m.lastHitter === 'player') {
         this.g4St = 'fly3';
         // el rival se va a SU T
         const t = this.gs.spBotSpot('lob');
-        // (26-11-2026, usuario) tu resto va SIEMPRE a su T (el rival no tiene que ir a buscarla)
+        // tu resto va SIEMPRE a su T (el rival no tiene que ir a buscarla)
         aimShot(s, t.x, t.y, SHOT_SPEED, 16);
         this.m.tweens.killTweensOf(this.m.bot);
         this.m.tweens.add({ targets: this.m.bot, x: t.x, y: t.y, duration: 500, ease: 'Sine.easeOut' });
@@ -278,7 +278,7 @@ export class L4 {
       this.g4At = now;
       this.g4Hold = { x: s.x, y: s.y, z: Math.max(30, s.z) };
       this.m.tweens.killTweensOf(this.m.bot);
-      this.m.bot.y = clamp(s.y, Y_MIN, Y_MAX); // (02-12-2026, usuario) al instante (antes se deslizaba 250 ms ya en la pausa): en las pausas, quieto
+      this.m.bot.y = clamp(s.y, Y_MIN, Y_MAX); // al instante (antes se deslizaba 250 ms ya en la pausa): en las pausas, quieto
       this.g4Pin = { x: pl.x, y: pl.y };
     }
     if (this.g4St === 'charge3') {
@@ -286,7 +286,7 @@ export class L4 {
         Object.assign(s, this.g4Hold);
         s.vx = s.vy = s.vz = 0;
       }
-      // (26-11-2026, usuario) el rival, junto a tu pelota, quieto en su pose de CARGAR golpe (congelada) hasta devolverla
+      // el rival, junto a tu pelota, quieto en su pose de CARGAR golpe (congelada) hasta devolverla
       this.m.bot.ch.setCharging(true);
       if (now - this.g4At > 300) this.m.bot.ch.freezePose();
       if (this.m.chargeFull) {
@@ -295,7 +295,7 @@ export class L4 {
         this.m.bot.ch.setCharging(false);
         this.gs.g4Unfreeze();
         this.m.bot.ch.swing();
-        // (26-11-2026, usuario) DIRECTA a ti (más plana y justo a tus pies)
+        // DIRECTA a ti (más plana y justo a tus pies)
         this.g4BotShot(clamp(pl.x + 25, COURT.left + 18, NET_X - 55), clamp(pl.y, COURT.top + 30, COURT.bottom - 30), SHOT_SPEED * 0.95);
         this.g4St = 'fed3';
         return '';
@@ -314,14 +314,14 @@ export class L4 {
         this.g4Pulse = now;
         this.m.joy.pulse('up');
       }
-      const v = this.m.inputVector();
+      const v = this.m.hitsCtl.inputVector();
       if (v.y < -0.5 || now - this.g4At > L2_DEF_AUTO_MS) {
         Object.assign(s, this.g4Hold);
         this.g4Hold = null;
         this.g4Pin = null;
-        this.m.playerHit();
+        this.m.hitsCtl.playerHit();
         // GLOBO DISPARADO: alto y al fondo, por encima del rival en su T
-        // (26-11-2026, usuario) el de CARGA MÁXIMA de verdad: rápido y altísimo, pelota brillante con rayos y la cámara alejándose (maxLob)
+        // el de CARGA MÁXIMA de verdad: rápido y altísimo, pelota brillante con rayos y la cámara alejándose (maxLob)
         const ltx = COURT.right - 70;
         const lty = this.m.bot.y > LAT_C ? COURT.top + 70 : COURT.bottom - 70;
         aimShot(s, ltx, lty, SHOT_SPEED * MAX_LOB.speed, MAX_LOB.margin);
@@ -337,7 +337,7 @@ export class L4 {
         this.m.tutMission('tChargedLob');
         this.m.lastHitter = 'player';
         this.g4St = 'done';
-        // (26-11-2026, usuario) el rival se QUEDA en su T (no va a buscarla): el globo le pasa por encima y pierde el punto
+        // el rival se QUEDA en su T (no va a buscarla): el globo le pasa por encima y pierde el punto
         this.m.tweens.killTweensOf(this.m.bot);
         this.gs.g4Unfreeze();
         return '';
@@ -356,11 +356,11 @@ export class L4 {
       return true;
     }
     void w;
-    this.m.phase = 'pointover';
-    this.m.faults = 0;
+    this.m.state.setPhase('pointover', 'L4.g4Retry');
+    this.m.state.setFaults(0, 'L4.g4Retry');
     const h0 = this.m.headPos(this.m.player);
     this.m.popText(h0.x, h0.y - 10, 'REPITAMOS EL PUNTO', '#ffc42e', 36);
-    this.m.time.delayedCall(1100, () => this.m.startPoint(false));
+    this.m.time.delayedCall(1100, () => this.m.pointsCtl.startPoint(false));
     return true;
   }
 

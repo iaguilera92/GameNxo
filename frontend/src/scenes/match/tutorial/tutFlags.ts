@@ -13,8 +13,8 @@
 import type { PassiveId } from '../../../domain/characterPassives';
 
 export const tutFlags: { skipToCombo: boolean; rivalComboTest: PassiveId | null } = {
-  /** (02-12-2026) el próximo P1 del nivel 9 empieza en el peloteo del COMBO (lo pone el botón PJ antes de reiniciar la escena) */
+  /** el próximo P1 del nivel 9 empieza en el peloteo del COMBO (lo pone el botón PJ antes de reiniciar la escena) */
   skipToCombo: false,
-  /** (cambio 934) PRUEBA del COMBO rival: al reiniciar, el P1 arranca en el peloteo automático y el rival usa este COMBO */
+  /** PRUEBA del COMBO rival: al reiniciar, el P1 arranca en el peloteo automático y el rival usa este COMBO */
   rivalComboTest: null,
 };

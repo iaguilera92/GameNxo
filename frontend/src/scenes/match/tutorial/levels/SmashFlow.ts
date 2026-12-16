@@ -23,7 +23,7 @@ import { clamp, G5_TEXT, G5_CIRCLE_MS, G5_RING_FROM } from '../../constants';
 export class SmashFlow {
   constructor(private readonly m: MatchScene, private readonly gs: GuideShared) {}
 
-  // ---------------------------------------------------------------- NIVEL 5 GUIADO (26-11-2026, usuario)
+  // ---------------------------------------------------------------- NIVEL 5 GUIADO
   /**
    * P1 = DROP SHOT 0: sacas; el rival devuelve al medio; la pelota se para junto a ti: CARGA al máximo y JOYSTICK ABAJO (no la alcanza).
    * P2 = SMASH con el CÍRCULO: sacas; el rival no llega bien, se estira y te tira un globo: aparece el círculo; 2 s de pausa con reloj
@@ -37,38 +37,38 @@ export class SmashFlow {
 
   g5Pin: { x: number; y: number } | null = null;
 
-  /** (26-11-2026) pausa del REMATE con el aro cerrado: cuándo empezó (performance.now; 0 = no) y la pelota quieta */
+  /** pausa del REMATE con el aro cerrado: cuándo empezó (performance.now; 0 = no) y la pelota quieta */
   g5RemAt = 0;
 
   g5RemBall: BallState | null = null;
 
   /**
-   * (26-11-2026, usuario) el SMASH guiado con el CÍRCULO: el globo del rival pasa la red y se para (reloj), CORRE AL CÍRCULO, saltas y, con el aro
-   * cerrándose despacio, `ringText` (pausa) y tocas = SUPER SMASH. Nivel 5 (P2 y P3) y (27-11-2026) nivel 6, P2 (tras la ULTI).
+   * el SMASH guiado con el CÍRCULO: el globo del rival pasa la red y se para (reloj), CORRE AL CÍRCULO, saltas y, con el aro
+   * cerrándose despacio, `ringText` (pausa) y tocas = SUPER SMASH. Nivel 5 (P2 y P3) y nivel 6, P2 (tras la ULTI).
    */
   g5SmashFlow(pt: number, ringText: string): string {
     const s = this.m.ball.s;
     const pl = this.m.player;
     const now = this.m.time.now;
-    // (26-11-2026, usuario) se pausa cuando el globo YA PASÓ LA RED (en el aire, en tu lado de la cancha), con el círculo a la vista
+    // se pausa cuando el globo YA PASÓ LA RED (en el aire, en tu lado de la cancha), con el círculo a la vista
     if (this.g5St === 'fed' && this.m.lastHitter === 'bot' && this.m.lob.state.active && this.m.lob.state.receiver === 'player' && this.m.ball.s.x < NET_X - 40) {
       // salió el círculo: pausa de 2 s con el reloj
       this.g5St = 'circle';
       this.g5Hold = { x: s.x, y: s.y, z: s.z };
       this.g5Vel = { vx: s.vx, vy: s.vy, vz: s.vz };
       this.g5Pin = { x: pl.x, y: pl.y };
-      // (02-12-2026, usuario) el personaje queda PARADO (sin carrera ni impulso) antes de CORRE AL CÍRCULO: se enseña que, al llegar al
+      // el personaje queda PARADO (sin carrera ni impulso) antes de CORRE AL CÍRCULO: se enseña que, al llegar al
       // círculo y quedarse quieto, salta solo
       stopMotion(this.m.motion);
       pl.ch.setMoving(false, 0);
       this.m.tutDirector.l5.g5At = now;
       this.m.tutDirector.l5.g5Clock?.destroy();
-      this.m.tutDirector.l5.g5Clock = this.m.guideClock(G5_CIRCLE_MS, this.m.scale.height * 0.32 + 110); // (27-11-2026, usuario) bajo CORRE AL CÍRCULO (el reloj se queda ahí)
+      this.m.tutDirector.l5.g5Clock = this.m.guideClock(G5_CIRCLE_MS, this.m.scale.height * 0.32 + 110); // bajo CORRE AL CÍRCULO (el reloj se queda ahí)
     }
     if (this.g5St === 'circle') {
       // 2 s con el reloj (tú quieto); luego CORRES al círculo con la pelota y el rival aún en pausa
       this.m.tutDirector.l5.g5Freeze();
-      pl.ch.freezePose(); // (26-11-2026, usuario) tu sprite también quieto
+      pl.ch.freezePose(); // tu sprite también quieto
       if (now - this.m.tutDirector.l5.g5At >= G5_CIRCLE_MS) {
         this.g5Pin = null;
         this.m.tutDirector.l5.g5Clock?.destroy();
@@ -82,7 +82,7 @@ export class SmashFlow {
     if (this.g5St === 'run') {
       this.m.tutDirector.l5.g5Freeze();
       this.m.lobMarker.setOnTop(true);
-      // (26-11-2026, usuario) al llegar al círculo sigue el globo: saltas con el REMATE y, antes del golpe, la pausa del aro
+      // al llegar al círculo sigue el globo: saltas con el REMATE y, antes del golpe, la pausa del aro
       if (this.m.lob.contains(pl.x, pl.y)) {
         Object.assign(s, this.g5Hold, this.g5Vel);
         this.g5Hold = null;
@@ -93,7 +93,7 @@ export class SmashFlow {
     this.m.lobMarker.setOnTop(this.g5St === 'go' && !this.m.remateCine);
     if (this.g5St === 'go') {
       if (this.g5RemAt && this.g5RemBall && this.m.remateCine) {
-        // (26-11-2026, usuario) en la pausa del aro la pelota SIGUE la trayectoria del globo, despacio (al ritmo del aro), hasta llegarte
+        // en la pausa del aro la pelota SIGUE la trayectoria del globo, despacio (al ritmo del aro), hasta llegarte
         // (el círculo marca dónde cae: así termina sobre tu raqueta). Antes se deslizaba en línea recta hacia ti
         const b = this.g5RemBall;
         const rc = this.m.remateCine;
@@ -103,7 +103,7 @@ export class SmashFlow {
         s.y = b.y + b.vy * tau + 0.5 * (b.ay ?? 0) * tau * tau;
         s.z = Math.max(REMATE.contactZ * 0.8, b.z + b.vz * tau - 0.5 * gv * tau * tau);
         s.vx = s.vy = s.vz = 0;
-        return ringText; // (26-11-2026, usuario) solo este texto (sin TOCA EL LADO DERECHO)
+        return ringText; // solo este texto (sin TOCA EL LADO DERECHO)
       }
       if (this.m.lastHitter === 'player') {
         this.m.lobMarker.setOnTop(false);
@@ -111,15 +111,15 @@ export class SmashFlow {
         if (pt === 1) this.m.tutMission('t05Smash');
         return '';
       }
-      // (02-12-2026, usuario) ya estabas EN el círculo cuando salió CORRE AL CÍRCULO: el salto sigue igual (se detecta que estás dentro) en
+      // ya estabas EN el círculo cuando salió CORRE AL CÍRCULO: el salto sigue igual (se detecta que estás dentro) en
       // cuanto el globo baja a la altura del salto
-      if (!this.m.remateCine && this.m.lastHitter === 'bot' && this.m.lob.contains(pl.x, pl.y, LOB_SMASH.jumpRadiusK) && s.vz < 0 && s.z <= REMATE.startZ && s.z > REMATE.contactZ * 0.8) this.m.startRemate();
+      if (!this.m.remateCine && this.m.lastHitter === 'bot' && this.m.lob.contains(pl.x, pl.y, LOB_SMASH.jumpRadiusK) && s.vz < 0 && s.z <= REMATE.startZ && s.z > REMATE.contactZ * 0.8) this.m.remateCtl.startRemate();
       return this.m.remateCine ? G5_TEXT.tap : G5_TEXT.circle;
     }
     return '';
   }
 
-  /** (27-11-2026) P2: tras la pausa del rival aturdido, el SMASH del círculo (usa los estados del nivel 5: g5SmashFlow) */
+  /** P2: tras la pausa del rival aturdido, el SMASH del círculo (usa los estados del nivel 5: g5SmashFlow) */
   g6Smash = false;
 
   /** ¿SMASH guiado con el círculo (nivel 5 o nivel 6, P2)? */

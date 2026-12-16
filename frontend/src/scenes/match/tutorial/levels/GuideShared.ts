@@ -20,10 +20,10 @@ import type { BallState } from '../../../../objects/Ball';
 export class GuideShared {
   constructor(private readonly m: MatchScene) {}
 
-  /** (26-11-2026, usuario) tu pelota botó 2 veces antes de que el bot llegara: el punto sigue y él va a por ella */
+  /** tu pelota botó 2 veces antes de que el bot llegara: el punto sigue y él va a por ella */
   spLate = false;
 
-  /** (25-11-2026, usuario) dónde espera el rival tu golpe guiado: globo = sube a SU T (le pasa por encima); cortita / remate = ATRÁS, en su fondo */
+  /** dónde espera el rival tu golpe guiado: globo = sube a SU T (le pasa por encima); cortita / remate = ATRÁS, en su fondo */
   spBotSpot(k: 'lob' | 'drop' | 'remate') {
     return { x: k === 'lob' ? NET_X + (COURT.right - NET_X) * 0.538 : COURT.right + 30, y: LAT_C };
   }
@@ -34,11 +34,11 @@ export class GuideShared {
   }
   guideBotSmash(s: BallState) {
     if (this.m.botRemate || this.m.lastHitter !== 'player') return;
-    if (this.m.canBotStartRemate(s)) this.m.startBotRemate();
-    else if (this.m.canBotUseNormalSmash(s) && this.m.bot.stun <= 0 && !this.m.bot.racket &&
-      this.m.inReach(this.m.bot, s) && this.m.atContact(this.m.bot, s)) {
+    if (this.m.botRemateCtl.canBotStartRemate(s)) this.m.botRemateCtl.startBotRemate();
+    else if (this.m.botRemateCtl.canBotUseNormalSmash(s) && this.m.bot.stun <= 0 && !this.m.bot.racket &&
+      this.m.inReach(this.m.bot, s) && this.m.hitsCtl.atContact(this.m.bot, s)) {
       this.m.snapToBall(this.m.bot, true);
-      this.m.botNormalSmash();
+      this.m.botRemateCtl.botNormalSmash();
     }
   }
 }

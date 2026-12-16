@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { AmbientClock } from './ambientClock';
 import BARRIO from '../view/espectadores-barrio.json';
 import ARCILLA from '../view/espectadores-arcilla.json';
+import DIAMANTE from '../view/diamante-recogepelotas.json';
 import { COURT } from '../config';
 import { VIEW, project } from '../view/projection';
 import { CHAR_UNITS_H } from '../characters/skins';
@@ -128,7 +129,8 @@ function rivalHeightAt(sy: number): number {
 
 export function queueSpectators(load: Phaser.Loader.LoaderPlugin, ambiente: string) {
   if (ambiente === 'ambiente-diamante') {
-    for (const name of ['recoge-hombre', 'recoge-mujer', 'silla-arbitro', 'arbitro']) {
+    if (!load.textureManager.exists('diamante-recogepelotas')) load.spritesheet('diamante-recogepelotas', DIAMANTE.file, { frameWidth: DIAMANTE.cell.w, frameHeight: DIAMANTE.cell.h });
+    for (const name of ['silla-arbitro', 'arbitro']) {
       const key = `diamante-${name}`;
       if (!load.textureManager.exists(key)) load.image(key, `assets/ambientes/${key}.webp`);
     }
@@ -148,11 +150,33 @@ export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { le
       scene.add.image(img.left + x * img.s, img.top + y * img.s, key)
         .setOrigin(0.5, 1).setScale((h * img.s) / sourceH).setDepth(depth);
     };
-    put('diamante-recoge-hombre', 300, 1005, 56, -9.5);
-    put('diamante-recoge-mujer', 680, 1005, 56, -9.5);
-    put('diamante-silla-arbitro', 746, 1190, 190, -9.4);
-    put('diamante-arbitro', 746, 1130, 96, -9.3);
-    return null;
+    const retrievers: Phaser.GameObjects.Image[] = [];
+    if (scene.textures.exists('diamante-recogepelotas')) {
+      for (let row = 0; row < DIAMANTE.rows; row++) {
+        const frame = row * DIAMANTE.frames;
+        const x = row === 0 ? 430 : 547;
+        const y = 1020;
+        const height = row === 0 ? DIAMANTE.heights[0] : DIAMANTE.heights[1];
+        const sprite = scene.add.image(img.left + x * img.s, img.top + y * img.s + DIAMANTE.feetPad * img.s, 'diamante-recogepelotas', frame)
+          .setOrigin(0.5, 1).setScale((56 * img.s) / height).setDepth(-9.5);
+        retrievers.push(sprite);
+      }
+    }
+    // Silla junto a la red, fuera del lateral izquierdo; árbitro apoyado sobre el asiento.
+    put('diamante-silla-arbitro', 250, 1270, 165, -9.4);
+    put('diamante-arbitro', 250, 1136, 96, -9.3);
+    return {
+      serve: () => {
+        // Al comenzar el peloteo, cada uno sigue la trayectoria de su lado.
+        retrievers[0]?.setFrame(1);
+        retrievers[1]?.setFrame(2 + DIAMANTE.frames);
+      },
+      cheer: () => {
+        // Al terminar el punto vuelven a esperar mirando al frente.
+        retrievers[0]?.setFrame(0);
+        retrievers[1]?.setFrame(DIAMANTE.frames);
+      },
+    };
   }
   const set = SETS[ambiente];
   if (!set || !scene.textures.exists(set.key)) return null;

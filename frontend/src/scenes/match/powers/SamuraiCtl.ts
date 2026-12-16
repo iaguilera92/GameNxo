@@ -23,13 +23,13 @@ export class SamuraiCtl {
   flashCineActive = false;
   startFlash(): boolean {
     if (this.m.serveBlocked(this.m.player) || this.m.rallyForcedShot) return false;
-    const plan = this.m.dashPlan(0.05);
+    const plan = this.m.userDef.dashPlan(0.05);
     if (!plan) return false;
-    this.m.stopCharge();
+    this.m.chargeCtl.stopCharge();
     const s = this.m.ball.s;
     if (!this.m.serving && s.vx < 0 && s.x <= NET_X - 30 && s.x >= P_X[0] - DASH_BACK_REACH
       && s.y >= Y_MIN - 30 && s.y <= Y_MAX + 30 && this.flashReturn()) return true;
-    this.m.dashHit = { ...plan, elapsed: 0, flash: true };
+    this.m.shot.dashHit = { ...plan, elapsed: 0, flash: true };
     return true;
   }
   flashReturn() {
@@ -38,21 +38,21 @@ export class SamuraiCtl {
     const ball = this.m.ball.s;
     const aerial = ball.z > DEFENSIVE_CONTACT_Z;
     const to = { x: clamp(ball.x - 10, P_X[0], P_X[1]), y: clamp(ball.y + (aerial ? 0 : 18), Y_MIN, Y_MAX) };
-    if (ball.z > this.m.defensiveMaxZ() || Math.hypot(ball.x - (to.x + pl.dir * 15), (ball.y - to.y) * 1.25) > HIT_RANGE * 0.4) return false;
-    this.m.stopCharge();
+    if (ball.z > this.m.userDef.defensiveMaxZ() || Math.hypot(ball.x - (to.x + pl.dir * 15), (ball.y - to.y) * 1.25) > HIT_RANGE * 0.4) return false;
+    this.m.chargeCtl.stopCharge();
     this.m.net?.sendAction('defensive', { kind: 'flash', x: pl.x, y: pl.y, tx: to.x, ty: to.y, aerial });
     this.flashCineActive = true;
-    this.m.defDimCtl.defDim(true); // (10-12-2026, usuario) SAMURAI: pantalla negra mientras congela la jugada (solo tú, el rival, la pelota y su círculo de luz)
+    this.m.defDimCtl.defDim(true); // SAMURAI: pantalla negra mientras congela la jugada (solo tú, el rival, la pelota y su círculo de luz)
     playDefensiveFlash(this.m, this.m.cine, pl.ch, this.m.freezeSprites(), pl, ball, {
       appear: () => {
         pl.snapVis = undefined;
         this.m.setActor(pl, to.x, to.y);
-        this.m.renderActors();
+        this.m.view.renderActors();
       },
       hit: () => {
         this.flashCineActive = false;
         this.m.defDimCtl.defDim(false);
-        if (this.m.phase === 'rally' && this.m.lastHitter === 'bot' && !this.m.serving) this.m.forcedHit(!aerial);
+        if (this.m.phase === 'rally' && this.m.lastHitter === 'bot' && !this.m.serving) this.m.smashImpact.forcedHit(!aerial);
       },
       cancel: () => {
         this.flashCineActive = false;
@@ -63,14 +63,14 @@ export class SamuraiCtl {
   }
   netRemoteFlash(actor: Actor, d: NonNullable<ActionMsg['data']>) {
     if (this.m.cineLock || this.m.phase !== 'rally' || this.m.duel) return;
-    const from = this.m.netBotPos(d.x, d.y);
-    const to = this.m.netBotPos(d.tx, d.ty);
+    const from = this.m.netRemotePowers.netBotPos(d.x, d.y);
+    const to = this.m.netRemotePowers.netBotPos(d.tx, d.ty);
     if (!from || !to) return;
     const place = ({ x, y }: { x: number; y: number }) => {
       actor.snapVis = undefined;
       this.m.setActor(actor, x, y);
-      this.m.netPlaceRemote(actor, x, y, true);
-      this.m.renderActors();
+      this.m.netRemotePowers.netPlaceRemote(actor, x, y, true);
+      this.m.view.renderActors();
     };
     place(from);
     this.m.netDeferred = [];
@@ -81,9 +81,9 @@ export class SamuraiCtl {
       hit: () => {
         this.flashCineActive = false;
         if (d.aerial !== true) this.netFlashSwing = { actor, at: performance.now() };
-        this.m.netEndRemoteCine();
+        this.m.netRemotePowers.netEndRemoteCine();
       },
-      cancel: () => { this.flashCineActive = false; this.m.netEndRemoteCine(true); },
+      cancel: () => { this.flashCineActive = false; this.m.netRemotePowers.netEndRemoteCine(true); },
     }, d.aerial === true);
   }
   consumeRemoteFlashSwing(actor: Actor, hit: HitMsg): boolean {

@@ -40,23 +40,23 @@ export class DogDefenseCtl {
    * si no, espera a que llegue (dashHit.dog) y entonces se congela. Sin ESPECIAL ni ULTI del rival en juego (esas las devuelve tu raqueta).
    */
   startDogDef(): boolean {
-    if (this.m.serveBlocked(this.m.player) || this.m.rallyForcedShot || this.m.ball.power || this.m.infernoFlight) return false;
+    if (this.m.serveBlocked(this.m.player) || this.m.rallyForcedShot || this.m.ball.power || this.m.shot.infernoFlight) return false;
     if (!petDefReady(this.m, petOfDefensive(getProfile().defensive))) return false;
-    const plan = this.m.dashPlan(0.05);
+    const plan = this.m.userDef.dashPlan(0.05);
     if (!plan) return false;
-    this.m.stopCharge();
+    this.m.chargeCtl.stopCharge();
     // (usuario) empieza cuando la pelota ya botó en tu campo; si aún no, espera al punto previsto (tras el bote)
     if (this.m.bounces >= 1 && this.dogReturn()) return true;
-    this.m.dashHit = { ...plan, elapsed: 0, dog: true };
+    this.m.shot.dashHit = { ...plan, elapsed: 0, dog: true };
     return true;
   }
   /** La pelota está donde el perro puede devolverla: en tu campo, viniendo hacia ti y a altura de golpe. */
   private dogCanReach(b: BallState) {
-    return b.vx < 0 && b.x <= NET_X - 30 && b.x >= P_X[0] - DASH_BACK_REACH && b.y >= Y_MIN - 30 && b.y <= Y_MAX + 30 && b.z <= this.m.defensiveMaxZ();
+    return b.vx < 0 && b.x <= NET_X - 30 && b.x >= P_X[0] - DASH_BACK_REACH && b.y >= Y_MIN - 30 && b.y <= Y_MAX + 30 && b.z <= this.m.userDef.defensiveMaxZ();
   }
   /** Congela la jugada y lanza la EMBESTIDA (tu perro sale de tu lado). El rival online ve lo mismo ('defensive' kind 'perro'). */
   dogReturn(): boolean {
-    if (this.m.cineLock || this.m.phase !== 'rally' || this.m.serving || this.m.ball.power || this.m.infernoFlight) return false;
+    if (this.m.cineLock || this.m.phase !== 'rally' || this.m.serving || this.m.ball.power || this.m.shot.infernoFlight) return false;
     const b = this.m.ball.s;
     if (!this.dogCanReach(b)) return false;
     const pl = this.m.player;
@@ -65,8 +65,8 @@ export class DogDefenseCtl {
     const ball = { x: b.x, y: b.y, z: b.z };
     const pet = petOfDefensive(getProfile().defensive) ?? 'perro';
     const runMs = dogDefRunMs(Math.hypot(ball.x - from.x, ball.y - from.y), pet);
-    this.m.stopCharge();
-    // (09-12-2026) kind 'perro' para todas las mascotas (así lo entienden las versiones anteriores); `pet` dice cuál
+    this.m.chargeCtl.stopCharge();
+    // kind 'perro' para todas las mascotas (así lo entienden las versiones anteriores); `pet` dice cuál
     this.m.net?.sendAction('defensive', { kind: 'perro', pet, x: from.x, y: from.y, bx: ball.x, by: ball.y, bz: ball.z, run: runMs });
     this.playDogDef('player', pet, from, ball, runMs, { hit: () => this.dogShot() });
     return true;
@@ -77,16 +77,16 @@ export class DogDefenseCtl {
     this.m.hitDbg?.why('perro');
     const s = this.m.ball.s;
     this.m.timing.clear();
-    this.m.stopCharge();
+    this.m.chargeCtl.stopCharge();
     const tgx = NET_X + (COURT.right - NET_X) * rand(0.55, 0.85);
     const tgy = LAT_C + rand(-0.6, 0.6) * (HALF_W - 30);
     s.z = Math.max(s.z, 20);
     aimShot(s, tgx, tgy, SHOT_SPEED * 1.1, 12);
     this.m.ball.setPower(false);
     this.m.ball.setKind('normal');
-    if (this.m.net) this.m.netHit = { charged: false, overhead: false, volley: false };
-    this.m.recordHit('player', true);
-    this.m.bounces = 0;
+    if (this.m.net) this.m.shot.netHit = { charged: false, overhead: false, volley: false };
+    this.m.hitsCtl.recordHit('player', true);
+    this.m.state.setBounces(0, 'DogDefenseCtl.dogShot');
     this.m.ai.onPlayerHit(false);
     sfx(this.m, 'golpe-fuerte', 0.7);
   }
@@ -104,10 +104,10 @@ export class DogDefenseCtl {
     this.playDogDef('bot', pet, { x: mirrorX(x), y: mirrorY(y) }, { x: mirrorX(bx), y: mirrorY(by), z: clamp(bz, 0, 400) }, runMs, {
       // su golpe (defensivo) no hace el golpe de raqueta del rival: lo dio el perro
       hit: () => {
-        this.m.netFlashSwing = { actor: this.m.bot, at: performance.now() };
-        this.m.netEndRemoteCine();
+        this.m.samuraiCtl.netFlashSwing = { actor: this.m.bot, at: performance.now() };
+        this.m.netRemotePowers.netEndRemoteCine();
       },
-      cancel: () => this.m.netEndRemoteCine(true),
+      cancel: () => this.m.netRemotePowers.netEndRemoteCine(true),
     });
   }
   /** Crea el perro de la EMBESTIDA y congela el partido hasta el cabezazo (SmashCinematic sin efectos: solo los sprites del perro). */
@@ -117,7 +117,7 @@ export class DogDefenseCtl {
     const shadow = this.m.add.ellipse(0, 0, 10, 4, 0x000000, 0.3);
     this.dogDef = { who, pet, spr, shadow, from, ball, runMs, t0: performance.now() };
     // el que te sigue sale corriendo: no se ve mientras dura (con el partido congelado renderPetFollower no lo oculta)
-    const follow = this.m.petOf(who); // (10-12-2026) también la del rival online
+    const follow = this.m.petOf(who); // también la del rival online
     follow?.spr.setVisible(false);
     follow?.shadow?.setVisible(false);
     this.tickDogDef();
@@ -132,11 +132,11 @@ export class DogDefenseCtl {
       cam.scrollX = cam0.x;
       cam.scrollY = cam0.y;
     };
-    // (08-12-2026, usuario: "el personaje también debe correr a la pelota") como los demás DEFENSIVOS, tu personaje corre con la mascota y queda JUNTO
+    // como los demás DEFENSIVOS, tu personaje corre con la mascota y queda JUNTO
     // a la pelota (a su izquierda: la mascota, en la pelota, sigue a su derecha) y ahí sigue tras la devolución. Sin ventaja de posición
-    // (09-12-2026, online) el rival online ve lo MISMO: su personaje (aquí `bot`) corre junto a la pelota, en espejo (antes se quedaba quieto y al
+    // el rival online ve lo MISMO: su personaje (aquí `bot`) corre junto a la pelota, en espejo (antes se quedaba quieto y al
     // terminar la cinemática aparecía de golpe allí con su posición de red)
-    // (10-12-2026, usuario: "en el partido va mucho más rápido y usa otros sprites") IGUAL que EN ACCIÓN de PERSONALIZAR (powerDemo.execDog):
+    // IGUAL que EN ACCIÓN de PERSONALIZAR (powerDemo.execDog):
     // su CARRERA NORMAL (setMoving, no el sprint del DASH) a velocidad fija DOG_DEF_PJ.speed con la animación más lenta (DOG_DEF_PJ.anim); se
     // para al llegar o al golpear la mascota y queda en reposo, al lado de la pelota (DOG_DEF_PJ.back) del lado del que venía. El rival, en espejo
     const pl = who === 'player' ? this.m.player : this.m.bot;
@@ -147,7 +147,7 @@ export class DogDefenseCtl {
       : { x: clamp(ball.x + DOG_DEF_PJ.ahead, B_X[0], B_X[1]), y: clamp(ball.y - plSide * DOG_DEF_PJ.back, Y_MIN, Y_MAX) };
     const plDist = Math.hypot(plTo.x - plFrom.x, plTo.y - plFrom.y);
     const plRun = plDist > 6;
-    // (15-12-2026, usuario: "tras un duelo en la red la mascota devolvió y el personaje no la siguió") llega SIEMPRE junto a la pelota antes del golpe de la
+    // llega SIEMPRE junto a la pelota antes del golpe de la
     // mascota (como el DASH, que te deja donde devuelves): si a su velocidad no alcanzaba, corre más rápido para llegar a tiempo
     const plRunMs = Math.max(1, Math.min((plDist / DOG_DEF_PJ.speed) * 1000, hitMs - 40));
     const plDir = Math.sign(plTo.y - plFrom.y) || 1;
@@ -171,10 +171,10 @@ export class DogDefenseCtl {
       pl.x = plFrom.x + (plTo.x - plFrom.x) * k;
       pl.y = plFrom.y + (plTo.y - plFrom.y) * k;
       pl.snapVis = undefined;
-      this.m.renderActorPose(pl);
+      this.m.view.renderActorPose(pl);
       if (k >= 1) stopPl();
     };
-    this.m.legendFade = false;
+    this.m.legendCtl.legendFade = false;
     this.m.cine.start({
       profile: { ...SMASH_CINE, durationMs: hitMs, hitAtMs: hitMs },
       drawFx: false,
@@ -193,18 +193,18 @@ export class DogDefenseCtl {
       },
       onHit: () => {
         restoreCam();
-        placePl(plRunMs); // (15-12-2026) ya junto a la pelota (aunque un cuadro lento no lo haya dejado allí); antes de anclar su posición de red
-        // (09-12-2026, log online: el rival "se teletransporta" 265-305 px al terminar su DEFENSIVO de mascota) durante la cinemática no llegan estados suyos: al
+        placePl(plRunMs); // ya junto a la pelota (aunque un cuadro lento no lo haya dejado allí); antes de anclar su posición de red
+        // durante la cinemática no llegan estados suyos: al
         // acabar, la interpolación lo devolvía al sitio de ANTES de correr. Su posición de red pasa a ser donde quedó junto a la pelota (como el DESTELLO / RELÁMPAGO)
         if (who === 'bot' && this.m.net && !this.m.net2) {
-          this.m.netAnchor(pl.x, pl.y);
+          this.m.netRival.netAnchor(pl.x, pl.y);
           if (this.m.netRemote) this.m.netRemote = { ...this.m.netRemote, x: pl.x, y: pl.y, moving: false };
         }
         stopPl(); // (como EN ACCIÓN) al golpear la mascota se queda quieto donde está
-        this.m.legendFade = true; // la penumbra se va sola (update)
+        this.m.legendCtl.legendFade = true; // la penumbra se va sola (update)
         // el cabezazo: el impacto del SMASH normal (sprite del saque) y la pelota sale con la estela algo más ancha que un golpe normal
         // (usuario: "no veo bien el impacto") el del saque, más grande y por encima de todo; sin su hoja, el impacto de siempre
-        if (!playServeImpact(this.m, bs.sx, bs.sy, 1, bs.s, who === 'player', DOG_DEF_FX.impact)) this.m.smashHitImpact(ball.x, ball.y, ball.z);
+        if (!playServeImpact(this.m, bs.sx, bs.sy, 1, bs.s, who === 'player', DOG_DEF_FX.impact)) this.m.hitFxCtl.smashHitImpact(ball.x, ball.y, ball.z);
         cb.hit();
         this.m.ball.setImpactTrail(DOG_DEF_FX.trail, 0xffffff);
         this.m.time.delayedCall(40, () => this.m.ball.setImpactTrail(DOG_DEF_FX.trail, 0xffffff)); // (el golpe del rival online llega después y pondría la suya)
@@ -212,7 +212,7 @@ export class DogDefenseCtl {
       onCancel: () => {
         restoreCam();
         stopPl();
-        this.m.legendFade = true;
+        this.m.legendCtl.legendFade = true;
         this.endDogDef();
         cb.cancel?.();
       },
@@ -233,12 +233,12 @@ export class DogDefenseCtl {
     const scaleAt = (s: number) => (150 * s * VIEW.CHAR_K * PET_MATCH_K * PET_MATCH_H) / PET_FRAME_VIS_H;
     const L = dogDefLayout(pose, project(d.from.x, d.from.y), project(d.ball.x, d.ball.y), project(d.ball.x, d.ball.y, d.ball.z), scaleAt);
     d.spr.setTexture(pose.key, pose.frame).setFlipX(L.flip).setOrigin(0.5, L.originY).setScale(L.scale).setPosition(L.sx, L.sy + 2 - L.lift).setDepth(L.sy + 0.5);
-    if (pose.kind === 'dash') petDashFx(this.m.add, this.m.tweens, d.spr, L.flip ? -1 : 1, d.pet); // (09-12-2026) efecto de velocidad
+    if (pose.kind === 'dash') petDashFx(this.m.add, this.m.tweens, d.spr, L.flip ? -1 : 1, d.pet); // efecto de velocidad
     if (pose.kind === 'dash' && !d.sfxOn) {
-      d.sfxOn = true; // (cambio 861) el sonido del DASH al arrancar la carrera de la mascota
+      d.sfxOn = true; // el sonido del DASH al arrancar la carrera de la mascota
       sfx(this.m, 'dash-1');
     }
-    const shW = 150 * L.s * VIEW.CHAR_K * PET_MATCH_K * 0.2; // (cambio 984) la mitad, como la del peloteo
+    const shW = 150 * L.s * VIEW.CHAR_K * PET_MATCH_K * 0.2; // la mitad, como la del peloteo
     d.shadow.setPosition(L.sx, L.sy).setDisplaySize(shW, shW / 3).setDepth(L.sy - 1.01).setAlpha(0.3 * (1 - 0.5 * pose.lift));
   }
   private endDogDef() {
@@ -248,7 +248,7 @@ export class DogDefenseCtl {
     d.spr.destroy();
     d.shadow.destroy();
     // tu perro sigue desde donde dio el cabezazo (vuelve corriendo a tu lado)
-    // (10-12-2026) la del rival online igual, en su lado y en espejo
+    // la del rival online igual, en su lado y en espejo
     const follow = this.m.petOf(d.who);
     if (follow) {
       follow.pos.x = d.who === 'player' ? clamp(d.ball.x, P_X[0], P_X[1]) : clamp(d.ball.x, B_X[0], B_X[1]);

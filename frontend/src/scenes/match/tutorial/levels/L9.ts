@@ -36,14 +36,14 @@ export class L9 {
   g9RacketLandedAt: number | null = null;
 
   g9Point() {
-    return this.m.guide === 'l9' && this.m.score.played === 1; // (02-12-2026, usuario) la ULTI pasa al P2 (el P1 es el COMBO)
+    return this.m.guide === 'l9' && this.m.score.played === 1; // la ULTI pasa al P2 (el P1 es el COMBO)
   }
 
   g9CanPressPower() {
     return (this.g9St === 'feed' && this.g9ShotPlaced && !this.m.inferno.armed) || (this.g9St === 'racket' && !!this.m.bot.racket?.landed && !this.m.smashArmed);
   }
 
-  /** (02-12-2026, usuario) nivel 9: al devolver el rival, tu jugador va (rápido) un poco más abajo de la T y queda quieto ahí hasta la pelota */
+  /** nivel 9: al devolver el rival, tu jugador va (rápido) un poco más abajo de la T y queda quieto ahí hasta la pelota */
   g9GoBelowT() {
     const pl = this.m.player;
     const x = clamp(this.m.guideServiceLine() - 110, P_X[0], P_X[1]);
@@ -54,27 +54,27 @@ export class L9 {
     return { x, y };
   }
 
-  /** (02-12-2026, usuario) ¿el ESPECIAL ya se puede pulsar? (para encenderlo aunque otro bloqueo lo apague) */
+  /** ¿el ESPECIAL ya se puede pulsar? (para encenderlo aunque otro bloqueo lo apague) */
   g9SpecialReady() {
     return this.g9Point() && this.g9St === 'racket' && !!this.m.bot.racket?.landed && !this.m.smashArmed;
   }
 
   g9RacketChase() {
-    // (02-12-2026, usuario) el rival NO va a por su raqueta: espera a que pulses el ESPECIAL (antes corría a los 4 s)
+    // el rival NO va a por su raqueta: espera a que pulses el ESPECIAL (antes corría a los 4 s)
     return false;
   }
 
   g9PowerPressed() {
     if (!this.g9CanPressPower()) return false;
-    // (02-12-2026, usuario) se suelta la pose congelada de USA LA ULTI ANTES de cargar: si no, al soltarse después reanudaba la animación
+    // se suelta la pose congelada de USA LA ULTI ANTES de cargar: si no, al soltarse después reanudaba la animación
     // vieja encima de la de CARGANDO de la ULTI
     this.l8.g8FreezeActor(this.m.player, this.l8.g8PausedPlayerSprites, false);
     this.l8.g8FreezeActor(this.m.bot, this.l8.g8PausedRivalSprites, false);
-    return this.g9St === 'racket' ? this.m.activateSmash() : this.m.armInferno();
+    return this.g9St === 'racket' ? this.m.smashImpact.activateSmash() : this.m.infernoCtl.armInferno();
   }
 
   /**
-   * (03-12-2026, usuario) nivel 9, P2: la ULTI sale DIRECTA y rápida al PECHO del rival (G9_ULTI_CHEST_Z), con la gravedad de siempre: sube lo
+   * nivel 9, P2: la ULTI sale DIRECTA y rápida al PECHO del rival (G9_ULTI_CHEST_Z), con la gravedad de siempre: sube lo
    * justo para pasar la red y llega a su cuerpo en dist / speed (sin alargar el vuelo como aimShot, que apunta a un bote).
    */
   private g9UltiShot(speed: number) {
@@ -102,24 +102,24 @@ export class L9 {
     const pl = this.m.player;
     if ((this.g9St === 'feed' || this.g9St === 'racket') && this.m.lastHitter === 'bot' && !this.g9HeldBall &&
       s.x < NET_X && s.vx < 0 && s.z <= HIT_MAX_Z && s.x <= pl.x + 26) {
-      // (02-12-2026, usuario) ya estás quieto bajo la T y la pelota viene a ti: se para delante de ti SIN volver a acomodarte (antes guideSnapToBall)
+      // ya estás quieto bajo la T y la pelota viene a ti: se para delante de ti SIN volver a acomodarte (antes guideSnapToBall)
       this.g9HeldBall = true;
       s.vx = s.vy = s.vz = 0;
-      // (02-12-2026, usuario) siempre DELANTE de ti (si se pasaba, quedaba más cerca de la cámara y se dibujaba encima de tu jugador)
+      // siempre DELANTE de ti (si se pasaba, quedaba más cerca de la cámara y se dibujaba encima de tu jugador)
       s.x = pl.x + 26;
       s.y = pl.y + 16;
       this.g9ShotPlaced = true;
       return;
     }
     if (this.m.lastHitter !== 'player' || !this.m.ball.power || s.x <= NET_X || s.z > HIT_MAX_Z * 1.2) return;
-    // (02-12-2026, usuario) el impacto en el medio del cuerpo, no antes. (03-12-2026) la ULTI ahora va más rápida: basta con que llegue a su
+    // el impacto en el medio del cuerpo, no antes. la ULTI ahora va más rápida: basta con que llegue a su
     // cuerpo (de frente y de lado cerca), sin exigir el alcance de la raqueta, para no pasarlo de largo entre dos pasos
     if (this.g9St === 'ultiFlight') {
-      if (s.x >= this.m.bot.x - 8 && Math.abs(s.y - this.m.bot.y) < HIT_RANGE * 0.6) this.m.fireImpact();
+      if (s.x >= this.m.bot.x - 8 && Math.abs(s.y - this.m.bot.y) < HIT_RANGE * 0.6) this.m.smashImpact.fireImpact();
       return;
     }
     if (this.m.reachDist(this.m.bot, s) > HIT_RANGE * 0.55) return;
-    if (this.g9St === 'specialFlight' && this.m.bot.racket) this.m.skyLaunch(this.m.bot);
+    if (this.g9St === 'specialFlight' && this.m.bot.racket) this.m.skyCtl.skyLaunch(this.m.bot);
   }
 
   tickG9(): string {
@@ -128,10 +128,10 @@ export class L9 {
     if (this.m.phase !== 'rally' || this.m.bot.launched) return '';
     if (this.m.tutDirector.guidedFirstReturn()) this.m.moveToGuidedServeRest();
     if ((this.g9St === 'ultiAim' || this.g9St === 'specialAim') && this.m.lastHitter === 'player' && this.m.ball.power) {
-      // (02-12-2026, usuario) directo al CUERPO del rival (al medio), no a su lado
+      // directo al CUERPO del rival (al medio), no a su lado
       const tx = clamp(this.m.bot.x, NET_X + 30, COURT.right - 30);
-      // (02-12-2026, usuario: "intenta subir la red lento") más fuerte y casi plana: directo al rival (antes 1,35 y 16 de margen sobre la red)
-      // (03-12-2026, usuario: "la ULTI se ve igual de potente que el especial") la ULTI va DIRECTA al pecho del rival y más rápida (g9UltiShot):
+      // más fuerte y casi plana: directo al rival (antes 1,35 y 16 de margen sobre la red)
+      // la ULTI va DIRECTA al pecho del rival y más rápida (g9UltiShot):
       // aimShot apuntaba a sus pies y, para pasar la red, alargaba el vuelo hasta dejarla casi tan lenta como el ESPECIAL
       if (this.g9St === 'ultiAim') this.g9UltiShot(SHOT_SPEED * G9_ULTI_SPEED);
       else aimShot(this.m.ball.s, tx, this.m.bot.y, SHOT_SPEED * 1.35, 16);
@@ -142,29 +142,29 @@ export class L9 {
       this.g9St = 'ultiAim';
       this.g9HeldBall = false;
       this.g9ShotPlaced = false;
-      this.m.startInferno({ x: this.m.player.x, y: this.m.player.y });
+      this.m.infernoCtl.startInferno({ x: this.m.player.x, y: this.m.player.y });
       return '';
     }
     if (this.g9St === 'racket') {
       if (!this.m.bot.racket) {
-        this.m.pointTo('bot', 'RECUPERÓ SU RAQUETA', '#ff9aa3');
+        this.m.pointsCtl.pointTo('bot', 'RECUPERÓ SU RAQUETA', '#ff9aa3');
         return '';
       }
       if (!this.m.bot.racket.landed) return '';
       if (this.g9RacketLandedAt === null) {
         this.g9RacketLandedAt = this.m.time.now;
-        this.m.smashBtn.setInferno(false); // (02-12-2026, usuario) el botón es el ESPECIAL, listo para pulsar
+        this.m.smashBtn.setInferno(false); // el botón es el ESPECIAL, listo para pulsar
         this.m.smashBtn.resetCooldown();
       }
       if (!this.m.smashArmed) {
-        // (02-12-2026, usuario) en esta pausa el ESPECIAL se ve encendido y POR ENCIMA del oscuro (nada lo apaga ni lo tapa)
+        // en esta pausa el ESPECIAL se ve encendido y POR ENCIMA del oscuro (nada lo apaga ni lo tapa)
         const b = this.m.smashBtn;
         if (b.inferno) b.setInferno(false);
         if (!b.ready) {
           b.resetCooldown();
           b.setEnabled(true);
         }
-        this.m.ui.set('guide:focus', { focus: ['smash'] }); // (paso 7, B) visible aunque otro lo oculte
+        this.m.ui.set('guide:focus', { focus: ['smash'] }); // visible aunque otro lo oculte
         b.setDepth(5610);
         return G9_TEXT.special;
       }
@@ -172,7 +172,7 @@ export class L9 {
         this.g9St = 'specialAim';
         this.g9HeldBall = false;
         this.g9ShotPlaced = false;
-        if (!this.m.startSmashCine()) this.m.playerHit();
+        if (!this.m.smashImpact.startSmashCine()) this.m.hitsCtl.playerHit();
       }
     }
     return '';

@@ -45,23 +45,23 @@ import { sfx } from '../../../fx/sfx';
 import { ENERGY_FULL_LEAD_MS, HURRICANE_TORNADO_DELAY_MS, HURRICANE_COL_CHARGE, clamp, GAZE_END_BEFORE_HIT_MS, INFERNO_PRE_MS } from '../constants';
 import type { Who, LegendRun, Actor } from '../types';
 
-/** (17-11-2026) qué ULTI LEGENDARIA es `p` (lo que no sea HURACÁN, la BOLA DE ENERGÍA de siempre: así un aviso viejo sin `power` sigue igual). */
+/** qué ULTI LEGENDARIA es `p` (lo que no sea HURACÁN, la BOLA DE ENERGÍA de siempre: así un aviso viejo sin `power` sigue igual). */
 function legendPowerOf(p: unknown): LegendRun['power'] {
   return p === 'hurricane' || p === 'helicopter' || p === 'apocalipsis' ? p : 'energy';
 }
 /** Guion de la ULTI LEGENDARIA (los dos teléfonos lo calculan igual con los mismos datos). */
 function legendPlan(power: LegendRun['power'], a: P2, v: P2, seed: number): EnergyRallyPlan {
-  if (power === 'apocalipsis') return planApocalipsis(a, v, seed); // (13-12-2026)
+  if (power === 'apocalipsis') return planApocalipsis(a, v, seed);
   return power === 'energy' ? planEnergyRally(a, v, seed) : planHurricane(a, v, seed, power === 'helicopter');
 }
 
 export class LegendCtl {
   constructor(private readonly m: MatchScene) {}
-  /** (17-11-2026) ULTI LEGENDARIA (BOLA DE ENERGÍA) en curso: el partido está congelado (cineLock) */
+  /** ULTI LEGENDARIA (BOLA DE ENERGÍA) en curso: el partido está congelado (cineLock) */
   legend: LegendRun | null = null;
   /** la penumbra del peloteo se está yendo (tras el impacto) */
   legendFade = false;
-  /** (17-11-2026) la BOLA DE ENERGÍA está creciendo en la raqueta (antes del golpe final) */
+  /** la BOLA DE ENERGÍA está creciendo en la raqueta (antes del golpe final) */
   private legendGrow = false;
   /** red (víctima): hasta aquí se ignora el golpe de la ULTI del rival que llegue tarde (ya se vio en la cinemática) */
   legendDropHitUntil = 0;
@@ -73,15 +73,15 @@ export class LegendCtl {
   startLegend(c: { x: number; y: number }) {
     const pl = this.m.player;
     this.m.inferno.begin();
-    this.m.stopCharge();
+    this.m.chargeCtl.stopCharge();
     // la semilla viaja como número de 'inferno-cine' (el servidor recorta los números a ±1e5)
     const seed = Math.floor(Math.random() * 99991);
     const bot = { x: this.m.bot.x, y: this.m.bot.y };
     const from = { x: pl.x, y: pl.y };
-    // (17-11-2026, usuario) el que la lanza se ACERCA a la pelota como en las demás ULTIS (desplazamiento al contacto c) y desde ahí
+    // el que la lanza se ACERCA a la pelota como en las demás ULTIS (desplazamiento al contacto c) y desde ahí
     // pelotea; el rival se queda en su sitio (su fila)
     const power = legendPowerOf(getProfile().inferno);
-    // (13-12-2026, usuario) APOCALIPSIS: sin el acercamiento a la pelota (golpea al cielo desde donde está)
+    // APOCALIPSIS: sin el acercamiento a la pelota (golpea al cielo desde donde está)
     const at = power === 'apocalipsis' ? from : { x: c.x, y: c.y };
     const plan = legendPlan(power, at, bot, seed);
     this.legendCharge('player', from, plan, false, power);
@@ -90,31 +90,31 @@ export class LegendCtl {
   /** ULTI LEGENDARIA del rival (red): el mismo guion, espejado, visto desde aquí (mi jugador es la víctima, de espaldas). */
   netRemoteLegend(d: ActionMsg['data']) {
     if (this.m.cine.active || this.legend || this.m.duel || this.m.phase !== 'rally') return;
-    const from = this.m.netBotPos(d?.x, d?.y);
+    const from = this.m.netRemotePowers.netBotPos(d?.x, d?.y);
     const tx = Number(d?.tx);
     const ty = Number(d?.ty);
     const bx = Number(d?.bx);
     const by = Number(d?.by);
     const seed = Number(d?.seed);
     if (!from || ![tx, ty, bx, by, seed].every(Number.isFinite)) {
-      this.m.netRemoteInfernoCine(d); // sin los datos del guion: la cinemática de la ULTI de siempre
+      this.m.netRemotePowers.netRemoteInfernoCine(d); // sin los datos del guion: la cinemática de la ULTI de siempre
       return;
     }
     // tx, ty = su contacto de la ULTI (en SUS coordenadas, las canónicas del guion): el mismo plan que calculó él
     const power = legendPowerOf(d?.power);
     const plan = legendPlan(power, { x: tx, y: ty }, { x: bx, y: by }, seed);
-    this.m.netBotSnap(from);
+    this.m.netRemotePowers.netBotSnap(from);
     this.m.netDeferred = [];
     this.m.netRemoteCine = true; // su golpe (la ULTI) llega durante la cinemática: se descarta al terminar (ya se vio)
     // mi jugador queda donde lo veía el rival (los dos teléfonos ven el mismo peloteo)
     const pl = this.m.player;
     const vp = mirrorP({ x: bx, y: by }, { x: 0, y: 0 });
-    this.m.stopCharge();
+    this.m.chargeCtl.stopCharge();
     stopMotion(this.m.motion);
     pl.x = vp.x;
     pl.y = vp.y;
     pl.ch.setMoving(false, 0);
-    this.m.renderActors();
+    this.m.view.renderActors();
     this.legendCharge('bot', from, plan, true, power);
   }
   /** Punto del guion (canónico: el del teléfono que lanza) en ESTE teléfono. */
@@ -149,8 +149,8 @@ export class LegendCtl {
     };
     this.legendLocal(run, plan.att, run.to);
     this.legendLocal(run, plan.vic, run.vTo);
-    if (power === 'hurricane') ensureHurricaneFx(this.m); // (02-12-2026, rendimiento) las texturas de sus golpes se crean y suben a la GPU ahora, no en el 1.er golpe
-    // (02-12-2026, rendimiento) la raqueta que suelta la víctima en el impacto final se dibujaba (generateTexture) en ese mismo fotograma
+    if (power === 'hurricane') ensureHurricaneFx(this.m); // las texturas de sus golpes se crean y suben a la GPU ahora, no en el 1.er golpe
+    // la raqueta que suelta la víctima en el impacto final se dibujaba (generateTexture) en ese mismo fotograma
     ensureLooseRacket(this.m, V.ch.skinId);
     const to = run.to;
     this.legend = run;
@@ -160,15 +160,15 @@ export class LegendCtl {
     const D = INFERNO.dash;
     const dashSt = { sound: false };
     infernoSound.charge(this.m);
-    // (17-11-2026, usuario) la mirada dura LO MISMO que en las otras ULTIS (antes, casi toda la carga de 6 s)
-    showInfernoGaze(this.m, INFERNO_CINE.hitAtMs - GAZE_END_BEFORE_HIT_MS, this.m.gazeY(), this.m.skinOf(att === 'player' ? this.m.player : this.m.bot), power);
+    // la mirada dura LO MISMO que en las otras ULTIS (antes, casi toda la carga de 6 s)
+    showInfernoGaze(this.m, INFERNO_CINE.hitAtMs - GAZE_END_BEFORE_HIT_MS, this.m.smashImpact.gazeY(), this.m.skinOf(att === 'player' ? this.m.player : this.m.bot), power);
     this.m.ghosts.setLook(INFERNO_LOOK[power].ghostTint, INFERNO_LOOK[power].ghostRamp, this.m.doubles);
     this.legendZoneOn(run);
-    // (09-12-2026, usuario) TORNADO: la MISMA carga del HURACÁN (sprite de concentración de la ULTI, oro y viento)
+    // TORNADO: la MISMA carga del HURACÁN (sprite de concentración de la ULTI, oro y viento)
     const hurCharge = power === 'hurricane' || power === 'helicopter';
     const apocCharge = power === 'apocalipsis';
     if (apocCharge) ensureApocalipsisArt(this.m);
-    // (14-12-2026, usuario) la misma ESTRELLA ROJA del golpe final mientras CARGA el primer golpe; se quita al golpear (apocStart)
+    // la misma ESTRELLA ROJA del golpe final mientras CARGA el primer golpe; se quita al golpear (apocStart)
     if (apocCharge) {
       run.apocChargeStar?.();
       run.apocChargeStar = starPowerGlow(this.m, A.ch, 60000, 'red', 500);
@@ -176,11 +176,11 @@ export class LegendCtl {
     this.m.energyCine.setPalette(apocCharge ? APOC_CHARGE_PAL : hurCharge ? HURRICANE_COL_CHARGE : undefined, apocCharge ? APOCALIPSIS.chargeOrbs : undefined, apocCharge); // HURACÁN: la misma carga en oro y viento; APOCALIPSIS, en rojo y con más partículas
     this.m.energyCine.start();
     this.m.cine.start({
-      profile: apocCharge ? APOCALIPSIS_MATCH_CINE : hurCharge ? HURRICANE_MATCH_CINE : ENERGY_MATCH_CINE, // (17-11-2026) 1,8 s (antes 6 s)
+      profile: apocCharge ? APOCALIPSIS_MATCH_CINE : hurCharge ? HURRICANE_MATCH_CINE : ENERGY_MATCH_CINE, // 1,8 s (antes 6 s)
       freeze: this.m.doubles ? this.m.freezeSprites() : [...sprites, ...spritesIn(V.ch)], // 2v2: los cuatro (como las demás cinemáticas)
       executor: sprites,
       leadMs: 0,
-      focus: () => this.m.cineFocus(A),
+      focus: () => this.m.smashImpact.cineFocus(A),
       onCancel: () => {
         A.ch.infernoRelease();
         A.ch.setCharging(false);
@@ -197,7 +197,7 @@ export class LegendCtl {
           const u = Math.min(1, (de - D.fromMs) / (D.toMs - D.fromMs));
           V.x = run.v0.x + (run.vTo.x - run.v0.x) * u;
           V.y = run.v0.y + (run.vTo.y - run.v0.y) * u;
-          this.m.infernoDashStep(de, A, from, to, sprites, dashSt, power);
+          this.m.smashImpact.infernoDashStep(de, A, from, to, sprites, dashSt, power);
         }
       },
       onHit: () => this.legendRallyStart(run),
@@ -208,8 +208,8 @@ export class LegendCtl {
     const now = performance.now();
     const dt = Math.min(0.05, (now - run.lastAt) / 1000);
     run.lastAt = now;
-    // (09-12-2026, usuario) las tres ULTIS LEGENDARIAS: sprite de concentración (SmashCinematic) + partículas que llegan de lejos al cuerpo
-    const of = Object.assign(this.m.orbFocusBuf, this.m.cineFocus(A)); // (rendimiento) siempre el mismo objeto: sin uno nuevo por cuadro
+    // las tres ULTIS LEGENDARIAS: sprite de concentración (SmashCinematic) + partículas que llegan de lejos al cuerpo
+    const of = Object.assign(this.m.orbFocusBuf, this.m.smashImpact.cineFocus(A)); // (rendimiento) siempre el mismo objeto: sin uno nuevo por cuadro
     of.feetY = 0;
     this.m.energyCine.drawOrbs(e / ENERGY_MATCH_K, of);
     this.legendZoneFrame(run, dt);
@@ -217,12 +217,12 @@ export class LegendCtl {
   /** Enciende la ZONA del que la lanza (su ESTILO DE ZONA: rayo de los ojos + aura) con el aura más fuerte. */
   private legendZoneOn(run: LegendRun) {
     const side: ZoneSide = run.att;
-    const fx = this.m.zoneFx[side];
+    const fx = this.m.zoneCtl.zoneFx[side];
     run.zoneWas = !!fx?.active;
     if (fx && !fx.active) fx.start();
     const aura = side === 'player' ? this.m.aura : this.m.botAura;
     run.auraWas = !!aura?.active;
-    if (aura && !aura.active) aura.start(this.m.zoneLook[side].aura, true); // también la ELÉCTRICA (que no trae aura): la LEGENDARIA sí la enciende
+    if (aura && !aura.active) aura.start(this.m.zoneCtl.zoneLook[side].aura, true); // también la ELÉCTRICA (que no trae aura): la LEGENDARIA sí la enciende
     aura?.setBoost(1.9);
   }
   /** Aura y rayo de los ojos del que la lanza durante la cinemática (el update normal no corre). */
@@ -231,9 +231,9 @@ export class LegendCtl {
     const a = side === 'player' ? this.m.player : this.m.bot;
     const aura = side === 'player' ? this.m.aura : this.m.botAura;
     aura?.update(dt);
-    const fx = this.m.zoneFx[side];
+    const fx = this.m.zoneCtl.zoneFx[side];
     if (!fx?.active) return;
-    this.m.renderZoneFx(dt, a, fx, side === 'player');
+    this.m.view.renderZoneFx(dt, a, fx, side === 'player');
   }
   /** Apaga la ZONA de la cinemática (si no estaba ya en ZONA de verdad). */
   private legendZoneOff(run: LegendRun) {
@@ -242,10 +242,10 @@ export class LegendCtl {
     aura?.setBoost(1);
     const inZone = this.m.zone.active(side);
     if (aura?.active && !run.auraWas && !inZone) aura.stop();
-    const fx = this.m.zoneFx[side];
+    const fx = this.m.zoneCtl.zoneFx[side];
     if (fx?.active && !run.zoneWas && !inZone) fx.stop();
     if (run.power === 'helicopter' && run.helicopterSpin) {
-      const look = this.m.zoneLook[side];
+      const look = this.m.zoneCtl.zoneLook[side];
       if (aura && !aura.active && (run.auraWas || (inZone && !look.noAura))) aura.start(look.aura);
       if (fx && !fx.active && (run.zoneWas || inZone)) fx.start();
     }
@@ -266,13 +266,13 @@ export class LegendCtl {
     run.t = 0;
     this.m.energyCine.hideCharge();
     if (run.power === 'apocalipsis') {
-      this.m.apocStart(run);
+      this.m.apocCtl.apocStart(run);
       return;
     }
     this.m.energyCine.setDark(ENERGY_CINE.darken);
     // la pelota del peloteo: la del golpe cargado al máximo (brillo y rayos, sin estela)
     this.m.fire.clear();
-    this.m.infernoFlight = false;
+    this.m.shot.infernoFlight = false;
     this.m.ball.quietFx = false;
     this.m.ball.setPower(false);
     this.m.ball.setKind('normal');
@@ -291,11 +291,11 @@ export class LegendCtl {
     run.t += dtMs;
     const t = run.t;
     if (run.plan.kind === 'hurricane') {
-      this.m.tickHurricane(run, t, dtMs);
+      this.m.hurricaneCtl.tickHurricane(run, t, dtMs);
       return;
     }
     if (run.plan.kind === 'apocalipsis') {
-      this.m.tickApocalipsis(run, dtMs);
+      this.m.apocCtl.tickApocalipsis(run, dtMs);
       return;
     }
     const plan = run.plan;
@@ -314,7 +314,7 @@ export class LegendCtl {
       if (this.legend !== run) return; // el golpe final pudo cerrarla
       const sh = plan.shots[i];
       const d = run.done[i];
-      // (09-12-2026, usuario: "no golpea en todas las pelotas") el 1.er golpe con el swing de la ULTI (ulti-1) y los demás del peloteo con golpes-3 (derecha
+      // el 1.er golpe con el swing de la ULTI (ulti-1) y los demás del peloteo con golpes-3 (derecha
       // fuerte) ENTERO desde su cuadro 1: arranca ENERGY_FULL_LEAD_MS antes del contacto (lo que tarda ese clip en llegar a su impacto) y cada pelota tiene su
       // golpe aunque el anterior siga en curso (antes salía el revés en el 2.º y, con el golpe anterior sin terminar, a veces no golpeaba). El final, ulti-1
       const firstAtt = plan.shots.findIndex((q) => q.by === 'att' && !q.final) === i;
@@ -337,7 +337,7 @@ export class LegendCtl {
         else {
           shotBallAt(sh, sh.t0, run.pb);
           this.legendLocal(run, run.pb, run.pb);
-          this.legendHitFx(run.pb.x, run.pb.y, run.pb.z, 1, undefined, 1, run.power); // (09-12-2026, usuario) BOLA DE ENERGÍA: el sprite de la ULTI en vez de los rayos
+          this.legendHitFx(run.pb.x, run.pb.y, run.pb.z, 1, undefined, 1, run.power); // BOLA DE ENERGÍA: el sprite de la ULTI en vez de los rayos
         }
       }
       // estirada del rival (la última lo deja tendido): lado de la pantalla hacia el que va la pelota
@@ -365,13 +365,13 @@ export class LegendCtl {
     s.z = run.pb.z;
     this.m.ball.render(dtMs / 1000);
     this.m.fire.update(s, run.finalFired, true);
-    this.m.renderActors();
+    this.m.view.renderActors();
     this.legendZoneFrame(run, dtMs / 1000);
-    // (17-11-2026) antes del golpe final la BOLA DE ENERGÍA CRECE en la raqueta (ENERGY_RALLY.growMs; la pelota espera ahí)
+    // antes del golpe final la BOLA DE ENERGÍA CRECE en la raqueta (ENERGY_RALLY.growMs; la pelota espera ahí)
     const fin = plan.shots[plan.shots.length - 1];
     const g0 = fin.t0 - R.growMs;
     if (!run.finalFired && t >= g0 && t < fin.t0) {
-      // (17-11-2026, usuario) el golpe final usa el swing de la ULTI (hoja ulti-1, inferno-swing), no el golpe potenciado:
+      // el golpe final usa el swing de la ULTI (hoja ulti-1, inferno-swing), no el golpe potenciado:
       // al empezar a crecer la bola, el atacante vuelve a la pose de espera de la ULTI; su swing (legendFinalSwing) sale de ella
       if (!this.legendGrow) {
         A.ch.setCharging(false);
@@ -379,9 +379,9 @@ export class LegendCtl {
       }
       if (t >= fin.t0 - INFERNO_PRE_MS) A.ch.infernoPre();
       this.legendGrow = true;
-      // (17-11-2026, usuario) sin esfera en el personaje: partículas hacia él y rayos que le salen (energyBallCine.drawGrow); la bola
+      // sin esfera en el personaje: partículas hacia él y rayos que le salen (energyBallCine.drawGrow); la bola
       // sale chica y crece durante su vuelo (finalMs) hasta su tamaño máximo
-      const af = this.m.cineFocus(A);
+      const af = this.m.smashImpact.cineFocus(A);
       const afeet = project(A.x, A.y);
       this.m.energyCine.drawGrow(dtMs / 1000, (t - g0) / R.growMs, { x: af.x, y: af.y, racketX: af.racketX, racketY: af.racketY, s: af.s, hh: af.hh, depth: af.depth, feetY: afeet.sy });
       this.m.fire.energyGrowSec = R.finalMs / 1000;
@@ -393,7 +393,7 @@ export class LegendCtl {
     if (t >= plan.endMs) this.legendFinish(run);
   }
   /**
-   * (09-12-2026, usuario) HURACÁN: desde el cuadro 2 de golpes-8 en la T el cuerpo se va poniendo AMARILLO (silueta con opacidad creciente, fx/bodyTintFx.ts)
+   * HURACÁN: desde el cuadro 2 de golpes-8 en la T el cuerpo se va poniendo AMARILLO (silueta con opacidad creciente, fx/bodyTintFx.ts)
    * hasta que el tornado lo tapa y es la esfera. Se llama tras colocar a los actores.
    */
   legendBodyGlow(run: LegendRun, A: Actor, t: number) {
@@ -409,7 +409,7 @@ export class LegendCtl {
     run.hGlow.update(A.ch, 0.92 * u, A.ch.depth);
   }
   /**
-   * (09-12-2026, usuario) TORNADO: mientras espera en los cuadros 5 y 6 (de que la pelota llega arriba al golpe) aparece un ARO que se hace visible y se
+   * TORNADO: mientras espera en los cuadros 5 y 6 (de que la pelota llega arriba al golpe) aparece un ARO que se hace visible y se
    * cierra hasta la pelota; cuando se cierra, la pelota queda con energía. Se apaga con el golpe (legendFinalSwing).
    */
   legendHeliRing(run: LegendRun, t: number, from: number, to: number, depth: number) {
@@ -420,7 +420,7 @@ export class LegendCtl {
     const u = (t - from) / Math.max(1, to - from);
     const p = project(run.pb.x, run.pb.y, run.pb.z);
     run.heliRing ??= new HeliRingFx(this.m);
-    run.heliRing.draw(u, p.sx, p.sy, p.s, depth); // (09-12-2026, usuario) POR DETRÁS del personaje
+    run.heliRing.draw(u, p.sx, p.sy, p.s, depth); // POR DETRÁS del personaje
     if (u >= 0.7 && !run.heliCharged) {
       run.heliCharged = true;
       this.m.ball.setMaxCharge(true);
@@ -430,7 +430,7 @@ export class LegendCtl {
     const lift = run.plan.lift!;
     const hop = run.plan.hop!;
     if (t < lift.t0) {
-      // (09-12-2026, usuario) en la T: golpes-8 cuadro 1 (de pie) y, a prepAt, cuadro 2 (se agacha) con el zoom y la pausa (HELICOPTER.prepHoldMs)
+      // en la T: golpes-8 cuadro 1 (de pie) y, a prepAt, cuadro 2 (se agacha) con el zoom y la pausa (HELICOPTER.prepHoldMs)
       const move = run.plan.move;
       if (move && t >= move.t1) {
         const stage = t >= hop.prepAt ? 2 : 1;
@@ -451,20 +451,20 @@ export class LegendCtl {
       if (!actor.ch.rematePose(3) && !actor.ch.remateJump()) actor.ch.remateHold();
       this.m.energyCine.hideCharge();
       const takeoff = this.legendLocal(run, hop.from, { ...hop.from });
-      // (09-12-2026, usuario) el salto con el polvo (y sonido) del SUPER SMASH
+      // el salto con el polvo (y sonido) del SUPER SMASH
       defFx.superSmashTakeoff(this.m, takeoff.x, takeoff.y, actor.ch.depth);
     }
     const spinT = t - hop.spinAt;
     if (spinT < 0) return false;
     if (!run.helicopterSpin) {
       run.helicopterSpin = true;
-      // (30-11-2026) arriba empieza a girar: el sonido del viento del HURACÁN hace de aspas (se corta en el golpe final, legendFinalLaunch)
+      // arriba empieza a girar: el sonido del viento del HURACÁN hace de aspas (se corta en el golpe final, legendFinalLaunch)
       this.tornadoSndStart();
       sfx(this.m, 'dash-electirco-1', 0.7);
       // La Zona se oculta durante el giro y el remate.
       const aura = run.att === 'player' ? this.m.aura : this.m.botAura;
       aura?.stop();
-      this.m.zoneFx[run.att]?.stop();
+      this.m.zoneCtl.zoneFx[run.att]?.stop();
       run.helicopterRigSx = actor.ch.rig.scaleX;
     }
     if (!run.helicopterUpright && spinT >= HELICOPTER.spinMs) {
@@ -494,21 +494,21 @@ export class LegendCtl {
     return custom;
   }
   /**
-   * (30-11-2026, usuario) HELICÓPTERO: acercamiento de la cámara al que la lanza desde el salto (HELICOPTER.zoom, entra en zoomInMs) y sigue su
+   * HELICÓPTERO: acercamiento de la cámara al que la lanza desde el salto (HELICOPTER.zoom, entra en zoomInMs) y sigue su
    * salto en diagonal mientras gira; con el smash se aleja (zoomOutMs) para ver el trueno sobre el rival. Los dos teléfonos (el rival online
    * también se acerca a quien la lanza).
    */
   legendHeliCam(run: LegendRun, A: Actor, t: number) {
     const L = run.plan.lift;
     const fin = run.plan.shots[run.plan.shots.length - 1];
-    // (09-12-2026) HURACÁN: la misma cámara con un zoom chico (HURRICANE.zoom) que empieza en el cuadro 2 de la T; TORNADO: la de siempre
+    // HURACÁN: la misma cámara con un zoom chico (HURRICANE.zoom) que empieza en el cuadro 2 de la T; TORNADO: la de siempre
     const hur = run.power !== 'helicopter';
     const start = hur && L ? L.t0 - HURRICANE.prepHoldMs : (run.plan.hop?.prepAt ?? L?.t0 ?? 0);
     if (!L || t < start) return;
     const H = hur ? { zoom: HURRICANE.zoom, zoomInMs: HURRICANE.zoomInMs, zoomOutMs: HELICOPTER.zoomOutMs } : HELICOPTER;
     const cam = this.m.cameras.main;
     const f = (run.camFrom ??= { zoom: cam.zoom, x: cam.scrollX, y: cam.scrollY });
-    const kin = clamp((t - start) / H.zoomInMs, 0, 1); // (09-12-2026) el zoom empieza en la T, con el cuadro 2
+    const kin = clamp((t - start) / H.zoomInMs, 0, 1); // el zoom empieza en la T, con el cuadro 2
     const kout = clamp((t - fin.t0) / H.zoomOutMs, 0, 1);
     const u = Math.min(kin, 1 - kout);
     const k = u * u * (3 - 2 * u);
@@ -541,9 +541,9 @@ export class LegendCtl {
   }
   /** Golpe del peloteo (los dos): el del golpe cargado al máximo (destello fuerte, choque eléctrico y sonido). */
   legendHitFx(x: number, y: number, z: number, k = 1, snd?: string, vol = 1, el?: string) {
-    this.m.hitFx(x, y, z, false, 1, !!snd); // con `snd` propio, sin el golpe-fuerte de siempre
+    this.m.hitFxCtl.hitFx(x, y, z, false, 1, !!snd); // con `snd` propio, sin el golpe-fuerte de siempre
     const p = project(x, y, z);
-    // (09-12-2026, usuario) con el: el sprite del golpe de la ULTI (ulti-impact) en vez del choque eléctrico y el destello; sin la hoja, lo de siempre
+    // con el: el sprite del golpe de la ULTI (ulti-impact) en vez del choque eléctrico y el destello; sin la hoja, lo de siempre
     if (el && ultiImpactFx(this.m, el, p.sx, p.sy, p.s, 3502)) {
       if (snd) sfx(this.m, snd, vol);
       else sfx(this.m, 'electricidad', 0.6);
@@ -552,7 +552,7 @@ export class LegendCtl {
     shockFx(this.m, p.sx, p.sy, p.s * k);
     if (snd) sfx(this.m, snd, vol);
     else sfx(this.m, 'electricidad', 0.6);
-    this.m.maxContactFlash(p.sx, p.sy, p.s * k);
+    this.m.hitsCtl.maxContactFlash(p.sx, p.sy, p.s * k);
   }
   /** Empieza el golpe final (antes del contacto: la raqueta llega a su frame). La pelota espera en la raqueta. */
   legendFinalSwing(run: LegendRun, sh: RallyShot) {
@@ -566,26 +566,26 @@ export class LegendCtl {
     if (run.att === 'player') {
       // el golpe REAL de la ULTI (consume la carga; golpe y efectos de siempre con la bola de energía); su vuelo lo lleva el guion
       const pl = this.m.player;
-      this.m.infernoImpact({ x: pl.x, y: pl.y });
+      this.m.smashImpact.infernoImpact({ x: pl.x, y: pl.y });
       if (this.m.rallyForcedShot) {
         run.finalFired = true;
         this.legendEnd(true);
         return;
       }
-      if (!this.m.infernoFlight) {
+      if (!this.m.shot.infernoFlight) {
         this.legendEnd(true); // no pudo golpear (el punto cambió): se cancela sin más
         return;
       }
       run.finalFired = true;
-      run.finalVel = { vx: s.vx, vy: s.vy, vz: s.vz }; // (03-12-2026) el tiro real (apuntado como toda ULTI); sale así en legendRelease
-      // (03-12-2026, log AWS sala b21c: ULTI de JUN en el último punto = ¡FUERA! a mitad de la ULTI) el golpe se manda YA, con este tiro: antes
+      run.finalVel = { vx: s.vx, vy: s.vy, vz: s.vz }; // el tiro real (apuntado como toda ULTI); sale así en legendRelease
+      // el golpe se manda YA, con este tiro: antes
       // salía en el próximo fotograma, cuando el guion de la cinemática ya había puesto en la pelota la velocidad de SU peloteo (hacia el que la
       // lanza) y el otro teléfono, que ahora aplica ese golpe al soltar la cinemática, la veía irse hacia el fondo del atacante (FUERA)
-      this.m.netFlushHit();
-      // (21-11-2026, usuario) HURACÁN: tras el golpe se queda en el aire con la pose del golpe (frame 7) hasta caer (legendEnd lo suelta)
-      if (run.power === 'hurricane' || run.power === 'apocalipsis') pl.ch.holdFollowThrough(HURRICANE.finishFrame); // (14-12-2026) APOCALIPSIS: ahora también remata en el aire
-      // (13-12-2026) APOCALIPSIS: su golpe va en el suelo (el smash termina solo)
-      // (21-11-2026, usuario) BOLA DE ENERGÍA: se queda con el frame 9 del swing de la ULTI (raqueta del último golpe) 1 s y luego siguen sus sprites
+      this.m.netLink.netFlushHit();
+      // HURACÁN: tras el golpe se queda en el aire con la pose del golpe (frame 7) hasta caer (legendEnd lo suelta)
+      if (run.power === 'hurricane' || run.power === 'apocalipsis') pl.ch.holdFollowThrough(HURRICANE.finishFrame); // APOCALIPSIS: ahora también remata en el aire
+      // APOCALIPSIS: su golpe va en el suelo (el smash termina solo)
+      // BOLA DE ENERGÍA: se queda con el frame 9 del swing de la ULTI (raqueta del último golpe) 1 s y luego siguen sus sprites
       else if (run.power === 'energy') pl.ch.holdFollowThrough(ENERGY_RALLY.finishFrame, ENERGY_RALLY.finishHoldMs);
     } else {
       // el rival (red): su golpe de la ULTI, como lo ve aquí netApplyHit (su golpe real se descarta al terminar)
@@ -596,7 +596,7 @@ export class LegendCtl {
         bt.ch.swing(true, true, true, false);
         bt.ch.holdFollowThrough(HURRICANE.finishFrame);
       } else {
-        // (19-11-2026, usuario) el golpe final usa el SWING DE LA ULTI (hoja ulti-1, clip inferno-swing), como en su teléfono: swing() solo lo
+        // el golpe final usa el SWING DE LA ULTI (hoja ulti-1, clip inferno-swing), como en su teléfono: swing() solo lo
         // elige si viene de la pose de espera de la ULTI, así que se asegura aquí (si algo la soltó durante la carga, salía el golpe cargado)
         bt.ch.infernoHold();
         bt.ch.infernoPre();
@@ -622,17 +622,17 @@ export class LegendCtl {
       Object.assign(this.m.ball.s, { x: run.pb.x, y: run.pb.y, z: run.pb.z });
       this.m.ball.setPower(false);
       this.m.ball.setKind('normal');
-      this.m.recordHit('bot', true);
-      this.m.bounces = 0;
+      this.m.hitsCtl.recordHit('bot', true);
+      this.m.state.setBounces(0, 'LegendCtl.legendFinalLaunch');
       return;
     }
     const el = run.power;
-    this.m.infernoEl = el;
+    this.m.shot.infernoEl = el;
     this.m.fire.setElement(el);
     this.m.ball.setPower(true);
     this.m.ball.quietFx = true;
     const b = project(run.pb.x, run.pb.y, run.pb.z);
-    this.m.hitFx(run.pb.x, run.pb.y, run.pb.z, true, 0.15, true, el);
+    this.m.hitFxCtl.hitFx(run.pb.x, run.pb.y, run.pb.z, true, 0.15, true, el);
     infernoImpactFx(this.m, b.sx, b.sy, b.s, el);
     infernoShake(this.m);
     infernoSound.impact(this.m, el);
@@ -640,7 +640,7 @@ export class LegendCtl {
     this.legendRelease(run, sh);
   }
   /**
-   * (03-12-2026, usuario: "las legendarias casi siempre impactan al rival") al salir el GOLPE FINAL de la ULTI LEGENDARIA (ENERGÍA, HURACÁN,
+   * al salir el GOLPE FINAL de la ULTI LEGENDARIA (ENERGÍA, HURACÁN,
    * TORNADO) la cinemática se SUELTA: el rival se levanta y puede moverse, y la pelota vuela con el tiro REAL de la ULTI (apuntado como en toda
    * ULTI). Si el rival la alcanza, el impacto de siempre (aturdido + raqueta fuera); si no, puede ser punto directo. Antes el guion la llevaba
    * siempre al rival tendido (legendFinish). Usuario, y rival online (su golpe real, que llegó durante la cinemática, se aplica ahora).
@@ -661,13 +661,13 @@ export class LegendCtl {
     // el rival se levanta (estaba tendido tras sus estiradas / el golpe de viento)
     this.m.tweens.killTweensOf(V);
     V.lift = 0;
-    // (15-12-2026, usuario) APOCALIPSIS como las demás ULTIS: tras el último golpe el rival se levanta YA (con raqueta y sin aturdido) y tiene tiempo para devolver;
+    // APOCALIPSIS como las demás ULTIS: tras el último golpe el rival se levanta YA (con raqueta y sin aturdido) y tiene tiempo para devolver;
     // antes se quedaba quieto y aturdido APOCALIPSIS.finalMs + 900 ms (1,6 s) y no podía responder
     V.ch.resetPose();
     const todo = this.legendTodo;
     this.legendTodo = [];
     for (const f of todo) f();
-    if (run.att === 'bot') this.m.netEndRemoteCine(false); // su golpe real de la ULTI (diferido) sale ahora
+    if (run.att === 'bot') this.m.netRemotePowers.netEndRemoteCine(false); // su golpe real de la ULTI (diferido) sale ahora
   }
   /** Llegó la BOLA DE ENERGÍA al rival tendido: el impacto de siempre de la ULTI y el partido sigue. */
   legendFinish(run: LegendRun) {
@@ -676,7 +676,7 @@ export class LegendCtl {
     s.x = run.pb.x;
     s.y = run.pb.y;
     s.z = run.plan.hit.z;
-    // (17-11-2026) llegada DESTRUCTIVA (EnergyImpactFx: estrella, columna, ondas y grietas en el suelo, esquirlas, brasas y trozos de
+    // llegada DESTRUCTIVA (EnergyImpactFx: estrella, columna, ondas y grietas en el suelo, esquirlas, brasas y trozos de
     // cancha) + destello y sacudida fuertes, además del impacto de siempre de la ULTI. Sin hit-stop: el partido/red siguen su reloj
     const hp = project(run.pb.x, run.pb.y, run.plan.hit.z);
     if (run.power === 'helicopter') {
@@ -698,11 +698,11 @@ export class LegendCtl {
     this.legendEnd(false);
     if (run.att === 'player') {
       if (!this.m.net) {
-        this.m.fireImpact(); // aturdido + raqueta fuera + devolución floja (lo de siempre de la ULTI)
+        this.m.smashImpact.fireImpact(); // aturdido + raqueta fuera + devolución floja (lo de siempre de la ULTI)
         return;
       }
       // red: el impacto lo aplica el teléfono del rival (al terminar su cinemática); aquí se ve ya
-      this.m.netBotStunned(stunMsFor('inferno'), 'inferno');
+      this.m.netRemotePowers.netBotStunned(stunMsFor('inferno'), 'inferno');
       this.legendStunShownAt = performance.now();
       this.m.ball.setPower(false);
       s.vx = 0;
@@ -714,13 +714,13 @@ export class LegendCtl {
       return;
     }
     // soy la víctima: el golpe de la ULTI que llegó durante la cinemática ya se vio (se descarta) y recibo el impacto
-    this.m.netEndRemoteCine(true);
+    this.m.netRemotePowers.netEndRemoteCine(true);
     this.legendDropHitUntil = performance.now() + 2500;
     this.m.lastHitter = 'bot';
-    this.m.infernoFlight = true;
-    this.m.infernoEl = run.power;
+    this.m.shot.infernoFlight = true;
+    this.m.shot.infernoEl = run.power;
     this.m.ball.setPower(true);
-    this.m.playerImpact();
+    this.m.smashImpact.playerImpact();
   }
   /** Cierra la cinemática LEGENDARIA. `cancel` = cortada (punto repetido, fin de partido…): sin impacto. */
   private legendEnd(cancel: boolean) {
@@ -737,32 +737,32 @@ export class LegendCtl {
     this.m.tornado.hide();
     this.m.tornadoImg?.hide();
     this.m.fire.hurricaneScale = 1.25;
-    this.m.fire.hurricaneSpin = 1; // (19-11-2026) por si se cortó en el vuelo del 1.er golpe (bola más grande)
+    this.m.fire.hurricaneSpin = 1; // por si se cortó en el vuelo del 1.er golpe (bola más grande)
     this.m.windSphere.hide();
     this.m.energyCine.setPalette();
     if (run.power === 'apocalipsis') {
-      // (13-12-2026) tras el último golpe el cráter se desvanece; cortado antes, fuera todo
-      this.m.apocCtl.apocUnfreeze(); // (cambio 984) la víctima, si seguía en pausa (cortado antes del choque)
-      if (cancel || !run.finalFired) this.m.apoc?.destroy();
-      else this.m.apoc?.releaseCrater();
+      // tras el último golpe el cráter se desvanece; cortado antes, fuera todo
+      this.m.apocCtl.apocUnfreeze(); // la víctima, si seguía en pausa (cortado antes del choque)
+      if (cancel || !run.finalFired) this.m.apocCtl.apoc?.destroy();
+      else this.m.apocCtl.apoc?.releaseCrater();
       if (run.camFrom) this.m.cameras.main.setZoom(run.camFrom.zoom).setScroll(run.camFrom.x, run.camFrom.y); // la cámara vuelve a como estaba
-      this.m.apoc = null;
-      this.m.apocHideUi(false); // (14-12-2026) vuelven los controles
+      this.m.apocCtl.apoc = null;
+      this.m.apocHideUi(false); // vuelven los controles
       if (cancel) run.apocStar?.(); // cortado: fuera el brillo rojo del salto
       run.apocChargeStar?.();
       run.apocChargeStar = undefined;
       run.apocRingG?.destroy();
       run.apocRingG = undefined;
-      this.m.ui.release('apoc'); // (paso 7)
+      this.m.ui.release('apoc');
       this.m.ball.sprite.setVisible(true);
       this.m.ball.shadow.setVisible(true);
-      this.legendFade = !!run.apocDark; // (14-12-2026) la oscuridad del salto se va sola
+      this.legendFade = !!run.apocDark; // la oscuridad del salto se va sola
       if (cancel) (run.att === 'player' ? this.m.player : this.m.bot).ch.releaseFollowThrough();
     }
     {
       const A = run.att === 'player' ? this.m.player : this.m.bot;
-      // (09-12-2026, usuario) HURACÁN: la caída sigue tras el guion (lift.down1 pasa de endMs), despacio y en el frame 7 del smash hasta tocar el suelo
-      const hurFall = (run.power === 'hurricane' || run.power === 'apocalipsis') && !cancel; // (14-12-2026) APOCALIPSIS: también salta
+      // HURACÁN: la caída sigue tras el guion (lift.down1 pasa de endMs), despacio y en el frame 7 del smash hasta tocar el suelo
+      const hurFall = (run.power === 'hurricane' || run.power === 'apocalipsis') && !cancel; // APOCALIPSIS: también salta
       const landingMs = (run.power === 'helicopter' || hurFall) && !cancel ? Math.max(0, (run.plan.lift?.down1 ?? run.t) - run.t) : 0;
       if (run.power === 'helicopter') {
         A.spin = 0;
@@ -777,11 +777,11 @@ export class LegendCtl {
         if (f) this.m.cameras.main.setZoom(f.zoom).setScroll(f.x, f.y); // la cámara vuelve a donde estaba
         if (cancel) A.ch.resetPose();
       }
-      A.ch.setAlpha(1); // (18-11-2026) por si se cortó dentro del tornado / convertido en la esfera
-      if (run.power === 'hurricane' && run.camFrom) this.m.cameras.main.setZoom(run.camFrom.zoom).setScroll(run.camFrom.x, run.camFrom.y); // (09-12-2026) la cámara vuelve a donde estaba
-      run.hGlow?.destroy(); // (09-12-2026) por si se cortó mientras se ponía amarillo
+      A.ch.setAlpha(1); // por si se cortó dentro del tornado / convertido en la esfera
+      if (run.power === 'hurricane' && run.camFrom) this.m.cameras.main.setZoom(run.camFrom.zoom).setScroll(run.camFrom.x, run.camFrom.y); // la cámara vuelve a donde estaba
+      run.hGlow?.destroy(); // por si se cortó mientras se ponía amarillo
       run.hGlow = undefined;
-      // (21-11-2026) HURACÁN: cayó al suelo (o se cortó): suelta la pose del golpe y sigue con sus sprites. BOLA DE ENERGÍA: su pose dura 1 s
+      // HURACÁN: cayó al suelo (o se cortó): suelta la pose del golpe y sigue con sus sprites. BOLA DE ENERGÍA: su pose dura 1 s
       // (la suelta sola) y solo se corta aquí si la cinemática se cancela
       // HURACÁN sin cortar: se suelta al tocar el suelo (abajo)
       if ((run.power !== 'energy' && !(hurFall && A.lift)) || cancel) A.ch.releaseFollowThrough();
@@ -812,8 +812,8 @@ export class LegendCtl {
           } : undefined,
           onComplete: () => {
             if (keepTornadoPose) A.ch.setHelicopterFrame();
-            // (09-12-2026, usuario) TORNADO: al caer tras el último golpe, el aterrizaje del SUPERSALTO (sprite en el suelo, grietas y temblor)
-            if (run.power === 'helicopter' && landingMs > 0) this.m.jumpLandFx(A.x, A.y, run.att === 'player');
+            // TORNADO: al caer tras el último golpe, el aterrizaje del SUPERSALTO (sprite en el suelo, grietas y temblor)
+            if (run.power === 'helicopter' && landingMs > 0) this.m.userDef.jumpLandFx(A.x, A.y, run.att === 'player');
           },
         });
       }
@@ -839,7 +839,7 @@ export class LegendCtl {
       }
     }
     if (run.att === 'player' && !run.finalFired) this.m.inferno.abort();
-    if (run.att === 'bot') this.m.netEndRemoteCine(true);
+    if (run.att === 'bot') this.m.netRemotePowers.netEndRemoteCine(true);
     const todo = this.legendTodo;
     this.legendTodo = [];
     for (const f of todo) f();

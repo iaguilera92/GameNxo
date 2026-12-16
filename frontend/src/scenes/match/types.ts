@@ -19,33 +19,33 @@ import type { MascotaId } from '../../domain/player';
 import type { petArt } from '../../mascotas/mascotaArt';
 
 export type Who = 'player' | 'bot';
-/** (17-11-2026) ULTI LEGENDARIA BOLA DE ENERGÍA en curso (logic/EnergyRally.ts, fx/energyBallCine.ts). Nace en legendCharge y muere en legendEnd. */
+/** ULTI LEGENDARIA BOLA DE ENERGÍA en curso (logic/EnergyRally.ts, fx/energyBallCine.ts). Nace en legendCharge y muere en legendEnd. */
 export interface LegendRun {
   /** quién la lanza en ESTE teléfono: 'player' (yo) o 'bot' (el rival en red) */
   att: Who;
-  /** (03-12-2026) velocidad REAL del golpe final de la ULTI (infernoImpact): la pelota sale con ella al soltar la cinemática */
+  /** velocidad REAL del golpe final de la ULTI (infernoImpact): la pelota sale con ella al soltar la cinemática */
   finalVel?: { vx: number; vy: number; vz: number };
-  /** (17-11-2026) qué ULTI LEGENDARIA: 'energy' (BOLA DE ENERGÍA) o 'hurricane' (HURACÁN) */
+  /** qué ULTI LEGENDARIA: 'energy' (BOLA DE ENERGÍA) o 'hurricane' (HURACÁN) */
   power: 'energy' | 'hurricane' | 'helicopter' | 'apocalipsis';
-  /** (13-12-2026) APOCALIPSIS: ya cayó el meteorito / ya salió el globo / corre bajo el globo (1 corriendo, 2 llegó) */
+  /** APOCALIPSIS: ya cayó el meteorito / ya salió el globo / corre bajo el globo (1 corriendo, 2 llegó) */
   apocHit?: boolean;
   apocPeak?: boolean;
   apocMove?: number;
-  /** (14-12-2026) METEORO: ya pasó al cuadro 3 de golpes-8 al subir; la pantalla se oscureció en el salto */
+  /** METEORO: ya pasó al cuadro 3 de golpes-8 al subir; la pantalla se oscureció en el salto */
   apocRise?: boolean;
   apocDark?: boolean;
-  /** (14-12-2026) el brillo de estrella roja del salto (para cerrarlo) */
+  /** el brillo de estrella roja del salto (para cerrarlo) */
   apocStar?: () => void;
-  /** (14-12-2026) la estrella roja de la CARGA del primer golpe (se quita al golpear) */
+  /** la estrella roja de la CARGA del primer golpe (se quita al golpear) */
   apocChargeStar?: () => void;
-  /** (14-12-2026) el aro que se cierra sobre la pelota antes del golpe final */
+  /** el aro que se cierra sobre la pelota antes del golpe final */
   apocRingG?: Phaser.GameObjects.Graphics;
-  /** (30-11-2026) HELICÓPTERO: ya saltó (salto del smash) / ya empezó a girar (sonido de aspas) / usa la hoja del helicóptero (null = aún no se sabe) */
+  /** HELICÓPTERO: ya saltó (salto del smash) / ya empezó a girar (sonido de aspas) / usa la hoja del helicóptero (null = aún no se sabe) */
   helicopterJump?: boolean;
   helicopterSpin?: boolean;
   /** Espiral eléctrica detrás de NXO durante los cuadros 1–4 del giro. */
   helicopterLightning?: Phaser.GameObjects.Image;
-  /** (09-12-2026) TORNADO en la T: 1 = cuadro 1 (de pie), 2 = cuadro 2 (zoom y pausa) */
+  /** TORNADO en la T: 1 = cuadro 1 (de pie), 2 = cuadro 2 (zoom y pausa) */
   heliStage?: number;
   /** aro que se cierra sobre la pelota durante la espera (cuadros 5 y 6) y si la pelota ya quedó con energía */
   heliRing?: HeliRingFx;
@@ -55,18 +55,18 @@ export interface LegendRun {
   /** escala X del dibujo antes del giro sin hoja (se devuelve al terminar) */
   helicopterRigSx?: number;
   helicopterCustom?: boolean;
-  /** (30-11-2026) cámara antes del acercamiento del HELICÓPTERO (se devuelve al terminar) */
+  /** cámara antes del acercamiento del HELICÓPTERO (se devuelve al terminar) */
   camFrom?: { zoom: number; x: number; y: number };
   /** HURACÁN: el tornado ya empezó */
   hTornado?: boolean;
-  /** (08-12-2026) HURACÁN: la pose de salto ya se puso al llegar a la T */
+  /** HURACÁN: la pose de salto ya se puso al llegar a la T */
   hJumpPose?: boolean;
   /** HURACÁN: llegó a la T con los cuadros de golpes-8 (hay hoja especial) y si ya está en el cuadro 2 */
   hPoseOk?: boolean;
   hStage2?: boolean;
-  /** (18-11-2026) HURACÁN: carrera a la T (0 no, 1 corriendo, 2 llegó), la esfera ya se desarmó, la hoja del tornado ya se precargó */
+  /** HURACÁN: carrera a la T (0 no, 1 corriendo, 2 llegó), la esfera ya se desarmó, la hoja del tornado ya se precargó */
   hMove?: number;
-  /** (21-11-2026) HURACÁN: instante (t del guion) de la última sombra de la carrera a la T y cuántas van */
+  /** HURACÁN: instante (t del guion) de la última sombra de la carrera a la T y cuántas van */
   hGhostT?: number;
   hGhosts?: number;
   hBroke?: boolean;
@@ -171,7 +171,7 @@ export interface DuelState {
 /** Personaje en coordenadas lógicas de cancha (x = profundidad, y = lateral). */
 export interface Actor {
   ch: Character;
-  /** (25-11-2026) profundidad extra (placeActor): tu personaje sobre el oscurecido de la guía del nivel 1 */
+  /** profundidad extra (placeActor): tu personaje sobre el oscurecido de la guía del nivel 1 */
   depthBoost?: number;
   x: number;
   y: number;
@@ -180,7 +180,7 @@ export interface Actor {
   stun: number;
   /** hasta este instante (time.now) su 'stun' es solo un empujón leve (golpe cargado al máximo): sin estrellas */
   softUntil?: number;
-  /** (09-12-2026) hasta este instante (time.now) está aturdido por el ESPECIAL o la ULTI (su mascota se queda en el cuadro 4 de SORPRENDIDO) */
+  /** hasta este instante (time.now) está aturdido por el ESPECIAL o la ULTI (su mascota se queda en el cuadro 4 de SORPRENDIDO) */
   powerStunUntil?: number;
   /** 1 = normal; 0 = desaparecido (teleport) */
   warp: number;
@@ -200,7 +200,7 @@ export interface Actor {
   shadowMoved?: boolean;
   squat?: number;
   /**
-   * (25-11-2026, docs/ANALISIS-PRECISION-GOLPES.md P5) SOLO DIBUJO: tras un salto al instante hasta la pelota (snapToBall, dashBall) el
+   * SOLO DIBUJO: tras un salto al instante hasta la pelota (snapToBall, dashBall) el
    * sprite se dibuja corrido `dx`/`dy` hacia donde estaba y llega a su sitio en `ms` (el frame de impacto de la raqueta). La posición
    * lógica ya saltó: no cambia el alcance ni el golpe.
    */
@@ -209,7 +209,7 @@ export interface Actor {
   dust?: { x: number; y: number; at: number; acc: number; last: number; dir: 1 | -1 };
 }
 /**
- * (10-12-2026) una MASCOTA que sigue a su dueño en el partido: la tuya ('player') y, online 1v1, la del rival ('bot', llega en opponent.mascota).
+ * una MASCOTA que sigue a su dueño en el partido: la tuya ('player') y, online 1v1, la del rival ('bot', llega en opponent.mascota).
  * La del rival va a SU derecha, que en esta pantalla es la izquierda (-y), igual que en su teléfono visto en espejo.
  */
 export type PetFollow = {

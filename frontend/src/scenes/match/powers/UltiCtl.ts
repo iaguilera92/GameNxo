@@ -1,11 +1,11 @@
 /**
- * TEMA: la ULTI EN JUEGO (paso 9): quién la lanzó y a quién (ultiStart, ultiOwner, ultiVictim, ultiLanded, ultiSeenAt), sin ULTI contra ULTI
- *       (ultiBlocked), cuándo se libera (ultiTick, ultiHit, ultiRecovered: suelta el atenuado 'ulti' del árbitro), la aceptación de la del rival
- *       online (ultiAcceptRemote), el aturdido largo (ultiStunOn), la ULTI del rival bot y del compañero (botUlti, allyUlti) y su reinicio al
- *       empezar el punto (resetPointUlti). Movido tal cual desde MatchScene.ts.
+ * TEMA: la ULTI EN JUEGO: quién la lanzó y a quién (ultiStart, ultiOwner, ultiVictim, ultiLanded, ultiSeenAt), sin ULTI contra ULTI
+ * (ultiBlocked), cuándo se libera (ultiTick, ultiHit, ultiRecovered: suelta el atenuado 'ulti' del árbitro), la aceptación de la del rival
+ * online (ultiAcceptRemote), el aturdido largo (ultiStunOn), la ULTI del rival bot y del compañero (botUlti, allyUlti) y su reinicio al
+ * empezar el punto (resetPointUlti). Movido tal cual desde MatchScene.ts.
  * NO HACE: armar / lanzar / la carrera / el impacto del INFERNO (InfernoCtl), la LEGENDARIA (LegendCtl), los impactos del ESPECIAL y la ULTI
- *          (fireImpact, playerImpact, allyImpact siguen en la escena: son de los dos poderes), la cinemática (m.cine, compartida), las
- *          banderas del golpe en vuelo (infernoFlight…: paso 10).
+ * (fireImpact, playerImpact, allyImpact siguen en la escena: son de los dos poderes), la cinemática (m.cine, compartida), las
+ * banderas del golpe en vuelo (infernoFlight…: paso 10).
  * ESTADO PROPIO (private): ultiSeenAt; públicos (la escena los usa por reenvío): ultiOwner, ultiVictim, ultiLanded.
  * ESCRIBE COMPARTIDO: el aturdido del que la recibe, la pelota (bot / compañero), m.inferno; los controles por el árbitro ('ulti').
  * LEE: m.player, m.bot, m.ally, m.ball, m.cineLock, m.infernoFlight…
@@ -47,14 +47,14 @@ export class UltiCtl {
     const sprites = spritesIn(a.ch);
     const dashSt = { sound: false };
     infernoSound.charge(this.m);
-    showInfernoGaze(this.m, INFERNO_CINE.hitAtMs - GAZE_END_BEFORE_HIT_MS, this.m.gazeY(), this.m.skinOf(a), el);
+    showInfernoGaze(this.m, INFERNO_CINE.hitAtMs - GAZE_END_BEFORE_HIT_MS, this.m.smashImpact.gazeY(), this.m.skinOf(a), el);
     this.m.ghosts.setLook(INFERNO_LOOK[el].ghostTint, INFERNO_LOOK[el].ghostRamp, this.m.doubles);
     this.m.cine.start({
       profile: infernoCine(el),
       freeze: this.m.freezeSprites(),
       executor: sprites,
       leadMs: 0,
-      focus: () => this.m.cineFocus(a),
+      focus: () => this.m.smashImpact.cineFocus(a),
       onCancel: () => {
         a.ch.infernoRelease();
         a.ch.setCharging(false);
@@ -63,24 +63,24 @@ export class UltiCtl {
       onFrame: (e) => {
         if (e >= INFERNO_CINE.hitAtMs - INFERNO_PRE_MS) a.ch.infernoPre();
         if (e < INFERNO.dash.fromMs) return;
-        this.m.infernoDashStep(e, a, from, to, sprites, dashSt, el);
+        this.m.smashImpact.infernoDashStep(e, a, from, to, sprites, dashSt, el);
       },
       onHit: () => {
-        const at = el === 'default' ? from : to; // (cambio 984) ULTI DEFAULT: no avanza (la pelota llegó a él)
+        const at = el === 'default' ? from : to; // ULTI DEFAULT: no avanza (la pelota llegó a él)
         a.x = at.x;
         a.y = at.y;
         a.ch.setCharging(false); // suelta la pose de espera: el golpe sigue desde la raqueta atrás
         this.m.ghosts.end();
         if (this.m.phase === 'rally' && this.m.lastHitter !== 'player' && a.stun <= 0) {
           const m2 = { ...this.m.ball.s, x: mirrorX(this.m.ball.s.x), vx: -this.m.ball.s.vx };
-          this.m.applyAllyShot(brain.planShot(m2, { playerX: mirrorX(this.m.bot.x), playerY: this.m.bot.y, botX: mirrorX(a.x), botY: a.y }, true), true);
+          this.m.doublesCtl.applyAllyShot(brain.planShot(m2, { playerX: mirrorX(this.m.bot.x), playerY: this.m.bot.y, botX: mirrorX(a.x), botY: a.y }, true), true);
         } else a.ch.infernoRelease();
       },
     });
     return true;
   }
   /**
-   * (21-11-2026, usuario) NO HAY ULTI CONTRA ULTI: la que se lanza primero queda "en juego" (`ultiOwner`) y la ULTI del otro lado queda
+   * NO HAY ULTI CONTRA ULTI: la que se lanza primero queda "en juego" (`ultiOwner`) y la ULTI del otro lado queda
    * BLOQUEADA hasta que el golpe llega (`ultiLanded`) y quien lo recibió recupera su raqueta y deja el aturdido (`ultiVictim`). Se reinicia
    * en cada punto. Ver ultiStart / ultiBlocked / ultiTick.
    */
@@ -91,10 +91,10 @@ export class UltiCtl {
   private ultiSeenAt = 0;
   /** Empieza una ULTI (la lanza `owner`): desde ya el otro lado no puede lanzar la suya (`victim` = quien la va a recibir). */
   ultiStart(owner: Who, victim: Actor) {
-    ensureElementFx(this.m); // (02-12-2026, rendimiento) texturas de viento / hielo listas antes del golpe
+    ensureElementFx(this.m); // texturas de viento / hielo listas antes del golpe
     // La ULTI anula un ESPECIAL que viene hacia quien la activa. Antes quedaban humo, rayos o la pelota elemental
     // del SMASH durante la concentración y se mezclaban con la cinemática de la ULTI.
-    const returningSmash = this.m.ball.power && !this.m.infernoFlight
+    const returningSmash = this.m.ball.power && !this.m.shot.infernoFlight
       && ((owner === 'player' && this.m.lastHitter === 'bot') || (owner === 'bot' && this.m.lastHitter === 'player'));
     if (returningSmash) {
       this.m.ball.setPower(false);
@@ -103,7 +103,7 @@ export class UltiCtl {
       this.m.ball.quietFx = false;
       this.m.smoke.clear();
       this.m.elementFx.clear();
-      this.m.superFlight = false;
+      this.m.shot.superFlight = false;
     }
     this.ultiOwner = owner;
     this.ultiVictim = victim;
@@ -134,10 +134,10 @@ export class UltiCtl {
   /** Cada fotograma: la ULTI en juego se libera sola si su golpe no llegó a nadie (fuera, rebote…) o ya se recuperó la raqueta. */
   ultiTick() {
     if (!this.ultiOwner) {
-      this.m.ui.release('ulti'); // terminó la ULTI: los controles vuelven a su opacidad (paso 7, C: la que pidan los demás)
+      this.m.ui.release('ulti'); // terminó la ULTI: los controles vuelven a su opacidad
       return;
     }
-    if (this.m.cineLock || this.m.infernoFlight) this.ultiSeenAt = this.m.time.now;
+    if (this.m.cineLock || this.m.shot.infernoFlight) this.ultiSeenAt = this.m.time.now;
     else if (this.ultiLanded) {
       if (this.ultiRecovered()) this.ultiOwner = null;
     } else if (this.m.time.now - this.ultiSeenAt > 1000) this.ultiOwner = null;
@@ -150,7 +150,7 @@ export class UltiCtl {
   ultiAcceptRemote(): boolean {
     if (this.ultiOwner !== 'player') return true;
     if (this.m.net?.role === 'host' || !this.m.cineLock) return false;
-    if (this.m.legend) this.m.legendCancel();
+    if (this.m.legendCtl.legend) this.m.legendCtl.legendCancel();
     else this.m.cine.cancel();
     this.ultiOwner = null;
     return true;
@@ -158,16 +158,16 @@ export class UltiCtl {
   /** ULTI de RAYO / VIENTO: el aturdido lleva encima su efecto (electrocutado / remolino) mientras dura. */
   ultiStunOn(a: Actor, ms: number) {
     this.ultiHit(a); // el golpe de la ULTI llegó: la del otro lado se habilita cuando `a` recupere la raqueta
-    ultiStunFx(this.m, this.m.infernoEl, () => {
+    ultiStunFx(this.m, this.m.shot.infernoEl, () => {
       if (a.vanished || a.launched) return null; // ya salió volando: su efecto de aturdido se va con él
       const f = project(a.x, a.y);
       return { x: f.sx, y: f.sy, headY: this.m.headPos(a).y };
     }, ms);
   }
-  /** (paso 4) reinicio: ULTI / INFERNO: libres otra vez, sin vuelo ni víctima, controles con su opacidad normal. Antes, líneas de startPoint (mismo orden, mismo lugar). */
+  /** reinicio: ULTI / INFERNO: libres otra vez, sin vuelo ni víctima, controles con su opacidad normal. Antes, líneas de startPoint (mismo orden, mismo lugar). */
   resetPointUlti() {
     this.m.inferno.onPointStart();
-    this.m.infernoFlight = false;
+    this.m.shot.infernoFlight = false;
     this.ultiOwner = null; // punto nuevo: las dos ULTIS vuelven a estar libres
     this.m.ui.release('ulti');
     this.ultiVictim = null;
@@ -178,9 +178,9 @@ export class UltiCtl {
    * INFERNO (mirada, energía, desplazamiento con sombras) y luego el golpe con la esfera de fuego. true = la lanzó
    * (el golpe lo da la cinemática al terminar).
    */
-  /** `force` (27-11-2026, nivel 6 guiado): la lanza sí o sí (sin desbloqueo, sin su decisión ni el bloqueo de ULTI contra ULTI) */
+  /** `force`: la lanza sí o sí (sin desbloqueo, sin su decisión ni el bloqueo de ULTI contra ULTI) */
   botUlti(s: BallState, force = false): boolean {
-    if (!force && !this.m.botAbilityUnlocked('ulti')) return false;
+    if (!force && !this.m.botDriver.botAbilityUnlocked('ulti')) return false;
     if (this.m.cineLock || this.m.phase !== 'rally' || this.m.serveLock) return false; // sin ULTI en el resto del saque
     if (!force && this.ultiBlocked('bot')) return false; // sin ULTI contra ULTI: tu ULTI salió primero y el rival espera a recuperar la raqueta
     const bt = this.m.bot;
@@ -193,7 +193,7 @@ export class UltiCtl {
     this.m.rivalChargeT = 0;
     this.m.rivalChargeFx(0);
     this.m.rivalChargeSprite.hide();
-    const skin = this.m.skinOf(bt); // (19-11-2026) el personaje de ESTE rival (en el 2v2 los dos rivales son distintos)
+    const skin = this.m.skinOf(bt); // el personaje de ESTE rival (en el 2v2 los dos rivales son distintos)
     const el: InfernoElement = this.m.botKit.inferno; // su kit (ai/botKit.ts): Mai = hielo, Nxo = fuego
     const from = { x: bt.x, y: bt.y };
     // se acerca a la pelota durante el desplazamiento (como el jugador), sin salir de su zona
@@ -204,7 +204,7 @@ export class UltiCtl {
     const D = INFERNO.dash;
     const dashSt = { sound: false };
     infernoSound.charge(this.m);
-    showInfernoGaze(this.m, INFERNO_CINE.hitAtMs - GAZE_END_BEFORE_HIT_MS, this.m.gazeY(), skin, el);
+    showInfernoGaze(this.m, INFERNO_CINE.hitAtMs - GAZE_END_BEFORE_HIT_MS, this.m.smashImpact.gazeY(), skin, el);
     this.m.ghosts.setLook(INFERNO_LOOK[el].ghostTint, INFERNO_LOOK[el].ghostRamp, this.m.doubles);
     // 2v2 online (host): el compañero ve la misma cinemática del bot (mismo guion; la posición final va en `tx` / `ty`)
     if (this.m.net2host) this.m.net?.sendAction('inferno-cine', { a: this.m.rivalActors.indexOf(bt) + 1, x: from.x, y: from.y, tx: to.x, ty: to.y, ms: INFERNO_CINE.hitAtMs, power: el });
@@ -213,7 +213,7 @@ export class UltiCtl {
       freeze: this.m.doubles ? this.m.freezeSprites() : [...sprites, ...spritesIn(this.m.player.ch)],
       executor: sprites,
       leadMs: 0,
-      focus: () => this.m.cineFocus(bt),
+      focus: () => this.m.smashImpact.cineFocus(bt),
       onCancel: () => {
         bt.ch.infernoRelease();
         bt.ch.setCharging(false);
@@ -222,15 +222,15 @@ export class UltiCtl {
       onFrame: (e) => {
         if (e >= INFERNO_CINE.hitAtMs - INFERNO_PRE_MS) bt.ch.infernoPre();
         if (e < D.fromMs) return;
-        this.m.infernoDashStep(e, bt, from, to, sprites, dashSt, el);
+        this.m.smashImpact.infernoDashStep(e, bt, from, to, sprites, dashSt, el);
       },
       onHit: () => {
-        const at = el === 'default' ? from : to; // (cambio 984) ULTI DEFAULT: no avanza (la pelota llegó a él)
+        const at = el === 'default' ? from : to; // ULTI DEFAULT: no avanza (la pelota llegó a él)
         bt.x = at.x;
         bt.y = at.y;
         bt.ch.setCharging(false); // suelta la pose de espera: el golpe sigue desde la raqueta atrás
         this.m.ghosts.end();
-        if (this.m.phase === 'rally' && this.m.lastHitter !== 'bot' && bt.stun <= 0) this.m.botHit(true, el);
+        if (this.m.phase === 'rally' && this.m.lastHitter !== 'bot' && bt.stun <= 0) this.m.botDriver.botHit(true, el);
         else bt.ch.infernoRelease();
       },
     });

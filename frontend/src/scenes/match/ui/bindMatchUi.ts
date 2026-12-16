@@ -1,7 +1,7 @@
 /**
- * TEMA: el ENLACE del árbitro de interfaz con los objetos de un partido (paso 7, cambio 980): cómo se muestra / oculta y cómo cambia de
- *       opacidad cada elemento (marcador, joystick, DEFENSIVO, ESPECIAL, los dos saques, emotes, RENDIRSE, AUTO, barra del COMBO, la franja de
- *       los controles y el grupo "pruebas"). Es el único sitio, fuera de UiArbiter.ts, que toca su visibilidad y su opacidad.
+ * TEMA: el ENLACE del árbitro de interfaz con los objetos de un partido: cómo se muestra / oculta y cómo cambia de
+ * opacidad cada elemento (marcador, joystick, DEFENSIVO, ESPECIAL, los dos saques, emotes, RENDIRSE, AUTO, barra del COMBO, la franja de
+ * los controles y el grupo "pruebas"). Es el único sitio, fuera de UiArbiter.ts, que toca su visibilidad y su opacidad.
  * NO HACE: decidir nada (lo decide UiArbiter con los pedidos de cada fuente).
  * ESTADO PROPIO (private): ninguno.
  * ESCRIBE COMPARTIDO: setVisible / setAlpha (setHidden / setDim del joystick) de esos objetos, solo cuando el árbitro lo pide.

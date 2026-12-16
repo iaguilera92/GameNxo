@@ -29,10 +29,10 @@ import type { Who } from '../../types';
 import { HALF_W, Y_MIN, Y_MAX } from '../../lane';
 
 export class L6 {
-  // (paso 6) el SMASH guiado compartido con el nivel 5 (levels/SmashFlow.ts)
+  // el SMASH guiado compartido con el nivel 5 (levels/SmashFlow.ts)
   constructor(private readonly m: MatchScene, private readonly sf: SmashFlow, private readonly gs: GuideShared) {}
 
-  // ---------------------------------------------------------------- NIVEL 6 GUIADO (27-11-2026, usuario)
+  // ---------------------------------------------------------------- NIVEL 6 GUIADO
   /**
    * El partido empieza 2-2 (tu ULTI ya con 2 de 3 cargas). P1 = GANA 1 PUNTO usando DEFENSIVO o ESPECIAL (si no, se repite): cuenta (3-2) y la
    * ULTI queda lista. P2 = sacas; el rival devuelve a tu T y la pelota se para: vas a ella, reloj con ULTI DISPONIBLE / PRIMERO DEBES JUNTAR
@@ -57,13 +57,13 @@ export class L6 {
 
   /** P2: el zoom al rival aturdido (pausa de 3 s) */
   g6Zoom() {
-    return this.g6Point() === 1 && (this.g6St === 'ufly' || this.g6St === 'stunp'); // (27-11-2026, usuario) el zoom empieza antes del impacto
+    return this.g6Point() === 1 && (this.g6St === 'ufly' || this.g6St === 'stunp'); // el zoom empieza antes del impacto
   }
 
-  /** (paso 7, B) por el árbitro ('guide:l6'): sin guardar si estaba oculta (antes g6UiHidden) */
+  /** por el árbitro ('guide:l6'): sin guardar si estaba oculta (antes g6UiHidden) */
   private g6HideUi(hide: boolean) {
     if (this.m.ui.has('guide:l6') === hide) return;
-    this.m.duelHideButtons(hide); // RENDIRSE, EMOTES y AUTO
+    this.m.duelCtl.duelHideButtons(hide); // RENDIRSE, EMOTES y AUTO
     if (hide) this.m.ui.set('guide:l6', { joystick: false, dash: false, smash: false });
     else this.m.ui.release('guide:l6');
   }
@@ -98,9 +98,9 @@ export class L6 {
     return this.m.score.played as 0 | 1 | 2;
   }
 
-  /** P2: se juega pero no suma al marcador (con el 3-2 terminaría el partido). (27-11-2026, usuario) el P3 (la ULTI del rival) sí suma: 3-3 */
+  /** P2: se juega pero no suma al marcador (con el 3-2 terminaría el partido). el P3 (la ULTI del rival) sí suma: 3-3 */
   g6Practice() {
-    // (27-11-2026, usuario) desde 0-0 todos los puntos guiados suman (P1, P2 y P3: 3-0) y el P4 cierra 4-0
+    // desde 0-0 todos los puntos guiados suman (P1, P2 y P3: 3-0) y el P4 cierra 4-0
     return false;
   }
 
@@ -119,7 +119,7 @@ export class L6 {
 
   g6Reset() {
     if (this.g6St === 'stunp') {
-      this.m.setSlowMo(1); // (27-11-2026) la cámara lenta del aturdido no pasa al punto siguiente
+      this.m.setSlowMo(1); // la cámara lenta del aturdido no pasa al punto siguiente
       for (const sp of spritesIn(this.m.bot.ch)) if (sp.anims) sp.anims.timeScale = 1;
       this.m.ball.sprite.setAlpha(1);
       this.m.ball.shadow.setAlpha(1);
@@ -137,7 +137,7 @@ export class L6 {
     this.g6Vel = null;
     this.g6Released = false;
     this.g6HideUi(false);
-    // (27-11-2026) los botones que se ocultaron sin raqueta (P3) vuelven (paso 7, B: se suelta el pedido; vuelven si nadie más los oculta)
+    // los botones que se ocultaron sin raqueta (P3) vuelven
     this.m.ui.release('guide:l6racket');
     const q = this.g6AlertQ;
     this.g6AlertQ = [];
@@ -148,7 +148,7 @@ export class L6 {
 
   /** estados en los que al rival lo mueve el guion (no su cerebro) */
   g6BotScripted() {
-    if (this.sf.g6Smash && this.m.phase !== 'rally') return false; // (27-11-2026, usuario) P2 terminado: va a buscar su raqueta
+    if (this.sf.g6Smash && this.m.phase !== 'rally') return false; // P2 terminado: va a buscar su raqueta
     if (this.g6P1Steer() && this.m.lastHitter === 'player') return true; // P1: va a tu saque
     const pt = this.g6Point();
     return pt !== null && pt !== 0 && ['serve', 'fly', 'fed', 'approach', 'uwait', 'ucine', 'ufly', 'stunp', 'smash', 'ret', 'bfly', 'bulti', 'taken', 'rpause', 'rget', 'bret', 'bfed', 'papp', 'pfin'].includes(this.g6St);
@@ -156,7 +156,7 @@ export class L6 {
 
   g6BlockHits(): boolean {
     const pt = this.g6Point();
-    if (pt === 0 && this.g6P1Steer() && this.m.lastHitter === 'player') return true; // (27-11-2026) P1: tu saque lo devuelve el guion (junto a la pelota)
+    if (pt === 0 && this.g6P1Steer() && this.m.lastHitter === 'player') return true; // P1: tu saque lo devuelve el guion (junto a la pelota)
     if (pt === null || pt === 0) return false;
     if (this.g6St === 'ret') return this.m.lastHitter === 'player'; // tu RESTO del saque del rival
     if (this.g6St === 'bulti') return !(this.g6Aimed && this.m.lastHitter === 'bot'); // SU ULTI te llega (te aturde y te quita la raqueta)
@@ -185,7 +185,7 @@ export class L6 {
     this.g6Hold = null;
     this.g6Pin = null;
     this.g6St = 'ucine';
-    if (!this.m.tryInferno()) this.m.startInferno({ x: pl.x, y: pl.y });
+    if (!this.m.infernoCtl.tryInferno()) this.m.infernoCtl.startInferno({ x: pl.x, y: pl.y });
   }
 
   /** aviso LA ULTI TE ATURDE… (se quita al pedir ¡RECOGE TU RAQUETA!) */
@@ -212,20 +212,20 @@ export class L6 {
     }
     // ---------------- P1: punto libre (con DEFENSIVO o ESPECIAL)
     if (pt === 0) {
-      // (27-11-2026, usuario) DESCONCENTRACIÓN (el peloteo duró demasiado): pierdes el punto y el tutorial sigue (no se repite)
+      // DESCONCENTRACIÓN (el peloteo duró demasiado): pierdes el punto y el tutorial sigue (no se repite)
       if (this.m.phase === 'rally' && !this.m.serving && this.m.rallyRemaining === 0 && !this.g6Desc) {
         this.g6Desc = true;
-        this.m.pointTo('bot', 'DESCONCENTRACIÓN', '#ff9aa3');
+        this.m.pointsCtl.pointTo('bot', 'DESCONCENTRACIÓN', '#ff9aa3');
         return '';
       }
-      // (27-11-2026, usuario) el rival SIEMPRE alcanza y responde tu saque (antes a veces no llegaba)
+      // el rival SIEMPRE alcanza y responde tu saque (antes a veces no llegaba)
       if (this.m.lastHitter === 'bot') this.g6Returned = true;
       if (this.g6P1Steer() && this.m.lastHitter === 'player') {
         const bt = this.m.bot;
         let hit = false;
-        if (this.m.serving) this.m.steerBotToBall(); // el saque aún en el aire: va a su sitio
+        if (this.m.serving) this.m.botDriver.steerBotToBall(); // el saque aún en el aire: va a su sitio
         else {
-          // (27-11-2026, usuario) ya botó: SUBE hacia la pelota (va a ella, no a un punto calculado) y golpea solo con la pelota junto a él
+          // ya botó: SUBE hacia la pelota (va a ella, no a un punto calculado) y golpea solo con la pelota junto a él
           const tx = clamp(s.x + 18, B_X[0], B_X[1]);
           const ty = clamp(s.y + (s.y > bt.y ? -14 : 14), Y_MIN, Y_MAX);
           const dx = tx - bt.x;
@@ -237,7 +237,7 @@ export class L6 {
             bt.y += (dy / d) * step;
           }
           this.m.botRun = { on: d > 2, dirX: Math.sign(dy) };
-          const close = this.m.reachDist(bt, s) <= HIT_RANGE * 0.35 && s.z <= HIT_MAX_Z * 1.2; // (27-11-2026, usuario) más cerca de la pelota al golpear
+          const close = this.m.reachDist(bt, s) <= HIT_RANGE * 0.35 && s.z <= HIT_MAX_Z * 1.2; // más cerca de la pelota al golpear
           // se le pasa (o ya botó 2 veces): se coloca junto a ella y golpea igual
           const late = s.x > bt.x + 8 || this.m.bounces >= 2;
           if (late && !close) {
@@ -248,9 +248,9 @@ export class L6 {
         }
         if (hit) {
           this.gs.g4Unfreeze();
-          // (27-11-2026, usuario) su PRIMER golpe (el resto de tu saque) nunca falla: golpe seguro, alto sobre la red y dentro de tu campo
+          // su PRIMER golpe (el resto de tu saque) nunca falla: golpe seguro, alto sobre la red y dentro de tu campo
           this.m.botHitsPoint++; // cuenta para su fallo a propósito del golpe 3 a 5
-          this.m.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * rand(0.55, 0.8), ty: LAT_C + rand(-0.5, 0.5) * HALF_W * 0.7, speed: SHOT_SPEED * 0.95, kind: 'normal', margin: 24, intent: 'normal', quality: 1 }, false, 'fire');
+          this.m.botDriver.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * rand(0.55, 0.8), ty: LAT_C + rand(-0.5, 0.5) * HALF_W * 0.7, speed: SHOT_SPEED * 0.95, kind: 'normal', margin: 24, intent: 'normal', quality: 1 }, false, 'fire');
           this.gs.spLate = false;
           this.g6Returned = true;
         }
@@ -262,7 +262,7 @@ export class L6 {
       // P3: saca el rival (limpio) y lo respondes
       if (this.m.server === 'bot' && this.m.phase === 'serve' && this.m.serveCtl.state === 'POSITIONING' && now - this.g6At >= 1400) {
         this.m.botPlan.pressAt = Math.max(0, SERVE.tossVz / GRAVITY - this.m.bot.ch.serveContactDelay());
-        this.m.beginToss('normal');
+        this.m.serveFlow.beginToss('normal');
       }
       if (this.m.phase === 'rally' && !this.m.serving && this.m.lastHitter === 'player') this.g6St = 'bfly';
       else return SP_TEXT.returnServe;
@@ -270,9 +270,9 @@ export class L6 {
     if (this.m.phase !== 'rally') return '';
     // ---------------- P2: tu ULTI
     if (pt === 1) {
-      if (this.g6St === 'fly' && this.m.lastHitter === 'player' && this.m.steerBotToBall()) {
+      if (this.g6St === 'fly' && this.m.lastHitter === 'player' && this.m.botDriver.steerBotToBall()) {
         this.gs.g4Unfreeze();
-        this.m.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * 0.538, ty: LAT_C, speed: SHOT_SPEED, kind: 'normal', margin: 14, intent: 'normal', quality: 1 }, false, 'fire');
+        this.m.botDriver.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * 0.538, ty: LAT_C, speed: SHOT_SPEED, kind: 'normal', margin: 14, intent: 'normal', quality: 1 }, false, 'fire');
         this.m.lastHitter = 'bot';
         this.gs.spLate = false;
         this.g6St = 'fed';
@@ -284,7 +284,7 @@ export class L6 {
       }
       if (this.g6St === 'approach') {
         this.g6Freeze();
-        // (27-11-2026, usuario) recién con la pelota bien junto a ti (más al centro; antes, viniendo de arriba, quedaba bajo tus pies)
+        // recién con la pelota bien junto a ti (más al centro; antes, viniendo de arriba, quedaba bajo tus pies)
         if (this.m.reachDist(pl, s) > HIT_RANGE * 0.5) return SP_TEXT.lobGo;
         this.g6St = 'uwait';
         this.g6Hold = { x: s.x, y: s.y, z: Math.max(30, s.z) };
@@ -304,7 +304,7 @@ export class L6 {
         this.m.smashBtn.setMeter(this.m.inferno.charge, INFERNO.pointsToCharge);
         this.m.smashBtn.setInferno(true);
         this.g6Clock?.destroy();
-        this.g6Clock = this.m.guideClock(G6_CLOCK_MS, this.m.scale.height * G6_INFO_Y + 110); // (27-11-2026, usuario) más arriba: no tapa al jugador
+        this.g6Clock = this.m.guideClock(G6_CLOCK_MS, this.m.scale.height * G6_INFO_Y + 110); // más arriba: no tapa al jugador
       }
       if (this.g6St === 'uwait') {
         this.g6Freeze();
@@ -312,25 +312,25 @@ export class L6 {
         if (now - this.g6At > 300) pl.ch.freezePose();
         const ready = now - this.g6At >= G6_CLOCK_MS;
         if (ready && this.m.inferno.armed) this.g6Fire();
-        else if (now - this.g6At >= G6_CLOCK_MS + L2_DEF_AUTO_MS && this.m.armInferno()) this.g6Fire(); // 15 s: sale sola
+        else if (now - this.g6At >= G6_CLOCK_MS + L2_DEF_AUTO_MS && this.m.infernoCtl.armInferno()) this.g6Fire(); // 15 s: sale sola
         else return ready ? G6_TEXT.use : G6_TEXT.info;
         return '';
       }
-      if (this.g6St === 'ucine' && this.m.lastHitter === 'player' && (this.m.infernoFlight || this.m.ball.power)) {
+      if (this.g6St === 'ucine' && this.m.lastHitter === 'player' && (this.m.shot.infernoFlight || this.m.ball.power)) {
         // tu ULTI va DERECHO al rival: lo aturde y pierde la raqueta (no te la puede devolver)
-        aimShot(s, Math.min(this.m.bot.x - 70, COURT.right - 90), this.m.bot.y, SHOT_SPEED * 1.5, 10); // (27-11-2026, usuario) bota dentro de la cancha y luego le pega
+        aimShot(s, Math.min(this.m.bot.x - 70, COURT.right - 90), this.m.bot.y, SHOT_SPEED * 1.5, 10); // bota dentro de la cancha y luego le pega
         this.g6St = 'ufly';
         this.m.tutMission('tUlti');
       }
-      // (27-11-2026, usuario) la ULTI no le pegaba (pasaba alta o él se movía): el rival quieto y, al llegarle, lo golpea sí o sí
-      if (this.g6St === 'ufly' && this.m.lastHitter === 'player' && (this.m.infernoFlight || this.m.ball.power) && (this.m.reachDist(this.m.bot, s) <= HIT_RANGE * 0.7 || s.x >= this.m.bot.x + 5)) {
-        s.z = Math.max(s.z, G6_IMPACT_Z); // (27-11-2026, usuario) el impacto, en el cuerpo (no en los pies)
-        this.m.fireImpact();
+      // la ULTI no le pegaba (pasaba alta o él se movía): el rival quieto y, al llegarle, lo golpea sí o sí
+      if (this.g6St === 'ufly' && this.m.lastHitter === 'player' && (this.m.shot.infernoFlight || this.m.ball.power) && (this.m.reachDist(this.m.bot, s) <= HIT_RANGE * 0.7 || s.x >= this.m.bot.x + 5)) {
+        s.z = Math.max(s.z, G6_IMPACT_Z); // el impacto, en el cuerpo (no en los pies)
+        this.m.smashImpact.fireImpact();
       }
       if (this.g6St === 'ufly' && this.m.lastHitter === 'bot') {
-        // (27-11-2026, usuario) le llegó tu ULTI: aturdido y con la raqueta en el suelo. Todo en pausa 3 s (reloj) y la cámara se acerca a él
+        // le llegó tu ULTI: aturdido y con la raqueta en el suelo. Todo en pausa 3 s (reloj) y la cámara se acerca a él
         if (this.m.bot.racket) this.m.tutMission('tRacket');
-        // (27-11-2026, usuario) CÁMARA LENTA (los 4 s del reloj): se ve el aturdido sin raqueta, la raqueta volando y la pelota subiendo sobre
+        // CÁMARA LENTA (los 4 s del reloj): se ve el aturdido sin raqueta, la raqueta volando y la pelota subiendo sobre
         // él; la pelota se queda en lo más alto hasta que termina el reloj (tiempo real: performance.now)
         this.g6St = 'stunp';
         this.g6Hold = null;
@@ -340,11 +340,11 @@ export class L6 {
         this.g6At = performance.now();
         this.m.setSlowMo(G6_SLOW);
         this.g6Clock?.destroy();
-        this.g6Clock = undefined; // (27-11-2026, usuario) primero se ve el IMPACTO (2 s, sin oscuro); luego el texto y el reloj
+        this.g6Clock = undefined; // primero se ve el IMPACTO (2 s, sin oscuro); luego el texto y el reloj
       }
       if (this.g6St === 'stunp') {
         this.g6HideUi(true);
-        // (27-11-2026, usuario) la pelota opaca (lo que importa es el rival aturdido y la raqueta en el suelo)
+        // la pelota opaca (lo que importa es el rival aturdido y la raqueta en el suelo)
         this.m.ball.sprite.setAlpha(0.35);
         this.m.ball.shadow.setAlpha(0.15);
         // la pelota sube en cámara lenta y se queda en lo más alto (sin congelar el sprite del rival: se ve su aturdido sin raqueta)
@@ -354,7 +354,7 @@ export class L6 {
         }
         const el0 = performance.now() - this.g6At;
         if (this.g6Hold && el0 >= G6_IMPACT_MS + G6_STUN_MS - G6_BALL_EARLY_MS) {
-          // (27-11-2026, usuario) 1 s antes del final la pelota vuelve a andar (cámara lenta): al terminar el zoom ya va en camino
+          // 1 s antes del final la pelota vuelve a andar (cámara lenta): al terminar el zoom ya va en camino
           Object.assign(s, this.g6Hold, this.g6Vel ?? {});
           this.g6Hold = null;
           this.g6Vel = null;
@@ -365,7 +365,7 @@ export class L6 {
           s.vx = s.vy = s.vz = 0;
         }
         this.m.bot.stun = Math.max(this.m.bot.stun, this.g6BotStun);
-        // (27-11-2026, usuario) las estrellas del aturdido (su animación en bucle) aún más lentas en el zoom
+        // las estrellas del aturdido (su animación en bucle) aún más lentas en el zoom
         for (const sp of spritesIn(this.m.bot.ch)) if (sp.anims) sp.anims.timeScale = G6_STARS_K;
         pl.ch.freezePose();
         const el = performance.now() - this.g6At;
@@ -376,7 +376,7 @@ export class L6 {
         this.m.ball.sprite.setAlpha(1);
         this.m.ball.shadow.setAlpha(1);
         for (const sp of spritesIn(this.m.bot.ch)) if (sp.anims) sp.anims.timeScale = 1;
-        // (27-11-2026, usuario) ya no está aturdido: se queda sin raqueta (no la recoge en este punto)
+        // ya no está aturdido: se queda sin raqueta (no la recoge en este punto)
         this.m.bot.stun = 0;
         this.m.bot.ch.endStun();
         // sigue: su globo flojo vuelve a ti y haces el SMASH del círculo (los pasos del nivel 5)
@@ -405,12 +405,12 @@ export class L6 {
         this.sf.g5RemBall = null;
       }
       if (this.g6St === 'smash' && this.sf.g5St === 'done' && this.m.lastHitter === 'player' && this.m.phase === 'rally') {
-        // (27-11-2026, usuario) tras tu SMASH el rival corre tras la pelota SIN raqueta (no la recoge): se ve que no puede responder
-        this.m.steerBotToBall();
+        // tras tu SMASH el rival corre tras la pelota SIN raqueta (no la recoge): se ve que no puede responder
+        this.m.botDriver.steerBotToBall();
         return '';
       }
       if (this.g6St === 'smash' && (this.sf.g5St === 'fed' || (this.sf.g5St === 'go' && !this.m.remateCine))) {
-        // (27-11-2026, usuario) ya sin aturdido y SIN raqueta: corre a su sitio para intentar tu SMASH (no va a buscarla)
+        // ya sin aturdido y SIN raqueta: corre a su sitio para intentar tu SMASH (no va a buscarla)
         const bt = this.m.bot;
         const tx = (B_X[0] + B_X[1]) / 2;
         const ty = this.m.player.y > LAT_C ? LAT_C - 30 : LAT_C + 30;
@@ -434,32 +434,32 @@ export class L6 {
       return '';
     }
     // ---------------- P3: la ULTI del rival
-    if (this.g6St === 'bfly' && this.m.lastHitter === 'player' && this.m.steerBotToBall()) {
+    if (this.g6St === 'bfly' && this.m.lastHitter === 'player' && this.m.botDriver.steerBotToBall()) {
       this.gs.g4Unfreeze();
       this.g6Aimed = false;
       this.g6Pin = { x: pl.x, y: pl.y }; // tú quieto: la recibes
       this.gs.spLate = false;
-      if (!this.m.botUlti(s, true)) this.m.botHit(true, this.m.botKit.inferno);
+      if (!this.m.ultiCtl.botUlti(s, true)) this.m.botDriver.botHit(true, this.m.botKit.inferno);
       this.g6St = 'bulti';
       return '';
     }
     if (this.g6St === 'bulti') {
-      if (!this.g6Aimed && this.m.lastHitter === 'bot' && this.m.infernoFlight) {
+      if (!this.g6Aimed && this.m.lastHitter === 'bot' && this.m.shot.infernoFlight) {
         aimShot(s, clamp(pl.x + 70, COURT.left + 30, NET_X - 60), pl.y, SHOT_SPEED * 1.5, 6);
         this.g6Aimed = true;
       }
-      if (this.g6Aimed && this.m.lastHitter === 'bot' && this.m.infernoFlight && s.x <= pl.x + 30) this.m.playerImpact(); // te alcanza sí o sí
+      if (this.g6Aimed && this.m.lastHitter === 'bot' && this.m.shot.infernoFlight && s.x <= pl.x + 30) this.m.smashImpact.playerImpact(); // te alcanza sí o sí
       if (this.g6Aimed && this.m.lastHitter === 'player') {
         this.g6Pin = null;
         this.g6St = 'taken';
-        this.g6TakenMsg = this.g6Msg(G6_TEXT.taken, G6_RACKET_Y, undefined, true); // (27-11-2026, usuario) cerca del centro (0.45 era muy abajo)
+        this.g6TakenMsg = this.g6Msg(G6_TEXT.taken, G6_RACKET_Y, undefined, true); // cerca del centro (0.45 era muy abajo)
       }
     }
-    // (27-11-2026, usuario) sin raqueta: los botones DEFENSIVO y ESPECIAL no se ven
+    // sin raqueta: los botones DEFENSIVO y ESPECIAL no se ven
     const noR = !!pl.racket;
-    if (noR) this.m.ui.set('guide:l6racket', { dash: false, smash: false }); // (paso 7, B)
+    if (noR) this.m.ui.set('guide:l6racket', { dash: false, smash: false });
     else this.m.ui.release('guide:l6racket');
-    // (27-11-2026, usuario) tu globo flojo va al rival: se PARA antes de que él le pegue (o al terminar tu aturdido)
+    // tu globo flojo va al rival: se PARA antes de que él le pegue (o al terminar tu aturdido)
     if (this.g6St === 'taken') {
       if (!this.g6Hold && (s.x >= this.m.bot.x - 90 || this.m.bounces > 0 || pl.stun <= 0)) {
         this.g6Hold = { x: s.x, y: s.y, z: s.z };
@@ -477,7 +477,7 @@ export class L6 {
         this.g6Pin = { x: pl.x, y: pl.y };
         if (this.g6TakenMsg?.active) this.g6TakenMsg.destroy();
         this.g6Clock?.destroy();
-        this.g6Clock = this.m.guideClock(G6_RACKET_MS, this.m.scale.height * G6_RACKET_Y + 105); // (27-11-2026, usuario) bajo el texto (un poco más arriba)
+        this.g6Clock = this.m.guideClock(G6_RACKET_MS, this.m.scale.height * G6_RACKET_Y + 105); // bajo el texto (un poco más arriba)
         // quieto en el primer cuadro del reposo SIN raqueta hasta que termine el reloj
         pl.ch.endStun();
         pl.ch.setMoving(false, 0);
@@ -507,9 +507,9 @@ export class L6 {
       this.gs.spLate = false;
       this.g6St = 'bret';
     }
-    if (this.g6St === 'bret' && this.m.lastHitter === 'player' && this.m.steerBotToBall()) {
+    if (this.g6St === 'bret' && this.m.lastHitter === 'player' && this.m.botDriver.steerBotToBall()) {
       this.gs.g4Unfreeze();
-      this.m.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * 0.538, ty: LAT_C, speed: SHOT_SPEED * 0.9, kind: 'normal', margin: 18, intent: 'normal', quality: 1 }, false, 'fire');
+      this.m.botDriver.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * 0.538, ty: LAT_C, speed: SHOT_SPEED * 0.9, kind: 'normal', margin: 18, intent: 'normal', quality: 1 }, false, 'fire');
       this.m.lastHitter = 'bot';
       this.gs.spLate = false;
       this.g6St = 'bfed';
@@ -529,7 +529,7 @@ export class L6 {
       if (!this.m.inReach(pl, s, HIT_RANGE * 1.1, Infinity)) return SP_TEXT.lobGo;
       this.g6Hold = null;
       this.gs.g4Unfreeze();
-      this.m.playerHit();
+      this.m.hitsCtl.playerHit();
       // lejos del rival: no la alcanza
       aimShot(s, COURT.right - 70, this.m.bot.y > LAT_C ? COURT.top + 50 : COURT.bottom - 50, SHOT_SPEED * 1.15, 18);
       this.m.ball.setKind('normal');
@@ -565,11 +565,11 @@ export class L6 {
       }
       if (this.g6St === 'bulti' || this.g6St === 'ucine') return true; // su ULTI / la tuya siguen su camino
     }
-    this.m.phase = 'pointover';
-    this.m.faults = 0;
+    this.m.state.setPhase('pointover', 'L6.g6Retry');
+    this.m.state.setFaults(0, 'L6.g6Retry');
     const h0 = this.m.headPos(this.m.player);
     this.m.popText(h0.x, h0.y - 10, pt === 0 && w === 'player' ? 'USA DEFENSIVO O ESPECIAL' : 'REPITAMOS EL PUNTO', '#ffc42e', 34);
-    this.m.time.delayedCall(1300, () => this.m.startPoint(false));
+    this.m.time.delayedCall(1300, () => this.m.pointsCtl.startPoint(false));
     return true;
   }
 

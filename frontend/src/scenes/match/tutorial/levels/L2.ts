@@ -27,10 +27,10 @@ import { Y_MIN, Y_MAX } from '../../lane';
 export class L2 {
   constructor(private readonly m: MatchScene) {}
 
-  /** (25-11-2026) nivel 2: el tiro del bot botó en tu lado; la pausa del DEFENSIVO sale cuando la pelota se levanta */
+  /** nivel 2: el tiro del bot botó en tu lado; la pausa del DEFENSIVO sale cuando la pelota se levanta */
   level2PauseArmed = false;
 
-  /** (25-11-2026, usuario) nivel 2: pelota congelada en el aire (posición y velocidad guardadas) hasta que pulses DEFENSIVO */
+  /** nivel 2: pelota congelada en el aire (posición y velocidad guardadas) hasta que pulses DEFENSIVO */
   l2Freeze: { x: number; y: number; z: number; vx: number; vy: number; vz: number } | null = null;
 
   /** nivel 2: tu personaje quieto (sin joystick) desde el saque hasta usar el DEFENSIVO */
@@ -48,14 +48,14 @@ export class L2 {
   /** cuándo se congeló la pelota del DEFENSIVO (a los L2_DEF_AUTO_MS lo usa solo) */
   l2FreezeAt = 0;
 
-  /** (25-11-2026, usuario) nivel 2, P2: serve = saca el bot; held = su saque quieto en lo alto del bote hasta que le pegas; fly = tu devolución va al bot; fed = el bot te tiró fuerte al otro lado */
+  /** nivel 2, P2: serve = saca el bot; held = su saque quieto en lo alto del bote hasta que le pegas; fly = tu devolución va al bot; fed = el bot te tiró fuerte al otro lado */
   l2Stage: 'serve' | 'held' | 'fly' | 'fed' = 'serve';
 
   l2Hold: { x: number; y: number; z: number } | null = null;
 
   l2ServeAt = 0;
 
-  /** (25-11-2026, usuario) nivel 2, P1: con la pelota en lo más alto del saque, pausa (tú y la pelota) para explicar las 6 zonas del cuadro */
+  /** nivel 2, P1: con la pelota en lo más alto del saque, pausa (tú y la pelota) para explicar las 6 zonas del cuadro */
   /** on = el reloj (1 s, botones bloqueados); wait = pelota quieta arriba hasta que pulses (10 s y sale solo); done = sigue el saque */
   l2AimPause: 'none' | 'on' | 'wait' | 'done' = 'none';
 
@@ -65,7 +65,7 @@ export class L2 {
 
   private l2AimClock?: Phaser.GameObjects.Graphics;
 
-  /** (25-11-2026, usuario) nivel 2, P1: pausa en lo más alto del saque: tú y la pelota congelados, reloj de 1 s con barra circular */
+  /** nivel 2, P1: pausa en lo más alto del saque: tú y la pelota congelados, reloj de 1 s con barra circular */
   l2AimStart(srv: Actor) {
     this.l2AimPause = 'on';
     this.l2AimUntil = this.m.time.now + L2_AIM_PAUSE_MS;
@@ -87,7 +87,7 @@ export class L2 {
       const k = clamp(1 - (this.l2AimUntil - now) / L2_AIM_PAUSE_MS, 0, 1);
       const g = this.l2AimClock;
       if (g) {
-        const cx = this.m.scale.width / 2, cy = this.m.scale.height * (this.m.guideServeLesson() === 'direct' ? L1_CUE_Y : L1_AIM_Y) + 120, r = 34; // debajo del texto (cambio 831: P3 más abajo)
+        const cx = this.m.scale.width / 2, cy = this.m.scale.height * (this.m.guideServeLesson() === 'direct' ? L1_CUE_Y : L1_AIM_Y) + 120, r = 34; // debajo del texto
         g.clear();
         g.fillStyle(0x0a1638, 0.85).fillCircle(cx, cy, r + 6);
         g.lineStyle(4, 0xffffff, 0.35).strokeCircle(cx, cy, r);
@@ -106,9 +106,9 @@ export class L2 {
         this.m.guideNotice = ''; // el mismo texto, pero ahora con la mano en el botón
       }
     } else if (this.l2AimPause === 'wait' && now >= this.l2AimUntil) {
-      // (25-11-2026, usuario) 10 s sin pegarle: el saque directo sale solo
+      // 10 s sin pegarle: el saque directo sale solo
       this.l2AimRelease();
-      this.m.beginSwing();
+      this.m.serveFlow.beginSwing();
     }
   }
 
@@ -124,7 +124,7 @@ export class L2 {
   guidePracticeStep = 0;
 
   /**
-   * (25-11-2026, usuario) NIVEL 2: DEFENSIVO con la pelota QUIETA en el aire: corres (sprint del DASH) hasta ella y, al llegar, le pegas;
+   * NIVEL 2: DEFENSIVO con la pelota QUIETA en el aire: corres (sprint del DASH) hasta ella y, al llegar, le pegas;
    * recién ahí la pelota se devuelve (recordHit la manda lejos del bot: punto tuyo).
    */
   l2Dash(): boolean {
@@ -136,7 +136,7 @@ export class L2 {
     const ty = clamp(f.y, Y_MIN, Y_MAX);
     const dirX = Math.sign(ty - pl.y) || 1;
     const dist = Math.hypot(tx - pl.x, ty - pl.y);
-    this.m.stopCharge();
+    this.m.chargeCtl.stopCharge();
     stopMotion(this.m.motion);
     pl.ch.setSprint(true, dirX);
     const p = project(pl.x, pl.y);
@@ -160,33 +160,33 @@ export class L2 {
         this.l2Lock = false;
         this.m.bot.ch.releaseFollowThrough();
         pl.ch.facing = ty < pl.y ? -1 : 1;
-        this.m.dashHit = { t: 0, elapsed: 0, x: tx, y: ty, sprint: true };
-        this.m.playerHit(true);
-        this.m.dashHit = null;
+        this.m.shot.dashHit = { t: 0, elapsed: 0, x: tx, y: ty, sprint: true };
+        this.m.hitsCtl.playerHit(true);
+        this.m.shot.dashHit = null;
       },
     });
     return true;
   }
 
   /** ¿La habilidad está desbloqueada para tu nivel? (domain/unlocks.ts; en modo desarrollo el perfil es nivel 20) */
-  /** (29-11-2026, usuario) nivel 2, P1: DEFENSIVO bloqueado (gris) hasta la pausa de su instrucción (l2Freeze) */
+  /** nivel 2, P1: DEFENSIVO bloqueado (gris) hasta la pausa de su instrucción (l2Freeze) */
   l2DefLocked() {
     return this.m.guide === 'spin' && this.m.score.played === 0 && !this.l2Freeze;
   }
 
-  /** (25-11-2026, usuario) puntos guiados del partido (sí suman al marcador; GANA 4 PUNTOS sale al terminar): nivel 1 = 3 (joystick, saque tocando, saque directo); nivel 2 = 3 (saque directo, DEFENSIVO, saque con efecto) */
+  /** puntos guiados del partido (sí suman al marcador; GANA 4 PUNTOS sale al terminar): nivel 1 = 3 (joystick, saque tocando, saque directo); nivel 2 = 3 (saque directo, DEFENSIVO, saque con efecto) */
   guidePracticeCount() {
     return this.m.guide === 'first' ? 3 : this.m.guide === 'spin' ? 3 : this.m.guide === 'l3' ? 4 : this.m.guide === 'l4' ? 3 : this.m.guide === 'l5' ? 4 : this.m.guide === 'l6' ? 3 : this.m.guide === 'l7' ? 3 : this.m.guide === 'l8' ? 2 : this.m.guide === 'l9' ? 2 : 0;
   }
 
   practicingReturns() {
-    // (24-11-2026, usuario) NIVEL 2: solo el DEFENSIVO, en el primer punto (antes saque con efecto y carga, que pasan al 15 y al 12)
-    // (25-11-2026, usuario) ahora en el 2.º punto (el 1.º es el saque directo)
+    // NIVEL 2: solo el DEFENSIVO, en el primer punto (antes saque con efecto y carga, que pasan al 15 y al 12)
+    // ahora en el 2.º punto (el 1.º es el saque directo)
     return this.m.guide === 'spin' && this.m.score.played === 0 && this.guidePracticeStep < 2;
   }
 
   practiceChargeLimit() {
-    if (this.m.guide === 'spin') return 0; // (24-11-2026) nivel 2: solo DEFENSIVO
+    if (this.m.guide === 'spin') return 0; // nivel 2: solo DEFENSIVO
     if (!this.practicingReturns()) return 0;
     if (this.m.score.played === 2) return 1;
     return this.guidePracticeStep === 1 ? 0.5 : 0;
@@ -194,18 +194,18 @@ export class L2 {
 
   /** `atBall`: el bot ya llegó a tu pelota (steerBotToBall): la devuelve desde donde está, sin sacarla de su raqueta */
   feedPracticeReturn(atBall = false) {
-    this.m.serving = false;
+    this.m.state.setServing(false, 'L2.feedPracticeReturn');
     this.m.serveCtl.startRally();
-    this.m.bounces = 0;
+    this.m.state.setBounces(0, 'L2.feedPracticeReturn');
     const p = this.m.player;
     const s = this.m.ball.s;
     const defensive = !this.practiceChargeLimit();
     if (this.m.guide === 'spin' && this.l2Freeze) return; // ya hay un tiro esperando el DEFENSIVO
     if (this.m.guide === 'spin') this.l2Stage = 'fed';
-    // (25-11-2026, usuario) DEFENSIVO: golpe FUERTE y plano a la esquina contraria a la tuya (bota cerca de la línea lateral)
+    // DEFENSIVO: golpe FUERTE y plano a la esquina contraria a la tuya (bota cerca de la línea lateral)
     const x = defensive ? COURT.left + 120 : clamp(p.x + 55, COURT.left + 18, NET_X - 55);
     // (nivel 2: siempre a tu IZQUIERDA, la mitad de arriba de la pantalla)
-    // (25-11-2026, usuario) nivel 2: al lado CONTRARIO al tuyo
+    // nivel 2: al lado CONTRARIO al tuyo
     const y = defensive ? (p.y < LAT_C ? COURT.bottom - 25 : COURT.top + 25) : clamp(p.y, COURT.top + 6, COURT.bottom - 6);
     if (!atBall) {
       s.x = Math.max(NET_X + 90, this.m.bot.x - 15);
@@ -213,7 +213,7 @@ export class L2 {
       s.z = 45;
     } else s.z = Math.max(s.z, 30);
     this.m.bot.ch.swing(defensive);
-    this.m.hitFx(s.x, s.y, s.z, false); // (cambio 825) su golpe-impacto
+    this.m.hitFxCtl.hitFx(s.x, s.y, s.z, false); // su golpe-impacto
     if (defensive) aimShot(s, x, y, 720, 14, 1.2);
     else aimShot(s, x, y, 380, 30);
     if (!defensive) s.damp = 0.3;
@@ -221,7 +221,7 @@ export class L2 {
     this.m.ball.setMaxCharge(false);
     this.m.lastHitter = 'bot';
     this.m.shotsThisPoint = Math.max(2, this.m.shotsThisPoint);
-    // (25-11-2026, usuario) nivel 2: la pausa del entrenador sale cuando la pelota BOTA en tu lado (handleBounce), no al tirarla
+    // nivel 2: la pausa del entrenador sale cuando la pelota BOTA en tu lado (handleBounce), no al tirarla
   }
 
 }

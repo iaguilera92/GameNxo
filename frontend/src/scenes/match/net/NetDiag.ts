@@ -43,8 +43,8 @@ export class NetDiag {
       const ft = now - f.lastFrame;
       f.maxF = Math.max(f.maxF, ft);
       if (ft > 50) f.jank++;
-      // (02-12-2026) CONGELÓN de verdad (las pausas a propósito ya no llegan aquí): se registra con la pantalla y lo que pasaba, para ver la causa
-      if (ft > 400) d.log('freeze', { ms: Math.round(ft), hidden: typeof document !== 'undefined' && document.hidden, phase: this.m.phase, dash: !!this.m.dashRun || !!this.m.dashHit, cine: this.m.flashCineActive || this.m.slowmoActive, infernoFlight: this.m.infernoFlight });
+      // CONGELÓN de verdad (las pausas a propósito ya no llegan aquí): se registra con la pantalla y lo que pasaba, para ver la causa
+      if (ft > 400) d.log('freeze', { ms: Math.round(ft), hidden: typeof document !== 'undefined' && document.hidden, phase: this.m.phase, dash: !!this.m.dashRun || !!this.m.shot.dashHit, cine: this.m.samuraiCtl.flashCineActive || this.m.slowCtl.slowmoActive, infernoFlight: this.m.shot.infernoFlight });
     }
     f.lastFrame = now;
     f.frames++;
@@ -151,7 +151,7 @@ export class NetDiag {
       });
     }
     // sin estados del rival
-    // (09-12-2026, log online) 800 ms (antes 500): el latido del que está quieto va cada 250 ms y un paquete perdido (va sin garantía) ya dejaba 500 ms sin estados: 19 avisos falsos en 5 min
+    // 800 ms (antes 500): el latido del que está quieto va cada 250 ms y un paquete perdido (va sin garantía) ya dejaba 500 ms sin estados: 19 avisos falsos en 5 min
     if (now - this.m.diagStateAt > 800 && this.m.phase !== 'over') {
       if (!this.diagNoStateLogged) d.log('no-state', { age: Math.round(now - this.m.diagStateAt), phase: this.m.phase, rival: this.diagActor(bt) });
       this.diagNoStateLogged = true;
@@ -159,9 +159,9 @@ export class NetDiag {
     // salto de posición del rival en un fotograma
     const moved = Math.hypot(bt.x - this.diagPrev.x, bt.y - this.diagPrev.y);
     if (moved > 60) {
-      // (03-12-2026, log AWS) causa a propósito: defensivo del rival (hasta 4 s) o su cinemática; si no, la de siempre ('anchor' = golpe recibido)
+      // causa a propósito: defensivo del rival (hasta 4 s) o su cinemática; si no, la de siempre ('anchor' = golpe recibido)
       const def = this.m.diagDef && now - this.m.diagDef.at < 4000 ? `def-${this.m.diagDef.kind}` : '';
-      const cause = def || (this.m.netRemoteCine || this.m.flashCineActive ? 'cine' : this.m.diagCause || '?');
+      const cause = def || (this.m.netRemoteCine || this.m.samuraiCtl.flashCineActive ? 'cine' : this.m.diagCause || '?');
       d.log('teleport', { dist: moved, from: `${Math.round(this.diagPrev.x)},${Math.round(this.diagPrev.y)}`, to: this.diagBotPos(), cause, phase: this.m.phase, rival: this.diagActor(bt) });
     }
     this.diagPrev = { x: bt.x, y: bt.y };
@@ -234,7 +234,7 @@ export class NetDiag {
     const now = performance.now();
     const frameMs = g.lastFrame ? now - g.lastFrame : 0;
     g.lastFrame = now;
-    const cinematic = this.m.cine.active || this.m.netRemoteCine || !!this.m.legend || !!this.m.duel;
+    const cinematic = this.m.cine.active || this.m.netRemoteCine || !!this.m.legendCtl.legend || !!this.m.duel;
     const wasCinematic = g.frameContext === 'cine-local' || g.frameContext === 'cine-remote';
     if (wasCinematic && !cinematic) g.resumeUntil = now + 1000;
     const context = cinematic ? (this.m.netRemoteCine ? 'cine-remote' : 'cine-local') : now < g.resumeUntil ? 'resume' : 'play';
@@ -272,7 +272,7 @@ export class NetDiag {
 
     g.frames++;
     for (const k of keys) {
-      const a = this.m.net2Actor(k);
+      const a = this.m.net2Ctl.net2Actor(k);
       const r = this.m.net2Rem[k]?.last;
       if (!a || !r) continue;
       const lag = Math.hypot(r.x - a.x, r.y - a.y);
@@ -332,7 +332,7 @@ export class NetDiag {
         hitter: this.m.lastHitter ?? '-',
         cine: this.m.cine.active,
         remoteCine: !!this.m.netRemoteCine,
-        legend: !!this.m.legend,
+        legend: !!this.m.legendCtl.legend,
         rtt: Math.round(this.m.netRtt),
       });
     }
@@ -342,7 +342,7 @@ export class NetDiag {
       if (!g.lastIn[k]) g.lastIn[k] = now;
       if (playing && now - g.lastIn[k] > 800 && !g.noState[k]) {
         g.noState[k] = true;
-        d.log('no-state2', { who: this.diag2Who(this.m.net2Actor(k)), age: Math.round(now - g.lastIn[k]), phase: this.m.phase });
+        d.log('no-state2', { who: this.diag2Who(this.m.net2Ctl.net2Actor(k)), age: Math.round(now - g.lastIn[k]), phase: this.m.phase });
       }
     }
 

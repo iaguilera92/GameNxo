@@ -502,14 +502,15 @@ interfaz completo) y poderes ZONA, raqueta perdida, TIEMPO LENTO, METEORO, SAMUR
 validar su informe antes de probar.
 
 Pendientes, en orden:
-1. **COMBO** (~1.650 líneas) → `combo/` (ComboCtl, ComboGesture, ComboSplit, RemoteComboCtl).
-2. **Estado compartido** → `MatchState` (phase, bounces, serving, lastHitter…, con setters) y `ShotFlags`
+1. ~~**COMBO**~~ ✔ 16-12-2026 (Claude): `combo/` (ComboCtl, ComboGesture, ComboSplit, RemoteComboCtl). `MatchScene.ts` 16.408 → 15.086 líneas. Sin probar en juego.
+2. ✔ 16-12-2026 (Claude, sin probar; falta juntar la limpieza de ShotFlags en onHit/onBounce) **Estado compartido** → `MatchState` (phase, bounces, serving, lastHitter…, con setters) y `ShotFlags`
    (infernoFlight, infernoBounced, infernoEl, superFlight, dashHit, netHit*).
-3. **Duelo y 2v2** (~1.400) → `duel/`, `doubles/`.
-4. **Bot** (~800) → `bot/` (BotDriver con su `ai.speed`, BotRemateCtl).
-5. **Red 1v1** (~2.450) → `net/`. Probar con los dos teléfonos.
-6. **Saque, golpes y puntos** (~4.000) → `rally/` (partir `playerHit`).
-7. **Limpieza** (sección F).
+3. ✔ 16-12-2026 (Claude, sin probar; MatchScene 13.678 líneas; net2* queda para la red) **Duelo y 2v2** (~1.400) → `duel/`, `doubles/`.
+4. ✔ 16-12-2026 (Claude, sin probar; MatchScene 12.948 líneas) **Bot** (~800) → `bot/` (BotDriver con su `ai.speed`, BotRemateCtl).
+5. ✔ 16-12-2026 (Claude, sin probar; MatchScene 11.022 líneas; incluye net2*) **Red 1v1** (~2.450) → `net/`. Probar con los dos teléfonos.
+6. ✔ 16-12-2026 (Claude, sin probar; MatchScene 7.532 líneas; playerHit movido entero, sin partir) **Saque, golpes y puntos** (~4.000) → `rally/` (partir `playerHit`).
+6b. ✔ 16-12-2026 (Claude, sin probar): DEFENSIVOS del usuario (powers/UserDefensiveCtl), ESPECIAL e impactos (powers/SmashImpactCtl), dibujo (render/MatchView) y playerHit partido en 4 (300 líneas). MatchScene 5.847 líneas.
+7. ✔ 16-12-2026 (Claude, sin probar) **Limpieza** (sección F): reenvíos borrados, código muerto del saque y marcas de historial de los comentarios. MatchScene 4.623 líneas; para llegar a 2.000-3.000 falta sacar create (479), las etapas del cuadro, globos, botones de prueba, eventos y lecciones del tutorial.
 Meta: `MatchScene.ts` en 2.000-3.000 líneas.
 
 ## F. PENDIENTE para DESPUÉS de partir el archivo (pedido del usuario, 14-12-2026)

@@ -1,8 +1,8 @@
 /**
- * TEMA: COMBO de AGILIDAD del RIVAL (14-12-2026, usuario): desde que el rival ACTIVA su COMBO (su "doble toque": MatchScene.tickRivalComboCue) hasta
- *       que golpea, se queda en la pose de CARGANDO GOLPE con el aura de ESTRELLA (la estrella la pone la escena y dura hasta el golpe). Al golpear,
- *       su estirada del COMBO: la hoja `combo-agility` si su vista la trae y, si no (p. ej. NXO de frente), la estirada de siempre o el golpe normal,
- *       como tu COMBO de AGILIDAD (antes no hacía ningún dibujo).
+ * TEMA: COMBO de AGILIDAD del RIVAL: desde que el rival ACTIVA su COMBO (su "doble toque": MatchScene.tickRivalComboCue) hasta
+ * que golpea, se queda en la pose de CARGANDO GOLPE con el aura de ESTRELLA (la estrella la pone la escena y dura hasta el golpe). Al golpear,
+ * su estirada del COMBO: la hoja `combo-agility` si su vista la trae y, si no (p. ej. NXO de frente), la estirada de siempre o el golpe normal,
+ * como tu COMBO de AGILIDAD (antes no hacía ningún dibujo).
  * NO HACE: la pausa del COMBO (startComboPause), el tiro (releaseBotCombo), el brillo de estrella ni su sonido (rivalComboCue).
  * ESTADO PROPIO (private): quién está esperando en la pose de carga.
  * ESCRIBE COMPARTIDO: solo el dibujo del rival que espera (setCharging) y su clip de la estirada.

@@ -1,13 +1,13 @@
 /**
  * TEMA: EL ORDEN DEL CUADRO del partido. MatchScene.update() recorre MATCH_STAGES en este orden; cada etapa es un método de
- *       MatchScene (stage…) con el código del bloque de antes, tal cual (paso 3, docs/ANALISIS-PARTIR-MATCHSCENE.md A.3 y C.3).
- *       CAMBIAR EL ORDEN = CAMBIAR EL JUEGO: no se toca sin permiso del usuario. Lógica nueva: dentro de una etapa existente.
+ * MatchScene (stage…) con el código del bloque de antes, tal cual.
+ * CAMBIAR EL ORDEN = CAMBIAR EL JUEGO: no se toca sin permiso del usuario. Lógica nueva: dentro de una etapa existente.
  * NO HACE: nada del juego por sí mismo (solo la lista y el objeto Frame).
  * ESTADO PROPIO (private): ninguno. Frame es de un solo cuadro (MatchScene lo reutiliza y lo reinicia con resetFrame).
  * ESCRIBE COMPARTIDO: nada.
  * LEE: nada (llama a los métodos de la escena).
  * ETAPA del cuadro: todas. Una etapa que devuelve 'stop' corta el cuadro: no corren las siguientes, tampoco 'enviar' (simClock y
- *      netSendState). Es a propósito: en las pausas y cinemáticas no se manda estado y el otro teléfono cuenta con eso.
+ * netSendState). Es a propósito: en las pausas y cinemáticas no se manda estado y el otro teléfono cuenta con eso.
  * CASOS: usuario ✔ · rival bot ✔ · rival online ✔ (el mismo cuadro para los tres).
  *
  * Salidas (⛔ = 'stop'): pausa · pausaCombo · comboRemoto · cinematica · legendaria · duelo · pelota (si cineLock) · dueloCheck (si empezó el duelo).

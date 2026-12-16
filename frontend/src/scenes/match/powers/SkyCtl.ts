@@ -1,9 +1,9 @@
 /**
- * TEMA: ¡A LAS ESTRELLAS! (paso 9): el que recibe tu ESPECIAL sin raqueta sale volando al cielo (skyLaunch: vuelo, destello, la celebración del
- *       otro, el marcador y los botones ocultos por el árbitro, el punto al aterrizar), su impacto (skyImpactFx), la interfaz oculta durante el
- *       vuelo (skyHideUi: 'sky' en m.ui) y la pelota que se fue con él (skyBallHidden). Movido tal cual desde MatchScene.ts.
+ * TEMA: ¡A LAS ESTRELLAS!: el que recibe tu ESPECIAL sin raqueta sale volando al cielo (skyLaunch: vuelo, destello, la celebración del
+ * otro, el marcador y los botones ocultos por el árbitro, el punto al aterrizar), su impacto (skyImpactFx), la interfaz oculta durante el
+ * vuelo (skyHideUi: 'sky' en m.ui) y la pelota que se fue con él (skyBallHidden). Movido tal cual desde MatchScene.ts.
  * NO HACE: devolver la pelota al punto siguiente ni soltar la interfaz (placeForServe: skyBallHidden = false, release 'skyHud', skyHideUi(false)
- *          por reenvío), los botones de PRUEBA (devSkyTest / devSkyMeTest siguen en la escena con los demás botones de prueba).
+ * por reenvío), los botones de PRUEBA (devSkyTest / devSkyMeTest siguen en la escena con los demás botones de prueba).
  * ESTADO PROPIO (private): ninguno; público (la escena lo lee por reenvío): skyBallHidden.
  * ESCRIBE COMPARTIDO: el actor que vuela (launched, pose, posición), la cámara, la pelota; la interfaz por el árbitro ('sky', 'skyHud'); la red.
  * LEE: m.phase, m.player, m.bot, m.ally, m.net…
@@ -26,7 +26,7 @@ export class SkyCtl {
   constructor(private readonly m: MatchScene) {}
   /** pelota oculta tras ¡A LAS ESTRELLAS! hasta el punto siguiente */
   skyBallHidden = false;
-  /** (02-12-2026) botones y marcador ocultos mientras el rival vuela ¡A LAS ESTRELLAS! (paso 7, C: por el árbitro, 'sky') */
+  /** botones y marcador ocultos mientras el rival vuela ¡A LAS ESTRELLAS! */
   skyHideUi(on: boolean) {
     if (on) {
       if (this.m.ui.has('sky')) return;
@@ -41,7 +41,7 @@ export class SkyCtl {
       // ¡A las estrellas! deja al rival fuera del punto: su Zona no debe seguir
       // aplicándose ni volver a activarse cuando se registre el punto al aterrizar.
       this.m.zone.left.bot = 0;
-      this.m.zoneFx.bot?.stop();
+      this.m.zoneCtl.zoneFx.bot?.stop();
     }
     if (a === this.m.bot) this.m.tut.onRivalSkyLaunch();
     const isPlayer = a === this.m.player;
@@ -49,7 +49,7 @@ export class SkyCtl {
     a.stun = 99;
     if (isPlayer) stopMotion(this.m.motion);
     this.m.tweens.killTweensOf(a);
-    const skyTag = this.m.net2Tag(a); // mi jugador, o (2v2 online, host) un bot: el otro teléfono lo ve salir volando
+    const skyTag = this.m.net2Ctl.net2Tag(a); // mi jugador, o (2v2 online, host) un bot: el otro teléfono lo ve salir volando
     if (this.m.net && skyTag) this.m.net.sendAction('sky-launch', skyTag);
     // explosión del ESPECIAL en el cuerpo y golpe de cámara
     const feet = project(a.x, a.y);
@@ -79,7 +79,7 @@ export class SkyCtl {
     if (!ch.launchPose(midOff / ch.scaleY)) ch.impactStun('smash', 1500, false);
     // el que hizo el punto celebra (pose de victoria) y el marcador de arriba se oculta durante el vuelo
     (isPlayer || a === this.m.ally ? this.m.bot : this.m.player).ch.victory(); // celebra el equipo contrario al que salió volando
-    this.m.ui.set('skyHud', { hud: 0 }); // (paso 7, C)
+    this.m.ui.set('skyHud', { hud: 0 });
     const cam = this.m.cameras.main;
     const side = feet.sx < cam.worldView.centerX ? -1 : 1;
     const tx = Phaser.Math.Clamp(feet.sx + side * cam.worldView.width * 0.28, cam.worldView.x + 60, cam.worldView.right - 60);
@@ -101,7 +101,7 @@ export class SkyCtl {
     fly.skyU = 0;
     let glowAt = 0;
     if (isPlayer) {
-      // (21-11-2026, usuario) a TI te lanza HACIA LA PANTALLA: sales disparado girando hacia la cámara, te haces GIGANTE y pasas de largo
+      // a TI te lanza HACIA LA PANTALLA: sales disparado girando hacia la cámara, te haces GIGANTE y pasas de largo
       // (no choca contra la pantalla: la atraviesa y desaparece). Al rival se le sigue viendo irse al cielo.
       const FLY_ME = 1150;
       const tgx = cam.worldView.centerX + side * cam.worldView.width * 0.05;
@@ -142,7 +142,7 @@ export class SkyCtl {
           this.m.cameras.main.shake(260, 0.02);
         },
       });
-      if (!remote) this.m.pointTo('bot', '¡BUEN PUNTO!', '#ffd23f');
+      if (!remote) this.m.pointsCtl.pointTo('bot', '¡BUEN PUNTO!', '#ffd23f');
       return;
     }
     this.m.tweens.add({
@@ -183,16 +183,16 @@ export class SkyCtl {
         skyTwinkleSound(this.m);
       },
     });
-    // (02-12-2026, usuario) el RIVAL sale volando: tu jugador se RÍE (emote de risa) y todo lo de la pantalla se oculta (marcador, botones,
+    // el RIVAL sale volando: tu jugador se RÍE (emote de risa) y todo lo de la pantalla se oculta (marcador, botones,
     // emotes) hasta el punto siguiente, para que solo se vea el vuelo
     if (a === this.m.bot) {
       this.skyHideUi(true);
       this.m.time.delayedCall(350, () => this.m.sys.isActive() && this.m.emotes.showRemote('happy', () => this.m.headPos(this.m.player), getProfile().skin));
     }
-    // (14-11-2026) sin texto sobre el personaje al golpearlo: solo el vuelo y el destello
+    // sin texto sobre el personaje al golpearlo: solo el vuelo y el destello
     // PUNTO seguro para el que lanzó el ESPECIAL (en red lo decide el teléfono del que sale volando)
-    // (23-11-2026) el punto es del equipo contrario al que salió volando (el aliado es de tu equipo: punto rival)
-    if (!remote) this.m.pointTo(isPlayer || a === this.m.ally ? 'bot' : 'player', '¡BUEN PUNTO!', '#ffd23f');
+    // el punto es del equipo contrario al que salió volando (el aliado es de tu equipo: punto rival)
+    if (!remote) this.m.pointsCtl.pointTo(isPlayer || a === this.m.ally ? 'bot' : 'player', '¡BUEN PUNTO!', '#ffd23f');
   }
   /**
    * ¡A LAS ESTRELLAS! (golpe): estrella blanca grande, anillo y rayas de velocidad que salen disparadas del cuerpo en el instante

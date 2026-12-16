@@ -1,14 +1,14 @@
 /**
- * TEMA: GANCHOS del tutorial (paso 5, docs/ANALISIS-PARTIR-MATCHSCENE.md C.5; paso 6, B1-B6): TODO lo que el partido NORMAL le pregunta
- *       al tutorial. En un partido sin guía la escena usa NO_TUTORIAL (valores neutros: el resultado de siempre); con guía, TutorialDirector,
- *       que responde con la condición o el bloque que antes estaba en la escena, tal cual. Cada gancho se llama por lo que el partido pregunta
- *       (ballFrozen, chargeAllowed, botSmashSpot…), no por el nivel. Los que empiezan por "on…" hacen algo (en NO_TUTORIAL, nada).
+ * TEMA: GANCHOS del tutorial: TODO lo que el partido NORMAL le pregunta
+ * al tutorial. En un partido sin guía la escena usa NO_TUTORIAL (valores neutros: el resultado de siempre); con guía, TutorialDirector,
+ * que responde con la condición o el bloque que antes estaba en la escena, tal cual. Cada gancho se llama por lo que el partido pregunta
+ * (ballFrozen, chargeAllowed, botSmashSpot…), no por el nivel. Los que empiezan por "on…" hacen algo (en NO_TUTORIAL, nada).
  * NO HACE: la lógica de cada nivel (levels/), los reinicios (MatchScene los llama directo en this.tutDirector: corren en todos los partidos).
  * ESTADO PROPIO (private): ninguno.
  * ESCRIBE COMPARTIDO: nada (NO_TUTORIAL no escribe; el director sí, en los "on…" y en los que lo hacían en la escena).
  * LEE: nada.
  * ETAPA del cuadro: todas las de MatchScene (jugador, rival, pelota, globo, dibujo, cámara, COMBO) y fuera del cuadro: saque, golpes, puntos,
- *      botones de las habilidades, duelo, raqueta. Lista por grupo en NOTAS-CLAUDE.txt (cambio 975).
+ * botones de las habilidades, duelo, raqueta. Lista por grupo en NOTAS-CLAUDE.txt.
  * CASOS: usuario ✔ · rival bot ✔ (botFrozen) · rival online — (no hay tutorial en red: siempre NO_TUTORIAL).
  * Regla: si el partido necesita saber algo del tutorial, se agrega un gancho aquí y su valor neutro en NO_TUTORIAL.
  */
@@ -255,7 +255,7 @@ export interface TutorialHooks {
   onGuidedReturn(): void;
   /** etapa 'tutorial': el guion de la guía de este cuadro */
   tick(): void;
-  // --- (cambio 976, las 9 excepciones de la parte B)
+  // ---
   /** stageCamera: la cámara se acerca a lo que enseña la guía (nivel 6, P2: el rival aturdido y su raqueta) */
   cameraFocus(cam: Phaser.Cameras.Scene2D.Camera, dt: number): void;
   /** onServeButton: el saque está en la pausa de apuntar (nivel 1): el botón no hace nada */
@@ -264,7 +264,7 @@ export interface TutorialHooks {
   serveAimTooEarly(): boolean;
   /** onServeButton tras el reloj de apuntar: 'go' = se suelta y golpea, 'skip' = no era ese gesto; null = sin pausa */
   serveAimWait(fromTap: boolean): 'go' | 'skip' | null;
-  // --- (paso 9, poderes)
+  // ---
   /** TIEMPO LENTO: el oscuro de la guía está a la vista (el poder no pone el suyo encima) */
   tutorialDimShown(): boolean;
 }

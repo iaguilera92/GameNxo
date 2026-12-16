@@ -1,12 +1,12 @@
 /**
- * TEMA: ZONA (remontada) y los EMPUJONES del partido (paso 9, docs/ANALISIS-PARTIR-MATCHSCENE.md D.1): entrar en ZONA (zoneStart, con su
- *       entrada y la misión del tutorial por gancho), su aura y la mirada (zoneRender / renderZoneFx), sus mejoras por lado (zoneLevels,
- *       zoneStatMultiplier), el estilo (zoneLook), el EMPUJÓN de la ZONA (zonePush*, zoneKnock, playZoneShove) y el de la CARGA MÁXIMA
- *       (maxPushOn, maxPush), y el aviso del rival online ('bump': netRemoteBump). Movido tal cual desde MatchScene.ts.
+ * TEMA: ZONA (remontada) y los EMPUJONES del partido: entrar en ZONA (zoneStart, con su
+ * entrada y la misión del tutorial por gancho), su aura y la mirada (zoneRender / renderZoneFx), sus mejoras por lado (zoneLevels,
+ * zoneStatMultiplier), el estilo (zoneLook), el EMPUJÓN de la ZONA (zonePush*, zoneKnock, playZoneShove) y el de la CARGA MÁXIMA
+ * (maxPushOn, maxPush), y el aviso del rival online ('bump': netRemoteBump). Movido tal cual desde MatchScene.ts.
  * NO HACE: la lógica de la ZONA (logic/Zone.ts, m.zone sigue en la escena: la leen golpes, saque, puntos, rival…), la ZONA de la LEGENDARIA
- *          (legendZoneOn / Frame / Off siguen en la escena: son de la LEGENDARIA), returnShove (lo usan también el COMBO y la red: recordHit).
+ * (legendZoneOn / Frame / Off siguen en la escena: son de la LEGENDARIA), returnShove (lo usan también el COMBO y la red: recordHit).
  * ESTADO PROPIO (private): ninguno; público (la escena lo usa por reenvío): zoneLevels, zoneFx, zoneLook, maxPushOn, zonePushOn, zonePushLong,
- *      zonePushDistance, zonePushComboMs.
+ * zonePushDistance, zonePushComboMs.
  * ESCRIBE COMPARTIDO: el actor empujado (stun, softUntil, x por tween), la cámara (shake), m.motion (stopMotion) y la red ('bump').
  * LEE: m.zone, m.phase, m.player, m.bot, m.ball, m.net, m.tutorial…; m.tut.zoneMissionLater() (gancho), m.tutMission.
  * ETAPA del cuadro: 'dibujo' (zoneRender); el resto por evento (golpes, punto, red). CICLO: resetPointZone (pointTo), zoneOffAll (fin).
@@ -36,13 +36,13 @@ export class ZoneCtl {
   zoneLook: Record<ZoneSide, ZoneSkinDef> = { player: ZONE_SKINS.electric, bot: ZONE_SKINS.electric };
   /** quién recibirá un golpe cargado al máximo (empujón leve al devolverlo). Se fija al golpear y se gasta al recibirlo; el fin del punto lo borra */
   maxPushOn: Who | null = null;
-  /** (29-11-2026, usuario) la pelota en juego la tiró alguien EN ZONA (no cortita): quien la devuelva es arrastrado hacia atrás 1 s (zonePush) */
+  /** la pelota en juego la tiró alguien EN ZONA (no cortita): quien la devuelva es arrastrado hacia atrás 1 s (zonePush) */
   zonePushOn: Who | null = null;
-  /** (02-12-2026) el arrastre pendiente viene del COMBO de FUERZA: dura STRENGTH_COMBO.pushExtraMs más */
+  /** el arrastre pendiente viene del COMBO de FUERZA: dura STRENGTH_COMBO.pushExtraMs más */
   zonePushLong = false;
   /** Empuje reforzado pendiente del gesto perfecto del COMBO: la ZONA normal, pero con el doble de distancia. */
   zonePushDistance = 1;
-  /** (cambio 920) arrastre pendiente de TU COMBO: su duración total en ms (según la figura); null = el de la ZONA / FUERZA del bot */
+  /** arrastre pendiente de TU COMBO: su duración total en ms (según la figura); null = el de la ZONA / FUERZA del bot */
   zonePushComboMs: number | null = null;
   /**
    * EMPUJÓN LEVE (MAX_PUSH) al que devuelve un golpe cargado al máximo: retrocede un poco hacia su fondo y se queda un instante
@@ -58,7 +58,7 @@ export class ZoneCtl {
     if (isPlayer) stopMotion(this.m.motion);
     const to = isPlayer ? clamp(a.x - MAX_PUSH.dist, P_X[0], P_X[1]) : knockbackX(a.x, B_X[1], MAX_PUSH.dist);
     this.m.tweens.add({ targets: a, x: to, duration: MAX_PUSH.ms, ease: 'Cubic.easeOut' });
-    this.m.dustFx(a.x, a.y);
+    this.m.hitFxCtl.dustFx(a.x, a.y);
     this.m.cameras.main.shake(MAX_PUSH.shake.ms, MAX_PUSH.shake.intensity);
     if (isPlayer) {
       navigator.vibrate?.(30);
@@ -66,11 +66,11 @@ export class ZoneCtl {
     }
   }
   /**
-   * (29-11-2026, usuario) EMPUJÓN DE LA ZONA: el que devuelve una pelota de alguien EN ZONA (salvo la cortita) es ARRASTRADO hacia atrás durante
+   * EMPUJÓN DE LA ZONA: el que devuelve una pelota de alguien EN ZONA (salvo la cortita) es ARRASTRADO hacia atrás durante
    * 1 s (pierde ese segundo: sin moverse ni golpear) con el sprite de recibir golpe y polvo; luego suelta. La carga máxima lateral usa el mismo empuje.
    */
   /**
-   * (09-12-2026, usuario) DERRIBAR (atributo de ZONA, antes VELOCIDAD): lo fuerte que empuja el golpe en ZONA de side. 0 = nada; 1 = el empujón completo
+   * DERRIBAR (atributo de ZONA, antes VELOCIDAD): lo fuerte que empuja el golpe en ZONA de side. 0 = nada; 1 = el empujón completo
    * (10 puntos). El bot sin datos de su cuenta, a la mitad. En el tutorial, completo (enseña el empujón).
    */
   private zoneKnock(side: ZoneSide) {
@@ -86,9 +86,9 @@ export class ZoneCtl {
     const kz = zoneBy ? 0.3 + 0.7 * kk : 1;
     distanceK *= kz;
     const isPlayer = a === this.m.player;
-    const MS = (ZONE_PUSH_MS + extraMs) * kz; // (02-12-2026, usuario) COMBO de FUERZA: como la ZONA, 1 s más (extraMs)
+    const MS = (ZONE_PUSH_MS + extraMs) * kz; // COMBO de FUERZA: como la ZONA, 1 s más (extraMs)
     a.stun = Math.max(a.stun, MS / 1000);
-    // (29-11-2026, usuario) NO queda aturdido: sin las estrellas del mareo (softUntil las oculta) y el bloqueo termina justo al soltar
+    // NO queda aturdido: sin las estrellas del mareo (softUntil las oculta) y el bloqueo termina justo al soltar
     a.softUntil = this.m.time.now + MS + 500;
     this.m.time.delayedCall(MS, () => {
       if (a.stun > 0 && a.stun <= 0.3) a.stun = 0;
@@ -102,15 +102,15 @@ export class ZoneCtl {
     // En el derribo guiado el impacto ya se mostró al empezar la pausa.
     if (!alreadyOnGround) {
       const bs = this.m.ball.s;
-      this.m.smashHitImpact(bs.x, bs.y, bs.z);
+      this.m.hitFxCtl.smashHitImpact(bs.x, bs.y, bs.z);
     }
     if (sync) {
-      const tag = this.m.net2Tag(a);
+      const tag = this.m.net2Ctl.net2Tag(a);
       if (tag) this.m.net?.sendAction('bump', { ...tag, shove: true, ms: MS });
     }
   }
   private playZoneShove(a: Actor, ms: number, alreadyOnGround = false) {
-    for (let k = 0; k < 5; k++) this.m.time.delayedCall(k * 150, () => this.m.phase === 'rally' && this.m.dustFx(a.x, a.y));
+    for (let k = 0; k < 5; k++) this.m.time.delayedCall(k * 150, () => this.m.phase === 'rally' && this.m.hitFxCtl.dustFx(a.x, a.y));
     this.m.cameras.main.shake(140, 0.006);
     // tras su golpe, se LEVANTA (cuadros 5-8 de su estirada; con raqueta y sin estrellas) mientras lo arrastran, hasta soltar
     if (alreadyOnGround) a.ch.zoneShove(ms);
@@ -129,19 +129,19 @@ export class ZoneCtl {
       this.playZoneShove(a, ms);
       return;
     }
-    this.m.dustFx(a.x, a.y);
+    this.m.hitFxCtl.dustFx(a.x, a.y);
     this.m.cameras.main.shake(MAX_PUSH.shake.ms, MAX_PUSH.shake.intensity);
   }
-  /** (paso 4) reinicio: empujones (ZONA, DERRIBAR, GLOBO DISPARADO, COMBO): nada pendiente para el punto siguiente. Antes, líneas de pointTo (mismo orden, mismo lugar). */
+  /** reinicio: empujones (ZONA, DERRIBAR, GLOBO DISPARADO, COMBO): nada pendiente para el punto siguiente. Antes, líneas de pointTo (mismo orden, mismo lugar). */
   resetPointZone() {
     this.maxPushOn = null;
     this.m.returnShove = null;
     this.zonePushOn = null;
     this.zonePushLong = false;
     this.zonePushDistance = 1;
-    this.zonePushComboMs = null; // (cambio 920)
+    this.zonePushComboMs = null;
   }
-  /** (03-12-2026, usuario) terminado el partido nadie sigue en ZONA (quedaban con el rayo y el aura prendidos en la celebración) */
+  /** terminado el partido nadie sigue en ZONA (quedaban con el rayo y el aura prendidos en la celebración) */
   zoneOffAll() {
     for (const sd of ['player', 'bot'] as ZoneSide[]) {
       if (this.m.zone.left[sd] > 0) this.m.diag?.log('zone-end', { side: sd, score: 'match-end' });
@@ -161,7 +161,7 @@ export class ZoneCtl {
     const zh = Math.min(width * 0.46, height * 0.32);
     playZoneEntrance(this.m, player ? getProfile().skin : this.m.skinOf(this.m.bot), this.zoneLook[side], {
       cx: width * (player ? 0.17 : 0.83),
-      // (03-12-2026, usuario) rival a la altura de los botones RENDIRSE / EMOTES (antes 0,4 H: muy al medio de la pantalla), pero con la cabeza
+      // rival a la altura de los botones RENDIRSE / EMOTES (antes 0,4 H: muy al medio de la pantalla), pero con la cabeza
       // BAJO el marcador (llega hasta y ~150): el personaje asoma 0,38 h sobre `cy` (ZoneDemo: pies a 0,9 h del recuadro, alto 0,78 h)
       cy: player ? height * 0.55 : Math.max(this.m.surrenderBtn.y + 38, ZONE_ENTRY_BOARD_BOTTOM + 0.38 * zh),
       h: zh,
@@ -181,7 +181,7 @@ export class ZoneCtl {
     this.m.tweens.add({ targets: fl, alpha: 0, duration: 500, onComplete: () => fl.destroy() });
     if (side === 'player') navigator.vibrate?.(80);
     if (!tutorialEntrance) this.showZoneEntrance(side, this.m.colorStyle[side].id);
-    // (24-11-2026) misión del tutorial. (29-11-2026, usuario) nivel 8, P1: no al entrar en ZONA sino al GANAR el punto (pointTo)
+    // misión del tutorial. nivel 8, P1: no al entrar en ZONA sino al GANAR el punto (pointTo)
     if (side === 'player' && !this.m.tut.zoneMissionLater()) this.m.tutMission('tZone');
   }
   /** Dibuja el aura y el rayo de quien esté en Zona (cada fotograma). */

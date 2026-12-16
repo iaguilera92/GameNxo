@@ -9,13 +9,13 @@
  */
 import type { MatchScene } from '../../MatchScene';
 
-/** (14-12-2026, usuario) al 2.º bote la pelota deja de ser de poder: sin bola de fuego, humo, efecto del elemento, brillo ni estela del COMBO. */
+/** al 2.º bote la pelota deja de ser de poder: sin bola de fuego, humo, efecto del elemento, brillo ni estela del COMBO. */
 export function endPowerFx(m: MatchScene) {
   const b = m.ball;
   b.quietFx = false; // la pelota real vuelve a verse aunque la bola de fuego ya no la reemplace
-  if (m.infernoFlight) {
-    m.infernoFlight = false;
-    m.infernoBounced = true;
+  if (m.shot.infernoFlight) {
+    m.shot.infernoFlight = false;
+    m.shot.infernoBounced = true;
     b.quietFx = false;
     m.fire.clear();
   }
@@ -23,7 +23,7 @@ export function endPowerFx(m: MatchScene) {
     b.setPower(false);
     b.setIgnited(false);
     b.setKind('normal');
-    m.superFlight = false;
+    m.shot.superFlight = false;
     m.smoke.clear();
     m.elementFx.clear();
   }

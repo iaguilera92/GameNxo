@@ -1,6 +1,6 @@
 // PASEANTES del mapa del 2v2 (19-11-2026): recorta la hoja de ChatGPT (4 filas = 4 paseantes, 6 cuadros de caminata cada una, fondo
 // verde croma, todos de perfil hacia la DERECHA) en UNA hoja de sprites WebP con celdas iguales, lista para Phaser.
-//   node tools/build-paseantes.mjs [entrada.png] [nombre] [filas] [columnas]   (fondo croma verde o ya transparente)          (por defecto _temp/respaldo_oficial/ambientes/paseantes-parque.png: fuera de public)
+//   node tools/build-paseantes.mjs [entrada.png] [nombre] [filas] [columnas] [ancho-celda-opcional] (croma verde o transparente)
 // Salida: public/assets/ambientes/paseantes-parque.webp y src/view/paseantes-parque.json (celda, filas, cuadros, pies).
 // Cada fila usa UNA misma ventana de recorte en sus 6 cuadros (los pies no saltan) y todas las filas se alinean por los pies.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
@@ -16,6 +16,7 @@ const OUT = join(ROOT, 'public', 'assets', 'ambientes', NAME + '.webp');
 const JSON_OUT = join(ROOT, 'src', 'view', NAME + '.json');
 const ROWS = Number(process.argv[4] ?? 4); // (21-11-2026) 3.er argumento: filas de la hoja (los espectadores traen 3)
 const COLS = Number(process.argv[5] ?? 6); // (22-11-2026) 4.º argumento: cuadros por fila (la hoja nueva del parque trae 8)
+const TARGET_CELL_W = Number(process.argv[6] ?? 0); // (16-12-2026) ajusta el ancho al estándar de otra hoja ambiental, manteniendo la altura
 /** alto final del paseante más alto (px): en la cancha se ven a ~70-90 px, así que 128 sobra para que se vean nítidos */
 const TARGET_H = 128;
 const PAD = 2;
@@ -113,8 +114,10 @@ for (let r = 0; r < ROWS; r++) {
   rows.push({ x0, y0, x1, y1, w: x1 - x0 + 1, h: y1 - y0 + 1 });
 }
 const maxH = Math.max(...rows.map((q) => q.h));
-const k = TARGET_H / maxH; // misma escala para todos: el niño queda más bajo que los adultos
-const cellW = Math.ceil(Math.max(...rows.map((q) => q.w)) * k) + PAD * 2;
+const maxW = Math.max(...rows.map((q) => q.w));
+if (TARGET_CELL_W > 0 && TARGET_CELL_W <= PAD * 2) fail(`ancho de celda demasiado pequeño: ${TARGET_CELL_W}`);
+const k = TARGET_CELL_W > 0 ? Math.min(TARGET_H / maxH, (TARGET_CELL_W - PAD * 2) / maxW) : TARGET_H / maxH; // conserva la proporción si se fija el ancho
+const cellW = TARGET_CELL_W > 0 ? TARGET_CELL_W : Math.ceil(Math.max(...rows.map((q) => q.w)) * k) + PAD * 2;
 const cellH = TARGET_H + PAD * 2;
 
 // 3) hoja final: ROWS × COLS celdas iguales; cada cuadro centrado en x y con los pies abajo; reducción por promedio de área

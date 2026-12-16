@@ -25,7 +25,7 @@ import { stopMotion } from '../../../../logic/PlayerMotion';
 import { LAT_C, clamp, SP_TEXT, G5_TEXT, G4_TEXT, SP_LOB_CLOCK_MS, L2_DEF_AUTO_MS } from '../../constants';
 
 export class L5 {
-  // (paso 6) el SMASH guiado compartido con el nivel 6 (levels/SmashFlow.ts)
+  // el SMASH guiado compartido con el nivel 6 (levels/SmashFlow.ts)
   constructor(private readonly m: MatchScene, private readonly sf: SmashFlow, private readonly gs: GuideShared) {}
 
   g5At = 0;
@@ -34,16 +34,16 @@ export class L5 {
 
   g5Clock?: Phaser.GameObjects.Container;
 
-  /** (26-11-2026) nivel 5, P4: el ESPECIAL del rival ya salió y va hacia ti */
+  /** nivel 5, P4: el ESPECIAL del rival ya salió y va hacia ti */
   private g5BotAimed = false;
 
-  /** (26-11-2026) nivel 5, P4: el aviso AL RECIBIR UN ESPECIAL / TE ATURDES (se quita al salir el del SMASH del rival) */
+  /** nivel 5, P4: el aviso AL RECIBIR UN ESPECIAL / TE ATURDES (se quita al salir el del SMASH del rival) */
   private g5StunMsg?: Phaser.GameObjects.Text;
 
   g5Point(): 0 | 1 | 2 | 3 | 4 | null {
-    // (26-11-2026, usuario) 3 puntos guiados: P1 DROP SHOT 0, P2 SMASH del círculo, P3 ESPECIAL + SMASH (saca el rival). Sin el
+    // 3 puntos guiados: P1 DROP SHOT 0, P2 SMASH del círculo, P3 ESPECIAL + SMASH (saca el rival). Sin el
     // DROP SHOT 0 del rival (la etapa 2 del guion queda sin uso)
-    // (26-11-2026, usuario) P4 (played 3 = punto 4): ESPECIAL del rival, quedas ATURDIDO, tu globo flojo y su SMASH (no se devuelve)
+    // P4 (played 3 = punto 4): ESPECIAL del rival, quedas ATURDIDO, tu globo flojo y su SMASH (no se devuelve)
     if (this.m.guide !== 'l5' || this.m.score.played > 3) return null;
     return this.m.score.played === 3 ? 4 : this.m.score.played === 2 ? 3 : (this.m.score.played as 0 | 1);
   }
@@ -64,18 +64,18 @@ export class L5 {
 
   g5BlockHits(s: BallState) {
     // P2 / P4: solo el REMATE (desde que el globo vuela hacia ti)
-    if (this.sf.g5St === 'go') return !(this.m.remateCine || this.m.canStartRemate(s));
+    if (this.sf.g5St === 'go') return !(this.m.remateCine || this.m.remateCtl.canStartRemate(s));
     // P3 / P4: tu RESTO del saque del rival
     if (this.sf.g5St === 'ret') return this.m.lastHitter === 'player';
     // P4: tu ESPECIAL le llega al rival: lo aturde (fireImpact) y te devuelve un globo flojo (sale el círculo)
     if (this.sf.g5St === 'spfly') return false;
-    // P4: el ESPECIAL del rival te llega: te aturde (playerImpact) y sale tu globo flojo. (26-11-2026, usuario) mientras no sale, nadie
+    // P4: el ESPECIAL del rival te llega: te aturde (playerImpact) y sale tu globo flojo. mientras no sale, nadie
     // golpea (antes el rival le daba un golpe NORMAL a tu pelota antes de su cinemática y el ESPECIAL no salía)
     if (this.sf.g5St === 'botsp') return !(this.g5BotAimed && this.m.lastHitter === 'bot');
     return true;
   }
 
-  /** (26-11-2026, usuario) nivel 5, P4: pulsaste ESPECIAL con la pelota parada: su golpe (cinemática) va al rival */
+  /** nivel 5, P4: pulsaste ESPECIAL con la pelota parada: su golpe (cinemática) va al rival */
   g5Special(): boolean {
     if (this.g5Point() !== 3 || this.sf.g5St !== 'spwait' || !this.sf.g5Hold) return false;
     if (this.m.time.now - this.g5At < SP_LOB_CLOCK_MS) return false;
@@ -93,7 +93,7 @@ export class L5 {
     }
     this.sf.g5St = 'spcine';
     Object.assign(this.m.ball.s, this.sf.g5Hold);
-    if (!this.m.startSmashCine()) this.m.playerHit();
+    if (!this.m.smashImpact.startSmashCine()) this.m.hitsCtl.playerHit();
     return true;
   }
 
@@ -105,7 +105,7 @@ export class L5 {
     this.m.bot.ch.freezePose();
   }
 
-  /** (02-12-2026) nivel 5, P2: el globo del rival va en el aire y aún no sale la pausa del círculo */
+  /** nivel 5, P2: el globo del rival va en el aire y aún no sale la pausa del círculo */
   g5LobWait() {
     return this.g5Point() === 1 && this.sf.g5St === 'fed' && this.m.lastHitter === 'bot';
   }
@@ -125,19 +125,19 @@ export class L5 {
       // P3 / P4: saca el rival (limpio, en lo más alto) y lo respondes
       if (this.m.server === 'bot' && this.m.phase === 'serve' && this.m.serveCtl.state === 'POSITIONING' && now - this.g5At >= 1400) {
         this.m.botPlan.pressAt = Math.max(0, SERVE.tossVz / GRAVITY - this.m.bot.ch.serveContactDelay());
-        this.m.beginToss('normal');
+        this.m.serveFlow.beginToss('normal');
       }
       if (this.m.phase === 'rally' && !this.m.serving && this.m.lastHitter === 'player') this.sf.g5St = 'fly';
       else return SP_TEXT.returnServe;
     }
     if (this.m.phase !== 'rally') return '';
     // el rival va a TU pelota y la devuelve
-    if (this.sf.g5St === 'fly' && this.m.lastHitter === 'player' && this.m.steerBotToBall()) {
+    if (this.sf.g5St === 'fly' && this.m.lastHitter === 'player' && this.m.botDriver.steerBotToBall()) {
       this.gs.g4Unfreeze();
       if (pt === 2) {
         // P3: su DROP SHOT 0 (no lo alcanzas: pierdes el punto)
         const away = pl.y > LAT_C ? -1 : 1;
-        this.m.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * 0.14, ty: LAT_C + away * 90, speed: SHOT_SPEED * 0.9, kind: 'drop', margin: 5, intent: 'drop', quality: 1, dropZero: true }, false, 'fire');
+        this.m.botDriver.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * 0.14, ty: LAT_C + away * 90, speed: SHOT_SPEED * 0.9, kind: 'drop', margin: 5, intent: 'drop', quality: 1, dropZero: true }, false, 'fire');
         this.m.lastHitter = 'bot';
         this.gs.spLate = false;
         this.sf.g5St = 'done';
@@ -148,11 +148,11 @@ export class L5 {
         return '';
       }
       if (pt === 4) {
-        // (26-11-2026, usuario) P4: su ESPECIAL, derecho a ti (no tienes DEFENSIVO: te aturde)
+        // P4: su ESPECIAL, derecho a ti (no tienes DEFENSIVO: te aturde)
         this.m.tutDirector.sp.spForceSpecial = true;
-        this.m.botHit(false, 'fire', true);
+        this.m.botDriver.botHit(false, 'fire', true);
         this.m.tutDirector.sp.spForceSpecial = false;
-        // (26-11-2026) su ESPECIAL sale tras su cinemática (onHit): no se marca aquí como golpeada (si no, no salía y era OTRA VEZ)
+        // su ESPECIAL sale tras su cinemática (onHit): no se marca aquí como golpeada (si no, no salía y era OTRA VEZ)
         this.g5BotAimed = false;
         this.gs.spLate = false;
         this.sf.g5Pin = { x: pl.x, y: pl.y };
@@ -160,25 +160,25 @@ export class L5 {
         return '';
       }
       if (pt === 0) {
-        // (26-11-2026, usuario) P1: bota en tu T (luego se para: vas a ella)
-        this.m.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * 0.538, ty: LAT_C, speed: SHOT_SPEED, kind: 'normal', margin: 14, intent: 'normal', quality: 1 }, false, 'fire');
+        // P1: bota en tu T (luego se para: vas a ella)
+        this.m.botDriver.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * 0.538, ty: LAT_C, speed: SHOT_SPEED, kind: 'normal', margin: 14, intent: 'normal', quality: 1 }, false, 'fire');
       } else if (pt === 3) {
-        // (26-11-2026, usuario) P3 (ESPECIAL): también bota en tu T
-        this.m.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * 0.538, ty: LAT_C, speed: SHOT_SPEED, kind: 'normal', margin: 14, intent: 'normal', quality: 1 }, false, 'fire');
+        // P3 (ESPECIAL): también bota en tu T
+        this.m.botDriver.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * 0.538, ty: LAT_C, speed: SHOT_SPEED, kind: 'normal', margin: 14, intent: 'normal', quality: 1 }, false, 'fire');
       } else {
         // P2: no llega bien: se ESTIRA y te tira un GLOBO (sale el círculo)
         const side = s.y > this.m.bot.y ? 1 : -1;
         if (!this.m.bot.ch.lunge(side)) this.m.bot.ch.swing();
-        this.m.dustFx(this.m.bot.x, this.m.bot.y);
-        this.m.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * 0.42, ty: LAT_C, speed: SHOT_SPEED * 0.72, kind: 'lob', margin: 90, intent: 'lob', quality: 1 }, false, 'fire');
-        // (26-11-2026, usuario) globo ALTO de verdad (como el del ESPECIAL recibido): así sale el CÍRCULO del smash (LOB_SMASH: altura y vuelo mínimos)
+        this.m.hitFxCtl.dustFx(this.m.bot.x, this.m.bot.y);
+        this.m.botDriver.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * 0.42, ty: LAT_C, speed: SHOT_SPEED * 0.72, kind: 'lob', margin: 90, intent: 'lob', quality: 1 }, false, 'fire');
+        // globo ALTO de verdad (como el del ESPECIAL recibido): así sale el CÍRCULO del smash (LOB_SMASH: altura y vuelo mínimos)
         this.m.smashableLob(s, NET_X - (NET_X - COURT.left) * 0.42, LAT_C);
       }
       this.m.lastHitter = 'bot';
       this.gs.spLate = false;
       this.sf.g5St = 'fed';
       if (pt === 1) {
-        // (02-12-2026, usuario) P2: desde que el rival tira el globo te quedas QUIETO donde estás hasta que sale el círculo
+        // P2: desde que el rival tira el globo te quedas QUIETO donde estás hasta que sale el círculo
         stopMotion(this.m.motion);
         pl.ch.setMoving(false, 0);
         this.sf.g5Pin = { x: pl.x, y: pl.y };
@@ -194,7 +194,7 @@ export class L5 {
       }
       if (this.sf.g5St === 'approach') {
         this.g5Freeze();
-        if (this.m.reachDist(pl, s) > HIT_RANGE * 0.5) return SP_TEXT.lobGo; // (27-11-2026, usuario) bien encima de la pelota
+        if (this.m.reachDist(pl, s) > HIT_RANGE * 0.5) return SP_TEXT.lobGo; // bien encima de la pelota
         this.sf.g5St = 'spwait';
         this.sf.g5Hold = { x: s.x, y: s.y, z: Math.max(30, s.z) };
         this.sf.g5Pin = null;
@@ -204,7 +204,7 @@ export class L5 {
         this.g5At = now;
         this.m.smashBtn.reduceCooldown(999);
         this.g5Clock?.destroy();
-        this.g5Clock = this.m.guideClock(SP_LOB_CLOCK_MS, this.m.scale.height * 0.4 + 80); // (26-11-2026, usuario) bajo USA EL ESPECIAL: no tapa al jugador
+        this.g5Clock = this.m.guideClock(SP_LOB_CLOCK_MS, this.m.scale.height * 0.4 + 80); // bajo USA EL ESPECIAL: no tapa al jugador
       }
       if (this.sf.g5St === 'spwait') {
         this.g5Freeze();
@@ -233,8 +233,8 @@ export class L5 {
         aimShot(s, clamp(pl.x + 70, COURT.left + 30, NET_X - 60), pl.y, SHOT_SPEED * SMASH_SPEED_MULT, 6);
         this.g5BotAimed = true;
       }
-      // (26-11-2026, usuario) tú quieto: al llegarte su ESPECIAL te ATURDE sí o sí (antes podía pasarte por arriba sin tocarte)
-      if (this.sf.g5St === 'botsp' && this.g5BotAimed && this.m.lastHitter === 'bot' && this.m.ball.power && s.x <= pl.x + 30) this.m.playerImpact();
+      // tú quieto: al llegarte su ESPECIAL te ATURDE sí o sí (antes podía pasarte por arriba sin tocarte)
+      if (this.sf.g5St === 'botsp' && this.g5BotAimed && this.m.lastHitter === 'bot' && this.m.ball.power && s.x <= pl.x + 30) this.m.smashImpact.playerImpact();
       if (this.sf.g5St === 'botsp' && this.g5BotAimed && this.m.lastHitter === 'player') {
         // te aturdió: tu devolución floja es un globo con CÍRCULO en su campo; él va al círculo y remata
         this.sf.g5Pin = null;
@@ -244,16 +244,16 @@ export class L5 {
         const msg = (this.g5StunMsg = this.m.add.text(W / 2, this.m.scale.height * 0.45, G5_TEXT.stunned, { ...textStyle(40, '#ffd23f'), stroke: '#2a1600', strokeThickness: 8, align: 'center' }).setOrigin(0.5).setScrollFactor(0).setDepth(6080).setScale(0.4));
         this.m.tweens.add({ targets: msg, scale: 1, duration: 300, ease: 'Back.easeOut' });
         this.m.tweens.add({ targets: msg, alpha: 0, delay: 1500, duration: 300, onComplete: () => msg.destroy() });
-        this.m.tutDirector.dim.guideMsgDim(msg); // (08-12-2026, usuario) con el opaco
+        this.m.tutDirector.dim.guideMsgDim(msg); // con el opaco
       }
       if (this.sf.g5St === 'botlob') {
         if (this.m.lob.state.active && this.m.lob.state.receiver === 'bot') this.m.botRemateRoll = true; // siempre remata
-        // (26-11-2026, usuario) su SMASH con SALTO (el del círculo): checkHits está bloqueado en este punto, así que se lanza desde aquí
+        // su SMASH con SALTO (el del círculo): checkHits está bloqueado en este punto, así que se lanza desde aquí
         this.gs.guideBotSmash(s);
         if (this.m.lastHitter === 'bot' && !this.m.botRemate) {
           // ya remató: el SMASH no se puede devolver (tus golpes siguen bloqueados) y el punto es suyo
           this.sf.g5St = 'done';
-          // (26-11-2026, usuario) con su SMASH no queda ningún otro texto (solo su SUPER SMASH! en rojo, botRemateHit)
+          // con su SMASH no queda ningún otro texto (solo su SUPER SMASH! en rojo, botRemateHit)
           this.g5StunMsg?.destroy();
           this.g5StunMsg = undefined;
         }
@@ -262,7 +262,7 @@ export class L5 {
     }
     // ---------------- P1: DROP SHOT 0
     if (pt === 0) {
-      // (26-11-2026, usuario) tras su bote en tu T, la pelota se PARA un poco después; vas a ella y, al llegar, recién se pide CARGAR
+      // tras su bote en tu T, la pelota se PARA un poco después; vas a ella y, al llegar, recién se pide CARGAR
       const tT = NET_X - (NET_X - COURT.left) * 0.538;
       if (this.sf.g5St === 'fed' && this.m.lastHitter === 'bot' && s.x < NET_X && this.m.bounces > 0 && (s.x <= tT - 45 || s.vz <= 0)) {
         this.sf.g5St = 'approach';
@@ -272,7 +272,7 @@ export class L5 {
         this.g5Freeze();
         if (this.m.inReach(pl, s)) {
           this.sf.g5St = 'charge';
-          // (02-12-2026, usuario) al llegar (aunque sea por el borde, p. ej. por arriba) te acomoda con la pelota en medio de tu sprite, del
+          // al llegar (aunque sea por el borde, p. ej. por arriba) te acomoda con la pelota en medio de tu sprite, del
           // lado de la raqueta (como el GLOBO y el ESPECIAL guiados), y ahí quedas para CARGAR
           this.sf.g5Pin = null;
           this.m.guideSnapToBall((p) => {
@@ -294,7 +294,7 @@ export class L5 {
           this.g5Pulse = now;
           this.m.joy.pulse('down');
         }
-        const v = this.m.inputVector();
+        const v = this.m.hitsCtl.inputVector();
         if (v.y > 0.5 || now - this.g5At > L2_DEF_AUTO_MS) {
           Object.assign(s, this.sf.g5Hold);
           this.sf.g5Hold = null;
@@ -304,7 +304,7 @@ export class L5 {
             this.m.lastDir.set(0, 1);
             this.m.lastDirAt = this.m.time.now;
           }
-          this.m.playerHit(); // cargado al MÁXIMO + abajo = DROP SHOT 0
+          this.m.hitsCtl.playerHit(); // cargado al MÁXIMO + abajo = DROP SHOT 0
           this.m.lastHitter = 'player';
           this.sf.g5St = 'done';
           return '';
@@ -327,11 +327,11 @@ export class L5 {
       return true;
     }
     if (this.sf.g5St === 'spfly') return true; // el ESPECIAL sigue su camino al rival
-    this.m.phase = 'pointover';
-    this.m.faults = 0;
+    this.m.state.setPhase('pointover', 'L5.g5Retry');
+    this.m.state.setFaults(0, 'L5.g5Retry');
     const h0 = this.m.headPos(this.m.player);
     this.m.popText(h0.x, h0.y - 10, 'REPITAMOS EL PUNTO', '#ffc42e', 36);
-    this.m.time.delayedCall(1100, () => this.m.startPoint(false));
+    this.m.time.delayedCall(1100, () => this.m.pointsCtl.startPoint(false));
     return true;
   }
 

@@ -31,13 +31,13 @@ export class L8 {
 
   g8DescTitle?: Phaser.GameObjects.Text;
 
-  // ---------------------------------------------------------------- NIVEL 8 GUIADO (27-11-2026, usuario)
+  // ---------------------------------------------------------------- NIVEL 8 GUIADO
   /**
    * Empieza 0-3 (vas perdiendo). P1 = ZONA: antes de sacar, pausa con reloj: VAS PERDIENDO: ¡ENTRAS EN ZONA! (destello y rayo) y juegas el
    * punto en Zona; el rival falla a los 2-3 golpes (1-3). P2 = DESCONCENTRACIÓN: el rival devuelve siempre a tu centro; a los pocos segundos
    * sale la cuenta (corta) y se pausa explicándola; llega a 0 justo cuando le toca golpear al rival: falla y es tu punto (2-3). Luego, el partido.
    */
-  /** (29-11-2026, usuario) P2: la explicación de la DESCONCENTRACIÓN ya salió (al empezar el punto) */
+  /** P2: la explicación de la DESCONCENTRACIÓN ya salió (al empezar el punto) */
   g8DescDone = false;
 
   /** P1: la explicación de la ZONA ya salió (una vez, aunque se repita el punto) */
@@ -47,7 +47,7 @@ export class L8 {
 
   private g8Clock?: Phaser.GameObjects.Container;
 
-  /** (29-11-2026, usuario) P1: pausa del primer derribo de tu ZONA (una vez por partido) */
+  /** P1: pausa del primer derribo de tu ZONA (una vez por partido) */
   g8PushShown = false;
 
   g8PushAt: number | null = null;
@@ -57,8 +57,7 @@ export class L8 {
   g8HiddenControls: Phaser.GameObjects.Container[] | null = null;
 
   /**
-   * (cambio 985, usuario: "en P1 la estirada se ve rara: mantén al personaje cerca de la T para que el golpe del rival le llegue; mejor dejarlo
-   * tomado") P1, peloteo: mientras te llega la pelota del rival quedas TOMADO un poco más abajo de la T (el guion te lleva rápido y sin joystick)
+   * P1, peloteo: mientras te llega la pelota del rival quedas TOMADO un poco más abajo de la T (el guion te lleva rápido y sin joystick)
    * y sus golpes van ahí (botRallyShot; el que falla, no): llegas con el golpe normal, sin ESTIRADA.
    */
   g8Held() {
@@ -111,7 +110,7 @@ export class L8 {
 
   g8HideControls(hide: boolean) {
     if (hide === !!this.g8HiddenControls) return;
-    // (paso 7, B) joystick, saque, DEFENSIVO, ESPECIAL y emotes por el árbitro ('guide:l8'): al soltar queda lo que pidan los demás (antes
+    // joystick, saque, DEFENSIVO, ESPECIAL y emotes por el árbitro ('guide:l8'): al soltar queda lo que pidan los demás (antes
     // volvían los que estaban a la vista al ocultar, aunque el saque hubiera cambiado). RENDIRSE y AUTO siguen como estaban
     if (hide) {
       this.m.ui.set('guide:l8', { joystick: false, serveNormal: false, serveSpin: false, dash: false, smash: false, emotes: false });
@@ -126,14 +125,14 @@ export class L8 {
 
   /** P1: el saque espera a que termine la explicación de la ZONA */
   g8ServeHold() {
-    // (29-11-2026, usuario) P2: también espera la explicación de la DESCONCENTRACIÓN (sale al empezar el punto)
+    // P2: también espera la explicación de la DESCONCENTRACIÓN (sale al empezar el punto)
     if (this.g8Point() === 1) return !this.g8DescDone || this.m.time.now - this.g8At < G8_DESC_MS;
     return this.g8Point() === 0 && (!this.g8ZoneDone || this.m.time.now - this.g8At < G8_ZONE_MS);
   }
 
   private g8FeedReturn() {
     this.gs.g4Unfreeze();
-    this.m.applyBotShot({
+    this.m.botDriver.applyBotShot({
       tx: NET_X - (NET_X - COURT.left) * rand(0.5, 0.62),
       ty: clamp(this.m.player.y + rand(-40, 40), COURT.top + 50, COURT.bottom - 50),
       speed: SHOT_SPEED * 0.8,
@@ -147,7 +146,7 @@ export class L8 {
   /** En P2 el guion también lleva al rival durante todo el peloteo. */
   g8BotScripted() {
     const waitingForServe = this.g8Point() === 0 && this.m.meServes && (this.m.phase === 'serve' || this.m.phase === 'toss');
-    // (02-12-2026, usuario) P2: también durante la explicación de la DESCONCENTRACIÓN (pausa: el rival quieto, sin el cerebro)
+    // P2: también durante la explicación de la DESCONCENTRACIÓN (pausa: el rival quieto, sin el cerebro)
     return waitingForServe || this.m.tutDirector.guidedFirstReturn() || this.g8PushAt !== null || !!this.g8PushHold || (this.g8Point() === 1 && (this.m.phase === 'rally' || this.g8ServeHold()));
   }
 
@@ -163,7 +162,7 @@ export class L8 {
       this.g8PushAt = null;
       this.g8PushHold = { s: { ...s }, at: now, px: pl.x, py: pl.y };
       this.m.bot.ch.zoneShove(null);
-      this.m.smashHitImpact(s.x, s.y, s.z, G8_PUSH_IMPACT_DEPTH);
+      this.m.hitFxCtl.smashHitImpact(s.x, s.y, s.z, G8_PUSH_IMPACT_DEPTH);
       this.g8Clock?.destroy();
       this.g8Clock = this.m.guideClock(G8_PUSH_MS, this.m.scale.height * G8_P1_TEXT_Y + G8_P1_CLOCK_OFFSET);
     }
@@ -180,11 +179,11 @@ export class L8 {
       this.g8PushHold = null;
       this.gs.g4Unfreeze();
       this.m.bot.stun = 0;
-      this.m.zonePush(this.m.bot, true);
+      this.m.zoneCtl.zonePush(this.m.bot, true);
     }
     // ---------------- P1: ZONA
     if (pt === 0) {
-      this.g8TickHeld(this.m.game.loop.delta / 1000); // (cambio 985) tomado bajo la T mientras llega la pelota del rival
+      this.g8TickHeld(this.m.game.loop.delta / 1000); // tomado bajo la T mientras llega la pelota del rival
       if (!this.g8ZoneDone && this.m.phase === 'serve' && this.m.meServes) {
         this.g8ZoneDone = true;
         this.g8At = now;
@@ -192,17 +191,17 @@ export class L8 {
         if (!this.m.zone.active('player')) {
           this.m.zone.used.player = true;
           this.m.zone.left.player = ZONE.durationPoints;
-          this.m.zoneStart('player', true);
+          this.m.zoneCtl.zoneStart('player', true);
         }
         this.g8Clock?.destroy();
         this.g8Clock = this.m.guideClock(G8_ZONE_MS, this.m.scale.height * G8_P1_TEXT_Y + G8_P1_CLOCK_OFFSET);
-        this.m.showZoneEntrance('player');
+        this.m.zoneCtl.showZoneEntrance('player');
       }
       if (this.g8ZoneDone && now - this.g8At < G8_ZONE_MS) return G8_TEXT.zone;
       if (this.m.tutDirector.guidedFirstReturn()) this.m.moveToGuidedServeRest();
       return this.m.meServes && (this.m.phase === 'serve' || this.m.phase === 'toss') ? SP_TEXT.serve : '';
     }
-    // ---------------- P2: DESCONCENTRACIÓN (29-11-2026, usuario: rehecho)
+    // ---------------- P2: DESCONCENTRACIÓN
     // 1) al EMPEZAR el punto, antes de sacar: la explicación con reloj (el saque espera: g8ServeHold)
     if (!this.g8DescDone && this.m.phase === 'serve' && this.m.meServes) {
       this.g8DescDone = true;
@@ -214,7 +213,7 @@ export class L8 {
     if (this.m.meServes && (this.m.phase === 'serve' || this.m.phase === 'toss')) return SP_TEXT.serve;
     if (this.m.phase !== 'rally') return '';
     // 2) el rival devuelve a tu centro (el peloteo sigue hasta la cuenta)
-    if (this.m.lastHitter === 'player' && !this.m.rallyForcedShot && this.m.steerBotToBall()) this.g8FeedReturn();
+    if (this.m.lastHitter === 'player' && !this.m.rallyForcedShot && this.m.botDriver.steerBotToBall()) this.g8FeedReturn();
     // 3) la cuenta arranca YA (G8_COUNT_S): el que golpee en 0 falla (también tú)
     if (this.m.rallyRemaining === null && !this.m.serving && this.m.rallyElapsed < RALLY_LIMIT.warnAfter) this.m.rallyElapsed = RALLY_LIMIT.warnAfter + RALLY_LIMIT.countdown - G8_COUNT_S;
     return '';
@@ -231,11 +230,11 @@ export class L8 {
       return true;
     }
     if (pt === null || w === 'player') return false;
-    this.m.phase = 'pointover';
-    this.m.faults = 0;
+    this.m.state.setPhase('pointover', 'L8.g8Retry');
+    this.m.state.setFaults(0, 'L8.g8Retry');
     const h0 = this.m.headPos(this.m.player);
     this.m.popText(h0.x, h0.y - 10, 'REPITAMOS EL PUNTO', '#ffc42e', 34);
-    this.m.time.delayedCall(1300, () => this.m.startPoint(false));
+    this.m.time.delayedCall(1300, () => this.m.pointsCtl.startPoint(false));
     return true;
   }
   g8PausedPlayerSprites = new Set<Phaser.GameObjects.Sprite>();
@@ -247,7 +246,7 @@ export class L8 {
       }
       actor.ch.freezePose();
     } else {
-      // (02-12-2026, error al cambiar de personaje) la escena se reutiliza al reiniciar: sprites del partido anterior ya destruidos (sin anims)
+      // la escena se reutiliza al reiniciar: sprites del partido anterior ya destruidos (sin anims)
       for (const sp of paused) if (sp.anims?.isPaused) sp.anims.resume();
       paused.clear();
     }

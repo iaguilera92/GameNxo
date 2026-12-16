@@ -28,7 +28,7 @@ export class LevelIntros {
   constructor(private readonly m: MatchScene) {}
   /**
    * Señala los pasillos de dobles antes de iniciar el reloj del primer saque.
-   * (04-12-2026, usuario) sin congelar la escena (antes los personajes quedaban parados a medio paso): sigue la fase 'intro'
+   * sin congelar la escena (antes los personajes quedaban parados a medio paso): sigue la fase 'intro'
    * (nadie juega) y los personajes terminan de caminar animados; la cámara se aleja despacio, luego aparece el aviso y,
    * pasados 2 s, TOCA PARA CONTINUAR. Al tocar, el aviso se apaga y la cámara vuelve suave antes del primer saque.
    */
@@ -64,7 +64,7 @@ export class LevelIntros {
       mark.fillStyle(0xffd23f, 0.25).fillPoints(lane, true);
       mark.lineStyle(4, 0xffd23f, 1).strokePoints(lane, true);
     }
-    // (04-12-2026, usuario) texto más corto y simple; título grande amarillo (estilo de las guías)
+    // texto más corto y simple; título grande amarillo (estilo de las guías)
     const title = this.m.add.text(W / 2, tl.y - 140, '¡CANCHA MÁS AMPLIA!', textStyle(62, '#ffd23f')).setOrigin(0.5);
     if (title.width > W - 40) title.setScale((W - 40) / title.width);
     const instruction = this.m.add.text(W / 2, tl.y - 94, 'En 2v2 las zonas amarillas también valen.', {
@@ -127,7 +127,7 @@ export class LevelIntros {
     return !isDevMode() && !this.m.net && !this.m.score.shortMatch && p.level >= 12 && !(p.tutorial ?? []).includes(GUIDE.fullMatch);
   }
   /**
-   * (04-12-2026, usuario) nivel 12: los partidos ya no son a 4 puntos. Antes del primer saque: A 2 JUEGOS (amarillo) / Gana quien gane
+   * nivel 12: los partidos ya no son a 4 puntos. Antes del primer saque: A 2 JUEGOS (amarillo) / Gana quien gane
    * 2 juegos. (blanco) y los puntos de cada juego en fichas: 15 · 30 · 40 · AD. Como el aviso del 2v2: sin congelar (fase intro), HUD
    * oculto, 2 s para leer y TOCA PARA CONTINUAR. Se marca visto al tocar.
    */

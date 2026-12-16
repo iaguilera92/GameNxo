@@ -1,20 +1,21 @@
 /**
- * TEMA: TIEMPO LENTO (paso 9, docs/ANALISIS-PARTIR-MATCHSCENE.md D.1): el DEFENSIVO a cámara lenta con su cinemática (startSlowmo,
- *       updateSlowmoHit, slowmoCamera, slowmoShot, slowmoAbort; solo con localStorage 'dev.slowmoCine' = '1': slowmoCineOn), la cámara cercana
- *       que se suelta sola (slowCam, slowCamHold, slowCamX) y el oscurecido del sprint lento (updateSlowDash, slowDim, slowDimA; slowDash hoy
- *       queda siempre en false: el poder pasó al METEORO, solo se apaga lo que quede). Movido tal cual desde MatchScene.ts.
+ * TEMA: TIEMPO LENTO: el DEFENSIVO a cámara lenta con su cinemática (startSlowmo,
+ * updateSlowmoHit, slowmoCamera, slowmoShot, slowmoAbort; solo con localStorage 'dev.slowmoCine' = '1': slowmoCineOn), la cámara cercana
+ * que se suelta sola (slowCam, slowCamHold, slowCamX) y el oscurecido del sprint lento (updateSlowDash, slowDim, slowDimA; slowDash hoy
+ * queda siempre en false: el poder pasó al METEORO, solo se apaga lo que quede). Movido tal cual desde MatchScene.ts.
  * NO HACE: la velocidad del tiempo del partido (setSlowMo / slowMo siguen en la escena: los usan el duelo y los remates), el METEORO y el
- *          SAMURAI (startMeteor, defDim: siguen en la escena), el DASH (updateDashHit llama a updateSlowmoHit por reenvío).
+ * SAMURAI (startMeteor, defDim: siguen en la escena), el DASH (updateDashHit llama a updateSlowmoHit por reenvío).
  * ESTADO PROPIO (private): slowDash, slowDim. Públicos (la escena los usa por reenvío): slowCam, slowCamHold, slowCamX (cámara y pausa del
- *      COMBO), slowmoActive, slowDimA (la mascota sobre el oscuro).
+ * COMBO), slowmoActive, slowDimA (la mascota sobre el oscuro).
  * ESCRIBE COMPARTIDO: el jugador (posición, vanished / warp, sprint), m.dashHit, la pelota en el golpe, la cámara; el realce por el árbitro
- *      (m.ui 'slow').
+ * (m.ui 'slow').
  * LEE: m.player, m.ball, m.phase, m.lastHitter, m.dashRun / dashHit; m.tut.tutorialDimShown() (no oscurece sobre la guía).
  * ETAPA del cuadro: 'jugador' (updateSlowDash), 'camara' (slowCam*), el DASH (updateSlowmoHit). CICLO: resetMatchSlowDash en init;
- *      slowmoAbort en pointTo.
+ * slowmoAbort en pointTo.
  * CASOS: usuario ✔ (es el DEFENSIVO del jugador) · rival bot — · rival online — (en red sin la cinemática: slowmoCineOn && !net2).
  */
 import type { MatchScene } from '../../MatchScene';
+import type { ShotFlags } from '../ShotFlags';
 import Phaser from 'phaser';
 import { COURT, DEFENSIVE_CONTACT_Z, LUNGE_RANGE, LUNGE_RECOVER, LUNGE_ARM, NET_X, PLAYER_SPEED, SHOT_SPEED } from '../../../config';
 import { aimShot } from '../../../objects/Ball';
@@ -35,9 +36,9 @@ export class SlowDashCtl {
   slowCamHold = false;
   /** TIEMPO LENTO: acercamiento extra (0..1) hasta el golpe, tras el primer zoom */
   slowCamX = 0;
-  /** (paso 4) reinicio: TIEMPO LENTO: sin su oscurecido. Antes, líneas de init (mismo orden, mismo lugar). */
+  /** reinicio: TIEMPO LENTO: sin su oscurecido. Antes, líneas de init (mismo orden, mismo lugar). */
   resetMatchSlowDash() {
-    this.slowDim = undefined; // (09-12-2026) TIEMPO LENTO
+    this.slowDim = undefined; // TIEMPO LENTO
     this.slowDimA = 0;
     this.slowDash = false;
   }
@@ -49,9 +50,9 @@ export class SlowDashCtl {
    */
   startSlowmo(): boolean {
     const pl = this.m.player;
-    const plan = this.m.dashPlan(SLOWMO.minT);
+    const plan = this.m.userDef.dashPlan(SLOWMO.minT);
     if (!plan) {
-      // (27-11-2026, usuario) sin aviso \"¡Muy tarde!\": el botón ya se ve apagado cuando no se llega (liveAbilityLock)
+      // sin aviso \"¡Muy tarde!\": el botón ya se ve apagado cuando no se llega (liveAbilityLock)
       return false;
     }
     const side = plan.y > pl.y ? 1 : -1; // lado de la pantalla hacia el que se estira
@@ -60,7 +61,7 @@ export class SlowDashCtl {
     const tx = clamp(plan.x - pl.dir * (aerial ? 18 : 15 + SLOWMO.ax), P_X[0], P_X[1]);
     const ty = clamp(aerial ? plan.y : plan.y - side * (LUNGE_ARM + SLOWMO.ay), Y_MIN, Y_MAX);
     const runT = Math.max(0.3, plan.t - SLOWMO.lead); // s de juego hasta empezar la cinemática
-    this.m.stopCharge();
+    this.m.chargeCtl.stopCharge();
     stopMotion(this.m.motion);
     this.slowmoAbort(); // (por si quedaba algo de otro)
     this.slowmoActive = true;
@@ -69,8 +70,8 @@ export class SlowDashCtl {
     pl.ch.setSprint(true, Math.sign(ty - pl.y) || 1);
     // ritmo de las zancadas = lo que avanza de verdad en pantalla (en cámara lenta el mundo va a SLOWMO.k: sin esto corría mucho y avanzaba poco)
     const speedK = (Math.hypot(tx - pl.x, ty - pl.y) / runT) / PLAYER_SPEED;
-    this.m.dashHit = { t: plan.t, elapsed: 0, x: tx, y: ty, slowmo: { side, started: false, rate: runAnimRate(speedK) / SLOWMO.k } };
-    this.m.legendFade = false;
+    this.m.shot.dashHit = { t: plan.t, elapsed: 0, x: tx, y: ty, slowmo: { side, started: false, rate: runAnimRate(speedK) / SLOWMO.k } };
+    this.m.legendCtl.legendFade = false;
     this.m.setSlowMo(SLOWMO.k);
     this.m.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.m.setSlowMo(1));
     const p = project(pl.x, pl.y);
@@ -82,15 +83,15 @@ export class SlowDashCtl {
     this.m.tweens.add({ targets: pl, x: tx, y: ty, duration: runT * 1000, ease: 'Sine.easeInOut' }); // (los tweens van a cámara lenta: son segundos de juego)
     for (let i = 0; i < 3; i++) {
       this.m.time.delayedCall(runT * 1000 * ((i + 1) / 4), () => {
-        if (!this.m.dashHit?.slowmo) return;
-        this.m.renderActors();
+        if (!this.m.shot.dashHit?.slowmo) return;
+        this.m.view.renderActors();
         this.m.dashFx.ghost(pl.ch, i, pl.ch.depth);
       });
     }
     return true;
   }
   /** Cada fotograma de la carrera lenta: al llegar (SLOWMO.lead s antes del contacto) empieza la cinemática; si la pelota ya no va a por ti, se cancela. */
-  updateSlowmoHit(d: NonNullable<MatchScene['dashHit']>, dt: number) {
+  updateSlowmoHit(d: NonNullable<ShotFlags['dashHit']>, dt: number) {
     const sm = d.slowmo;
     if (!sm || sm.started) return;
     const s = this.m.ball.s;
@@ -103,9 +104,9 @@ export class SlowDashCtl {
     this.m.energyCine.drawDark(SLOWMO.dark, Math.min(this.m.game.loop.delta / 1000, 0.05));
     for (const sp of spritesIn(pl.ch)) if (sp.anims) sp.anims.timeScale = sm.rate;
     d.elapsed += dt;
-    if (s.x < NET_X && s.z > DEFENSIVE_CONTACT_Z && d.elapsed >= d.t - SLOWMO.lead && this.m.defensiveContact(pl, s, false, true)) {
+    if (s.x < NET_X && s.z > DEFENSIVE_CONTACT_Z && d.elapsed >= d.t - SLOWMO.lead && this.m.hitsCtl.defensiveContact(pl, s, false, true)) {
       this.slowmoAbort();
-      this.m.forcedHit();
+      this.m.smashImpact.forcedHit();
       return;
     }
     if (d.elapsed < d.t - SLOWMO.lead || s.x >= NET_X || s.z > DEFENSIVE_CONTACT_Z || Math.hypot(s.x - pl.x, s.y - pl.y) > LUNGE_RANGE + SLOWMO.ay) return;
@@ -134,7 +135,7 @@ export class SlowDashCtl {
       freeze: [...sprites, ...spritesIn(this.m.bot.ch)],
       executor: sprites,
       leadMs: SLOWMO.leadMs,
-      focus: () => this.m.cineFocus(pl),
+      focus: () => this.m.smashImpact.cineFocus(pl),
       onFrame: (e) => {
         this.slowCam = clamp(e / SLOWMO.zoomInMs, 0, 1);
         this.slowCamX = clamp((e - SLOWMO.zoomInMs) / (SLOWMO.hitMs - SLOWMO.zoomInMs), 0, 1); // sigue acercándose hasta el golpe
@@ -143,15 +144,15 @@ export class SlowDashCtl {
         const m = u * u * (3 - 2 * u);
         pl.x = from.x + (to.x - from.x) * m;
         pl.y = from.y + (to.y - from.y) * m;
-        this.m.renderActors();
+        this.m.view.renderActors();
         this.m.energyCine.drawDark(SLOWMO.dark, 0.016);
         this.slowmoCamera();
       },
       onHit: () => {
         this.slowCamHold = false;
-        this.m.dashHit = null;
+        this.m.shot.dashHit = null;
         this.slowmoActive = false;
-        this.m.legendFade = true; // la penumbra se va sola (update)
+        this.m.legendCtl.legendFade = true; // la penumbra se va sola (update)
         pl.x = to.x;
         pl.y = to.y;
         if (this.m.phase === 'rally' && this.m.lastHitter !== 'player' && s.x < NET_X) this.slowmoShot(sm.side);
@@ -176,7 +177,7 @@ export class SlowDashCtl {
     const pl = this.m.player;
     const s = this.m.ball.s;
     this.m.timing.clear();
-    this.m.stopCharge();
+    this.m.chargeCtl.stopCharge();
     const tgx = NET_X + (COURT.right - NET_X) * rand(0.7, 0.9);
     const tgy = LAT_C + rand(-0.6, 0.6) * (HALF_W - 30);
     s.z = Math.max(s.z, 20);
@@ -184,13 +185,13 @@ export class SlowDashCtl {
     this.m.ball.setPower(false);
     this.m.ball.setKind('normal');
     this.m.ball.setMaxCharge(true);
-    if (this.m.net) this.m.netHit = { charged: true, overhead: false, volley: false, lunge: side }; // el rival repite la estirada
+    if (this.m.net) this.m.shot.netHit = { charged: true, overhead: false, volley: false, lunge: side }; // el rival repite la estirada
     pl.stun = LUNGE_RECOVER; // tirado y la recuperación de siempre
-    this.m.recordHit('player', true);
-    this.m.bounces = 0;
+    this.m.hitsCtl.recordHit('player', true);
+    this.m.state.setBounces(0, 'SlowDashCtl.slowmoShot');
     this.m.ai.onPlayerHit(false);
-    this.m.hitFx(s.x, s.y, s.z, true);
-    this.m.dustFx(pl.x, pl.y);
+    this.m.hitFxCtl.hitFx(s.x, s.y, s.z, true);
+    this.m.hitFxCtl.dustFx(pl.x, pl.y);
     this.m.cameras.main.shake(220, 0.012);
     sfx(this.m, 'golpe-fuerte', 0.9);
     sfx(this.m, 'electricidad', 0.6);
@@ -198,11 +199,11 @@ export class SlowDashCtl {
   /** Corta el TIEMPO LENTO en curso (punto terminado, cancelación): tiempo y cámara normales y el personaje en pie. */
   slowmoAbort() {
     const pl = this.m.player;
-    const was = !!this.m.dashHit?.slowmo;
-    if (was) this.m.dashHit = null;
+    const was = !!this.m.shot.dashHit?.slowmo;
+    if (was) this.m.shot.dashHit = null;
     this.slowCamHold = false;
     if (this.slowmoActive || was) {
-      this.m.legendFade = true; // la penumbra se va sola (update)
+      this.m.legendCtl.legendFade = true; // la penumbra se va sola (update)
       this.m.tweens.killTweensOf(pl);
       this.m.setSlowMo(1);
       pl.vanished = false;
@@ -212,7 +213,7 @@ export class SlowDashCtl {
     this.slowmoActive = false;
   }
   slowmoActive = false;
-  /** (09-12-2026) ¿TIEMPO LENTO con la cinemática anterior? solo con localStorage 'dev.slowmoCine' = '1' */
+  /** ¿TIEMPO LENTO con la cinemática anterior? solo con localStorage 'dev.slowmoCine' = '1' */
   slowmoCineOn() {
     try {
       return localStorage.getItem('dev.slowmoCine') === '1';
@@ -220,18 +221,18 @@ export class SlowDashCtl {
       return false;
     }
   }
-  /** (09-12-2026) TIEMPO LENTO nuevo en curso (sprint del DASH en cámara lenta) */
+  /** TIEMPO LENTO nuevo en curso (sprint del DASH en cámara lenta) */
   private slowDash = false;
-  // (09-12-2026, usuario) el TIEMPO LENTO con el sprint del DASH a cámara lenta (startSlowDash) se quitó: el poder ahora es el METEORO (startMeteor).
+  // el TIEMPO LENTO con el sprint del DASH a cámara lenta (startSlowDash) se quitó: el poder ahora es el METEORO (startMeteor).
   // `slowDash` queda siempre en false (updateSlowDash no hace nada).
 
-  /** (09-12-2026, usuario) oscurecido de TIEMPO LENTO: todo menos la pelota, tu personaje y tu mascota (van por encima con depthBoost) */
+  /** oscurecido de TIEMPO LENTO: todo menos la pelota, tu personaje y tu mascota (van por encima con depthBoost) */
   private slowDim?: Phaser.GameObjects.Graphics;
   slowDimA = 0;
   /** Cada fotograma: acerca un poco la cámara y oscurece mientras corre; al golpear o cortarse la jugada, vuelve todo a la normalidad. */
   updateSlowDash(realDt: number) {
     if (this.slowDash) {
-      const done = this.m.phase !== 'rally' || this.m.lastHitter === 'player' || (!this.m.dashRun && !this.m.dashHit);
+      const done = this.m.phase !== 'rally' || this.m.lastHitter === 'player' || (!this.m.dashRun && !this.m.shot.dashHit);
       if (done) {
         this.slowDash = false;
         this.m.setSlowMo(1);
@@ -244,12 +245,12 @@ export class SlowDashCtl {
     if (!this.slowDash && this.slowDimA < 0.01) {
       this.slowDimA = 0;
       this.slowDim?.setVisible(false);
-      this.m.ui.release('slow'); // (paso 7)
+      this.m.ui.release('slow');
       return;
     }
     this.slowDim ??= this.m.add.graphics().setDepth(5600);
     const v = this.m.cameras.main.worldView;
     this.slowDim.clear().fillStyle(0x02060f, this.slowDimA).fillRect(v.x - 4, v.y - 4, v.width + 8, v.height + 8).setVisible(true);
-    this.m.ui.set('slow', { playerBoost: 6000, ballBoost: 6000 }); // (paso 7)
+    this.m.ui.set('slow', { playerBoost: 6000, ballBoost: 6000 });
   }
 }

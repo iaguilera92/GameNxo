@@ -17,3 +17,6 @@ backend/data/
 # (06-12-2026) respaldo del servidor AWS y logs descargados: datos privados (amigos, LOG_KEY)
 respaldo-nxo.tgz
 logs-aws/
+
+# (16-12-2026) logs bajados del servidor con backend/Servidor/bajar-log-server.ps1: datos privados
+backend/Servidor/LOGS-ONLINE/

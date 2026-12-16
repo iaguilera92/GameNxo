@@ -109,7 +109,8 @@ export function openDefensiveEvoView(host: PowerDialogHost, id: DefensivePower, 
   };
 
   /** (15-12-2026) NIVEL 5: el botón del defensivo con brillo morado que lo cruza y fuego morado alrededor (la habilidad evoluciona) */
-  const addEvoIcon = (cx: number, cy: number, size: number, pulse = false) => {
+  /** shiny = false (evolución ACTIVADA): sin el brillo que cruza, la estrella que destella ni el latido */
+  const addEvoIcon = (cx: number, cy: number, size: number, pulse = false, shiny = true) => {
     // (15-12-2026) todo lo del botón va en un contenedor centrado en él: así puede LATIR entero (pulse)
     const box = scene.add.container(cx, cy);
     body.add(box);
@@ -147,11 +148,12 @@ export function openDefensiveEvoView(host: PowerDialogHost, id: DefensivePower, 
     band.fillStyle(0xffffff, 0.5).fillPoints([{ x: 0, y: 0 }, { x: size * 0.28, y: 0 }, { x: size * 0.28 - size * 0.4, y: size }, { x: -size * 0.4, y: size }], true);
     band.setPosition(cx - R - size * 0.4, cy - R).setMask(m.createGeometryMask());
     body.add(band);
-    scene.tweens.add({ targets: band, x: cx + R + size * 0.5, duration: 1200, ease: 'Sine.easeInOut', repeat: -1, repeatDelay: 900 });
+    if (shiny) scene.tweens.add({ targets: band, x: cx + R + size * 0.5, duration: 1200, ease: 'Sine.easeInOut', repeat: -1, repeatDelay: 900 });
+    else band.setVisible(false);
     const star = scene.add.star(R * 0.45, -R * 0.5, 4, 1.4, size * 0.2, 0xffffff, 1).setBlendMode(ADD).setAlpha(0);
     box.add(star);
-    if (pulse) scene.tweens.add({ targets: box, scale: { from: 1, to: 1.08 }, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }); // (15-12-2026, usuario) late el botón con su efecto
-    scene.tweens.add({ targets: star, alpha: { from: 0, to: 1 }, scale: { from: 0.4, to: 1.2 }, angle: 60, duration: 650, yoyo: true, repeat: -1, repeatDelay: 600 });
+    if (pulse && shiny) scene.tweens.add({ targets: box, scale: { from: 1, to: 1.08 }, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }); // (15-12-2026, usuario) late el botón con su efecto
+    if (shiny) scene.tweens.add({ targets: star, alpha: { from: 0, to: 1 }, scale: { from: 0.4, to: 1.2 }, angle: 60, duration: 650, yoyo: true, repeat: -1, repeatDelay: 600 });
     // brasas moradas que suben
     timers.push(scene.time.addEvent({
       delay: 130, loop: true, callback: () => {
@@ -245,7 +247,8 @@ export function openDefensiveEvoView(host: PowerDialogHost, id: DefensivePower, 
         g.lineStyle(3, 0x3ddc84, 1).strokeRoundedRect(rx, y, rw, rh, 16);
       }
       body.add(g);
-      if (last) {
+      // (14-12-2026, usuario) ACTIVADA (muestra "Desactivar"): sin el brillo que cruza ni los destellos; se ve SELECCIONADA (verde, abajo)
+      if (last && !(done && e.active === true)) {
         addShine(rx, y, rw, rh, 18);
         addSparkles(rx, y, rw, rh);
       }
@@ -256,24 +259,34 @@ export function openDefensiveEvoView(host: PowerDialogHost, id: DefensivePower, 
         // ACTIVADA: la fila se ve SELECCIONADA (borde dorado con brillo y velo claro), como el hueco elegido de PODERES
         if (on) {
           const sel = scene.add.graphics();
-          sel.fillStyle(0xffffff, 0.1).fillRoundedRect(rx, y, rw, rh, 18);
-          sel.lineStyle(12, 0xffd23f, 0.3).strokeRoundedRect(rx - 3, y - 3, rw + 6, rh + 6, 21);
-          sel.lineStyle(4, 0xfff1a8, 1).strokeRoundedRect(rx, y, rw, rh, 18);
+          // (14-12-2026, usuario) SELECCIONADA en VERDE (como lo equipado), sin brillos
+          sel.fillStyle(0x0d3a24, 0.55).fillRoundedRect(rx, y, rw, rh, 18);
+          sel.lineStyle(10, 0x3ddc84, 0.3).strokeRoundedRect(rx - 3, y - 3, rw + 6, rh + 6, 21);
+          sel.lineStyle(4, 0x7dffa8, 1).strokeRoundedRect(rx, y, rw, rh, 18);
           body.add(sel);
         }
         // el botón (con su efecto) y el texto, CENTRADOS juntos en la fila; el botón late
         const isz = Math.min(rh * 0.7, 96);
-        const lab = scene.add.text(0, cy, on ? 'Desactivar' : 'Activar', { fontFamily: FONT, fontSize: '50px', color: '#ffffff', stroke: '#2a1180', strokeThickness: 9 }).setOrigin(0, 0.5);
-        fitText(lab, rw - isz - 90);
+        // (14-12-2026, usuario: "al activar, el texto mueve la imagen") el grupo se centra con el ancho de la palabra MÁS LARGA ("Desactivar"), igual en
+        // los dos estados: el ícono no se mueve. ACTIVADA: el texto DORADO con brillo (se nota el cambio); sin activar, blanco y latiendo
+        const labStyle = { fontFamily: FONT, fontSize: '50px', color: on ? '#b6ffcf' : '#ffffff', stroke: on ? '#0b3a20' : '#2a1180', strokeThickness: 9 };
+        const lab = scene.add.text(0, cy, on ? 'Desactivar' : 'Activar', labStyle).setOrigin(0, 0.5);
+        const widest = scene.add.text(0, 0, 'Desactivar', labStyle).setVisible(false);
+        fitText(widest, rw - isz - 90);
+        lab.setScale(widest.scaleX);
         const gap2 = 30;
-        const groupW = isz + gap2 + lab.displayWidth;
+        const groupW = isz + gap2 + widest.displayWidth;
+        widest.destroy();
         const icx = rx + rw / 2 - groupW / 2 + isz / 2;
-        addEvoIcon(icx, cy, isz, true);
+        addEvoIcon(icx, cy, isz, true, !on);
         lab.setX(icx + isz / 2 + gap2);
         body.add(lab);
-        if (!on) scene.tweens.add({ targets: lab, scale: { from: 1, to: 1.06 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });        const hit = scene.add.zone(rx + rw / 2, cy, rw, rh).setInteractive({ useHandCursor: true });
+        if (!on) scene.tweens.add({ targets: lab, scale: { from: lab.scaleX, to: lab.scaleX * 1.06 }, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }); // (desde su escala: antes volvía a 1 y se agrandaba)
+        const hit = scene.add.zone(rx + rw / 2, cy, rw, rh).setInteractive({ useHandCursor: true });
+        // (14-12-2026, usuario: "brilló algo abajo de la card de activar") `y` sigue avanzando con las filas: se guarda el de ESTA fila
+        const rowY = y;
         hit.on('pointerup', () => {
-          playToggleFx(rx, y, rw, rh, !on);
+          playToggleFx(rx, rowY, rw, rh, !on);
           setActive(!on);
         });
         body.add(hit);

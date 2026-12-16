@@ -60,7 +60,7 @@ mkdirSync(TMP, { recursive: true });
 // (18-11-2026, usuario) `point-sad` = reacción TRISTE al perder un punto (se alterna con point-lost, el enojado): `<pack>-extras-5`
 const NEW_CLIPS = {
   'walk-intro': { json: 'extra', fps: 8, loop: true },
-  // Paso corto aprobado de NXO rival; termina repitiendo la guardia antes de correr.
+  // Las nuevas hojas movimientos-11 usan cinco poses; la rejilla de cuatro queda para fuentes anteriores.
   'walk-short': { json: 'extra', fps: 12, loop: false, grid: [4, 1], sequence: [0, 1, 2, 3, 0], standRatio: 1.31 },
   'victory-big': { json: 'extra', fps: 10, loop: false },
   'point-sad': { json: 'extra', fps: 8, loop: false },
@@ -307,7 +307,8 @@ if (missing.length) console.log(`(sin JSON, se ignoran: ${missing.join(', ')})`)
  * `movimientos`) y `n` = su número entre las animaciones QUE SE HACEN de esa hoja, en orden y SIN HUECOS (las filas sin uso
  * no se dibujan ni cuentan). Hoja 1: 1 idle, 2 run, 3 runstop, 4 victory, 5 brake-turn, 6 dash, 7 defeat.
  * + al final de movimientos (usuario, 14-11-2026): 8 walk, 9 dive-right, 10 dive-left, 11 recover-right, 12 recover-left
- *   (son de las hojas 4 y 3, pero son movimiento; en su hoja original NO se cuentan).
+ *   (son de las hojas 4 y 3, pero son movimiento; en su hoja original NO se cuentan). NXO de espaldas reutiliza
+ *   movimientos-11 para walk-short en NXO y los rivales que traen esa hoja: sus recover-* ya no se usan.
  * Hoja 2 (`golpes`): 1 forehand, 2 backhand, 3 forehand-power, 4 backhand-power, 5 serve, 6 serve-spin, 7 smash, 8 smash-power.
  * Hoja 3 (`reacciones`): 1 stunned, 2 point-won, 3 point-lost (`wait` no se hace; las estiradas van en movimientos).
  * + `golpes-9` = serve-toss (usuario: es parte del saque). Hoja 4 (`extras`): 1 walk-intro (caminata de entrada, clip nuevo),
@@ -340,6 +341,15 @@ function hdFile(clip) {
   if (ULTI) {
     const n = ULTI_CLIPS.indexOf(clip) + 1;
     return n > 0 ? srcImg(`${FID}-ulti-${n}`) : null;
+  }
+  // El paso lateral de cinco poses usa movimientos-11 en ambas vistas.
+  if (clip === 'walk-short' && CHAR.view === 'back') {
+    const lateral = srcImg(`${FID}-movimientos-11`);
+    if (lateral) return lateral;
+  }
+  if (clip === 'walk-short' && CHAR.view === 'front') {
+    const lateral = srcImg(`${FID}-movimientos-11`);
+    if (lateral) return lateral;
   }
   for (const [sheet, rows] of Object.entries(ROWS_NXO)) {
     const made = [...(PREPEND[sheet] ?? []), ...Object.keys(rows).sort((a, b) => a - b).map((r) => rows[r]).filter((c) => !SKIP.has(c) && !MOVED.has(c)), ...(APPEND[sheet] ?? [])];
@@ -378,8 +388,9 @@ for (const clip of CLIPS.filter((clip) => selected.has(clip))) {
     const old = !process.argv.includes('--no-old') && existsSync(join(OUT, `${clip}.webp`))
       ? framesOld(clip, ai.cell ?? c.j.cell, ai.origin ?? c.j.origin, ai.frames ?? 8)
       : null;
-    const hdFrames = framesHd(hd, NEW_CLIPS[clip]?.grid);
-    const sequence = NEW_CLIPS[clip]?.sequence;
+    const lateralFive = clip === 'walk-short' && /movimientos-11\.png$/.test(hd);
+    const hdFrames = framesHd(hd, lateralFive ? [5, 1] : NEW_CLIPS[clip]?.grid);
+    const sequence = lateralFive ? undefined : NEW_CLIPS[clip]?.sequence;
     const frames = sequence ? sequence.map((i) => hdFrames[i]) : hdFrames;
     if (sequence) frames.imgW = hdFrames.imgW;
     data[clip] = { frames, hd: true, old, oldStand: c.j.standHeight };
@@ -414,7 +425,16 @@ for (const [clip, d] of Object.entries(data)) {
 // (17-11-2026) misma escala que su referencia EN EL DIBUJO: si la imagen fuente es de otro tamaño (p. ej. 2512 o 1024 px de ancho en vez de
 // 1536), el personaje viene dibujado más grande o más chico en píxeles y se corrige con la proporción de anchos (antes la estirada de MAI
 // rival salía 1,5 veces más grande hacia un lado y casi la mitad hacia el otro)
-for (const [clip, d] of Object.entries(data)) if (d.k === null) d.k = data[d.ref].k * ((data[d.ref].frames.imgW ?? 1) / (d.frames.imgW ?? 1)) * (NEW_CLIPS[clip]?.standRatio ?? 1);
+for (const [clip, d] of Object.entries(data)) if (d.k === null) d.k = data[d.ref].k * ((data[d.ref].frames.imgW ?? 1) / (d.frames.imgW ?? 1)) * (clip === 'walk-short' && ID === 'nxo' ? 1.22 : clip === 'walk-short' && ID === 'nxo-front' ? 1.4 : NEW_CLIPS[clip]?.standRatio ?? 1);
+// Las nuevas hojas de cinco pasos se igualan al alto del reposo propio de cada personaje.
+const SHORT_STEP_BACK_SIZE = { mat: 1.09, jun: 1.09, zac: 0.87, gus: 1.07, mai: 1.15, isa: 1.09, net: 1.06, flo: 1.09, rin: 0.98 };
+const SHORT_STEP_FRONT_SIZE = { mai: 1.08, isa: 0.96, net: 0.97, flo: 1.13, rin: 0.98 };
+for (const [clip, d] of Object.entries(data)) {
+  if (clip !== 'walk-short' || ID === 'nxo' || ID === 'nxo-front' || !d.hd || !data.idle) continue;
+  const idleScale = cfgOf('idle')?.j.animations.idle.scale ?? 1;
+  const artSize = CHAR.view === 'back' ? SHORT_STEP_BACK_SIZE[ID] ?? 1 : SHORT_STEP_FRONT_SIZE[ID.replace(/-front$/, '')] ?? 1;
+  d.k = data.idle.k * standOf('idle', data.idle.frames) * idleScale * artSize / standOf(clip, d.frames);
+}
 for (const clip of RUN_LIKE) if (data[clip]?.hd && !data[clip].old && data.run?.hd) data[clip].k = data.run.k * ((data.run.frames.imgW ?? 1) / (data[clip].frames.imgW ?? 1)); // sin referencia: al tamaño de `run` (corregido por el tamaño de la imagen)
 // (21-11-2026, usuario: "la estirada de MAI se ve más pequeña") las ESTIRADAS nuevas traen la levantada y la guardia (cuadros de pie): copiar el alto
 // mediano de la tira VIEJA (solo el personaje tirado) las achicaba enteras. Se escalan para que su cuadro 1 (la guardia, de pie) mida lo mismo

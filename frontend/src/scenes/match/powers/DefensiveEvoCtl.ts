@@ -1,8 +1,9 @@
 /**
  * TEMA: EVOLUCIÓN DEL DEFENSIVO (15-12-2026, usuario; domain/defensiveEvolution.ts): cuenta los DEFENSIVOS que usas en el partido (suben el nivel de la
- *       evolución de ese defensivo: se mandan en el informe del partido, `defUses`); con la evolución ACTIVADA, tras 4 defensivos el botón del DEFENSIVO
- *       brilla (morado) y el siguiente devuelve EVOLUCIONADO: la pelota pega en la red sí o sí (la red se sacude) y pasa como un mini globo que cae
- *       cerca de la red, del lado del rival (cortita). Una vez usada, vuelve a contar 4.
+ *       evolución de ese defensivo: se mandan en el informe del partido, `defUses`); con la evolución ACTIVADA, tras 4 defensivos, cuando el DEFENSIVO
+ *       vuelve a cargarse (el 5.º), el botón toma el diseño del NIVEL 5 del diálogo EVOLUCIÓN (AbilityButton.setEvoReady) y el teléfono vibra; ese
+ *       devuelve EVOLUCIONADO: la pelota sale MORADA, pega en la red sí o sí (la red se sacude) y pasa BLANCA, girando (DropZeroFx chico), como una
+ *       cortita que cae cerca de la red, del lado del rival. Una vez usada, vuelve a contar 4.
  * NO HACE: los defensivos en sí (cada uno tiene su archivo / método), la física de la pelota (stepBall), la red visual (NetView), el botón (AbilityButton).
  * ESTADO PROPIO (private): usos del partido por defensivo, defensivos seguidos hasta la carga, evolución lista, golpe evolucionado en vuelo.
  * ESCRIBE COMPARTIDO: la velocidad de la pelota (solo en el golpe evolucionado y al cruzar la red), el brillo del botón DEFENSIVO (setEvoReady), la red ('defensive' kind 'evo').
@@ -21,12 +22,15 @@ import { DEF_EVO, defEvoActive } from '../../../domain/defensiveEvolution';
 import { LAT_C } from '../constants';
 import { project } from '../../../view/projection';
 import { sfx } from '../../../fx/sfx';
+import { DropZeroFx } from '../../../fx/smashElementFx';
 
 /** velocidad horizontal del golpe antes de la red (u/s) y mínimo de tiempo hasta ella */
 const EVO_VX = 470;
 const EVO_MIN_T = 0.22;
 /** lo que queda de la velocidad al pegar en la red y el impulso del mini globo */
 const TAP = { vx: 0.28, vy: 0.5, vz: 210 };
+/** (14-12-2026, usuario) la pelota evolucionada: MORADA hasta la red; después BLANCA con el giro del DROP SHOT 0, más chico (y hasta cuánto dura) */
+const EVO_BALL = { purple: 0xb06bff, white: 0xffffff, spinMs: 1800, spin: { scale: 0.6, blades: 3, rings: 2, streaksPerSec: 22, bright: 0.75, reach: 0.6 } } as const;
 
 export class DefensiveEvoCtl {
   constructor(private readonly m: MatchScene) {}
@@ -35,6 +39,13 @@ export class DefensiveEvoCtl {
   /** defensivos usados desde la última evolución (con la evolución activada) */
   private chain = 0;
   private ready = false;
+  /** (14-12-2026) ya van 4: la evolución sale cuando el DEFENSIVO termine de recargarse */
+  private pending = false;
+  private readonly onCooldownReady = () => this.becomeEvolved();
+  /** (14-12-2026) giro de la cortita tras pegar en la red: de quién es y hasta cuándo */
+  private spinBy: 'player' | 'bot' | null = null;
+  private spinUntil = 0;
+  private spinFx?: DropZeroFx;
   /** quién pegó el golpe evolucionado que vuela (null = ninguno) */
   private tapBy: 'player' | 'bot' | null = null;
 
@@ -42,7 +53,10 @@ export class DefensiveEvoCtl {
     this.uses = {};
     this.chain = 0;
     this.ready = false;
+    this.pending = false;
+    this.m.dashBtn?.off('cooldown-ready', this.onCooldownReady);
     this.tapBy = null;
+    this.endSpin();
     this.m.dashBtn?.setEvoReady(false);
   }
   /** usos del partido para el informe (`MatchReport.defUses`); undefined = ninguno */
@@ -58,9 +72,28 @@ export class DefensiveEvoCtl {
     const id = getProfile().defensive;
     this.uses[id] = (this.uses[id] ?? 0) + 1;
     if (!this.enabled() || !defEvoActive(getPlayer(), id) || this.ready) return;
-    if (++this.chain >= DEF_EVO.matchCharge) {
-      this.ready = true;
-      this.m.dashBtn.setEvoReady(true);
+    if (++this.chain >= DEF_EVO.matchCharge && !this.pending) {
+      // (14-12-2026, usuario) no al instante: cuando el DEFENSIVO vuelva a cargarse. El botón aún no empezó su recarga (este uso la arranca al
+      // volver de dashPress): se mira en el cuadro siguiente
+      this.pending = true;
+      this.m.time.delayedCall(0, () => {
+        if (!this.pending) return;
+        if (this.m.dashBtn.ready) this.becomeEvolved();
+        else this.m.dashBtn.once('cooldown-ready', this.onCooldownReady);
+      });
+    }
+  }
+  /** El DEFENSIVO terminó de recargarse con la evolución pendiente: el botón evolucionado, un rebote y la vibración. */
+  private becomeEvolved() {
+    if (!this.pending) return;
+    this.pending = false;
+    this.ready = true;
+    this.m.dashBtn.setEvoReady(true);
+    sfx(this.m, 'power-up', 0.6);
+    try {
+      navigator.vibrate?.([40, 30, 80]);
+    } catch {
+      /* sin vibración */
     }
   }
   /** playerHit: ¿esta devolución del DEFENSIVO sale evolucionada? Consume la carga. */
@@ -91,6 +124,8 @@ export class DefensiveEvoCtl {
     s.vy = (yNet - s.y) / tn;
     s.vz = (zc - s.z + 0.5 * GRAVITY * tn * tn) / tn;
     m.ball.setKind('drop');
+    m.ball.clearTrail();
+    m.ball.setComboTrail(EVO_BALL.purple); // (14-12-2026, usuario) la pelota evolucionada va MORADA hasta la red
     this.tapBy = 'player';
     m.net?.sendAction('defensive', { kind: 'evo' });
     const h = m.headPos(m.player);
@@ -100,6 +135,8 @@ export class DefensiveEvoCtl {
   netRemoteEvo() {
     if (!this.enabled()) return;
     this.tapBy = 'bot';
+    this.m.ball.clearTrail();
+    this.m.ball.setComboTrail(EVO_BALL.purple);
     const h = this.m.headPos(this.m.bot);
     this.m.popText(h.x, h.y - 10, 'EVOLUCIÓN', '#d9b3ff', 28);
   }
@@ -121,10 +158,30 @@ export class DefensiveEvoCtl {
     s.vz = TAP.vz;
     s.damp = 0.36; // bota bajo, como una cortita
     s.fric = 0.6;
+    // (14-12-2026, usuario) al pegar en la red pasa a BLANCA y gira como el DROP SHOT 0, pero más chico
+    m.ball.clearTrail();
+    m.ball.setComboTrail(EVO_BALL.white);
+    this.spinBy = by;
+    this.spinUntil = m.time.now + EVO_BALL.spinMs;
     m.netView.hit(s.y, s.z, prevVx);
     sfx(m, 'golpe-fuerte', 0.35);
     const p = project(s.x, s.y, s.z);
     const ring = m.add.circle(p.sx, p.sy, 14 * p.s, 0xb06bff, 0).setStrokeStyle(4, 0xe3ccff, 0.9).setDepth(p.sy + 20).setBlendMode(Phaser.BlendModes.ADD);
     m.tweens.add({ targets: ring, scale: 3.4, alpha: 0, duration: 320, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+  }
+  /** Cada cuadro (con el DROP SHOT 0): el giro de la cortita evolucionada mientras siga su pelota. */
+  tick(dt: number) {
+    const by = this.spinBy;
+    if (!by) return;
+    const m = this.m;
+    if (m.phase !== 'rally' || m.lastHitter !== by || m.time.now > this.spinUntil) return this.endSpin();
+    this.spinFx ??= new DropZeroFx(m, EVO_BALL.spin);
+    this.spinFx.update(dt, m.ball.s, true, m.ball.sprite.visible);
+  }
+  private endSpin() {
+    // la estela blanca solo se quita si la pelota sigue siendo la del golpe evolucionado (si ya la devolvieron, su golpe trae su propia estela)
+    if (this.spinBy && this.m.lastHitter === this.spinBy) this.m.ball.setComboTrail(null);
+    this.spinBy = null;
+    this.spinFx?.hide();
   }
 }

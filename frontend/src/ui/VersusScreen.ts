@@ -374,7 +374,14 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
       .text(ox, (side.hideLevel ? 8 : -10) * sc, side.name, // sin NIVEL (tutorial), el nombre va centrado en la placa
  { fontFamily: FONT, fontSize: `${Math.round(40 * sc)}px`, color: '#ffffff', stroke: '#050b1c', strokeThickness: Math.max(3, Math.round(6 * sc)) })
       .setOrigin(0.5);
-    if (name.width > pw - 40 * sc - ox * 2) name.setScale((pw - 40 * sc - ox * 2) / name.width);
+    if (hasLeague) {
+      // (14-12-2026, usuario: "un nombre largo no se ve entero: lo tapa el emblema de la liga") el nombre va ENTRE el emblema (centro en -pw/2 + 72,
+      // 100 de ancho) y el borde derecho de la placa, y se achica para caber ahí (antes iba centrado en `ox` y su borde izquierdo quedaba bajo el emblema)
+      const left = -pw / 2 + 72 + 50 + 6 * sc;
+      const right = pw / 2 - 20 * sc;
+      name.setX((left + right) / 2);
+      if (name.width > right - left) name.setScale((right - left) / name.width);
+    } else if (name.width > pw - 40 * sc - ox * 2) name.setScale((pw - 40 * sc - ox * 2) / name.width);
     c.add(name);
     // nivel
     const masteryCount = side.masteredCharacters === undefined ? 0 : Phaser.Math.Clamp(side.masteredCharacters, 0, MASTERY_CHARACTER_COUNT);

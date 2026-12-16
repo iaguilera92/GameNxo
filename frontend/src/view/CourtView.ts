@@ -68,8 +68,8 @@ export interface Ambiente {
    * relleno con degradado de la pantalla de resultados (MatchEndScene.fitMap), para que no se vea fuera de lugar
    */
   edges?: { top: number; bottom: number };
-  /** Mapa exclusivo: 2v2, EVENTOS o 'futuro' (guardado sin uso en partidas todavía). */
-  only?: '2v2' | 'evento' | 'futuro';
+  /** Mapa exclusivo: 2v2, EVENTOS o Liga Diamante; 'futuro' permanece reservado. */
+  only?: '2v2' | 'evento' | 'diamond' | 'futuro';
   /** (19-11-2026, usuario) colores de la cancha dura: azul (por defecto) o VERDE (a juego con un piso verde, como el del parque) */
   court?: keyof typeof HARD_COLORS;
 }
@@ -93,8 +93,8 @@ export const AMBIENTES: Ambiente[] = [
   { key: 'ambiente-2', file: 'ambiente-2-alto-hd.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 571, wallTopY: 523, fenceTopY: 470, surface: 'clay', sky: 0x0c2e35, footer: 0xb5532c, edges: { top: 0x7a57a0, bottom: 0xc52f06 }, coversControls: true },
   // (14-12-2026) PLAYA CARIBE: el suelo lo sigue dibujando la app; el mar queda solo como fondo.
   { key: 'ambiente-3', file: 'ambiente-3-ampliado.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 571, wallTopY: 523, fenceTopY: 470, surface: 'clay', sky: 0x39a9ef, footer: 0xecc58c, edges: { top: 0x39a9ef, bottom: 0xe5b878 }, coversControls: true },
-  // (15-12-2026) DIAMANTE: estadio soleado guardado para uso futuro; no entra al sorteo todavía.
-  { key: 'ambiente-diamante', file: 'assets/ambientes/ambiente-diamante.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, wallBottomY: 937, wallTopY: 827, fenceTopY: 937, surface: 'grass', sky: 0x4ca8f5, footer: 0x164a20, edges: { top: 0x4ca8f5, bottom: 0x164a20 }, coversControls: true, only: 'futuro' },
+  // (15-12-2026) DIAMANTE: estadio soleado exclusivo de los partidos de esa liga.
+  { key: 'ambiente-diamante', file: 'assets/ambientes/ambiente-diamante.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, wallBottomY: 937, wallTopY: 827, fenceTopY: 937, surface: 'grass', sky: 0x4ca8f5, footer: 0x164a20, edges: { top: 0x4ca8f5, bottom: 0x164a20 }, coversControls: true, only: 'diamond' },
   // (14-12-2026) AMBIENTES DE LIGA BRONCE: se eligen explícitamente desde Matchmaking, no entran al sorteo normal.
   // Las dos imágenes comparten la geometría: el pie de la valla está en y ~700 de sus 977 px lógicos.
   { key: 'ambiente-bronce-club', file: 'ambiente-bronce-club-alto-hd.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 700, wallTopY: 650, fenceTopY: 590, surface: 'hard', sky: 0x178de4, footer: 0x0642a7, edges: { top: 0x178de4, bottom: 0x0642a7 }, coversControls: true },
@@ -115,11 +115,15 @@ export const AMBIENTES: Ambiente[] = [
   { ...FARM_AMBIENTE, key: 'ambiente-granja-1v1' },
 ];
 
+/** (14-12-2026, usuario) mapas del 1v1 que también salen en el 2v2 */
+const DOUBLES_SHARED = ['ambiente-3'];
 /** (19-11-2026) Ambientes cargados para este modo: el 2v2 usa los suyos (`only: '2v2'`) si hay alguno cargado; el 1v1 nunca los usa. */
 function ambientesFor(_scene: Phaser.Scene, doubles: boolean): Ambiente[] {
   // (25-11-2026) se elige entre TODOS (ya no se cargan al arrancar): el elegido lo carga el partido (queueAmbiente)
   const loaded = AMBIENTES;
-  const own = loaded.filter((a) => a.only === '2v2');
+  // (14-12-2026, usuario) el 2v2 sortea entre sus 3: PARQUE y GRANJA (los suyos) y la PLAYA CARIBE (la misma del 1v1, con su misma clave: sus olas
+  // y su ambiente siguen funcionando)
+  const own = loaded.filter((a) => a.only === '2v2' || DOUBLES_SHARED.includes(a.key));
   if (doubles && own.length) return own;
   const all1v1 = loaded.filter((a) => !a.only);
   const only = SORTEO_1V1 ? all1v1.filter((a) => SORTEO_1V1.includes(a.key)) : [];
@@ -255,7 +259,7 @@ export function resolveAmbiente(scene: Phaser.Scene, preferred?: string | null, 
   const available = ambientesFor(scene, doubles);
   const forced = selectedDevAmbiente();
   // (08-12-2026) los mapas de EVENTOS no entran en ningún sorteo: solo salen cuando su partido los pide
-  const hit = loaded.find((a) => a.key === forced && a.only !== 'futuro') ?? available.find((a) => a.key === preferred) ?? loaded.find((a) => (a.only === 'evento' || (!doubles && BRONZE_AMBIENTES.includes(a.key))) && a.key === preferred);
+  const hit = loaded.find((a) => a.key === forced && a.only !== 'futuro') ?? available.find((a) => a.key === preferred) ?? loaded.find((a) => (a.only === 'evento' || a.only === 'diamond' || (!doubles && BRONZE_AMBIENTES.includes(a.key))) && a.key === preferred);
   if (hit) return hit;
   const pool = offlinePool(available.length ? available : loaded); // (cambio 833) sin la granja en el tutorial 1-3
   if (doubles) return Phaser.Utils.Array.GetRandom(pool);

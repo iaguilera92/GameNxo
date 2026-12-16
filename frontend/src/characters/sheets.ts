@@ -141,14 +141,14 @@ const MATCH_SCALE: Partial<Record<SheetId, { otherClips?: number; clips?: Record
   },
   mai: { clips: { run: 1.15, runstop: 1.15, 'walk-intro': 1.16 } }, // (02-12-2026) run/runstop 1.04 -> 1.15: la gorra se veia ~12 % mas chica que en idle; // (02-12-2026) walk-intro medida ~14 % más chica que idle
   'mai-front': { clips: { smash: 1.06 } },
-  mat: { otherClips: 0.9 },
-  isa: { otherClips: 0.9 },
-  jun: { otherClips: 0.9 },
-  net: { otherClips: 0.9 },
+  mat: { otherClips: 0.9, clips: { 'walk-short': 1 } },
+  isa: { otherClips: 0.9, clips: { 'walk-short': 1 } },
+  jun: { otherClips: 0.9, clips: { 'walk-short': 1 } },
+  net: { otherClips: 0.9, clips: { 'walk-short': 1 } },
   zac: { clips: { walk: 0.9, run: 0.95 } }, // run: ~5 % mas grande que idle (cabeza/hombros; idle esta agachado, el alto no sirve). // (02-12-2026, usuario) su walk medía ~11 % más grande que idle (movimientos-1)
-  flo: { otherClips: 0.9 },
-  'flo-front': { otherClips: 0.9, clips: { walk: 0.87 } },
-  gus: { clips: { idle: 1 / 0.9 } }, // La tira de reposo heredó la escala de NXO al generarse.
+  flo: { otherClips: 0.9, clips: { 'walk-short': 1 } },
+  'flo-front': { otherClips: 0.9, clips: { walk: 0.87, 'walk-short': 1 } },
+  gus: { clips: { idle: 1 / 0.9, 'walk-short': 1 / 0.9 } }, // La tira de reposo heredó la escala de NXO al generarse.
 };
 
 /** Escala del cuerpo en cancha, compartida por las tiras normales y las poses de las cinemáticas. */

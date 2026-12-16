@@ -222,6 +222,20 @@
         "x": 0.5,
         "y": 0.97826
       }
+    },
+    "walk-short": {
+      "file": "walk-short.webp",
+      "frames": 5,
+      "fps": 12,
+      "loop": false,
+      "cell": {
+        "w": 114,
+        "h": 159
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.97484
+      }
     }
   }
 }

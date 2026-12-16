@@ -53,3 +53,9 @@ El partido se está partiendo por temas (`docs/ANALISIS-PARTIR-MATCHSCENE.md`). 
 10. Cabecera fija en cada archivo: qué hace, qué NO hace, su estado, qué escribe de lo compartido, qué lee, en qué etapa corre
     y si vale para usuario / rival bot / rival online.
 11. Al terminar: `npx tsc --noEmit` y, desde `frontend/`, `node tools/check-match.mjs` con 0 errores y `node tools/match-owners.mjs`.
+
+## PERSONALIZAR y Tienda se ven IGUAL que el partido (regla del usuario, 14-12-2026)
+
+Las demostraciones de PERSONALIZAR y la Tienda (EN ACCIÓN / Preview) muestran cada habilidad exactamente como en el partido: mismos sprites,
+efectos, tamaños, qué va encima de qué, tiempos y sonidos. La única diferencia es que en vez del rival hay máquinas. Al crear o editar una
+habilidad, el cambio va en el partido y en las demostraciones en el mismo cambio, usando las mismas funciones. Detalle en `.kiro/steering/partido.md`.

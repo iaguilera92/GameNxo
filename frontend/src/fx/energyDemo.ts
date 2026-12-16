@@ -533,7 +533,8 @@ export class EnergyDemo {
         pl.setCharging(false);
         pl.facing = 1;
         // (09-12-2026, usuario) TORNADO y BOLA DE ENERGÍA: el 1.er golpe con el swing de la ULTI (ulti-1), no el golpe fuerte
-        if ((this.power === 'helicopter' || this.power === 'energy') && pl.infernoHold()) {
+        // (14-12-2026, usuario) y el HURACÁN (antes el golpe fuerte / smash)
+        if ((this.power === 'helicopter' || this.power === 'energy' || this.power === 'hurricane') && pl.infernoHold()) {
           pl.infernoPre();
           pl.swing(true, false, false, false);
         } else pl.swing(false, true, false, false, true); // (cambio 868) desde la pose de carga, no remate: en la Tienda no está su clip y no golpeaba

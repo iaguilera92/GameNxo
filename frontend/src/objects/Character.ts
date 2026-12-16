@@ -659,6 +659,10 @@ export class Character extends Phaser.GameObjects.Container {
   holdDiveReach(): boolean {
     return this.nxo?.holdDiveReach() ?? false;
   }
+  /** (14-12-2026) suelta la estirada congelada en su contacto (ver NxoActor.releaseDiveReach) */
+  releaseDiveReach(): boolean {
+    return this.nxo?.releaseDiveReach() ?? false;
+  }
 
   /** (18-11-2026) Salto del remate: clip del smash desde el inicio, congelado en la pose de pies atrás (ver NxoActor.remateJump). */
   remateJump(onTakeoff?: () => void, prepSpeed?: number): boolean {

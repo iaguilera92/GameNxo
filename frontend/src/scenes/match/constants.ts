@@ -624,3 +624,5 @@ export const INFERNO_PRE_MS = 45;
 export const SERVE_BODY = { r: 24, z: 95 };
 /** (14-12-2026, usuario) el rival (el personaje de atrás) se dibuja un 3 % más grande que su tamaño base */
 export const RIVAL_SIZE_K = 1.03;
+/** (14-12-2026, usuario) COMBO de AGILIDAD del rival: el aura de estrella dura HASTA su golpe (se corta al golpear o al terminar el punto); este es solo el tope */
+export const RIVAL_AGILITY_STAR_MS = 12000;

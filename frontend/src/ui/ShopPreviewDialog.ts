@@ -81,7 +81,13 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
   panel.add(scene.add.zone(px + pw / 2, py + ph / 2, pw, ph).setInteractive()); // tocar el panel no cierra
   const bg = scene.add.graphics();
   bg.fillStyle(0x000000, 0.45).fillRoundedRect(px + 4, py + 8, pw, ph, 24);
-  if (apoc) bg.fillGradientStyle(0x190202, 0x190202, 0x4a0905, 0x4a0905, 1).fillRoundedRect(px, py, pw, ph, 24);
+  if (apoc) {
+    // (14-12-2026, usuario: "a la izquierda del título hay un fondo distinto") el degradado sobre una forma REDONDEADA se pinta mal en WebGL (quedaba una
+    // franja más clara a la izquierda de la cabecera): base lisa redondeada, el degradado en un rectángulo y las esquinas de abajo del color final
+    bg.fillStyle(0x190202, 1).fillRoundedRect(px, py, pw, ph, 24);
+    bg.fillGradientStyle(0x190202, 0x190202, 0x4a0905, 0x4a0905, 1).fillRect(px, py + 24, pw, ph - 48);
+    bg.fillStyle(0x4a0905, 1).fillRoundedRect(px, py + ph - 24, pw, 24, { tl: 0, tr: 0, bl: 24, br: 24 });
+  }
   else bg.fillStyle(0x0b1a3d, 1).fillRoundedRect(px, py, pw, ph, 24);
   // (21-11-2026, usuario) el brillo de la cabecera llega hasta el cuadro EN ACCIÓN (antes terminaba a los 54 px y dejaba una franja más oscura entre el título y el cuadro)
   if (!apoc) bg.fillStyle(0xffffff, 0.06).fillRoundedRect(px + 3, py + 3, pw - 6, 84 - 3, { tl: 21, tr: 21, bl: 0, br: 0 });
@@ -354,8 +360,10 @@ export function openShopPreview(scene: Phaser.Scene, o: ShopPreviewOpts) {
         if (!scene.load.isLoading()) scene.load.start();
       };
       const preview = apocalypseVisualize(scene, sx + sw / 2, sy + sh / 2, sw, sh, openFull);
+      // el fondo de la pantalla, bajo el borde (como antes); (14-12-2026, usuario) el meteorito y VISUALIZAR, ENCIMA del borde y su destello
       const frameIndex = panel.list.indexOf(frame);
-      preview.forEach((object, index) => panel.addAt(object, frameIndex + index));
+      panel.addAt(preview[0], frameIndex);
+      panel.add(preview.slice(1));
       return;
     }
     // (cambio 967, log: 'Missing animation: nxo-idle') la demo usa a tu personaje de ESPALDAS, que la Tienda carga en segundo plano

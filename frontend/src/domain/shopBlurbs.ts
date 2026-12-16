@@ -19,6 +19,7 @@ const BLURBS: Record<BlurbKind, Record<string, string>> = {
     energy: 'Bola de energía gigante',
     hurricane: 'Viento y tornado',
     helicopter: 'Giro y remate eléctrico',
+    apocalipsis: 'Destruye la cancha de tu rival', // (14-12-2026, usuario) METEORO: su card ancha en UNA fila (excepción a las 4 palabras)
   },
   smash: {
     fire: 'Bola de fuego',

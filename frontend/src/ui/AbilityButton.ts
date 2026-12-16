@@ -368,17 +368,57 @@ export class AbilityButton extends Phaser.GameObjects.Container {
     }
   }
 
-  /** (15-12-2026, usuario) EVOLUCIÓN del defensivo lista: brillo morado pulsante en este botón (y solo en él). */
+  /** (14-12-2026) lo que dibuja la EVOLUCIÓN lista: el fuego morado (detrás de la cara) y el aro y la estrella (delante) */
+  private evoBack?: Phaser.GameObjects.Container;
+  private evoFront?: Phaser.GameObjects.Container;
+  /**
+   * (15-12-2026, usuario) EVOLUCIÓN del defensivo lista. (14-12-2026, usuario) el botón toma el diseño del NIVEL 5 del diálogo EVOLUCIÓN
+   * (ui/DefensiveEvoView.ts addEvoIcon): lenguas de fuego morado alrededor que laten, el arte con un velo morado claro, un aro morado y una
+   * estrella que destella. Las lenguas son imágenes de una textura hecha una vez (sin Graphics por cuadro).
+   */
   setEvoReady(on: boolean) {
     if (on === this.evoOn) return;
     this.evoOn = on;
-    this.scene.tweens.killTweensOf(this.evoGlow);
-    if (on) {
-      this.evoGlow.setScale(1).setFillStyle(0xb06bff, 0.4).setStrokeStyle(6, 0xe3ccff, 0.95);
-      this.scene.tweens.add({ targets: this.evoGlow, scale: 1.22, alpha: { from: 1, to: 0.4 }, duration: 320, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    } else {
-      this.evoGlow.setScale(1).setAlpha(1).setFillStyle(0xb06bff, 0).setStrokeStyle(6, 0xe3ccff, 0);
+    const sc = this.scene;
+    sc.tweens.killTweensOf(this.evoGlow);
+    this.evoGlow.setScale(1).setAlpha(1).setFillStyle(0xb06bff, 0).setStrokeStyle(6, 0xe3ccff, 0);
+    for (const c of [this.evoBack, this.evoFront]) {
+      if (!c) continue;
+      c.list.forEach((o) => sc.tweens.killTweensOf(o));
+      c.destroy(true);
     }
+    this.evoBack = this.evoFront = undefined;
+    for (const o of this.face.list) {
+      const img = o as Phaser.GameObjects.Image;
+      if (typeof img.setTint !== 'function') continue;
+      if (on) img.setTint(0xf0e2ff, 0xf0e2ff, 0xd9b8ff, 0xd9b8ff);
+      else img.clearTint();
+    }
+    if (!on) return;
+    const R = this.radius + 8;
+    const ADD = Phaser.BlendModes.ADD;
+    const key = ensureEvoTongue(sc);
+    const back = sc.add.container(0, 0);
+    this.addAt(back, this.getIndex(this.face));
+    const N = 14;
+    for (let i = 0; i < N; i++) {
+      const a = -Math.PI / 2 + (i / N) * Math.PI * 2;
+      const L = R * (0.5 + 0.12 * ((i * 7) % 4));
+      const t = sc.add.image(Math.cos(a) * R * 0.92, Math.sin(a) * R * 0.92, key).setOrigin(0.5, 1).setRotation(a + Math.PI / 2).setBlendMode(ADD);
+      t.setScale((R * 0.4) / EVO_TONGUE.w, L / EVO_TONGUE.h);
+      back.add(t);
+      sc.tweens.add({ targets: t, scaleY: { from: t.scaleY * 0.6, to: t.scaleY * 1.25 }, scaleX: { from: t.scaleX * 0.85, to: t.scaleX * 1.1 }, alpha: { from: 0.7, to: 1 }, duration: 300 + (i % 5) * 70, yoyo: true, repeat: -1, delay: (i * 53) % 300, ease: 'Sine.easeInOut' });
+    }
+    back.add(sc.add.circle(0, 0, R - 2, 0x2a0a66, 1).setStrokeStyle(3, 0x5a2bc4, 1));
+    const front = sc.add.container(0, 0);
+    this.addAt(front, this.getIndex(this.face) + 1);
+    const ring = sc.add.circle(0, 0, this.radius + 7).setStrokeStyle(4, 0xc9a0ff, 0.95).setBlendMode(ADD);
+    const star = sc.add.star(this.radius * 0.5, -this.radius * 0.55, 4, 1.4, this.radius * 0.36, 0xffffff, 1).setBlendMode(ADD).setAlpha(0);
+    front.add([ring, star]);
+    sc.tweens.add({ targets: ring, alpha: { from: 0.95, to: 0.45 }, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    sc.tweens.add({ targets: star, alpha: { from: 0, to: 1 }, scale: { from: 0.4, to: 1.2 }, angle: 60, duration: 650, yoyo: true, repeat: -1, repeatDelay: 600 });
+    // entra de golpe: rebote del botón
+    sc.tweens.add({ targets: this.face, scale: { from: 1.25, to: 1 }, duration: 420, ease: 'Back.easeOut' });
   }
   /** Deja la habilidad lista otra vez, sin recarga (p. ej. ESPECIAL armado que no llegó a usarse en el punto). */
   resetCooldown() {
@@ -404,6 +444,7 @@ export class AbilityButton extends Phaser.GameObjects.Container {
       if (this.remaining === 0) {
         // listo: rebote + destello
         this.scene.tweens.add({ targets: this.face, scale: { from: 1.25, to: 1 }, duration: 380, ease: 'Back.easeOut' });
+        this.emit('cooldown-ready'); // (14-12-2026) terminó la recarga (la EVOLUCIÓN del defensivo espera este momento)
       }
       // (02-12-2026, rendimiento) antes se redibujaba en CADA fotograma (3 Graphics con arco y porción); ahora solo cuando el anillo avanza
       // un paso visible (1/120 de vuelta), cambia el segundo o termina
@@ -582,4 +623,20 @@ export function elementTexture(scene: Phaser.Scene, key: string, el: SmashPower)
   ctx.filter = 'none';
   tex.refresh();
   return out;
+}
+/** (14-12-2026) lengua de fuego morado de la EVOLUCIÓN (3 capas, como en el diálogo EVOLUCIÓN): textura hecha una vez, base abajo al centro */
+const EVO_TONGUE = { key: 'fx-evo-tongue', w: 40, h: 64 } as const;
+function ensureEvoTongue(scene: Phaser.Scene): string {
+  const T = EVO_TONGUE;
+  if (scene.textures.exists(T.key)) return T.key;
+  const g = scene.make.graphics({}, false);
+  const cx = T.w / 2;
+  const tear = (len: number, wid: number, col: number, al: number) =>
+    g.fillStyle(col, al).fillPoints([{ x: cx - wid, y: T.h }, { x: cx - wid * 0.8, y: T.h - len * 0.5 }, { x: cx, y: T.h - len }, { x: cx + wid * 0.8, y: T.h - len * 0.5 }, { x: cx + wid, y: T.h }], true);
+  tear(T.h, T.w / 2, 0x5a1fd8, 0.55);
+  tear(T.h * 0.7, (T.w / 2) * 0.62, 0x9b5cff, 0.75);
+  tear(T.h * 0.4, (T.w / 2) * 0.3, 0xe9d5ff, 0.9);
+  g.generateTexture(T.key, T.w, T.h);
+  g.destroy();
+  return T.key;
 }

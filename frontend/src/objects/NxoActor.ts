@@ -1039,6 +1039,12 @@ export class NxoActor {
   }
 
   private flipMovement(key?: string) {
+    // El paso lateral mantiene la guardia y la raqueta en su lado original
+    // al salir del reposo hacia cualquiera de los dos lados.
+    if (key === this.xk('walk-short')) {
+      this.flip(false);
+      return;
+    }
     if (LEFT_FACING_WALK_INTROS.has(this.id) && key === this.xk(WALK_INTRO)) {
       this.flip(this.runDir > 0);
       return;
@@ -1713,6 +1719,12 @@ export class NxoActor {
    * (18-11-2026, usuario) DUELO EN LA RED: si está en una ESTIRADA, la deja CONGELADA en el cuadro del contacto (en el aire, con la raqueta
    * estirada hacia la pelota: DIVE_REACH) en vez del de tirado en el suelo. true = se congeló así; false = no estaba estirándose.
    */
+  /** (14-12-2026) suelta la estirada congelada en su contacto (holdDiveReach) y sigue con su recuperación; true = estaba en una estirada */
+  releaseDiveReach(): boolean {
+    if (this.state !== 'dive') return false;
+    if (this.sprite.anims.isPaused) this.sprite.anims.resume();
+    return true;
+  }
   holdDiveReach(): boolean {
     if (this.state !== 'dive' || this.recovering) return false;
     const key = this.xk(this.diveSide > 0 ? 'dive-right' : 'dive-left');

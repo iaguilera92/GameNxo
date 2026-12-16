@@ -184,8 +184,9 @@ import { DefDim } from './match/powers/DefDim';
 import { SamuraiCtl } from './match/powers/SamuraiCtl';
 import { DefensiveEvoCtl } from './match/powers/DefensiveEvoCtl';
 import { endPowerFx } from './match/powers/endPowerFx';
-import { RIVAL_SIZE_K, CONTACT_NEAR, NET_SPECIAL_SPEED_K, COMBO_ARMED_GLOW_MS } from './match/constants';
+import { RIVAL_SIZE_K, CONTACT_NEAR, NET_SPECIAL_SPEED_K, COMBO_ARMED_GLOW_MS, RIVAL_AGILITY_STAR_MS } from './match/constants';
 import { inInnerCircle } from './match/rally/innerCircle';
+import { RivalAgilityCtl } from './match/combo/RivalAgilityCtl';
 import { HurricaneCtl } from './match/powers/HurricaneCtl';
 import { DogDefenseCtl } from './match/powers/DogDefenseCtl';
 import { SkyCtl } from './match/powers/SkyCtl';
@@ -3542,14 +3543,14 @@ export class MatchScene extends Phaser.Scene {
   private startBotCombo(actor: Actor, kind: ComboKind, fire: (target?: PrecisionTarget) => void): boolean {
     const agility = kind === 'agility';
     // (cambio 938) AGILIDAD: al salir de la pausa suelta su cuadro congelado de la estirada y golpea
-    const go = agility ? (t?: PrecisionTarget) => { actor.ch.releaseComboAgility(); fire(t); } : fire;
+    const go = agility ? (t?: PrecisionTarget) => { this.rivalAgilityCtl.release(actor); fire(t); } : fire;
     const pause = this.startComboPause(actor, go, kind === 'precision', !agility);
     if (!pause) return false;
     if (agility) {
       actor.ch.facing = this.ball.s.y > actor.y ? 1 : -1;
-      actor.ch.comboAgility(this.ball.s.y > actor.y, 1);
-      // AGILIDAD: deja fluir los cuadros 1–5 y se congela en el 6.º hasta que termina la figura.
-      this.time.delayedCall(AGILITY_COMBO_HOLD_MS, () => { if (this.comboPause === pause) actor.ch.holdComboAgility(); });
+      this.rivalAgilityCtl.strike(actor, this.ball.s.y > actor.y, AGILITY_COMBO_HOLD_MS); // (14-12-2026) con su hoja o, sin ella, la estirada de siempre
+      // AGILIDAD: deja fluir los cuadros 1–5 y se congela en el del golpe (6.º de su hoja, o el contacto de la estirada) hasta que termina la figura.
+      this.time.delayedCall(AGILITY_COMBO_HOLD_MS, () => { if (this.comboPause === pause) this.rivalAgilityCtl.hold(actor); });
       const dive = this.botDiveTo;
       this.botDiveTo = null;
       if (dive && actor === this.bot) {
@@ -3742,6 +3743,7 @@ export class MatchScene extends Phaser.Scene {
    * brillo de ESTRELLA, que sigue hasta su golpe. Al golpear: oscurecido y su cinemática (startComboPause)
    */
   private tickRivalComboCue() {
+    this.rivalAgilityCtl.tick();
     const bt = this.bot;
     if (this.net || this.doubles || this.phase !== 'rally' || this.lastHitter === 'bot' || this.starGlows.has(bt)) return;
     if (this.duel) return; // (10-12-2026, usuario) en DUELO RED no se activa el COMBO (como el tuyo: comboCanTap)
@@ -3750,7 +3752,10 @@ export class MatchScene extends Phaser.Scene {
     const key = `${this.score.played}-${this.shotsThisPoint}`;
     if (this.rivalCueKey === key) return;
     this.rivalCueKey = key;
-    this.rivalComboCue(bt, RIVAL_COMBO_STAR_MS);
+    // (14-12-2026, usuario) AGILIDAD: queda en la pose de carga con la estrella HASTA su golpe (la estrella se corta en releaseBotCombo)
+    const agility = this.passiveFor(bt)?.id === 'agility';
+    this.rivalComboCue(bt, agility ? RIVAL_AGILITY_STAR_MS : RIVAL_COMBO_STAR_MS);
+    if (agility) this.rivalAgilityCtl.begin(bt);
   }
   private rivalCueKey = '';
 
@@ -8602,6 +8607,7 @@ export class MatchScene extends Phaser.Scene {
     if (this.inferno.armed) this.smashBtn.setArmed(false);
     this.tut.onPointPowers(); // (paso 6, B4) nivel 9, P2: la ULTI llena y lista
     this.resetPointUlti();
+    this.rivalAgilityCtl.resetPoint(); // (14-12-2026) suelta la pose de carga del COMBO de AGILIDAD del rival
     this.resetPointServe();
     this.placeForServe();
     this.phase = 'serve';
@@ -11302,6 +11308,7 @@ export class MatchScene extends Phaser.Scene {
     if (!power && this.smashArmed) this.ball.setIgnited(false);
     this.ball.setKind(kind, charged || remate, this.trailLook);
     if (spinCombo) this.ball.setComboSpin(true);
+    if (forced && !power && getProfile().defensive === 'slowmo') this.meteorCtl.aimReturn(s); // (14-12-2026, usuario) IMPACTO: cae en el medio del cuadro de saque
     if ((forced || aerialDefensive) && !power && this.defEvoCtl.takeCharge()) this.defEvoCtl.shapeReturn(s); // (15-12-2026, usuario) EVOLUCIÓN: pega en la red y cae una cortita
     if (comboKind === 'precision') this.ball.setComboPrecision(true); // (03-12-2026, usuario) estela morada de PRECISIÓN
     // (usuario) figura al 100 %: rastro de la ESTRELLA (el color del COMBO); si no, del color de la pasiva
@@ -11845,7 +11852,7 @@ export class MatchScene extends Phaser.Scene {
     const botComboStroke = !!botCombo && botCombo !== 'agility';
     const botAgilityCombo = botCombo === 'agility';
     const fxDelay = botAgilityCombo
-      ? (this.bot.ch.releaseComboAgility() ? 0 : this.bot.ch.swing())
+      ? (this.rivalAgilityCtl.release(this.bot) ? 0 : this.bot.ch.swing()) // (14-12-2026) la estirada sigue: no la pisa un golpe normal
       : this.bot.ch.swing(power, power && ultiOver, power && ultiOver, false, false, botComboStroke, power && !ulti);
     if (showZonePush) this.tut.onZonePushLesson(fxDelay); // (paso 6, B3) nivel 8, P1: la pausa del empujón de la ZONA
     if (power && !ulti) this.bot.ch.holdFollowThrough(SPECIAL_HOLD_FRAME, SPECIAL_IMPACT_HOLD_MS); // (21-11-2026, usuario) ESPECIAL del rival: 0,8 s en el cuadro 8
@@ -13116,7 +13123,9 @@ export class MatchScene extends Phaser.Scene {
   readonly defDimCtl = new DefDim(this);
   /** (paso 9) SAMURAI */
   readonly samuraiCtl = new SamuraiCtl(this);
-  readonly defEvoCtl = new DefensiveEvoCtl(this); // (15-12-2026) EVOLUCIÓN DEL DEFENSIVO
+  readonly defEvoCtl = new DefensiveEvoCtl(this); // (15-12-2026) EVOLUCIÓN DEL DEFENSIVO
+  /** (14-12-2026) COMBO de AGILIDAD del rival: pose de carga hasta su golpe y su estirada */
+  readonly rivalAgilityCtl = new RivalAgilityCtl(this);
   /** (paso 9) HURACÁN (y HELICÓPTERO) */
   readonly hurricaneCtl = new HurricaneCtl(this);
   /** (paso 9) DEFENSA DEL PERRO */
@@ -13760,6 +13769,7 @@ export class MatchScene extends Phaser.Scene {
     this.smoke.update(dt, this.ball.s, this.ball.power && !this.infernoFlight, this.superFlight, this.ball.sprite.visible);
     this.elementFx.update(dt, this.ball.s, this.ball.power && !this.infernoFlight, this.superFlight, this.ball.sprite.visible);
     this.dropZeroFx.update(dt, this.ball.s, !!this.ball.s.back, this.ball.sprite.visible);
+    this.defEvoCtl.tick(dt); // (14-12-2026) giro de la cortita del DEFENSIVO evolucionado
     // INFERNO DRIVE: pelota envuelta en llamas mientras dure su trayectoria
     if (!this.ball.power) this.infernoFlight = false;
     this.ball.quietFx = this.infernoFlight;
@@ -16806,7 +16816,7 @@ export class MatchScene extends Phaser.Scene {
     r.fx?.destroy();
   }
   /** (usuario) al activar el rival (bot, compañero u online) su COMBO: su sonido y el brillo de estrella */
-  private rivalComboCue(actor: Actor, starMs = RIVAL_COMBO_STAR_MS) {
+  private rivalComboCue(actor: Actor, starMs: number = RIVAL_COMBO_STAR_MS) {
     if (this.cache.audio.exists('combo')) this.sound.play('combo', { volume: 0.7 });
     sfx(this, 'power-up', 0.45);
     this.starGlow(actor, starMs);

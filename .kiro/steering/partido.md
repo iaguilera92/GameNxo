@@ -17,3 +17,17 @@ En red, lo que decide un teléfono (puntos, faltas, dónde cae la raqueta) lo av
 `powers/<Nombre>Ctl.ts`), con los casos usuario / rival bot / rival online juntos en ese archivo. La interfaz se pide al árbitro
 (`m.ui`) y el tutorial se consulta por ganchos (`m.tut`). Reglas completas: `AGENTS.md`, sección "Estructura del partido", y
 `frontend/src/scenes/match/MAPA.md`.
+
+## PERSONALIZAR y Tienda: IGUAL que el partido (regla del usuario, 14-12-2026)
+
+Lo que se ve en EN ACCIÓN / Preview (PERSONALIZAR y Tienda: `fx/powerDemo.ts`, `fx/energyDemo.ts`, `ui/fullscreenDemo.ts`) tiene que verse
+EXACTAMENTE como en el partido: mismos sprites del personaje y cuadros, mismos efectos, tamaños, profundidades (qué va encima de qué), tiempos,
+sonidos y textos. La ÚNICA diferencia: en vez del rival están las MÁQUINAS.
+
+- Al crear o editar una habilidad (ESPECIAL, ULTI, DEFENSIVO, CARGANDO GOLPE, COMBO, efecto de pelota…), el cambio va en el partido Y en las dos
+  demostraciones en el MISMO cambio, y se revisan los tres lugares antes de darlo por hecho.
+- Usar las MISMAS funciones del partido (los `fx/` y la cinemática compartida, p. ej. `ApocalipsisCine`, `SparkLayer`, `playDefensiveFlash`) en vez
+  de copiar el efecto en la demo. Si la demo necesita un dato distinto (la máquina en vez del rival), se pasa como parámetro.
+- Si algo NO puede ser igual (no hay rival que reciba, no hay red), decirlo en el reporte.
+- Ejemplo (14-12-2026): la devolución del IMPACTO cae en el medio del cuadro de saque en los dos lados, con la misma función
+  (`fx/meteorFx.ts` `impactReturnTarget`): la usan `MeteorCtl.aimReturn` (partido) y `powerDemo.strike` (demostración).

@@ -9,6 +9,7 @@ import { getProfile, setDefensive } from '../logic/Profile';
 import { sfx } from '../fx/sfx';
 import { guideFocus, tapHint } from '../ui/guideFocus';
 import { drawFadingRays } from '../ui/fadeRays';
+import { bakedImage } from '../ui/bakeGfx';
 import { releaseSceneTexturesOnExit } from '../ui/sceneTextures';
 import { installTapSound } from '../fx/uiSound';
 import Phaser from 'phaser';
@@ -1275,11 +1276,20 @@ export class ShopScene extends Phaser.Scene {
     const cy = h * 0.46;
     const R = Math.min(w * 0.33, h * 0.2);
     const rayR = Math.min(R * 2, w / 2 - 6, cy - 6, h - cy - 6); // (usuario) los rayos giran: nunca pasan del borde de la carta
-    const rays = this.add.graphics({ y: cy }).setBlendMode(Phaser.BlendModes.ADD);
-    for (let i = 0; i < 12; i++) {
-      const ang = (i / 12) * Math.PI * 2;
-      rays.fillStyle(i % 2 ? 0xb98cff : 0xffd36a, 0.16).slice(0, 0, rayR, ang, ang + Math.PI / 14, false).fillPath();
-    }
+    // (14-12-2026, usuario: "las partes lejanas al centro se desvanecen muy de golpe") cada rayo en tramos que pierden opacidad hacia afuera
+    // (sin borde duro al final); horneado a textura una vez por tamaño (ui/bakeGfx.ts: un Graphics que gira se re-triangula en cada cuadro)
+    const RAY_STEPS = 16;
+    const rr = Math.round(rayR);
+    const rays = bakedImage(this, `ulti-back-rays-${rr}`, rr * 2 + 4, rr * 2 + 4, (g) => {
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2;
+        for (let k = 0; k < RAY_STEPS; k++) {
+          const f = 1 - k / RAY_STEPS; // 1 en el centro, ~0 en la punta
+          g.fillStyle(i % 2 ? 0xb98cff : 0xffd36a, 0.2 * f * f * f).beginPath().arc(0, 0, (rr * (k + 1)) / RAY_STEPS, ang, ang + Math.PI / 14, false)
+            .arc(0, 0, (rr * k) / RAY_STEPS, ang + Math.PI / 14, ang, true).closePath().fillPath();
+        }
+      }
+    }).setY(cy).setBlendMode(Phaser.BlendModes.ADD);
     loops.push(this.tweens.add({ targets: rays, angle: 360, duration: 9000, repeat: -1 }));
     const orb = this.add.graphics({ y: cy });
     orb.fillStyle(0x000000, 0.35).fillCircle(2, 4, R);
@@ -1532,7 +1542,10 @@ export class ShopScene extends Phaser.Scene {
     const name = this.add.text(tx, y + 44, def.name, { fontFamily: FONT, fontSize: '34px', color: def.css, stroke: '#1a0000', strokeThickness: 6 }).setLetterSpacing(2);
     fitText(name, tw);
     c.add(name);
-    c.add(this.add.text(tx, y + 88, def.desc, { fontFamily: FONT, fontSize: '14px', color: '#ffd2c2', wordWrap: { width: tw } }));
+    // (14-12-2026, usuario) el descriptor en UNA fila (antes la descripción completa, en dos): "Destruye la cancha de tu rival"
+    const apocDesc = this.add.text(tx, y + 88, shopBlurb('inferno', power, def.desc), { fontFamily: FONT, fontSize: '16px', color: '#ffd2c2' });
+    fitText(apocDesc, tw);
+    c.add(apocDesc);
     const today = !!offer;
     const by = y + h - 40;
     const bw = Math.min(tw, 250);

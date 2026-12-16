@@ -127,6 +127,12 @@ function rivalHeightAt(sy: number): number {
 }
 
 export function queueSpectators(load: Phaser.Loader.LoaderPlugin, ambiente: string) {
+  if (ambiente === 'ambiente-diamante') {
+    for (const name of ['recoge-hombre', 'recoge-mujer', 'silla-arbitro', 'arbitro']) {
+      const key = `diamante-${name}`;
+      if (!load.textureManager.exists(key)) load.image(key, `assets/ambientes/${key}.webp`);
+    }
+  }
   const set = SETS[ambiente];
   if (set && !load.textureManager.exists(set.key)) load.spritesheet(set.key, set.meta.file, { frameWidth: set.meta.cell.w, frameHeight: set.meta.cell.h });
   if (ambiente === 'ambiente-bronce-club' && !load.textureManager.exists('club-dog')) load.spritesheet('club-dog', 'assets/ambientes/perro-club.webp', { frameWidth: 272, frameHeight: 724 });
@@ -134,6 +140,20 @@ export function queueSpectators(load: Phaser.Loader.LoaderPlugin, ambiente: stri
 
 /** Pone los espectadores y devuelve las reacciones al saque y al cierre del punto. */
 export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { left: number; top: number; s: number }, clock: AmbientClock): SpectatorActions | null {
+  if (ambiente === 'ambiente-diamante') {
+    // Coordenadas sobre el lienzo lógico 977 × 1930. Las figuras quedan por fuera de las líneas de juego.
+    const put = (key: string, x: number, y: number, h: number, depth: number) => {
+      if (!scene.textures.exists(key)) return;
+      const sourceH = scene.textures.get(key).getSourceImage().height;
+      scene.add.image(img.left + x * img.s, img.top + y * img.s, key)
+        .setOrigin(0.5, 1).setScale((h * img.s) / sourceH).setDepth(depth);
+    };
+    put('diamante-recoge-hombre', 300, 1005, 56, -9.5);
+    put('diamante-recoge-mujer', 680, 1005, 56, -9.5);
+    put('diamante-silla-arbitro', 746, 1190, 190, -9.4);
+    put('diamante-arbitro', 746, 1130, 96, -9.3);
+    return null;
+  }
   const set = SETS[ambiente];
   if (!set || !scene.textures.exists(set.key)) return null;
   const clappers: { spr: Phaser.GameObjects.Sprite; anim: string }[] = [];

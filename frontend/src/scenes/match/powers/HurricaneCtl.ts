@@ -58,7 +58,8 @@ export class HurricaneCtl {
       run.done[0] |= 1;
       A.ch.setCharging(false);
       // (09-12-2026, usuario) TORNADO: el 1.er golpe con el swing de la ULTI (cuadros 5, 6, 7 y 8 de ulti, como las demás), no el smash. Sin hoja de ULTI: el de siempre
-      if (helicopter && A.ch.infernoHold()) {
+      // (14-12-2026, usuario) HURACÁN también: el 1.er golpe con ulti-1 (antes salía el sprite del smash)
+      if (A.ch.infernoHold()) {
         A.ch.infernoPre();
         A.ch.swing(false, true, false, false);
       } else A.ch.swing(true, false, false, false);

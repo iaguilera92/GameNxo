@@ -52,7 +52,7 @@ import { SMASH_LOOK, smashCine } from './smashFx';
 import { APOC_COVER_DEPTH, INFERNO_LOOK, InfernoFire, type FxElement, type InfernoElement, infernoCine, infernoImpactFx, infernoSound, playUltiFile, specialUltiSound } from './InfernoFx';
 import { bounceImpactFx, defensiveImpactFx, infernoGroundFx, powerImpactFx, queueBounceFx, queueDefensiveImpactFx, queueSpecialImpactFx, queueStunImpactFx, queueUltiImpactFx, specialImpactFx, ultiImpactFx } from './ImpactFx';
 import { playImpact, playServeImpact, queueHitFx } from './shotFx';
-import { METEOR, METEOR_PREP, METEOR_PREP_S, applySuperJump, meteorLand, meteorPose, meteorTakeoff, meteorTrail } from './meteorFx';
+import { METEOR, METEOR_PREP, METEOR_PREP_S, applySuperJump, impactReturnTarget, meteorLand, meteorPose, meteorTakeoff, meteorTrail } from './meteorFx';
 import type { DemoRect, PowerDemo } from '../ui/PowerDialog';
 import { type TrailFx, type TrailLook, TrailParticles, drawRibbon } from './ballTrailFx';
 import { EnergyDemo } from './energyDemo';
@@ -929,7 +929,11 @@ class DefensiveDemo implements PowerDemo {
       this.pl.setReady(false);
       return;
     }
-    aimShot(b, COURT.right - 230, LAT_C - this.side * 90, SHOT_SPEED * 0.95, 18);
+    // (14-12-2026, usuario) IMPACTO (id 'slowmo'): cae casi en el MEDIO del cuadro de saque, como en el partido (MeteorCtl.aimReturn, el mismo cálculo)
+    if (this.power === 'slowmo' && !slowmoCineDev()) {
+      const t = impactReturnTarget(-this.side, LAT_C, (COURT.bottom - COURT.top) / 2);
+      aimShot(b, t.x, t.y, SHOT_SPEED * 0.85, 18);
+    } else aimShot(b, COURT.right - 230, LAT_C - this.side * 90, SHOT_SPEED * 0.95, 18);
     this.bounces = 0;
     const p = project(b.x, b.y, b.z);
     // (09-12-2026) como en el partido: el golpe del DEFENSIVO lleva su escudo; el de un efecto de pelota, el golpe normal; sin las hojas, el aro de antes

@@ -63,10 +63,11 @@ const FARM_WALKERS: WalkSet = {
   path: { feetY: 579, x0: -64, x1: 1041, adultH: 60 },
   shadow: true,
   walkers: [
-    { speed: 68, fps: 5 }, // vaca
-    { speed: 72, fps: 6 }, // oveja
-    { speed: 144, fps: 11 }, // perro
-    { speed: 102, fps: 9 }, // cerdo
+    // (14-12-2026, usuario: "van muy rápido") la mitad de velocidad (antes 68 / 72 / 144 / 102) y el paso un ~30 % más lento, para que no resbalen
+    { speed: 34, fps: 3.5 }, // vaca
+    { speed: 36, fps: 4 }, // oveja
+    { speed: 72, fps: 7.5 }, // perro
+    { speed: 51, fps: 6 }, // cerdo
   ],
 };
 

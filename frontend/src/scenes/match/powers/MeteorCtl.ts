@@ -9,9 +9,14 @@
  * LEE: m.player, m.ball, m.everyone(), m.ally, m.cine…
  * ETAPA del cuadro: ninguna propia (la caída la llevan sus tweens y updateDashHit). CICLO: por uso.
  * CASOS: usuario ✔ (es su DEFENSIVO) · rival bot — (no lo usa) · rival online ✔ (su caída: net2Defensive / netEndBotFly llaman a meteorLandFx).
+ *        (14-12-2026, usuario) su DEVOLUCIÓN cae casi en el medio del cuadro de saque del rival (aimReturn; la MISMA de EN ACCIÓN: fx/meteorFx.impactReturnTarget).
  */
 import type { MatchScene } from '../../MatchScene';
-import { METEOR, METEOR_PREP, METEOR_PREP_S, applySuperJump, meteorLand, meteorPose, meteorTakeoff, meteorTrail } from '../../../fx/meteorFx';
+import { METEOR, METEOR_PREP, METEOR_PREP_S, applySuperJump, impactReturnTarget, meteorLand, meteorPose, meteorTakeoff, meteorTrail } from '../../../fx/meteorFx';
+import { aimShot, type BallState } from '../../../objects/Ball';
+import { SHOT_SPEED } from '../../../config';
+import { LAT_C } from '../constants';
+import { HALF_W } from '../lane';
 import { project } from '../../../view/projection';
 import { SMASH_CINE, spritesIn } from '../../../fx/SmashCinematic';
 import { stopMotion } from '../../../logic/PlayerMotion';
@@ -22,6 +27,14 @@ import { Y_MIN, Y_MAX } from '../lane';
 
 export class MeteorCtl {
   constructor(private readonly m: MatchScene) {}
+  /**
+   * (14-12-2026, usuario) la devolución del IMPACTO (antes se iba al fondo): bota casi en el MEDIO del cuadro de saque del rival, del lado contrario
+   * a donde está él. El tiro queda en la pelota `s` ya golpeada (playerHit); el rival online lo recibe con ese mismo tiro.
+   */
+  aimReturn(s: BallState) {
+    const t = impactReturnTarget(this.m.bot.y > LAT_C ? -1 : 1, LAT_C, HALF_W);
+    aimShot(s, t.x, t.y, SHOT_SPEED * 0.85, 18);
+  }
   /**
    * (09-12-2026, usuario) METEORO (DEFENSIVO LEGENDARIO, id 'slowmo'): salta MUY alto hasta quedar sobre la pelota y cae en picada envuelto en fuego
    * (fx/meteorFx.ts); la caída sacude la cancha. Devolución asegurada como el SUPERSALTO (dashHit). El rival online ve lo mismo (aviso 'defensive'

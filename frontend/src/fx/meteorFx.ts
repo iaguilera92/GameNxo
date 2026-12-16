@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { VIEW, project } from '../view/projection';
+import { COURT, NET_X } from '../config';
 import { jumpCrack } from './defensiveFx';
 import { wingsLand, wingsTakeoff } from './fireWings';
 
@@ -97,4 +98,20 @@ export function meteorLand(st: FxStage, x: number, y: number) {
     const s = st.add.circle(p.sx, p.sy - 20 * k, rand(3, 6) * k, Math.random() < 0.5 ? 0xffe68a : 0xff5a14, 1).setDepth(p.sy + 3).setBlendMode(ADD);
     st.tweens.add({ targets: s, x: p.sx + Math.cos(a) * sp, y: p.sy - 20 * k + Math.sin(a) * sp * 0.8, alpha: 0, scale: 0.3, duration: rand(420, 720), ease: 'Quad.easeOut', onComplete: () => s.destroy() });
   }
+}
+/**
+ * (14-12-2026, usuario) DEVOLUCIÓN del IMPACTO (DEFENSIVO 'slowmo'): cae casi en el MEDIO del cuadro de saque del rival (antes se iba al fondo).
+ * La MISMA en el partido (MeteorCtl.aimReturn) y en EN ACCIÓN de PERSONALIZAR / Tienda (powerDemo): solo cambia que allá recibe una máquina.
+ * `side` = lado del cuadro (+1 / -1) respecto del centro `latC`; `halfW` = media anchura de la cancha (singles).
+ */
+export const IMPACT_RETURN = {
+  /** fracción de la distancia red - línea de saque (0,538 de la red al fondo: SERVICE_LINE_K) donde bota: el medio del cuadro */
+  depth: 0.5,
+  serviceLineK: 0.538,
+  /** fracción de la media anchura hacia el lado elegido: el medio del cuadro (entre la línea central y la lateral) */
+  lateral: 0.5,
+} as const;
+export function impactReturnTarget(side: number, latC: number, halfW: number) {
+  const R = IMPACT_RETURN;
+  return { x: NET_X + (COURT.right - NET_X) * R.serviceLineK * R.depth, y: latC + (side >= 0 ? 1 : -1) * halfW * R.lateral };
 }

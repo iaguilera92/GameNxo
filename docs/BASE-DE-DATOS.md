@@ -304,7 +304,7 @@ app**, sin publicar una versión nueva ni tocar código.
 - `id` text (`gold`, `2v2:gold`…) · `liga_id` text · `modo` text (`1v1` / `2v2`)
 
 **mascotas** (`domain/pets.ts`)
-- `id` text (`perro`, `flaca`, `gorda`) · `nombre` text · `item_id` text · `defensivo_id` text (EMBESTIDA del perro) · `activo` boolean
+- `id` text (`perro`, `flaca`, `gorda`, `oddie`) · `nombre` text · `rareza_id` text · `item_id` text (16-12-2026: la mascota se COMPRA, ítem `mascota:<id>`, aparte de su DEFENSIVO; la de regalo, `perro`, sin ítem) · `activo` boolean
 
 **ligas** (`domain/ranks.ts`, `rankedConfig.ts`)
 - `id` text (`bronze` … `challenger`) · `nombre` text · `orden` integer

@@ -14,8 +14,7 @@ export function endPowerFx(m: MatchScene) {
   const b = m.ball;
   b.quietFx = false; // la pelota real vuelve a verse aunque la bola de fuego ya no la reemplace
   if (m.shot.infernoFlight) {
-    m.shot.infernoFlight = false;
-    m.shot.infernoBounced = true;
+    m.shot.endInfernoBall();
     b.quietFx = false;
     m.fire.clear();
   }
@@ -23,7 +22,7 @@ export function endPowerFx(m: MatchScene) {
     b.setPower(false);
     b.setIgnited(false);
     b.setKind('normal');
-    m.shot.superFlight = false;
+    m.shot.setSuperFlight(false);
     m.smoke.clear();
     m.elementFx.clear();
   }

@@ -46,7 +46,7 @@ export class L9c {
     this.m.state.setPhase('rally', 'L9c.g9cStartAtCombo');
     this.m.state.setServing(false, 'L9c.g9cStartAtCombo');
     this.m.serveCtl.state = 'SERVE_RESULT';
-    this.m.serveClock = 0;
+    this.m.serveFlow.setServeClock(0);
     this.m.serveCountdown.hide();
     this.m.board?.setInfo(null);
     this.m.serveFlow.setServeUi(false);
@@ -69,7 +69,7 @@ export class L9c {
 
   /** PRUEBA del COMBO rival con AGILIDAD: tras tu golpe el rival espera quieto (se lanza con su COMBO al llegar la pelota) */
   rtestBotWaits() {
-    return this.g9cPoint() && this.g9cSt === 'rtest' && this.m.rivalComboArmed && this.m.rivalComboTest === 'agility' && this.m.lastHitter === 'player';
+    return this.g9cPoint() && this.g9cSt === 'rtest' && this.m.remoteComboCtl.rivalComboArmed && this.m.rivalComboTest === 'agility' && this.m.lastHitter === 'player';
   }
 
   g9cFreezeRivalPose(freeze: boolean) {
@@ -166,7 +166,7 @@ export class L9c {
     if (s.x >= NET_X - 30) return;
     // se le pasa (ya detrás de él) o va a botar por 2.ª vez: golpea ahora si la tiene a mano
     const passing = s.x < pl.x - 10 || (this.m.bounces >= 1 && s.vz < 0 && s.z < 14);
-    const reach = this.m.comboArmed && this.m.comboArmed !== 'agility' ? HIT_RANGE : HIT_RANGE * 2; // COMBO: solo con la pelota cerca
+    const reach = this.m.comboCtl.comboArmed && this.m.comboCtl.comboArmed !== 'agility' ? HIT_RANGE : HIT_RANGE * 2; // COMBO: solo con la pelota cerca
     if (passing && s.z <= HIT_MAX_Z * 1.3 && this.m.reachDist(pl, s) <= reach) this.m.hitsCtl.playerHit();
   }
 
@@ -256,7 +256,7 @@ export class L9c {
     // PRUEBA del COMBO rival: devuelves siempre en AUTO; cuando ya devolviste su golpe del COMBO, vuelves a jugar tú
     if (this.g9cSt === 'rtest') {
       if (this.m.phase !== 'rally') return '';
-      if (!this.m.rivalComboArmed && this.m.lastHitter === 'player' && !this.m.comboPause) {
+      if (!this.m.remoteComboCtl.rivalComboArmed && this.m.lastHitter === 'player' && !this.m.comboPause) {
         this.m.autoPlay = false;
         this.g9cSt = 'done';
         return '';
@@ -266,7 +266,7 @@ export class L9c {
       // AGILIDAD: tu golpe AUTO va CERCA DE LA RED y lejos del rival (de lado), para que se estire con su COMBO (antes la
       // pelota le llegaba directo)
       const key = `${this.m.score.played}-${this.m.shotsThisPoint}`;
-      if (this.m.rivalComboArmed && this.m.rivalComboTest === 'agility' && this.m.lastHitter === 'player' && s.vx * this.m.player.dir > 0 && this.rtestAimed !== key && !this.m.comboPause) {
+      if (this.m.remoteComboCtl.rivalComboArmed && this.m.rivalComboTest === 'agility' && this.m.lastHitter === 'player' && s.vx * this.m.player.dir > 0 && this.rtestAimed !== key && !this.m.comboPause) {
         this.rtestAimed = key;
         // a un costado del rival, a distancia de ESTIRADA (fuera de su alcance normal), por delante de él: el rival se queda
         // quieto (rtestBotWaits) y se lanza con su COMBO, así se ve el alcance
@@ -359,7 +359,7 @@ export class L9c {
         // el seguidor del globo ya había tomado este golpe
         // como normal (en el fotograma del golpe) y al cambiar la trayectoria lo descartaba: sin globo activo el rival no remata. Se reevalúa
         this.m.lob.restart();
-        this.m.botRemateRoll = null;
+        this.m.botRemateCtl.setBotRemateRoll(null);
         this.g9cSt = 'lob';
         return '';
       }
@@ -404,7 +404,7 @@ export class L9c {
     }
     // tu globo: el rival va al círculo y hace su SUPER SMASH (lejos de ti: g9cSmashSpot)
     if (this.g9cSt === 'lob') {
-      if (this.m.lob.state.active && this.m.lob.state.receiver === 'bot') this.m.botRemateRoll = true;
+      if (this.m.lob.state.active && this.m.lob.state.receiver === 'bot') this.m.botRemateCtl.setBotRemateRoll(true);
       this.m.tutDirector.gs.guideBotSmash(s);
       if (this.m.lastHitter === 'bot' && !this.m.botRemate) this.g9cSt = 'smash';
       return '';
@@ -421,24 +421,24 @@ export class L9c {
         if (now - this.g9cAt < G9C_READY_MS) return G9C_TEXT.ready;
         this.g9cSt = 'tap';
       }
-      if (!this.m.comboArmed) return G9C_TEXT.tap;
+      if (!this.m.comboCtl.comboArmed) return G9C_TEXT.tap;
       // tocaste: la pelota sigue, el AUTO te lleva a ella, tu golpe sale con el COMBO y el rival falla el siguiente
       Object.assign(s, this.g9cHold);
       this.g9cHold = null;
-      if (this.m.comboArmed === 'agility') {
+      if (this.m.comboCtl.comboArmed === 'agility') {
         // AGILIDAD: la estirada del COMBO (sprite entero) llega a su SUPER SMASH; el rival ya no responde (punto tuyo)
         this.g9cSt = 'done';
         this.m.brain.safeFeed = false;
-        this.m.startComboAgilityCine({ t: 0, x: s.x, y: s.y, z: Math.max(20, s.z) });
+        this.m.comboCtl.startComboAgilityCine({ t: 0, x: s.x, y: s.y, z: Math.max(20, s.z) });
         if (!this.m.comboPause) {
           this.m.hitsCtl.lungeShot(true);
-          this.m.comboArmed = null;
+          this.m.comboCtl.disarmCombo();
         }
         return '';
       }
       this.g9cSt = 'go';
       this.m.autoPlay = true;
-      this.m.botMissAt = this.m.botHitsPoint + 1;
+      this.m.botMissAt = this.m.botDriver.botHitsPoint + 1;
       this.m.brain.forceOut = 0;
       this.m.brain.safeFeed = false; // tras tu golpe con el COMBO el rival ya no llega bien (falla)
       return '';

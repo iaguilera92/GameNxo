@@ -4,6 +4,7 @@
  *       Movido tal cual desde MatchScene.ts en el paso 2 (docs/ANALISIS-PARTIR-MATCHSCENE.md, D.1).
  * NO HACE: decidir nada del juego, mover actores ni mandar estado: solo mira y escribe en el log.
  * ESTADO PROPIO (private): diagSnapAt, diagMvAt, diagPrev, diagRunStill, diagRunLogged, diagNoStateLogged, diagStuck.
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): diagStateAt, diagCause, fluSkip.
  * ESCRIBE COMPARTIDO: m.flu (reinicia el resumen de cada segundo), m.fluSkip, m.diagCause (lo limpia tras cada cuadro) y
  *      m.diagStateAt (en diagReset). Siguen en la escena porque también los escriben update, la red y el duelo (ver MAPA.md).
  * LEE: m.diag (lo crea netSetup), m.flu*, m.diagStateAt/diagCause/diagDef (los escriben la red y el saque), m.phase, m.player, m.bot,
@@ -18,6 +19,17 @@ import type { Actor } from '../types';
 
 export class NetDiag {
   constructor(private readonly m: MatchScene) {}
+  private _diagStateAt = 0;
+  get diagStateAt() { return this._diagStateAt; }
+  setDiagStateAt(v: typeof this._diagStateAt) { this._diagStateAt = v; }
+  private _diagCause = '';
+  /** por qué se movió el rival de golpe en este fotograma (anchor, hit, warp…) */
+  get diagCause() { return this._diagCause; }
+  setDiagCause(v: typeof this._diagCause) { this._diagCause = v; }
+  private _fluSkip = false;
+  /** (log) el segundo de fluidez en curso tuvo una cinemática: no se registra */
+  get fluSkip() { return this._fluSkip; }
+  setFluSkip(v: typeof this._fluSkip) { this._fluSkip = v; }
 
   private diagSnapAt = 0;
 
@@ -44,7 +56,7 @@ export class NetDiag {
       f.maxF = Math.max(f.maxF, ft);
       if (ft > 50) f.jank++;
       // CONGELÓN de verdad (las pausas a propósito ya no llegan aquí): se registra con la pantalla y lo que pasaba, para ver la causa
-      if (ft > 400) d.log('freeze', { ms: Math.round(ft), hidden: typeof document !== 'undefined' && document.hidden, phase: this.m.phase, dash: !!this.m.dashRun || !!this.m.shot.dashHit, cine: this.m.samuraiCtl.flashCineActive || this.m.slowCtl.slowmoActive, infernoFlight: this.m.shot.infernoFlight });
+      if (ft > 400) d.log('freeze', { ms: Math.round(ft), hidden: typeof document !== 'undefined' && document.hidden, phase: this.m.phase, dash: !!this.m.userDef.dashRun || !!this.m.shot.dashHit, cine: this.m.samuraiCtl.flashCineActive || this.m.slowCtl.slowmoActive, infernoFlight: this.m.shot.infernoFlight });
     }
     f.lastFrame = now;
     f.frames++;
@@ -58,8 +70,8 @@ export class NetDiag {
     if (!f.at) f.at = now + 1000;
     if (now < f.at) return;
     const playing = this.m.phase === 'rally' || this.m.phase === 'serve' || this.m.phase === 'toss';
-    const skip = this.m.fluSkip; // segundo con cinemática: fps y cortes falsos
-    this.m.fluSkip = false;
+    const skip = this.fluSkip; // segundo con cinemática: fps y cortes falsos
+    this._fluSkip = false;
     if (playing && f.frames > 0 && !skip) {
       const secs = Math.max(0.2, (now - (f.at - 1000)) / 1000);
       d.log('flu', {
@@ -83,12 +95,12 @@ export class NetDiag {
   diagReset() {
     this.m.flu = { at: 0, frames: 0, maxF: 0, jank: 0, lastFrame: 0, inN: 0, gapMax: 0, lastIn: 0, outN: 0, starve: 0, lagSum: 0, lagMax: 0, bufSum: 0 };
     this.diagSnapAt = 0;
-    this.m.diagStateAt = performance.now();
+    this._diagStateAt = performance.now();
     this.diagPrev = { x: this.m.bot?.x ?? 0, y: this.m.bot?.y ?? 0 };
     this.diagRunStill = 0;
     this.diagRunLogged = false;
     this.diagNoStateLogged = false;
-    this.m.diagCause = '';
+    this._diagCause = '';
     this.diagStuck = { player: { state: '', t: 0, logged: false }, bot: { state: '', t: 0, logged: false } };
   }
 
@@ -127,7 +139,7 @@ export class NetDiag {
         rvA: ib ? `${ib.state}/${ib.anim}#${ib.frame}${ib.paused ? 'P' : ''}` : undefined,
         rvNet: r ? `${Math.round(r.x)},${Math.round(r.y)}${r.moving ? ' mov' : ''}${r.charging ? ' carga' : ''}` : '-',
         lag: r ? Math.round(Math.hypot(r.x - bt.x, r.y - bt.y)) : undefined,
-        age: Math.round(now - this.m.diagStateAt),
+        age: Math.round(now - this.diagStateAt),
         ball: `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.z)}`,
         lock: this.m.netBotLockUntil > now ? 1 : undefined,
       });
@@ -143,7 +155,7 @@ export class NetDiag {
         ball: `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.z)} v${Math.round(b.vx)},${Math.round(b.vy)},${Math.round(b.vz)}`,
         hitter: this.m.lastHitter ?? '-',
         rMoving: this.m.netRemote?.moving,
-        stateAge: Math.round(now - this.m.diagStateAt),
+        stateAge: Math.round(now - this.diagStateAt),
         rtt: Math.round(this.m.netRtt),
         lock: this.m.netBotLockUntil > now,
         remate: this.m.netRemateOn,
@@ -152,8 +164,8 @@ export class NetDiag {
     }
     // sin estados del rival
     // 800 ms (antes 500): el latido del que está quieto va cada 250 ms y un paquete perdido (va sin garantía) ya dejaba 500 ms sin estados: 19 avisos falsos en 5 min
-    if (now - this.m.diagStateAt > 800 && this.m.phase !== 'over') {
-      if (!this.diagNoStateLogged) d.log('no-state', { age: Math.round(now - this.m.diagStateAt), phase: this.m.phase, rival: this.diagActor(bt) });
+    if (now - this.diagStateAt > 800 && this.m.phase !== 'over') {
+      if (!this.diagNoStateLogged) d.log('no-state', { age: Math.round(now - this.diagStateAt), phase: this.m.phase, rival: this.diagActor(bt) });
       this.diagNoStateLogged = true;
     } else this.diagNoStateLogged = false;
     // salto de posición del rival en un fotograma
@@ -161,11 +173,11 @@ export class NetDiag {
     if (moved > 60) {
       // causa a propósito: defensivo del rival (hasta 4 s) o su cinemática; si no, la de siempre ('anchor' = golpe recibido)
       const def = this.m.diagDef && now - this.m.diagDef.at < 4000 ? `def-${this.m.diagDef.kind}` : '';
-      const cause = def || (this.m.netRemoteCine || this.m.samuraiCtl.flashCineActive ? 'cine' : this.m.diagCause || '?');
+      const cause = def || (this.m.netRemotePowers.netRemoteCine || this.m.samuraiCtl.flashCineActive ? 'cine' : this.diagCause || '?');
       d.log('teleport', { dist: moved, from: `${Math.round(this.diagPrev.x)},${Math.round(this.diagPrev.y)}`, to: this.diagBotPos(), cause, phase: this.m.phase, rival: this.diagActor(bt) });
     }
     this.diagPrev = { x: bt.x, y: bt.y };
-    this.m.diagCause = '';
+    this._diagCause = '';
     // corre sin moverse (clip de carrera y < ~6 u/s durante > 300 ms)
     const info = bt.ch.debugInfo();
     const running = !!info && /run|walk|dash/.test(info.anim);
@@ -173,7 +185,7 @@ export class NetDiag {
       this.diagRunStill += dt;
       if (this.diagRunStill > 0.3 && !this.diagRunLogged) {
         this.diagRunLogged = true;
-        d.log('run-in-place', { still: this.diagRunStill * 1000, phase: this.m.phase, rival: this.diagActor(bt), rMoving: this.m.netRemote?.moving, stateAge: Math.round(now - this.m.diagStateAt), lock: this.m.netBotLockUntil > now });
+        d.log('run-in-place', { still: this.diagRunStill * 1000, phase: this.m.phase, rival: this.diagActor(bt), rMoving: this.m.netRemote?.moving, stateAge: Math.round(now - this.diagStateAt), lock: this.m.netBotLockUntil > now });
       }
     } else {
       this.diagRunStill = 0;
@@ -234,10 +246,10 @@ export class NetDiag {
     const now = performance.now();
     const frameMs = g.lastFrame ? now - g.lastFrame : 0;
     g.lastFrame = now;
-    const cinematic = this.m.cine.active || this.m.netRemoteCine || !!this.m.legendCtl.legend || !!this.m.duel;
+    const cinematic = this.m.cine.active || this.m.netRemotePowers.netRemoteCine || !!this.m.legendCtl.legend || !!this.m.duel;
     const wasCinematic = g.frameContext === 'cine-local' || g.frameContext === 'cine-remote';
     if (wasCinematic && !cinematic) g.resumeUntil = now + 1000;
-    const context = cinematic ? (this.m.netRemoteCine ? 'cine-remote' : 'cine-local') : now < g.resumeUntil ? 'resume' : 'play';
+    const context = cinematic ? (this.m.netRemotePowers.netRemoteCine ? 'cine-remote' : 'cine-local') : now < g.resumeUntil ? 'resume' : 'play';
     const previous = g.frameContext;
     g.frameContext = context;
     if (context !== previous && (cinematic || context === 'resume')) {
@@ -248,7 +260,7 @@ export class NetDiag {
       d.log('jank2', {
         frameMs, context, previous, phase: this.m.phase, utcMs: Date.now(),
         rtt: this.m.netRtt, mateAge: age(0), bot1Age: this.m.net2host ? undefined : age(1), bot2Age: this.m.net2host ? undefined : age(2),
-        tail: !cinematic && this.m.cine.busy, deferredHits: this.m.netDeferred.length,
+        tail: !cinematic && this.m.cine.busy, deferredHits: this.m.netRemotePowers.netDeferred.length,
         point: this.diag2Score(),
       });
     }
@@ -331,7 +343,7 @@ export class NetDiag {
         ball: `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.z)} v${Math.round(b.vx)},${Math.round(b.vy)},${Math.round(b.vz)}`,
         hitter: this.m.lastHitter ?? '-',
         cine: this.m.cine.active,
-        remoteCine: !!this.m.netRemoteCine,
+        remoteCine: !!this.m.netRemotePowers.netRemoteCine,
         legend: !!this.m.legendCtl.legend,
         rtt: Math.round(this.m.netRtt),
       });

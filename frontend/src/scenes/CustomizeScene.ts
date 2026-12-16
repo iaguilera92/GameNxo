@@ -45,9 +45,9 @@ import { addMeteorPreview, queueApocalipsisArt } from '../fx/apocalipsisCine';
 import { queueAuraSmoke } from '../fx/SmashCinematic';
 import { type PowerSlot, openPowerDialog } from '../ui/PowerDialog';
 import { SMASH_POWERS, type SmashPower, smashOwned, smashPowerDef, smashPowerOf } from '../domain/smashPowers';
-import { itemRarity, priceFor, shopItem } from '../domain/shopCatalog';
+import { MASCOTA_RARITY, itemRarity, priceFor, shopItem } from '../domain/shopCatalog';
 import { devUnlockPets, equipDefensive, equipMascota, unequipMascota } from '../domain/operations';
-import { petsUnlocked, syncPetsUnlock } from '../domain/pets';
+import { petOwned, petsUnlocked, syncPetsUnlock } from '../domain/pets';
 /** (09-12-2026, usuario) aviso de la card MASCOTAS bloqueada (corto y simple) */
 const PETS_LOCKED_MSG = 'SUBE A LIGA PLATA (1v1 o 2v2)';
 import { sfx } from '../fx/sfx';
@@ -728,7 +728,26 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     let cur: MascotaId = isMascotaId(getPlayer().equipped.mascota) ? getPlayer().equipped.mascota! : 'perro';
     const defOf = (id: MascotaId) => PET_DEFENSIVE[id];
     const itemOf = (id: MascotaId) => shopItem(itemId.defensive(defOf(id)));
-    const petItem = itemOf('perro'); // (mismo precio las dos)
+    const petItem = itemOf('perro'); // (todos los DEFENSIVOS de mascota cuestan lo mismo: PET_DEFENSIVE_PRICE)
+    /** COMPRAR la MASCOTA (aparte de su DEFENSIVO); lo cobra el servidor (mascota.adoptar) */
+    const petBuy = (id: MascotaId) => {
+      const it = shopItem(itemId.mascota(id));
+      if (!it) return undefined;
+      return {
+        price: priceFor(it, getPlayer().level, getPlayer().owned),
+        clp: it.clp,
+        onCash: () => {
+          const res = playOp('mascota.adoptar', [id]);
+          if (!res.ok) {
+            slideAlert(this, res.error === 'not_enough_cash' ? 'No tienes dinero suficiente' : 'No se pudo comprar');
+            return false;
+          }
+          sfx(this, 'equipar');
+          return true;
+        },
+        onReal: () => slideAlert(this, 'Pago con dinero real: próximamente'),
+      };
+    };
     let defChanged = false;
     const previewOf = (id: MascotaId) => (x: number, y: number, size: number) => {
       const key = PET_ART[id].perfil;
@@ -751,7 +770,11 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
         id,
         name: MASCOTA_NAME[id], // (09-12-2026, usuario) el perro se llama James; la gata, Flaca
         desc: `${DESC[id]} Su DEFENSIVO: ${defensivePowerDef(defOf(id)).name} (desliza para verlo).`,
-        owned: true,
+        // (16-12-2026, usuario) las MASCOTAS se compran aparte de su DEFENSIVO (JAMES es de regalo): sin tenerla, COMPRAR aquí mismo
+        owned: petOwned(getPlayer(), id),
+        showLocked: true,
+        rarity: MASCOTA_RARITY[id],
+        buy: petBuy(id),
         equipped: getPlayer().equipped.mascota === id,
         preview: previewOf(id),
         thumb: previewOf(id),
@@ -854,6 +877,10 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
         onCash: () => {
           const it = itemOf(cur);
           if (!it) return false;
+          if (!petOwned(getPlayer(), cur)) {
+            slideAlert(this, 'Primero compra la mascota');
+            return false;
+          }
           const res = playOp('mascota.comprar', [cur]); // (cambio 832) lo cobra el servidor
           if (!res.ok) {
             slideAlert(this, res.error === 'not_enough_cash' ? 'No tienes dinero suficiente' : 'No se pudo comprar');
@@ -867,6 +894,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
         assigned: () => getPlayer().equipped.mascota === cur && getPlayer().equipped.defensive === defOf(cur),
         // asignar pone también la mascota (su DEFENSIVO solo funciona con ella)
         onAssign: () => {
+          if (!petOwned(getPlayer(), cur)) return void slideAlert(this, 'Primero compra la mascota');
           commit((s) => equipMascota(s, cur));
           commit((s) => equipDefensive(s, defOf(cur)));
           defChanged = true;

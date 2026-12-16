@@ -82,6 +82,11 @@ export interface PowerSlot {
   onEquip?: () => void;
   /** (09-12-2026, usuario) quitar lo equipado (solo la MASCOTA): con él, el botón de lo equipado es QUITAR en vez de EQUIPADO */
   onUnequip?: () => void;
+  /**
+   * (16-12-2026, usuario) se compra AQUÍ (la MASCOTA): sin tenerlo, en vez de BLOQUEADO / EN TIENDA salen los dos botones de COMPRAR
+   * (dinero virtual y real). onCash true = se compró: el hueco pasa a tenerlo y se redibuja (EQUIPAR).
+   */
+  buy?: { price: number; clp: number; onCash: () => boolean | void; onReal: () => void };
 }
 
 export interface PowerDialogOpts {
@@ -987,6 +992,12 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       if (s?.showLocked && !s.owned) (cellItems[i]?.[0] as unknown as Phaser.GameObjects.Components.Alpha | undefined)?.setAlpha?.(Math.max(0.35, dimA * 0.6));
     });
 
+  /** (16-12-2026) COMPRAR aquí (PowerSlot.buy): al comprarlo con dinero virtual el hueco pasa a tenerlo y se vuelve a dibujar */
+  const buyHere = (s: PowerSlot, i: number) => {
+    const b = s.buy!;
+    action.setScale(1);
+    addBuyButtons(scene, action, 0, 0, pw - 56, { ...b, onCash: () => { if (b.onCash() === true) { s.owned = true; changed = true; show(i); } } });
+  };
   const show = (i: number) => {
     stopNoise();
     pulse?.remove(); // antes de destruir sus objetos
@@ -1095,7 +1106,8 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
             close();
           });
         }
-      } else if (onShop) shopTag(s);
+      } else if (s.buy) buyHere(s, i);
+      else if (onShop) shopTag(s);
       else tag('BLOQUEADO', 'grey');    } else if (s && s.owned) {
       if (special && !side) {
         // rayos de luz que giran despacio detrás del dibujo
@@ -1159,7 +1171,8 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
         screen.add(nm);
         screen.add(scene.add.text(tx, ty + (side ? 24 : 32), `${s.desc}\n${s.lockedNote ?? lockedNote}`, { fontFamily: FONT, fontSize: '14px', color: '#8ea3ce', align, wordWrap: { width: tw } }).setOrigin(origin, 0));
       }
-      if (onShop) shopTag(s);
+      if (s.buy) buyHere(s, i);
+      else if (onShop) shopTag(s);
       else tag('BLOQUEADO', 'grey');
     } else {
       // hueco vacío: estática con un candado

@@ -13,7 +13,7 @@
  * CASOS: usuario ✔ · rival bot ✔ · rival online ✔ (cada teléfono compone lo suyo). Puro (sin Phaser): tests/uiArbiter.test.ts.
  */
 
-/** lo que tiene realce: Actor y Ball (su depthBoost se suma a la profundidad al dibujarse) */
+/** lo que tiene realce: Actor y Ball (su depthBoost se suma a la profundidad al dibujarse) y la red (NetView: la sube entera) */
 export interface BoostTarget {
   depthBoost?: number;
 }

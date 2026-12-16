@@ -479,6 +479,14 @@ for (const [table, [mod, list, kind]] of Object.entries(powers)) {
 }
 const pets = await import(pathToFileURL(resolve(ROOT, 'frontend/src/mascotas/mascotaArt.ts')).href);
 ok(D('mascotas').length === pets.MASCOTA_IDS.length && pets.MASCOTA_IDS.every((id) => by('mascotas').get(id)?.nombre === pets.MASCOTA_NAME[id]), 'mascotas');
+// (16-12-2026) cada mascota se compra (su ítem mascota:<id>, con el precio de su rareza) salvo la de regalo
+const petsDom = await dom('pets');
+for (const id of pets.MASCOTA_IDS) {
+  const row = by('mascotas').get(id);
+  const it = shop.shopItem(`mascota:${id}`);
+  if (id === petsDom.FREE_PET) ok(!row?.item_id && !it, `${id}: la mascota de regalo no se vende`);
+  else ok(row?.item_id === `mascota:${id}` && it && items.get(`mascota:${id}`)?.precio_clp === shop.PET_PRICE[it.rarity]?.clp, `${id}: ítem y precio de la mascota`);
+}
 // reacciones y colores
 const emotes = await dom('emotes');
 for (const v of emotes.EMOTE_VARIANTS) ok(items.get(v.item)?.tipo === 'emote', `falta la reacción ${v.item}`);

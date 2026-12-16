@@ -4,6 +4,7 @@
  * simpleSmashImpact), saque potente (powerServeFx) y el destello del golpe perfecto (perfectFx). Movido tal cual desde MatchScene.ts.
  * NO HACE: decidir el golpe (HitsCtl.ts), los efectos de los poderes (fx/ y powers/).
  * ESTADO PROPIO (private): ninguno.
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): defensiveFxUntil.
  * ESCRIBE COMPARTIDO: solo dibujo y sonido (objetos de efectos de la escena).
  * LEE: m.ball, m.player, m.bot.
  * ETAPA del cuadro: por golpe / bote (lo llaman HitsCtl, PointsCtl, bot y red). CICLO: ninguno.
@@ -32,6 +33,10 @@ import { HALF_W } from '../lane';
 
 export class HitFxCtl {
   constructor(private readonly m: MatchScene) {}
+  private _defensiveFxUntil = 0;
+  /** (defensivo-impact) hasta cuándo el próximo golpe de raqueta (hitFx) lleva el impacto del DEFENSIVO; lo arma el contacto defensivo */
+  get defensiveFxUntil() { return this._defensiveFxUntil; }
+  setDefensiveFxUntil(v: typeof this._defensiveFxUntil) { this._defensiveFxUntil = v; }
 
   /** Efecto del saque perfecto: anillo azul neón y texto (dorado y más fuerte si es DIRECTO). */
   perfectFx(bx: number, by: number, bz: number, direct = false, bigSpin = false, red = true) {
@@ -334,8 +339,8 @@ export class HitFxCtl {
   hitFx(bx: number, by: number, bz: number, power: boolean, level = 0.15, silent = false, el?: FxElement, snd?: string, chargePerfect = false) {
     // en el tutorial el impacto va a la altura de QUIEN GOLPEA: iluminado (sobre el oscurecido) si él lo está, opacado si no
     const boost = this.fxBoostAt(bx);
-    if (!power && this.m.time.now < this.m.defensiveFxUntil) {
-      this.m.defensiveFxUntil = 0;
+    if (!power && this.m.time.now < this.defensiveFxUntil) {
+      this._defensiveFxUntil = 0;
       const dp = project(bx, by, bz);
       // el centro del impacto en la RAQUETA (frame del golpe), no en el centro del personaje: se sube DEF_FX_LIFT
       // (en pantalla, con la perspectiva: el del rival, lejos, sube menos)

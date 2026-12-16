@@ -22,14 +22,14 @@ export class SamuraiCtl {
   netFlashSwing?: { actor: Actor; at: number };
   flashCineActive = false;
   startFlash(): boolean {
-    if (this.m.serveBlocked(this.m.player) || this.m.rallyForcedShot) return false;
+    if (this.m.serveBlocked(this.m.player) || this.m.hitsCtl.rallyForcedShot) return false;
     const plan = this.m.userDef.dashPlan(0.05);
     if (!plan) return false;
     this.m.chargeCtl.stopCharge();
     const s = this.m.ball.s;
     if (!this.m.serving && s.vx < 0 && s.x <= NET_X - 30 && s.x >= P_X[0] - DASH_BACK_REACH
       && s.y >= Y_MIN - 30 && s.y <= Y_MAX + 30 && this.flashReturn()) return true;
-    this.m.shot.dashHit = { ...plan, elapsed: 0, flash: true };
+    this.m.shot.setDashHit({ ...plan, elapsed: 0, flash: true });
     return true;
   }
   flashReturn() {
@@ -73,8 +73,8 @@ export class SamuraiCtl {
       this.m.view.renderActors();
     };
     place(from);
-    this.m.netDeferred = [];
-    this.m.netRemoteCine = true;
+    this.m.netRemotePowers.setNetDeferred([]);
+    this.m.netRemotePowers.setNetRemoteCine(true);
     this.flashCineActive = true;
     playDefensiveFlash(this.m, this.m.cine, actor.ch, this.m.freezeSprites(), from, this.m.ball.s, {
       appear: () => place(to),

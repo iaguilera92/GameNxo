@@ -4,6 +4,7 @@
  * (tickRemateFall, endRemateFall), el rescate (remateRescueStart, stunRescueStart) y el DEFENSIVO en el aire (aerialDefensiveSwing). Movido tal cual desde MatchScene.ts.
  * NO HACE: el remate del bot (bot/BotRemateCtl.ts) ni el del rival online (net/NetRemotePowersCtl.ts), el globo (lob, en la escena).
  * ESTADO PROPIO (private): rematePoseAt. Siguen en la escena: remateCine, remateFall, remateRescue, remateWhiffed…
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): remateWhiffed.
  * ESCRIBE COMPARTIDO: m.remateCine, m.remateFall, m.remateRescue, el jugador y la pelota durante el remate, la cámara, m.shot.
  * LEE: m.lob, m.ball, m.player, m.phase.
  * ETAPA del cuadro: 'dibujo' (tickRemate, tickRemateFall). CICLO: por remate (endRemate).
@@ -25,6 +26,10 @@ import { Y_MIN, Y_MAX } from '../lane';
 
 export class RemateCtl {
   constructor(private readonly m: MatchScene) {}
+  private _remateWhiffed = false;
+  /** remate fallado (golpe al aire) en este globo: no vuelve a empezar hasta otro globo */
+  get remateWhiffed() { return this._remateWhiffed; }
+  setRemateWhiffed(v: typeof this._remateWhiffed) { this._remateWhiffed = v; }
   /** SUPER SMASH: pose mostrada en la preparación (0 / 1 = cuadros 1 / 2, 2 = despegó) */
   private rematePoseAt = 0;
 
@@ -41,7 +46,7 @@ export class RemateCtl {
       // guía del círculo (nivel 5 P2/P3, nivel 6): el salto NO empieza antes de la pausa CORRE AL CÍRCULO ni durante ella
       !this.m.tut.remateJumpHeld() &&
       !this.m.ball.power &&
-      !this.m.smashArmed &&
+      !this.m.smashImpact.smashArmed &&
       !this.m.inferno.armed &&
       st.active &&
       st.receiver === 'player' &&
@@ -49,7 +54,7 @@ export class RemateCtl {
       // corriendo: algo dentro del círculo (no al pisar el borde); quieto: con los pies dentro del círculo dibujado
       this.m.lob.contains(pl.x, pl.y, this.m.autoPlay || this.m.hitsCtl.inputVector().length() > 0.2 ? LOB_SMASH.jumpRadiusK : 1) &&
       !this.m.lobTaken(pl) && // 2v2: tu compañero llegó antes al círculo
-      !this.m.remateWhiffed &&
+      !this.remateWhiffed &&
       !pl.racket &&
       !pl.ch.pickingUp &&
       s.vz < 0 &&
@@ -57,7 +62,7 @@ export class RemateCtl {
       s.z > REMATE.contactZ &&
       pl.stun <= 0 &&
       !pl.vanished &&
-      !this.m.dashRun &&
+      !this.m.userDef.dashRun &&
       !this.m.cineLock
     );
   }
@@ -161,7 +166,7 @@ export class RemateCtl {
     const end = () => {
       if (!this.m.sys.isActive() || pl.stun > 0 || pl.launched) return;
       pl.ch.endStun();
-      this.m.playerDizzy = false;
+      this.m.smashImpact.setPlayerDizzy(false);
       this.m.stunFog.clear();
       pl.powerStunUntil = Math.min(pl.powerStunUntil ?? 0, this.m.time.now); // su mascota deja de estar sorprendida
     };
@@ -177,7 +182,7 @@ export class RemateCtl {
   cancelRemateForSmash() {
     this.m.diag?.log('remate-cancel', { who: 'player', why: 'special' }); // LOG: el ESPECIAL cortó el SUPER SMASH
     this.endRemate();
-    this.m.remateWhiffed = true; // no vuelve a saltar con este globo
+    this._remateWhiffed = true; // no vuelve a saltar con este globo
     this.m.net?.sendAction('remate-end', { grade: 'cancel' }); // el rival sale de su cámara lenta (sin '¡MUY PRONTO!': no es golpe al aire)
     const pl = this.m.player;
     pl.ch.releaseRemate();
@@ -296,7 +301,7 @@ export class RemateCtl {
     if (p < REMATE.whiff) {
       // demasiado pronto: golpe AL AIRE. Hace el gesto pero no le pega; la pelota sigue en juego a velocidad normal y
       // el jugador cae y se recupera un instante (poco margen para responderla)
-      this.m.remateWhiffed = true;
+      this._remateWhiffed = true;
       this.m.remateRecover = REMATE.whiffRecover;
       this.m.remateWhiffBlock = true; // no se le pega hasta que bote: hay que ir a buscarla
       // (sin red) la pelota pasa de largo y cae algo más atrás, dentro de la cancha. En red la pelota es del rival
@@ -424,9 +429,9 @@ export class RemateCtl {
     const impactMs = a.ch.swing(true, true, false);
     a.ch.holdFollowThrough(REMATE_FALL_FRAME);
     if (a === this.m.player) {
-      this.m.shot.dashHit = null;
-      if (this.m.dashRun) this.m.net?.sendAction('sprint-end');
-      this.m.dashRun = null;
+      this.m.shot.setDashHit(null);
+      if (this.m.userDef.dashRun) this.m.net?.sendAction('sprint-end');
+      this.m.userDef.setDashRun(null);
       stopMotion(this.m.motion);
       const rise = impactMs / 1000;
       a.lift = rise ? 0 : lift;

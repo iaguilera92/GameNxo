@@ -3,6 +3,7 @@
  * paredes (handleBounce, checkBackWall, backWallOn, checkDropZeroBack, outMark), quién gana el punto (pointTo), el fin del
  * partido (endMatch, stepFinaleBall, hideMatchUi), las reacciones del bot al punto (botEmoteOnPoint) y los ganchos del tutorial
  * al punto (tutorialGuardPoint, tutorialBotSurprisedBySmash…). Movido tal cual desde MatchScene.ts.
+ *       Además: el RELOJ DEL PUNTO (resetRallyClock, tickRallyClock, drawRallyDanger, rallyRushK: DESCONCENTRACIÓN).
  * NO HACE: el saque (ServeFlowCtl.ts), los golpes (HitsCtl.ts), el marcador visual (ui/ScoreBoard), el resultado del partido (MatchEndScene).
  * ESTADO PROPIO (private): ninguno propio (el punto usa m.score, m.state y los reinicios de cada tema).
  * ESCRIBE COMPARTIDO: m.state (fase, botes, faltas), m.score, m.shot, el reinicio de varios temas en startPoint (orden fijo: no cambiarlo), la red (punto).
@@ -38,6 +39,8 @@ import { WALL, wallHit, wallOutcome } from '../../../logic/BackWall';
 import { LAT_C, rand, clamp } from '../constants';
 import { type Who, type Actor } from '../types';
 import { endPowerFx } from '../powers/endPowerFx';
+import { RALLY_LIMIT } from '../../../config';
+import { RALLY_ZERO_END_S } from '../constants';
 
 export class PointsCtl {
   constructor(private readonly m: MatchScene) {}
@@ -48,7 +51,7 @@ export class PointsCtl {
     this.m.updateHud(); // respaldo: el marcador de arriba se actualiza con el splash; aquí queda seguro al día
     // en red, un saque / lanzamiento del rival puede adelantar el punto: la llamada retrasada ya no hace nada
     if (this.m.net && this.m.phase !== 'pointover' && this.m.phase !== 'intro') return;
-    this.m.resetRallyClock();
+    this.resetRallyClock();
     // punto nuevo: ningún brillo de ESTRELLA del punto anterior sigue en la cancha (al completar la barra o al activar el COMBO)
     this.resetPointCombo();
     // ESPECIAL pulsado tras sacar (falta, o con el punto ya decidido) que no salió: se desarma al volver a sacar
@@ -81,7 +84,7 @@ export class PointsCtl {
       this.m.ai = this.m.brain.ai;
       this.m.useRivalKit(idx);
       if (!secondServe) this.m.rivalBrains[1 - idx].onPointStart(this.m.score.points, this.m.score.games);
-      this.m.rivalSpecialUsed = false;
+      this.m.botDriver.setRivalSpecialUsed(false);
       this.m.allyDash = null;
       this.m.allyDashBall = false;
     }
@@ -101,7 +104,7 @@ export class PointsCtl {
       this.m.ev?.pointStart({ x: sa.x, y: sa.y });
       this.m.evServeKind = null;
     }
-    this.m.serveClock = this.m.meServes ? SERVE.timeLimit : 0; // 5 s para sacar (solo el jugador)
+    this.m.serveFlow.setServeClock(this.m.meServes ? SERVE.timeLimit : 0); // 5 s para sacar (solo el jugador)
     this.m.serveClockText.setVisible(false);
     this.m.board?.setInfo(null);
     this.m.serveFlow.computeServeBox();
@@ -146,8 +149,8 @@ export class PointsCtl {
   /** reinicio: ESPECIAL armado que no salió: se desarma y se corta su sonido de carga. Antes, líneas de startPoint (mismo orden, mismo lugar). */
   resetPointSmash() {
     this.m.smashImpact.disarmUnusedSmash();
-    this.m.chargeCtl.fadeOutSnd(this.m.smashSnd);
-    this.m.smashSnd = null;
+    this.m.chargeCtl.fadeOutSnd(this.m.smashImpact.smashSnd);
+    this.m.smashImpact.setSmashSnd(null);
   }
 
   /** reinicio: el punto empieza sin saque en curso, sin último golpe ni botes, y la pelota sin poder. Antes, líneas de startPoint (mismo orden, mismo lugar). */
@@ -163,8 +166,8 @@ export class PointsCtl {
 
   /** reinicio: (red) ESPECIAL armado del rival online y del compañero del 2v2 online: se desarma. Antes, líneas de pointTo (mismo orden, mismo lugar). */
   resetPointNet() {
-    this.m.netRivalArmed = false; // (red) el del rival también
-    this.m.net2MateArmed = false; // (2v2 online) y el del compañero
+    this.m.netRival.setNetRivalArmed(false); // (red) el del rival también
+    this.m.net2Ctl.setNet2MateArmed(false); // (2v2 online) y el del compañero
   }
 
   /**
@@ -246,8 +249,7 @@ export class PointsCtl {
     const wallEl: FxElement = this.m.shot.infernoFlight ? this.m.shot.infernoEl : this.m.smashFlightEl; // colores del poder de la bola (INFERNO o SMASH)
     // INFERNO DRIVE: al chocar con la pared se apaga la bola de fuego (vuelve la pelota normal)
     if (this.m.shot.infernoFlight) {
-      this.m.shot.infernoFlight = false;
-      this.m.shot.infernoBounced = true;
+      this.m.shot.endInfernoBall();
       this.m.ball.setPower(false);
       this.m.ball.quietFx = false;
       this.m.fire.clear();
@@ -260,7 +262,7 @@ export class PointsCtl {
       this.m.fire.clear();
       this.m.ball.setIgnited(false);
       this.m.ball.setKind('normal');
-      this.m.shot.superFlight = false;
+      this.m.shot.setSuperFlight(false);
       this.m.smoke.clear();
       this.m.elementFx.clear();
     }
@@ -269,7 +271,7 @@ export class PointsCtl {
       this.m.ball.setMaxCharge(false);
       this.m.ball.setKind('normal');
       this.m.maxLob = null;
-      this.m.returnShove = null;
+      this.m.zoneCtl.setReturnShove(null);
     }
     this.m.wallFx.impact(kind, p.sx, p.sy, p.s, ground.sy + 3, wasPower, wallEl);
     // en red solo se ve el rebote: los puntos llegan por los mensajes de la red (pointTo / bote), no por la pared
@@ -359,7 +361,7 @@ export class PointsCtl {
     const chance = on ? botForcedOutChance(lv, this.m.score.points[0], this.m.score.points[1]) : 0;
     for (const b of this.m.doubles ? this.m.rivalBrains : [this.m.brain]) b.forceOut = chance;
     // niveles 1 y 2, puntos libres: el rival falla (fuera o a la red) tras 3 o 4 peloteos
-    this.m.botHitsPoint = 0;
+    this.m.botDriver.setBotHitsPoint(0);
     this.m.botMissAt = on && lv <= 2 && !this.m.doubles ? Phaser.Math.Between(3, 4) : on ? this.m.tut.botMissAt() ?? 0 : 0; // nivel 8, P1: falla a los 2-3 // nivel 6, P1: tras 3 a 5 golpes
     if (this.m.botMissAt) this.m.brain.forceOut = 0;
     if (!secondServe) {
@@ -399,7 +401,7 @@ export class PointsCtl {
     // también en el 2v2, las mismas (allí no hay DUELO RED; ¡A LAS ESTRELLAS! vale con cualquiera de los dos rivales)
     if (this.m.guide !== 'first' && !this.m.tutMissions && !this.m.ev) { // (08-12-2026) EVENTOS: sin misiones (no dan monedas)
       const rivalLaunched = this.m.doubles ? this.m.rivalActors.some((a) => !!a.launched) : !!this.m.bot.launched;
-      const fresh = missionPoint(this.m.missions, { winner: w === 'player' ? 'player' : 'rival', reason, rivalLaunched, duel: this.m.duelUsed });
+      const fresh = missionPoint(this.m.missions, { winner: w === 'player' ? 'player' : 'rival', reason, rivalLaunched, duel: this.m.duelCtl.duelUsed });
       fresh.forEach((id, i) => this.m.time.delayedCall(350 + i * 120, () => this.m.sys.isActive() && this.m.phase !== 'over' && showMissionAlert(this.m, missionDef(id).title, missionReward(missionDef(id), this.m.doubles)))); // 2v2: lo que paga en monedas 2v2
     }
     if (this.m.doubles) {
@@ -419,7 +421,7 @@ export class PointsCtl {
     this.m.stopAllStarGlows(); // respaldo: ninguna copia del aura queda viva al cerrar el punto
     this.m.duelCtl.releaseDuelActors();
     this.m.state.setPhase('pointover', 'pointTo');
-    this.m.resetRallyClock();
+    this.resetRallyClock();
     this.m.spectatorsCheer?.(); // aplauden en cada punto, gane quien gane (tambien el que llega por red)
     this.m.slowCtl.slowmoAbort(); // TIEMPO LENTO a medias: tiempo, cámara y personaje normales
     this.m.dropZeroBack = null;
@@ -562,7 +564,7 @@ export class PointsCtl {
     this.m.duelCtl.duelAbort('end');
     this.m.zoneCtl.zoneOffAll();
     this.m.state.setPhase('over', 'endMatch');
-    this.m.resetRallyClock();
+    this.resetRallyClock();
     playResultMusic(this.m, win); // (rendición / fin del servidor: aquí; tras el final con espectáculo ya suena y no se reinicia)
     // poses finales aseguradas: si algo cortó la celebración / derrota (p. ej. un estado del rival en red), se vuelven a
     // poner antes de la pantalla de resultados (que usa esas mismas poses en sus cuadros)
@@ -619,7 +621,7 @@ export class PointsCtl {
     const backHome = (this.m.lastHitter === 'player' && s.x < NET_X) || (this.m.lastHitter === 'bot' && s.x > NET_X);
     if (!dropZero && backHome && (this.m.ball.isMax || this.m.dropZeroCameBack)) {
       this.m.ball.setMaxCharge(false);
-      this.m.returnShove = null;
+      this.m.zoneCtl.setReturnShove(null);
       this.m.ball.clearTrail();
       this.m.ball.setKind('normal');
     }
@@ -627,7 +629,7 @@ export class PointsCtl {
     else this.m.dropZeroCameBack = true;
     // INFERNO DRIVE: explosión de fuego en el punto exacto de su PRIMER bote (una sola vez; solo visual)
     if (this.m.shot.infernoFlight && !this.m.shot.infernoBounced) {
-      this.m.shot.infernoBounced = true;
+      this.m.shot.setInfernoBounced(true);
       const g = project(s.x, s.y, 0);
       infernoGroundFx(this.m, g.sx, g.sy, g.s, this.m.shot.infernoEl);
       // en tu lado de la cancha: el golpe de la ULTI se siente también en el teléfono
@@ -642,7 +644,7 @@ export class PointsCtl {
         this.m.serveCtl.startRally();
         if (this.m.tut.onServeBounce()) { /* (paso 5) la guía se ocupó del bote del saque (guideServeBounce) */ }
         else if (this.m.lessonPractice()) this.m.feedLessonBall();
-        else if (this.m.serveLet) this.m.serveFlow.serveLetCall();
+        else if (this.m.serveFlow.serveLet) this.m.serveFlow.serveLetCall();
       } else {
         this.outMark(s.x, s.y);
         this.m.serveFlow.serviceFault();
@@ -685,5 +687,117 @@ export class PointsCtl {
     g.lineStyle(7, C.outline).lineBetween(-12, -6, 12, 6).lineBetween(-12, 6, 12, -6);
     g.lineStyle(4, 0xff4f5e).lineBetween(-12, -6, 12, 6).lineBetween(-12, 6, 12, -6);
     this.m.tweens.add({ targets: g, alpha: 0, delay: 900, duration: 300, onComplete: () => g.destroy() });
+  }
+
+  /** cuánto lleva la pelota quieta con la cuenta del peloteo en 0 */
+  private rallyStillT = 0;
+  /** cuánto lleva la cuenta en 0 (s de juego) */
+  private rallyZeroT = 0;
+
+  /**
+   * ¿Este teléfono NO decide este resultado? (lo decide el juez y llegará por red). Si lo decide, lo envía.
+   * Juez: de la pelota del rival, este teléfono; de la propia, el rival. Faltas de lanzamiento: quien saca.
+   */
+  /** VIGILANTE: clave del estado del punto (quién golpeó, botes, puntos jugados) y desde cuándo no cambia */
+  /** LOG: la llegada a 0 de la cuenta del peloteo se registra una vez por punto */
+  private rallyZeroLogged = false;
+
+  resetRallyClock() {
+    this.m.rallyElapsed = 0;
+    this.m.rallyRemaining = null;
+    this.rallyStillT = 0;
+    this.rallyZeroT = 0;
+    this.m.hitsCtl.setRallyForcedShot(undefined);
+    this.rallyZeroLogged = false;
+    this.m.rallyCountdown?.hide();
+    this.m.rallyDanger?.setVisible(false);
+  }
+  tickRallyClock(dt: number) {
+    if (this.m.tut.rallyClockHeld()) return;
+    if (this.m.phase !== 'rally' || this.m.serving || this.m.doingGuidePoint()) {
+      if (this.m.rallyElapsed || this.m.rallyRemaining !== null) this.resetRallyClock();
+      return;
+    }
+    if (this.m.rallyRemaining === null) {
+      if (this.m.net?.role === 'guest') return;
+      this.m.rallyElapsed += dt;
+      if (this.m.rallyElapsed < RALLY_LIMIT.warnAfter) return;
+      this.m.rallyRemaining = Math.max(0, RALLY_LIMIT.warnAfter + RALLY_LIMIT.countdown - this.m.rallyElapsed);
+      this.m.net?.sendAction('rally-clock', { pt: this.m.netPt });
+      this.m.diag?.log('rally-clock', { left: Math.round(this.m.rallyRemaining * 10) / 10, lastHitter: this.m.lastHitter ?? '-' }); // LOG
+    } else {
+      this.m.rallyRemaining = Math.max(0, this.m.rallyRemaining - dt);
+    }
+    this.m.rallyCountdown.show(Math.ceil(this.m.rallyRemaining));
+    if (this.m.rallyRemaining === 0 && !this.rallyZeroLogged) {
+      this.rallyZeroLogged = true;
+      this.m.rallyZeroAt = performance.now();
+      this.m.diag?.log('rally-zero', { lastHitter: this.m.lastHitter ?? '-', bounces: this.m.bounces }); // LOG: la cuenta llegó a 0
+    }
+    // DESCONCENTRACIÓN en 0 y la pelota QUIETA (nadie la golpea): punto del que la tiró si quedó DENTRO del campo rival;
+    // si quedó fuera, del otro
+    const bs = this.m.ball.s;
+    const forced = this.m.hitsCtl.rallyForcedShot;
+    if (this.m.rallyRemaining === 0 && (!forced || this.m.tut.rallyZeroFails()) && this.m.lastHitter && this.m.net?.role !== 'guest' && Math.hypot(bs.vx, bs.vy) < 15 && bs.z < 3) {
+      this.rallyStillT += dt;
+      if (this.rallyStillT >= 0.5) {
+        this.rallyStillT = 0;
+        const last = this.m.lastHitter;
+        const inside = !forced && isInCourt(bs.x, bs.y, this.m.doubles) && (last === 'player' ? bs.x > NET_X : bs.x < NET_X);
+        const w: Who = inside ? last : last === 'player' ? 'bot' : 'player';
+        const reason = forced === 'net' ? '¡RED!' : forced === 'out' ? '¡FUERA!' : inside ? '¡DESCONCENTRADO!' : '¡FUERA!'; // sin 'TIEMPO ·'
+        this.m.pointsCtl.pointTo(w, reason, w === 'player' ? '#8fd0ff' : '#ff9aa3');
+        return;
+      }
+    } else this.rallyStillT = 0;
+    // RESPALDO: 3 s en 0 sin que se defina el punto (nadie golpea y la pelota sigue en
+    // movimiento, rebotando, etc.): termina el punto y lo gana el ÚLTIMO que devolvió bien (lastHitter)
+    if (this.m.rallyRemaining === 0 && this.m.net?.role !== 'guest') {
+      this.rallyZeroT += dt;
+      if (this.rallyZeroT >= RALLY_ZERO_END_S) {
+        this.rallyZeroT = 0;
+        // si el último golpe ya fue en 0 (golpe fallado: rallyForcedShot), el que respondió bien es el otro
+        const last: Who = this.m.lastHitter ?? 'player';
+        const w: Who = this.m.hitsCtl.rallyForcedShot ? (last === 'player' ? 'bot' : 'player') : last;
+        this.m.diag?.log('rally-zero-timeout', { winner: w, forced: this.m.hitsCtl.rallyForcedShot ?? '-' }); // LOG
+        this.m.pointsCtl.pointTo(w, '¡DESCONCENTRADO!', w === 'player' ? '#8fd0ff' : '#ff9aa3');
+        return;
+      }
+    }
+    if (this.m.rallyRemaining > RALLY_LIMIT.dangerAt) return;
+    this.drawRallyDanger(1 - this.m.rallyRemaining / RALLY_LIMIT.dangerAt);
+  }
+
+  drawRallyDanger(intensity: number) {
+    if (!this.m.rallyDanger) {
+      const key = 'rally-danger-vignette';
+      const size = 128;
+      if (!this.m.textures.exists(key)) {
+        const tex = this.m.textures.createCanvas(key, size, size);
+        if (!tex) return;
+        const ctx = tex.getContext();
+        const light = ctx.createRadialGradient(64, 64, 21, 64, 64, 72);
+        light.addColorStop(0, 'rgba(255,255,255,0)');
+        light.addColorStop(0.4, 'rgba(255,255,255,0.07)');
+        light.addColorStop(1, 'rgba(255,255,255,1)');
+        ctx.fillStyle = light;
+        ctx.fillRect(0, 0, size, size);
+        tex.refresh();
+      }
+      this.m.rallyDanger = this.m.add.image(0, 0, key).setOrigin(0).setScrollFactor(0).setDepth(4900);
+    }
+    const color = Phaser.Display.Color.GetColor(255, Math.round(100 - 88 * intensity), 24);
+    this.m.rallyDanger.setDisplaySize(this.m.scale.width, this.m.scale.height).setVisible(true).setTint(color).setAlpha(0.42 + intensity * 0.48);
+  }
+
+  /**
+   * Mientras corre la cuenta de la DESCONCENTRACIÓN (los últimos 10 s, en el tutorial y en el partido) los golpes salen a
+   * RALLY_LIMIT.rushK (×2) para que el punto se defina antes; en 0 el que golpee falla (lastHitter). Globo y cortita, a su velocidad. Vale para
+   * tus golpes, los del bot / aliado y, en red, cada teléfono los suyos (los dos tienen la cuenta: 'rally-clock').
+   */
+  rallyRushK(kind?: string) {
+    if (kind === 'lob' || kind === 'drop') return 1;
+    const r = this.m.rallyRemaining;
+    return this.m.phase === 'rally' && !this.m.serving && r !== null && r > 0 ? RALLY_LIMIT.rushK : 1;
   }
 }

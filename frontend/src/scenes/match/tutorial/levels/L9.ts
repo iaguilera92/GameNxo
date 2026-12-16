@@ -40,7 +40,7 @@ export class L9 {
   }
 
   g9CanPressPower() {
-    return (this.g9St === 'feed' && this.g9ShotPlaced && !this.m.inferno.armed) || (this.g9St === 'racket' && !!this.m.bot.racket?.landed && !this.m.smashArmed);
+    return (this.g9St === 'feed' && this.g9ShotPlaced && !this.m.inferno.armed) || (this.g9St === 'racket' && !!this.m.bot.racket?.landed && !this.m.smashImpact.smashArmed);
   }
 
   /** nivel 9: al devolver el rival, tu jugador va (rápido) un poco más abajo de la T y queda quieto ahí hasta la pelota */
@@ -56,7 +56,7 @@ export class L9 {
 
   /** ¿el ESPECIAL ya se puede pulsar? (para encenderlo aunque otro bloqueo lo apague) */
   g9SpecialReady() {
-    return this.g9Point() && this.g9St === 'racket' && !!this.m.bot.racket?.landed && !this.m.smashArmed;
+    return this.g9Point() && this.g9St === 'racket' && !!this.m.bot.racket?.landed && !this.m.smashImpact.smashArmed;
   }
 
   g9RacketChase() {
@@ -156,7 +156,7 @@ export class L9 {
         this.m.smashBtn.setInferno(false); // el botón es el ESPECIAL, listo para pulsar
         this.m.smashBtn.resetCooldown();
       }
-      if (!this.m.smashArmed) {
+      if (!this.m.smashImpact.smashArmed) {
         // en esta pausa el ESPECIAL se ve encendido y POR ENCIMA del oscuro (nada lo apaga ni lo tapa)
         const b = this.m.smashBtn;
         if (b.inferno) b.setInferno(false);

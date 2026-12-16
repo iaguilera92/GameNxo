@@ -29,6 +29,9 @@ export interface WallGeom {
   /** altura (z) del muro sólido y de la valla que hay encima */
   padZ: number;
   fenceZ: number;
+  /** restitución específica del ambiente; 0 = la pelota se detiene al tocar la pared */
+  restitution?: number;
+  fenceRestitution?: number;
 }
 
 /** La playa del Caribe no tiene muro: la pelota continúa hacia el mar. */
@@ -56,7 +59,8 @@ export function wallHit(prevX: number, s: BallLike, w: WallGeom): WallHit | null
   if (s.z >= w.fenceZ) return null; // pasa por encima
   const kind: WallHit = s.z < w.padZ ? 'pad' : 'fence';
   s.x = w.x - 0.5;
-  s.vx = -s.vx * (kind === 'pad' ? WALL.restitution : WALL.fenceRestitution);
+  const restitution = kind === 'pad' ? (w.restitution ?? WALL.restitution) : (w.fenceRestitution ?? WALL.fenceRestitution);
+  s.vx = -s.vx * restitution;
   s.vy *= WALL.keepY;
   s.vz *= WALL.keepZ;
   return kind;

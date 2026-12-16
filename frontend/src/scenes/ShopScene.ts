@@ -1588,7 +1588,7 @@ export class ShopScene extends Phaser.Scene {
     c.add(this.add.text(sx, y + 150, def.name, { fontFamily: FONT, fontSize: '24px', color: def.css, stroke: '#1a0640', strokeThickness: 5 }).setOrigin(0.5));
     const desc = this.add.text(sx, y + 178, shopBlurb('inferno', power, def.desc), { fontFamily: FONT, fontSize: '13px', color: apoc ? '#ffd2c2' : legend ? '#fff3cf' : '#e2d3ff', align: 'center', wordWrap: { width: w - 16 } }).setOrigin(0.5, 0);
     c.add(desc);
-    if (has) this.ownedBorder(c, x, y, w, h);
+    // (16-12-2026, usuario) las cards de ULTI (ya reveladas) van sin el borde verde de "ya la tienes": el botón COMPRADO ya lo dice
     const by = y + h - 64;
     const bw = w - 24;
     // (21-11-2026) el botón de abajo es VER (EN ACCIÓN): dentro se compra o se usa. Lo legendario que no tienes: botones de siempre

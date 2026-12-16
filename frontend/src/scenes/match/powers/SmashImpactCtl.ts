@@ -5,6 +5,7 @@
  * resistShield*, resistReturnFx, tickResistAura, playComboBlock). Movido tal cual desde MatchScene.ts.
  * NO HACE: las ULTIS grandes (powers/UltiCtl, InfernoCtl, LegendCtl…), el golpe normal (rally/HitsCtl).
  * ESTADO PROPIO (private): ninguno (smashArmed, smashSnd, smashEl, resistAura siguen en la escena).
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): smashArmed, smashSnd, superArmed, playerDizzy.
  * ESCRIBE COMPARTIDO: m.smashArmed, m.cine, m.shot (superFlight, infernoEl…), aturdido y raqueta de los actores, la cámara, la red.
  * LEE: m.player, m.bot, m.ball, m.net, m.zone.
  * ETAPA del cuadro: por golpe / impacto; 'tiempo' y 'dibujo' (tickResistAura, updateSmashGlow). CICLO: por poder.
@@ -33,6 +34,20 @@ import { HALF_W } from '../lane';
 
 export class SmashImpactCtl {
   constructor(private readonly m: MatchScene) {}
+  private _smashArmed = false;
+  get smashArmed() { return this._smashArmed; }
+  setSmashArmed(v: typeof this._smashArmed) { this._smashArmed = v; }
+  private _smashSnd: Phaser.Sound.BaseSound | null = null;
+  /** sonido de "cargando" del ESPECIAL armado (se apaga al golpear) */
+  get smashSnd() { return this._smashSnd; }
+  setSmashSnd(v: typeof this._smashSnd) { this._smashSnd = v; }
+  private _superArmed = false;
+  /** el SMASH se armó dentro de la ventana del globo (si al golpear se cumple todo, sale potenciado) */
+  get superArmed() { return this._superArmed; }
+  setSuperArmed(v: typeof this._superArmed) { this._superArmed = v; }
+  private _playerDizzy = false;
+  get playerDizzy() { return this._playerDizzy; }
+  setPlayerDizzy(v: typeof this._playerDizzy) { this._playerDizzy = v; }
 
   /**
    * ESPECIAL armado: brillo leve y suave del color del poder alrededor del personaje mientras dure el armado (sin preFX:
@@ -40,10 +55,10 @@ export class SmashImpactCtl {
    */
   updateSmashGlow() {
     const sides: ['player' | 'bot' | 'mate', Actor, boolean, SmashPower][] = [
-      ['player', this.m.player, this.m.smashArmed && this.m.phase !== 'over', this.m.smashEl],
-      ['bot', this.m.bot, !!this.m.net && this.m.netRivalArmed && this.m.phase !== 'over', this.m.netRivalSmashEl],
+      ['player', this.m.player, this.smashArmed && this.m.phase !== 'over', this.m.smashEl],
+      ['bot', this.m.bot, !!this.m.net && this.m.netRival.netRivalArmed && this.m.phase !== 'over', this.m.netRivalSmashEl],
     ];
-    if (this.m.ally) sides.push(['mate', this.m.ally, this.m.net2 && this.m.allyRemote && this.m.net2MateArmed && this.m.phase !== 'over', this.m.net2MateEl]);
+    if (this.m.ally) sides.push(['mate', this.m.ally, this.m.net2 && this.m.allyRemote && this.m.net2Ctl.net2MateArmed && this.m.phase !== 'over', this.m.net2MateEl]);
     for (const [k, a, on, el] of sides) {
       let g = this.m.smashGlow[k];
       if (!on || a.vanished || !smashArmedGlow(el)) {
@@ -74,13 +89,13 @@ export class SmashImpactCtl {
 
   /** Fin del punto con el ESPECIAL armado sin usar: se desarma y el botón queda listo otra vez (hay que volver a pulsarlo). */
   disarmUnusedSmash() {
-    if (!this.m.smashArmed) return;
-    this.m.smashArmed = false;
-    this.m.superArmed = false;
+    if (!this.smashArmed) return;
+    this._smashArmed = false;
+    this._superArmed = false;
     this.m.smashBtn.setArmed(false);
     this.m.smashBtn.resetCooldown();
-    this.m.chargeCtl.fadeOutSnd(this.m.smashSnd);
-    this.m.smashSnd = null;
+    this.m.chargeCtl.fadeOutSnd(this.smashSnd);
+    this._smashSnd = null;
     this.m.net?.sendAction('smash-disarmed');
   }
 
@@ -88,22 +103,22 @@ export class SmashImpactCtl {
     if (this.m.remateFall || (this.m.remateCine && !this.m.bot.racket)) return false;
     const guided = this.m.tut.specialPress(); // niveles 4, 5 y 8: el guion decide el ESPECIAL
     if (guided !== null) return guided;
-    if (this.m.paused || this.m.cineLock || this.m.duel || this.m.phase === 'over' || this.m.phase === 'intro' || this.m.phase === 'pointover' || this.m.smashArmed || !this.m.chargeCtl.unlocked('special')) return false; // ni con el punto terminado
+    if (this.m.paused || this.m.cineLock || this.m.duel || this.m.phase === 'over' || this.m.phase === 'intro' || this.m.phase === 'pointover' || this.smashArmed || !this.m.chargeCtl.unlocked('special')) return false; // ni con el punto terminado
     if (this.m.player.racket) return this.m.racketCtl.noRacketHint();
     if (this.m.serveLock) return this.m.serveFlow.serveLockHint();
     // REMATE en el aire contra un rival SIN RAQUETA (ULTI recibida): el ESPECIAL cancela el salto. Baja enseguida y el
     // golpe sale como ESPECIAL (no remate), la única forma de mandarlo ¡A LAS ESTRELLAS! con un globo en el círculo
     if (this.m.remateCine && this.m.bot.racket) this.m.remateCtl.cancelRemateForSmash();
-    this.m.smashArmed = true;
+    this._smashArmed = true;
     // sonido de CARGANDO, el mismo del golpe cargado (se apaga al golpear)
-    this.m.smashSnd?.destroy();
-    this.m.smashSnd = null;
+    this.smashSnd?.destroy();
+    this._smashSnd = null;
     if (this.m.cache.audio.exists('cargando')) {
-      this.m.smashSnd = this.m.sound.add('cargando', { volume: 0.7 });
-      this.m.smashSnd.play();
+      this._smashSnd = this.m.sound.add('cargando', { volume: 0.7 });
+      this._smashSnd.play();
     }
     // armado dentro de la ventana del globo: candidato a SMASH potenciado (antes de abrirse = demasiado pronto)
-    this.m.superArmed = this.m.lob.windowOpenFor('player', this.m.player.x, this.m.player.y);
+    this._superArmed = this.m.lob.windowOpenFor('player', this.m.player.x, this.m.player.y);
     this.m.smashBtn.setArmed(true);
     // la pelota NO cambia de color al pulsar: toma el color de tu poder recién cuando le pegas con el ESPECIAL
     // (playerHit: setSmashFlight + setPower). El aviso de "armado" es el botón y el sonido de carga.
@@ -160,10 +175,10 @@ export class SmashImpactCtl {
       return;
     }
     if (!swingPlayed) this.m.alignDefensiveContact(pl, contact);
-    else if (!this.m.ball.power) this.m.defensiveFxUntil = this.m.time.now + 1500;
+    else if (!this.m.ball.power) this.m.hitFxCtl.setDefensiveFxUntil(this.m.time.now + 1500);
     const rivalPower = this.m.ball.power && this.m.lastHitter === 'bot';
     const aerial = !swingPlayed && !this.m.ball.power && this.m.ball.s.z > DEFENSIVE_CONTACT_Z && !this.m.serving;
-    if (!aerial && !swingPlayed && !rivalPower && this.m.smashArmed && !this.m.serveLock && this.startSmashCine()) return;
+    if (!aerial && !swingPlayed && !rivalPower && this.smashArmed && !this.m.serveLock && this.startSmashCine()) return;
     this.m.hitsCtl.playerHit(true, swingPlayed, undefined, undefined, aerial);
   }
 
@@ -189,7 +204,7 @@ export class SmashImpactCtl {
       focus: () => this.cineFocus(pl),
       onHit: () => {
         // golpe pendiente: se consume una vez (playerHit desarma el SMASH)
-        if (this.m.phase === 'rally' && this.m.smashArmed && this.m.lastHitter !== 'player') this.m.hitsCtl.playerHit(false, false, undefined, specialAimX);
+        if (this.m.phase === 'rally' && this.smashArmed && this.m.lastHitter !== 'player') this.m.hitsCtl.playerHit(false, false, undefined, specialAimX);
       },
     });
     // en red: el rival ve la misma cinemática (posición del que remata, si salta y cuánto dura la parte congelada)
@@ -212,8 +227,7 @@ export class SmashImpactCtl {
     const stunMs = (resist ? RESIST_STUN_MS : stunMsFor(kind)) * (comboResist ? COMBO.resistStunFactor : 1);
     const blocked = kind === 'smash' && comboResist && this.playComboBlock(b, stunMs);
     // impacto contra el rival ANTES de botar: este es su efecto (no habrá explosión de suelo)
-    this.m.shot.infernoFlight = false;
-    this.m.shot.infernoBounced = true;
+    this.m.shot.endInfernoBall();
     this.m.ball.quietFx = false;
     this.m.fire.clear(); // la bola de fuego desaparece en el impacto: sigue la pelota normal
     // explosión: SMASH centrada en el rival (media altura); INFERNO en el punto de contacto de la bola de fuego
@@ -227,7 +241,7 @@ export class SmashImpactCtl {
     if (kind === 'smash' && !blocked) this.m.pointsCtl.tutorialBotSurprisedBySmash();
     // la bola de la ULTI se acaba en el impacto (como en fireImpact): si no, la devolución floja salía hacia el otro
     // teléfono marcada como ULTI (`inferno` en el golpe) y quien devolvía ese globo quedaba TAMBIÉN aturdido y sin raqueta
-    this.m.shot.infernoFlight = false;
+    this.m.shot.setInfernoFlight(false);
     this.m.ball.quietFx = false;
     this.m.fire.clear();
     if (!blocked) b.ch.swing();
@@ -274,9 +288,9 @@ export class SmashImpactCtl {
     const tag = this.m.net2host ? this.m.net2Ctl.net2Tag(b) : null;
     if (tag?.a) {
       this.m.net?.sendAction('stunned', { ...tag, ms: stunMs, kind, ...(resisted ? { resist: true } : {}), ...(blocked ? { block: true } : {}) });
-      this.m.shot.netHit = { charged: false, overhead: false, volley: false, impact: true };
-      this.m.shot.netHitPending = true;
-      this.m.shot.netHitA = tag.a;
+      this.m.shot.setNetHit({ charged: false, overhead: false, volley: false, impact: true });
+      this.m.shot.setNetHitPending(true);
+      this.m.shot.setNetHitA(tag.a);
     }
     if (kind === 'inferno') {
       this.ultiStunOn(b, stunMs);
@@ -416,16 +430,16 @@ export class SmashImpactCtl {
 
   playerImpact(resist = false, defensive = false, comboReturn = false) {
     if (this.m.comboPause || this.m.player.racket || this.m.player.ch.pickingUp) return;
-    if (this.m.comboArmed === 'resistance') {
+    if (this.m.comboCtl.comboArmed === 'resistance') {
       // la mitad del alcance del de AGILIDAD: si la pelota aún viene, espera;
       // si ya se pasa sin llegar al rango, el impacto es normal (el COMBO sigue armado)
       const s0 = this.m.ball.s;
       const inRange = this.m.reachDist(this.m.player, s0) <= HIT_RANGE * COMBO.resistReach;
       if (!inRange && !defensive && !this.m.hitsCtl.atContact(this.m.player, s0)) return;
       if (inRange && this.m.comboCtl.startComboPause(this.m.player, () => {
-        this.m.comboResistUntil = this.m.time.now + COMBO.resistMs(COMBO.effectiveness(masteryLevel(getProfile().masteryPoints)));
-        this.m.comboArmed = null;
-        this.m.comboResponseSoundPending = false;
+        this.m.comboCtl.setComboResistUntil(this.m.time.now + COMBO.resistMs(COMBO.effectiveness(masteryLevel(getProfile().masteryPoints))));
+        this.m.comboCtl.disarmCombo();
+        this.m.comboCtl.setComboResponseSoundPending(false);
         this.playerImpact(resist, defensive, true);
       })) return;
     }
@@ -433,22 +447,22 @@ export class SmashImpactCtl {
     const pl = this.m.player;
     // ULTI del rival (esfera de fuego): su impacto propio, en el punto de contacto; si no, el del SMASH de siempre
     const kind: PowerKind = this.m.shot.infernoFlight ? 'inferno' : 'smash';
-    const comboResist = this.m.time.now < this.m.comboResistUntil;
+    const comboResist = this.m.time.now < this.m.comboCtl.comboResistUntil;
     // nivel 9, P1 (tutorial): con el COMBO de RESISTENCIA no te aturdes nada
     const comboLessonResist = this.m.tut.comboLesson() && comboResist;
     if (comboLessonResist) resist = true;
     const stunMs = comboLessonResist ? 0 : (resist ? RESIST_STUN_MS : stunMsFor(kind)) * (this.m.passiveResistOn ? RESIST_PASSIVE.stunK : 1) * (comboResist ? COMBO.resistStunFactor : 1);
-    const blocked = kind === 'smash' && comboResist && (this.m.comboBlockHeld || this.playComboBlock(pl, stunMs));
-    this.m.comboBlockHeld = false;
+    const blocked = kind === 'smash' && comboResist && (this.m.comboCtl.comboBlockHeld || this.playComboBlock(pl, stunMs));
+    this.m.comboCtl.setComboBlockHeld(false);
     const resisted = resist || blocked;
     // el rival ve el aturdido (misma duración) y la devolución floja llega sin animación de golpe
     if (this.m.net) {
       this.m.net.sendAction('stunned', { ms: stunMs, kind, ...(resisted ? { resist: true } : {}), ...(blocked ? { block: true } : {}) });
-      this.m.shot.netHit = { charged: false, overhead: false, volley: false, impact: true, combo: comboReturn };
+      this.m.shot.setNetHit({ charged: false, overhead: false, volley: false, impact: true, combo: comboReturn });
     }
     this.m.chargeCtl.stopCharge();
     this.m.timing.clear();
-    this.m.shot.infernoBounced = true; // el impacto directo ya es su efecto: no habrá explosión de suelo
+    this.m.shot.setInfernoBounced(true); // el impacto directo ya es su efecto: no habrá explosión de suelo
     const feet = project(pl.x, pl.y);
     const head = this.m.headPos(pl);
     const at = kind === 'inferno' ? project(s.x, s.y, s.z) : { sx: feet.sx, sy: (feet.sy + head.y) / 2 };
@@ -480,7 +494,7 @@ export class SmashImpactCtl {
     this.m.ball.setPower(false);
     this.m.ball.setKind(resistStraight ? 'normal' : 'lob');
     if (comboResist && (blocked || comboLessonResist)) this.resistReturnFx(pl); // (usuario) devolución de RESISTENCIA: saque fuerte y rastro de su color
-    this.m.hitsCtl.recordHit('player', defensive || !!this.m.shot.dashHit || !!this.m.dashRun);
+    this.m.hitsCtl.recordHit('player', defensive || !!this.m.shot.dashHit || !!this.m.userDef.dashRun);
     // (usuario: "se duplica RESISTENCIA") con el bloqueo ya sale el ¡RESISTENCIA! grande (stunTxt, abajo): sin el nombre del COMBO encima
     if (comboReturn && !(comboResist && (blocked || comboLessonResist))) this.m.comboCtl.comboNameText(pl);
     this.m.state.setBounces(0, 'playerImpact');
@@ -489,7 +503,7 @@ export class SmashImpactCtl {
     // retroceso hacia su fondo + aturdido (bloquea el movimiento con pl.stun)
     if (!(comboResist && blocked) && stunMs > 0) pl.powerStunUntil = this.m.time.now + stunMs;
     pl.stun = comboResist && blocked ? 0 : stunMs / 1000; // el mismo de arriba (con la pasiva RESISTENCIA, más corto); (usuario) tras devolver con el COMBO, se mueve
-    this.m.playerDizzy = false;
+    this._playerDizzy = false;
     stopMotion(this.m.motion);
     const kb = POWER_IMPACT.knockback;
     this.m.tweens.killTweensOf(pl);
@@ -504,7 +518,7 @@ export class SmashImpactCtl {
       if (!comboLessonResist && !blocked) this.m.tweens.add({ targets: pl, x: clamp(pl.x - KNOCKBACK_DIST, P_X[0], P_X[1]), duration: kb.ms, ease: 'Cubic.easeOut' });
       if (!blocked && stunMs > 0 && !pl.ch.impactStun(kind, Math.max(1, stunMs - contactMs), kind !== 'inferno')) {
         // sin hoja: giro de siempre y las estrellas del juego (con hoja, el aturdido ya trae sus estrellas y humo dibujados)
-        this.m.playerDizzy = true;
+        this._playerDizzy = true;
         pl.ch.swing();
         this.m.tweens.add({ targets: pl.ch.rig, angle: { from: -POWER_IMPACT.recoilDeg * pl.ch.facing, to: 0 }, duration: stunMs, ease: 'Elastic.easeOut' });
       }

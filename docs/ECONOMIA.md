@@ -95,6 +95,12 @@ Techo semanal sin pagar: ~165 (30 del diario con anuncio + 125 de Challenger Top
 
 ## 5. Tienda y precios (`frontend/src/domain/shopCatalog.ts`)
 
+**PRECIOS EN CLP POR RAREZA (16-12-2026, usuario; manda sobre la tabla de abajo):**
+- ULTI, ESPECIAL, DEFENSIVO y ZONA: especial **$990**, épica **$2.990**, legendaria **$69.990** (4.500 de dinero virtual = Caja fuerte). APOCALIPSIS sigue en $199.990. (`POWER_CLP`, `POWER_LEGENDARY_PRICE`)
+- MASCOTAS (se compran aparte de su DEFENSIVO; JAMES, el perro, es de regalo): especial **$2.990** (130), épica **$6.990** (350), legendaria **$39.990** (2.300). (`PET_PRICE`)
+- DEFENSIVO de mascota: **$3.990** (150). (`PET_DEFENSIVE_PRICE`)
+- Cargando golpe y efectos de pelota no cambian (su legendaria sigue en $59.990 / 3.500).
+
 | Ítem | Dinero | CLP directo | Nivel mín. |
 |---|---|---|---|
 | Efecto pelota Rojo | 10 | $490 | 1 |

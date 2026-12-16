@@ -255,8 +255,8 @@ export const HURRICANE = {
   finishFrame: 6,
 };
 
-/** Guion del HURACÁN. `a` = sitio del que la lanza (su contacto de la ULTI); `v` = el rival (canónico, como planEnergyRally). */
-export function planHurricane(a: P2, v: P2, seed: number, helicopter = false): EnergyRallyPlan {
+/** Guion del HURACÁN. `a` = sitio del que la lanza (su contacto de la ULTI); `v` = el rival (canónico, como planEnergyRally). `backX` = hasta dónde sale despedido (la demo lo acorta para que se vea el rayo final). */
+export function planHurricane(a: P2, v: P2, seed: number, helicopter = false, backX: number = HURRICANE.backX): EnergyRallyPlan {
   const R = ENERGY_RALLY;
   const H = HURRICANE;
   const rnd = seeded(seed);
@@ -270,7 +270,7 @@ export function planHurricane(a: P2, v: P2, seed: number, helicopter = false): E
   const rallyEnd = R.startMs + peloteo;
   const t0 = R.startMs;
   const t1 = t0 + H.shotMs * fit;
-  const knockTo: P2 = { x: Math.max(vic.x, H.backX), y: vic.y + side * R.diveBody * 0.6 };
+  const knockTo: P2 = { x: Math.max(vic.x, backX), y: vic.y + side * R.diveBody * 0.6 };
   const k1 = t1 + H.knockMs * fit;
   // (18-11-2026) se va a un poco detrás de la T de su campo; el globito cae ahí
   const spot: P2 = { x: NET_X - (NET_X - COURT.left) * H.tDepth, y: LAT_C };

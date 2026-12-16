@@ -66,6 +66,9 @@ export function playDefensiveFlash(
       circle.clear();
       // El círculo nace al congelarse el tiempo, mientras el personaje mantiene la pose de carga;
       // recorre el camino completo hasta la pelota antes de que esta se vuelva blanca.
+      // (16-12-2026, usuario: "siempre") mientras crece el aro: golpes-4 cuadro 4, quieto. También con la pelota ALTA (antes no se tocaba la pose:
+      // sin golpe preparado quedaba el cuadro de la carrera)
+      if (elapsed < whiteAt) actor.pinSamuraiFrame();
       if (elapsed < whiteAt) {
         const t = Math.min(1, elapsed / ballAt);
         const r = radius * (1 - (1 - t) ** 2);

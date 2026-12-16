@@ -160,9 +160,9 @@ export class L2 {
         this.l2Lock = false;
         this.m.bot.ch.releaseFollowThrough();
         pl.ch.facing = ty < pl.y ? -1 : 1;
-        this.m.shot.dashHit = { t: 0, elapsed: 0, x: tx, y: ty, sprint: true };
+        this.m.shot.setDashHit({ t: 0, elapsed: 0, x: tx, y: ty, sprint: true });
         this.m.hitsCtl.playerHit(true);
-        this.m.shot.dashHit = null;
+        this.m.shot.setDashHit(null);
       },
     });
     return true;

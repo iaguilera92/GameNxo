@@ -55,7 +55,7 @@ export class MeteorCtl {
     const from = { x: pl.x, y: pl.y };
     pl.vanished = true; // preparándose y en el aire: sin moverse ni golpe normal
     pl.ch.setMoving(false, 0);
-    this.m.shot.dashHit = { t: plan.t, elapsed: 0, x: tx, y: ty, smashHit: true };
+    this.m.shot.setDashHit({ t: plan.t, elapsed: 0, x: tx, y: ty, smashHit: true });
     const h0 = this.m.headPos(pl);
     this.m.popText(h0.x, h0.y - 10, 'DEFENSIVO', '#ff9a4a', 26);
     navigator.vibrate?.(25);
@@ -148,7 +148,7 @@ export class MeteorCtl {
       onCancel: () => {
         restorePrep();
         pl.vanished = false;
-        this.m.shot.dashHit = null;
+        this.m.shot.setDashHit(null);
         pl.ch.releaseRemate();
       },
     });

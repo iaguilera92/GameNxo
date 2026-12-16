@@ -103,7 +103,7 @@ export class UltiCtl {
       this.m.ball.quietFx = false;
       this.m.smoke.clear();
       this.m.elementFx.clear();
-      this.m.shot.superFlight = false;
+      this.m.shot.setSuperFlight(false);
     }
     this.ultiOwner = owner;
     this.ultiVictim = victim;
@@ -167,7 +167,7 @@ export class UltiCtl {
   /** reinicio: ULTI / INFERNO: libres otra vez, sin vuelo ni víctima, controles con su opacidad normal. Antes, líneas de startPoint (mismo orden, mismo lugar). */
   resetPointUlti() {
     this.m.inferno.onPointStart();
-    this.m.shot.infernoFlight = false;
+    this.m.shot.setInfernoFlight(false);
     this.ultiOwner = null; // punto nuevo: las dos ULTIS vuelven a estar libres
     this.m.ui.release('ulti');
     this.ultiVictim = null;
@@ -187,11 +187,11 @@ export class UltiCtl {
     const ctx = { playerX: this.m.player.x, playerY: this.m.player.y, botX: bt.x, botY: bt.y };
     if (this.m.rivalSpecialLimit) return false; // 2v2 online: el compañero ya lanzó un especial en este punto (contra bots no hay límite)
     if (!force && !this.m.brain.wantsUlti(s, ctx)) return false;
-    if (this.m.doubles) this.m.rivalSpecialUsed = true;
+    if (this.m.doubles) this.m.botDriver.setRivalSpecialUsed(true);
     this.ultiStart('bot', this.m.player);
     // su carga visible (botChargeTick) se apaga ya: la escena se congela durante la cinemática
-    this.m.rivalChargeT = 0;
-    this.m.rivalChargeFx(0);
+    this.m.chargeCtl.setRivalChargeT(0);
+    this.m.chargeCtl.rivalChargeFx(0);
     this.m.rivalChargeSprite.hide();
     const skin = this.m.skinOf(bt); // el personaje de ESTE rival (en el 2v2 los dos rivales son distintos)
     const el: InfernoElement = this.m.botKit.inferno; // su kit (ai/botKit.ts): Mai = hielo, Nxo = fuego

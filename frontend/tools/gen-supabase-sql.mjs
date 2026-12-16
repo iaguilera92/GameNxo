@@ -119,7 +119,7 @@ const refs = (rows, col, ids, table) => {
 
 /** (10-12-2026, usuario) dónde se creó la cuenta (usuarios.plataforma; Capacitor.getPlatform() de la app) */
 const PLATAFORMAS = ['web', 'android', 'ios'];
-const ITEM_TIPOS = ['ability','skin', 'style', 'inferno', 'charge', 'defensive', 'smash', 'emote', 'color', 'zone'];
+const ITEM_TIPOS = ['ability','skin', 'style', 'inferno', 'charge', 'defensive', 'smash', 'emote', 'color', 'zone', 'mascota'];
 const LINEAS = { free: 'gratis', prem: 'premium' };
 
 // ================================================================ CATÁLOGO: datos desde el código
@@ -258,8 +258,10 @@ refs(ITEMS, 'rareza_id', rarezaIds, 'items');
 refs(ITEMS, 'personaje_id', personajeIds, 'items');
 for (const id of player.STARTER_ITEMS) if (!itemIds.has(id)) fail(`ítem de inicio sin fila: ${id}`);
 
-// ---- mascotas (no son ítems: se abren al llegar a la liga de PETS_UNLOCK_LEAGUE); su DEFENSIVO sí es un ítem
-const MASCOTAS = petArt.MASCOTA_IDS.map((id) => ({ id, nombre: petArt.MASCOTA_NAME[id], rareza_id: shop.MASCOTA_RARITY[id] ?? null, activo: true }));
+// ---- mascotas: se abren al llegar a la liga de PETS_UNLOCK_LEAGUE. (16-12-2026) Se COMPRAN (ítem mascota:<id>), aparte de su DEFENSIVO;
+// la de regalo (pets.FREE_PET) no tiene ítem (item_id null)
+const MASCOTAS = petArt.MASCOTA_IDS.map((id) => ({ id, nombre: petArt.MASCOTA_NAME[id], rareza_id: shop.MASCOTA_RARITY[id] ?? null, item_id: itemIds.has(`mascota:${id}`) ? `mascota:${id}` : null, activo: true }));
+for (const m of MASCOTAS) if (!m.item_id && m.id !== pets.FREE_PET) fail(`la mascota ${m.id} no tiene ítem (solo la de regalo puede no tenerlo)`);
 const mascotaIds = unique(MASCOTAS, (r) => r.id, 'mascotas');
 refs(MASCOTAS, 'rareza_id', rarezaIds, 'mascotas');
 
@@ -507,7 +509,7 @@ unique(REGALO_TIENDA, (r) => `${r.tipo}/${r.cantidad}`, 'tienda_regalo_opciones'
 const PAQUETES = shop.CASH_PACKS.map((p, i) => ({ id: p.id, nombre: p.name, dinero: p.cash, cinta: p.tag ?? null, orden: i + 1, activo: true }));
 const paqueteIds = unique(PAQUETES, (r) => r.id, 'paquetes_dinero');
 const productoId = (id) => id.toLowerCase().replace(/[:-]/g, '_');
-const TIPO_PRODUCTO = { skin: 'Personaje', style: 'Efecto de pelota', inferno: 'Ulti', smash: 'Especial', defensive: 'Defensivo', charge: 'Cargando golpe', zone: 'Estilo de zona', emote: 'Reacción', color: 'Estilo de color' };
+const TIPO_PRODUCTO = { mascota: 'Mascota', skin: 'Personaje', style: 'Efecto de pelota', inferno: 'Ulti', smash: 'Especial', defensive: 'Defensivo', charge: 'Cargando golpe', zone: 'Estilo de zona', emote: 'Reacción', color: 'Estilo de color' };
 const DEFS = { inferno: inf.INFERNO_POWERS, smash: smash.SMASH_POWERS, defensive: def.DEFENSIVE_POWERS, charge: chargeFx.CHARGE_FX };
 const descripcionDe = (it) => {
   const [k, id] = it.id.split(':');
@@ -516,6 +518,7 @@ const descripcionDe = (it) => {
   if (k === 'skin') return `Personaje jugable · ${cap(passives.passiveOf(id)?.name ?? fail(`personaje sin pasiva ${id}`))}`;
   if (k === 'style') return 'Estela para tus golpes';
   if (k === 'emote') return 'Reacción legendaria animada';
+  if (k === 'mascota') return 'Mascota que te acompaña';
   return fail(`sin descripción de producto para ${it.id}`);
 };
 const REBAJA = '_rebaja';
@@ -731,6 +734,7 @@ create table if not exists public.mascotas (
   id text primary key,
   nombre text not null,
   rareza_id text references public.rarezas(id),
+  item_id text unique references public.items(id),
   activo boolean not null default true
 );
 
@@ -1405,7 +1409,7 @@ const TABLE_COMMENTS = {
   personajes_pasivas: 'Las 5 pasivas (varios personajes comparten una). valor_min / valor_max: de nivel 1 a 10 de maestría.',
   personajes: 'Personajes. jugable = false: solo retrato (aún no se puede jugar, como el del final del Pase).',
   items: 'TODO lo que se tiene o se compra. precio_dinero = dinero virtual; precio_clp = dinero real (null = no se vende así). personaje_id: ítems de un personaje (reacciones, colores). admite_descuento: puede salir con la rebaja −30 % de la Tienda (nunca un legendario).',
-  mascotas: 'Mascotas (se abren al llegar a la liga de configuracion.mascotas). Su DEFENSIVO está en defensivos.mascota_id.',
+  mascotas: 'Mascotas (se abren al llegar a la liga de configuracion.mascotas). Se compran (item_id; la de regalo sin ítem). Su DEFENSIVO está en defensivos.mascota_id.',
   especiales: 'Poderes del ESPECIAL (smash:<id>).',
   defensivos: 'Poderes del DEFENSIVO (defensive:<id>). mascota_id: lo hace esa mascota (solo se compra en MASCOTAS).',
   ultis: 'Poderes de la ULTI (inferno:<id>).',

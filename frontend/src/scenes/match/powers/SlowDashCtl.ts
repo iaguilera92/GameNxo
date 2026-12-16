@@ -70,7 +70,7 @@ export class SlowDashCtl {
     pl.ch.setSprint(true, Math.sign(ty - pl.y) || 1);
     // ritmo de las zancadas = lo que avanza de verdad en pantalla (en cámara lenta el mundo va a SLOWMO.k: sin esto corría mucho y avanzaba poco)
     const speedK = (Math.hypot(tx - pl.x, ty - pl.y) / runT) / PLAYER_SPEED;
-    this.m.shot.dashHit = { t: plan.t, elapsed: 0, x: tx, y: ty, slowmo: { side, started: false, rate: runAnimRate(speedK) / SLOWMO.k } };
+    this.m.shot.setDashHit({ t: plan.t, elapsed: 0, x: tx, y: ty, slowmo: { side, started: false, rate: runAnimRate(speedK) / SLOWMO.k } });
     this.m.legendCtl.legendFade = false;
     this.m.setSlowMo(SLOWMO.k);
     this.m.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.m.setSlowMo(1));
@@ -150,7 +150,7 @@ export class SlowDashCtl {
       },
       onHit: () => {
         this.slowCamHold = false;
-        this.m.shot.dashHit = null;
+        this.m.shot.setDashHit(null);
         this.slowmoActive = false;
         this.m.legendCtl.legendFade = true; // la penumbra se va sola (update)
         pl.x = to.x;
@@ -185,7 +185,7 @@ export class SlowDashCtl {
     this.m.ball.setPower(false);
     this.m.ball.setKind('normal');
     this.m.ball.setMaxCharge(true);
-    if (this.m.net) this.m.shot.netHit = { charged: true, overhead: false, volley: false, lunge: side }; // el rival repite la estirada
+    if (this.m.net) this.m.shot.setNetHit({ charged: true, overhead: false, volley: false, lunge: side }); // el rival repite la estirada
     pl.stun = LUNGE_RECOVER; // tirado y la recuperación de siempre
     this.m.hitsCtl.recordHit('player', true);
     this.m.state.setBounces(0, 'SlowDashCtl.slowmoShot');
@@ -200,7 +200,7 @@ export class SlowDashCtl {
   slowmoAbort() {
     const pl = this.m.player;
     const was = !!this.m.shot.dashHit?.slowmo;
-    if (was) this.m.shot.dashHit = null;
+    if (was) this.m.shot.setDashHit(null);
     this.slowCamHold = false;
     if (this.slowmoActive || was) {
       this.m.legendCtl.legendFade = true; // la penumbra se va sola (update)
@@ -232,7 +232,7 @@ export class SlowDashCtl {
   /** Cada fotograma: acerca un poco la cámara y oscurece mientras corre; al golpear o cortarse la jugada, vuelve todo a la normalidad. */
   updateSlowDash(realDt: number) {
     if (this.slowDash) {
-      const done = this.m.phase !== 'rally' || this.m.lastHitter === 'player' || (!this.m.dashRun && !this.m.shot.dashHit);
+      const done = this.m.phase !== 'rally' || this.m.lastHitter === 'player' || (!this.m.userDef.dashRun && !this.m.shot.dashHit);
       if (done) {
         this.slowDash = false;
         this.m.setSlowMo(1);

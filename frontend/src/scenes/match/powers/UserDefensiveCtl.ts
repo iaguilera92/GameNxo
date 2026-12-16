@@ -5,6 +5,7 @@
  * updateDashHit, startDashSprint, updateDashSprint, dashSprintOn), sus efectos (saltos, humo, hielo, portal) y el aviso de fallo (defFail). Movido tal cual desde MatchScene.ts.
  * NO HACE: los DEFENSIVOS del bot (bot/BotDriver.botFly…) y del rival online (net/NetRemotePowersCtl), los que ya tienen su archivo (ZONA, TIEMPO LENTO, METEORO, SAMURAI, PERRO, EVOLUCIÓN: powers/).
  * ESTADO PROPIO (private): defFailAt, pickupHoldSent. Siguen en la escena: dashRun, shadowRun, defBallHold, defHoldUntil, prepBallHoldUntil…
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): dashRun.
  * ESCRIBE COMPARTIDO: m.shot.dashHit, m.dashRun, m.shadowRun, el jugador y la pelota durante el DEFENSIVO, la red ('defensive').
  * LEE: m.player, m.ball, m.phase, m.net, m.tut, getProfile().defensive.
  * ETAPA del cuadro: 'jugador' (updateDashHit, updateShadowRun, updateDashSprint). CICLO: por DEFENSIVO.
@@ -30,9 +31,14 @@ import { dashSfx, sfx } from '../../../fx/sfx';
 import { DEF_FAIL_CD_MS, DEF_FAIL_TEXT, DEF_HOLD_MAX_MS, DEF_HOLD_MAX_Z, SERVICE_LINE_K, DEF_HOLD_DEPTH, P_X, DASH_BACK_REACH, clamp } from '../constants';
 import { type Who, type Actor } from '../types';
 import { Y_MIN, Y_MAX } from '../lane';
+import type { DashRun } from '../../../logic/DashSprint';
 
 export class UserDefensiveCtl {
   constructor(private readonly m: MatchScene) {}
+  private _dashRun: DashRun | null = null;
+  /** DASH sprint en curso (src/logic/DashSprint.ts): mueve al jugador en arranque / sprint / frenada */
+  get dashRun() { return this._dashRun; }
+  setDashRun(v: typeof this._dashRun) { this._dashRun = v; }
 
   // ---------------------------------------------------------------- habilidades
   /**
@@ -198,7 +204,7 @@ export class UserDefensiveCtl {
     const h0 = this.m.headPos(pl);
     this.m.popText(h0.x, h0.y - 10, 'DEFENSIVO', '#c9a4ff', 26);
     pl.vanished = true;
-    this.m.shot.dashHit = { t: plan.t, elapsed: 0, x: tx, y: ty };
+    this.m.shot.setDashHit({ t: plan.t, elapsed: 0, x: tx, y: ty });
     this.portalFx(pl.x, pl.y);
     // en red el rival ve los mismos portales y la reaparición (netRemoteWarp)
     this.m.net?.sendAction('defensive', {
@@ -258,7 +264,7 @@ export class UserDefensiveCtl {
     this.m.shadowRun = { ch: clone, from: { x: pl.x, y: pl.y }, to: { x: tx, y: ty }, t: 0, dur, ghosts: 0, puff: { t: 0 } };
     pl.vanished = true; // te quedas quieto (y sin golpe normal) hasta el cambio
     pl.ch.setMoving(false, 0);
-    this.m.shot.dashHit = { t: plan.t, elapsed: 0, x: tx, y: ty };
+    this.m.shot.setDashHit({ t: plan.t, elapsed: 0, x: tx, y: ty });
     const p = project(pl.x, pl.y);
     this.m.dashFx.burst(p.sx, p.sy, p.s * VIEW.CHAR_K, pl.ch.depth);
     sfx(this.m, 'dash-shadow');
@@ -327,7 +333,7 @@ export class UserDefensiveCtl {
     const from = { x: pl.x, y: pl.y };
     pl.vanished = true; // en el aire: sin moverse ni golpe normal
     pl.ch.setMoving(false, 0);
-    this.m.shot.dashHit = { t: plan.t, elapsed: 0, x: tx, y: ty };
+    this.m.shot.setDashHit({ t: plan.t, elapsed: 0, x: tx, y: ty });
     // despegue: polvo e impulso
     this.m.hitFxCtl.dustFx(pl.x, pl.y);
     this.jumpTakeoffFx(pl.x, pl.y);
@@ -411,7 +417,7 @@ export class UserDefensiveCtl {
     const from = { x: pl.x, y: pl.y };
     pl.vanished = true; // preparándose y en el aire: sin moverse ni golpe normal
     pl.ch.setMoving(false, 0);
-    this.m.shot.dashHit = { t: plan.t + (freeze ? prepS : 0), elapsed: 0, x: tx, y: ty, smashHit: true };
+    this.m.shot.setDashHit({ t: plan.t + (freeze ? prepS : 0), elapsed: 0, x: tx, y: ty, smashHit: true });
     const h0 = this.m.headPos(pl);
     this.m.popText(h0.x, h0.y - 10, 'DEFENSIVO', '#ffb35a', 26);
     navigator.vibrate?.(25);
@@ -534,7 +540,7 @@ export class UserDefensiveCtl {
     pl.vanished = true; // sin moverse ni golpe normal hasta llegar
     pl.ch.setMoving(false, 0);
     pl.ch.setSprint(true, dirX);
-    this.m.shot.dashHit = { t: plan.t, elapsed: 0, x: tx, y: ty };
+    this.m.shot.setDashHit({ t: plan.t, elapsed: 0, x: tx, y: ty });
     const trail = this.newIceTrail();
     trail.add(from.x, from.y);
     const p = project(from.x, from.y);
@@ -595,7 +601,7 @@ export class UserDefensiveCtl {
     const from = { x: pl.x, y: pl.y };
     this.m.chargeCtl.stopCharge();
     pl.vanished = true;
-    this.m.shot.dashHit = { t: plan.t, elapsed: 0, x: tx, y: ty, blink: true };
+    this.m.shot.setDashHit({ t: plan.t, elapsed: 0, x: tx, y: ty, blink: true });
 
     // estela: haces de luz de donde estaba a donde aparece + sombras del personaje por el camino
     const a = project(from.x, from.y);
@@ -667,7 +673,7 @@ export class UserDefensiveCtl {
     stopMotion(this.m.motion);
     pl.vanished = true; // quieto (y sin golpe normal) hasta que reaparece
     pl.ch.setMoving(false, 0);
-    this.m.shot.dashHit = { t: plan.t, elapsed: 0, x: tx, y: ty, blink: true };
+    this.m.shot.setDashHit({ t: plan.t, elapsed: 0, x: tx, y: ty, blink: true });
     this.lightningWarp(pl, from, { x: tx, y: ty }, chg, out, inn);
     const h = this.m.headPos(pl);
     this.m.popText(h.x, h.y - 10, 'DEFENSIVO', '#c9a4ff', 26);
@@ -761,22 +767,22 @@ export class UserDefensiveCtl {
     }
     const s = this.m.ball.s;
     const pl = this.m.player;
-    if (this.m.phase !== 'rally' || this.m.lastHitter === 'player' || this.m.rallyForcedShot || s.vx >= 0 || this.m.bounces >= 2 || s.x < P_X[0] - DASH_BACK_REACH) {
-      this.m.shot.dashHit = null;
+    if (this.m.phase !== 'rally' || this.m.lastHitter === 'player' || this.m.hitsCtl.rallyForcedShot || s.vx >= 0 || this.m.bounces >= 2 || s.x < P_X[0] - DASH_BACK_REACH) {
+      this.m.shot.setDashHit(null);
       return;
     }
     if (d.sprint) {
       const r = guaranteeStep(d, dt, {
         rally: true,
         playerHit: false,
-        running: this.m.dashRun !== null,
+        running: this.dashRun !== null,
         px: pl.x,
         py: pl.y,
         ballOk: s.x < NET_X && !this.m.serving && this.m.hitsCtl.defensiveContact(pl, s) !== null,
       });
-      if (r === 'drop') this.m.shot.dashHit = null;
+      if (r === 'drop') this.m.shot.setDashHit(null);
       else if (r === 'force') {
-        this.m.shot.dashHit = null;
+        this.m.shot.setDashHit(null);
         this.m.smashImpact.forcedHit();
       }
       return;
@@ -784,15 +790,15 @@ export class UserDefensiveCtl {
     d.elapsed += dt;
     if (this.m.serving || s.x >= NET_X || d.elapsed < d.t) return;
     if (d.flash) {
-      if (this.m.samuraiCtl.flashReturn()) this.m.shot.dashHit = null;
+      if (this.m.samuraiCtl.flashReturn()) this.m.shot.setDashHit(null);
       return;
     }
     if (d.dog) {
-      if (this.m.dogCtl.dogReturn()) this.m.shot.dashHit = null;
+      if (this.m.dogCtl.dogReturn()) this.m.shot.setDashHit(null);
       return;
     }
     if (this.m.hitsCtl.defensiveContact(pl, s)) {
-      this.m.shot.dashHit = null;
+      this.m.shot.setDashHit(null);
       // ALAS DE FUEGO / METEORO: el golpe sigue la hoja del SUPER SMASH (los cuadros tras el 4 del salto)
       if (d.smashHit && pl.ch.rematePose(3)) {
         pl.ch.swing(true, true, true);
@@ -818,7 +824,7 @@ export class UserDefensiveCtl {
    */
   startDashSprint(): boolean {
     const pl = this.m.player;
-    if (this.m.dashRun) return false;
+    if (this.dashRun) return false;
     const bounds = { xMin: P_X[0], xMax: P_X[1], yMin: Y_MIN, yMax: Y_MAX };
     const box = { xMin: P_X[0] - DASH_BACK_REACH, xMax: P_X[1] + 30, yMin: Y_MIN - 30, yMax: Y_MAX + 30 };
     const planAt = (maxZ: number) => {
@@ -837,10 +843,10 @@ export class UserDefensiveCtl {
     }
     this.m.chargeCtl.stopCharge();
     stopMotion(this.m.motion);
-    this.m.dashRun = createRun({ x: pl.x, y: pl.y }, plan, PLAYER_SPEED);
-    this.m.shot.dashHit = { t: plan.t, elapsed: 0, x: plan.x, y: plan.y, sprint: true };
-    pl.ch.setSprint(true, this.m.dashRun.dirX);
-    this.m.net?.sendAction('sprint-start', { dirX: this.m.dashRun.dirX, element: this.m.smashEl }); // element: su ESPECIAL equipado (el rival oye el DASH eléctrico con RAYO desde el primer dash)
+    this._dashRun = createRun({ x: pl.x, y: pl.y }, plan, PLAYER_SPEED);
+    this.m.shot.setDashHit({ t: plan.t, elapsed: 0, x: plan.x, y: plan.y, sprint: true });
+    pl.ch.setSprint(true, this._dashRun.dirX);
+    this.m.net?.sendAction('sprint-start', { dirX: this._dashRun.dirX, element: this.m.smashEl }); // element: su ESPECIAL equipado (el rival oye el DASH eléctrico con RAYO desde el primer dash)
     const p = project(pl.x, pl.y);
     this.m.dashFx.burst(p.sx, p.sy, p.s * VIEW.CHAR_K, pl.ch.depth);
     sfx(this.m, dashSfx(this.m.smashEl));
@@ -854,11 +860,11 @@ export class UserDefensiveCtl {
    * (normal, SMASH o INFERNO DRIVE: estos tienen prioridad), si hay cinemática especial o si acaba el peloteo.
    */
   updateDashSprint(dt: number) {
-    const r = this.m.dashRun;
+    const r = this.dashRun;
     if (!r) return;
     const pl = this.m.player;
     if (shouldCancelRun({ rally: this.m.phase === 'rally', playerHit: this.m.lastHitter === 'player', specialActive: this.m.cineLock || this.m.inferno.executing })) {
-      this.m.dashRun = null;
+      this._dashRun = null;
       pl.ch.setSprint(false, r.dirX, false); // si ya hay un golpe en marcha, el golpe manda
       this.m.net?.sendAction('sprint-end');
       return;
@@ -875,7 +881,7 @@ export class UserDefensiveCtl {
       this.m.net?.sendAction('sprint-end');
     }
     if (st.phase === 'done') {
-      this.m.dashRun = null;
+      this._dashRun = null;
       pl.ch.setSprint(false, r.dirX, false); // por si no hubo frenada (recorrido nulo)
       this.m.net?.sendAction('sprint-end'); // repetido no afecta (el rival ya no está en sprint)
       stopMotion(this.m.motion); // libre, con la inercia normal desde 0

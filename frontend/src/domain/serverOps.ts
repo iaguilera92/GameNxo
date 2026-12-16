@@ -27,7 +27,7 @@ import { ROTATION_SHOW } from './shopRotation';
 import { itemId, type ItemId, type ItemKind, type MascotaId } from './player';
 import { PET_DEFENSIVE, isDefensivePower } from './defensivePowers';
 import { DEF_EVO, claimDefEvo, setDefEvoActive } from './defensiveEvolution';
-import { petsUnlocked } from './pets';
+import { petOwned, petsUnlocked } from './pets';
 import { bpBuyPremium, bpClaim, bpClaimBonus, bpClaimWelcome, syncSeason } from './battlePass';
 import { claimMasteryAdBonus, claimMasteryReward } from './operations';
 import { abandonPending, claimWeekly, enterRanked, markRankedSeen, settleRanked, syncRanked } from './ranked';
@@ -215,7 +215,16 @@ export const OPS: Record<string, OpFn> = {
   'mascota.comprar': (s, [pet]) => {
     if (typeof pet !== 'string' || !Object.prototype.hasOwnProperty.call(PET_DEFENSIVE, pet)) return bad();
     if (!petsUnlocked(s)) return bad('locked');
+    if (!petOwned(s, pet as MascotaId)) return bad('not_owned'); // (16-12-2026) primero la mascota (mascota.adoptar)
     const r = purchase(s, itemId.defensive(PET_DEFENSIVE[pet as MascotaId]));
+    return r.ok ? { ok: true, state: r.state } : bad(r.error);
+  },
+  /** (16-12-2026, usuario) la MASCOTA misma (aparte de su DEFENSIVO): solo con las mascotas abiertas; el precio lo pone el catálogo */
+  'mascota.adoptar': (s, [pet]) => {
+    if (typeof pet !== 'string' || !Object.prototype.hasOwnProperty.call(PET_DEFENSIVE, pet)) return bad();
+    if (!petsUnlocked(s)) return bad('locked');
+    if (petOwned(s, pet as MascotaId)) return bad('already_owned');
+    const r = purchase(s, itemId.mascota(pet as MascotaId));
     return r.ok ? { ok: true, state: r.state } : bad(r.error);
   },
 

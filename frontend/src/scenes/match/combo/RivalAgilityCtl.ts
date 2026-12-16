@@ -20,7 +20,7 @@ export class RivalAgilityCtl {
   /** El rival activó su COMBO de AGILIDAD: a la pose de carga hasta su golpe. */
   begin(a: Actor) {
     this.holding = a;
-    a.ch.setCharging(true);
+    a.ch.setChargeStill(true); // (16-12-2026, usuario) pose de carga QUIETA (sin carrera ni temblor) hasta su golpe
   }
   /** Cada cuadro: si el punto terminó o ya golpeó, suelta la pose. */
   tick() {
@@ -31,7 +31,7 @@ export class RivalAgilityCtl {
   private end() {
     const a = this.holding;
     this.holding = null;
-    a?.ch.setCharging(false);
+    a?.ch.setChargeStill(false);
   }
   /**
    * El golpe del COMBO: suelta la carga y hace su estirada, como la tuya (startComboAgilityCine): con la hoja `combo-agility` si su vista la trae

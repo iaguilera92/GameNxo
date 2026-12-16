@@ -6,6 +6,7 @@
  * Movido tal cual desde MatchScene.ts.
  * NO HACE: las reglas puras del duelo (logic/NetDuel.ts), el globo de siempre (smashableLob, curveLob… siguen en la escena: rally).
  * ESTADO PROPIO (private): duelAimPin. Siguen en la escena (los leen saque, cámara y red): duel, duelUsed, duelDefend, duelFrozen,
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): duelDefend, duelLungeRoll, duelUsed.
  * duelLobUntil, duelCamK, duelZoomAmt, duelCamMid, duelLungeRoll.
  * ESCRIBE COMPARTIDO: m.duel y sus campos, m.state (fase y saque, por sus setters), la pelota y los actores durante el duelo, la interfaz
  * por el árbitro (ui.set / release duel, duelBtns, duelHud, comboHud); la red (duel*).
@@ -35,6 +36,16 @@ import { HALF_W, Y_MIN, Y_MAX } from '../lane';
 
 export class DuelCtl {
   constructor(private readonly m: MatchScene) {}
+  private _duelDefend: Who | null = null;
+  get duelDefend() { return this._duelDefend; }
+  setDuelDefend(v: typeof this._duelDefend) { this._duelDefend = v; }
+  private _duelLungeRoll: boolean | null = null;
+  /** el bot decidió (una vez por globo) si se tira a por el globo del duelo */
+  get duelLungeRoll() { return this._duelLungeRoll; }
+  setDuelLungeRoll(v: typeof this._duelLungeRoll) { this._duelLungeRoll = v; }
+  private _duelUsed = false;
+  get duelUsed() { return this._duelUsed; }
+  setDuelUsed(v: typeof this._duelUsed) { this._duelUsed = v; }
 
   /** posición del que perdió el duelo mientras el ganador elige el lado (quieto) */
   private duelAimPin: { x: number; y: number } | null = null;
@@ -108,11 +119,11 @@ export class DuelCtl {
     this.m.state.setPhase('rally', 'devDuelTest');
     this.m.state.setServing(false, 'devDuelTest');
     this.m.serveCtl.state = 'SERVE_RESULT';
-    this.m.serveClock = 0;
+    this.m.serveFlow.setServeClock(0);
     this.m.serveCountdown.hide();
     this.m.board?.setInfo(null);
     this.m.serveFlow.setServeUi(false);
-    this.m.duelUsed = false;
+    this._duelUsed = false;
     pl.x = NET_X - 70;
     bt.x = NET_X + 70;
     bt.y = pl.y;
@@ -149,7 +160,7 @@ export class DuelCtl {
   /** ¿Empieza un duelo en este fotograma? Con la pelota yendo hacia uno de los dos y el que la recibe en la red. */
   duelCheck() {
     if (this.m.tutorial && getPlayer().level < TUTORIAL_DUEL_LEVEL) return; // tutorial: el DUELO RED se enseña en el nivel 11; antes no sale
-    if (this.m.duel || this.m.duelUsed || this.m.phase !== 'rally' || this.m.paused || devFlagOn('dev.netDuelOff')) return;
+    if (this.m.duel || this.duelUsed || this.m.phase !== 'rally' || this.m.paused || devFlagOn('dev.netDuelOff')) return;
     const s = this.m.ball.s;
     let receiver: Who | null = null;
     if (this.m.lastHitter === 'bot' && s.x < NET_X && s.vx < 0) receiver = 'player';
@@ -166,8 +177,8 @@ export class DuelCtl {
       this.m.remateCine !== null ||
       this.m.botRemate !== null ||
       this.m.netRemateOn ||
-      this.m.netRemoteCine ||
-      this.m.dashRun !== null ||
+      this.m.netRemotePowers.netRemoteCine ||
+      this.m.userDef.dashRun !== null ||
       this.m.shot.dashHit !== null ||
       this.m.lungeAt > 0 ||
       this.m.infernoCtl.infernoPending ||
@@ -184,7 +195,7 @@ export class DuelCtl {
       !shouldStartDuel({
         rally: true,
         serveLock: this.m.serveLock,
-        used: this.m.duelUsed,
+        used: this.duelUsed,
         busy,
         incapacitated: !!pl.racket || !!bt.racket || pl.stun > 0 || bt.stun > 0 || pl.vanished || bt.vanished,
         powerOrLob: this.m.ball.power || this.m.shot.infernoFlight || this.m.ball.shotKind === 'lob',
@@ -214,7 +225,7 @@ export class DuelCtl {
     if (this.m.duel || this.m.cineLock) return;
     // Las copias blancas del brillo del combo no deben sobrevivir a la transición al duelo.
     this.m.stopAllStarGlows();
-    this.m.duelUsed = true;
+    this._duelUsed = true;
     const pl = this.m.player;
     const bt = this.m.bot;
     this.m.chargeCtl.stopCharge();
@@ -223,8 +234,8 @@ export class DuelCtl {
     pl.ch.setMoving(false, 0);
     bt.ch.setMoving(false, 0);
     bt.ch.setCharging(false);
-    this.m.rivalChargeT = 0;
-    this.m.rivalChargeFx(0);
+    this.m.chargeCtl.setRivalChargeT(0);
+    this.m.chargeCtl.rivalChargeFx(0);
     this.m.rivalChargeSprite.hide();
     if (remote) this.m.netRemotePowers.netBotSnap(remote.pos);
     // nadie corre a la red para el duelo: solo sale si los DOS ya estaban cerca de ella (shouldStartDuel); aquí se quedan donde están
@@ -421,9 +432,9 @@ export class DuelCtl {
     this.m.flu.lastFrame = 0; // (log de fluidez) la pausa del duelo no cuenta como tirón
     this.m.netCineSeen = true;
     if (this.m.net) {
-      this.m.diagStateAt = performance.now();
+      this.m.netDiag.setDiagStateAt(performance.now());
       this.m.flu.lastIn = 0;
-      this.m.fluSkip = true;
+      this.m.netDiag.setFluSkip(true);
     }
     // durante la elección del lado el GANADOR muestra su carga al máximo (aura / efecto elegido); si no, nada de carga a medias
     if (d.stage !== 'aim') {
@@ -538,7 +549,7 @@ export class DuelCtl {
       this.m.ball.setPower(false);
       this.m.ball.setKind('normal');
       this.m.ball.setMaxCharge(false);
-      if (h.who === 'player' && this.m.net) this.m.shot.netHit = { volley: !h.lunge, lunge: h.lunge ? a.ch.facing : undefined };
+      if (h.who === 'player' && this.m.net) this.m.shot.setNetHit({ volley: !h.lunge, lunge: h.lunge ? a.ch.facing : undefined });
       this.m.hitsCtl.recordHit(h.who, true);
       this.m.state.setBounces(0, 'duelAutoHit');
       this.m.hitFxCtl.hitFx(c.x, c.y, c.z, false, 0.2);
@@ -789,8 +800,8 @@ export class DuelCtl {
         this.m.chargeSparks.update(dtS, p.sx, p.sy, k);
       }
     } else {
-      this.m.rivalChargeT = 1.2; // el rival, igual (su carga se ve en rivalChargeFx)
-      this.m.rivalChargeFx(dtS);
+      this.m.chargeCtl.setRivalChargeT(1.2); // el rival, igual (su carga se ve en rivalChargeFx)
+      this.m.chargeCtl.rivalChargeFx(dtS);
     }
   }
 
@@ -898,7 +909,7 @@ export class DuelCtl {
     const fx = a.ch.swing(true, false, false, false);
     this.m.state.setBounces(0, 'duelLaunchLob');
     if (w === 'player') {
-      if (this.m.net) this.m.shot.netHit = { charged: true, overhead: false, volley: false, shock: true }; // el rival ve el mismo GLOBO DISPARADO
+      if (this.m.net) this.m.shot.setNetHit({ charged: true, overhead: false, volley: false, shock: true }); // el rival ve el mismo GLOBO DISPARADO
       this.m.hitsCtl.recordHit('player', true);
       this.m.ai.onPlayerHit(false);
     } else {
@@ -906,7 +917,7 @@ export class DuelCtl {
       this.m.ai.onBotHit();
     }
     this.m.hitFxCtl.hitFxAt(fx, s.x, s.y, s.z, false, 1);
-    if (this.m.rallyForcedShot) {
+    if (this.m.hitsCtl.rallyForcedShot) {
       this.m.netLink.netFlushHit();
       return;
     }
@@ -918,8 +929,8 @@ export class DuelCtl {
     });
     const h = this.m.headPos(a);
     this.m.popText(h.x, h.y - 10, '¡SUPER GLOBO!', '#ffd23f', 34);
-    this.m.duelDefend = loser === this.m.bot ? 'bot' : 'player';
-    this.m.duelLungeRoll = null;
+    this._duelDefend = loser === this.m.bot ? 'bot' : 'player';
+    this._duelLungeRoll = null;
     this.m.duelLobUntil = performance.now() + NET_DUEL.lobGraceMs;
     // En 2v2 también son estos dos quienes disputaron la red: el resto puede seguir su lógica normal.
     this.m.duelFrozen = {
@@ -977,8 +988,8 @@ export class DuelCtl {
     this.m.chargeSprite.hide(); // la carga al máximo del ganador se apaga con el golpe
     this.m.chargeAura.hide();
     this.m.chargeSparks.hide();
-    this.m.rivalChargeT = 0;
-    this.m.rivalChargeFx(0);
+    this.m.chargeCtl.setRivalChargeT(0);
+    this.m.chargeCtl.rivalChargeFx(0);
     this.m.rivalChargeSprite.hide();
     this.m.chargeCtl.syncAbilityLock(); // los botones vuelven a estar disponibles
     if (restore) Object.assign(this.m.ball.s, d.saved);
@@ -998,7 +1009,7 @@ export class DuelCtl {
     if (this.m.duel || this.m.cineLock || this.m.phase !== 'rally') return;
     const pos = this.m.netRemotePowers.netBotPos(d?.x, d?.y);
     if (!pos) return;
-    this.m.duelUsed = true;
+    this._duelUsed = true;
     this.duelStart('bot', { pos, plan: [Number(d?.a), Number(d?.b), Number(d?.c)] });
   }
 
@@ -1057,8 +1068,8 @@ export class DuelCtl {
   botDuelLunge(s: BallState): boolean {
     const bt = this.m.bot;
     if (!this.m.inReach(bt, s, LUNGE_RANGE, LUNGE_MAX_Z)) return false;
-    if (this.m.duelLungeRoll === null) this.m.duelLungeRoll = Math.random() < NET_DUEL.botLunge.base + NET_DUEL.botLunge.k * this.m.ai.d;
-    if (!this.m.duelLungeRoll) return false;
+    if (this.duelLungeRoll === null) this._duelLungeRoll = Math.random() < NET_DUEL.botLunge.base + NET_DUEL.botLunge.k * this.m.ai.d;
+    if (!this.duelLungeRoll) return false;
     // contacto previsto: la pelota dentro de LUNGE_CONTACT_S
     const p = { ...s };
     let bounces = this.m.bounces;
@@ -1066,8 +1077,8 @@ export class DuelCtl {
       const ev = stepBall(p, 1 / 120);
       if (ev === 'net' || (ev === 'bounce' && ++bounces >= 2)) return false;
     }
-    this.m.duelDefend = null;
-    this.m.duelLungeRoll = null;
+    this._duelDefend = null;
+    this._duelLungeRoll = null;
     const side = p.y > bt.y ? 1 : -1;
     bt.ch.facing = side;
     if (!bt.ch.lunge(side)) bt.ch.swing();

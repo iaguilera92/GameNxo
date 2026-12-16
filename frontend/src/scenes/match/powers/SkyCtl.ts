@@ -58,7 +58,7 @@ export class SkyCtl {
     // las estrellas del aturdido no se quedan donde estaba: ya salió volando (y sin niebla de aturdido si es el jugador)
     this.m.dizzy.setVisible(false);
     this.m.dizzyP.setVisible(false);
-    this.m.playerDizzy = false;
+    this.m.smashImpact.setPlayerDizzy(false);
     if (isPlayer) this.m.stunFog.clear();
     // MÁS IMPACTO al llegarle la pelota: dos explosiones (la segunda, más grande), onda eléctrica, destello blanco de pantalla y
     // una sacudida mucho más fuerte

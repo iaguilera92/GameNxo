@@ -40,14 +40,14 @@ export class DogDefenseCtl {
    * si no, espera a que llegue (dashHit.dog) y entonces se congela. Sin ESPECIAL ni ULTI del rival en juego (esas las devuelve tu raqueta).
    */
   startDogDef(): boolean {
-    if (this.m.serveBlocked(this.m.player) || this.m.rallyForcedShot || this.m.ball.power || this.m.shot.infernoFlight) return false;
+    if (this.m.serveBlocked(this.m.player) || this.m.hitsCtl.rallyForcedShot || this.m.ball.power || this.m.shot.infernoFlight) return false;
     if (!petDefReady(this.m, petOfDefensive(getProfile().defensive))) return false;
     const plan = this.m.userDef.dashPlan(0.05);
     if (!plan) return false;
     this.m.chargeCtl.stopCharge();
     // (usuario) empieza cuando la pelota ya botó en tu campo; si aún no, espera al punto previsto (tras el bote)
     if (this.m.bounces >= 1 && this.dogReturn()) return true;
-    this.m.shot.dashHit = { ...plan, elapsed: 0, dog: true };
+    this.m.shot.setDashHit({ ...plan, elapsed: 0, dog: true });
     return true;
   }
   /** La pelota está donde el perro puede devolverla: en tu campo, viniendo hacia ti y a altura de golpe. */
@@ -84,7 +84,7 @@ export class DogDefenseCtl {
     aimShot(s, tgx, tgy, SHOT_SPEED * 1.1, 12);
     this.m.ball.setPower(false);
     this.m.ball.setKind('normal');
-    if (this.m.net) this.m.shot.netHit = { charged: false, overhead: false, volley: false };
+    if (this.m.net) this.m.shot.setNetHit({ charged: false, overhead: false, volley: false });
     this.m.hitsCtl.recordHit('player', true);
     this.m.state.setBounces(0, 'DogDefenseCtl.dogShot');
     this.m.ai.onPlayerHit(false);
@@ -99,8 +99,8 @@ export class DogDefenseCtl {
     if (!n.every(Number.isFinite)) return;
     const [x, y, bx, by, bz] = n;
     const runMs = clamp(Number(d?.run) || 400, 200, 1700);
-    this.m.netDeferred = [];
-    this.m.netRemoteCine = true;
+    this.m.netRemotePowers.setNetDeferred([]);
+    this.m.netRemotePowers.setNetRemoteCine(true);
     this.playDogDef('bot', pet, { x: mirrorX(x), y: mirrorY(y) }, { x: mirrorX(bx), y: mirrorY(by), z: clamp(bz, 0, 400) }, runMs, {
       // su golpe (defensivo) no hace el golpe de raqueta del rival: lo dio el perro
       hit: () => {

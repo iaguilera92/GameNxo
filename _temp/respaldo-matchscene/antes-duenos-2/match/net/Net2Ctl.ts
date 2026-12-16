@@ -1,0 +1,558 @@
+/**
+ * TEMA: el 2v2 en red: quién saca (net2ServerIsHost), a qué actor va cada mensaje (net2Actor, net2Index, net2Tag), aplicar
+ * acciones y golpes del otro teléfono (net2ApplyAction, net2ApplyHit, net2Lunge, net2Dash, net2Defensive, net2Remate,
+ * net2YieldCine), el estado y el ancla (net2OnState, net2Anchor, net2Tick), los bots que manda el host (net2SendBots) y el compañero
+ * que se va / vuelve / pasa a host (net2MateAway, net2Promoted, net2MateBack). Movido tal cual desde MatchScene.ts.
+ * NO HACE: la conexión (NetLinkCtl.ts), la red 1v1 (NetRivalCtl.ts, NetRemotePowersCtl.ts), el 2v2 sin red (doubles/DoublesCtl.ts).
+ * ESTADO PROPIO (private): net2ServeCache. Siguen en la escena: net2, net2host, net2Rem, net2BotSend, net2MateArmed, net2MateEl…
+ * ESCRIBE COMPARTIDO: los actores del 2v2 (aliado remoto, rivales), la pelota al llegar un golpe, m.state, m.shot, m.allyRemote.
+ * LEE: m.net, m.ally, m.rivalActors, m.ball, m.phase.
+ * ETAPA del cuadro: rival y apoyo (net2Tick), enviar (net2SendBots). CICLO: todo el partido 2v2 en red.
+ * CASOS: usuario ✔ (su compañero remoto) · rival bot ✔ (bots del host) · rival online ✔ (2v2).
+ */
+import type { MatchScene } from '../../MatchScene';
+import { PLAYER_SPEED } from '../../../config';
+import { type ShotKind } from '../../../objects/Ball';
+import { hostServesGame } from '../../../net/doubles';
+import { METEOR_PREP, applySuperJump, meteorPose, meteorTakeoff, meteorTrail } from '../../../fx/meteorFx';
+import { VIEW, project } from '../../../view/projection';
+import { REMATE } from '../../../logic/LobSmash';
+import { type SmashPower, isSmashPower } from '../../../domain/smashPowers';
+import { infernoElementFor, infernoImpactFx, infernoShake, infernoSound, type InfernoElement } from '../../../fx/InfernoFx';
+import { isInfernoPower, isLegendaryInferno } from '../../../domain/infernoPowers';
+import { type ActionMsg, type HitMsg, type ScoreMsg, type StateMsg } from '../../../net/protocol';
+import { showSideNotice } from '../../../fx/sideNotice';
+import { MOTION } from '../../../logic/PlayerMotion';
+import * as defFx from '../../../fx/defensiveFx';
+import { attachFireWings, wingsTakeoff } from '../../../fx/fireWings';
+import { dashSfx, sfx } from '../../../fx/sfx';
+import { SPECIAL_IMPACT_HOLD_MS, SPECIAL_HOLD_FRAME, clamp } from '../constants';
+import { type Actor } from '../types';
+
+export class Net2Ctl {
+  constructor(private readonly m: MatchScene) {}
+  /** 2v2 online: resultado del azar de quién saca, por número de juego (los dos teléfonos lo calculan igual) */
+  private net2ServeCache = { game: -1, host: true };
+  /**
+   * 2v2 online: ¿saca el host cuando le toca al equipo humano? Al azar por juego (`hostServesGame`). Si el compañero está desconectado, saca siempre el
+   * host (el bot aliado no saca). Al volver, se rejuega el punto con el azar de siempre.
+   */
+  net2ServerIsHost(): boolean {
+    if (this.m.net2host && !this.m.allyRemote) return true;
+    const g = this.m.score.gameIndex;
+    if (this.net2ServeCache.game !== g) this.net2ServeCache = { game: g, host: hostServesGame(this.m.net!.roomId, g) };
+    return this.net2ServeCache.host;
+  }
+
+  // ---------------------------------------------------------------- 2v2 ONLINE (2 humanos del mismo equipo vs 2 bots del host)
+  /** el actor de la pareja remota: 0 = el otro humano; 1 y 2 = los bots rivales (el host los simula) */
+  net2Actor(k: number): Actor | null {
+    return k === 0 ? this.m.ally : (this.m.rivalActors[k - 1] ?? null);
+  }
+
+  /** índice de un actor para los avisos del 2v2: 0 = el otro humano, 1 y 2 = los bots del host; -1 si no es de la pareja */
+  net2Index(a: Actor): number {
+    if (a === this.m.ally) return 0;
+    const i = this.m.rivalActors.indexOf(a);
+    return i >= 0 ? i + 1 : -1;
+  }
+
+  /**
+   * ¿Este teléfono avisa de lo que le pasa a `a` (aturdido, raqueta, estrellas)? Devuelve el dato `a` que lleva el aviso
+   * (vacío = es mi jugador) o null si no lo anuncia este teléfono (1v1 contra bot, el aliado remoto, los bots vistos desde el invitado).
+   */
+  net2Tag(a: Actor): { a?: number } | null {
+    if (!this.m.net) return null;
+    if (a === this.m.player) return {};
+    if (this.m.net2host) {
+      const i = this.m.rivalActors.indexOf(a);
+      if (i >= 0) return { a: i + 1 };
+    }
+    return null;
+  }
+
+  /**
+   * 2v2 ONLINE: avisos de habilidades del compañero (data.a = 0) o de un bot del host (data.a = 1 / 2). Las cinemáticas
+   * congelan este teléfono el mismo tiempo (como en el 1v1); aturdido, raqueta y estrellas se ven igual que allí.
+   */
+  net2ApplyAction(m: ActionMsg) {
+    if (m.kind !== 'ping' && m.kind !== 'pong') this.m.wdTouch();
+    // el compañero (que saca) se quedó sin tiempo para sacar: falta, y la juzgo yo (host) como si fuera mía
+    if (m.kind === 'serve-timeout') {
+      if (this.m.net2host && this.m.server === 'player' && !this.m.net2IServe && (this.m.phase === 'serve' || this.m.phase === 'toss')) this.m.serveFlow.tossFault();
+      return;
+    }
+    const k = Number(m.data?.a) || 0;
+    const actor = this.net2Actor(k);
+    if (!actor || this.m.phase === 'over') return;
+    if (m.kind === 'combo-pause' || m.kind === 'precision-aim') {
+      this.m.remoteComboCtl.netRemoteComboPause(actor, m.data?.ms);
+    } else if (m.kind === 'combo-ready') {
+      this.m.starGlow(actor); // su COMBO está listo: su brillo de estrella
+    } else if (m.kind === 'bump') {
+      this.m.zoneCtl.netRemoteBump(actor, m.data);
+    } else if (m.kind === 'smash-armed') {
+      if (isSmashPower(m.data?.element)) this.m.netRivalSmashEl = m.data.element;
+      // el compañero armó su ESPECIAL: su brillo leve, con el color de su poder (updateSmashGlow)
+      if (actor === this.m.ally) {
+        this.m.net2MateArmed = true;
+        this.m.net2MateEl = isSmashPower(m.data?.element) ? m.data.element : 'fire';
+      }
+    } else if (m.kind === 'smash-disarmed') {
+      if (actor === this.m.ally) this.m.net2MateArmed = false;
+    } else if (m.kind === 'emote') {
+      // emote del compañero: su globo, con SU cara
+      this.m.emotes.showRemote(String(m.data?.kind ?? ''), () => this.m.headPos(actor), typeof m.data?.skin === 'string' ? m.data.skin : this.m.skinOf(actor));
+    } else if (m.kind === 'lunge') {
+      this.net2Lunge(actor, m.data);
+    } else if (m.kind === 'sprint-start' || m.kind === 'sprint-end') {
+      this.net2Dash(actor, k, m.kind === 'sprint-start', m.data);
+    } else if (m.kind === 'defensive') {
+      this.net2Defensive(actor, m.data);
+    } else if (m.kind === 'remate-start' || m.kind === 'remate-end') {
+      this.net2Remate(actor, m.kind === 'remate-start', m.data);
+    } else if (m.kind === 'smash-cine') {
+      if (actor === this.m.ally) this.m.net2MateArmed = false;
+      this.net2YieldCine();
+      this.m.asBot(actor, () => this.m.netRemotePowers.netRemoteSmashCine(m.data));
+    } else if (m.kind === 'inferno-cine') {
+      const power = m.data?.power;
+      if (isInfernoPower(power)) {
+        if (isLegendaryInferno(power)) return; // la ULTI LEGENDARIA aún no está en el 2v2 online
+        this.m.infernoCtl.netRivalInferno = power;
+      }
+      this.net2YieldCine();
+      // sin ULTI contra ULTI: la del compañero bloquea a los bots y la de un bot, a los humanos
+      if (actor === this.m.ally) this.m.ultiCtl.ultiStart('player', this.m.bot);
+      else this.m.ultiCtl.ultiStart('bot', this.m.player);
+      this.m.asBot(actor, () => this.m.netRemotePowers.netRemoteInfernoCine(m.data));
+    } else if (m.kind === 'stunned') {
+      this.m.asBot(actor, () => this.m.netRemotePowers.netBotStunned(Number(m.data?.ms), m.data?.kind, m.data?.resist === true, m.data?.block === true));
+    } else if (m.kind === 'racket') {
+      this.m.asBot(actor, () => this.m.netRemotePowers.netRemoteRacket(m.data));
+    } else if (m.kind === 'sky-launch') {
+      this.m.skyCtl.skyLaunch(actor, true);
+      // el compañero salió volando: el punto es del rival y lo decide el host (el invitado no juzga)
+      if (this.m.net2host && actor === this.m.ally) this.m.pointsCtl.pointTo('bot', '¡BUEN PUNTO!', '#ffd23f');
+    }
+  }
+
+  /*
+   * 2v2 ONLINE: ACCIONES del compañero vistas en este teléfono. En el 2v2 NADA se espeja y su posición ya llega por sus
+   * estados (net2Tick, suavizada): aquí solo se pone su ANIMACIÓN y los EFECTOS de la acción (como los ve él), sin mover su personaje.
+   * TIEMPO LENTO sigue bloqueado en el 2v2 online.
+   */
+  /** ESTIRADA: el clip de la estirada hacia su lado (sin espejo) y el polvo */
+  net2Lunge(a: Actor, d: ActionMsg['data']) {
+    if (this.m.phase !== 'rally') return;
+    const side = Math.sign(Number(d?.side) || 1) || 1;
+    a.ch.facing = side;
+    if (!a.ch.lunge(side)) a.ch.swing();
+    this.m.hitFxCtl.dustFx(a.x, a.y);
+  }
+
+  /** DEFENSIVO de carrera (DASH): sprint con el destello y el sonido de su poder, con el mismo retraso que su posición */
+  net2Dash(a: Actor, k: number, on: boolean, d: ActionMsg['data']) {
+    const delay = this.m.net2Rem[k]?.interp.delayMs ?? 0;
+    const el: SmashPower = isSmashPower(d?.element) ? d.element : 'fire';
+    const dirX = Number(d?.dirX) || 0;
+    this.m.time.delayedCall(delay, () => {
+      if (!a.ch.active) return;
+      if (!on) return void a.ch.setSprint(false, 0, true);
+      if (this.m.phase !== 'rally') return;
+      a.ch.setSprint(true, dirX);
+      const p = project(a.x, a.y);
+      this.m.dashFx.burst(p.sx, p.sy, p.s * VIEW.CHAR_K, a.ch.depth);
+      sfx(this.m, dashSfx(el));
+      // burst ya incluye polvo de arranque.
+      const h = this.m.headPos(a);
+      this.m.popText(h.x, h.y - 10, 'DEFENSIVO', '#c9a4ff', 26);
+    });
+  }
+
+  /**
+   * Los otros DEFENSIVOS (DESTELLO, teletransporte, RELÁMPAGO, SOMBRA, SUPERSALTO, VOLTERETA, PATINAJE): sus efectos de salida y de llegada, a sus
+   * tiempos. Su recorrido lo dibujan sus estados (llega a donde llegó él).
+   */
+  net2Defensive(a: Actor, d: ActionMsg['data']) {
+    if (!d || this.m.phase === 'over' || d.kind === 'slowmo' || d.kind === 'perro') return; // (EMBESTIDA: aún no en 2v2 online)
+    if (d.kind === 'flash') {
+      this.net2YieldCine();
+      this.m.samuraiCtl.netRemoteFlash(a, d);
+      return;
+    }
+    const from = this.m.netRemotePowers.netBotPos(d.x, d.y);
+    const to = this.m.netRemotePowers.netBotPos(d.tx, d.ty);
+    if (!from || !to) return;
+    const h = this.m.headPos(a);
+    this.m.popText(h.x, h.y - 10, 'DEFENSIVO', '#c9a4ff', 26);
+    const pf = project(from.x, from.y);
+    const pt = project(to.x, to.y);
+    const k = pf.s * VIEW.CHAR_K;
+    if (d.kind === 'blink' || d.kind === 'warp' || d.kind === 'lightning') {
+      // portal / destello en la salida; en la llegada, otro portal cuando reaparece
+      const blink = d.kind === 'blink';
+      const light = d.kind === 'lightning';
+      const col = blink ? 0x45d9ff : light ? 0x4aa8ff : undefined;
+      const glow = blink ? 0xd9f7ff : light ? 0xcfe8ff : undefined;
+      const out = clamp(Number(d.out) || 120, 20, 600) + (light ? clamp(Number(d.chg) || 160, 30, 600) : 0);
+      const inn = clamp(Number(d.in) || 120, 30, 600);
+      if (blink || light) {
+        this.m.dashFx.burst(pf.sx, pf.sy, k, a.ch.depth, col);
+        this.m.dashFx.streak(pf.sx, pf.sy - 70 * k, pt.sx, pt.sy - 70 * k, k, a.ch.depth);
+        sfx(this.m, 'dash-destello');
+      }
+      this.m.userDef.portalFx(from.x, from.y, col, glow);
+      this.m.tweens.killTweensOf(a);
+      a.squat = undefined;
+      this.m.tweens.add({
+        targets: a,
+        warp: 0,
+        duration: out,
+        ease: 'Quad.easeIn',
+        onComplete: () => {
+          this.m.userDef.portalFx(to.x, to.y, col, glow);
+          this.m.tweens.add({ targets: a, warp: 1, duration: inn, ease: 'Back.easeOut' });
+        },
+      });
+      return;
+    }
+    if (d.kind === 'shadow' || d.kind === 'skate') {
+      this.m.dashFx.burst(pf.sx, pf.sy, k, a.ch.depth);
+      sfx(this.m, d.kind === 'shadow' ? 'dash-shadow' : 'dash-destello', d.kind === 'shadow' ? 1 : 0.7);
+      a.ch.setSprint(true, Math.sign(to.y - from.y) || 1);
+      this.m.time.delayedCall(clamp(Number(d.ms) || 300, 150, 1000), () => a.ch.active && a.ch.setSprint(false, 0, true));
+      return;
+    }
+    if (d.kind === 'jump') {
+      // SUPERSALTO: despegue con polvo y el salto (altura) durante su vuelo
+      this.m.hitFxCtl.dustFx(a.x, a.y);
+      this.m.userDef.takeoffSquash(a);
+      if (d.kind === 'jump') this.m.userDef.jumpTakeoffFx(a.x, a.y);
+      sfx(this.m, 'dash-jump');
+      const ms = clamp(Number(d.ms) || 300, 150, 1000);
+      this.m.tweens.add({ targets: a, lift: 70, duration: ms / 2, yoyo: true, ease: 'Sine.easeOut', onComplete: () => (a.lift = 0) });
+    }
+    if (d.kind === 'meteor') {
+      // METEORO del compañero / rival 2v2: despegue de fuego, sube alto y cae con la explosión (su recorrido llega por los estados)
+      // con `prep`: antes, en el suelo, los cuadros 1 y 2 de golpes-8 (como en su teléfono); despega con el 4
+      const prepMs = clamp(Number(d.prep) || 0, 0, 1000);
+      const prepping = prepMs > 0 && a.ch.rematePose(0);
+      if (prepping) this.m.time.delayedCall(Math.min(prepMs, METEOR_PREP.f1 * 1000), () => a.ch.active && a.ch.rematePose(1));
+      else {
+        meteorTakeoff(this.m, a.x, a.y);
+        sfx(this.m, 'jump-super-smash', 0.55); // el sonido del salto del SUPER SMASH
+      }
+      const ms = clamp(Number(d.ms) || 600, 150, 1000);
+      const st = { k: 0 };
+      const jump = { f: 0 }; // los cuadros del salto del SUPER SMASH
+      this.m.tweens.add({
+        targets: st, k: 1, duration: ms, ease: 'Linear', delay: prepping ? prepMs : 0,
+        onStart: () => {
+          if (!prepping) return;
+          meteorTakeoff(this.m, a.x, a.y);
+          sfx(this.m, 'jump-super-smash', 0.55);
+        },
+        onUpdate: () => {
+          const po = meteorPose({ x: 0, y: 0 }, { x: 0, y: 0 }, st.k);
+          a.lift = po.lift * 0.6;
+          applySuperJump(a.ch, st.k, jump);
+          meteorTrail(this.m, a.x, a.y, a.lift, a.ch.depth, po.falling);
+        },
+        onComplete: () => {
+          a.lift = 0;
+          a.ch.releaseRemate();
+          if (this.m.phase !== 'over') this.m.meteorCtl.meteorLandFx(a.x, a.y, false, a);
+        },
+      });
+    }
+    if (d.kind === 'wings') {
+      // ALAS DE FUEGO del compañero / rival 2v2: despegue de fuego, alas durante el vuelo y caída con explosión
+      wingsTakeoff(this.m, a.x, a.y);
+      sfx(this.m, 'jump-super-smash', 0.55); // el sonido del salto del SUPER SMASH
+      const ms = clamp(Number(d.ms) || 400, 150, 1000);
+      attachFireWings(this.m, a.ch, ms + 60, a === this.m.ally || a === this.m.player); // tu compañero va de espaldas: alas delante
+      // los cuadros del salto del SUPER SMASH durante el vuelo
+      const jump = { f: 0 };
+      this.m.tweens.addCounter({ from: 0, to: 1, duration: ms, onUpdate: (tw) => applySuperJump(a.ch, tw.getValue() ?? 0, jump) });
+      this.m.tweens.add({
+        targets: a, lift: 95, duration: ms / 2, yoyo: true, ease: 'Sine.easeOut', onComplete: () => {
+          a.lift = 0;
+          a.ch.releaseRemate();
+          if (this.m.phase !== 'over') this.m.userDef.wingsLandFx(a.x, a.y, false, a);
+        }
+      });
+    }
+  }
+
+  /** REMATE del globo del compañero: raqueta arriba y su salto hasta el contacto; al terminar, vuelve al suelo (sin cámara lenta aquí) */
+  net2Remate(a: Actor, on: boolean, d: ActionMsg['data']) {
+    if (a !== this.m.ally) {
+      if (on) {
+        if (this.m.phase === 'rally' && !a.remoteRemate) this.m.netRemotePowers.riseRemoteRemate(a, clamp(Number(d?.t) || 0.4, 0.12, 0.8), Number.isFinite(Number(d?.cz)) ? clamp(Number(d?.cz), 22, 700) : REMATE.contactZ);
+      } else if (a.remoteRemate) {
+        a.remoteRemate.ended = true;
+        a.remoteRemate.rise?.pause();
+        if (d?.grade === 'whiff') {
+          this.m.netRemotePowers.stopRemoteRemate(a);
+          this.m.botRemateCtl.strikeRivalRemate(a);
+        } else if (d?.grade === 'cancel') {
+          this.m.netRemotePowers.stopRemoteRemate(a);
+          a.ch.releaseRemate();
+          this.m.tweens.add({ targets: a, lift: 0, duration: 220, ease: 'Quad.easeIn' });
+        }
+      }
+      return;
+    }
+    if (on) {
+      if (this.m.phase !== 'rally') return;
+      const T = clamp(Number(d?.t) || 0.4, 0.12, 0.8);
+      a.ch.remateHold();
+      defFx.superSmashTakeoff(this.m, a.x, a.y, a.ch.depth);
+      this.m.tweens.add({ targets: a, lift: REMATE.jump, duration: T * 1000, ease: 'Sine.easeOut' });
+      return;
+    }
+    a.ch.releaseRemate();
+    this.m.tweens.add({ targets: a, lift: 0, duration: 220, ease: 'Quad.easeIn' });
+  }
+
+  /**
+   * CARRERA de cinemáticas en el 2v2 online: los dos teléfonos lanzaron su ESPECIAL / ULTI sobre la misma pelota antes de recibir la
+   * del otro. Gana la del ANFITRIÓN (como los golpes casi a la vez): el invitado CANCELA la suya (su golpe no sale; el ESPECIAL sigue armado y la
+   * ULTI se aborta como al cancelarla) y muestra la remota. El anfitrión ignora la del invitado (cineLock en netRemote*), así los dos ven lo mismo.
+   */
+  net2YieldCine() {
+    if (this.m.net2host || !this.m.cine.active || this.m.netRemoteCine || this.m.legendCtl.legend) return;
+    this.m.diag?.log('cine-yield', { phase: this.m.phase });
+    this.m.cine.cancel();
+  }
+
+  /** estado remoto (del otro humano o de un bot) → su cola de suavizado */
+  net2OnState(st: StateMsg) {
+    const k = st.a ?? 0;
+    const r = this.m.net2Rem[k];
+    if (!r || this.m.entering) return;
+    this.m.netLastMsgAt = performance.now();
+    this.m.netDiag.diag2In(k);
+    r.last = st;
+    r.interp.push(st.t, performance.now(), st);
+  }
+
+  /** pone a un actor remoto exactamente en (x, y) (sin suavizado desde donde estaba) */
+  net2Anchor(k: number, x: number, y: number) {
+    const r = this.m.net2Rem[k];
+    if (r) r.interp.reset(performance.now(), { x, y, moving: false, dirX: 0, facing: r.last?.facing ?? (k === 0 ? 1 : -1), charging: false, stunned: false });
+  }
+
+  /** cada fotograma: mueve y anima a los actores remotos (el compañero; en el invitado, también los 2 bots) con la posición suavizada */
+  net2Tick(dt: number) {
+    const keys = this.m.net2host ? (this.m.allyRemote ? [0] : []) : [0, 1, 2];
+    const now = performance.now();
+    for (const k of keys) {
+      const a = this.net2Actor(k);
+      const r = this.m.net2Rem[k];
+      if (!a || !r || this.m.entering) continue;
+      if (a.stun > 0) a.stun -= dt;
+      if (this.m.phase === 'over' || this.m.phase === 'pointover' || this.m.paused) {
+        a.ch.setMoving(false, 0);
+        a.ch.setCharging(false);
+        continue;
+      }
+      const smp = r.interp.sample(now);
+      if (smp) {
+        const x0 = a.x;
+        const y0 = a.y;
+        a.x = smp.x;
+        a.y = smp.y;
+        if (a.remateLanding) this.m.netRemotePowers.limitRemoteRemateDrift(a, x0, y0, dt);
+      }
+      if (a.remateLanding) continue;
+      const st = smp?.snap ?? r.last;
+      if (!st) continue;
+      const moving = smp ? !smp.stale && (st.moving || smp.speed > PLAYER_SPEED * MOTION.moveMin) : st.moving;
+      const speedK = smp ? smp.speed / PLAYER_SPEED : undefined;
+      a.ch.setMoving(moving, st.dirX, moving && speedK !== undefined ? Math.max(speedK, MOTION.moveMin) : speedK);
+      a.ch.setCharging(st.charging && !moving);
+      a.ch.facing = st.facing;
+    }
+  }
+
+  /** host: manda a su compañero el estado de los 2 bots (~20 Hz; quietos, un latido cada 250 ms) */
+  net2SendBots() {
+    if (!this.m.net || !this.m.net2host || this.m.rivalActors.length < 2) return;
+    const now = this.m.time.now;
+    for (let i = 0; i < 2; i++) {
+      const a = this.m.rivalActors[i];
+      const s = this.m.net2BotSend[i];
+      const dist = Math.hypot(a.x - s.x, a.y - s.y);
+      const moving = dist > 0.6;
+      if (now - s.at < (moving ? 50 : 250)) continue;
+      const dx = a.y - s.y;
+      s.at = now;
+      s.x = a.x;
+      s.y = a.y;
+      s.moving = moving;
+      this.m.net.sendState({ t: performance.now(), x: a.x, y: a.y, moving, dirX: Math.abs(dx) > 0.3 ? Math.sign(dx) : 0, facing: a.ch.facing, charging: false, stunned: a.stun > 0, a: i + 1 });
+    }
+  }
+
+  /** golpe remoto del 2v2: del otro humano (sin `a`) o de un bot del host (`a` = 1 / 2). La pelota llega ya sin espejar. */
+  net2ApplyHit(h: HitMsg, recvAt?: number, heldSec = 0) {
+    if (this.m.phase === 'over' || !this.m.ally) return;
+    if (h.impact) h = { ...h, power: false, inferno: false }; // la devolución floja de un impacto nunca es bola de poder
+    const isBot = h.a === 1 || h.a === 2;
+    const actor = isBot ? this.m.rivalActors[(h.a as number) - 1] : this.m.ally;
+    if (!actor) return;
+    // golpes simultáneos: el host manda. Si ya golpeó hace poco, el golpe del invitado se descarta (él recibirá el del host)
+    if (this.m.net2host && !isBot && performance.now() - this.m.net2HostHitAt < 250) {
+      this.m.diag?.log('hit2-drop', { kind: h.kind, since: performance.now() - this.m.net2HostHitAt, phase: this.m.phase });
+      return;
+    }
+    // el que golpea está en su cinemática (aquí congelada el mismo tiempo): su golpe se aplica al terminar, una sola vez
+    if (this.m.netRemoteCine) {
+      // al aplicarlo, la pelota avanza lo que estuvo retenido (la del que golpeó ya va por delante) más lo que tardó en llegar
+      const got = performance.now();
+      const at = recvAt ?? got;
+      this.m.netDeferred.push(() => this.net2ApplyHit(h, at, heldSec + (performance.now() - got) / 1000));
+      return;
+    }
+    this.m.duelCtl.duelAbort('hit');
+    this.m.netLink.netEarlyStart();
+    this.m.netApplying = true;
+    actor.x = h.x;
+    actor.y = h.y;
+    this.net2Anchor(isBot ? (h.a as number) : 0, h.x, h.y);
+    if (isBot) {
+      this.m.bot = actor;
+      const idx = (h.a as number) - 1;
+      this.m.brain = this.m.rivalBrains[idx];
+      this.m.ai = this.m.brain.ai;
+    }
+    const s = this.m.ball.s;
+    s.x = h.ball.x;
+    s.y = h.ball.y;
+    s.z = h.ball.z;
+    s.vx = h.ball.vx;
+    s.vy = h.ball.vy;
+    s.vz = h.ball.vz;
+    s.damp = h.ball.damp;
+    s.fric = h.ball.fric;
+    s.g = h.ball.g;
+    s.back = h.ball.back;
+    s.backBounced = undefined;
+    s.ay = h.ball.ay;
+    if (recvAt !== undefined && !(h.kind === 'hit' && this.m.net2host && this.m.rallyRemaining === 0)) {
+      this.m.netLink.netAdvanceBall(Math.min(0.6, this.m.netLink.netHitDelay(h, recvAt) + heldSec));
+    }
+    // ESPECIAL / ULTI: la bola con el poder de quien la lanzó (viene en el golpe; sin él, el último que armó el compañero / el kit del bot)
+    const elSmash = isSmashPower(h.el) ? h.el : isBot ? this.m.botKit.smash : this.m.netRivalSmashEl;
+    const elUlti: InfernoElement = isInfernoPower(h.el) ? h.el : isBot ? this.m.botKit.inferno : infernoElementFor(this.m.net!.opponent.skin, this.m.infernoCtl.netRivalInferno);
+    if (h.power && !h.inferno) this.m.smashImpact.setSmashFlight(elSmash);
+    this.m.ball.setPower(h.power || h.inferno);
+    this.m.ball.setKind(h.shotKind as ShotKind, h.charged);
+    this.m.ball.setSpinServeTrail(h.kind === 'serve' && !!h.serveSpin);
+    this.m.ball.setComboSpin(!!h.spinCombo);
+    const comboPassive = h.combo ? this.m.passiveFor(actor)?.id : undefined;
+    if (comboPassive === 'precision') this.m.ball.setComboPrecision(true);
+    this.m.ball.setMaxCharge(!!h.shock && !h.power && !h.inferno);
+    if (h.rallyFault) this.m.rallyForcedShot = h.rallyFault;
+    this.m.hitsCtl.recordHit(isBot ? 'bot' : 'player', h.defensive);
+    if (this.m.isRemoteMaxSide(h)) this.m.returnShove = { receiver: isBot ? 'player' : 'bot', extraMs: 0 };
+    this.m.state.setBounces(0, 'net2ApplyHit');
+    this.m.state.setPhase('rally', 'net2ApplyHit');
+    let fx: number;
+    if (h.kind === 'serve') {
+      this.m.state.setServing(true, 'net2ApplyHit');
+      this.m.serveLet = false;
+      this.m.serveNetLoss = false;
+      this.m.serveCtl.state = 'SERVE_RESULT';
+      this.m.serveFlow.hideServeHint();
+      this.m.serveAim.setVisible(false);
+      fx = actor.ch.swing();
+      this.m.serveFlow.announceServeSpeed(h.serveExact === true || undefined); // 2v2 online: el saque de un bot del host o del compañero, visto aquí
+    } else if (h.impact) {
+      this.m.state.setServing(false, 'net2ApplyHit');
+      fx = -1;
+    } else {
+      this.m.state.setServing(false, 'net2ApplyHit');
+      if (h.lunge) {
+        const side = Math.sign(h.lunge);
+        actor.ch.facing = side;
+        fx = actor.ch.lunge(side) ? 0 : actor.ch.swing();
+      } else {
+        const flashed = this.m.netRemotePowers.consumeRemoteFlashSwing(actor, h);
+        const rivalRemate = actor.remoteRemate && h.special && h.overhead && !h.power && !h.inferno;
+        if (rivalRemate) this.m.netRemotePowers.stopRemoteRemate(actor);
+        fx = this.m.isRemoteAerialDefensive(h) ? this.m.remateCtl.aerialDefensiveSwing(actor, h.ball.z)
+          : rivalRemate ? this.m.botRemateCtl.strikeRivalRemate(actor) : flashed ? 0 : actor.ch.swing(h.power || h.charged, h.overhead, h.special ?? (h.power && h.overhead), h.volley, false, h.combo && comboPassive !== 'agility', h.power && !h.inferno);
+        if (h.power && !h.inferno && !flashed) actor.ch.holdFollowThrough(SPECIAL_HOLD_FRAME, SPECIAL_IMPACT_HOLD_MS);
+      }
+    }
+    if (h.combo) this.m.remoteComboCtl.netComboHitFx(actor, h, fx);
+    const fxEl = h.inferno ? elUlti : h.power ? elSmash : undefined;
+    if (h.defensive && !h.power && !h.inferno) this.m.defensiveFxUntil = this.m.time.now + 1500;
+    if (fx >= 0) this.m.hitFxCtl.hitFxAt(fx, h.ball.x, h.ball.y, h.ball.z, h.power || h.inferno, 0.15, !!h.inferno, fxEl, h.kind === 'serve' ? 'ball-saque-1' : h.combo ? 'disparo' : undefined, !!h.chargePerfect); // COMBO en red: disparo
+    if (fx >= 0 && h.kind === 'serve' && h.serveExact) this.m.time.delayedCall(fx, () => this.m.hitFxCtl.powerServeFx(h.ball.x, h.ball.y, h.ball.z, actor === this.m.ally)); // saque EXACTO
+    if (h.inferno) {
+      // ULTI: esfera de fuego en vuelo, explosión, sacudida y sonido (los mismos que ve quien la lanza)
+      this.m.shot.launchInfernoBall();
+      this.m.ball.quietFx = true;
+      this.m.shot.setInfernoEl(elUlti);
+      this.m.fire.setElement(elUlti);
+      const b = project(s.x, s.y, s.z);
+      infernoImpactFx(this.m, b.sx, b.sy, b.s, elUlti);
+      infernoShake(this.m);
+      infernoSound.impact(this.m, elUlti);
+    }
+    this.m.netApplying = false;
+  }
+
+  /** el compañero se cortó o se rindió: un BOT juega por él; si fue un corte, al volver recupera su personaje */
+  net2MateAway(gone: boolean) {
+    if (!this.m.net2host) return;
+    const mateWasServing = this.m.server === 'player' && !this.m.net2IServe; // (antes de cambiar allyRemote: net2ServerIsHost lo mira)
+    this.m.diag?.log('mate-away', { gone, mateWasServing, phase: this.m.phase, score: this.m.netDiag.diag2Score() });
+    this.m.allyRemote = false;
+    if (this.m.ally) {
+      this.m.ally.ch.setMoving(false, 0);
+      this.m.ally.ch.setCharging(false);
+    }
+    showSideNotice(this.m, gone ? 'Tu compañero se rindió · juega un BOT' : 'Compañero desconectado · juega un BOT', 0xff9a1f, 1800);
+    // si le tocaba sacar a él y aún no sacó, saca el host (el bot aliado no saca): se vuelve a colocar el punto
+    if (mateWasServing && (this.m.phase === 'serve' || this.m.phase === 'toss')) {
+      this.m.serveCtl.reset();
+      this.m.state.setPhase('pointover', 'net2MateAway');
+      this.m.pointsCtl.startPoint(this.m.faults > 0);
+    }
+  }
+
+  /**
+   * 2v2 ONLINE: se fue el ANFITRIÓN y este teléfono PASA A SER el anfitrión (el servidor ya lo cambió: MatchNet.role).
+   * Desde aquí simula a los 2 bots y juzga los puntos (net2host / simBots miran el rol); el personaje del que se fue lo juega el bot aliado
+   * (allyRemote = false) y se REJUEGA el punto en curso desde el marcador oficial (netResume), así nada queda a medias.
+   */
+  net2Promoted(sc: ScoreMsg) {
+    if (!this.m.net2 || this.m.phase === 'over') return;
+    this.m.diag?.log('promoted', { role: this.m.net?.role, phase: this.m.phase, score: this.m.netDiag.diag2Score(), official: `${sc.points.host}-${sc.points.guest} / ${sc.games.host}-${sc.games.guest}` });
+    this.m.allyRemote = false;
+    if (this.m.ally) {
+      this.m.ally.ch.setMoving(false, 0);
+      this.m.ally.ch.setCharging(false);
+    }
+    // los bots dejan de llegar por la red: sus colas de suavizado se vacían y sus cerebros empiezan desde su sitio actual
+    for (const r of this.m.net2Rem) r.interp.clear();
+    this.m.rivalActors.forEach((a, i) => this.m.rivalBrains[i]?.ai.reset(a.x, a.y));
+    this.m.banner('EL ANFITRIÓN SE FUE', '#ffd23f', 44, 1100);
+    this.m.time.delayedCall(900, () => this.m.sys.isActive() && showSideNotice(this.m, 'Sigues tú · tu compañero lo juega un BOT', 0xff9a1f, 2000));
+    this.m.netLink.netResume(sc);
+  }
+
+  net2MateBack(sc?: ScoreMsg) {
+    if (!this.m.net2host || !this.m.ally) return;
+    this.m.diag?.log('mate-back', { phase: this.m.phase, score: this.m.netDiag.diag2Score() });
+    this.m.allyRemote = true;
+    this.net2Anchor(0, this.m.ally.x, this.m.ally.y);
+    showSideNotice(this.m, 'Tu compañero volvió', 0x5dff8a, 1500);
+    if (sc) this.m.netLink.netResume(sc); // los dos rejuegan el punto desde el marcador oficial, como en el 1v1
+  }
+}

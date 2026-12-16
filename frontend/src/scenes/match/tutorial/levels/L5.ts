@@ -83,13 +83,13 @@ export class L5 {
     this.g5Clock = undefined;
     this.m.player.ch.setCharging(false);
     for (const sp of spritesIn(this.m.player.ch)) if (sp.anims?.isPaused) sp.anims.resume();
-    this.m.smashArmed = true;
+    this.m.smashImpact.setSmashArmed(true);
     this.m.smashBtn.setArmed(true);
-    this.m.smashSnd?.destroy();
-    this.m.smashSnd = null;
+    this.m.smashImpact.smashSnd?.destroy();
+    this.m.smashImpact.setSmashSnd(null);
     if (this.m.cache.audio.exists('cargando')) {
-      this.m.smashSnd = this.m.sound.add('cargando', { volume: 0.7 });
-      this.m.smashSnd.play();
+      this.m.smashImpact.setSmashSnd(this.m.sound.add('cargando', { volume: 0.7 }));
+      this.m.smashImpact.smashSnd?.play();
     }
     this.sf.g5St = 'spcine';
     Object.assign(this.m.ball.s, this.sf.g5Hold);
@@ -247,7 +247,7 @@ export class L5 {
         this.m.tutDirector.dim.guideMsgDim(msg); // con el opaco
       }
       if (this.sf.g5St === 'botlob') {
-        if (this.m.lob.state.active && this.m.lob.state.receiver === 'bot') this.m.botRemateRoll = true; // siempre remata
+        if (this.m.lob.state.active && this.m.lob.state.receiver === 'bot') this.m.botRemateCtl.setBotRemateRoll(true); // siempre remata
         // su SMASH con SALTO (el del círculo): checkHits está bloqueado en este punto, así que se lanza desde aquí
         this.gs.guideBotSmash(s);
         if (this.m.lastHitter === 'bot' && !this.m.botRemate) {

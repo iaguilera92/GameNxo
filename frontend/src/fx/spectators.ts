@@ -3,7 +3,8 @@ import type { AmbientClock } from './ambientClock';
 import BARRIO from '../view/espectadores-barrio.json';
 import ARCILLA from '../view/espectadores-arcilla.json';
 import DIAMANTE from '../view/diamante-recogepelotas.json';
-import { COURT } from '../config';
+import DIAMANTE_ACCION from '../view/diamante-recogepelotas-accion.json';
+import { COURT, NET_X } from '../config';
 import { VIEW, project } from '../view/projection';
 import { CHAR_UNITS_H } from '../characters/skins';
 
@@ -53,9 +54,10 @@ interface SpectatorSet {
 interface SpectatorActions {
   serve: () => void;
   cheer: () => void;
+  collect: (side: 'near' | 'far') => void;
 }
 const SETS: Record<string, SpectatorSet> = {
-  'ambiente-bronce-club': {
+  'ambiente-bronce': {
     key: 'spect-club', meta: CLUB, h: 70, fps: 6,
     // Escalones centrales y bancos laterales, en los 977 px lógicos del ambiente.
     seats: [
@@ -130,14 +132,16 @@ function rivalHeightAt(sy: number): number {
 export function queueSpectators(load: Phaser.Loader.LoaderPlugin, ambiente: string) {
   if (ambiente === 'ambiente-diamante') {
     if (!load.textureManager.exists('diamante-recogepelotas')) load.spritesheet('diamante-recogepelotas', DIAMANTE.file, { frameWidth: DIAMANTE.cell.w, frameHeight: DIAMANTE.cell.h });
-    for (const name of ['silla-arbitro', 'arbitro']) {
+    if (!load.textureManager.exists('diamante-recogepelotas-accion')) load.spritesheet('diamante-recogepelotas-accion', DIAMANTE_ACCION.file, { frameWidth: DIAMANTE_ACCION.cell.w, frameHeight: DIAMANTE_ACCION.cell.h });
+    if (!load.textureManager.exists('diamante-arbitro')) load.spritesheet('diamante-arbitro', 'assets/ambientes/diamante-arbitro.png', { frameWidth: 724, frameHeight: 724 });
+    for (const name of ['silla-arbitro']) {
       const key = `diamante-${name}`;
       if (!load.textureManager.exists(key)) load.image(key, `assets/ambientes/${key}.webp`);
     }
   }
   const set = SETS[ambiente];
   if (set && !load.textureManager.exists(set.key)) load.spritesheet(set.key, set.meta.file, { frameWidth: set.meta.cell.w, frameHeight: set.meta.cell.h });
-  if (ambiente === 'ambiente-bronce-club' && !load.textureManager.exists('club-dog')) load.spritesheet('club-dog', 'assets/ambientes/perro-club.webp', { frameWidth: 272, frameHeight: 724 });
+  if (ambiente === 'ambiente-bronce' && !load.textureManager.exists('club-dog')) load.spritesheet('club-dog', 'assets/ambientes/perro-club.webp', { frameWidth: 272, frameHeight: 724 });
 }
 
 /** Pone los espectadores y devuelve las reacciones al saque y al cierre del punto. */
@@ -151,31 +155,70 @@ export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { le
         .setOrigin(0.5, 1).setScale((h * img.s) / sourceH).setDepth(depth);
     };
     const retrievers: Phaser.GameObjects.Image[] = [];
+    const retrieverShadows: Phaser.GameObjects.Ellipse[] = [];
+    let umpire: Phaser.GameObjects.Image | null = null;
     if (scene.textures.exists('diamante-recogepelotas')) {
       for (let row = 0; row < DIAMANTE.rows; row++) {
         const frame = row * DIAMANTE.frames;
-        const x = row === 0 ? 430 : 547;
-        const y = 1020;
+        // La mujer queda fuera del lateral izquierdo y el niño fuera del derecho; ambos a la altura de la red.
+        const x = row === 0 ? 170 : 770;
+        // El sprite derecho (niña) queda un poco más arriba; el izquierdo (niño), más abajo.
+        const y = row === 0 ? 1175 : 1080;
         const height = row === 0 ? DIAMANTE.heights[0] : DIAMANTE.heights[1];
+        const shadow = scene.add.ellipse(img.left + x * img.s, img.top + (y + DIAMANTE.feetPad - 2) * img.s, 28 * img.s, 7 * img.s, 0x102015, 0.24)
+          .setDepth(-9.6);
         const sprite = scene.add.image(img.left + x * img.s, img.top + y * img.s + DIAMANTE.feetPad * img.s, 'diamante-recogepelotas', frame)
-          .setOrigin(0.5, 1).setScale((56 * img.s) / height).setDepth(-9.5);
+          .setOrigin(0.5, 1).setScale((56 * img.s) / height).setFlipX(row === 1)
+          .setDepth(row === 0 ? -9.3 : -9.5);
         retrievers.push(sprite);
+        retrieverShadows.push(shadow);
       }
     }
-    // Silla junto a la red, fuera del lateral izquierdo; árbitro apoyado sobre el asiento.
-    put('diamante-silla-arbitro', 250, 1270, 165, -9.4);
-    put('diamante-arbitro', 250, 1136, 96, -9.3);
+    if (scene.textures.exists('diamante-arbitro')) {
+      umpire = scene.add.image(img.left + 150 * img.s, img.top + 1050 * img.s, 'diamante-arbitro', 0)
+        .setOrigin(0.5, 1).setScale((96 * img.s) / 724).setDepth(-9.3);
+    }
+    // Silla fuera del lateral izquierdo, junto a la red y completamente fuera de la cancha.
+    put('diamante-silla-arbitro', 150, 1130, 165, -9.4);
+    const collect = (side: 'near' | 'far') => {
+      const index = side === 'near' ? 0 : 1;
+      const sprite = retrievers[index];
+      const shadow = retrieverShadows[index];
+      if (!sprite || !shadow || !scene.textures.exists('diamante-recogepelotas-accion') || sprite.getData('collecting')) return;
+      sprite.setData('collecting', true);
+      const startX = sprite.x, startY = sprite.y, shadowX = shadow.x, shadowY = shadow.y;
+      const targetX = img.left + (side === 'near' ? 360 : 620) * img.s;
+      const targetY = img.top + (side === 'near' ? 1500 : 980) * img.s;
+      const actionRow = index * DIAMANTE_ACCION.frames;
+      const run = (x: number, y: number, sx: number, sy: number, done: () => void) => scene.tweens.add({
+        targets: [sprite, shadow], x, y, duration: 760, ease: 'Sine.easeInOut',
+        onUpdate: (tw: Phaser.Tweens.Tween) => {
+          const p = tw.progress;
+          sprite.setFrame(actionRow + (Math.floor(p * 7) % DIAMANTE_ACCION.frames));
+        }, onComplete: done,
+      });
+      sprite.setTexture('diamante-recogepelotas-accion', actionRow);
+      run(targetX, targetY, shadowX, shadowY, () => scene.time.delayedCall(180, () => run(startX, startY, shadowX, shadowY, () => {
+        sprite.setTexture('diamante-recogepelotas', index * DIAMANTE.frames);
+        sprite.setData('collecting', false);
+      })));
+    };
     return {
       serve: () => {
         // Al comenzar el peloteo, cada uno sigue la trayectoria de su lado.
         retrievers[0]?.setFrame(1);
         retrievers[1]?.setFrame(2 + DIAMANTE.frames);
+        umpire?.setFrame(1);
       },
       cheer: () => {
         // Al terminar el punto vuelven a esperar mirando al frente.
         retrievers[0]?.setFrame(0);
         retrievers[1]?.setFrame(DIAMANTE.frames);
+        umpire?.setFrame(0);
+        const ballX = (scene as Phaser.Scene & { ball?: { s: { x: number } } }).ball?.s.x;
+        if (ballX !== undefined) collect(ballX < NET_X ? 'near' : 'far');
       },
+      collect,
     };
   }
   const set = SETS[ambiente];
@@ -204,7 +247,7 @@ export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { le
       clappers.push({ spr, anim });
       continue; // sin temporizador: solo aplaude en los puntos
     }
-    if (ambiente === 'ambiente-bronce-club' && seat.row === 3) {
+    if (ambiente === 'ambiente-bronce' && seat.row === 3) {
       noteTaker = spr;
       noteFrame = first;
       continue; // mira el saque y el punto; entre puntos se queda apuntando
@@ -217,7 +260,7 @@ export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { le
       });
     next();
   }
-  if (ambiente === 'ambiente-bronce-club' && scene.textures.exists('club-dog')) {
+  if (ambiente === 'ambiente-bronce' && scene.textures.exists('club-dog')) {
     const dog = scene.add.sprite(img.left + 460 * img.s, img.top + 680 * img.s, 'club-dog', 0)
       .setOrigin(0.5, 0.7).setDepth(-19.5).setScale((64 * img.s) / 724);
     if (!scene.anims.exists('club-dog-idle')) scene.anims.create({ key: 'club-dog-idle', frames: scene.anims.generateFrameNumbers('club-dog', { start: 0, end: 7 }), frameRate: 5, repeat: -1 });
@@ -226,6 +269,7 @@ export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { le
   if (!clappers.length && !noteTaker) return null;
   return {
     serve: () => { if (noteTaker?.active) noteTaker.setFrame(noteFrame + 1); },
+    collect: () => {},
     cheer: () => {
       if (noteTaker?.active) noteTaker.setFrame(noteFrame);
       for (const c of clappers) {

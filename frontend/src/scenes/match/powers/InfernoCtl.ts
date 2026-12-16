@@ -59,7 +59,7 @@ export class InfernoCtl {
     if (this.m.remateCine || this.m.remateFall) return false;
     if (this.m.net2NoCine()) return false;
     if (this.m.ultiCtl.ultiBlocked('player')) return false; // el rival lanzó su ULTI primero: la tuya espera a que recupere la raqueta el que la recibe
-    if (this.m.paused || this.m.cine.busy || this.m.legendCtl.legend || this.m.duel || this.m.phase !== 'rally' || this.m.smashArmed || this.m.player.vanished || !this.m.chargeCtl.unlocked('ulti')) return false;
+    if (this.m.paused || this.m.cine.busy || this.m.legendCtl.legend || this.m.duel || this.m.phase !== 'rally' || this.m.smashImpact.smashArmed || this.m.player.vanished || !this.m.chargeCtl.unlocked('ulti')) return false;
     if (this.m.player.racket) return this.m.racketCtl.noRacketHint();
     if (this.m.serveLock) return this.m.serveFlow.serveLockHint();
     if (!this.m.inferno.arm()) return false;
@@ -228,14 +228,14 @@ export class InfernoCtl {
       this.infernoPending = false;
     }
     this.m.inferno.consume();
-    this.m.shot.infernoFlight = true;
+    this.m.shot.setInfernoFlight(true);
     this.m.smashBtn.setArmed(false);
     this.m.smashBtn.setInferno(false);
     this.m.smashBtn.setMeter(0, INFERNO.pointsToCharge);
     const s = this.m.ball.s;
     const b = project(s.x, s.y, s.z);
     // la bola es la del poder elegido en PERSONALIZACIÓN (sin elegir: la del personaje, Mai = hielo)
-    this.m.shot.infernoEl = getProfile().inferno;
+    this.m.shot.setInfernoEl(getProfile().inferno);
     this.m.fire.setElement(this.m.shot.infernoEl);
     // METEORO (su golpe final): sin la hoja de la ULTI de fuego; el contacto de energía roja
     if (this.m.shot.infernoEl === 'apocalipsis') apocalypseContactFx(this.m, b.sx, b.sy, b.s);
@@ -243,7 +243,7 @@ export class InfernoCtl {
     infernoShake(this.m);
     infernoSound.impact(this.m, this.m.shot.infernoEl);
     this.m.ball.quietFx = true; // la pelota es ahora la esfera de fuego (sin estela propia)
-    this.m.shot.infernoBounced = false; // su primer bote tendrá explosión de fuego
+    this.m.shot.setInfernoBounced(false); // su primer bote tendrá explosión de fuego
   }
   /**
    * INFERNO DRIVE del rival visto desde aquí: concentración congelada, desplazamiento con sombras hasta el punto de
@@ -256,8 +256,8 @@ export class InfernoCtl {
     if (!from || !to) return;
     const bt = this.m.bot;
     this.m.netRemotePowers.netBotSnap(from);
-    this.m.netDeferred = [];
-    this.m.netRemoteCine = true;
+    this.m.netRemotePowers.setNetDeferred([]);
+    this.m.netRemotePowers.setNetRemoteCine(true);
     // misma pose de espera que en su teléfono (hoja del INFERNO) o, sin ella, la guardia de siempre
     if (!bt.ch.infernoHold()) bt.ch.setCharging(true);
     const sprites = spritesIn(bt.ch);

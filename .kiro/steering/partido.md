@@ -15,7 +15,8 @@ En red, lo que decide un teléfono (puntos, faltas, dónde cae la raqueta) lo av
 
 `MatchScene.ts` no crece. Todo poder, nivel o tema nuevo va en su archivo de `frontend/src/scenes/match/` (por ejemplo
 `powers/<Nombre>Ctl.ts`), con los casos usuario / rival bot / rival online juntos en ese archivo. La interfaz se pide al árbitro
-(`m.ui`) y el tutorial se consulta por ganchos (`m.tut`). Reglas completas: `AGENTS.md`, sección "Estructura del partido", y
+(`m.ui`) y el tutorial se consulta por ganchos (`m.tut`). Cada dato compartido tiene un solo dueño: privado en su controlador, con getter y
+métodos con nombre (nada de campos públicos nuevos en la escena ni reenvíos). Reglas completas: `AGENTS.md`, sección "Estructura del partido", y
 `frontend/src/scenes/match/MAPA.md`.
 
 ## PERSONALIZAR y Tienda: IGUAL que el partido (regla del usuario, 14-12-2026)

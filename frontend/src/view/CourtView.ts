@@ -94,10 +94,12 @@ export const AMBIENTES: Ambiente[] = [
   // (14-12-2026) PLAYA CARIBE: el suelo lo sigue dibujando la app; el mar queda solo como fondo.
   { key: 'ambiente-3', file: 'ambiente-3-ampliado.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 571, wallTopY: 523, fenceTopY: 470, surface: 'clay', sky: 0x39a9ef, footer: 0xecc58c, edges: { top: 0x39a9ef, bottom: 0xe5b878 }, coversControls: true },
   // (15-12-2026) DIAMANTE: estadio soleado exclusivo de los partidos de esa liga.
-  { key: 'ambiente-diamante', file: 'assets/ambientes/ambiente-diamante.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, wallBottomY: 937, wallTopY: 827, fenceTopY: 937, surface: 'grass', sky: 0x4ca8f5, footer: 0x164a20, edges: { top: 0x4ca8f5, bottom: 0x164a20 }, coversControls: true, only: 'diamond' },
+  // Diamante: público tipo sprite. Reservas para sprites propios: 2 asientos en la fila frontal,
+  // separados (uno en el lado izquierdo y otro en el lado derecho); no se colocan juntos.
+  { key: 'ambiente-diamante', file: 'assets/ambientes/ambiente-diamante-publico.png', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, wallBottomY: 937, wallTopY: 827, fenceTopY: 937, surface: 'grass', sky: 0x4ca8f5, footer: 0x164a20, edges: { top: 0x4ca8f5, bottom: 0x164a20 }, coversControls: true },
   // (14-12-2026) AMBIENTES DE LIGA BRONCE: se eligen explícitamente desde Matchmaking, no entran al sorteo normal.
   // Las dos imágenes comparten la geometría: el pie de la valla está en y ~700 de sus 977 px lógicos.
-  { key: 'ambiente-bronce-club', file: 'ambiente-bronce-club-alto-hd.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 700, wallTopY: 650, fenceTopY: 590, surface: 'hard', sky: 0x178de4, footer: 0x0642a7, edges: { top: 0x178de4, bottom: 0x0642a7 }, coversControls: true },
+  { key: 'ambiente-bronce', file: 'ambiente-bronce-club-alto-hd.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 700, wallTopY: 650, fenceTopY: 590, surface: 'hard', sky: 0x178de4, footer: 0x0642a7, edges: { top: 0x178de4, bottom: 0x0642a7 }, coversControls: true },
   { key: 'ambiente-bronce-escolar', file: 'ambiente-bronce-escolar-alto-hd.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 700, wallTopY: 650, fenceTopY: 590, surface: 'clay', sky: 0x258be5, footer: 0xf56b18, edges: { top: 0x258be5, bottom: 0xf56b18 }, coversControls: true },
   // Nieve: lienzo vertical extendido y zoom cercano; el cielo y el piso se prolongan con degradados al alejar mucho la cámara.
   { key: 'ambiente-4', file: 'ambiente-4-alto-hd.webp', w: 962, h: 2035, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.9, fixedScale: true, wallBottomY: 655, wallTopY: 628, fenceTopY: 580, surface: 'hard', sky: 0x011869, skyFar: 0x000b38, footer: 0x9fc6f5, floorFar: 0x527ba8, coversControls: true },
@@ -142,7 +144,7 @@ function offlinePool(pool: Ambiente[]): Ambiente[] {
   return rest.length ? rest : pool;
 }
 /** (cambio 887, usuario) el PRIMER partido del tutorial (nivel 1) siempre en este mapa; después, el sorteo de siempre (sin repetirlo enseguida) */
-const FIRST_TUTORIAL_MAP = 'ambiente-2';
+const FIRST_TUTORIAL_MAP = 'ambiente-diamante';
 function firstTutorialMap(pool: Ambiente[]): string | null {
   const lv = getPlayer().level;
   if (lv !== 1 || !isTutorialMatch(lv, isDevMode(), false) || !pool.some((a) => a.key === FIRST_TUTORIAL_MAP)) return null;
@@ -150,9 +152,9 @@ function firstTutorialMap(pool: Ambiente[]): string | null {
   return FIRST_TUTORIAL_MAP;
 }
 /** (22-11-2026, usuario) ambientes que entran al sorteo del 1v1; null = aleatorio entre todos */
-const SORTEO_1V1: string[] | null = ['ambiente-1', 'ambiente-2', 'ambiente-3', 'ambiente-4', 'ambiente-granja-1v1'];
+const SORTEO_1V1: string[] | null = ['ambiente-diamante', 'ambiente-bronce'];
 /**
- * (14-12-2026, usuario) los mapas de LIGA BRONCE (club y escolar) NO están disponibles: el 1v1 sortea entre los 5 de SORTEO_1V1 (en desarrollo
+ * (14-12-2026, usuario) los mapas por defecto del 1v1 son Diamante y Bronce.
  * también; para probar uno, dev.ambiente). Antes un ajuste de prueba abría SIEMPRE el club (fuera de desarrollo) o el Caribe (en desarrollo) y
  * el sorteo no corría. Sus datos siguen en AMBIENTES para cuando se habiliten: basta con ponerlos aquí.
  */

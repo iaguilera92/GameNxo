@@ -4,8 +4,16 @@
  * Se abren al llegar a la LIGA PLATA, en la liga 1v1 (Ranked) O en la liga 2v2, lo que pase primero (la MEJOR liga alcanzada de cada una,
  * que nunca baja). Al llegar se guarda `PlayerState.petsUnlocked = true` y queda así para siempre, aunque después se baje de liga.
  * Con el desbloqueo, el PERRO se equipa gratis en MASCOTAS; su DEFENSIVO (EMBESTIDA, `defensive:perro`) se compra aparte.
+ * (16-12-2026, usuario) las demás MASCOTAS se COMPRAN (ítem `mascota:<id>`, precio por rareza: shopCatalog PET_PRICE), aparte de su DEFENSIVO.
  */
-import { type PlayerState, clonePlayer } from './player';
+import { type MascotaId, type PlayerState, clonePlayer } from './player';
+
+/** la MASCOTA de regalo al abrir MASCOTAS (no se vende) */
+export const FREE_PET: MascotaId = 'perro';
+/** ¿Tiene esta MASCOTA? JAMES (perro) es de todos con MASCOTAS abiertas; las demás, compradas (`mascota:<id>`). */
+export function petOwned(s: Readonly<PlayerState>, id: MascotaId): boolean {
+  return id === FREE_PET || s.owned.includes(`mascota:${id}`);
+}
 import { LEAGUE_ORDER } from './rankedConfig';
 import type { RankId } from './ranks';
 import { bestLeague } from './profileFrames';

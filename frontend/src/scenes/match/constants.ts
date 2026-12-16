@@ -57,6 +57,11 @@ export const CONTACT_NEAR = 0.55;
 export const COMBO_ARMED_GLOW_MS = 15000;
 /** ESPECIAL pegado en la red (jugador y rival online): velocidad ×1,3 (se sentía muy lento). Un solo valor para afinarlo. */
 export const NET_SPECIAL_SPEED_K = 1.3;
+/**
+ * (16-12-2026, usuario: "usé la ULTI cerca de la red y perdió mucha velocidad") ULTI y ESPECIAL desde cerca de la red (NET_ZONE_X): ×1,2 de
+ * velocidad y tiro DIRECTO con caída (aimDipShot), sin el arco alto ni los botes altos que hacían ver que perdía fuerza. Desde atrás, igual que antes.
+ */
+export const NET_POWER_SPEED_K = 1.2;
 /** tope (ms) de la pelota retenida por el DEFENSIVO: si su golpe no llega, se suelta sola */
 export const DEF_HOLD_MAX_MS = 3000;
 /** la pelota solo se retiene a una altura que se devuelve de pie (no un globo alto en la red) */
@@ -294,6 +299,8 @@ export const ONE_BOUNCE_MAX_VZ = 650;
 export const GESTURE_DONE_MS = 820;
 /** (usuario) COMBO de AGILIDAD: deja correr los 5 primeros cuadros hasta pausar en el 6.º (8 fps = 625 ms). */
 export const AGILITY_COMBO_HOLD_MS = 625;
+/** el rival que se lanza con su COMBO de AGILIDAD no llega más cerca de la red que esto (antes quedaba pegado a ella) */
+export const RIVAL_AGILITY_NET_GAP = 110;
 /**
  * COMBO del RIVAL (bot): su pausa dura lo que tardaría un jugador en hacer la figura (~1,7 s) + la presentación de la
  * figura terminada (GESTURE_DONE_MS: línea perfecta, mira). Por ahora AGILIDAD
@@ -333,6 +340,8 @@ export const PET_MATCH_H = 0.42;
 export const PET_FRAME_VIS_H = 185;
 /** escala extra al CORRER (las gatas corriendo, a la misma escala, se veían más chicas) y altura de los pies en el cuadro de correr */
 export const PET_RUN_K = { perro: 1, flaca: 1.27, gorda: 1.19 } as const;
+/** (16-12-2026, usuario: "la gorda un poco menos grande") en el partido, la GORDA sin correr (quieta, aseo, reacciones) un 12 % más chica */
+export const PET_STILL_K: Partial<Record<string, number>> = { gorda: 0.88 };
 export const PET_RUN_FEET = 166 / 192;
 /** (usuario) EMBESTIDA: penumbra, zoom de ida y vuelta hacia la pelota (extra y cuánto se centra) y estela de la devolución (normal ≈ 0,45-0,8) */
 export const DOG_DEF_FX = { dark: 0.55, zoom: 0.35, center: 0.6, trail: 1, impact: 1.6 };

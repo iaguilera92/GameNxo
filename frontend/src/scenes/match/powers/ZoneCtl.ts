@@ -5,8 +5,9 @@
  * (maxPushOn, maxPush), y el aviso del rival online ('bump': netRemoteBump). Movido tal cual desde MatchScene.ts.
  * NO HACE: la lógica de la ZONA (logic/Zone.ts, m.zone sigue en la escena: la leen golpes, saque, puntos, rival…), la ZONA de la LEGENDARIA
  * (legendZoneOn / Frame / Off siguen en la escena: son de la LEGENDARIA), returnShove (lo usan también el COMBO y la red: recordHit).
- * ESTADO PROPIO (private): ninguno; público (la escena lo usa por reenvío): zoneLevels, zoneFx, zoneLook, maxPushOn, zonePushOn, zonePushLong,
- * zonePushDistance, zonePushComboMs.
+ * ESTADO PROPIO (private): _zonePushOn, _zonePushLong, _zonePushDistance, _zonePushComboMs (se leen libre; se cambian con armZonePush,
+ *   setZonePushOn y takeZonePush). Público: zoneLevels, zoneFx, zoneLook, maxPushOn.
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): returnShove.
  * ESCRIBE COMPARTIDO: el actor empujado (stun, softUntil, x por tween), la cámara (shake), m.motion (stopMotion) y la red ('bump').
  * LEE: m.zone, m.phase, m.player, m.bot, m.ball, m.net, m.tutorial…; m.tut.zoneMissionLater() (gancho), m.tutMission.
  * ETAPA del cuadro: 'dibujo' (zoneRender); el resto por evento (golpes, punto, red). CICLO: resetPointZone (pointTo), zoneOffAll (fin).
@@ -29,6 +30,10 @@ import type { Who, Actor } from '../types';
 
 export class ZoneCtl {
   constructor(private readonly m: MatchScene) {}
+  private _returnShove: { receiver: Who; extraMs: number; distanceK?: number; zone?: ZoneSide } | null = null;
+  /** Arrastre pendiente al devolver un lateral al máximo o un golpe de Zona en 1v1 online. */
+  get returnShove() { return this._returnShove; }
+  setReturnShove(v: typeof this._returnShove) { this._returnShove = v; }
   zoneLevels: Record<ZoneSide, ZoneStatLevels> = { player: emptyZoneStats(), bot: emptyZoneStats() };
   /** hasta cuándo se ve la franja de la mirada del INFERNO (para no repetirla) */
   zoneFx: Partial<Record<ZoneSide, ZoneFx>> = {};
@@ -37,13 +42,32 @@ export class ZoneCtl {
   /** quién recibirá un golpe cargado al máximo (empujón leve al devolverlo). Se fija al golpear y se gasta al recibirlo; el fin del punto lo borra */
   maxPushOn: Who | null = null;
   /** la pelota en juego la tiró alguien EN ZONA (no cortita): quien la devuelva es arrastrado hacia atrás 1 s (zonePush) */
-  zonePushOn: Who | null = null;
+  private _zonePushOn: Who | null = null;
+  get zonePushOn() { return this._zonePushOn; }
   /** el arrastre pendiente viene del COMBO de FUERZA: dura STRENGTH_COMBO.pushExtraMs más */
-  zonePushLong = false;
+  private _zonePushLong = false;
+  get zonePushLong() { return this._zonePushLong; }
   /** Empuje reforzado pendiente del gesto perfecto del COMBO: la ZONA normal, pero con el doble de distancia. */
-  zonePushDistance = 1;
+  private _zonePushDistance = 1;
+  get zonePushDistance() { return this._zonePushDistance; }
   /** arrastre pendiente de TU COMBO: su duración total en ms (según la figura); null = el de la ZONA / FUERZA del bot */
-  zonePushComboMs: number | null = null;
+  private _zonePushComboMs: number | null = null;
+  get zonePushComboMs() { return this._zonePushComboMs; }
+  /** arma el arrastre pendiente: quién lo recibirá al devolver, si es el largo (FUERZA), su distancia y la duración de TU COMBO */
+  armZonePush(on: Who | null, long = false, distance = 1, comboMs: number | null = null) {
+    this._zonePushOn = on;
+    this._zonePushLong = long;
+    this._zonePushDistance = distance;
+    this._zonePushComboMs = comboMs;
+  }
+  /** cambia solo a quién arrastrará (saque o golpe en ZONA); lo demás queda como está */
+  setZonePushOn(on: Who | null) { this._zonePushOn = on; }
+  /** lo gasta quien devuelve la pelota: entrega el arrastre pendiente y lo deja vacío */
+  takeZonePush() {
+    const p = { on: this._zonePushOn, long: this._zonePushLong, distance: this._zonePushDistance, comboMs: this._zonePushComboMs };
+    this.armZonePush(null);
+    return p;
+  }
   /**
    * EMPUJÓN LEVE (MAX_PUSH) al que devuelve un golpe cargado al máximo: retrocede un poco hacia su fondo y se queda un instante
    * sin moverse, con polvo y un golpecito de cámara. Sin estrellas ni cambio de animación (sigue su golpe). Lo aplica el
@@ -135,11 +159,8 @@ export class ZoneCtl {
   /** reinicio: empujones (ZONA, DERRIBAR, GLOBO DISPARADO, COMBO): nada pendiente para el punto siguiente. Antes, líneas de pointTo (mismo orden, mismo lugar). */
   resetPointZone() {
     this.maxPushOn = null;
-    this.m.returnShove = null;
-    this.zonePushOn = null;
-    this.zonePushLong = false;
-    this.zonePushDistance = 1;
-    this.zonePushComboMs = null;
+    this._returnShove = null;
+    this.armZonePush(null);
   }
   /** terminado el partido nadie sigue en ZONA (quedaban con el rayo y el aura prendidos en la celebración) */
   zoneOffAll() {

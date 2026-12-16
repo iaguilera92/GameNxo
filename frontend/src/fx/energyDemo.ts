@@ -65,6 +65,9 @@ const TARGET = [0, 3, 2, -1];
 const H_VIC = 2;
 /** hasta dónde sale despedido (hacia el fondo) respecto de las máquinas */
 const H_BACK_X = 110;
+/** TORNADO: su máquina va en la T del rival (centro) y sale despedida poco: así el rayo final cae a la vista (antes caía al fondo, fuera de pantalla) */
+const HELI_POS = { x: NET_X + (COURT.right - NET_X) * 0.64, y: LAT_C };
+const HELI_BACK = 150;
 const H_LIFT = 240; // (18-11-2026, usuario) salto más alto (120 → 190 → 240): se ve más arriba dentro del tornado
 // (18-11-2026, usuario) fly = vuelo del GLOBO desde la máquina hasta el smash; lift = salto con el tornado; hover = quieto en el aire (pies atrás)
 // (18-11-2026, usuario) toT = espera tras el golpe antes de correr a la T; run = lo que tarda en llegar a la T
@@ -273,6 +276,11 @@ export class EnergyDemo {
     this.cineFx.setPalette(p === 'energy' ? undefined : H_PAL); // (09-12-2026) TORNADO: la carga del HURACÁN
   }
 
+  /** x de la máquina que juega: TORNADO en la T del rival; las demás ULTIs, al fondo */
+  private mx() {
+    return this.power === 'helicopter' ? HELI_POS.x : this.h.machineX;
+  }
+
   /** Todo en su sitio (máquinas en pie y encendidas) y la pelota a punto de salir. */
   reset() {
     this.stop();
@@ -281,6 +289,13 @@ export class EnergyDemo {
     for (const [i, m] of this.m.entries()) {
       tw.killTweensOf(m.c);
       tw.killTweensOf(m.shade);
+      // TORNADO: la máquina que juega, en la T del rival; las demás ULTIs, en su sitio del fondo
+      const heli = this.power === 'helicopter' && i === H_VIC;
+      m.y = heli ? HELI_POS.y : M_Y[i];
+      const mp = project(heli ? HELI_POS.x : this.h.machineX, m.y);
+      m.sx = mp.sx;
+      m.sy = mp.sy;
+      m.ks = mp.s * VIEW.CHAR_K;
       m.c.setPosition(m.sx, m.sy).setScale(m.ks).setAngle(0).setAlpha(1).setDepth(m.sy).setVisible(this.power !== 'helicopter' || i === H_VIC);
       m.light.setFillStyle(LIGHT_ON);
       m.shade.setAlpha(0);
@@ -406,7 +421,7 @@ export class EnergyDemo {
     L.light.setFillStyle(this.t > T.wait - 0.3 && Math.floor(this.t * 12) % 2 === 0 ? 0xffd23f : LIGHT_ON);
     if (this.t < T.wait) return;
     L.light.setFillStyle(LIGHT_ON);
-    this.from.x = this.h.machineX - 15;
+    this.from.x = this.mx() - 15;
     this.from.y = L.y;
     this.from.z = MUZZLE_Z;
     this.comeBack(T.inA, T.inB);
@@ -601,10 +616,10 @@ export class EnergyDemo {
     this.from.x = this.racket.x;
     this.from.y = this.racket.y;
     this.from.z = this.racket.z;
-    this.aim.x = h.machineX - 30;
+    this.aim.x = this.mx() - 30;
     this.aim.z = HIT_Z;
     const helicopter = this.power === 'helicopter'
-      ? planHurricane(h.pa, { x: h.machineX, y: this.m[H_VIC].y }, 1, true)
+      ? planHurricane(h.pa, { x: this.mx(), y: this.m[H_VIC].y }, 1, true, HELI_POS.x + HELI_BACK)
       : undefined;
     if (helicopter) Object.assign(this.from, helicopter.shots[0].from);
     const p = project(this.from.x, this.from.y, this.from.z);
@@ -767,11 +782,11 @@ export class EnergyDemo {
     const k = plan?.knock;
     const knockMs = k ? k.t1 - k.t0 : H_T.knockMs;
     const power = this.power === 'helicopter' ? 'helicopter' : 'hurricane';
-    const back = k ? project(k.to.x, k.to.y) : project(h.machineX + H_BACK_X, m.y);
+    const back = k ? project(k.to.x, k.to.y) : project(this.mx() + H_BACK_X, m.y);
     const bk = back.s * VIEW.CHAR_K;
     // (19-11-2026, usuario) la bola de energía EXPLOTA en la máquina: impacto del huracán y sacudida fuerte
     const contact = plan?.shots[0].to;
-    const hit = contact ? project(contact.x, contact.y, contact.z) : project(h.machineX - 30, m.y, HIT_Z);
+    const hit = contact ? project(contact.x, contact.y, contact.z) : project(this.mx() - 30, m.y, HIT_Z);
     // (21-11-2026, usuario) como en el partido: ráfaga de viento sobre el rival (windBlast), el impacto del huracán y la sacudida larga
     if (power === 'helicopter') shockFx(h.st, hit.sx, hit.sy, hit.s * HURRICANE.firstHit.impactK);
     else windBlast(h.st, hit.sx, hit.sy, Math.max(0.7, hit.s) * 0.9 * HURRICANE.firstHit.blast, 3800);

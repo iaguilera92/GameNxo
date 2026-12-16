@@ -42,6 +42,13 @@ El partido se está partiendo por temas (`docs/ANALISIS-PARTIR-MATCHSCENE.md`). 
    **No agregues lógica nueva a `MatchScene.ts`**: ahí solo se crea y se conecta el controlador.
 3. **Forma del controlador:** una clase que recibe `m: MatchScene`, con su estado `private`. **Lee de todos, escribe solo lo
    tuyo.** Lo de otro tema se cambia llamando a un método suyo.
+   - **Un solo dueño por dato** (16-12-2026): todo dato que lean varios temas vive `private _x` en SU controlador, con getter `x`
+     y métodos con nombre para cambiarlo (`setX(v)`, o mejor uno que diga qué pasa: `takeZonePush()`, `disarmCombo()`). Nunca
+     un campo público nuevo en `MatchScene.ts`, y nunca `m.<campo> = …` de otro tema. El dueño de cada dato sale en la cabecera
+     de su archivo ("DUEÑO ÚNICO") y en `MAPA.md`.
+   - Estado del punto (`phase`, `bounces`, `serving`, `faults`, `server`): solo con los setters de `m.state` (`match/MatchState.ts`).
+     Banderas del golpe en vuelo: solo con los métodos de `m.shot` (`match/ShotFlags.ts`).
+   - **Sin reenvíos**: se llama directo `this.m.<controlador>.<método>()`. No agregues a la escena métodos que solo llamen a otro.
 4. **Lo del usuario, el rival bot y el rival online del mismo poder va en su mismo archivo** (`.kiro/steering/partido.md`).
 5. **Interfaz** (opacidad, visibilidad y realce del marcador, joystick, botones y personajes): nunca directo. Se pide con
    `m.ui.set('<fuente>', {…})` y se suelta con `m.ui.release('<fuente>')`. Solo `ui/` escribe en la pantalla.
@@ -53,6 +60,8 @@ El partido se está partiendo por temas (`docs/ANALISIS-PARTIR-MATCHSCENE.md`). 
 10. Cabecera fija en cada archivo: qué hace, qué NO hace, su estado, qué escribe de lo compartido, qué lee, en qué etapa corre
     y si vale para usuario / rival bot / rival online.
 11. Al terminar: `npx tsc --noEmit` y, desde `frontend/`, `node tools/check-match.mjs` con 0 errores y `node tools/match-owners.mjs`.
+    `check-match` falla si `MatchScene.ts` gana un miembro (campo, método, get/set), un reenvío o líneas de código: la base
+    (`tools/check-match.baseline.json`) solo baja. No uses `--reset` para tapar un error: mueve lo nuevo a su controlador.
 
 ## PERSONALIZAR y Tienda se ven IGUAL que el partido (regla del usuario, 14-12-2026)
 

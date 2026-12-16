@@ -6,6 +6,7 @@
  * NO HACE: tu remate (startRemate / tickRemate siguen en la escena: rally), el remate del rival online (netRemoteRemate, red), el resto del bot
  * (BotDriver.ts).
  * ESTADO PROPIO (private): smashDim. Siguen en la escena: botRemate, botRemateRoll, botRemateGame.
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): botRemateRoll.
  * ESCRIBE COMPARTIDO: m.bot durante el remate, la pelota al rematar, m.botRemate, m.botRemateRoll, m.shot; la cámara del remate.
  * LEE: m.ball, m.lob, m.player, m.phase, m.net.
  * ETAPA del cuadro: rival y dibujo (tickBotRemate). CICLO: por remate (endBotRemate).
@@ -29,13 +30,17 @@ import { Y_MIN, Y_MAX } from '../lane';
 
 export class BotRemateCtl {
   constructor(private readonly m: MatchScene) {}
+  private _botRemateRoll: boolean | null = null;
+  /** si el BOT intenta rematar el globo en curso (se decide una vez por globo; null = aún no) */
+  get botRemateRoll() { return this._botRemateRoll; }
+  setBotRemateRoll(v: typeof this._botRemateRoll) { this._botRemateRoll = v; }
 
   /** REMATE del rival: viñeta oscura suave en los bordes de la pantalla mientras salta (intimida). */
   private smashDim: Phaser.GameObjects.Image | null = null;
   canBotStartRemate(s: BallState) {
     const st = this.m.lob.state;
     if (!st.active || st.receiver !== 'bot') {
-      this.m.botRemateRoll = null;
+      this._botRemateRoll = null;
       return false;
     }
     const bt = this.m.bot;
@@ -47,7 +52,7 @@ export class BotRemateCtl {
   }
 
   canBotUseNormalSmash(s: BallState) {
-    return this.m.botRemateRoll === true && this.m.lob.state.receiver === 'bot' && this.m.ball.shotKind === 'lob' &&
+    return this.botRemateRoll === true && this.m.lob.state.receiver === 'bot' && this.m.ball.shotKind === 'lob' &&
       !this.m.ball.power && s.vz < 0 && s.z <= HIT_MAX_Z;
   }
 
@@ -72,8 +77,8 @@ export class BotRemateCtl {
   botRemateSteer(dt: number): ReturnType<BotBrain['tick']> | null {
     const st = this.m.lob.state;
     if (this.m.net || this.m.botRemate || this.m.tutLowLevel() || !st.active || st.receiver !== 'bot' || !st.inCourt || this.m.phase !== 'rally') return null;
-    if (this.m.botRemateRoll === null) this.m.botRemateRoll = this.rollBotRemate();
-    if (!this.m.botRemateRoll) return null;
+    if (this.botRemateRoll === null) this._botRemateRoll = this.rollBotRemate();
+    if (!this.botRemateRoll) return null;
     const bt = this.m.bot;
     if (bt.stun > 0 || bt.vanished || bt.racket || bt.remateLanding) return null;
     const spot = this.botSuperSmashSpot(this.m.ball.s) ?? st;
@@ -99,8 +104,8 @@ export class BotRemateCtl {
   botSuperSmashSpot(s: BallState) {
     const st = this.m.lob.state;
     if (!st.active || st.receiver !== 'bot' || !st.inCourt || this.m.net || this.m.ball.power || this.m.tutLowLevel()) return null;
-    if (this.m.botRemateRoll === null) this.m.botRemateRoll = this.rollBotRemate();
-    if (!this.m.botRemateRoll) return null;
+    if (this.botRemateRoll === null) this._botRemateRoll = this.rollBotRemate();
+    if (!this.botRemateRoll) return null;
     const hit = predictAtHeight(s, this.botRemateContactZ(s));
     if (!hit || hit.t < REMATE.botLead || hit.x < B_X[0] || hit.x > B_X[1] || hit.y < Y_MIN || hit.y > Y_MAX) return null;
     // x, y = el CENTRO del círculo (donde se para y salta, como tú); cx, cy = el punto donde

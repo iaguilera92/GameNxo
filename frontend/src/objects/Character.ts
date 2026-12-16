@@ -484,6 +484,17 @@ export class Character extends Phaser.GameObjects.Container {
     this.nxo?.brakeTurn(newDir);
   }
 
+  /** DEFENSIVO SAMURAI: revés fuerte (golpes-4) quieto en su cuadro 4 mientras crece el aro (ver NxoActor.pinSamuraiFrame) */
+  pinSamuraiFrame() {
+    this.nxo?.pinSamuraiFrame();
+  }
+
+  /** pose de CARGA quieta (COMBO de AGILIDAD del rival): ver NxoActor.setChargeStill; sin hoja, la carga de siempre */
+  setChargeStill(on: boolean) {
+    if (this.nxo) this.nxo.setChargeStill(on);
+    else this.setCharging(on);
+  }
+
   /** Pose de tiro cargado: raqueta muy atrás, temblando, hasta golpear o cancelar. */
   setCharging(on: boolean) {
     if (this.nxo) {

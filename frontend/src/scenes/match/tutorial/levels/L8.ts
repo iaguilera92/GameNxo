@@ -213,7 +213,7 @@ export class L8 {
     if (this.m.meServes && (this.m.phase === 'serve' || this.m.phase === 'toss')) return SP_TEXT.serve;
     if (this.m.phase !== 'rally') return '';
     // 2) el rival devuelve a tu centro (el peloteo sigue hasta la cuenta)
-    if (this.m.lastHitter === 'player' && !this.m.rallyForcedShot && this.m.botDriver.steerBotToBall()) this.g8FeedReturn();
+    if (this.m.lastHitter === 'player' && !this.m.hitsCtl.rallyForcedShot && this.m.botDriver.steerBotToBall()) this.g8FeedReturn();
     // 3) la cuenta arranca YA (G8_COUNT_S): el que golpee en 0 falla (también tú)
     if (this.m.rallyRemaining === null && !this.m.serving && this.m.rallyElapsed < RALLY_LIMIT.warnAfter) this.m.rallyElapsed = RALLY_LIMIT.warnAfter + RALLY_LIMIT.countdown - G8_COUNT_S;
     return '';
@@ -224,7 +224,7 @@ export class L8 {
     const pt = this.g8Point();
     if (pt === 1) {
       // El guion rescata una pelota que botó bien mientras corre el reloj.
-      if (w !== 'player' || this.m.lastHitter !== 'player' || this.m.bounces === 0 || this.m.rallyRemaining === 0 || this.m.rallyForcedShot) return false;
+      if (w !== 'player' || this.m.lastHitter !== 'player' || this.m.bounces === 0 || this.m.rallyRemaining === 0 || this.m.hitsCtl.rallyForcedShot) return false;
       this.m.snapToBall(this.m.bot, true);
       this.g8FeedReturn();
       return true;

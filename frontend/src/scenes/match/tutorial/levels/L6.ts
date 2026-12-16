@@ -249,7 +249,7 @@ export class L6 {
         if (hit) {
           this.gs.g4Unfreeze();
           // su PRIMER golpe (el resto de tu saque) nunca falla: golpe seguro, alto sobre la red y dentro de tu campo
-          this.m.botHitsPoint++; // cuenta para su fallo a propósito del golpe 3 a 5
+          this.m.botDriver.setBotHitsPoint(this.m.botDriver.botHitsPoint + 1); // cuenta para su fallo a propósito del golpe 3 a 5
           this.m.botDriver.applyBotShot({ tx: NET_X - (NET_X - COURT.left) * rand(0.55, 0.8), ty: LAT_C + rand(-0.5, 0.5) * HALF_W * 0.7, speed: SHOT_SPEED * 0.95, kind: 'normal', margin: 24, intent: 'normal', quality: 1 }, false, 'fire');
           this.gs.spLate = false;
           this.g6Returned = true;

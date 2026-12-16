@@ -43,9 +43,10 @@ export const newLoginState = (): LoginState => ({ last: '', streak: 0, adBonusDa
 /** Efectos de pelota (estelas). `classic` = POR DEFECTO (sin estela). Los ids no se cambian nunca. */
 export type StyleId = 'classic' | 'blue' | 'red' | 'green' | 'gold' | 'pink' | 'rainbow' | 'ember' | 'frost' | 'tulip' | 'hearts' | 'stars' | 'neon' | 'smoke';
 export type MascotaId = 'perro' | 'flaca' | 'gorda' | 'oddie';
-export type ItemKind = 'ability' | 'skin' | 'style' | 'inferno' | 'charge' | 'defensive' | 'smash' | 'emote' | 'color' | 'zone';
+// (16-12-2026, usuario) 'mascota': la MASCOTA se compra aparte de su DEFENSIVO (JAMES, el perro, sigue de regalo al abrir MASCOTAS)
+export type ItemKind = 'ability' | 'skin' | 'style' | 'inferno' | 'charge' | 'defensive' | 'smash' | 'emote' | 'color' | 'zone' | 'mascota';
 /** Id único de ítem. Los emotes legendarios también llevan el id del personaje. */
-export type ItemId = `ability:${AbilityId}` | `skin:${SkinId}` | 'skin:rin' | 'skin:zac' | 'skin:flo' | `style:${StyleId}` | `inferno:${InfernoPower}` | `charge:${ChargeFxId}` | `defensive:${DefensivePower}` | `smash:${SmashPower}` | EmoteItem | `color:${CharColorId}` | `color:${CharColorId}:${ColorSkin}` | `zone:${'fire' | 'shadow' | 'ice' | 'toxic' | 'divine'}`;
+export type ItemId = `ability:${AbilityId}` | `skin:${SkinId}` | 'skin:rin' | 'skin:zac' | 'skin:flo' | `style:${StyleId}` | `inferno:${InfernoPower}` | `charge:${ChargeFxId}` | `defensive:${DefensivePower}` | `smash:${SmashPower}` | EmoteItem | `color:${CharColorId}` | `color:${CharColorId}:${ColorSkin}` | `zone:${'fire' | 'shadow' | 'ice' | 'toxic' | 'divine'}` | `mascota:${MascotaId}`;
 
 export interface Loadout {
   skin: SkinId;
@@ -152,6 +153,7 @@ export const itemId = {
   defensive: (id: DefensivePower): ItemId => `defensive:${id}`,
   emote: (id: EmoteKind, skin: EmoteSkin): ItemId => `emote:${id}:${skin}`,
   color: (id: CharColorId): ItemId => `color:${id}`,
+  mascota: (id: MascotaId): ItemId => `mascota:${id}`,
 };
 
 // (24-11-2026, usuario) NXO ya no es de todos: cada cuenta tiene SOLO el personaje que eligió al empezar (newPlayer / completeOnboarding)

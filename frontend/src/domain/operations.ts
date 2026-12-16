@@ -19,7 +19,7 @@ import { type CharColorId, charColorOwned, isCharColor } from './charColors';
 import { type SmashPower, isSmashPower, smashOwned } from './smashPowers';
 import { type DefensivePower, defensiveOwned, isDefensivePower, petOfDefensive } from './defensivePowers';
 import type { MascotaId } from './player';
-import { petsUnlocked } from './pets';
+import { petOwned, petsUnlocked } from './pets';
 
 /** (09-12-2026, usuario) Guarda que las MASCOTAS están desbloqueadas aunque no haya llegado a PLATA (solo el MODO DESARROLLO: todo abierto). */
 export function devUnlockPets(s: PlayerState): OpResult {
@@ -363,7 +363,7 @@ export function equipDefensive(s: PlayerState, power: DefensivePower): OpResult 
 
 /** (usuario) MASCOTAS: pone la mascota (gratis, con las MASCOTAS desbloqueadas en LIGA PLATA: domain/pets.ts). */
 export function equipMascota(s: PlayerState, id: MascotaId): OpResult {
-  if (!petsUnlocked(s)) return fail('not_owned');
+  if (!petsUnlocked(s) || !petOwned(s, id)) return fail('not_owned'); // (16-12-2026) las mascotas (menos JAMES) se compran
   const n = clonePlayer(s);
   n.equipped.mascota = id;
   return { ok: true, state: n };

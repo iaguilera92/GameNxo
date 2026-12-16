@@ -152,6 +152,10 @@ const BASE_ITEMS: ShopItem[] = [
   { id: 'zone:ice', kind: 'zone', name: 'Hielo', price: 80, clp: 1990, minLevel: 1, available: true },
   { id: 'zone:toxic', kind: 'zone', name: 'Tóxico', price: 80, clp: 1990, minLevel: 1, available: true },
   { id: 'zone:divine', kind: 'zone', name: 'Luz', price: 100, clp: 2490, minLevel: 1, available: true },
+  // (16-12-2026, usuario) MASCOTAS: se compran aparte de su DEFENSIVO (precio por rareza: PET_PRICE). JAMES (perro) no se vende: es el regalo al abrir MASCOTAS
+  { id: 'mascota:flaca', kind: 'mascota', name: 'Flaca', price: 0, clp: 0, minLevel: 1, available: true, petOnly: true },
+  { id: 'mascota:gorda', kind: 'mascota', name: 'Gorda', price: 0, clp: 0, minLevel: 1, available: true, petOnly: true },
+  { id: 'mascota:oddie', kind: 'mascota', name: 'Oddie', price: 0, clp: 0, minLevel: 1, available: true, petOnly: true },
 ];
 /** Rareza de un ítem de la Tienda por su id (undefined = sin clasificar o no está en la Tienda: FUEGO, DASH). */
 /** (08-12-2026, usuario) rareza de cada MASCOTA (id fijo de domain/player.ts MascotaId): todas ÉPICAS */
@@ -188,16 +192,37 @@ export const EPIC_PRICE = 600;
  * (02-12-2026, usuario) PRECIO ÚNICO POR RAREZA para ULTI, ESPECIAL y DEFENSIVO. Todo (también lo LEGENDARIO) se compra con dinero virtual y real.
  * ESPECIAL y DEFENSIVO cuestan lo mismo entre sí: ~10 menos que la ULTI de su rareza (la legendaria, exagerada pero menor que la ULTI).
  */
+/**
+ * (16-12-2026, usuario) PRECIO EN CLP POR RAREZA de ULTI, ESPECIAL, DEFENSIVO y ZONA: especial $990, épica $2.990, legendaria $69.990
+ * (APOCALIPSIS sigue en APOCALIPSIS_PRICE). La legendaria cuesta 4.500 de dinero virtual (= Caja fuerte, $69.990): así se cumple la regla de precios.
+ */
+export const POWER_CLP: Partial<Record<ItemRarity, number>> = { especial: 990, epica: 2990, legendaria: 69990 };
+export const POWER_LEGENDARY_PRICE = { clp: 69990, price: 4500 } as const;
+const POWER_KINDS: readonly ItemKind[] = ['inferno', 'smash', 'defensive', 'zone'];
+/**
+ * (16-12-2026, usuario) MASCOTAS por rareza: especial $2.990, épica $6.990, legendaria $39.990. Su dinero virtual cumple la regla de precios
+ * (130 = Fajo $2.990; 350 = Maletín $6.990; 2.300: juntarlo cuesta $41.980 o más).
+ */
+export const PET_PRICE: Partial<Record<ItemRarity, { clp: number; price: number }>> = { especial: { clp: 2990, price: 130 }, epica: { clp: 6990, price: 350 }, legendaria: { clp: 39990, price: 2300 } };
+/** (16-12-2026, usuario) DEFENSIVO de MASCOTA: $3.990 (150 de dinero virtual: juntarlo cuesta $4.470 o más) */
+export const PET_DEFENSIVE_PRICE = { clp: 3990, price: 150 } as const;
 export const POWER_PRICE: Record<'inferno' | 'smash' | 'defensive', Partial<Record<ItemRarity, number>>> = {
-  inferno: { especial: 80, epica: EPIC_PRICE, legendaria: LEGENDARY_PRICE.price, apocalipsis: APOCALIPSIS_PRICE.price },
-  smash: { especial: 70, epica: EPIC_PRICE - 10, legendaria: 3000 },
-  defensive: { especial: 70, epica: EPIC_PRICE - 10, legendaria: 3000 },
+  inferno: { especial: 80, epica: EPIC_PRICE, legendaria: POWER_LEGENDARY_PRICE.price, apocalipsis: APOCALIPSIS_PRICE.price },
+  smash: { especial: 70, epica: EPIC_PRICE - 10, legendaria: POWER_LEGENDARY_PRICE.price },
+  defensive: { especial: 70, epica: EPIC_PRICE - 10, legendaria: POWER_LEGENDARY_PRICE.price },
 };
 export const SHOP_ITEMS: ShopItem[] = BASE_ITEMS.map(withRarity).map((it) => {
   const { realMoneyOnly: _r, ...free } = it; // (02-12-2026) ya nada es solo dinero real
   const legend = it.rarity === 'apocalipsis' ? { ...free, ...APOCALIPSIS_PRICE } : it.rarity === 'legendaria' ? { ...free, ...LEGENDARY_PRICE } : it.rarity === 'epica' ? { ...free, price: EPIC_PRICE } : free;
+  if (it.kind === 'mascota') return { ...free, ...(PET_PRICE[it.rarity ?? 'epica'] ?? PET_PRICE.epica!) };
+  if (it.kind === 'defensive' && it.petOnly) return { ...free, ...PET_DEFENSIVE_PRICE };
   const fixed = it.kind === 'inferno' || it.kind === 'smash' || it.kind === 'defensive' ? POWER_PRICE[it.kind][it.rarity ?? 'especial'] : undefined;
-  return fixed === undefined ? legend : { ...legend, price: fixed };
+  const priced = fixed === undefined ? legend : { ...legend, price: fixed };
+  // ULTI, ESPECIAL, DEFENSIVO y ZONA: CLP por rareza (y la legendaria, 4.500 de dinero virtual)
+  if (!POWER_KINDS.includes(it.kind) || it.rarity === 'apocalipsis') return priced;
+  const clp = POWER_CLP[it.rarity ?? 'especial'];
+  if (clp === undefined) return priced;
+  return it.rarity === 'legendaria' ? { ...priced, ...POWER_LEGENDARY_PRICE } : { ...priced, clp };
 });
 function withRarity(it: (typeof BASE_ITEMS)[number]): ShopItem {
   // (03-12-2026, usuario) en la Tienda TODO se puede comprar desde cualquier nivel (antes: el nivel de desbloqueo de su tipo y el de algunos estilos)
@@ -214,6 +239,7 @@ function withRarity(it: (typeof BASE_ITEMS)[number]): ShopItem {
     return { ...base, rarity };
   }
   // (16-11-2026) ESTILOS DE ZONA (decisión del usuario): FUEGO épica, SOMBRA legendaria; las dos, solo dinero real
+  if (it.kind === 'mascota') return { ...base, rarity: MASCOTA_RARITY[it.id.slice('mascota:'.length) as MascotaId] };
   if (it.kind === 'zone') return { ...base, rarity: it.id === 'zone:shadow' || it.id === 'zone:divine' ? ('legendaria' as const) : ('epica' as const) };
   // (14-11-2026) ESPECIAL y DEFENSIVO: todos especiales, menos el DESTELLO (normal)
   // (17-11-2026) COMETA: ÉPICA (solo dinero real)

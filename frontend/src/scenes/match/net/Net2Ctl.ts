@@ -5,6 +5,7 @@
  * que se va / vuelve / pasa a host (net2MateAway, net2Promoted, net2MateBack). Movido tal cual desde MatchScene.ts.
  * NO HACE: la conexión (NetLinkCtl.ts), la red 1v1 (NetRivalCtl.ts, NetRemotePowersCtl.ts), el 2v2 sin red (doubles/DoublesCtl.ts).
  * ESTADO PROPIO (private): net2ServeCache. Siguen en la escena: net2, net2host, net2Rem, net2BotSend, net2MateArmed, net2MateEl…
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): net2MateArmed.
  * ESCRIBE COMPARTIDO: los actores del 2v2 (aliado remoto, rivales), la pelota al llegar un golpe, m.state, m.shot, m.allyRemote.
  * LEE: m.net, m.ally, m.rivalActors, m.ball, m.phase.
  * ETAPA del cuadro: rival y apoyo (net2Tick), enviar (net2SendBots). CICLO: todo el partido 2v2 en red.
@@ -31,6 +32,10 @@ import { type Actor } from '../types';
 
 export class Net2Ctl {
   constructor(private readonly m: MatchScene) {}
+  private _net2MateArmed = false;
+  /** 2v2 online: el COMPAÑERO tiene su ESPECIAL armado (su mismo brillo leve, con el color de su poder) */
+  get net2MateArmed() { return this._net2MateArmed; }
+  setNet2MateArmed(v: typeof this._net2MateArmed) { this._net2MateArmed = v; }
   /** 2v2 online: resultado del azar de quién saca, por número de juego (los dos teléfonos lo calculan igual) */
   private net2ServeCache = { game: -1, host: true };
   /**
@@ -95,11 +100,11 @@ export class Net2Ctl {
       if (isSmashPower(m.data?.element)) this.m.netRivalSmashEl = m.data.element;
       // el compañero armó su ESPECIAL: su brillo leve, con el color de su poder (updateSmashGlow)
       if (actor === this.m.ally) {
-        this.m.net2MateArmed = true;
+        this._net2MateArmed = true;
         this.m.net2MateEl = isSmashPower(m.data?.element) ? m.data.element : 'fire';
       }
     } else if (m.kind === 'smash-disarmed') {
-      if (actor === this.m.ally) this.m.net2MateArmed = false;
+      if (actor === this.m.ally) this._net2MateArmed = false;
     } else if (m.kind === 'emote') {
       // emote del compañero: su globo, con SU cara
       this.m.emotes.showRemote(String(m.data?.kind ?? ''), () => this.m.headPos(actor), typeof m.data?.skin === 'string' ? m.data.skin : this.m.skinOf(actor));
@@ -112,7 +117,7 @@ export class Net2Ctl {
     } else if (m.kind === 'remate-start' || m.kind === 'remate-end') {
       this.net2Remate(actor, m.kind === 'remate-start', m.data);
     } else if (m.kind === 'smash-cine') {
-      if (actor === this.m.ally) this.m.net2MateArmed = false;
+      if (actor === this.m.ally) this._net2MateArmed = false;
       this.net2YieldCine();
       this.m.asBot(actor, () => this.m.netRemotePowers.netRemoteSmashCine(m.data));
     } else if (m.kind === 'inferno-cine') {
@@ -322,7 +327,7 @@ export class Net2Ctl {
    * ULTI se aborta como al cancelarla) y muestra la remota. El anfitrión ignora la del invitado (cineLock en netRemote*), así los dos ven lo mismo.
    */
   net2YieldCine() {
-    if (this.m.net2host || !this.m.cine.active || this.m.netRemoteCine || this.m.legendCtl.legend) return;
+    if (this.m.net2host || !this.m.cine.active || this.m.netRemotePowers.netRemoteCine || this.m.legendCtl.legend) return;
     this.m.diag?.log('cine-yield', { phase: this.m.phase });
     this.m.cine.cancel();
   }
@@ -409,11 +414,11 @@ export class Net2Ctl {
       return;
     }
     // el que golpea está en su cinemática (aquí congelada el mismo tiempo): su golpe se aplica al terminar, una sola vez
-    if (this.m.netRemoteCine) {
+    if (this.m.netRemotePowers.netRemoteCine) {
       // al aplicarlo, la pelota avanza lo que estuvo retenido (la del que golpeó ya va por delante) más lo que tardó en llegar
       const got = performance.now();
       const at = recvAt ?? got;
-      this.m.netDeferred.push(() => this.net2ApplyHit(h, at, heldSec + (performance.now() - got) / 1000));
+      this.m.netRemotePowers.netDeferred.push(() => this.net2ApplyHit(h, at, heldSec + (performance.now() - got) / 1000));
       return;
     }
     this.m.duelCtl.duelAbort('hit');
@@ -455,16 +460,16 @@ export class Net2Ctl {
     const comboPassive = h.combo ? this.m.passiveFor(actor)?.id : undefined;
     if (comboPassive === 'precision') this.m.ball.setComboPrecision(true);
     this.m.ball.setMaxCharge(!!h.shock && !h.power && !h.inferno);
-    if (h.rallyFault) this.m.rallyForcedShot = h.rallyFault;
+    if (h.rallyFault) this.m.hitsCtl.setRallyForcedShot(h.rallyFault);
     this.m.hitsCtl.recordHit(isBot ? 'bot' : 'player', h.defensive);
-    if (this.m.isRemoteMaxSide(h)) this.m.returnShove = { receiver: isBot ? 'player' : 'bot', extraMs: 0 };
+    if (this.m.isRemoteMaxSide(h)) this.m.zoneCtl.setReturnShove({ receiver: isBot ? 'player' : 'bot', extraMs: 0 });
     this.m.state.setBounces(0, 'net2ApplyHit');
     this.m.state.setPhase('rally', 'net2ApplyHit');
     let fx: number;
     if (h.kind === 'serve') {
       this.m.state.setServing(true, 'net2ApplyHit');
-      this.m.serveLet = false;
-      this.m.serveNetLoss = false;
+      this.m.serveFlow.setServeLet(false);
+      this.m.serveFlow.setServeNetLoss(false);
       this.m.serveCtl.state = 'SERVE_RESULT';
       this.m.serveFlow.hideServeHint();
       this.m.serveAim.setVisible(false);
@@ -490,15 +495,14 @@ export class Net2Ctl {
     }
     if (h.combo) this.m.remoteComboCtl.netComboHitFx(actor, h, fx);
     const fxEl = h.inferno ? elUlti : h.power ? elSmash : undefined;
-    if (h.defensive && !h.power && !h.inferno) this.m.defensiveFxUntil = this.m.time.now + 1500;
+    if (h.defensive && !h.power && !h.inferno) this.m.hitFxCtl.setDefensiveFxUntil(this.m.time.now + 1500);
     if (fx >= 0) this.m.hitFxCtl.hitFxAt(fx, h.ball.x, h.ball.y, h.ball.z, h.power || h.inferno, 0.15, !!h.inferno, fxEl, h.kind === 'serve' ? 'ball-saque-1' : h.combo ? 'disparo' : undefined, !!h.chargePerfect); // COMBO en red: disparo
     if (fx >= 0 && h.kind === 'serve' && h.serveExact) this.m.time.delayedCall(fx, () => this.m.hitFxCtl.powerServeFx(h.ball.x, h.ball.y, h.ball.z, actor === this.m.ally)); // saque EXACTO
     if (h.inferno) {
       // ULTI: esfera de fuego en vuelo, explosión, sacudida y sonido (los mismos que ve quien la lanza)
-      this.m.shot.infernoFlight = true;
-      this.m.shot.infernoBounced = false;
+      this.m.shot.launchInfernoBall();
       this.m.ball.quietFx = true;
-      this.m.shot.infernoEl = elUlti;
+      this.m.shot.setInfernoEl(elUlti);
       this.m.fire.setElement(elUlti);
       const b = project(s.x, s.y, s.z);
       infernoImpactFx(this.m, b.sx, b.sy, b.s, elUlti);

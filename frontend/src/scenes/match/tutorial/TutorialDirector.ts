@@ -812,7 +812,7 @@ export class TutorialDirector implements TutorialHooks {
       // PRUEBA del COMBO rival: mismo arranque (peloteo automático), pero el rival usa el COMBO elegido
       if (tutFlags.rivalComboTest) {
         this.m.rivalComboTest = tutFlags.rivalComboTest;
-        this.m.rivalComboArmed = true;
+        this.m.remoteComboCtl.setRivalComboArmed(true);
         tutFlags.rivalComboTest = null;
         this.m.rivalTestPending = true;
         this.l9c.g9cSkipPending = true;
@@ -867,7 +867,7 @@ export class TutorialDirector implements TutorialHooks {
     return this.l9.g9Point() && (this.l9.g9St === 'serve' || this.l9.g9St === 'feed') && !this.m.inferno.armed;
   }
   readyPoseHeld() {
-    return this.l9.g9Point() && this.l9.g9HeldBall && this.l9.g9St === 'racket' && !this.m.smashArmed;
+    return this.l9.g9Point() && this.l9.g9HeldBall && this.l9.g9St === 'racket' && !this.m.smashImpact.smashArmed;
   }
   botWaitsForPlayer() {
     return this.l9.g9Point() && !this.l9.g9RacketChase();

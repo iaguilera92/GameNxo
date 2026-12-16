@@ -12,9 +12,11 @@ import type Phaser from 'phaser';
 import { queueAutoReport } from '../ui/BugReportDialog';
 
 const LOG_KEY = 'gamenxo.crashlog';
-const FROZEN_MS = 6000;
-const BLACK_MS = 8000;
-const LOAD_MS = 20000;
+// (16-12-2026, usuario: salía "se trabó" mientras el partido aún cargaba y con SEGUIR ESPERANDO seguía bien) más margen:
+// un teléfono lento puede tardar en subir texturas y cargar personajes. La carga solo cuenta si su progreso NO avanza.
+const FROZEN_MS = 15000;
+const BLACK_MS = 20000;
+const LOAD_MS = 45000;
 /** como mucho estos reportes automáticos por sesión de la app (sin inundar el servidor) */
 const MAX_REPORTS = 6;
 
@@ -214,6 +216,8 @@ export function installCrashWatch(game: Phaser.Game) {
   let lastFrameAt = performance.now();
   let blackSince = 0;
   const loadingSince = new Map<string, number>();
+  /** último progreso visto de cada escena que carga: si avanza, el reloj de la carga vuelve a empezar */
+  const loadingProgress = new Map<string, number>();
   setInterval(() => {
     const now = performance.now();
     const visible = typeof document === 'undefined' || document.visibilityState === 'visible';
@@ -221,6 +225,7 @@ export function installCrashWatch(game: Phaser.Game) {
       lastFrameAt = now;
       blackSince = 0;
       loadingSince.clear();
+      loadingProgress.clear();
       return;
     }
     // 1) el bucle no avanza
@@ -241,7 +246,8 @@ export function installCrashWatch(game: Phaser.Game) {
     } catch {
       return;
     }
-    const shown = scenes.some((s) => s.sys.isActive() && s.sys.isVisible());
+    // una escena que está cargando (Phaser.Scenes.LOADING = 3) no es pantalla negra: es la carga (la vigila el punto de abajo)
+    const shown = scenes.some((s) => (s.sys.isActive() && s.sys.isVisible()) || s.sys.settings.status === 3);
     if (shown) blackSince = 0;
     else if (!blackSince) blackSince = now;
     else if (now - blackSince > BLACK_MS) {
@@ -253,13 +259,18 @@ export function installCrashWatch(game: Phaser.Game) {
       const key = s.sys.settings.key;
       // Phaser.Scenes.LOADING = 3
       if (s.sys.settings.status === 3) {
-        const t0 = loadingSince.get(key) ?? now;
+        const prog = s.load.progress ?? 0;
+        const t0 = loadingProgress.get(key) !== prog ? now : loadingSince.get(key) ?? now; // avanza: el reloj vuelve a empezar
+        loadingProgress.set(key, prog);
         loadingSince.set(key, t0);
         if (now - t0 > LOAD_MS) {
-          crashReport('carga', `${key} cargando ${Math.round((now - t0) / 1000)} s (${Math.round((s.load.progress ?? 0) * 100)} %)`);
+          crashReport('carga', `${key} sin avanzar ${Math.round((now - t0) / 1000)} s (${Math.round(prog * 100)} %)`);
           showStuck('carga');
         }
-      } else loadingSince.delete(key);
+      } else {
+        loadingSince.delete(key);
+        loadingProgress.delete(key);
+      }
     }
   }, 2000);
 }

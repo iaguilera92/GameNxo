@@ -6,6 +6,7 @@
  * NO HACE: la conexión (NetLinkCtl.ts), su golpe normal (NetRivalCtl.ts), su COMBO (combo/RemoteComboCtl.ts), su ULTI y otros poderes
  * grandes (powers/: netRemote* de cada uno), el 2v2 en red (Net2Ctl.ts).
  * ESTADO PROPIO (private): netRemateLabel, netRemateCz. Siguen en la escena: netBotFly, netRemoteCine, netDeferred, netRemate*…
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): netDeferred, netRemoteCine.
  * ESCRIBE COMPARTIDO: m.bot durante sus poderes, m.netBotFly, m.netRemoteCine, m.netDeferred, m.netRemate*, la cámara y efectos.
  * LEE: m.net, m.ball, m.player, m.phase.
  * ETAPA del cuadro: rival (netBotFlyTick y el remate); lo demás llega por mensajes. CICLO: por poder.
@@ -37,6 +38,14 @@ import { Y_MIN, Y_MAX } from '../lane';
 
 export class NetRemotePowersCtl {
   constructor(private readonly m: MatchScene) {}
+  private _netDeferred: Array<() => void> = [];
+  /** avisos del rival que llegaron durante su cinemática: se aplican, en orden, cuando termina */
+  get netDeferred() { return this._netDeferred; }
+  setNetDeferred(v: typeof this._netDeferred) { this._netDeferred = v; }
+  private _netRemoteCine = false;
+  /** cinemática del rival en curso (SMASH / INFERNO vista desde este teléfono): su golpe llegará al terminar */
+  get netRemoteCine() { return this._netRemoteCine; }
+  setNetRemoteCine(v: typeof this._netRemoteCine) { this._netRemoteCine = v; }
   /** texto REMATE del rival en red (se quita cuando golpea) */
   private netRemateLabel: Phaser.GameObjects.Text | null = null;
   /**
@@ -116,8 +125,8 @@ export class NetRemotePowersCtl {
       const side = -Math.sign(Number(d.side) || 1); // su derecha es nuestra izquierda
       const to = this.netBotPos(d.tx, d.ty) ?? pos;
       this.netBotSnap(pos);
-      this.m.netDeferred = [];
-      this.m.netRemoteCine = true;
+      this._netDeferred = [];
+      this._netRemoteCine = true;
       this.m.legendCtl.legendFade = false;
       bt.ch.facing = side;
       if (!bt.ch.lunge(side)) bt.ch.swing();
@@ -416,9 +425,9 @@ export class NetRemotePowersCtl {
    * ella (su golpe incluido). `drop` = cancelada (cambio de escena): se descartan.
    */
   netEndRemoteCine(drop = false) {
-    this.m.netRemoteCine = false;
-    const todo = this.m.netDeferred;
-    this.m.netDeferred = [];
+    this._netRemoteCine = false;
+    const todo = this.netDeferred;
+    this._netDeferred = [];
     if (!drop) for (const f of todo) f();
   }
   consumeRemoteFlashSwing(actor: Actor, hit: HitMsg): boolean {
@@ -447,8 +456,8 @@ export class NetRemotePowersCtl {
     this.netPlaceRemote(bt, pos.x, pos.y, true);
     bt.ch.setMoving(false, 0);
     bt.ch.setCharging(false);
-    this.m.rivalChargeT = 0; // la escena se congela: su brillo de carga se apaga ya (netBotTick no corre durante la cinemática)
-    this.m.rivalChargeFx(0);
+    this.m.chargeCtl.setRivalChargeT(0); // la escena se congela: su brillo de carga se apaga ya (netBotTick no corre durante la cinemática)
+    this.m.chargeCtl.rivalChargeFx(0);
     this.m.rivalChargeSprite.hide();
     this.m.view.renderActors(); // la escena queda congelada: se dibuja ya en su sitio
   }
@@ -464,8 +473,8 @@ export class NetRemotePowersCtl {
     if (!pos) return;
     const bt = this.m.bot;
     this.netBotSnap(pos);
-    this.m.netDeferred = [];
-    this.m.netRemoteCine = true;
+    this._netDeferred = [];
+    this._netRemoteCine = true;
     const overhead = d?.overhead === true;
     const alternate = typeof d?.alternateForehand === 'boolean' ? d.alternateForehand : undefined;
     const lead = bt.ch.swing(true, overhead, overhead, false, true, false, true, alternate);
@@ -505,8 +514,7 @@ export class NetRemotePowersCtl {
       return;
     }
     // la bola de fuego desaparece en el impacto (como fireImpact)
-    this.m.shot.infernoFlight = false;
-    this.m.shot.infernoBounced = true;
+    this.m.shot.endInfernoBall();
     this.m.ball.quietFx = false;
     this.m.fire.clear();
     const feet = project(b.x, b.y);

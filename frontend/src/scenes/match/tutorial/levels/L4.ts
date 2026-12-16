@@ -105,14 +105,14 @@ export class L4 {
     this.m.player.ch.setCharging(false); // suelta la pose de carga: el golpe sigue desde ahí
     for (const sp of spritesIn(this.m.player.ch)) if (sp.anims?.isPaused) sp.anims.resume();
     // armado directo (sin las reglas del saque y su resto): sale su golpe ya
-    this.m.smashArmed = true;
+    this.m.smashImpact.setSmashArmed(true);
     this.m.smashBtn.setArmed(true);
     // los mismos sonidos que al armar el ESPECIAL (activateSmash): el de CARGANDO hasta el golpe
-    this.m.smashSnd?.destroy();
-    this.m.smashSnd = null;
+    this.m.smashImpact.smashSnd?.destroy();
+    this.m.smashImpact.setSmashSnd(null);
     if (this.m.cache.audio.exists('cargando')) {
-      this.m.smashSnd = this.m.sound.add('cargando', { volume: 0.7 });
-      this.m.smashSnd.play();
+      this.m.smashImpact.setSmashSnd(this.m.sound.add('cargando', { volume: 0.7 }));
+      this.m.smashImpact.smashSnd?.play();
     }
     this.g4St = 'cine';
     Object.assign(this.m.ball.s, this.g4Hold);
@@ -331,7 +331,7 @@ export class L4 {
         this.m.ball.setMaxCharge(true);
         this.m.maxLob = { hitter: 'player' };
         this.m.maxLobWide = false;
-        this.m.missionShot = 'maxLob';
+        this.m.hitsCtl.setMissionShot('maxLob');
         const hh = this.m.headPos(this.m.player);
         this.m.popText(hh.x, hh.y - 10, '¡GLOBO!', '#ffe680', 30);
         this.m.tutMission('tChargedLob');

@@ -1,0 +1,14 @@
+{
+  "file": "assets/ambientes/diamante-recogepelotas-accion.webp",
+  "cell": {
+    "w": 77,
+    "h": 132
+  },
+  "rows": 2,
+  "frames": 8,
+  "feetPad": 2,
+  "heights": [
+    110,
+    109
+  ]
+}

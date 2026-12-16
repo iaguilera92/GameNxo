@@ -1,0 +1,7 @@
+{
+  "ambiente": "ambiente-diamante",
+  "spritesReservados": 2,
+  "ubicacion": "fila frontal de la grada, detrás del muro de pista",
+  "distribucion": ["izquierda", "derecha"],
+  "nota": "Colocar los dos sprites separados; no deben quedar juntos. El resto de los asientos permanece ocupado por público tipo sprite."
+}

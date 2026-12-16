@@ -13,7 +13,10 @@ import { FONT } from '../ui/theme';
  */
 export const INTRO = {
   /** vista lejana intermedia: deja ver el ambiente alrededor, pero no todo su ancho */
-  zoomFrom: 0.72,
+  // (16-12-2026, usuario: "tenemos más ambiente") 0,72 -> 0,6: arranca más lejos (sin dejar ver el borde lateral del ambiente: frame)
+  zoomFrom: 0.6,
+  /** (16-12-2026, usuario) oscurecido de arriba y de abajo a la MITAD de lo que se veía (0,5 = la mitad del alto oscuro al empezar) */
+  vigK: 0.5,
   /** relativo al zoom de juego (VIEW.CAM_ZOOM): la cámara termina EXACTAMENTE en el encuadre de juego (sin salto) */
   /** desplazamiento vertical inicial de la cámara (px de mundo; positivo = mira más abajo, oculta el borde superior) */
   // (21-11-2026, usuario) SIN elevación: el mapa ya no empieza abajo y sube; arranca LEJOS y QUIETO y solo se acerca (zoom)
@@ -38,7 +41,7 @@ export const INTRO = {
  * `holdHud` (04-12-2026, usuario: aviso del 2v2 del nivel 11): el HUD (marcador, joystick, botones) sigue oculto al terminar;
  * `onDone` recibe `showHud(ms)` para mostrarlo cuando toque.
  */
-export function playMatchIntro(scene: Phaser.Scene, footer: number, onDone: (showHud: (ms: number) => void) => void, opts: { holdHud?: boolean } = {}) {
+export function playMatchIntro(scene: Phaser.Scene, footer: number, onDone: (showHud: (ms: number) => void) => void, opts: { holdHud?: boolean; frame?: { cx: number; cy: number; w: number; h: number } | null } = {}) {
   const cam = scene.cameras.main;
   const W = scene.scale.width;
   const H = scene.scale.height;
@@ -59,7 +62,9 @@ export function playMatchIntro(scene: Phaser.Scene, footer: number, onDone: (sho
   const baseX = cam.scrollX;
   const baseY = cam.scrollY;
   const baseZoom = cam.zoom; // zoom de juego (no 1): antes terminaba en 1 y al empezar saltaba al real
-  const zoomFrom = baseZoom * INTRO.zoomFrom;
+  const fr = opts.frame;
+  // nunca más lejos de lo que cubre el ANCHO de la imagen del ambiente (si no, se verían sus bordes)
+  const zoomFrom = fr ? Math.max(baseZoom * INTRO.zoomFrom, cam.width / fr.w) : baseZoom * INTRO.zoomFrom;
   const centerX = baseX + cam.width / 2;
   const centerY = baseY + cam.height / 2;
   cam.setZoom(zoomFrom);
@@ -91,14 +96,23 @@ export function playMatchIntro(scene: Phaser.Scene, footer: number, onDone: (sho
     .setDepth(8000);
   // viñeta superior EN EL MUNDO: oscurece el cielo y esconde el borde del fondo mientras la cámara está lejos
   const vig = scene.add.graphics().setDepth(8000);
-  vig.fillStyle(0x02060f, 1).fillRect(-2000, -2000, 5000, 2000 + INTRO.vigSolidTo);
-  vig.fillGradientStyle(0x02060f, 0x02060f, 0x02060f, 0x02060f, 1, 1, 0, 0).fillRect(-2000, INTRO.vigSolidTo, 5000, INTRO.vigFadeTo - INTRO.vigSolidTo);
+  // (16-12-2026) el alto oscuro que se ve al empezar, a la mitad (vigK); lo opaco sigue tapando lo que queda fuera de la imagen del ambiente
+  const visTop = centerY - cam.height / (2 * zoomFrom);
+  const visBot = centerY + cam.height / (2 * zoomFrom);
+  const imgTop = fr ? fr.cy - fr.h / 2 : -Infinity;
+  const imgBot = fr ? fr.cy + fr.h / 2 : Infinity;
+  const solidTo = Math.max(visTop + (INTRO.vigSolidTo - visTop) * INTRO.vigK, imgTop);
+  const fadeTo = Math.max(visTop + (INTRO.vigFadeTo - visTop) * INTRO.vigK, solidTo + 60);
+  const botSolid = Math.min(visBot - (visBot - INTRO.vigBottomSolid) * INTRO.vigK, imgBot);
+  const botFrom = Math.min(visBot - (visBot - INTRO.vigBottomFrom) * INTRO.vigK, botSolid - 60);
+  vig.fillStyle(0x02060f, 1).fillRect(-2000, solidTo - 4000, 5000, 4000);
+  vig.fillGradientStyle(0x02060f, 0x02060f, 0x02060f, 0x02060f, 1, 1, 0, 0).fillRect(-2000, solidTo, 5000, fadeTo - solidTo);
   // y abajo (bajo la cancha termina el fondo): (21-11-2026, usuario) del MISMO color que el ambiente (el del pie, tras los botones) que se va oscureciendo
   // hacia abajo, sin llegar al negro
   const foot = Phaser.Display.Color.IntegerToColor(footer); // (22-11-2026) el pie del ambiente (SHARED_FOOTER o el suyo)
   const footDark = Phaser.Display.Color.GetColor(Math.round(foot.red * 0.5), Math.round(foot.green * 0.5), Math.round(foot.blue * 0.5));
-  vig.fillGradientStyle(footer, footer, footDark, footDark, 0, 0, 1, 1).fillRect(-2000, INTRO.vigBottomFrom, 5000, INTRO.vigBottomSolid - INTRO.vigBottomFrom);
-  vig.fillStyle(footDark, 1).fillRect(-2000, INTRO.vigBottomSolid, 5000, 2000);
+  vig.fillGradientStyle(footer, footer, footDark, footDark, 0, 0, 1, 1).fillRect(-2000, botFrom, 5000, botSolid - botFrom);
+  vig.fillStyle(footDark, 1).fillRect(-2000, botSolid, 5000, 4000);
 
   // texto INICIO
   const cy = H * 0.4;

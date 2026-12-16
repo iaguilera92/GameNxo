@@ -6,6 +6,7 @@
  * NO HACE: la pausa del COMBO en sí (ComboCtl.startComboPause, que usa también el bot), la pose de AGILIDAD del rival (RivalAgilityCtl.ts),
  * el tiro del bot (applyBotShot sigue en la escena).
  * ESTADO PROPIO (private): botDiveTo, remoteComboFx. Siguen en la escena: remoteComboUntil, remoteComboActor, remoteComboFrozen, botCombos…
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): rivalComboArmed.
  * ESCRIBE COMPARTIDO: m.comboPause (por ComboCtl), m.remoteCombo*, m.rivalSpinAim, m.botComboSlowUntil, m.rivalSpinCamOut, el realce y la
  * interfaz por el árbitro (ui.set / release remoteCombo).
  * LEE: m.bot, m.ball, m.net, m.phase, m.botCombos.
@@ -28,13 +29,16 @@ import { spritesIn } from '../../../fx/SmashCinematic';
 import { type HitMsg } from '../../../net/protocol';
 import { mirrorX } from '../../../net/mirror';
 import { sfx } from '../../../fx/sfx';
-import { COMBO_AGILITY_SFX_MIN_MS, LAT_C, clamp, NET_ZONE_X, BOT_COMBO_RECOVER_MS, SPIN_COMBO, STRENGTH_COMBO, AGILITY_COMBO_HOLD_MS, RIVAL_COMBO_FIGURE_MS, RIVAL_COMBO_STAR_MS, RIVAL_AGILITY_STAR_MS } from '../constants';
+import { COMBO_AGILITY_SFX_MIN_MS, LAT_C, clamp, NET_ZONE_X, BOT_COMBO_RECOVER_MS, SPIN_COMBO, STRENGTH_COMBO, AGILITY_COMBO_HOLD_MS, RIVAL_COMBO_FIGURE_MS, RIVAL_COMBO_STAR_MS, RIVAL_AGILITY_STAR_MS, RIVAL_AGILITY_NET_GAP } from '../constants';
 import { type Actor } from '../types';
 import { HALF_W, Y_MIN, Y_MAX } from '../lane';
 import { tutFlags } from '../tutorial/tutFlags';
 
 export class RemoteComboCtl {
   constructor(private readonly m: MatchScene) {}
+  private _rivalComboArmed = false;
+  get rivalComboArmed() { return this._rivalComboArmed; }
+  setRivalComboArmed(v: typeof this._rivalComboArmed) { this._rivalComboArmed = v; }
 
   /** estirada del COMBO de AGILIDAD del bot: de dónde sale y a dónde llega (lo usa startBotCombo) */
   private botDiveTo: { x0: number; y0: number; tx: number; ty: number } | null = null;
@@ -43,7 +47,7 @@ export class RemoteComboCtl {
 
   readyBotCombo(actor: Actor): ComboKind | undefined {
     // PRUEBA del nivel 9: el rival usa el COMBO elegido en su próximo golpe (sin barra, también en el P1 guiado)
-    if (actor === this.m.bot && this.m.rivalComboArmed && this.m.rivalComboTest) return this.m.rivalComboTest;
+    if (actor === this.m.bot && this.rivalComboArmed && this.m.rivalComboTest) return this.m.rivalComboTest;
     if (this.m.tut.comboLesson()) return;
     if (this.m.duel) return; // DUELO RED: el bot no usa su COMBO (tú tampoco puedes)
     const state = this.m.botCombos.get(actor);
@@ -235,7 +239,8 @@ export class RemoteComboCtl {
     if (this.readyBotCombo(bt) !== 'agility') return false;
     if (!this.m.inReach(bt, s, LUNGE_RANGE * 1.6, LUNGE_MAX_Z, true)) return false;
     const side = s.y > bt.y ? 1 : -1;
-    this.botDiveTo = { x0: bt.x, y0: bt.y, tx: s.x - bt.dir * 12, ty: clamp(s.y - side * 26, Y_MIN, Y_MAX) };
+    // (16-12-2026, usuario) no se lanza hasta la red: como mucho hasta RIVAL_AGILITY_NET_GAP de ella
+    this.botDiveTo = { x0: bt.x, y0: bt.y, tx: Math.max(s.x - bt.dir * 12, NET_X + RIVAL_AGILITY_NET_GAP), ty: clamp(s.y - side * 26, Y_MIN, Y_MAX) };
     this.m.botDriver.botHit();
     if ((this.m.comboPause as MatchScene['comboPause'])?.actor !== bt) {
       this.botDiveTo = null;
@@ -252,7 +257,7 @@ export class RemoteComboCtl {
     const bt = this.m.bot;
     if (this.m.net || this.m.doubles || this.m.phase !== 'rally' || this.m.lastHitter === 'bot' || this.m.starGlows.has(bt)) return;
     if (this.m.duel) return; // en DUELO RED no se activa el COMBO (como el tuyo: comboCanTap)
-    if (this.m.tut.comboLesson() && !this.m.rivalComboArmed) return;
+    if (this.m.tut.comboLesson() && !this.rivalComboArmed) return;
     if (!this.readyBotCombo(bt)) return;
     const key = `${this.m.score.played}-${this.m.shotsThisPoint}`;
     if (this.m.rivalCueKey === key) return;
@@ -267,7 +272,7 @@ export class RemoteComboCtl {
   releaseBotCombo(actor: Actor, kind: ComboKind, shot: ReturnType<BotBrain['planShot']>, target?: PrecisionTarget): ReturnType<BotBrain['planShot']> {
     const state = this.m.botCombos.get(actor);
     if (state) this.m.botCombos.set(actor, consumeCombo(state));
-    if (actor === this.m.bot) this.m.rivalComboArmed = false; // la prueba del COMBO rival ya salió
+    if (actor === this.m.bot) this._rivalComboArmed = false; // la prueba del COMBO rival ya salió
     this.m.stopStarGlow(actor);
     const effectiveness = COMBO.effectiveness(0);
     if (kind === 'resistance') {

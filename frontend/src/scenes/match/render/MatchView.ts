@@ -2,6 +2,7 @@
  * TEMA: el dibujo del partido que no es interfaz: la cancha y el ambiente (drawCourt, launchBird, setAmbientPaused, renderZoneFx)
  * y los personajes y mascotas (renderActors, renderActorPose, actorPoseBoost, actorProjection, snapVisFrom, snapVisRest, runDust,
  * addPetFollow, renderPet, renderPetFollower, petCelebrateMatch). Movido tal cual desde MatchScene.ts.
+ *       Además: la CÁMARA del cuadro (etapa 'camara' #19: stageCamera) y la viñeta del globo (makeVignette).
  * NO HACE: la interfaz (ui/: marcador, botones, joystick), la lógica de movimiento de los actores.
  * ESTADO PROPIO (private): birdPerch. Siguen en la escena: pets, backWall, netView, ambienteKey, spectators*…
  * ESCRIBE COMPARTIDO: solo dibujo (sprites, sombras, mascotas, polvo, fondo).
@@ -25,9 +26,14 @@ import { startSpectators } from '../../../fx/spectators';
 import { ZoneFx } from '../../../fx/ZoneFx';
 import { placeActor } from '../../../fx/actorPose';
 import { wallForAmbiente, wallFromArt } from '../../../logic/BackWall';
-import { SNAP_VIS_MAX_MS, PET_SURPRISE_HOLD_FRAME, PET_SURPRISE_LEAD_MS, LAT_C, P_X, B_X, MAT_ALLY_NET_SCALE, clamp, PET_SIDE_Y, PET_VICTORY_SIDE_Y, PET_MATCH_K, PET_MATCH_H, PET_FRAME_VIS_H, PET_RUN_K, PET_RUN_FEET, RIVAL_SIZE_K } from '../constants';
+import { SNAP_VIS_MAX_MS, PET_SURPRISE_HOLD_FRAME, PET_SURPRISE_LEAD_MS, LAT_C, P_X, B_X, MAT_ALLY_NET_SCALE, clamp, PET_SIDE_Y, PET_VICTORY_SIDE_Y, PET_MATCH_K, PET_MATCH_H, PET_FRAME_VIS_H, PET_RUN_K, PET_RUN_FEET, RIVAL_SIZE_K, PET_STILL_K } from '../constants';
 import { type Actor, type PetFollow } from '../types';
 import { Y_MIN, Y_MAX } from '../lane';
+import { LOB_SMASH } from '../../../logic/LobSmash';
+import { SLOWMO } from '../../../logic/DefensiveMoves';
+import { NET_DUEL } from '../../../logic/NetDuel';
+import { MAX_LOB } from '../constants';
+import { type Frame } from '../frame';
 
 export class MatchView {
   constructor(private readonly m: MatchScene) {}
@@ -182,7 +188,9 @@ export class MatchView {
     this.m.spectatorsServe = spectators?.serve ?? null;
     if (drawn) startAmbientLights(this.m, drawn.key, drawn.img, this.m.ambientClock); // farol que parpadea (ambiente-1)
     if (drawn?.key === 'ambiente-4') startSnowFall(this.m, drawn.img, this.m.ambientClock);
-    this.m.backWall = wallForAmbiente(drawn?.key ?? null, drawn ? wallFromArt(project, LAT_C, drawn.wallAtY, drawn.padPx, drawn.fencePx, VIEW.Z_K) : { x: ax1, padZ: WALL_Z, fenceZ: WALL_Z });
+    const wall = wallForAmbiente(drawn?.key ?? null, drawn ? wallFromArt(project, LAT_C, drawn.wallAtY, drawn.padPx, drawn.fencePx, VIEW.Z_K) : { x: ax1, padZ: WALL_Z, fenceZ: WALL_Z });
+    // En Diamante la pared detiene la pelota al contacto; no hay rebote visual.
+    this.m.backWall = drawn?.key === 'ambiente-diamante' && wall ? { ...wall, restitution: 0, fenceRestitution: 0 } : wall;
     if (!drawn) {
       const BX = -1000;
       const BY = -700; // incluye el cielo de arriba: al alejar la cámara (globo) no queda franja negra
@@ -281,10 +289,11 @@ export class MatchView {
 
   actorProjection(a: Actor, z = 0) {
     const p = project(a.x, a.y, z);
-    if (a === this.m.ally && a.ch.skinId === 'mat') {
-      // Suaviza la reducción cerca de la red, conservando la perspectiva y los tamaños de las hojas.
-      p.s += Math.max(0, MAT_ALLY_NET_SCALE - p.s) * 0.65;
-    }
+    const mine = a === this.m.player || a === this.m.ally;
+    // (16-12-2026, usuario) Mat (tuyo o aliado): suaviza la reducción cerca de la red, conservando la perspectiva y los tamaños de las hojas
+    if (mine && a.ch.skinId === 'mat') p.s += Math.max(0, MAT_ALLY_NET_SCALE - p.s) * 0.65;
+    // (16-12-2026, usuario: "no puede quedar más chico que el rival") tu lado nunca se dibuja más chico que el rival (con su RIVAL_SIZE_K)
+    if (mine && !this.m.bot.vanished) p.s = Math.max(p.s, project(this.m.bot.x, this.m.bot.y).s * RIVAL_SIZE_K);
     return p;
   }
 
@@ -379,6 +388,18 @@ export class MatchView {
 
   renderPet(p: PetFollow) {
     const pet = p.spr;
+    // (16-12-2026, usuario) DEFENSIVO SAMURAI: la mascota se queda QUIETA y con su cuadro congelado mientras dura (como el resto del partido)
+    if (this.m.samuraiCtl.flashCineActive) {
+      if (!p.flashFrozen) {
+        p.flashFrozen = true;
+        pet.anims.pause();
+      }
+      return;
+    }
+    if (p.flashFrozen) {
+      p.flashFrozen = false;
+      pet.anims.resume();
+    }
     const pos = p.pos;
     const mine = p.who === 'player';
     const pl = mine ? this.m.player : this.m.bot;
@@ -482,7 +503,7 @@ export class MatchView {
     const runK = p.id === 'flaca' || p.id === 'gorda' ? PET_RUN_K[p.id] : PET_RUN_K.perro;
     pet.setPosition(to.sx + roceX, to.sy + 2 - bodyH * 0.11 * salto)
       .setOrigin(0.5, running ? PET_RUN_FEET : 1)
-      .setScale(petScale * (running ? runK : 1))
+      .setScale(petScale * (running ? runK : PET_STILL_K[p.id] ?? 1))
       .setDepth(carino ? Math.max(to.sy + petBoost, pl.ch.depth) + 0.1 : to.sy - 1 + petBoost)
       .setVisible(petOn);
     // ATURDIDO: tu mascota (y su sombra) se ven NÍTIDAS como tu personaje, no bajo la niebla (stunFog.keepSharp; se registra una vez)
@@ -510,7 +531,89 @@ export class MatchView {
     this.m.dizzy.setVisible(!this.m.tut.dizzyHidden() && this.m.bot.stun > 0 && !this.m.bot.launched && !this.m.bot.ch.stunStarsDrawn && !this.m.bot.ch.pickingUp && !(this.m.bot.softUntil && this.m.time.now < this.m.bot.softUntil)).setPosition(h.x, h.y);
     const hp = this.m.headPos(this.m.player);
     // solo el aturdido del SMASH (la estirada también usa stun, sin estrellas)
-    this.m.dizzyP.setVisible(this.m.player.stun > 0 && !this.m.player.launched && this.m.playerDizzy).setPosition(hp.x, hp.y);
-    if (this.m.player.stun <= 0) this.m.playerDizzy = false;
+    this.m.dizzyP.setVisible(this.m.player.stun > 0 && !this.m.player.launched && this.m.smashImpact.playerDizzy).setPosition(hp.x, hp.y);
+    if (this.m.player.stun <= 0) this.m.smashImpact.setPlayerDizzy(false);
+  }
+  private maxLobK = 0;
+
+  /** etapa 'camara' — A.3 #19: cámara */
+  stageCamera(f: Frame): 'stop' | void {
+    const { dt, insideLob } = f;
+    const lob = f.lob!; // la pone 'globo', que corre antes en el mismo cuadro
+    const pl = f.pl;
+    // cámara: sigue un poco al jugador en lateral (tipo Mario Tennis)
+    const cam = this.m.cameras.main;
+    const pp = project(pl.x, pl.y);
+    f.pp = pp;
+    const target = this.m.baseScrollX + (pp.sx - VIEW.W / 2) * VIEW.FOLLOW;
+    // Durante la intro mantener la cámara centrada: al seguir lateralmente al jugador se descubre el relleno oscuro del costado,
+    // especialmente en 2v2. El seguimiento empieza al terminar el acercamiento y comenzar el punto.
+    if (this.m.phase !== 'over' && this.m.phase !== 'intro') cam.scrollX += (target - cam.scrollX) * Math.min(1, dt * 5); // terminado el partido la cámara queda al centro (finale)
+
+    // globo hacia el jugador y él dentro del círculo: zoom suave hacia él (el HUD va en otra cámara y no se mueve).
+    // Al golpear (el globo deja de estar activo) o al salir del círculo, vuelve al encuadre normal.
+    // Solo cuando recibe el JUGADOR: si el globo es para el rival no hay zoom.
+    if (this.m.phase !== 'intro' && this.m.phase !== 'over') {
+      const want = lob.active && lob.receiver === 'player' && insideLob ? 1 : 0;
+      const rate = want > this.m.lobZoomK ? LOB_SMASH.zoomIn : LOB_SMASH.zoomOut;
+      this.m.lobZoomK += (want - this.m.lobZoomK) * Math.min(1, dt * rate);
+      if (this.m.lobZoomK < 0.002) this.m.lobZoomK = 0;
+      const k = this.m.lobZoomK;
+      // toma especial: más cerca, encuadre bajo (los pies al centro: red y rival "por encima") y viñeta, sin girar la
+      // cámara. Todo escala con k y vuelve a cero al golpear / salir.
+      const ease = k * k * (3 - 2 * k);
+      // GLOBO DISPARADO en vuelo: la cámara se aleja un poco para ver la trayectoria (vuelve al botar / devolverse)
+      const ml = this.m.maxLob;
+      if (ml && (this.m.lastHitter !== ml.hitter || this.m.bounces > 0 || this.m.phase !== 'rally')) this.m.maxLob = null;
+      // COMBO de EFECTO: la cámara se aleja como en el GLOBO DISPARADO mientras vuela (hasta que bota o la devuelven)
+      if (this.m.spinCamOut && (this.m.lastHitter !== 'player' || this.m.bounces > 0 || this.m.phase !== 'rally')) this.m.spinCamOut = false;
+      // (usuario) COMBO de EFECTO del RIVAL: igual, hasta que bota o la devuelves
+      if (this.m.rivalSpinCamOut && (this.m.lastHitter !== 'bot' || this.m.bounces > 0 || this.m.phase !== 'rally')) this.m.rivalSpinCamOut = false;
+      const wantOut = this.m.maxLob || this.m.spinCamOut || this.m.rivalSpinCamOut ? 1 : 0;
+      this.maxLobK += (wantOut - this.maxLobK) * Math.min(1, dt * (wantOut ? 3.5 : 2.5));
+      if (this.maxLobK < 0.002) {
+        this.maxLobK = 0;
+        this.m.maxLobWide = false;
+      }
+      const out = this.maxLobK * this.maxLobK * (3 - 2 * this.maxLobK);
+      // DUELO RED: la cámara que se acercó a la red se suelta sola (y se funde con el alejamiento del GLOBO DISPARADO)
+      this.m.duelCtl.duelHudSync(dt);
+      if (!this.m.duel) {
+        this.m.duelCamK += (0 - this.m.duelCamK) * Math.min(1, dt * NET_DUEL.camRelease);
+        if (this.m.duelCamK < 0.002) this.m.duelCamK = 0;
+      }
+      const dk = this.m.duelCamK;
+      const de = dk * dk * (3 - 2 * dk);
+      // TIEMPO LENTO: la cámara cercana se suelta sola (medio segundo) al terminar la cinemática
+      if (!this.m.slowCtl.slowCamHold && this.m.slowCtl.slowCam > 0) this.m.slowCtl.slowCam = Math.max(0, this.m.slowCtl.slowCam - dt * 2.2);
+      const se = this.m.slowCtl.slowCam * this.m.slowCtl.slowCam * (3 - 2 * this.m.slowCtl.slowCam);
+      cam.setZoom(VIEW.CAM_ZOOM * (1 + (LOB_SMASH.zoom - 1) * ease) * (1 - (this.m.maxLobWide ? NET_DUEL.lobZoomOut : MAX_LOB.zoomOut) * out) * (1 + this.m.duelZoomAmt * de) * (1 + (SLOWMO.zoom - 1) * se + (SLOWMO.zoomEnd - SLOWMO.zoom) * this.m.slowCtl.slowCamX * se));
+      cam.scrollY = (pp.sy - LOB_SMASH.focusLift - this.m.scale.height / 2) * ease + (this.m.duelCamMid.sy - NET_DUEL.camLift - this.m.scale.height / 2) * de + (pp.sy - SLOWMO.focusLift - this.m.scale.height / 2) * se;
+      cam.scrollX += (pp.sx - VIEW.W / 2) * (1 - VIEW.FOLLOW) * 0.5 * (ease + se) * Math.min(1, dt * 5);
+      this.m.lobVignette.setAlpha(LOB_SMASH.vignette * Math.max(ease, se)).setVisible(Math.max(ease, se) > 0.01);
+      // nivel 6, P2: la cámara se acerca al rival aturdido con la raqueta en el suelo (pausa de 3 s)
+      this.m.tut.cameraFocus(cam, dt); // nivel 6, P2: la cámara se acerca al rival aturdido con la raqueta en el suelo
+    }
+  }
+
+  /** Viñeta (bordes oscuros que se desvanecen hacia el centro) para la toma especial del remate. */
+  makeVignette() {
+    const g = this.m.add.graphics().setScrollFactor(0).setDepth(4900).setVisible(false).setAlpha(0);
+    const draw = () => {
+      const W = this.m.scale.width;
+      const H = this.m.scale.height;
+      const c = 0x02060f;
+      const bh = H * 0.24;
+      const bw = W * 0.2;
+      g.clear();
+      g.fillGradientStyle(c, c, c, c, 1, 1, 0, 0).fillRect(0, 0, W, bh);
+      g.fillGradientStyle(c, c, c, c, 0, 0, 1, 1).fillRect(0, H - bh, W, bh);
+      g.fillGradientStyle(c, c, c, c, 1, 0, 1, 0).fillRect(0, 0, bw, H);
+      g.fillGradientStyle(c, c, c, c, 0, 1, 0, 1).fillRect(W - bw, 0, bw, H);
+    };
+    draw();
+    this.m.scale.on('resize', draw);
+    this.m.events.once('shutdown', () => this.m.scale.off('resize', draw));
+    return g;
   }
 }

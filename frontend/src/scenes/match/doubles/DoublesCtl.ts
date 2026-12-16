@@ -279,7 +279,7 @@ export class DoublesCtl {
     s.z = Math.max(s.z, 22);
     const tx = mirrorX(shot.tx);
     const ty = shot.ty;
-    const speed = shot.speed * this.m.rallyRushK(shot.kind);
+    const speed = shot.speed * this.m.pointsCtl.rallyRushK(shot.kind);
     aimShot(s, tx, ty, speed, shot.margin, !combo && (shot.kind === 'lob' || !power) ? BOT_LOB_MAX_STRETCH : Infinity);
     if (shot.kind !== 'lob' && !power && !combo) {
       const apex = () => s.z + (s.vz > 0 ? (s.vz * s.vz) / (2 * (s.g ?? GRAVITY)) : 0);
@@ -308,9 +308,7 @@ export class DoublesCtl {
     const h = this.m.headPos(a);
     if (ulti) {
       // ULTI: esfera de su poder en vuelo, explosión, sacudida y sonido (los mismos que la del rival y la tuya)
-      this.m.shot.infernoFlight = true;
-      this.m.shot.infernoBounced = false;
-      this.m.shot.infernoEl = el;
+      this.m.shot.launchInfernoBall(el);
       this.m.fire.setElement(el);
       const b = project(s.x, s.y, s.z);
       infernoImpactFx(this.m, b.sx, b.sy, b.s, el);
@@ -343,8 +341,7 @@ export class DoublesCtl {
     this.m.stunFog.keepNew(new Set(this.m.children.list), 900);
     if (!blocked) powerImpactFx(this.m, kind, at.sx, at.sy, feet.s, kind === 'inferno' ? this.m.shot.infernoEl : this.m.smashFlightEl, kind === 'inferno' ? feet.sy : undefined);
     // la bola de la ULTI se acaba en el impacto (como en fireImpact)
-    this.m.shot.infernoFlight = false;
-    this.m.shot.infernoBounced = true;
+    this.m.shot.endInfernoBall();
     this.m.ball.quietFx = false;
     this.m.fire.clear();
     this.m.allyDash = null;

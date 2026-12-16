@@ -5,6 +5,7 @@
  * NO HACE: la conexión y el envío (NetLinkCtl.ts), sus DEFENSIVOS, cinemáticas, remate y aturdido (NetRemotePowersCtl.ts), el 2v2 en red
  * (Net2Ctl.ts).
  * ESTADO PROPIO (private): ninguno (lo de la red sigue en la escena: netSnap, netPrevSmp, netBotDash, netRivalArmed…).
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): netRivalArmed, netBallCatch, netSnap.
  * ESCRIBE COMPARTIDO: m.bot (posición y golpe del rival online), la pelota al llegar su golpe, m.state, m.shot, banderas del rival en red.
  * LEE: m.net, m.ball, m.player, m.phase.
  * ETAPA del cuadro: rival (netBotTick); lo demás llega por mensajes. CICLO: todo el partido.
@@ -31,6 +32,18 @@ import { SPECIAL_IMPACT_HOLD_MS, SPECIAL_HOLD_FRAME, ZONE_PUSH_MS, COMBO_PUSH_MA
 
 export class NetRivalCtl {
   constructor(private readonly m: MatchScene) {}
+  private _netRivalArmed = false;
+  /** (red) el rival tiene su ESPECIAL armado: se le ve el mismo brillo leve */
+  get netRivalArmed() { return this._netRivalArmed; }
+  setNetRivalArmed(v: typeof this._netRivalArmed) { this._netRivalArmed = v; }
+  private _netBallCatch = 0;
+  /** (red) segundos de atraso de la pelota del golpe rival que aún faltan por recuperar (se recuperan acelerándola un poco) */
+  get netBallCatch() { return this._netBallCatch; }
+  setNetBallCatch(v: typeof this._netBallCatch) { this._netBallCatch = v; }
+  private _netSnap: { x: number; y: number; at: number; ms?: number } | null = null;
+  /** (red) desfase del dibujo del rival respecto al punto de su golpe, que se apaga en NET_SNAP_MS */
+  get netSnap() { return this._netSnap; }
+  setNetSnap(v: typeof this._netSnap) { this._netSnap = v; }
 
   /** El rival se mueve hacia su último estado conocido (suavizado). */
   netBotTick(dt: number) {
@@ -52,15 +65,15 @@ export class NetRivalCtl {
     if (bt.stun > 0) bt.stun -= dt; // aturdido por una bola de fuego (aviso 'stunned'): las estrellas duran lo mismo que en su teléfono
     // SOMBRA / SUPERSALTO del rival: manda sobre su posición mientras dura
     if (this.m.netRemotePowers.netBotFlyTick(dt)) {
-      this.m.rivalChargeT = 0;
-      this.m.rivalChargeFx(dt);
+      this.m.chargeCtl.setRivalChargeT(0);
+      this.m.chargeCtl.rivalChargeFx(dt);
       return;
     }
     // estirada / DESTELLO / teletransporte del rival en curso: su animación manda sobre la posición
     // (y la entrada caminando al empezar el partido, que se hace aquí de forma local)
     if (performance.now() < this.m.netBotLockUntil || this.m.entering) {
-      this.m.rivalChargeT = 0;
-      this.m.rivalChargeFx(dt);
+      this.m.chargeCtl.setRivalChargeT(0);
+      this.m.chargeCtl.rivalChargeFx(dt);
       return;
     }
     // posición interpolada entre sus estados reales (net/interp.ts); sin estados aún, la última conocida
@@ -84,10 +97,10 @@ export class NetRivalCtl {
       bt.x = smp.x;
       bt.y = smp.y;
       // tras un golpe del rival: el desfase con el punto del contacto se va apagando (deslizamiento, sin salto)
-      const sn = this.m.netSnap;
+      const sn = this.netSnap;
       if (sn) {
         const k = 1 - (performance.now() - sn.at) / (sn.ms ?? NET_SNAP_MS);
-        if (k <= 0) this.m.netSnap = null;
+        if (k <= 0) this._netSnap = null;
         else {
           const e = k * k; // sale rápido y frena al llegar
           bt.x += sn.x * e;
@@ -101,32 +114,32 @@ export class NetRivalCtl {
     }
     if (bt.remateLanding) {
       this.m.netRemotePowers.limitRemoteRemateDrift(bt, x0, y0, dt);
-      this.m.rivalChargeT = 0;
-      this.m.rivalChargeFx(dt);
+      this.m.chargeCtl.setRivalChargeT(0);
+      this.m.chargeCtl.rivalChargeFx(dt);
       return;
     }
     // REMATE del rival: se coloca bajo la pelota con la raqueta arriba (pose remateHold) y el aro se cierra sobre la pelota
     if (this.m.netRemateOn) {
       this.m.netRemateT += dt;
       if (this.m.netRemateRing) this.m.remateCtl.drawRemateRing(this.m.netRemateRing, this.m.netRemateT / this.m.netRemateDur);
-      this.m.rivalChargeT = 0;
-      this.m.rivalChargeFx(dt);
+      this.m.chargeCtl.setRivalChargeT(0);
+      this.m.chargeCtl.rivalChargeFx(dt);
       return; // sin setMoving / setCharging: romperían la pose de remate (su teléfono lo mueve hacia la pelota)
     }
     // fin del punto / partido: su reacción (celebra / se lamenta, victoria / derrota) no se corta con la carrera
     // (la interpolación aún lo mueve unos ms y eso la cancelaba: se veía otra animación)
     if (r && this.m.phase === 'over') {
       // fin del partido: su celebración / derrota no se toca (ni carrera ni carga)
-      this.m.rivalChargeT = 0;
-      this.m.rivalChargeFx(dt);
+      this.m.chargeCtl.setRivalChargeT(0);
+      this.m.chargeCtl.rivalChargeFx(dt);
       return;
     }
     if (r && this.m.phase === 'pointover') {
       // deja de correr (si no, se queda la carrera congelada); su reacción (estado ocupado) no se corta con esto
       bt.ch.setMoving(false, 0);
       bt.ch.setCharging(false);
-      this.m.rivalChargeT = 0;
-      this.m.rivalChargeFx(dt);
+      this.m.chargeCtl.setRivalChargeT(0);
+      this.m.chargeCtl.rivalChargeFx(dt);
       return;
     }
     if (r) {
@@ -135,7 +148,7 @@ export class NetRivalCtl {
       // sin estados nuevos hace rato (se perdió el de "se detuvo"): deja de correr en vez de correr en el sitio
       // mientras dura el
       // deslizamiento hasta su sitio de saque, corre hacia allí
-      const sl = this.m.netSnap;
+      const sl = this.netSnap;
       const sliding = !!sl && sl.ms === NET_POINT_SLIDE_MS && Math.hypot(sl.x, sl.y) > 40;
       const moving = sliding || (smp ? !smp.stale && (r.moving || smp.speed > PLAYER_SPEED * MOTION.moveMin) : r.moving);
       // ya no remata y se mueve: si su pose de remate quedó sin golpe (no llegó o fue al aire), se suelta para correr
@@ -143,10 +156,10 @@ export class NetRivalCtl {
       const dirX = sliding ? Math.sign(-sl!.x) || r.dirX : r.dirX;
       bt.ch.setMoving(moving, dirX, sliding ? 1 : moving && speedK !== undefined ? Math.max(speedK, MOTION.moveMin) : speedK);
       bt.ch.setCharging(r.charging && !moving);
-      if (r.charging && !moving) this.m.rivalChargeT += dt;
-      else this.m.rivalChargeT = 0;
-    } else this.m.rivalChargeT = 0;
-    this.m.rivalChargeFx(dt);
+      if (r.charging && !moving) this.m.chargeCtl.setRivalChargeT(this.m.chargeCtl.rivalChargeT + (dt));
+      else this.m.chargeCtl.setRivalChargeT(0);
+    } else this.m.chargeCtl.setRivalChargeT(0);
+    this.m.chargeCtl.rivalChargeFx(dt);
     this.m.updateFacing(bt);
   }
 
@@ -190,7 +203,7 @@ export class NetRivalCtl {
    */
   netSlide(dx: number, dy: number, ms: number, compose = true) {
     const now = performance.now();
-    const sn = this.m.netSnap;
+    const sn = this.netSnap;
     let x = dx;
     let y = dy;
     if (compose && sn && sn.ms !== NET_POINT_SLIDE_MS) {
@@ -201,11 +214,11 @@ export class NetRivalCtl {
       }
     }
     const d = Math.hypot(x, y);
-    this.m.netSnap = d > 2 && d < NET_SLIDE_MAX ? { x, y, at: now, ms: Math.max(ms, Math.min(NET_SLIDE_MAX_MS, 110 + d * 0.55)) } : null;
+    this._netSnap = d > 2 && d < NET_SLIDE_MAX ? { x, y, at: now, ms: Math.max(ms, Math.min(NET_SLIDE_MAX_MS, 110 + d * 0.55)) } : null;
   }
 
   netAnchor(x: number, y: number) {
-    this.m.diagCause = 'anchor';
+    this.m.netDiag.setDiagCause('anchor');
     this.m.netPrevSmp = null; // la interpolación vuelve a empezar aquí: no es un salto
     const r = this.m.netRemote;
     this.m.netInterp.reset(performance.now(), { x, y, moving: false, dirX: 0, facing: r?.facing ?? -1, charging: false, stunned: r?.stunned ?? false });
@@ -228,8 +241,8 @@ export class NetRivalCtl {
     this.m.netRemotePowers.netRemoteRemate(false, undefined, !!h.special && h.overhead && !h.power && !h.inferno);
     this.m.netRemotePowers.netEndBotFly(true); // su golpe llegó: la SOMBRA / SUPERSALTO ya terminó en su teléfono
     // el rival está en su cinemática (aquí congelada el mismo tiempo): su golpe se aplica al terminar, una sola vez
-    if (this.m.netRemoteCine) {
-      this.m.netDeferred.push(() => this.netApplyHit(h));
+    if (this.m.netRemotePowers.netRemoteCine) {
+      this.m.netRemotePowers.netDeferred.push(() => this.netApplyHit(h));
       return;
     }
     this.m.netLink.netEarlyStart();
@@ -265,10 +278,10 @@ export class NetRivalCtl {
       // el resto lo recupera el rally corriendo un poco más rápido (netBallCatch)
       const now0 = Math.min(adv, NET_BALL_JUMP);
       this.m.netLink.netAdvanceBall(now0);
-      this.m.netBallCatch = adv - now0;
+      this._netBallCatch = adv - now0;
       this.m.diag?.log('hit-apply', { kind: h.kind, adv: adv * 1000, rtt: this.m.netRtt, off: this.m.netInterp.minOffset ?? -1, t: h.t, bx: h.x, by: h.y, from: this.m.netDiag.diagBotPos() });
     }
-    this.m.diagCause = 'hit';
+    this.m.netDiag.setDiagCause('hit');
     // bola de fuego (SMASH / INFERNO del rival): al alcanzarla, el impacto de siempre (aturdido + devolución floja)
     // la devolución floja de un impacto (`impact`) nunca es una bola de poder, aunque llegue marcada
     if (h.impact) {
@@ -276,7 +289,7 @@ export class NetRivalCtl {
     }
     if (h.power && !h.inferno) this.m.smashImpact.setSmashFlight(this.m.netRivalSmashEl); // su SMASH, con el poder que armó
     this.m.ball.setPower(h.power || h.inferno);
-    if (h.power) this.m.netRivalArmed = false; // su ESPECIAL ya salió
+    if (h.power) this._netRivalArmed = false; // su ESPECIAL ya salió
     this.m.ball.setKind(h.shotKind as ShotKind, h.charged);
     this.m.ball.setSpinServeTrail(h.kind === 'serve' && !!h.serveSpin);
     this.m.ball.setComboSpin(!!h.spinCombo);
@@ -291,18 +304,18 @@ export class NetRivalCtl {
     const maxSide = this.m.isRemoteMaxSide(h);
     const zoneShove = this.m.zone.active('bot') && !h.power && !h.inferno && !h.impact && !h.rallyFault && h.shotKind !== 'drop';
     this.m.zoneCtl.maxPushOn = !maxSide && !zoneShove && h.kind === 'hit' && !!h.shock && !h.power && !h.inferno && !h.impact && !h.lunge && h.shotKind !== 'drop' && h.shotKind !== 'lob' ? 'player' : null;
-    if (h.rallyFault) this.m.rallyForcedShot = h.rallyFault;
+    if (h.rallyFault) this.m.hitsCtl.setRallyForcedShot(h.rallyFault);
     this.m.hitsCtl.recordHit('bot', h.defensive);
-    if (maxSide || zoneShove) this.m.returnShove = { receiver: 'player', extraMs: 0, ...(maxSide ? {} : { zone: 'bot' as ZoneSide }) }; // la de la ZONA, según su DERRIBAR
+    if (maxSide || zoneShove) this.m.zoneCtl.setReturnShove({ receiver: 'player', extraMs: 0, ...(maxSide ? {} : { zone: 'bot' as ZoneSide }) }); // la de la ZONA, según su DERRIBAR
     // su COMBO (1v1 online): al devolverlo quedo arrastrado lo que dio su figura (hasta el doble de la ZONA y el doble de distancia)
-    if (h.combo && h.comboPush && !this.m.doubles) this.m.returnShove = { receiver: 'player', extraMs: h.comboPush - ZONE_PUSH_MS, distanceK: 1 + Math.min(1, h.comboPush / COMBO_PUSH_MAX_MS) };
+    if (h.combo && h.comboPush && !this.m.doubles) this.m.zoneCtl.setReturnShove({ receiver: 'player', extraMs: h.comboPush - ZONE_PUSH_MS, distanceK: 1 + Math.min(1, h.comboPush / COMBO_PUSH_MAX_MS) });
     this.m.state.setBounces(0, 'netApplyHit');
     this.m.state.setPhase('rally', 'netApplyHit');
     let fx: number;
     if (h.kind === 'serve') {
       this.m.state.setServing(true, 'netApplyHit');
-      this.m.serveLet = false;
-      this.m.serveNetLoss = false;
+      this.m.serveFlow.setServeLet(false);
+      this.m.serveFlow.setServeNetLoss(false);
       this.m.serveCtl.state = 'SERVE_RESULT';
       this.m.serveFlow.hideServeHint();
       this.m.serveAim.setVisible(false);
@@ -335,7 +348,7 @@ export class NetRivalCtl {
     // sonido propio: saque y remate del globo; el resto, golpe-fuerte
     const netSnd = h.kind === 'serve' ? 'ball-saque-1' : h.combo ? 'disparo' : h.special && h.overhead && !h.power && !h.inferno ? 'ball-saque-2' : undefined;
     const { x: contactX, y: contactY, z: contactZ } = h.ball;
-    if (h.defensive && !h.power && !h.inferno) this.m.defensiveFxUntil = this.m.time.now + 1500;
+    if (h.defensive && !h.power && !h.inferno) this.m.hitFxCtl.setDefensiveFxUntil(this.m.time.now + 1500);
     if (fx >= 0) this.m.hitFxCtl.hitFxAt(fx, contactX, contactY, contactZ, h.power || h.inferno, 0.15, !!h.inferno, h.inferno ? infernoElementFor(this.m.vsOpp?.skin, this.m.infernoCtl.netRivalInferno) : h.power ? this.m.netRivalSmashEl : undefined, netSnd, !!h.chargePerfect);
     if (fx >= 0 && h.kind === 'serve' && h.serveExact) this.m.time.delayedCall(fx, () => this.m.hitFxCtl.powerServeFx(contactX, contactY, contactZ, false)); // su saque EXACTO
     // remate normal del rival (sin globo ni poder): el mismo impacto que ve él
@@ -381,11 +394,10 @@ export class NetRivalCtl {
     }
     if (h.inferno) {
       // INFERNO DRIVE: esfera de fuego en vuelo, explosión, sacudida y sonido, como en el teléfono del rival
-      this.m.shot.infernoFlight = true;
-      this.m.shot.infernoBounced = false;
+      this.m.shot.launchInfernoBall();
       this.m.ball.quietFx = true;
       // la bola del rival es la de SU poder (llega con 'inferno-cine'); si no llegó, la de su personaje (Mai = hielo)
-      this.m.shot.infernoEl = infernoElementFor(this.m.vsOpp?.skin, this.m.infernoCtl.netRivalInferno);
+      this.m.shot.setInfernoEl(infernoElementFor(this.m.vsOpp?.skin, this.m.infernoCtl.netRivalInferno));
       this.m.fire.setElement(this.m.shot.infernoEl);
       const b = project(s.x, s.y, s.z);
       infernoImpactFx(this.m, b.sx, b.sy, b.s, this.m.shot.infernoEl);
@@ -491,9 +503,9 @@ export class NetRivalCtl {
     else if (a.kind === 'smash-armed') {
       // el rival armó su SMASH: aura con el color de SU poder (sin dato, fuego)
       this.m.netRivalSmashEl = isSmashPower(a.data?.element) ? a.data.element : 'fire';
-      this.m.netRivalArmed = true; // su brillo leve de "ESPECIAL armado", igual que en su teléfono
+      this._netRivalArmed = true; // su brillo leve de "ESPECIAL armado", igual que en su teléfono
     }
-    else if (a.kind === 'smash-disarmed') this.m.netRivalArmed = false; else if (a.kind === 'smash-cine') this.m.netRemotePowers.netRemoteSmashCine(a.data);
+    else if (a.kind === 'smash-disarmed') this._netRivalArmed = false; else if (a.kind === 'smash-cine') this.m.netRemotePowers.netRemoteSmashCine(a.data);
     else if (a.kind === 'inferno-cine') {
       if (!this.m.ultiCtl.ultiAcceptRemote()) return; // sin ULTI contra ULTI: la mía salió primero (o gana el anfitrión si se cruzaron)
       this.m.ultiCtl.ultiStart('bot', this.m.player); // la suya salió primero: mi ULTI queda bloqueada hasta que recupere la raqueta el que la recibe

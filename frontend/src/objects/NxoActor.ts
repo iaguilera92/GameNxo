@@ -753,6 +753,8 @@ export class NxoActor {
   private state: State = 'idle';
   private moving = false;
   private charging = false;
+  /** (16-12-2026, usuario) COMBO de AGILIDAD del rival: pose de CARGA fija (sin carrera, temblor ni inclinación) aunque se desplace, hasta su golpe */
+  private chargeStill = false;
   private ready = false;
   private facing = 1;
   /** direcciÃ³n del desplazamiento lateral en pantalla (1 derecha, -1 izquierda); independiente del golpe */
@@ -1079,7 +1081,7 @@ export class NxoActor {
     if (Math.abs(dirX) > 0.15) this.runDir = dirX > 0 ? 1 : -1;
     this.legacyMove = speedK === undefined;
     if (speedK !== undefined) this.speedK = speedK;
-    this.moving = m;
+    this.moving = m && !this.chargeStill;
     this.refresh();
     // hojas nuevas: cambiar de lado corriendo cambia de clip (derecha â‡„ izquierda), sin volteo
     if (this.v2 && this.state === 'run' && this.sprite.anims.currentAnim?.key !== this.runKey()) this.enter('run');
@@ -1226,6 +1228,31 @@ export class NxoActor {
     }
     this.refresh();
     if (changed && this.state === 'hold') this.enterHold(); // ya estaba en guardia: pasa de la pose de espera a la de carga (o al reves)
+  }
+
+  /** pose de CARGA quieta (ver chargeStill): la pide RivalAgilityCtl al activar su COMBO y la suelta al golpear */
+  setChargeStill(on: boolean) {
+    if (this.chargeStill === on) return;
+    this.chargeStill = on;
+    if (on) this.moving = false;
+    this.setCharging(on);
+    if (on && this.state === 'hold') this.enterHold();
+  }
+
+  /**
+   * (16-12-2026, usuario) DEFENSIVO SAMURAI: mientras crece el aro, el REVÉS FUERTE (golpes-4) QUIETO en su cuadro 4 (índice 3), aunque
+   * viniera corriendo. Si ya está ahí no hace nada; al soltarse la cinemática la animación sigue desde ese cuadro.
+   */
+  pinSamuraiFrame() {
+    const { key } = this.clip('backhand-power');
+    const FRAME = 3;
+    if (this.sprite.anims.currentAnim?.key !== key || (this.sprite.anims.currentFrame?.index ?? 0) - 1 !== FRAME) {
+      this.stopShake();
+      this.stopLean();
+      this.sprite.setFlipX(false);
+      this.playClip(key, FRAME);
+    }
+    if (!this.sprite.anims.isPaused) this.sprite.anims.pause();
   }
 
   /** (25-11-2026, usuario) tutorial: congela la pose actual (sin el temblor de la carga ni avanzar la animación) */
@@ -2382,6 +2409,11 @@ export class NxoActor {
   }
   /** carga: anticipación marcada (cuerpo echado hacia atrás y algo agachado) + temblor; sin cargar, quieto */
   private chargeFeel() {
+    if (this.charging && this.chargeStill) {
+      this.stopShake();
+      this.stopLean();
+      return;
+    }
     if (this.charging) {
       if (!this.lean) {
         this.lean = this.scene.tweens.add({

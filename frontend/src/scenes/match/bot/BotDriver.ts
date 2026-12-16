@@ -6,6 +6,7 @@
  * NO HACE: el cuadro del rival (stageRival sigue en la escena: ahí se cambia y se restaura ai.speed, no partirlo), su remate
  * (BotRemateCtl.ts), su COMBO (combo/RemoteComboCtl.ts), su ULTI (powers/UltiCtl.ts), su estirada del duelo (duel/DuelCtl.ts).
  * ESTADO PROPIO (private): botHoldUntil, botHoldBall, botDefLogHead, botRollKey, botRollWant, botChargeKey / Used / Still / Move.
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): botHitsPoint, botServeFaultPlanned, rivalSpecialUsed.
  * ESCRIBE COMPARTIDO: m.bot (posición, golpe), la pelota al golpear el bot, m.state (botes, saque, por sus setters), m.shot, m.botRunTo,
  * m.botDefTrace, m.botSuperSmashAt, m.botServeFaultPlanned; la red (en 2v2 el host manda los bots).
  * LEE: m.ball, m.player, m.ai, m.brain, m.phase, m.net, m.tut (ganchos del tutorial).
@@ -38,6 +39,19 @@ import { HALF_W, Y_MIN, Y_MAX } from '../lane';
 
 export class BotDriver {
   constructor(private readonly m: MatchScene) {}
+  private _botHitsPoint = 0;
+  /** golpes del rival en este punto y en cuál falla a propósito (0 = no) */
+  get botHitsPoint() { return this._botHitsPoint; }
+  setBotHitsPoint(v: typeof this._botHitsPoint) { this._botHitsPoint = v; }
+  /** suma un golpe del bot en este punto y devuelve cuántos lleva */
+  addBotHit() { return ++this._botHitsPoint; }
+  private _botServeFaultPlanned = false;
+  get botServeFaultPlanned() { return this._botServeFaultPlanned; }
+  setBotServeFaultPlanned(v: typeof this._botServeFaultPlanned) { this._botServeFaultPlanned = v; }
+  private _rivalSpecialUsed = false;
+  /** el equipo rival ya usó un ESPECIAL / ULTI en este punto: el compañero no lanza otro (coordinación) */
+  get rivalSpecialUsed() { return this._rivalSpecialUsed; }
+  setRivalSpecialUsed(v: typeof this._rivalSpecialUsed) { this._rivalSpecialUsed = v; }
   /** ¿la pelota sigue retenida por tu DEFENSIVO? (mientras su golpe esté pendiente; si algo lo corta, se suelta sola) */
   /**
    * la misma pausa del DEFENSIVO para el BOT (solo contra el bot, sin
@@ -196,19 +210,19 @@ export class BotDriver {
 
   /** `forcePower` = llegó con el alcance extra del ESPECIAL: este golpe es su ESPECIAL. */
   botHit(ulti = false, el: InfernoElement = 'fire', forcePower = false) {
-    if (this.m.duelDefend === 'bot') {
-      this.m.duelDefend = null; // llegó al globo del duelo con su alcance normal
+    if (this.m.duelCtl.duelDefend === 'bot') {
+      this.m.duelCtl.setDuelDefend(null); // llegó al globo del duelo con su alcance normal
       this.m.duelCtl.releaseDuelActors();
     }
     if (!this.m.net) this.m.netRemotePowers.netEndBotFly(true); // golpea: su SOMBRA / SUPERSALTO / VOLTERETA / PATINAJE (botFly) termina ya en el punto
     const s = this.m.ball.s;
     // a dónde y cómo devuelve: lo decide el cerebro; la física del golpe se aplica aquí como siempre
     // sin ESPECIAL en el resto del saque (serveLock: este golpe sería el 2º del punto)
-    if (this.m.botMissAt) this.m.brain.forceOut = ++this.m.botHitsPoint >= this.m.botMissAt ? 1 : 0; // niveles 1-2: falla al 3.º-4.º
+    if (this.m.botMissAt) this.m.brain.forceOut = ++this._botHitsPoint >= this.m.botMissAt ? 1 : 0; // niveles 1-2: falla al 3.º-4.º
     let shot = this.m.brain.planShot(s, { playerX: this.m.player.x, playerY: this.m.player.y, botX: this.m.bot.x, botY: this.m.bot.y }, ulti,
       !this.m.tut.botSpecialForced() && (this.m.serveLock || !this.botAbilityUnlocked('special') || (this.m.rivalSpecialLimit && !ulti)), forcePower || this.m.tut.botSpecialForced(), !this.m.tut.botDropZeroOff() && !(this.m.tutorial && getPlayer().level < BOT_DROP0_LEVEL)); // nivel 6, P1: sin DROP SHOT 0 // el rival sin DROP SHOT 0 hasta después de enseñarlo
     // DROP SHOT 0 del rival solo con la carga COMPLETA, como el tuyo (1,1 s quieto cargando); si no, cortita normal
-    if (shot.dropZero && this.m.rivalChargeT < 1.1 * 0.995) {
+    if (shot.dropZero && this.m.chargeCtl.rivalChargeT < 1.1 * 0.995) {
       const { dropZero: _dz, ...rest } = shot;
       shot = rest;
     }
@@ -216,7 +230,7 @@ export class BotDriver {
     // BOT PRODUCCIÓN: con la carga COMPLETA tira el DROP SHOT 0 (BOT_PRODUCTION.dropZero), con su propia recarga
     if (this.m.botProd && !this.m.net) {
       const DZ = BOT_PRODUCTION.dropZero;
-      if (!shot.dropZero && !ulti && !shot.power && !this.m.serveLock && this.m.rivalChargeT >= 1.1 * 0.995 && this.m.time.now >= this.m.botDropZeroAt && Math.random() < DZ.chance) {
+      if (!shot.dropZero && !ulti && !shot.power && !this.m.serveLock && this.m.chargeCtl.rivalChargeT >= 1.1 * 0.995 && this.m.time.now >= this.m.botDropZeroAt && Math.random() < DZ.chance) {
         shot = {
           ...shot,
           tx: NET_X - (NET_X - COURT.left) * rand(0.1, 0.2),
@@ -243,7 +257,7 @@ export class BotDriver {
         power: true,
       };
     }
-    if (this.m.doubles && shot.power) this.m.rivalSpecialUsed = true;
+    if (this.m.doubles && shot.power) this._rivalSpecialUsed = true;
     // ESPECIAL del BOT: la misma cinemática que el tuyo (pantalla oscura y foco en él, partido congelado); el golpe sale
     // al terminar, una sola vez. Su clip arranca ya en la preparación (la segunda llamada a swing no lo reinicia).
     // también en el ANFITRIÓN del 2v2 online: avisa al invitado ('smash-cine' con el actor) y los dos teléfonos la ven a la vez
@@ -293,14 +307,12 @@ export class BotDriver {
     this.m.zoneCtl.maxPushOn = null;
     if (pushed && !power) this.m.zoneCtl.maxPush(this.m.bot);
     // ZONA: lo que devuelve venía de ti EN ZONA → arrastrado 1 s; y si él está EN ZONA, su golpe (salvo cortita y poderes) te arrastrará a ti
-    const zonePushed = this.m.zoneCtl.zonePushOn === 'bot';
-    const zonePushLong = zonePushed && this.m.zoneCtl.zonePushLong;
-    const zonePushDistance = zonePushed ? this.m.zoneCtl.zonePushDistance : 1;
-    const zonePushComboMs = zonePushed ? this.m.zoneCtl.zonePushComboMs : null;
-    this.m.zoneCtl.zonePushLong = false;
-    this.m.zoneCtl.zonePushDistance = 1;
-    this.m.zoneCtl.zonePushComboMs = null;
-    this.m.zoneCtl.zonePushOn = !this.m.net && !this.m.doubles && this.m.zone.active('bot') && shot.kind !== 'drop' && !power && !ulti ? 'player' : null;
+    const zp = this.m.zoneCtl.takeZonePush();
+    const zonePushed = zp.on === 'bot';
+    const zonePushLong = zonePushed && zp.long;
+    const zonePushDistance = zonePushed ? zp.distance : 1;
+    const zonePushComboMs = zonePushed ? zp.comboMs : null;
+    this.m.zoneCtl.setZonePushOn(!this.m.net && !this.m.doubles && this.m.zone.active('bot') && shot.kind !== 'drop' && !power && !ulti ? 'player' : null);
     const showZonePush = zonePushed && !power && this.m.tut.zonePushLesson();
     // con TU COMBO, el tiempo que dio la figura (zonePush suma extraMs a ZONE_PUSH_MS: puede ser negativo)
     const pushExtra = zonePushComboMs !== null ? zonePushComboMs - ZONE_PUSH_MS : zonePushLong ? STRENGTH_COMBO.pushExtraMs : 0;
@@ -319,10 +331,9 @@ export class BotDriver {
     s.z = Math.max(s.z, 22);
     let shotSpeed = shot.speed * (this.m.zone.active('bot') && shot.kind !== 'lob' && shot.kind !== 'drop' ? ZONE.shotMult * this.m.zoneCtl.zoneStatMultiplier('bot', 'strength') : 1);
     if (this.m.zone.active('player')) shotSpeed *= 1 - zoneStatPercent(this.m.zoneCtl.zoneLevels.player.resistance);
-    shotSpeed *= this.m.rallyRushK(shot.kind); // cuenta de la DESCONCENTRACIÓN: al doble (bot y rivales bot del 2v2)
+    shotSpeed *= this.m.pointsCtl.rallyRushK(shot.kind); // cuenta de la DESCONCENTRACIÓN: al doble (bot y rivales bot del 2v2)
     if (botCombo === 'strength' && !this.m.net && !this.m.doubles) {
-      this.m.zoneCtl.zonePushOn = 'player';
-      this.m.zoneCtl.zonePushLong = true;
+      this.m.zoneCtl.armZonePush('player', true);
     }
     const margin = shot.margin;
     aimShot(s, shot.tx, shot.ty, shotSpeed, margin, shot.kind === 'lob' ? BOT_LOB_MAX_STRETCH : Infinity);
@@ -358,9 +369,9 @@ export class BotDriver {
     this.m.comboCtl.comboCharge(bot, power || ulti ? 'ability' : this.m.brain.dashBall ? 'defensive' : shot.dropZero ? 'dropZero' : 'normal');
     this.m.state.setBounces(0, 'applyBotShot');
     if (this.m.net2host) {
-      this.m.shot.netHit = { overhead: ultiOver, special: ultiOver, defensive: this.m.brain.dashBall, combo: !!botCombo };
-      this.m.shot.netHitPending = true;
-      this.m.shot.netHitA = this.m.rivalActors.indexOf(this.m.bot) + 1;
+      this.m.shot.setNetHit({ overhead: ultiOver, special: ultiOver, defensive: this.m.brain.dashBall, combo: !!botCombo });
+      this.m.shot.setNetHitPending(true);
+      this.m.shot.setNetHitA(this.m.rivalActors.indexOf(this.m.bot) + 1);
     }
     this.m.brain.onShot(shot); // se recoloca según su golpe (recuperación táctica)
     // su impacto en la pelota se nota según la fuerza del golpe (antes siempre el más suave)
@@ -369,9 +380,7 @@ export class BotDriver {
     const h = this.m.headPos(this.m.bot);
     if (ulti) {
       // ULTI: esfera de fuego en vuelo, explosión, sacudida y sonido (los mismos que cuando la lanza el jugador)
-      this.m.shot.infernoFlight = true;
-      this.m.shot.infernoBounced = false;
-      this.m.shot.infernoEl = el;
+      this.m.shot.launchInfernoBall(el);
       this.m.fire.setElement(el);
       const b = project(s.x, s.y, s.z);
       infernoImpactFx(this.m, b.sx, b.sy, b.s, el);
@@ -517,9 +526,9 @@ export class BotDriver {
     const chargePoseWait = this.m.tut.botChargePose();
     if (this.m.tutorial && getPlayer().level < 3) {
       // sin el efecto de CARGANDO GOLPE (rivalChargeT 0), pero en la pausa del nivel 1 sí la POSE de carga del sprite
-      this.m.rivalChargeT = 0;
+      this.m.chargeCtl.setRivalChargeT(0);
       bt.ch.setCharging(chargePoseWait);
-      this.m.rivalChargeFx(dt);
+      this.m.chargeCtl.rivalChargeFx(dt);
       return;
     }
     // antes se encendía cada vez que quedaba quieto y se apagaba al
@@ -538,7 +547,7 @@ export class BotDriver {
     let on = false;
     if (chargePoseWait) on = true;
     else if (eligible && !this.botChargeUsed) {
-      const charging = this.m.rivalChargeT > 0;
+      const charging = this.m.chargeCtl.rivalChargeT > 0;
       if (moving) {
         this.botChargeStill = 0;
         this.botChargeMove += dt;
@@ -550,10 +559,10 @@ export class BotDriver {
         on = charging || this.botChargeStill >= 0.2;
       }
     }
-    if (on) this.m.rivalChargeT += dt;
-    else this.m.rivalChargeT = 0;
+    if (on) this.m.chargeCtl.setRivalChargeT(this.m.chargeCtl.rivalChargeT + (dt));
+    else this.m.chargeCtl.setRivalChargeT(0);
     bt.ch.setCharging(on);
-    this.m.rivalChargeFx(dt);
+    this.m.chargeCtl.rivalChargeFx(dt);
   }
 
   /**
@@ -607,7 +616,7 @@ export class BotDriver {
   /** saque del rival; nivel 3, P3: normal y limpio (le pega en lo más alto del lanzamiento) para que lo respondas */
   planBotServe() {
     // sin DOBLE FALTA del rival: como mucho 1 FALTA por partido, solo en el 1.er servicio y pocas veces (BOT_SERVE.faultChance)
-    this.m.botServeFaultPlanned =
+    this._botServeFaultPlanned =
       this.m.faults === 0 && !this.m.doingGuidePoint() && this.m.botServeFaults < BOT_SERVE.maxFaultsPerMatch && Math.random() < BOT_SERVE.faultChance;
     const plan = this.m.serveAI.plan(this.m.faults, this.m.ai.d, true);
     if (this.m.guide !== 'l3' || this.m.score.played !== 2) return plan;

@@ -104,8 +104,8 @@ export class LegendCtl {
     const power = legendPowerOf(d?.power);
     const plan = legendPlan(power, { x: tx, y: ty }, { x: bx, y: by }, seed);
     this.m.netRemotePowers.netBotSnap(from);
-    this.m.netDeferred = [];
-    this.m.netRemoteCine = true; // su golpe (la ULTI) llega durante la cinemática: se descarta al terminar (ya se vio)
+    this.m.netRemotePowers.setNetDeferred([]);
+    this.m.netRemotePowers.setNetRemoteCine(true); // su golpe (la ULTI) llega durante la cinemática: se descarta al terminar (ya se vio)
     // mi jugador queda donde lo veía el rival (los dos teléfonos ven el mismo peloteo)
     const pl = this.m.player;
     const vp = mirrorP({ x: bx, y: by }, { x: 0, y: 0 });
@@ -272,7 +272,7 @@ export class LegendCtl {
     this.m.energyCine.setDark(ENERGY_CINE.darken);
     // la pelota del peloteo: la del golpe cargado al máximo (brillo y rayos, sin estela)
     this.m.fire.clear();
-    this.m.shot.infernoFlight = false;
+    this.m.shot.setInfernoFlight(false);
     this.m.ball.quietFx = false;
     this.m.ball.setPower(false);
     this.m.ball.setKind('normal');
@@ -567,7 +567,7 @@ export class LegendCtl {
       // el golpe REAL de la ULTI (consume la carga; golpe y efectos de siempre con la bola de energía); su vuelo lo lleva el guion
       const pl = this.m.player;
       this.m.smashImpact.infernoImpact({ x: pl.x, y: pl.y });
-      if (this.m.rallyForcedShot) {
+      if (this.m.hitsCtl.rallyForcedShot) {
         run.finalFired = true;
         this.legendEnd(true);
         return;
@@ -627,7 +627,7 @@ export class LegendCtl {
       return;
     }
     const el = run.power;
-    this.m.shot.infernoEl = el;
+    this.m.shot.setInfernoEl(el);
     this.m.fire.setElement(el);
     this.m.ball.setPower(true);
     this.m.ball.quietFx = true;
@@ -717,8 +717,8 @@ export class LegendCtl {
     this.m.netRemotePowers.netEndRemoteCine(true);
     this.legendDropHitUntil = performance.now() + 2500;
     this.m.lastHitter = 'bot';
-    this.m.shot.infernoFlight = true;
-    this.m.shot.infernoEl = run.power;
+    this.m.shot.setInfernoFlight(true);
+    this.m.shot.setInfernoEl(run.power);
     this.m.ball.setPower(true);
     this.m.smashImpact.playerImpact();
   }
@@ -747,6 +747,7 @@ export class LegendCtl {
       else this.m.apocCtl.apoc?.releaseCrater();
       if (run.camFrom) this.m.cameras.main.setZoom(run.camFrom.zoom).setScroll(run.camFrom.x, run.camFrom.y); // la cámara vuelve a como estaba
       this.m.apocCtl.apoc = null;
+      this.m.view.setAmbientPaused(false); // el ambiente vuelve a moverse (se congeló en apocStart)
       this.m.apocHideUi(false); // vuelven los controles
       if (cancel) run.apocStar?.(); // cortado: fuera el brillo rojo del salto
       run.apocChargeStar?.();

@@ -219,6 +219,8 @@ export type PetFollow = {
   spr: Phaser.GameObjects.Sprite;
   shadow: Phaser.GameObjects.Ellipse | null;
   pos: { x: number; y: number };
+  /** quieta y con el cuadro congelado durante el DEFENSIVO SAMURAI (renderPet la suelta al terminar) */
+  flashFrozen?: boolean;
   patitasNextAt: number;
   /** CELEBRA hasta este instante (al ganar un juego; al ganar el partido, Infinity) */
   celebrateUntil: number;

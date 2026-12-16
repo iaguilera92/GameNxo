@@ -2,11 +2,13 @@
  * TEMA: COMBO del usuario: carga de la barra (comboCharge, comboReady y sus brillos), activación con doble toque (comboTap,
  * comboActivate), la pausa de 1 s del COMBO (startComboPause, tickComboPause, clearComboPause), el empuje tras el COMBO (armComboPush),
  * el sonido de AGILIDAD, el impacto y el nombre del COMBO (también los del rival) y comboReset. Movido tal cual desde MatchScene.ts.
+ *       Además: la cinemática de AGILIDAD (startComboAgilityCine, comboAgilityContact, comboAgilityReach).
  * NO HACE: la figura del dedo y la mira de PRECISIÓN (ComboGesture.ts), la pantalla dividida (ComboSplit.ts), el COMBO del rival bot y
  * online (RemoteComboCtl.ts), el golpe del COMBO (playerHit / startComboAgilityCine siguen en la escena: rally).
- * ESTADO PROPIO (private): comboActivatedAt, comboWhiteToken, comboReadyBurstToken, comboReadyGlow, comboFullAt, comboAbsorbAt, comboNameAt.
- * Siguen en la escena (los leen golpes, tutorial y red): comboPause, comboArmed, playerCombo, comboGesture*, comboResistUntil…
- * ESCRIBE COMPARTIDO: m.comboPause, m.comboArmed, m.playerCombo, m.zonePush* (empuje), la cámara de la pausa, el realce y la interfaz por el
+ * ESTADO PROPIO (private): _comboArmed (se lee comboArmed; se arma en comboActivate y se gasta con disarmCombo), comboActivatedAt, comboWhiteToken, comboReadyBurstToken, comboReadyGlow, comboFullAt, comboAbsorbAt, comboNameAt.
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): comboBlockHeld, comboResponseSoundPending, comboResistUntil.
+ * Siguen en la escena (los leen golpes, tutorial y red): comboPause, playerCombo, comboGesture*, comboResistUntil…
+ * ESCRIBE COMPARTIDO: m.comboPause, m.playerCombo, el empuje (zoneCtl.armZonePush), la cámara de la pausa, el realce y la interfaz por el
  * árbitro (ui.set / release combo, comboGesture, comboHud).
  * LEE: m.player, m.bot, m.ball, m.phase, m.net, m.tut (ganchos del tutorial).
  * ETAPA del cuadro: pausaCombo (stageComboPause -> tickComboPause). CICLO: comboReset() al empezar el punto (resetPointCombo).
@@ -30,9 +32,30 @@ import { STAR_GLOW_MS } from '../../../fx/starPowerFx';
 import { sfx } from '../../../fx/sfx';
 import { COMBO_AGILITY_SFX_MIN_MS, COMBO_PUSH_MAX_MS, COMBO_PUSH_MIN_MS, LAT_C, clamp, COMBO_SPLIT, STRENGTH_COMBO, RIVAL_COMBO_SHOW_MS, RIVAL_PRECISION_ZOOM, RIVAL_SPIN_ZOOM, RIVAL_RESIST_ZOOM, COMBO_NAME_GAP_MS, SPIN_COMBO_ZOOM_K, PRECISION_CAM_DOWN, PRECISION_X_INSET, COMBO_ARMED_GLOW_MS } from '../constants';
 import { type Actor } from '../types';
+import { LUNGE_RECOVER, LUNGE_CONTACT_S } from '../../../config';
+import { comboMasteryMultiplier } from '../../../logic/Combo';
+import { masteryLevel } from '../../../domain/characterPassives';
+import { P_X, AGILITY_COMBO_HOLD_MS, DEF_HOLD_MAX_Z } from '../constants';
+import { Y_MIN, Y_MAX } from '../lane';
 
 export class ComboCtl {
   constructor(private readonly m: MatchScene) {}
+  private _comboBlockHeld = false;
+  /** el sprite combo-block ya está puesto desde la pausa de RESISTENCIA (el impacto no lo vuelve a empezar) */
+  get comboBlockHeld() { return this._comboBlockHeld; }
+  setComboBlockHeld(v: typeof this._comboBlockHeld) { this._comboBlockHeld = v; }
+  private _comboResponseSoundPending = false;
+  /** El siguiente contacto del Combo usa el mismo golpe sonoro de un saque perfecto. */
+  get comboResponseSoundPending() { return this._comboResponseSoundPending; }
+  setComboResponseSoundPending(v: typeof this._comboResponseSoundPending) { this._comboResponseSoundPending = v; }
+  private _comboResistUntil = 0;
+  get comboResistUntil() { return this._comboResistUntil; }
+  setComboResistUntil(v: typeof this._comboResistUntil) { this._comboResistUntil = v; }
+  private _comboArmed: ComboKind | null = null;
+  /** tu COMBO armado: el efecto se consume al usarlo y se aplica en el siguiente contacto compatible */
+  get comboArmed() { return this._comboArmed; }
+  /** el COMBO armado se gastó (golpe, impacto o estirada): queda desarmado */
+  disarmCombo() { this._comboArmed = null; }
   /** cuándo se activó tu COMBO (doble toque) */
   private comboActivatedAt = -Infinity;
   private comboWhiteToken = 0;
@@ -61,10 +84,7 @@ export class ComboCtl {
     const ms = this.comboPushMs();
     if (!ms) return;
     const score = ms / COMBO_PUSH_MAX_MS;
-    this.m.zoneCtl.zonePushOn = 'bot';
-    this.m.zoneCtl.zonePushLong = false;
-    this.m.zoneCtl.zonePushComboMs = ms;
-    this.m.zoneCtl.zonePushDistance = 1 + score;
+    this.m.zoneCtl.armZonePush('bot', false, 1 + score, ms);
   }
   /**
    * AGILIDAD: al moverse en su COMBO (la estirada) suena 'dash-electirco-1', pero no antes de 0,2 s desde el doble toque
@@ -185,7 +205,7 @@ export class ComboCtl {
     this.comboReadyBurstToken++;
     this.m.playerCombo = consumeCombo(this.m.playerCombo);
     this.m.comboHud.setEnergy(this.m.playerCombo.energy);
-    this.m.comboArmed = kind;
+    this._comboArmed = kind;
     // Confirmación inmediata del doble toque: solo el pulso de activación (pulso.m4a).
     this.m.starGlow(this.m.player, kind === 'agility' && this.m.lastHitter === 'player' ? COMBO_ARMED_GLOW_MS : COMBO.gesturePauseMs); // AGILIDAD armada ANTES de que llegue la pelota: queda ACTIVADA (brillo de estrella) hasta usarla, como el ESPECIAL armado
     const passive = this.m.passiveFor(this.m.player);
@@ -198,7 +218,7 @@ export class ComboCtl {
     this.m.comboAgilityDive = kind === 'agility';
     this.comboActivatedAt = this.m.time.now; // para el sonido de la estirada de AGILIDAD
     this.m.ev?.mark('combo'); // EVENTOS
-    this.m.comboResponseSoundPending = true;
+    this._comboResponseSoundPending = true;
     this.clearComboWhite();
     // EFECTO (Mat): al usar el COMBO ya pasa a su golpe (combo-passive) y espera la pelota en el cuadro 4
     if (kind === 'spin') this.m.player.ch.holdComboCharge('spin');
@@ -245,7 +265,7 @@ export class ComboCtl {
       rtt: this.m.netRtt,
       fps: elapsed ? flu.frames * 1000 / elapsed : undefined,
       frameMax: flu.maxF,
-      stateAge: this.m.diagStateAt ? now - this.m.diagStateAt : undefined,
+      stateAge: this.m.netDiag.diagStateAt ? now - this.m.netDiag.diagStateAt : undefined,
       interp: this.m.netInterp.size,
       connected: this.m.net?.transport.connected ?? false,
       reconnecting: this.m.net?.reconnecting ?? false,
@@ -278,18 +298,18 @@ export class ComboCtl {
 
   comboReset() {
     this.clearComboPause();
-    if (this.m.comboArmed === 'spin') this.m.player.ch.releaseComboCharge(); // EFECTO armado esperando en el cuadro 4: suelta la pose
+    if (this.comboArmed === 'spin') this.m.player.ch.releaseComboCharge(); // EFECTO armado esperando en el cuadro 4: suelta la pose
     this.m.remoteComboCtl.clearRemoteComboPause();
     this.m.playerCombo = newCombo();
     this.m.botCombos.clear();
-    this.m.comboArmed = null;
+    this._comboArmed = null;
     this.m.comboStrengthSide = 0;
     this.m.comboAgilitySide = 0;
     this.m.comboGestureAim = null;
-    this.m.comboResponseSoundPending = false;
+    this._comboResponseSoundPending = false;
     this.m.comboAgilityDive = false;
-    this.m.comboResistUntil = 0;
-    this.m.comboBlockHeld = false;
+    this._comboResistUntil = 0;
+    this._comboBlockHeld = false;
     this.m.comboBotResistUntil.clear();
     this.m.comboReadyPending = false;
     this.comboFullAt = 0;
@@ -311,14 +331,14 @@ export class ComboCtl {
     if (this.m.phase !== 'rally' || this.m.cineLock) return null;
     const view = this.m.cameras.main.worldView;
     const dim = this.m.add.rectangle(view.centerX, view.centerY, view.width * 2 + 400, view.height * 2 + 400, 0x020817, 0.62).setDepth(5580);
-    const resistMine = actor === this.m.player && this.m.comboArmed === 'resistance';
+    const resistMine = actor === this.m.player && this.comboArmed === 'resistance';
     const passive = this.m.passiveFor(actor)?.id;
     const agilityDive = !precision && passive === 'agility';
-    const total = actor === this.m.player && this.m.comboArmed ? (this.m.tut.comboLesson() ? 10000 : COMBO.gesturePauseMs) : precision ? (actor === this.m.player ? COMBO.precisionPauseMs : RIVAL_COMBO_SHOW_MS) : resistMine ? COMBO.resistPauseMs : agilityDive ? (actor === this.m.player ? COMBO.agilityPauseMs : RIVAL_COMBO_SHOW_MS) : (passive === 'spin' || passive === 'resistance') && actor !== this.m.player ? RIVAL_COMBO_SHOW_MS : COMBO.pauseMs;
+    const total = actor === this.m.player && this.comboArmed ? (this.m.tut.comboLesson() ? 10000 : COMBO.gesturePauseMs) : precision ? (actor === this.m.player ? COMBO.precisionPauseMs : RIVAL_COMBO_SHOW_MS) : resistMine ? COMBO.resistPauseMs : agilityDive ? (actor === this.m.player ? COMBO.agilityPauseMs : RIVAL_COMBO_SHOW_MS) : (passive === 'spin' || passive === 'resistance') && actor !== this.m.player ? RIVAL_COMBO_SHOW_MS : COMBO.pauseMs;
     const pause: NonNullable<MatchScene['comboPause']> = { actor, remaining: total, total, dim, fire };
     this.m.comboPause = pause;
     if (actor === this.m.player) this.m.comboGesturePerfect = false;
-    if (actor === this.m.player && this.m.comboArmed) {
+    if (actor === this.m.player && this.comboArmed) {
       // ESPECIAL y DEFENSIVO se van SUAVE con la pantalla dividida (apocHideUi en startComboSplit), no de golpe aquí
       // sin joystick; tú y la pelota sobre el oscurecido (lo suelta clearComboPause)
       this.m.ui.set('combo', { joystick: false, playerBoost: 6000, ballBoost: 6000 });
@@ -326,15 +346,17 @@ export class ComboCtl {
     // (usuario: "de rival no se siente que usa su COMBO") el que lo usa (bot o compañero), la pelota y sus efectos van SOBRE el oscurecido, y
     // suena y brilla al activarlo. Sin zoom (la cámara solo se acerca con TU COMBO)
     if (actor !== this.m.player) {
-      this.m.ui.set('combo', { boosts: [[actor, 6000]], ballBoost: 6000 });
+      // el rival está DETRÁS de la red: la red también sube, justo encima de él (si no, se le veía sobre la red)
+      const behindNet = actor.x > NET_X;
+      this.m.ui.set('combo', { boosts: behindNet ? [[actor, 6000], [this.m.netView, 6000.5]] : [[actor, 6000]], ballBoost: 6000 });
       // si ya activó su COMBO antes (brillo de estrella puesto al venir la pelota), aquí solo se oscurece
       if (!this.m.starGlows.has(actor)) this.m.remoteComboCtl.rivalComboCue(actor);
     }
     this.m.view.setAmbientPaused(true); // (usuario: "en APUNTA Y DESLIZA los sprites del ambiente no se frenaron")
     this.m.diag?.log('combo-pause-start', { ms: total, precision, ...this.comboDiagState() });
     // RESISTENCIA: bloqueo (combo-block) durante toda la pausa y un poco después (no la guardia)
-    this.m.comboBlockHeld = resistMine && !actor.racket && actor.ch.comboBlock(total + COMBO.resistBlockHoldMs);
-    if (this.m.comboBlockHeld) actor.ch.setMoving(false, 0);
+    this._comboBlockHeld = resistMine && !actor.racket && actor.ch.comboBlock(total + COMBO.resistBlockHoldMs);
+    if (this.comboBlockHeld) actor.ch.setMoving(false, 0);
     // RESISTENCIA del RIVAL: también su bloqueo (combo-block) toda la pausa, como el tuyo; la cámara se acerca a él y un
     // "dedo" invisible recorre su escudo encendiendo los hexágonos (como tu figura); al cerrar la vuelta, el escudo late
     const rivalResist = actor !== this.m.player && passive === 'resistance';
@@ -405,7 +427,7 @@ export class ComboCtl {
       // se acerca un poco (menos que RESISTENCIA). Antes la línea de RESISTENCIA lo pisaba con 0 (no se acercaba)
       if (actor === this.m.player) pause.zoomPlayer = STRENGTH_COMBO.zoomK;
     }
-    if (ready && !this.m.comboBlockHeld && !rivalBlock) {
+    if (ready && !this.comboBlockHeld && !rivalBlock) {
       const held = precision ? actor.ch.holdComboCharge('precision')
         : passive === 'strength' || passive === 'spin' ? actor.ch.holdComboCharge(passive) : false;
       if (!held) actor.ch.setReady(true);
@@ -422,7 +444,7 @@ export class ComboCtl {
       // la mira y los cuadros los ve SOLO el que usa el COMBO: si lo usa un bot (rival o compañero) no se dibujan;
       // se sigue viendo la pausa y el oscurecido mientras decide
       // TU COMBO de PRECISIÓN con figura: la mira sale primero sobre la PELOTA (al completar la figura viaja al objetivo)
-      const startOnBall = actor === this.m.player && !!this.m.comboArmed;
+      const startOnBall = actor === this.m.player && !!this.comboArmed;
       const cursor = startOnBall ? this.m.P(this.m.ball.s.x, this.m.ball.s.y, this.m.ball.s.z) : this.m.P(center.x, center.y);
       pause.aim = { targets, center, selected, tapped: false, cursor, graphics: this.m.add.graphics().setDepth(5604).setVisible(actor === this.m.player) };
       if (actor === this.m.player) {
@@ -445,8 +467,8 @@ export class ComboCtl {
         pause.cam = { zoom: cam.zoom, x: cam.scrollX, y: cam.scrollY, toZoom, toX: (minX + maxX) / 2 - cam.width / 2, toY: (minY + maxY) / 2 - cam.height / 2 };
       }
     }
-    if (actor === this.m.player && this.m.comboArmed) {
-      this.m.comboGestureCtl.createComboGesture(pause, this.m.comboArmed);
+    if (actor === this.m.player && this.comboArmed) {
+      this.m.comboGestureCtl.createComboGesture(pause, this.comboArmed);
       // mientras deslizas la figura: sin marcador y sin el botón de cambiar personaje (pruebas del nivel 9)
       // el marcador se va SUAVE con la pantalla dividida (apocHideUi)
       // sin la franja de los controles: con el zoom de la pausa la
@@ -465,14 +487,14 @@ export class ComboCtl {
       // PRECISIÓN más cerca: sus 4 cuadrados se chocaban (con más zoom quedan más separados en pantalla)
       // en el tutorial PRECISIÓN encuadra los 4 cuadros con menos margen (antes 220 / 260:
       // el margen, no el tope, era lo que frenaba el zoom) y tope 2,4
-      const tightPrecision = this.m.tut.comboLesson() && this.m.comboArmed === 'precision';
+      const tightPrecision = this.m.tut.comboLesson() && this.comboArmed === 'precision';
       // (usuario) PRECISIÓN: un poco menos de zoom (tope 2,1 y algo más de margen; antes 2,4 / 90 / 130)
       const zoomMax = this.m.tut.comboLesson() ? (tightPrecision ? 2.1 : 1.3) : 1.7;
       const padX = tightPrecision ? 130 : 220;
       const padY = tightPrecision ? 170 : 260;
       const toZoom = clamp(Math.min(cam.width / (maxX - minX + padX), cam.height / (maxY - minY + padY)), cam.zoom, cam.zoom * zoomMax);
       // (usuario) PRECISIÓN: la vista más abajo (un 15 % menos del ambiente de arriba y un 15 % más de abajo)
-      const lower = this.m.comboArmed === 'precision' ? (cam.height * PRECISION_CAM_DOWN) / toZoom : 0;
+      const lower = this.comboArmed === 'precision' ? (cam.height * PRECISION_CAM_DOWN) / toZoom : 0;
       pause.cam = { zoom: cam.zoom, x: cam.scrollX, y: cam.scrollY, toZoom, toX: (minX + maxX) / 2 - cam.width / 2, toY: (minY + maxY) / 2 - cam.height / 2 + lower };
       // y la pantalla se DIVIDE: figuras arriba, tu personaje de cerca abajo (solo tu COMBO; el del rival, como siempre)
       // RESISTENCIA: sin dividir, solo el acercamiento al que se
@@ -497,7 +519,7 @@ export class ComboCtl {
     pause?.cleanup?.();
     pause?.rivalG?.destroy();
     if (releaseCharge) {
-      this.m.comboBlockHeld = false; // pausa cortada (fin de punto…): sin golpe que bloquear
+      this._comboBlockHeld = false; // pausa cortada (fin de punto…): sin golpe que bloquear
       if (pause?.zoomPlayer) this.m.smashImpact.resistShieldClear();
     }
     if (pause?.split) this.m.comboSplitCtl.endComboSplit(pause); // sin el panel de abajo ni la línea
@@ -535,9 +557,9 @@ export class ComboCtl {
     // el candado del joystick se refresca en el bucle normal, que no corre
     // durante esta pausa: quedaba bloqueado por el guion. En TU pausa de PRECISIÓN / EFECTO el joystick se libera (al seguir, el bucle lo
     // vuelve a poner como corresponda)
-    if (pause.actor === this.m.player && (aim || this.m.comboArmed === 'spin')) this.m.joy.setLocked(false);
+    if (pause.actor === this.m.player && (aim || this.comboArmed === 'spin')) this.m.joy.setLocked(false);
     // EFECTO: el lado se elige con el joystick (o A / D) mientras dura la pausa; se queda con el último
-    if (!aim && pause.actor === this.m.player && this.m.comboArmed === 'spin') {
+    if (!aim && pause.actor === this.m.player && this.comboArmed === 'spin') {
       const dx = this.m.hitsCtl.manualInputVector().x;
       if (Math.abs(dx) > 0.3) this.m.comboSpinSide = dx < 0 ? -1 : 1;
     }
@@ -719,5 +741,86 @@ export class ComboCtl {
   stopComboReadyGlow() {
     this.comboReadyGlow?.remove(false);
     this.comboReadyGlow = undefined;
+  }
+
+  /**
+   * Combo de AGILIDAD: congela el punto un segundo para que se vea la estirada completa hasta la pelota.
+   * El personaje usa el mismo clip de estirada, con el alcance largo del defensivo/Combo, y al final sale
+   * una devolución común (lungeShot limpia el poder visual de la pelota).
+   */
+  startComboAgilityCine(c: { t: number; x: number; y: number; z: number }) {
+    const pl = this.m.player;
+    this.m.stopStarGlow(pl); // ya se usa: fuera el brillo de AGILIDAD armada
+    const side = c.y > pl.y ? 1 : -1;
+    const tx = clamp(c.x - pl.dir * 12, P_X[0], P_X[1]);
+    const ty = clamp(c.y - side * 26, Y_MIN, Y_MAX);
+    const pause = this.m.comboCtl.startComboPause(pl, () => {
+      pl.ch.releaseComboAgility();
+      Object.assign(this.m.ball.s, { x: c.x, y: c.y, z: c.z });
+      this.m.ball.setImpactTrail(0.45, 0xffffff);
+      // (usuario) el personaje se ve SOBRE los sprites del impacto del COMBO
+      this.m.hitFxCtl.smashHitImpact(c.x, c.y, c.z, this.m.underActorDepth(pl) - 0.1);
+      this.m.comboCtl.comboImpact(c.x, c.y, c.z, 0, pl); // el sprite del golpe del COMBO también en la estirada de AGILIDAD
+      this.m.cameras.main.shake(110, 0.004);
+      pl.stun = LUNGE_RECOVER;
+      this.m.hitsCtl.lungeShot(true);
+      this.m.comboCtl.disarmCombo();
+      this.m.hitFxCtl.dustFx(tx, ty);
+    }, false, false);
+    if (!pause) return;
+    this.m.comboCtl.agilityComboSfx(); // se mueve: sonido eléctrico
+    this.m.comboAgilityDive = false;
+    pl.ch.facing = side;
+    if (!pl.ch.comboAgility(side > 0, 500 / COMBO.agilityPauseMs)) {
+      if (pl.ch.lunge(side)) pl.ch.lungeSync(COMBO.agilityPauseMs / 1000);
+      else pl.ch.swing();
+    }
+    // La estirada fluye hasta el frame 6; queda ahí hasta completar el gesto y luego sigue por 7–8.
+    this.m.time.delayedCall(AGILITY_COMBO_HOLD_MS, () => { if (this.m.comboPause === pause) pl.ch.holdComboAgility(); });
+    this.m.chargeCtl.stopCharge();
+    const x0 = pl.x;
+    const y0 = pl.y;
+    const t0 = this.m.time.now;
+    // (usuario: avanzaba mucho con los cuadros 1 y 2) con su secuencia propia (NXO) el avance va PAREJO con los cuadros: 1-2 al principio, 3-4 a
+    // mitad de camino, 5-6 al final; llega justo en el cuadro sostenido. Sin ella, como antes (rápido al principio, 0,7 s)
+    const reachMs = pl.ch.comboAgilityReachMs();
+    let centered = false;
+    pause.onProgress = () => {
+      // por TIEMPO, no por la fracción de la pausa: al completar la figura la pausa se acorta
+      const u = Math.min(1, (this.m.time.now - t0) / (reachMs ?? 700));
+      const k = reachMs ? u : Phaser.Math.Easing.Cubic.Out(u);
+      pl.x = Phaser.Math.Linear(x0, tx, k);
+      pl.y = Phaser.Math.Linear(y0, ty, k);
+      // (usuario: la pelota salía en los pies) al llegar, la pelota se pone en el CENTRO del dibujo
+      if (u >= 1 && !centered && reachMs) {
+        centered = true;
+        this.m.view.renderActorPose(pl);
+        this.m.hitsCtl.ballToSpriteCenter(pl, c);
+      }
+    };
+    Object.assign(this.m.ball.s, { x: c.x, y: c.y, z: c.z });
+    this.m.ball.render(0);
+    this.m.hitFxCtl.dustFx(pl.x, pl.y);
+  }
+
+  /**
+   * el COMBO de AGILIDAD llega adonde llega el DEFENSIVO: el mismo punto de contacto (dashPlan: toda tu mitad, mejor tras el bote que en
+   * la red) y sale cuando la pelota está a LUNGE_CONTACT_S de él. Antes salía apenas la pelota entraba en su alcance, casi pegada a la red.
+   */
+  comboAgilityContact(): { t: number; x: number; y: number; z: number } | null {
+    const pl = this.m.player;
+    if (pl.vanished || pl.stun > 0) return null;
+    // (16-12-2026, usuario) como el DEFENSIVO: la pelota del rival que ya pasó la red y llegó a su zona (defDeep) se queda QUIETA donde está
+    // (a la vista, sin saltar a un punto previsto) y el personaje va a ella y espera el golpe. Alta (sobre DEF_HOLD_MAX_Z): donde caerá (dashPlan)
+    const s = this.m.ball.s;
+    if (this.m.lastHitter === 'bot' && s.vx < 0 && s.z <= DEF_HOLD_MAX_Z && this.m.userDef.defDeep()) {
+      const now = this.m.userDef.defContactNow(0);
+      if (now) return now;
+    }
+    const plan = this.m.userDef.dashPlan(0);
+    return plan && plan.t <= LUNGE_CONTACT_S + 1e-6 ? plan : null;
+  }
+  comboAgilityReach() {
+    return 1 + 0.75 * comboMasteryMultiplier(masteryLevel(getProfile().masteryPoints));
   }
 }

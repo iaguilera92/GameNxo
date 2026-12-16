@@ -5,6 +5,7 @@
  * serviceFault, checkServeBodyTouch). Movido tal cual desde MatchScene.ts.
  * NO HACE: elegir el saque del bot (bot/BotDriver.planBotServe), las lecciones del saque del tutorial (tutorial/), los golpes del rally (HitsCtl.ts).
  * ESTADO PROPIO (private): serveDirect, serveJumpState, serveContactDone, serveAutoOnce. Siguen en la escena: serveCtl, serveAI, serveBox, serveClock, serveLet…
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): serveClock, serveLet, serveNetLoss.
  * ESCRIBE COMPARTIDO: m.state (fase, saque, botes, faltas: por sus setters), m.shot (netHit), la pelota y los actores al sacar, los botones de saque por el árbitro.
  * LEE: m.score, m.player, m.bot, m.net, m.tut.
  * ETAPA del cuadro: 'jugador' y 'pelota' (tickServeJump, tickServeClock); lo demás por botones y startPoint. CICLO: resetPointServe() al empezar el punto.
@@ -28,6 +29,17 @@ import { Y_MIN, Y_MAX } from '../lane';
 
 export class ServeFlowCtl {
   constructor(private readonly m: MatchScene) {}
+  private _serveClock = 0;
+  /** segundos que le quedan al jugador para sacar (0 = sin cuenta) */
+  get serveClock() { return this._serveClock; }
+  setServeClock(v: typeof this._serveClock) { this._serveClock = v; }
+  private _serveLet = false;
+  get serveLet() { return this._serveLet; }
+  setServeLet(v: typeof this._serveLet) { this._serveLet = v; }
+  private _serveNetLoss = false;
+  /** golpe con la pelota muy baja: va a la red y el punto se pierde (no es una simple falta) */
+  get serveNetLoss() { return this._serveNetLoss; }
+  setServeNetLoss(v: typeof this._serveNetLoss) { this._serveNetLoss = v; }
   /** el lanzamiento actual empezó con el botón verde (puede salir saque DIRECTO) */
   private serveDirect = false;
   /** salto del saque en curso (solo visual: desplaza el `rig` del personaje) */
@@ -46,20 +58,20 @@ export class ServeFlowCtl {
     this.m.allyCover.y = NaN;
     this.m.rivalCover.y = NaN;
     this.m.comboCtl.comboReset(); // cada punto empieza con ambas barras vacías
-    this.m.duelUsed = false; // un duelo como máximo por punto
-    this.m.duelDefend = null;
+    this.m.duelCtl.setDuelUsed(false); // un duelo como máximo por punto
+    this.m.duelCtl.setDuelDefend(null);
     this.m.duelCtl.releaseDuelActors();
-    this.m.duelLungeRoll = null;
+    this.m.duelCtl.setDuelLungeRoll(null);
     // (red) ya colocado para el saque de este punto: desde aquí se descartan los estados del rival de un punto anterior
     this.m.netPlaced = true;
     this.m.netPlacedAt = performance.now();
     this.m.remateCtl.endRemate();
-    this.m.remateWhiffed = false;
+    this.m.remateCtl.setRemateWhiffed(false);
     this.m.remateRecover = 0;
     this.m.remateCtl.endRemateFall();
     this.m.remateWhiffBlock = false;
     this.m.botRemateCtl.endBotRemate();
-    this.m.botRemateRoll = null;
+    this.m.botRemateCtl.setBotRemateRoll(null);
     this.m.netRemotePowers.netRemoteRemate(false);
     this.m.netRemateGrade = null;
     this.m.state.setServer(this.m.score.server === 0 ? 'player' : 'bot', 'placeForServe');
@@ -83,7 +95,7 @@ export class ServeFlowCtl {
       if (a.remateLanding) a.ch.releaseFollowThrough();
       a.remateLanding = undefined;
       a.remoteRemate = undefined;
-      this.m.diagCause = 'saque'; // (log) el salto a la posición de saque es normal
+      this.m.netDiag.setDiagCause('saque'); // (log) el salto a la posición de saque es normal
       a.stun = 0;
       a.warp = 1;
       a.vanished = false;
@@ -95,7 +107,7 @@ export class ServeFlowCtl {
     this.m.netRemotePowers.netEndBotFly(false); // SOMBRA / SUPERSALTO del rival cortados por el fin del punto
     // dónde se VEÍA al rival antes de colocarlo para el saque: desde ahí se desliza (ver abajo)
     const prevBot = { x: this.m.bot.x, y: this.m.bot.y };
-    this.m.netBallCatch = 0;
+    this.m.netRival.setNetBallCatch(0);
     this.m.ball.setMaxCharge(false); // el brillo y los rayos del golpe cargado al máximo no pasan al punto siguiente
     if (this.m.server === 'player') {
       this.m.setActor(this.m.player, COURT.left - 40, LAT_C + side * 70);
@@ -215,13 +227,13 @@ export class ServeFlowCtl {
       }
     } else if (this.m.net) {
       this.m.netRival.netAnchor(this.m.bot.x, this.m.bot.y);
-      this.m.diagCause = 'saque';
+      this.m.netDiag.setDiagCause('saque');
       // el rival ya no aparece de golpe en su sitio de saque: el dibujo se
       // desliza desde donde se le veía (NET_POINT_SLIDE_MS); la posición real ya es la del saque (solo cambia lo que se ve)
       const ox = prevBot.x - this.m.bot.x;
       const oy = prevBot.y - this.m.bot.y;
       const d = Math.hypot(ox, oy);
-      this.m.netSnap = d > 6 && d < 520 ? { x: ox, y: oy, at: performance.now(), ms: NET_POINT_SLIDE_MS } : null;
+      this.m.netRival.setNetSnap(d > 6 && d < 520 ? { x: ox, y: oy, at: performance.now(), ms: NET_POINT_SLIDE_MS } : null);
     }
     // Al terminar el punto el jugador reaparece directamente en su posición de saque.
     // Haz lo mismo con su mascota solo cuando el jugador sí cambió de lugar.
@@ -232,7 +244,7 @@ export class ServeFlowCtl {
         pet.pos.y = clamp(this.m.player.y + PET_SIDE_Y, Y_MIN - 20, Y_MAX + 60);
       }
     }
-    this.m.holdBall();
+    this.m.ballFlight.holdBall();
   }
 
   /** Cuadro de saque diagonal que corresponde al sacador actual. */
@@ -271,8 +283,8 @@ export class ServeFlowCtl {
   /** reinicio: saque: sin estela, sin LET ni red, control del saque desde cero. Antes, líneas de startPoint (mismo orden, mismo lugar). */
   resetPointServe() {
     this.m.ball.clearTrail();
-    this.m.serveLet = false;
-    this.m.serveNetLoss = false;
+    this._serveLet = false;
+    this._serveNetLoss = false;
     this.m.serveCtl.reset();
     this.serveContactDone = false;
     this.serveDirect = false;
@@ -505,17 +517,17 @@ export class ServeFlowCtl {
     // aviso ROJO de velocidad y, con efecto, el SUPER EFECTO
     const mine = who === 'player' && !this.m.allyServes;
     const exact = quality === 'perfect' && (mine ? this.m.serveCtl.pressAcc >= SERVE.exactAcc : !guided && Math.random() < BOT_SERVE.exactChance);
-    if (this.m.net && who === 'player') this.m.shot.netHit = { charged: false, overhead: false, volley: false, serveSpin: kind === 'spin', ...(exact ? { serveExact: true } : {}) };
+    if (this.m.net && who === 'player') this.m.shot.setNetHit({ charged: false, overhead: false, volley: false, serveSpin: kind === 'spin', ...(exact ? { serveExact: true } : {}) });
     if (who === 'player' && kind === 'spin') this.m.tutMission('tSpinServe'); // misión del tutorial
     if (who === 'player' && !this.m.allyServes) this.m.evServeKind = kind; // EVENTOS: el reto se cumple al botar en el cuadro
     this.hideServeHint();
     this.m.serveAim.setVisible(false);
     this.setServeUi(false); // se restauran DASH y SMASH...
     this.m.chargeCtl.lockAbilities(); // ...pero bloqueados un momento para no pulsarlos por error
-    this.m.serveClock = 0;
+    this._serveClock = 0;
     this.m.serveClockText.setVisible(false);
     this.m.board?.setInfo(null);
-    this.m.serveNetLoss = false;
+    this._serveNetLoss = false;
     if (quality === 'miss') {
       // golpe en vacío: la pelota sigue cayendo y será falta al botar
       this.m.sideNotice('Al aire', 0xff9a1f, 1100);
@@ -534,7 +546,7 @@ export class ServeFlowCtl {
       this.m.lastHitter = who;
       this.m.state.setBounces(0, 'executeServe');
       this.m.state.setServing(true, 'executeServe');
-      this.m.serveNetLoss = true;
+      this._serveNetLoss = true;
       this.m.state.setPhase('rally', 'executeServe');
       if (who === 'player') this.m.ai.onPlayerHit(false);
       else this.m.ai.onBotHit();
@@ -628,8 +640,8 @@ export class ServeFlowCtl {
     // golpe defectuoso: la pelota sale más baja y puede ir a la red (falta), rozar la cinta (let) o quedarse corta
     if (!guided && !botSafe && Math.random() < SERVE.flawChance[quality]) s.vz -= rand(SERVE.flawDrop[0], SERVE.flawDrop[1]);
     // la única FALTA del rival en el partido (si tocó): a la red
-    if (who === 'bot' && botSafe && this.m.botServeFaultPlanned) {
-      this.m.botServeFaultPlanned = false;
+    if (who === 'bot' && botSafe && this.m.botDriver.botServeFaultPlanned) {
+      this.m.botDriver.setBotServeFaultPlanned(false);
       aimNetFault(s, -1);
     }
     if (safeAllyServe) this.m.doublesCtl.keepIntroAllyShotIn(tx, ty, true);
@@ -637,15 +649,15 @@ export class ServeFlowCtl {
     this.m.ball.setSpinServeTrail(kind === 'spin');
     this.m.lastHitter = who;
     // el SAQUE de quien está en ZONA también derriba al que lo devuelve (zonePush)
-    if (!this.m.net && !this.m.doubles && (who === 'player' || who === 'bot')) this.m.zoneCtl.zonePushOn = this.m.zone.active(who) ? (who === 'player' ? 'bot' : 'player') : null;
+    if (!this.m.net && !this.m.doubles && (who === 'player' || who === 'bot')) this.m.zoneCtl.setZonePushOn(this.m.zone.active(who) ? (who === 'player' ? 'bot' : 'player') : null);
     if (who === 'bot' && this.m.net2host) {
-      this.m.shot.netHitPending = true; // el saque de un bot del host: el invitado lo ve (golpe a = el bot)
-      this.m.shot.netHitA = this.m.rivalActors.indexOf(this.m.bot) + 1;
-      if (exact) this.m.shot.netHit = { ...this.m.shot.netHit, serveExact: true }; // el invitado ve su aviso rojo
+      this.m.shot.setNetHitPending(true); // el saque de un bot del host: el invitado lo ve (golpe a = el bot)
+      this.m.shot.setNetHitA(this.m.rivalActors.indexOf(this.m.bot) + 1);
+      if (exact) this.m.shot.setNetHit({ ...this.m.shot.netHit, serveExact: true }); // el invitado ve su aviso rojo
     }
     this.m.state.setBounces(0, 'executeServe');
     this.m.state.setServing(true, 'executeServe');
-    this.m.serveLet = false;
+    this._serveLet = false;
     this.m.state.setPhase('rally', 'executeServe');
     if (who === 'player') this.m.ai.onPlayerHit(quality === 'perfect');
     else this.m.ai.onBotHit();
@@ -730,16 +742,16 @@ export class ServeFlowCtl {
     }
     // con la pelota ya lanzada ('toss') el reloj se PAUSA: lanzar en el último segundo ya no da falta por
     // tiempo con la pelota en el aire; si la atrapas (catchBall → 'serve') sigue contando desde donde iba
-    const counting = !this.m.tut.serveHeld() && !this.m.guideServeLesson() && this.m.serveClock > 0 && this.m.meServes && this.m.phase === 'serve' && st !== 'SWING' && st !== 'SERVE_RESULT';
+    const counting = !this.m.tut.serveHeld() && !this.m.guideServeLesson() && this.serveClock > 0 && this.m.meServes && this.m.phase === 'serve' && st !== 'SWING' && st !== 'SERVE_RESULT';
     if (!counting) {
       this.m.serveClockText.setVisible(false);
       this.m.board?.setInfo(null);
       this.m.serveCountdown.hide();
       return;
     }
-    this.m.serveClock -= dt;
-    if (this.m.serveClock <= 0) {
-      this.m.serveClock = 0;
+    this._serveClock -= dt;
+    if (this.serveClock <= 0) {
+      this._serveClock = 0;
       this.m.serveClockText.setVisible(false);
       this.m.board?.setInfo(null);
       this.m.serveCountdown.final('TIEMPO'); // en el mismo aviso lateral de la cuenta atrás (antes, cartel al centro)
@@ -756,7 +768,7 @@ export class ServeFlowCtl {
     }
     // cuenta atrás del saque (5..1): solo en el aviso lateral. la píldora bajo el marcador queda SOLO con "JUEGO N":
     // ya no dice "SACA EN n" (ni otros datos)
-    const n = Math.ceil(this.m.serveClock);
+    const n = Math.ceil(this.serveClock);
     if (n <= 5) {
       this.m.serveCountdown.show(n); // aviso lateral (donde sale DOBLE FALTA): 5-4 naranja, 3-2 rojo, 1 todo rojo
     }
@@ -777,7 +789,7 @@ export class ServeFlowCtl {
       this.m.botPlan = this.m.botDriver.planBotServe();
       this.m.brain.serveWait = 0.5;
     }
-    this.m.holdBall();
+    this.m.ballFlight.holdBall();
   }
 
   /** Falta de saque sin golpe válido: la pelota cae sin golpearse (golpe en vacío) o se acabó el tiempo. */
@@ -805,7 +817,7 @@ export class ServeFlowCtl {
   /** Let: la pelota rozó la cinta de la red y cayó en el cuadro. Se repite el saque sin falta. */
   serveLetCall() {
     if (this.m.netLink.netGate('let')) return;
-    this.m.serveLet = false;
+    this._serveLet = false;
     this.m.netNextSecond = this.m.faults > 0;
     this.m.state.setPhase('pointover', 'serveLetCall');
     this.m.sideNotice('Let', 0xff9a1f, 1000);

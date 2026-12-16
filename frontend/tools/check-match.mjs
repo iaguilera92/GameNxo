@@ -8,6 +8,7 @@
  *   - un .ts de src/scenes/match/ no tiene la cabecera (E.2: TEMA, NO HACE, ESTADO PROPIO, ESCRIBE COMPARTIDO, LEE, CASOS);
  *   - falta src/scenes/match/MAPA.md o sus marcas GENERADO;
  *   - (paso 6, B) un nombre del tutorial (g4…, g9c…, l1/l2…, sp…, guide…) en MatchScene.ts fuera de TUT_EXCEPTIONS (cada una con su motivo);
+ *   - MatchScene.ts gana un miembro (campo, método, get/set; crear un controlador `readonly x = new XCtl(this)` no cuenta), un reenvío o líneas de código respecto a la base (solo puede bajar);
  *   - SUBIÓ el número de escrituras directas de interfaz (setAlpha / setVisible / setHidden sobre hud, joystick y botones, y
  *     `depthBoost =`) en MatchScene.ts + src/scenes/match/. Si baja, se guarda el nuevo mínimo (solo puede bajar).
  * Avisos (no cortan):
@@ -112,6 +113,53 @@ guideFooterDim: 'oscurecido del pie (GuideDim)', guideZonePoints: 'zona (niveles
   if (bad.length) errors.push(`MatchScene.ts: nombres del tutorial fuera de la lista de excepciones: ${bad.join(', ')}. Pregúntalo con un gancho (this.tut.*).`);
   const refs = [...found.values()].reduce((a, b) => a + b, 0);
   console.log(`check-match: nombres del tutorial en MatchScene.ts: ${refs} (${found.size} nombres, todos en la lista de excepciones: ${!bad.length ? 'sí' : 'no'})`);
+}
+// 5) MatchScene.ts no crece (AGENTS.md, "Estructura del partido"): ni miembros nuevos (campos, métodos, get/set), ni reenvíos,
+// ni más líneas de código. La lista y el número de líneas viven en la base y solo pueden BAJAR (se guardan solos al bajar).
+{
+  const ts = (await import('typescript')).default;
+  const text = fs.readFileSync(SCENE, 'utf8');
+  const src = ts.createSourceFile(SCENE, text, ts.ScriptTarget.Latest, true);
+  const cls = src.statements.find((s) => ts.isClassDeclaration(s) && s.name?.text === 'MatchScene');
+  const members = [];
+  const forwarders = [];
+  for (const m of cls?.members ?? []) {
+    if (!m.name || ts.isConstructorDeclaration(m)) continue;
+    const name = m.name.getText();
+    // crear y conectar un controlador (readonly x = new XCtl(this)) es justo lo que hace la escena: no cuenta como miembro nuevo
+    if (ts.isPropertyDeclaration(m) && m.initializer && ts.isNewExpression(m.initializer) && m.initializer.arguments?.length === 1 && m.initializer.arguments[0].kind === ts.SyntaxKind.ThisKeyword) continue;
+    if (!members.includes(name)) members.push(name);
+    // reenvío: un método cuyo cuerpo es solo llamar a this.<controlador>.<método>(…)
+    // init / preload / create / update los llama Phaser: en la escena solo llaman a su controlador (no son reenvíos)
+    if (ts.isMethodDeclaration(m) && ['init', 'preload', 'create', 'update'].includes(name)) continue;
+    if ((ts.isMethodDeclaration(m) || ts.isGetAccessor(m)) && m.body?.statements.length === 1) {
+      const st = m.body.statements[0];
+      const e = ts.isReturnStatement(st) ? st.expression : ts.isExpressionStatement(st) ? st.expression : null;
+      const callee = e && ts.isCallExpression(e) ? e.expression : e;
+      if (callee && ts.isPropertyAccessExpression(callee) && ts.isPropertyAccessExpression(callee.expression) && callee.expression.expression.kind === ts.SyntaxKind.ThisKeyword) forwarders.push(name);
+    }
+  }
+  const codeLines = strip(text).split('\n').filter((l) => l.trim()).length;
+  const b = fs.existsSync(BASE) ? JSON.parse(fs.readFileSync(BASE, 'utf8')) : {};
+  if (!b.sceneMembers || process.argv.includes('--reset')) {
+    save({ ...b, sceneMembers: members.slice().sort(), sceneForwarders: forwarders.slice().sort(), sceneCodeLines: codeLines, at: new Date().toISOString() });
+    console.log(`check-match: base de MatchScene.ts guardada (${members.length} miembros, ${forwarders.length} reenvíos, ${codeLines} líneas de código).`);
+  } else {
+    const known = new Set(b.sceneMembers);
+    const added = members.filter((n) => !known.has(n));
+    if (added.length) errors.push(`MatchScene.ts: miembros NUEVOS en la escena: ${added.join(', ')}. Un campo va privado en su controlador (getter + métodos); la lógica, en su archivo de match/<carpeta>/.`);
+    const oldFw = new Set(b.sceneForwarders ?? []);
+    const newFw = forwarders.filter((n) => !oldFw.has(n));
+    if (newFw.length) errors.push(`MatchScene.ts: reenvíos nuevos: ${newFw.join(', ')}. Llama directo this.m.<controlador>.<método>().`);
+    if (codeLines > b.sceneCodeLines) errors.push(`MatchScene.ts: ${codeLines} líneas de código (antes ${b.sceneCodeLines}). La escena no crece: lo nuevo va en su controlador.`);
+    const gone = b.sceneMembers.filter((n) => !members.includes(n));
+    const fwGone = (b.sceneForwarders ?? []).filter((n) => !forwarders.includes(n));
+    if (!added.length && !newFw.length && codeLines <= b.sceneCodeLines && (gone.length || fwGone.length || codeLines < b.sceneCodeLines)) {
+      save({ ...b, sceneMembers: members.slice().sort(), sceneForwarders: forwarders.slice().sort(), sceneCodeLines: codeLines, at: new Date().toISOString() });
+      console.log(`check-match: MatchScene.ts bajó (${b.sceneCodeLines} -> ${codeLines} líneas de código, ${gone.length} miembros menos): nuevo mínimo guardado.`);
+    }
+  }
+  console.log(`check-match: MatchScene.ts: ${members.length} miembros, ${forwarders.length} reenvíos, ${codeLines} líneas de código`);
 }
 console.log(`check-match: ${tsFiles.length} archivo(s) .ts en scenes/match · escrituras de interfaz: ${uiWrites} (${perFile.map(([f, n]) => `${f.replace('src/scenes/', '')} ${n}`).join(', ')})`);
 for (const w of warns) console.log(`  AVISO  ${w}`);

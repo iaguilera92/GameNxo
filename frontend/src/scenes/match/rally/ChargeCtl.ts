@@ -2,8 +2,10 @@
  * TEMA: el tiro cargado y los botones de habilidad: cargar y soltar (toggleCharge, stopCharge, updateCharge, chargeFullBurst,
  * renderCharge, canCharge, chargeDropOk), el aro de tiempo (timingOn, updateTimingRing) y cuándo se encienden los botones de
  * DEFENSIVO / ESPECIAL (liveAbilityTick, syncAbilityLock, lockAbilities, unlocked). Movido tal cual desde MatchScene.ts.
+ *       Además: los efectos de carga del rival (rivalChargeFx).
  * NO HACE: el golpe (HitsCtl.ts), activar los poderes (escena y powers/), la carga del rival (rivalChargeFx en la escena).
  * ESTADO PROPIO (private): chargeAt, liveLock, liveLockAt, tutPowerOk, ringGold, chargeSpriteOn.
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): rivalChargeT.
  * ESCRIBE COMPARTIDO: m.charge, m.chargeFull, m.charging, los botones por el árbitro, el sonido de carga.
  * LEE: m.player, m.ball, m.phase, m.tut.
  * ETAPA del cuadro: 'jugador' (updateCharge, updateTimingRing, liveAbilityTick). CICLO: stopCharge al terminar el punto.
@@ -24,9 +26,13 @@ import { TIMING } from '../../../logic/PerfectTiming';
 import { getSettings } from '../../../logic/Settings';
 import { MOTION } from '../../../logic/PlayerMotion';
 import { clamp, CHARGE_PLAY_LEVEL } from '../constants';
+import { RIVAL_CHARGE_VOL } from '../constants';
 
 export class ChargeCtl {
   constructor(private readonly m: MatchScene) {}
+  private _rivalChargeT = 0;
+  get rivalChargeT() { return this._rivalChargeT; }
+  setRivalChargeT(v: typeof this._rivalChargeT) { this._rivalChargeT = v; }
   private chargeAt = 0;
   /**
    * bloqueo EN VIVO de los botones: con el punto terminado (o sin poder llegar a la pelota que viene) el ESPECIAL y el
@@ -136,7 +142,7 @@ export class ChargeCtl {
     }
     if (this.m.paused || this.m.cineLock) return;
     // DASH sprint en curso: no se carga (frenaría en seco), pero el gesto cuenta para Perfect Timing
-    if (this.m.dashRun) {
+    if (this.m.userDef.dashRun) {
       if (this.m.phase === 'rally') this.m.timing.registerTap(this.tapClock(eventMs));
       return;
     }
@@ -356,5 +362,59 @@ export class ChargeCtl {
       this.m.dashBtn.setEnabled(this.unlocked('defensive') && !this.m.tut.defensiveButtonOff());
       this.m.smashBtn.setEnabled(this.unlocked('special'));
     });
+  }
+  private rivalSpriteOn = false;
+
+  /** Carga del rival vista desde aquí: aro en el suelo, brillo del cuerpo y la raqueta y, al máximo, chispas (como las suyas). */
+  rivalChargeFx(dt: number) {
+    // sonido de "cargando" del rival (bot y online): el mismo del tuyo pero más bajo, como si sonara más lejos
+    if (this.m.chargeCtl.rivalChargeT > 0 && !this.m.rivalChargeSnd && this.m.cache.audio.exists('cargando')) {
+      this.m.rivalChargeSnd = this.m.sound.add('cargando', { volume: RIVAL_CHARGE_VOL });
+      this.m.rivalChargeSnd.play();
+    } else if (this.m.chargeCtl.rivalChargeT <= 0 && this.m.rivalChargeSnd) {
+      this.m.chargeCtl.fadeOutSnd(this.m.rivalChargeSnd);
+      this.m.rivalChargeSnd = null;
+    }
+    const bt = this.m.bot;
+    // efecto con sprites (su carga elegida o la de su personaje): como el tuyo, ~1 s de carga CLÁSICA y luego la elegida;
+    // al soltar, la elegida se disipa (si llegó a verse)
+    if (isSpriteCharge(this.m.rivalChargeKind)) {
+      if (this.m.chargeCtl.rivalChargeT >= 1) this.rivalSpriteOn = true;
+      else if (this.m.chargeCtl.rivalChargeT > 0) this.rivalSpriteOn = false;
+    } else this.rivalSpriteOn = false;
+    if (!this.rivalSpriteOn && isSpriteCharge(this.m.rivalChargeKind)) this.m.rivalChargeSprite.hide(); // mientras va la clásica
+    if (this.rivalSpriteOn) {
+      this.m.rivalChargeSprite.setCharge(this.m.chargeCtl.rivalChargeT > 0 ? Math.min(1, this.m.chargeCtl.rivalChargeT / 1.1) : null);
+      const pr = project(bt.x, bt.y);
+      this.m.rivalChargeSprite.render(dt, pr.sx, pr.sy, pr.s, pr.sy);
+      this.m.rivalAura.hide();
+      this.m.rivalSparks.hide();
+      this.m.rivalRing.setVisible(false);
+      return;
+    }
+    if (this.m.chargeCtl.rivalChargeT <= 0) {
+      this.m.rivalAura.hide();
+      this.m.rivalSparks.hide();
+      this.m.rivalRing.setVisible(false);
+      return;
+    }
+    const value = Math.min(1, this.m.chargeCtl.rivalChargeT / 1.1);
+    const full = value >= 1;
+    const p = project(bt.x, bt.y);
+    const k = p.s * VIEW.CHAR_K;
+    const pulse = 0.5 + 0.5 * Math.sin(this.m.time.now / (full ? 70 : 140));
+    if (full !== this.m.rivalRingGold) {
+      this.m.rivalRingGold = full;
+      this.m.rivalRing.setFillStyle(full ? 0xffc72e : 0x6ec1ff, 0.25).setStrokeStyle(5, full ? 0xfff2a8 : 0xd6f0ff, 0.9);
+    }
+    this.m.rivalRing
+      .setVisible(true)
+      .setPosition(p.sx, p.sy)
+      .setScale(p.s * (0.55 + 0.55 * value + pulse * 0.06))
+      .setAlpha(0.45 + pulse * 0.4)
+      .setDepth(p.sy - 0.8);
+    this.m.rivalAura.update(dt, p.sx, p.sy, k, bt.ch.facing, value, p.sy);
+    if (full) this.m.rivalSparks.update(dt, p.sx, p.sy, k);
+    else this.m.rivalSparks.hide();
   }
 }

@@ -363,7 +363,7 @@ export class RacketLostCtl {
     // la pelota (para que se vea ¡A LAS ESTRELLAS!)
     const s = this.m.ball.s;
     const especialFlying = this.m.ball.power && !this.m.shot.infernoFlight && this.m.lastHitter === 'player' && s.vx > 0;
-    if (especialFlying || this.m.smashArmed) {
+    if (especialFlying || this.m.smashImpact.smashArmed) {
       if (!especialFlying) return { moving: false, dirX: 0, sprint: null, readyToToss: false };
       const tx = clamp(Math.max(s.x, NET_X + 40), B_X[0], B_X[1]);
       const ty = clamp(s.y, Y_MIN, Y_MAX);

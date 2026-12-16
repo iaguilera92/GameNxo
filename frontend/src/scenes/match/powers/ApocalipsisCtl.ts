@@ -46,7 +46,7 @@ export class ApocalipsisCtl {
     const A = run.att === 'player' ? this.m.player : this.m.bot;
     const V = run.att === 'player' ? this.m.bot : this.m.player;
     this.m.fire.clear();
-    this.m.shot.infernoFlight = false;
+    this.m.shot.setInfernoFlight(false);
     this.m.ball.quietFx = false;
     this.m.ball.setPower(false);
     this.m.ball.setKind('normal');
@@ -80,6 +80,9 @@ export class ApocalipsisCtl {
     const tX = mine ? NET_X - (NET_X - COURT.left) * APOCALIPSIS.tFrac : NET_X + (COURT.right - NET_X) * APOCALIPSIS.tFrac;
     const tP = project(tX, LAT_C);
     this.apoc?.destroy();
+    // (16-12-2026, usuario: "en la granja los animales se seguían moviendo") el ambiente queda congelado (movimiento y cuadros) toda la ULTI;
+    // lo suelta legendEnd
+    this.m.view.setAmbientPaused(true);
     const plan = run.plan;
     this.apoc = new ApocalipsisCine(
       this.m,
@@ -183,7 +186,7 @@ export class ApocalipsisCtl {
       this.m.ball.sprite.setVisible(true);
       this.m.ball.shadow.setVisible(true);
       this.m.ball.setKind('lob');
-      this.m.shot.infernoEl = 'apocalipsis';
+      this.m.shot.setInfernoEl('apocalipsis');
       this.m.fire.setElement('apocalipsis');
       // el globo es una pelota NORMAL (la energía roja sale recién con el smash final)
     }

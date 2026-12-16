@@ -55,6 +55,10 @@ export class NetView {
   private hits: Hit[] = [];
   private brushes: { y: number; t0: number; power: number }[] = [];
   private dirty = true;
+  /** profundidad base (sin realce) y la textura de postes y sombra */
+  private readonly baseDepth: number;
+  private staticRt?: Phaser.GameObjects.RenderTexture;
+  private boost = 0;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -65,6 +69,7 @@ export class NetView {
     private readonly H: number,
     depth: number,
   ) {
+    this.baseDepth = depth;
     this.bakeStatic(depth);
     this.g = scene.add.graphics().setDepth(depth);
     this.draw(0);
@@ -126,8 +131,23 @@ export class NetView {
     const minY = Math.floor(c.y - 30);
     const w = Math.ceil(Math.abs(c.x - a.x) + 60);
     const h = Math.ceil(a.y - c.y + 60);
-    this.scene.add.renderTexture(minX, minY, w, h).setOrigin(0).setDepth(depth - 0.01).draw(g, -minX, -minY);
+    this.staticRt = this.scene.add.renderTexture(minX, minY, w, h).setOrigin(0).setDepth(depth - 0.01).draw(g, -minX, -minY);
     g.destroy();
+  }
+
+  /**
+   * REALCE (lo escribe solo el árbitro de interfaz, como el de los personajes): en la pausa del COMBO del rival, él va sobre el oscurecido
+   * y la red tiene que seguir ENCIMA de él (está detrás de la red).
+   */
+  get depthBoost() {
+    return this.boost;
+  }
+  set depthBoost(v: number | undefined) {
+    this.boost = v ?? 0;
+    const d = this.baseDepth + this.boost;
+    this.g.setDepth(d);
+    this.rest?.setDepth(d);
+    this.staticRt?.setDepth(d - 0.01);
   }
 
   /** La pelota pegó en la malla (lateral y, altura z; vx = su velocidad en profundidad antes del choque). */

@@ -1,6 +1,6 @@
 /**
  * TEMA: EL ORDEN DEL CUADRO del partido. MatchScene.update() recorre MATCH_STAGES en este orden; cada etapa es un método de
- * MatchScene (stage…) con el código del bloque de antes, tal cual.
+ * MatchScene (stage…) o de su controlador (jugador y rival: rally/MovementCtl; pelota: rally/BallFlightCtl).
  * CAMBIAR EL ORDEN = CAMBIAR EL JUEGO: no se toca sin permiso del usuario. Lógica nueva: dentro de una etapa existente.
  * NO HACE: nada del juego por sí mismo (solo la lista y el objeto Frame).
  * ESTADO PROPIO (private): ninguno. Frame es de un solo cuadro (MatchScene lo reutiliza y lo reinicia con resetFrame).
@@ -73,14 +73,14 @@ export const MATCH_STAGES: readonly (readonly [string, Stage])[] = [
   ['legendaria', (m, f) => m.stageLegend(f)], //      #8  ⛔
   ['duelo', (m, f) => m.stageDuel(f)], //             #9  ⛔
   ['tiempo', (m, f) => m.stageTime(f)], //            #10
-  ['jugador', (m, f) => m.stagePlayer(f)], //         #11
-  ['rival', (m, f) => m.stageRival(f)], //            #12
+  ['jugador', (m, f) => m.movement.stagePlayer(f)], // #11
+  ['rival', (m, f) => m.movement.stageRival(f)], //   #12
   ['apoyo', (m, f) => m.stageSupport(f)], //          #13
   ['tutorial', (m, f) => m.stageTutorial(f)], //      #14
-  ['pelota', (m, f) => m.stageBall(f)], //            #15 ⛔ cineLock
+  ['pelota', (m, f) => m.ballFlight.stageBall(f)], // #15 ⛔ cineLock
   ['dueloCheck', (m, f) => m.stageDuelCheck(f)], //   #16 ⛔ duelo nuevo
   ['globo', (m, f) => m.stageLob(f)], //              #17
   ['dibujo', (m, f) => m.stageRender(f)], //          #18
-  ['camara', (m, f) => m.stageCamera(f)], //          #19
+  ['camara', (m, f) => m.view.stageCamera(f)], //          #19
   ['enviar', (m, f) => m.stageSend(f)], //            #20
 ];

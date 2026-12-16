@@ -50,7 +50,7 @@ export class NetLinkCtl {
       playMatchIntro(this.m, footerColor(this.m.ambienteKey), () => {
         this.m.pointsCtl.startPoint();
         this.m.view.launchBird();
-      });
+      }, { frame: this.m.ambienteFrame });
     };
     /** El partido no llegó a empezar (abandono, desconexión o sin salida a tiempo): aviso y vuelta al menú, sin resultado. */
     const abortPreStart = (msg: string) => {
@@ -96,14 +96,14 @@ export class NetLinkCtl {
         // su saque, así que se descarta (antes saltaba atrás y se lo veía volver corriendo). Ventana de seguridad: 2,5 s.
         // (también durante la entrada caminando: el rival camina aquí, de forma local)
         if (this.m.entering || (!this.m.netPtOff && st.pt !== undefined && this.m.netPlaced && st.pt < this.m.netPt && nowIn - this.m.netPlacedAt < 2500)) {
-          this.m.diagStateAt = nowIn;
+          this.m.netDiag.setDiagStateAt(nowIn);
           return;
         }
         this.m.netRemote = st;
         if (this.m.flu.lastIn) this.m.flu.gapMax = Math.max(this.m.flu.gapMax, nowIn - this.m.flu.lastIn);
         this.m.flu.lastIn = nowIn;
         this.m.flu.inN++;
-        this.m.diagStateAt = nowIn;
+        this.m.netDiag.setDiagStateAt(nowIn);
         this.m.netInterp.push(st.t, performance.now(), st);
       },
       onHit: (h) => {
@@ -191,13 +191,13 @@ export class NetLinkCtl {
   netFlushHit() {
     if (!this.m.net || !this.m.shot.netHitPending) return;
     this.m.wdTouch();
-    this.m.shot.netHitPending = false;
+    this.m.shot.setNetHitPending(false);
     const s = this.m.ball.s;
     // datos reales que guardó el golpe (playerHit / executeServe / playerLunge / playerImpact); sin ellos, los de siempre
     const i = this.m.shot.netHit;
-    this.m.shot.netHit = {};
+    this.m.shot.setNetHit({});
     const hA = this.m.shot.netHitA;
-    this.m.shot.netHitA = 0;
+    this.m.shot.setNetHitA(0);
     if (this.m.net2host) this.m.net2HostHitAt = performance.now();
     const hActor = hA > 0 ? (this.m.rivalActors[hA - 1] ?? this.m.player) : this.m.player;
     this.m.net.sendHit({
@@ -225,7 +225,7 @@ export class NetLinkCtl {
       ...(i.lunge ? { lunge: i.lunge } : {}),
       ...(i.impact ? { impact: true } : {}),
       ...(i.defensive ? { defensive: true } : {}),
-      ...(this.m.rallyForcedShot ? { rallyFault: this.m.rallyForcedShot } : {}),
+      ...(this.m.hitsCtl.rallyForcedShot ? { rallyFault: this.m.hitsCtl.rallyForcedShot } : {}),
     });
   }
 
@@ -329,7 +329,7 @@ export class NetLinkCtl {
 
   /** ¿Señal débil? Más de 1 s sin ningún mensaje del rival (su estado llega al menos cada 250 ms aunque esté quieto). */
   netSignalWeak() {
-    if (this.m.phase === 'over' || this.m.phase === 'intro' || this.m.netRemoteCine || this.m.cineLock || this.m.paused) return false;
+    if (this.m.phase === 'over' || this.m.phase === 'intro' || this.m.netRemotePowers.netRemoteCine || this.m.cineLock || this.m.paused) return false;
     return performance.now() - this.m.netLastMsgAt > 1000;
   }
 

@@ -4,6 +4,7 @@
  * (playerHit, aún sin partir) con su tiempo (applyTiming) y la dirección desde el joystick (shotDir, shotFromJoystick, inputVector). Movido tal cual desde MatchScene.ts.
  * NO HACE: los efectos del golpe (HitFxCtl.ts), el tiro cargado (ChargeCtl.ts), tu remate (RemateCtl.ts), el golpe del bot (bot/BotDriver.ts).
  * ESTADO PROPIO (private): lobCurve, comboSpinBulgeLast. Siguen en la escena: _lastHitter, returnShove, epicPoint, perfectStreak, comboArmed…
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): missionShot, rallyForcedShot.
  * ESCRIBE COMPARTIDO: m._lastHitter (por recordHit), m.state, m.shot, la pelota al golpear, el resultado del COMBO, m.netHit (por m.shot) y la red.
  * LEE: m.player, m.ball, m.joy, m.phase, m.tut.
  * ETAPA del cuadro: 'pelota' (checkHits). CICLO: por golpe.
@@ -30,20 +31,28 @@ import { playStreakFx, playTimingFx } from '../../../fx/timingFx';
 import { stopMotion } from '../../../logic/PlayerMotion';
 import { sfx } from '../../../fx/sfx';
 import { zoneStatPercent } from '../../../domain/zoneProgress';
-import { SPECIAL_IMPACT_HOLD_MS, SPECIAL_HOLD_FRAME, BOT_WIDE_RUN, LAT_C, P_X, DIAG_X, B_X, rand, clamp, OVERHEAD_Z, NET_ZONE_X, NET_SMASH_Z, SHOT_HOLD_MS, SPIN_COMBO, STRENGTH_COMBO, G9C_AUTO_SPEED, SPIN_COMBO_DEPTH, SPIN_COMBO_BEND_K, PRECISION_SHOT_K, AGILITY_COMBO_K, PLAYER_CONTACT_Z, BOT_FLAT, MAX_LOB, DIRECT, RALLY_ZERO_GRACE_MS, CONTACT_NEAR, NET_SPECIAL_SPEED_K, devFlagOn } from '../constants';
+import { SPECIAL_IMPACT_HOLD_MS, SPECIAL_HOLD_FRAME, BOT_WIDE_RUN, LAT_C, P_X, DIAG_X, B_X, rand, clamp, OVERHEAD_Z, NET_ZONE_X, NET_SMASH_Z, SHOT_HOLD_MS, SPIN_COMBO, STRENGTH_COMBO, G9C_AUTO_SPEED, SPIN_COMBO_DEPTH, SPIN_COMBO_BEND_K, PRECISION_SHOT_K, AGILITY_COMBO_K, PLAYER_CONTACT_Z, BOT_FLAT, MAX_LOB, DIRECT, RALLY_ZERO_GRACE_MS, CONTACT_NEAR, NET_SPECIAL_SPEED_K, NET_POWER_SPEED_K, devFlagOn } from '../constants';
 import { type Who, type Actor } from '../types';
 import { inInnerCircle } from './innerCircle';
 import { HALF_W, Y_MIN, Y_MAX } from '../lane';
+import type { MissionShot } from '../../../domain/matchMissions';
+import type { HitMsg } from '../../../net/protocol';
 
 export class HitsCtl {
   constructor(private readonly m: MatchScene) {}
+  private _missionShot: MissionShot = null;
+  get missionShot() { return this._missionShot; }
+  setMissionShot(v: typeof this._missionShot) { this._missionShot = v; }
+  private _rallyForcedShot: HitMsg['rallyFault'];
+  get rallyForcedShot() { return this._rallyForcedShot; }
+  setRallyForcedShot(v: typeof this._rallyForcedShot) { this._rallyForcedShot = v; }
   /** el próximo golpe es el GLOBO DISPARADO normal: se le da efecto (curva) hacia su esquina al calcular la trayectoria */
   private lobCurve = false;
   private comboSpinBulgeLast: -1 | 0 | 1 = 0;
   recordHit(v: Who | null, defensive = false, hitter?: Actor, ulti = false) {
     if (v === 'bot') this.m.botDefTry = false;
-    const shove = this.m.returnShove;
-    this.m.returnShove = null;
+    const shove = this.m.zoneCtl.returnShove;
+    this.m.zoneCtl.setReturnShove(null);
     // Cada devolución aplica el empuje al actor que tocó la pelota. En red lo aplica quien simula a ese actor.
     // la ULTI es la habilidad más fuerte: si quien devuelve usa su ULTI, ANULA el empuje / aturdimiento de la ZONA o del golpe cargado
     // (el ESPECIAL y el DEFENSIVO siguen como estaban)
@@ -57,8 +66,8 @@ export class HitsCtl {
     // el golpe cuenta como hecho antes del 0 si llega hasta RALLY_ZERO_GRACE_MS
     // después: el golpe se ve empezar (swing) antes de que la raqueta toque la pelota, y el 0 caía justo entre medio
     const timeUp = this.m.rallyRemaining === 0 && performance.now() - this.m.rallyZeroAt > RALLY_ZERO_GRACE_MS;
-    if (v && this.m._lastHitter && this.m.phase === 'rally' && !this.m.serving && !this.m.rallyForcedShot && (!this.m.net || !this.m.netApplying || this.m.net.role === 'host')) {
-      const botRallyLimit = v === 'bot' && this.m.tutorialBetMissAt > 0 && ++this.m.botHitsPoint >= this.m.tutorialBetMissAt;
+    if (v && this.m._lastHitter && this.m.phase === 'rally' && !this.m.serving && !this.rallyForcedShot && (!this.m.net || !this.m.netApplying || this.m.net.role === 'host')) {
+      const botRallyLimit = v === 'bot' && this.m.tutorialBetMissAt > 0 && this.m.botDriver.addBotHit() >= this.m.tutorialBetMissAt;
       const safeAlly = this.m.intro2v2 && v === 'player' && hitter === this.m.ally;
       if (!safeAlly && (timeUp || botRallyLimit || this.m.tutNetGuard(v))) {
         const s = this.m.ball.s;
@@ -67,11 +76,11 @@ export class HitsCtl {
         const out = preferOut && aimOutFault(s, dir, this.m.doubles);
         if (!out) aimNetFault(s, dir);
         this.m.dropZeroBack = null;
-        this.m.rallyForcedShot = out ? 'out' : 'net';
-        this.m.diag?.log('rally-fail', { who: v, fault: this.m.rallyForcedShot, timeUp: this.m.rallyRemaining === 0, botRallyLimit });
+        this._rallyForcedShot = out ? 'out' : 'net';
+        this.m.diag?.log('rally-fail', { who: v, fault: this.rallyForcedShot, timeUp: this.m.rallyRemaining === 0, botRallyLimit });
       }
     }
-    if (this.m.rallyForcedShot === 'out') this.m.rallyOutMarkPending = true;
+    if (this.rallyForcedShot === 'out') this.m.rallyOutMarkPending = true;
     // golpes del punto (saque = 1, resto = 2…): las habilidades se bloquean hasta que el resto ya salió (serveLock)
     this.m.shotsThisPoint = v === null ? 0 : this.m.shotsThisPoint + 1;
     this.m._lastHitter = v;
@@ -93,9 +102,9 @@ export class HitsCtl {
     // MISIONES POR PARTIDA (domain/matchMissions.ts): cada golpe del punto; el del jugador lleva su etiqueta (ESPECIAL / GLOBO máximo)
     if (v === null) missionPointStart(this.m.missions);
     if (v === null) this.m.epicPoint = false;
-    else missionHit(this.m.missions, v === 'player' ? 'player' : 'rival', v === 'player' ? this.m.missionShot : null);
-    if (v === 'player') this.m.missionShot = null;
-    if (v === 'player' && this.m.net && !this.m.netApplying) this.m.shot.netHitPending = true;
+    else missionHit(this.m.missions, v === 'player' ? 'player' : 'rival', v === 'player' ? this.missionShot : null);
+    if (v === 'player') this._missionShot = null;
+    if (v === 'player' && this.m.net && !this.m.netApplying) this.m.shot.setNetHitPending(true);
     // 2v2: el equipo que RECIBE ya devolvió el saque: desde aquí el punto es libre para los cuatro
     if (v && this.m.serveReceiver && v !== this.m.server) this.m.serveReceiver = null;
     if (v === 'player' && this.m.doubles) this.m.pickRival(); // 2v2: la pelota va hacia el rival más cercano a donde cae
@@ -135,7 +144,7 @@ export class HitsCtl {
    * ~z 35). Si viene BAJANDO y, sin moverte, seguirá a tu alcance cuando llegue a la altura de la raqueta, espera (true). Si no, golpea ya.
    */
   waitBallDrop(s: BallState, reach: number) {
-    if (!(s.z > PLAYER_CONTACT_Z + 20) || !(s.vz < 0) || this.m.smashArmed || this.m.inferno.armed) return false;
+    if (!(s.z > PLAYER_CONTACT_Z + 20) || !(s.vz < 0) || this.m.smashImpact.smashArmed || this.m.inferno.armed) return false;
     const c = { ...s };
     for (let i = 0; i < 24; i++) {
       stepBall(c, 1 / 60);
@@ -157,7 +166,7 @@ export class HitsCtl {
     const s0 = this.m.ball.s;
     if ((!this.m.charging && !this.m.comboAgilityDive) || pl.vanished || pl.stun > 0) return null;
     // con el COMBO de otra pasiva armado no hay estirada
-    if (this.m.comboArmed && this.m.comboArmed !== 'agility') return null;
+    if (this.m.comboCtl.comboArmed && this.m.comboCtl.comboArmed !== 'agility') return null;
     const s = { ...s0 };
     let bounces = this.m.bounces;
     const dt = 1 / 120;
@@ -197,7 +206,7 @@ export class HitsCtl {
     // hojas nuevas de NXO: estirada + recuperación dibujadas; si no, golpe y cuerpo inclinado de siempre
     const dived = pl.ch.lunge(side);
     if (!dived) pl.ch.swing();
-    if (this.m.net) this.m.shot.netHit = { charged: false, overhead: false, volley: false, lunge: side }; // el rival repite la estirada
+    if (this.m.net) this.m.shot.setNetHit({ charged: false, overhead: false, volley: false, lunge: side }); // el rival repite la estirada
 
     // el cuerpo va a por la pelota en profundidad; de lado solo lo que no cubre el brazo tendido del clip
     const arm = dived ? LUNGE_ARM : HIT_RANGE / 1.25 * 0.6;
@@ -248,7 +257,7 @@ export class HitsCtl {
     // COMBO de AGILIDAD: la calidad del golpe sigue a la figura (0 = trazo malo, 1 = círculos completos): golpe NORMAL y poco profundo si salió mal
     const q = normalReturn ? (this.m.comboGesturePerfect ? 1 : clamp(this.m.comboGestureScore, 0, 1)) : 0;
     const tgx = normalReturn && !figAim && !this.m.comboGesturePerfect ? NET_X + (COURT.right - NET_X) * (0.5 + 0.28 * q + rand(0, 0.07)) : corner?.x ?? NET_X + (COURT.right - NET_X) * rand(0.6, 0.85);
-    const comboAgilityY = this.m.comboArmed === 'agility' && this.m.comboAgilitySide !== 0 ? LAT_C + this.m.comboAgilitySide * (HALF_W - 30) : undefined;
+    const comboAgilityY = this.m.comboCtl.comboArmed === 'agility' && this.m.comboAgilitySide !== 0 ? LAT_C + this.m.comboAgilitySide * (HALF_W - 30) : undefined;
     const tgy = corner?.y ?? comboAgilityY ?? LAT_C + rand(-0.45, 0.45) * (HALF_W - 30);
     s.z = Math.max(s.z, 18);
     const guidedLob = this.m.tut.lungeLobSpot(); // nivel 9: círculo en la T del rival; nivel 7, P1: globo con círculo
@@ -264,18 +273,18 @@ export class HitsCtl {
     // ESPECIAL armado: la estirada NO lo gasta (se pagó su recarga al armarlo) y sigue armado para tu próximo golpe, pero
     // este globo no es un tiro de poder: se apaga el fuego de la pelota y vuelve a encenderse cuando el rival la devuelve
     // (botHit / netApplyHit). Antes la pelota seguía encendida como si fuera un SMASH.
-    if (this.m.smashArmed) this.m.ball.setIgnited(false);
+    if (this.m.smashImpact.smashArmed) this.m.ball.setIgnited(false);
     if (!normalReturn) this.m.raiseLobForBot(s);
     this.m.ball.setKind(normalReturn ? 'normal' : 'lob');
     if (normalReturn) this.m.ball.setComboTrail(passiveOf(getPlayer().equipped.skin)?.color ?? 0xffffff, this.m.comboGesturePerfect); // (usuario) estrella al 100 %
-    if (normalReturn && this.m.net) this.m.shot.netHit = { combo: true, comboPush: this.m.comboCtl.comboPushMs() }; // con su empuje
+    if (normalReturn && this.m.net) this.m.shot.setNetHit({ combo: true, comboPush: this.m.comboCtl.comboPushMs() }); // con su empuje
     this.m.lastHitter = 'player';
     if (normalReturn) this.m.comboCtl.comboNameText(this.m.player);
     if (normalReturn) this.m.comboCtl.armComboPush(); // la estirada de AGILIDAD también empuja, como los demás COMBOS
     this.m.state.setBounces(0, 'lungeShot');
     this.m.ai.onPlayerHit(false);
-    const comboSound = normalReturn && this.m.comboResponseSoundPending ? 'disparo' : undefined; // golpe del COMBO: disparo
-    this.m.comboResponseSoundPending = false;
+    const comboSound = normalReturn && this.m.comboCtl.comboResponseSoundPending ? 'disparo' : undefined; // golpe del COMBO: disparo
+    this.m.comboCtl.setComboResponseSoundPending(false);
     this.m.hitFxCtl.hitFx(s.x, s.y, s.z, false, 0.15, false, undefined, comboSound);
   }
 
@@ -298,7 +307,7 @@ export class HitsCtl {
   }
 
   checkHits() {
-    if (this.m.rallyForcedShot || this.m.tut.ballHeld()) return; // nivel 9, P1: pelota parada en las pausas del COMBO (y el guion de AGILIDAD)
+    if (this.rallyForcedShot || this.m.tut.ballHeld()) return; // nivel 9, P1: pelota parada en las pausas del COMBO (y el guion de AGILIDAD)
     const s = this.m.ball.s;
     // el SAQUE no se golpea hasta que bota; si antes toca a alguien del equipo que recibe, el punto es del que saca
     if (this.m.serving) {
@@ -353,7 +362,7 @@ export class HitsCtl {
         else if (this.m.inferno.armed && !this.m.serveLock) this.m.infernoCtl.tryInferno();
         return;
       }
-      if (!this.m.comboArmed && this.m.remateCtl.canStartRemate(s)) {
+      if (!this.m.comboCtl.comboArmed && this.m.remateCtl.canStartRemate(s)) {
         this.m.remateCtl.startRemate();
         return;
       }
@@ -389,7 +398,7 @@ export class HitsCtl {
       }
       if (this.m.inferno.armed && !this.m.serveLock && this.m.infernoCtl.tryInferno()) return;
       // ESPECIAL armado: un poco más de alcance para la pelota que viene cerca (SMASH_REACH)
-      const reach = this.m.smashArmed && !this.m.serveLock ? HIT_RANGE * SMASH_REACH : HIT_RANGE;
+      const reach = this.m.smashImpact.smashArmed && !this.m.serveLock ? HIT_RANGE * SMASH_REACH : HIT_RANGE;
       // si tu COMPAÑERO humano también la alcanza y está claramente
       // más cerca, la deja él: solo pega uno (antes pegaban los dos y al invitado se le "deshacía" el golpe)
       if (this.m.net2 && this.m.allyRemote && this.m.ally && !this.m.serveLock && this.m.inReach(this.m.ally, s) && this.m.reachDist(this.m.ally, s) + 10 < this.m.reachDist(this.m.player, s)) return;
@@ -400,12 +409,12 @@ export class HitsCtl {
         if (!contact && !this.atContact(this.m.player, s, 0.15) && this.m.inReach(this.m.player, nextS, reach)) return;
         if (!contact && this.waitBallDrop(s, reach)) return;
         // SMASH de habilidad con contacto confirmado: 1 s de cinemática y luego el golpe (una vez)
-        if (!(this.m.smashArmed && !this.m.serveLock && this.m.smashImpact.startSmashCine())) this.playerHit();
+        if (!(this.m.smashImpact.smashArmed && !this.m.serveLock && this.m.smashImpact.startSmashCine())) this.playerHit();
       }
       else {
-        const c = this.m.comboAgilityDive ? this.m.comboAgilityContact() : this.lungeContact(1);
+        const c = this.m.comboAgilityDive ? this.m.comboCtl.comboAgilityContact() : this.lungeContact(1);
         if (c) {
-          if (this.m.comboAgilityDive) this.m.startComboAgilityCine(c);
+          if (this.m.comboAgilityDive) this.m.comboCtl.startComboAgilityCine(c);
           else this.playerLunge(c);
         }
       }
@@ -423,7 +432,7 @@ export class HitsCtl {
       // ESPECIAL del BOT: con él listo (y decidido para esta pelota) llega un poco más lejos, y ese golpe es su ESPECIAL
       const smashReach = !near && !this.m.ball.power && !this.m.serveLock && this.m.botDriver.botSmashRoll() && this.m.inReach(this.m.bot, s, HIT_RANGE * SMASH_REACH);
       // GLOBO del duelo: el bot se tira a por él (estirada) si no llega con el alcance normal
-      if (!near && !smashReach && this.m.duelDefend === 'bot' && this.m.ball.shotKind === 'lob' && this.m.duelCtl.botDuelLunge(s)) return;
+      if (!near && !smashReach && this.m.duelCtl.duelDefend === 'bot' && this.m.ball.shotKind === 'lob' && this.m.duelCtl.botDuelLunge(s)) return;
       if (this.m.botDefTrace && this.m.brain.dashBall && !contact) this.m.botDefTrace.noContact = this.m.botDriver.rivalContactWhy(s, outside);
       // COMBO de AGILIDAD: se estira desde lejos (pausa + cinemática), como el tuyo
       if (!near && !smashReach && !contact && this.m.remoteComboCtl.botAgilityDive(s)) return;
@@ -602,7 +611,7 @@ export class HitsCtl {
         this.m.maxLob = { hitter: 'player' };
         this.m.maxLobWide = false;
         this.lobCurve = true;
-        this.m.missionShot = 'maxLob'; // MISIONES: ESPECIAL + GLOBO MÁXIMO
+        this._missionShot = 'maxLob'; // MISIONES: ESPECIAL + GLOBO MÁXIMO
         this.m.tutMission('tChargedLob'); // tutorial
         const h = this.m.headPos(this.m.player);
         this.m.popText(h.x, h.y - 10, '¡GLOBO!', '#ffe680', 30);
@@ -693,7 +702,7 @@ export class HitsCtl {
       // en red el rival ve tu nota (¡PERFECTO! / BIEN / PRONTO / TARDE) y tu racha sobre tu personaje
       if (timed.grade !== 'none' && timed.grade !== 'off' && !(charged && kind === 'drop')) this.m.net?.sendAction('timing', { grade: timed.grade, streak: n, ms: fxDelay });
     }
-    if (power && !inferno) this.m.missionShot = 'special'; // MISIONES: tu ESPECIAL (la ULTI no cuenta); el GLOBO máximo se marca en su rama
+    if (power && !inferno) this._missionShot = 'special'; // MISIONES: tu ESPECIAL (la ULTI no cuenta); el GLOBO máximo se marca en su rama
     // misiones del tutorial (domain/tutorialMissions.ts)
     if (power && !inferno) this.m.tutMission('tSpecial');
     if (inferno) this.m.tutMission('tUlti');
@@ -751,7 +760,7 @@ export class HitsCtl {
         }
       });
     }
-    this.m.shot.superFlight = superHit;
+    this.m.shot.setSuperFlight(superHit);
     if (superHit || rs?.perfect) this.m.diag?.log('super-smash', { super: !!superHit, perfect: !!rs?.perfect, power: !!power, lob: !!lobRemate }); // LOG: golpe del SUPER SMASH
     if (superHit) {
       // efectos propios del potenciado (además del fuego del SMASH), en el instante del impacto visual
@@ -769,23 +778,23 @@ export class HitsCtl {
     intent?: ReturnType<HitsCtl['shotFromJoystick']>;
   }, specialAimX?: number, aerialDefensive = false) {
     if (this.m.comboPause || this.m.player.racket || this.m.player.ch.pickingUp || this.m.serveBlocked(this.m.player)) return; // 2v2: el resto del saque es de tu compañero
-    const precisionTarget = (this.m.comboArmed === 'precision' || this.m.comboArmed === 'spin') ? comboRelease?.target : undefined;
-    if (this.m.duelDefend === 'player') {
-      this.m.duelDefend = null;
+    const precisionTarget = (this.m.comboCtl.comboArmed === 'precision' || this.m.comboCtl.comboArmed === 'spin') ? comboRelease?.target : undefined;
+    if (this.m.duelCtl.duelDefend === 'player') {
+      this.m.duelCtl.setDuelDefend(null);
       this.m.duelCtl.releaseDuelActors();
     }
-    this.m.missionShot = null; // (MISIONES) la etiqueta es solo de este golpe
+    this._missionShot = null; // (MISIONES) la etiqueta es solo de este golpe
     // golpe forzado del DASH (DEFENSIVO) contra el SMASH o la ULTI rival: también te revienta (la ULTI, aun en ZONA)
     if (this.m.ball.power && this.m.lastHitter === 'bot' && !this.m.infernoCtl.infernoPending && (this.m.shot.infernoFlight || !this.m.zone.active('player'))) {
       this.m.smashImpact.playerImpact(false, forced);
       return;
     }
     const s0 = this.m.ball.s;
-    if (this.m.comboArmed && this.m.comboArmed !== 'agility' && !comboRelease && !forced && !swingPlayed && !this.m.ball.power
-      && !this.m.infernoCtl.infernoPending && !(this.m.smashArmed && !this.m.serveLock)) {
+    if (this.m.comboCtl.comboArmed && this.m.comboCtl.comboArmed !== 'agility' && !comboRelease && !forced && !swingPlayed && !this.m.ball.power
+      && !this.m.infernoCtl.infernoPending && !(this.m.smashImpact.smashArmed && !this.m.serveLock)) {
       // EFECTO: solo izquierda / derecha (sin cortita ni globo), elegido con el
       // joystick DURANTE la pausa (antes se tomaba al armarla, y con el AUTO era su dirección al azar)
-      const spin = this.m.comboArmed === 'spin';
+      const spin = this.m.comboCtl.comboArmed === 'spin';
       const d0 = spin && !this.m.autoPlay ? this.shotDir() : null;
       if (spin) this.m.comboSpinSide = d0 && Math.abs(d0.x) > 0.3 ? (d0.x < 0 ? -1 : 1) : 0;
       const spinAim = () => {
@@ -799,7 +808,7 @@ export class HitsCtl {
       if (far) this.m.snapToBall(this.m.player, true);
       // La nueva figura aparece solo con el personaje ya colocado frente a la pelota, justo antes del contacto.
       if (!this.atContact(this.m.player, this.m.ball.s, CONTACT_NEAR)) return;
-      if (this.m.comboCtl.startComboPause(this.m.player, (target) => this.playerHit(false, false, spin ? { target, ...spinAim() } : { target }), this.m.comboArmed === 'precision')) return;
+      if (this.m.comboCtl.startComboPause(this.m.player, (target) => this.playerHit(false, false, spin ? { target, ...spinAim() } : { target }), this.m.comboCtl.comboArmed === 'precision')) return;
     }
     // PUNTO ÉPICO: devolución del DASH (defensivo) o de un ESPECIAL / ULTI del rival
     if (forced || (this.m.ball.power && this.m.lastHitter === 'bot')) this.m.epicPoint = true;
@@ -807,18 +816,15 @@ export class HitsCtl {
     // el golpe que devuelvo venía cargado al máximo: empujón leve al final (más abajo)
     const pushed = this.m.zoneCtl.maxPushOn === 'player';
     this.m.zoneCtl.maxPushOn = null;
-    const zonePushed = this.m.zoneCtl.zonePushOn === 'player'; // la tiró el rival EN ZONA
-    const zonePushLong = zonePushed && this.m.zoneCtl.zonePushLong; // o con su COMBO de FUERZA (1 s más)
-    const zonePushDistance = zonePushed ? this.m.zoneCtl.zonePushDistance : 1;
-    this.m.zoneCtl.zonePushOn = null;
-    this.m.zoneCtl.zonePushLong = false;
-    this.m.zoneCtl.zonePushDistance = 1;
-    this.m.zoneCtl.zonePushComboMs = null;
+    const zp = this.m.zoneCtl.takeZonePush();
+    const zonePushed = zp.on === 'player'; // la tiró el rival EN ZONA
+    const zonePushLong = zonePushed && zp.long; // o con su COMBO de FUERZA (1 s más)
+    const zonePushDistance = zonePushed ? zp.distance : 1;
     // INFERNO DRIVE usa el golpe de máxima potencia (como el SMASH) con su propio multiplicador
     const inferno = this.m.infernoCtl.infernoPending;
     // ESPECIAL armado: no sale en el resto del saque (serveLock); queda armado para el siguiente golpe
-    const power = !aerialDefensive && ((this.m.smashArmed && !this.m.serveLock) || inferno);
-    const strengthHit = !!comboRelease && this.m.comboArmed === 'strength' && !power;
+    const power = !aerialDefensive && ((this.m.smashImpact.smashArmed && !this.m.serveLock) || inferno);
+    const strengthHit = !!comboRelease && this.m.comboCtl.comboArmed === 'strength' && !power;
     // el SMASH tiene prioridad sobre el tiro cargado
     const charged = this.m.charging && !power && !strengthHit && !aerialDefensive;
     const c = this.m.charge;
@@ -838,7 +844,7 @@ export class HitsCtl {
     const volley = this.m.bounces === 0; // golpe antes de que bote = volea
     // SMASH potenciado: armado en la ventana del globo y, AHORA, dentro del círculo, bajando y a altura de remate
     const lobOk = this.m.lob.qualifies('player', this.m.player.x, this.m.player.y, s);
-    const superHit = power && this.m.superArmed && lobOk;
+    const superHit = power && this.m.smashImpact.superArmed && lobOk;
     // en la red sin botar: pelota alta = REMATE automático; si no, VOLEA (animación y tiro de volea)
     const atNet = volley && this.m.player.x >= NET_ZONE_X;
     // ESPECIAL en la red (1v1 también, antes solo 2v2): va al lado que apuntas y cae en el CUADRO DE SAQUE del rival (no más atrás)
@@ -856,15 +862,15 @@ export class HitsCtl {
     /** remate del globo (con salto): el automático de siempre o el del REMATE con cámara lenta */
     const lobRemate = !aerialDefensive && (lobOk || !!this.m.remateShot);
     const rs = this.m.remateShot;
-    this.m.superArmed = false;
+    this.m.smashImpact.setSuperArmed(false);
     this.m.chargeCtl.stopCharge();
     if (power) {
-      if (this.m.smashArmed) this.m.net?.sendAction('smash-disarmed'); // el rival deja de ver tu aura
-      this.m.smashArmed = false;
+      if (this.m.smashImpact.smashArmed) this.m.net?.sendAction('smash-disarmed'); // el rival deja de ver tu aura
+      this.m.smashImpact.setSmashArmed(false);
       this.m.smashBtn.setArmed(false);
       // (el aura de llamas ya no se enciende al armar el SMASH: es de la ZONA)
-      this.m.chargeCtl.fadeOutSnd(this.m.smashSnd); // el sonido de cargando del ESPECIAL termina con el golpe
-      this.m.smashSnd = null;
+      this.m.chargeCtl.fadeOutSnd(this.m.smashImpact.smashSnd); // el sonido de cargando del ESPECIAL termina con el golpe
+      this.m.smashImpact.setSmashSnd(null);
     }
     // remate (animación 'smash', con salto en el SMASH): solo con el remate del globo o una pelota alta / que
     // llega en globo; el SMASH contra una pelota normal usa el golpe fuerte (derecha / revés potente)
@@ -872,8 +878,8 @@ export class HitsCtl {
     // ESPECIAL: golpe fuerte de derecha / revés, nunca el remate con salto (la ULTI conserva su regla)
     const overhead = !comboRelease && (remate || (power ? (inferno ? this.m.smashImpact.powerOverhead(s) : false) : s.z > OVERHEAD_Z));
     // Si otro golpe tiene prioridad, el Combo queda armado para la siguiente devolución.
-    const waitingForCombo = !!this.m.comboArmed && !comboRelease;
-    const comboKind = comboRelease ? this.m.comboArmed : null;
+    const waitingForCombo = !!this.m.comboCtl.comboArmed && !comboRelease;
+    const comboKind = comboRelease ? this.m.comboCtl.comboArmed : null;
     const comboStroke = !swingPlayed && !power && !overhead && (
       comboKind === 'strength' || comboKind === 'precision' || comboKind === 'spin' || comboKind === 'resistance'
     );
@@ -883,7 +889,7 @@ export class HitsCtl {
       : swingPlayed ? 0 : this.m.player.ch.swing(power || charged || remate || highBall, overhead, (power && overhead) || (remate && lobRemate), netVolley && !overhead, false, comboStroke, power && !inferno);
     if (power && !inferno && !swingPlayed) this.m.player.ch.holdFollowThrough(SPECIAL_HOLD_FRAME, SPECIAL_IMPACT_HOLD_MS); // ESPECIAL: 0,8 s en el cuadro 8 (final del golpe)
     // en red: los datos REALES de este golpe (el rival repite exactamente la misma animación); `charged` = carga o remate
-    if (this.m.net) this.m.shot.netHit = { charged: charged || remate, overhead, volley: netVolley && !overhead, special: (power && overhead) || (remate && lobRemate), shock: charged && !power && c >= 0.995 && comboKind !== 'spin', chargePerfect: charged && !power && c >= 0.995, combo: !!comboKind, ...(comboKind ? { comboPush: this.m.comboCtl.comboPushMs() } : {}), defensive: aerialDefensive };
+    if (this.m.net) this.m.shot.setNetHit({ charged: charged || remate, overhead, volley: netVolley && !overhead, special: (power && overhead) || (remate && lobRemate), shock: charged && !power && c >= 0.995 && comboKind !== 'spin', chargePerfect: charged && !power && c >= 0.995, combo: !!comboKind, ...(comboKind ? { comboPush: this.m.comboCtl.comboPushMs() } : {}), defensive: aerialDefensive });
 
     const shotPlan = this.chooseShotTarget({ precisionTarget, strengthHit, netVolley, power, atNet, inferno, shortSpecial, superHit, specialAimX, remate, rs, aerialDefensive, forced, charged, comboRelease, volley, c, fxDelay });
     let { tx, ty, speed, margin } = shotPlan;
@@ -915,12 +921,15 @@ export class HitsCtl {
     if (this.m.zone.active('player') && kind !== 'lob' && kind !== 'drop') speed *= ZONE.shotMult * this.m.zoneCtl.zoneStatMultiplier('player', 'strength');
     if (this.m.zone.active('bot')) speed *= 1 - zoneStatPercent(this.m.zoneCtl.zoneLevels.bot.resistance);
     const comboEff = comboKind ? COMBO.effectiveness(masteryLevel(getProfile().masteryPoints)) : 0;
-    if (comboKind === 'resistance') this.m.comboResistUntil = this.m.time.now + COMBO.resistMs(comboEff);
+    if (comboKind === 'resistance') this.m.comboCtl.setComboResistUntil(this.m.time.now + COMBO.resistMs(comboEff));
     if (strengthHit) speed *= 1 + (this.m.comboGesturePerfect ? 0.55 : 0.1 + 0.35 * this.m.comboGestureScore) * comboEff;
     if (comboKind === 'precision') margin = Math.max(4, margin * (1 - (this.m.comboGesturePerfect ? 0.55 : 0.18) * comboEff));
-    speed *= this.m.rallyRushK(kind); // cuenta de la DESCONCENTRACIÓN: al doble
+    speed *= this.m.pointsCtl.rallyRushK(kind); // cuenta de la DESCONCENTRACIÓN: al doble
     if (this.m.tut.autoRallyFast()) speed *= G9C_AUTO_SPEED; // nivel 9, P1 // peloteo del COMBO (cinemática) más rápido
-    if (shortSpecial) {
+    // ULTI / ESPECIAL desde cerca de la red: más rápido y directo (NET_POWER_SPEED_K)
+    const netPower = power && s.x >= NET_ZONE_X;
+    if (netPower) speed *= NET_POWER_SPEED_K;
+    if (shortSpecial || netPower) {
       // ESPECIAL en la red: buena velocidad (antes el vuelo duraba como mínimo 0,55 s: ~500 de velocidad) y un buen bote para que siga y el rival pueda
       // devolverla. Cae corto con gravedad propia (aimDipShot); `damp` = 1 + restitución le devuelve el bote natural del primer bote (Ball.stepBall).
       const dipT = Math.max(0.3, Math.hypot(tx - s.x, ty - s.y) / (speed * 0.8));
@@ -994,7 +1003,7 @@ export class HitsCtl {
     if (power && !inferno) this.m.smashImpact.setSmashFlight(this.m.smashEl);
     this.m.ball.setPower(power);
     // ESPECIAL armado que no salió en este golpe (resto del saque): la pelota que va al rival no va encendida
-    if (!power && this.m.smashArmed) this.m.ball.setIgnited(false);
+    if (!power && this.m.smashImpact.smashArmed) this.m.ball.setIgnited(false);
     this.m.ball.setKind(kind, charged || remate, this.m.trailLook);
     if (spinCombo) this.m.ball.setComboSpin(true);
     if (forced && !power && getProfile().defensive === 'slowmo') this.m.meteorCtl.aimReturn(s); // IMPACTO: cae en el medio del cuadro de saque
@@ -1027,23 +1036,23 @@ export class HitsCtl {
     if (!this.m.net && !maxSide && charged && !power && !remate && c >= 0.995 && kind !== 'drop' && kind !== 'lob') this.m.zoneCtl.maxPushOn = 'bot';
     if (pushed && !remate && !inferno) this.m.zoneCtl.maxPush(this.m.player); // la ULTI anula el empujón del golpe cargado
     // ZONA: tu golpe (salvo la cortita y los poderes) arrastra hacia atrás al rival cuando lo devuelva; y si te la tiró él en ZONA, a ti
-    if (!maxSide && !this.m.net && !this.m.doubles && this.m.zone.active('player') && kind !== 'drop' && !power && !inferno) this.m.zoneCtl.zonePushOn = 'bot';
+    if (!maxSide && !this.m.net && !this.m.doubles && this.m.zone.active('player') && kind !== 'drop' && !power && !inferno) this.m.zoneCtl.setZonePushOn('bot');
     // Las secuencias de golpe de ESPECIAL y ULTI deben terminar completas.
     if (zonePushed && !remate && !power && !inferno) this.m.zoneCtl.zonePush(this.m.player, false, zonePushLong ? STRENGTH_COMBO.pushExtraMs : 0, false, zonePushDistance, zonePushLong ? undefined : 'bot');
     this.hitRewards(timed, charged, kind, s, fxDelay, power, inferno, remate, rs, c);
-    this.recordHit('player', forced || !!this.m.shot.dashHit || !!this.m.dashRun, undefined, inferno);
+    this.recordHit('player', forced || !!this.m.shot.dashHit || !!this.m.userDef.dashRun, undefined, inferno);
     this.m.evPlayerHit({ kind, charged, grade: timed?.grade, volley, remate, superSmash: superHit || !!rs?.perfect, power, inferno }); // EVENTOS
-    if (maxSide && !this.m.rallyForcedShot) {
-      this.m.returnShove = { receiver: 'bot', extraMs: comboKind === 'strength' && !this.m.net && !this.m.doubles ? STRENGTH_COMBO.pushExtraMs : 0 };
+    if (maxSide && !this.rallyForcedShot) {
+      this.m.zoneCtl.setReturnShove({ receiver: 'bot', extraMs: comboKind === 'strength' && !this.m.net && !this.m.doubles ? STRENGTH_COMBO.pushExtraMs : 0 });
     }
-    const comboHit: ComboHit = power ? 'ability' : aerialDefensive ? 'defensive' : remate ? 'normal' : forced || !!this.m.shot.dashHit || !!this.m.dashRun ? 'defensive' : dropZero ? 'dropZero' : this.m.maxLob?.hitter === 'player' ? 'maxLob' : charged && c >= 0.995 ? 'chargedMax' : charged ? 'charged' : timed?.grade === 'perfect' ? 'perfect' : timed?.grade === 'good' ? 'good' : 'normal';
+    const comboHit: ComboHit = power ? 'ability' : aerialDefensive ? 'defensive' : remate ? 'normal' : forced || !!this.m.shot.dashHit || !!this.m.userDef.dashRun ? 'defensive' : dropZero ? 'dropZero' : this.m.maxLob?.hitter === 'player' ? 'maxLob' : charged && c >= 0.995 ? 'chargedMax' : charged ? 'charged' : timed?.grade === 'perfect' ? 'perfect' : timed?.grade === 'good' ? 'good' : 'normal';
     this.m.comboCtl.comboCharge(this.m.player, comboHit);
     // TODO golpe de tu COMBO empuja al rival al devolverlo, según lo bien hecha que esté la figura: completa = el DOBLE de
     // tiempo que la ZONA; incompleta, menos (antes: FUERZA siempre 2 s; las demás 1 s y solo con la figura completa)
     if (!maxSide && comboKind) this.m.comboCtl.armComboPush();
     if (comboKind) this.m.diag?.log('combo-hit', { kind: comboKind, shot: kind }); // LOG: el golpe del combo salió
     if (comboKind) {
-      this.m.comboArmed = null;
+      this.m.comboCtl.disarmCombo();
       this.m.comboStrengthSide = 0;
       this.m.comboAgilitySide = 0;
     }
@@ -1052,8 +1061,8 @@ export class HitsCtl {
     this.m.state.setBounces(0, 'playerHit');
     this.m.ai.onPlayerHit(power || remate);
     // el golpe del COMBO suena a 'disparo' en TODAS las pasivas (antes saque perfecto; FUERZA, el del remate)
-    const comboSound = comboKind || (this.m.comboResponseSoundPending && !waitingForCombo) ? 'disparo' : undefined;
-    if (!waitingForCombo) this.m.comboResponseSoundPending = false;
+    const comboSound = comboKind || (this.m.comboCtl.comboResponseSoundPending && !waitingForCombo) ? 'disparo' : undefined;
+    if (!waitingForCombo) this.m.comboCtl.setComboResponseSoundPending(false);
     this.m.hitFxCtl.hitFxAt(fxDelay, s.x, s.y, s.z, power, charged ? c : remate ? 1 : 0.15, this.m.infernoCtl.infernoPending, this.m.infernoCtl.infernoPending ? getProfile().inferno : power ? this.m.smashEl : undefined, comboSound ?? (remate && lobRemate && !power ? 'ball-saque-2' : undefined), charged && !power && c >= 0.995); // Combo: sonido de saque perfecto; REMATE: ball-saque-2
     this.hitImpactFx(s, fxDelay, power, charged, c, remate, lobRemate, rs, superHit);
   }
@@ -1090,7 +1099,7 @@ export class HitsCtl {
   /** Vector de entrada en pantalla: x = derecha, y = abajo. */
   inputVector(): Phaser.Math.Vector2 {
     if (this.m.tut.controlsBlocked()) return new Phaser.Math.Vector2();
-    if (this.m.autoPlay) return this.m.autoMoveVector();
+    if (this.m.autoPlay) return this.m.extraButtons.autoMoveVector();
     // nivel 9, P1: desde el anuncio del COMBO hasta tu golpe con él, sin moverte (ni con el joystick ya apretado ni con
     // el teclado: el candado del joystick solo frena el toque nuevo). Antes, al apagarse el AUTO (estirada de AGILIDAD) te podías mover
     if (this.m.tut.inputFrozen()) return new Phaser.Math.Vector2(0, 0); // nivel 6, P3: quieto con el reloj de la raqueta // nivel 2: quieto hasta el DEFENSIVO; nivel 3, P3: quieto ante el ESPECIAL

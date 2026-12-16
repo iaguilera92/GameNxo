@@ -284,7 +284,7 @@ export class L7 {
       }
       if (this.g7St === 'blob') {
         // tu globo: el rival va al círculo y hace su SMASH con salto
-        if (this.m.lob.state.active && this.m.lob.state.receiver === 'bot') this.m.botRemateRoll = true;
+        if (this.m.lob.state.active && this.m.lob.state.receiver === 'bot') this.m.botRemateCtl.setBotRemateRoll(true);
         this.gs.guideBotSmash(s);
         if (this.m.lastHitter === 'bot' && !this.m.botRemate) this.g7St = 'bsm';
         return '';

@@ -95,7 +95,7 @@ export class Scripted {
     this.m.state.setServing(false, 'Scripted.spBotShot');
     this.m.serveCtl.startRally();
     this.m.state.setBounces(0, 'Scripted.spBotShot');
-    this.m.remateWhiffed = false;
+    this.m.remateCtl.setRemateWhiffed(false);
     s.x = Math.max(NET_X + 90, bt.x - 15);
     s.y = bt.y;
     s.z = 45;

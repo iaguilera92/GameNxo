@@ -1,5 +1,5 @@
 // GENERADO por frontend/tools/build-server-rules.mjs (cambio 830): NO editar. Reglas del juego para el servidor.
-// huella: c79426d30757682d
+// huella: a47d1ccb400f690d
 // archivos: ../backend/src/friends/playerName.ts src/characters/catalog.ts src/config.ts src/domain/account.ts src/domain/battlePass.ts src/domain/battlePassConfig.ts src/domain/battlePassState.ts src/domain/charColors.ts src/domain/characterPassives.ts src/domain/chargeFx.ts src/domain/chest.ts src/domain/coins2v2.ts src/domain/dailyLogin.ts src/domain/dailyWheel.ts src/domain/defensiveEvolution.ts src/domain/defensivePowers.ts src/domain/earnings.ts src/domain/emotes.ts src/domain/friends.ts src/domain/infernoPowers.ts src/domain/league2v2.ts src/domain/league2v2State.ts src/domain/matchMissions.ts src/domain/matchRewards.ts src/domain/matchStats.ts src/domain/migrate.ts src/domain/operations.ts src/domain/pets.ts src/domain/player.ts src/domain/profileFrames.ts src/domain/profileWire.ts src/domain/ranked.ts src/domain/rankedBots.ts src/domain/rankedConfig.ts src/domain/rankedState.ts src/domain/riskMode.ts src/domain/serverBundle.ts src/domain/serverOps.ts src/domain/shopCatalog.ts src/domain/shopGift.ts src/domain/shopRotation.ts src/domain/smashPowers.ts src/domain/timeSource.ts src/domain/tutorial.ts src/domain/tutorialMatch.ts src/domain/tutorialMissions.ts src/domain/unlocks.ts src/domain/wheelConfig.ts src/domain/wheelState.ts src/domain/zoneProgress.ts
 // src/config.ts
 var MAX_LEVEL = 20;
@@ -399,7 +399,8 @@ var itemId = {
   smash: (id2) => `smash:${id2}`,
   defensive: (id2) => `defensive:${id2}`,
   emote: (id2, skin) => `emote:${id2}:${skin}`,
-  color: (id2) => `color:${id2}`
+  color: (id2) => `color:${id2}`,
+  mascota: (id2) => `mascota:${id2}`
 };
 var STARTER_ITEMS = ["ability:dash", "ability:smash", "style:classic"];
 var STARTING_COINS = 0;
@@ -735,21 +736,37 @@ var BASE_ITEMS = [
   // (03-12-2026, usuario) HIELO y TÓXICO épicas (como FUEGO), LUZ legendaria (como SOMBRA)
   { id: "zone:ice", kind: "zone", name: "Hielo", price: 80, clp: 1990, minLevel: 1, available: true },
   { id: "zone:toxic", kind: "zone", name: "T\xF3xico", price: 80, clp: 1990, minLevel: 1, available: true },
-  { id: "zone:divine", kind: "zone", name: "Luz", price: 100, clp: 2490, minLevel: 1, available: true }
+  { id: "zone:divine", kind: "zone", name: "Luz", price: 100, clp: 2490, minLevel: 1, available: true },
+  // (16-12-2026, usuario) MASCOTAS: se compran aparte de su DEFENSIVO (precio por rareza: PET_PRICE). JAMES (perro) no se vende: es el regalo al abrir MASCOTAS
+  { id: "mascota:flaca", kind: "mascota", name: "Flaca", price: 0, clp: 0, minLevel: 1, available: true, petOnly: true },
+  { id: "mascota:gorda", kind: "mascota", name: "Gorda", price: 0, clp: 0, minLevel: 1, available: true, petOnly: true },
+  { id: "mascota:oddie", kind: "mascota", name: "Oddie", price: 0, clp: 0, minLevel: 1, available: true, petOnly: true }
 ];
+var MASCOTA_RARITY = { perro: "epica", flaca: "epica", gorda: "epica", oddie: "epica" };
 var LEGENDARY_PRICE = { clp: 59990, price: 3500 };
 var APOCALIPSIS_PRICE = { clp: 199990, price: 13e3 };
 var EPIC_PRICE = 600;
+var POWER_CLP = { especial: 990, epica: 2990, legendaria: 69990 };
+var POWER_LEGENDARY_PRICE = { clp: 69990, price: 4500 };
+var POWER_KINDS = ["inferno", "smash", "defensive", "zone"];
+var PET_PRICE = { especial: { clp: 2990, price: 130 }, epica: { clp: 6990, price: 350 }, legendaria: { clp: 39990, price: 2300 } };
+var PET_DEFENSIVE_PRICE = { clp: 3990, price: 150 };
 var POWER_PRICE = {
-  inferno: { especial: 80, epica: EPIC_PRICE, legendaria: LEGENDARY_PRICE.price, apocalipsis: APOCALIPSIS_PRICE.price },
-  smash: { especial: 70, epica: EPIC_PRICE - 10, legendaria: 3e3 },
-  defensive: { especial: 70, epica: EPIC_PRICE - 10, legendaria: 3e3 }
+  inferno: { especial: 80, epica: EPIC_PRICE, legendaria: POWER_LEGENDARY_PRICE.price, apocalipsis: APOCALIPSIS_PRICE.price },
+  smash: { especial: 70, epica: EPIC_PRICE - 10, legendaria: POWER_LEGENDARY_PRICE.price },
+  defensive: { especial: 70, epica: EPIC_PRICE - 10, legendaria: POWER_LEGENDARY_PRICE.price }
 };
 var SHOP_ITEMS = BASE_ITEMS.map(withRarity).map((it) => {
   const { realMoneyOnly: _r, ...free } = it;
   const legend = it.rarity === "apocalipsis" ? { ...free, ...APOCALIPSIS_PRICE } : it.rarity === "legendaria" ? { ...free, ...LEGENDARY_PRICE } : it.rarity === "epica" ? { ...free, price: EPIC_PRICE } : free;
+  if (it.kind === "mascota") return { ...free, ...PET_PRICE[it.rarity ?? "epica"] ?? PET_PRICE.epica };
+  if (it.kind === "defensive" && it.petOnly) return { ...free, ...PET_DEFENSIVE_PRICE };
   const fixed = it.kind === "inferno" || it.kind === "smash" || it.kind === "defensive" ? POWER_PRICE[it.kind][it.rarity ?? "especial"] : void 0;
-  return fixed === void 0 ? legend : { ...legend, price: fixed };
+  const priced = fixed === void 0 ? legend : { ...legend, price: fixed };
+  if (!POWER_KINDS.includes(it.kind) || it.rarity === "apocalipsis") return priced;
+  const clp = POWER_CLP[it.rarity ?? "especial"];
+  if (clp === void 0) return priced;
+  return it.rarity === "legendaria" ? { ...priced, ...POWER_LEGENDARY_PRICE } : { ...priced, clp };
 });
 function withRarity(it) {
   const base = { ...it, minLevel: 1 };
@@ -758,6 +775,7 @@ function withRarity(it) {
     const rarity = power === "apocalipsis" ? "apocalipsis" : isInfernoPower(power) && isLegendaryInferno(power) ? "legendaria" : power === "tulip" || power === "ultra" || power === "barrage" || power === "acid" ? "epica" : "especial";
     return { ...base, rarity };
   }
+  if (it.kind === "mascota") return { ...base, rarity: MASCOTA_RARITY[it.id.slice("mascota:".length)] };
   if (it.kind === "zone") return { ...base, rarity: it.id === "zone:shadow" || it.id === "zone:divine" ? "legendaria" : "epica" };
   if (it.id === "defensive:slowmo" || it.id === "defensive:flash") return { ...base, rarity: "legendaria", realMoneyOnly: true };
   if (it.id === "defensive:lightning") return { ...base, rarity: "epica" };
@@ -2093,6 +2111,10 @@ function bestLeague(s) {
 var isFrameId = (v) => typeof v === "string" && LEAGUE_ORDER.includes(v);
 
 // src/domain/pets.ts
+var FREE_PET = "perro";
+function petOwned(s, id2) {
+  return id2 === FREE_PET || s.owned.includes(`mascota:${id2}`);
+}
 var PETS_UNLOCK_LEAGUE = "silver";
 var reached = (l) => LEAGUE_ORDER.indexOf(l) >= LEAGUE_ORDER.indexOf(PETS_UNLOCK_LEAGUE);
 function petsLeagueReached(s) {
@@ -3748,7 +3770,16 @@ var OPS = {
   "mascota.comprar": (s, [pet]) => {
     if (typeof pet !== "string" || !Object.prototype.hasOwnProperty.call(PET_DEFENSIVE, pet)) return bad();
     if (!petsUnlocked(s)) return bad("locked");
+    if (!petOwned(s, pet)) return bad("not_owned");
     const r = purchase(s, itemId.defensive(PET_DEFENSIVE[pet]));
+    return r.ok ? { ok: true, state: r.state } : bad(r.error);
+  },
+  /** (16-12-2026, usuario) la MASCOTA misma (aparte de su DEFENSIVO): solo con las mascotas abiertas; el precio lo pone el catálogo */
+  "mascota.adoptar": (s, [pet]) => {
+    if (typeof pet !== "string" || !Object.prototype.hasOwnProperty.call(PET_DEFENSIVE, pet)) return bad();
+    if (!petsUnlocked(s)) return bad("locked");
+    if (petOwned(s, pet)) return bad("already_owned");
+    const r = purchase(s, itemId.mascota(pet));
     return r.ok ? { ok: true, state: r.state } : bad(r.error);
   },
   // ---------------------------------------------------------------- Pase (domain/battlePass.ts)

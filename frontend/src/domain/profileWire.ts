@@ -153,7 +153,7 @@ export interface GiroPerfil {
   extra: boolean;
   partida_id: string | null;
   sector_id: string | null;
-  nivel_ruleta: 'normal' | 'gold' | 'epic';
+  nivel_ruleta: 'normal' | 'gold' | 'epic' | 'legendary';
   toques: number;
   premio_tipo: 'coins' | 'coins2v2' | 'xp' | 'cash' | 'item' | 'chest' | null;
   premio_cantidad: number;
@@ -171,6 +171,9 @@ export interface RuletaPerfil {
   ciclo: string | null;
   victorias: number;
   giros: GiroPerfil[];
+  /** (16-12-2026) AYUDA AL QUE GANA POCO: lunes de la semana y DINERO total ganado al empezarla (null = sin anotar) */
+  semana?: string | null;
+  semana_dinero?: number | null;
 }
 export interface LoginPerfil {
   semana: string | null;
@@ -369,7 +372,7 @@ function giroOut(g: WheelSpin, extra: boolean, indice: number): GiroPerfil {
     extra,
     partida_id: g.matchId ? g.matchId.slice(0, 80) : null,
     sector_id: r ? g.slot : null,
-    nivel_ruleta: g.tier === 'gold' || g.tier === 'epic' ? g.tier : 'normal',
+    nivel_ruleta: g.tier === 'gold' || g.tier === 'epic' || g.tier === 'legendary' ? g.tier : 'normal',
     toques: n0(g.taps),
     premio_tipo: r ? r.kind : null,
     premio_cantidad: amount,
@@ -386,6 +389,8 @@ const ruletaOut = (w: WheelState): RuletaPerfil => ({
   ciclo: dayOr(w.cycle),
   victorias: n0(w.wins),
   giros: [...w.spins.map((g, i) => giroOut(g, false, i)), ...w.bonusSpins.map((g, i) => giroOut(g, true, i))],
+  semana: w.week && w.weekCash0 !== undefined ? w.week : null,
+  semana_dinero: w.week && w.weekCash0 !== undefined ? n0(w.weekCash0) : null,
 });
 function loginOut(s: Readonly<PlayerState>): LoginPerfil | null {
   const l = s.login;
@@ -582,6 +587,7 @@ export function applyPerfil(base: PlayerState, p: Perfil): PlayerState {
       matchIds: [...new Set([...(base.wheel.cycle === q?.ciclo ? base.wheel.matchIds : []), ...spins.map((g) => g.matchId).filter(Boolean)])],
       spins,
       bonusSpins: byIndex(true),
+      ...(q?.semana && typeof q.semana_dinero === 'number' ? { week: q.semana, weekCash0: Math.max(0, Math.floor(q.semana_dinero)) } : {}),
     };
   }
   if (p.cofre !== undefined) {

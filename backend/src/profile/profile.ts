@@ -170,7 +170,7 @@ export interface GiroPerfil {
   extra: boolean;
   partida_id: string | null;
   sector_id: string | null;
-  nivel_ruleta: 'normal' | 'gold' | 'epic';
+  nivel_ruleta: 'normal' | 'gold' | 'epic' | 'legendary';
   toques: number;
   premio_tipo: 'coins' | 'coins2v2' | 'xp' | 'cash' | 'item' | 'chest' | null;
   premio_cantidad: number;
@@ -187,6 +187,9 @@ export interface RuletaPerfil {
   ciclo: string | null;
   victorias: number;
   giros: GiroPerfil[];
+  /** (16-12-2026) AYUDA AL QUE GANA POCO: lunes de la semana y DINERO total ganado al empezarla (null = sin anotar) */
+  semana?: string | null;
+  semana_dinero?: number | null;
 }
 export interface CofrePerfil {
   cofre_nivel: number;
@@ -214,7 +217,7 @@ export interface MaestriaPremioPerfil {
 export const RULETAS_POR_DIA = 5;
 const MAX_GIROS_EXTRA = 100;
 const TIPOS_PREMIO = ['coins', 'coins2v2', 'xp', 'cash', 'item', 'chest'] as const;
-const NIVELES_RULETA = ['normal', 'gold', 'epic'] as const;
+const NIVELES_RULETA = ['normal', 'gold', 'epic', 'legendary'] as const;
 /** (cambio 821) PASE (usuarios_pase + usuarios_pase_recompensas): nivel 0 = regalo de bienvenida */
 export interface PasePerfil {
   temporada_id: string;
@@ -498,7 +501,9 @@ function validateDiarios(r: Record<string, unknown>, cat: Catalog): Pick<Perfil,
           semilla: g.semilla === null || g.semilla === undefined || premio_tipo === null ? null : int(g.semilla, 'ruleta.giros.semilla', 0, 4294967295),
         };
       });
-      out.ruleta = { ciclo: optDay(x.ciclo, 'ruleta.ciclo'), victorias: int(x.victorias, 'ruleta.victorias'), giros };
+      const semana = x.semana === null || x.semana === undefined ? null : optDay(x.semana, 'ruleta.semana');
+      const semana_dinero = semana === null || x.semana_dinero === null || x.semana_dinero === undefined ? null : int(x.semana_dinero, 'ruleta.semana_dinero');
+      out.ruleta = { ciclo: optDay(x.ciclo, 'ruleta.ciclo'), victorias: int(x.victorias, 'ruleta.victorias'), giros, semana, semana_dinero };
     }
   }
   if (r.cofre !== undefined) {

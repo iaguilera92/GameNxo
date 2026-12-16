@@ -322,7 +322,15 @@ export class RemoteComboCtl {
     this.m.remoteComboUntil = this.m.time.now + base + 250; // PRECISIÓN: 2,5 s para elegir
     if ((passive.id === 'strength' || passive.id === 'precision') && actor.ch.holdComboCharge(passive.id)) this.m.remoteComboActor = actor;
     // rival online con AGILIDAD: el sonido eléctrico de su estirada, 0,2 s después de que activa su COMBO
-    if (passive.id === 'agility') this.m.time.delayedCall(COMBO_AGILITY_SFX_MIN_MS, () => this.m.sys.isActive() && sfx(this.m, 'dash-electirco-1'));
+    if (passive.id === 'agility') {
+      this.m.time.delayedCall(COMBO_AGILITY_SFX_MIN_MS, () => this.m.sys.isActive() && sfx(this.m, 'dash-electirco-1'));
+      // (16-12-2026, usuario) como el bot: su estirada del COMBO y queda congelado en el cuadro previo al golpe hasta que llega su golpe
+      // (netApplyHit → rivalAgilityCtl.release); antes se veía corriendo toda la pausa
+      const until = this.m.remoteComboUntil;
+      actor.ch.facing = this.m.ball.s.y > actor.y ? 1 : -1;
+      this.m.rivalAgilityCtl.strike(actor, this.m.ball.s.y > actor.y, AGILITY_COMBO_HOLD_MS);
+      this.m.time.delayedCall(AGILITY_COMBO_HOLD_MS, () => { if (this.m.remoteComboUntil === until) this.m.rivalAgilityCtl.hold(actor); });
+    }
     // (usuario: "FLO y JUN de rival no usan combo-block") rival ONLINE con RESISTENCIA: su pose del COMBO durante su pausa (no la guardia)
     else if (passive.id === 'resistance' && !actor.racket && actor.ch.comboBlock(Math.max(1, this.m.remoteComboUntil - this.m.time.now))) actor.ch.setMoving(false, 0);
     else actor.ch.setReady(true);

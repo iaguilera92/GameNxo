@@ -138,7 +138,7 @@ for (const [t, cols] of [
   ['usuarios_pase', ['temporada_id', 'xp', 'premium', 'bonus_cobrado']],
   ['usuarios_pase_recompensas', ['temporada_id', 'nivel', 'linea', 'cobrado_en']],
   // (cambio 822) ruleta, cofre, premio diario y premios de maestría
-  ['usuarios_ruleta', ['ciclo', 'victorias']],
+  ['usuarios_ruleta', ['ciclo', 'victorias', 'semana', 'semana_dinero']],
   ['usuarios_ruleta_giros', ['ciclo', 'indice', 'extra', 'partida_id', 'sector_id', 'nivel_ruleta', 'toques', 'premio_tipo', 'premio_cantidad', 'premio_item_id', 'premio_base_cantidad', 'premio_nombre', 'cobrado', 'duplicado_anuncio', 'presentado', 'semilla']],
   ['usuarios_cofre', ['cofre_nivel', 'listo_en']],
   ['usuarios_login_diario', ['semana', 'dias_cobrados', 'ultimo_cobro', 'anuncio_dia']],

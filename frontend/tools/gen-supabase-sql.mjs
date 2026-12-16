@@ -1127,7 +1127,10 @@ create table if not exists public.usuarios_pase_recompensas (
 create table if not exists public.usuarios_ruleta (
   usuario_id uuid primary key references public.usuarios(id) on delete cascade,
   ciclo date,
-  victorias integer not null default 0 check (victorias >= 0)
+  victorias integer not null default 0 check (victorias >= 0),
+  -- (16-12-2026) AYUDA AL QUE GANA POCO (docs/ECONOMIA.md §8.1): lunes de la semana y dinero total ganado al empezarla
+  semana date,
+  semana_dinero integer check (semana_dinero >= 0)
 );
 
 create table if not exists public.usuarios_ruleta_giros (

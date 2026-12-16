@@ -24,6 +24,7 @@ export function sanitizeState(d: unknown): StateMsg | null {
   if (x === null || y === null) return null;
   const pt = num(d.pt);
   const a = num(d.a);
+  const n = num(d.n);
   return {
     t: time(d.t) ?? 0,
     x,
@@ -37,6 +38,8 @@ export function sanitizeState(d: unknown): StateMsg | null {
     ...(pt !== null && pt >= 0 ? { pt: Math.floor(pt) } : {}),
     // 2v2: de quién es el estado (0..3)
     ...(a !== null && a >= 1 && a <= 3 ? { a: Math.floor(a) } : {}),
+    // número de secuencia (entero 0..65535); los clientes antiguos no lo mandan
+    ...(n !== null && n >= 0 && n < 65536 ? { n: Math.floor(n) } : {}),
   };
 }
 

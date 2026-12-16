@@ -4,7 +4,7 @@
  *       netFlashSwing / consumeRemoteFlashSwing). Movido tal cual desde MatchScene.ts.
  * NO HACE: la pantalla negra (DefDim.ts, la comparte con el METEORO), el DASH (updateDashHit llama a flashReturn por reenvío).
  * ESTADO PROPIO (private): ninguno; públicos (la escena los usa por reenvío): flashCineActive (relojes, emotes), netFlashSwing.
- * ESCRIBE COMPARTIDO: el jugador / el rival online (posición, aparición), m.dashHit, la pelota en el corte; la red ('defensive').
+ * ESCRIBE COMPARTIDO: el jugador / el rival online (posición, aparición), m.dashHit, la pelota en el corte; la red ('defensive'). Congela mascotas y ambiente (m.view.setPetsPaused / setAmbientPaused).
  * LEE: m.player, m.ball, m.cine, m.net…
  * ETAPA del cuadro: ninguna propia (la cinemática de fx/flashDefensive.ts y updateDashHit). CICLO: por uso.
  * CASOS: usuario ✔ · rival bot — (no lo usa) · rival online ✔ (netRemoteFlash, consumeRemoteFlashSwing).
@@ -19,6 +19,14 @@ import { Y_MIN, Y_MAX } from '../lane';
 
 export class SamuraiCtl {
   constructor(private readonly m: MatchScene) {}
+  /**
+   * (16-12-2026, usuario) mientras dura el SAMURAI (tuyo o del rival online) se congelan las MASCOTAS y el AMBIENTE (movimiento y cuadros),
+   * como con el APOCALIPSIS. El ambiente no se suelta si lo tiene pausado una ULTI (m.legendCtl.legend).
+   */
+  private freezeWorld(on: boolean) {
+    this.m.view.setPetsPaused(on);
+    if (on || !this.m.legendCtl.legend) this.m.view.setAmbientPaused(on);
+  }
   netFlashSwing?: { actor: Actor; at: number };
   flashCineActive = false;
   startFlash(): boolean {
@@ -42,6 +50,7 @@ export class SamuraiCtl {
     this.m.chargeCtl.stopCharge();
     this.m.net?.sendAction('defensive', { kind: 'flash', x: pl.x, y: pl.y, tx: to.x, ty: to.y, aerial });
     this.flashCineActive = true;
+    this.freezeWorld(true);
     this.m.defDimCtl.defDim(true); // SAMURAI: pantalla negra mientras congela la jugada (solo tú, el rival, la pelota y su círculo de luz)
     playDefensiveFlash(this.m, this.m.cine, pl.ch, this.m.freezeSprites(), pl, ball, {
       appear: () => {
@@ -51,11 +60,13 @@ export class SamuraiCtl {
       },
       hit: () => {
         this.flashCineActive = false;
+        this.freezeWorld(false);
         this.m.defDimCtl.defDim(false);
         if (this.m.phase === 'rally' && this.m.lastHitter === 'bot' && !this.m.serving) this.m.smashImpact.forcedHit(!aerial);
       },
       cancel: () => {
         this.flashCineActive = false;
+        this.freezeWorld(false);
         this.m.defDimCtl.defDim(false);
       },
     }, aerial);
@@ -76,14 +87,20 @@ export class SamuraiCtl {
     this.m.netRemotePowers.setNetDeferred([]);
     this.m.netRemotePowers.setNetRemoteCine(true);
     this.flashCineActive = true;
+    this.freezeWorld(true);
     playDefensiveFlash(this.m, this.m.cine, actor.ch, this.m.freezeSprites(), from, this.m.ball.s, {
       appear: () => place(to),
       hit: () => {
         this.flashCineActive = false;
+        this.freezeWorld(false);
         if (d.aerial !== true) this.netFlashSwing = { actor, at: performance.now() };
         this.m.netRemotePowers.netEndRemoteCine();
       },
-      cancel: () => { this.flashCineActive = false; this.m.netRemotePowers.netEndRemoteCine(true); },
+      cancel: () => {
+        this.flashCineActive = false;
+        this.freezeWorld(false);
+        this.m.netRemotePowers.netEndRemoteCine(true);
+      },
     }, d.aerial === true);
   }
   consumeRemoteFlashSwing(actor: Actor, hit: HitMsg): boolean {

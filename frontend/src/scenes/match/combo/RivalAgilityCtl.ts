@@ -8,7 +8,8 @@
  * ESCRIBE COMPARTIDO: solo el dibujo del rival que espera (setCharging) y su clip de la estirada.
  * LEE: m.phase, m.lastHitter.
  * ETAPA del cuadro: la del COMBO del rival (tickRivalComboCue → tick). CICLO: resetPoint() al empezar el punto.
- * CASOS: usuario — (tu COMBO va aparte: startComboAgilityCine) · rival bot ✔ · rival online — (su activación no llega por la red: solo su golpe).
+ * CASOS: usuario — (tu COMBO va aparte: startComboAgilityCine) · rival bot ✔ · rival online ✔ en su pausa (strike/hold desde netRemoteComboPause,
+ *        release desde su golpe en NetRivalCtl.netApplyHit); su activación (pose de carga) no llega por la red.
  */
 import type { MatchScene } from '../../MatchScene';
 import type { Actor } from '../types';
@@ -41,6 +42,9 @@ export class RivalAgilityCtl {
   strike(a: Actor, toRight: boolean, holdMs: number) {
     if (this.holding === a) this.end();
     else a.ch.setCharging(false);
+    // (16-12-2026, usuario: "en la pausa estaba en el sprite de corriendo") venía corriendo: sin esto, con `moving` puesto la estirada (emote) no
+    // bloquea y cualquier refresco la cambia a la carrera (movimientos-2) en plena pausa. Quieto, se queda en la estirada hasta golpear
+    a.ch.setMoving(false, 0);
     if (a.ch.comboAgility(toRight, 1)) return;
     if (a.ch.lunge(toRight ? 1 : -1)) a.ch.lungeSync(holdMs / 1000);
     else a.ch.swing();

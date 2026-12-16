@@ -7,6 +7,11 @@
  * llegada local (nunca en el futuro, nunca más de MAX_LAG ms antes de llegar). Así el retraso variable de la red
  * (jitter) no lo hace ir a saltos, y un reloj del emisor raro (cámara lenta, pausa, otra escala) no puede congelarlo:
  * en el peor caso se usa la hora de llegada. El desfase mínimo (recibido − enviado) se guarda aparte (minOffset).
+ *
+ * (16-12-2026) RETRASO ADAPTATIVO: `delayMs` ya no es fijo (100). Sale de lo medido: separación entre estados en movimiento
+ * (la que dice el emisor) + 2,5 × jitter (cuánto varía la llegada frente a esa separación) + un poco del RTT, entre
+ * DELAY_MIN y DELAY_MAX. Cambia como mucho DELAY_SLEW ms por segundo (el rival va un 2-3 % más rápido o lento un momento:
+ * no se ve), así que nunca salta. Con buena red baja a ~60-70 ms (antes 100); con red mala sube hasta 140.
  */
 export interface RemoteSnap {
   x: number;
@@ -45,12 +50,64 @@ const EXTRAP_MS = 120;
  * (antes, con 237 de salto en 50 ms, el bot salía disparado fuera de la cancha y volvía de golpe).
  */
 const EXTRAP_MAX_SPEED = 1400;
+/** retraso adaptativo: piso, techo (ms) y cuánto puede cambiar por segundo (ms/s) */
+const DELAY_MIN = 60;
+const DELAY_MAX = 140;
+const DELAY_SLEW = 25;
 
 export class RemoteInterp {
   private buf: Entry[] = [];
   private offset: number | null = null;
+  /** retraso que se usa ahora (ms) y al que va (cambia suave, DELAY_SLEW) */
+  private delay: number;
+  private target: number;
+  /** separación media entre estados en movimiento según el emisor (ms) y jitter medio de su llegada (ms) */
+  private gap = 50;
+  private jitter = 10;
+  private rtt = 0;
+  private lastRecv = -1;
+  private lastSample = -1;
 
-  constructor(readonly delayMs = 100) {}
+  /** `startMs`: retraso inicial; `adaptive` = false lo deja fijo (como antes) */
+  constructor(startMs = 100, private readonly adaptive = true) {
+    this.delay = this.target = startMs;
+  }
+
+  /** retraso actual con que se muestra al rival (ms) */
+  get delayMs(): number {
+    return this.delay;
+  }
+
+  /** retraso al que se está yendo (diagnóstico) */
+  get targetDelayMs(): number {
+    return this.target;
+  }
+
+  /** jitter medido (ms, diagnóstico) */
+  get jitterMs(): number {
+    return this.jitter;
+  }
+
+  /** ida y vuelta medida por el ping (ms): con más RTT la red suele variar más; sube un poco el retraso */
+  setRtt(ms: number) {
+    if (Number.isFinite(ms) && ms >= 0) this.rtt = ms;
+  }
+
+  /** Recalcula el retraso objetivo con lo medido (solo con estados en movimiento seguidos: los latidos de quieto no cuentan). */
+  private measure(senderT: number, recvT: number, last: Entry | undefined, s: RemoteSnap) {
+    const lr = this.lastRecv;
+    this.lastRecv = recvT;
+    if (!this.adaptive || !last || lr < 0 || !s.moving || !last.moving || last.st === -Infinity) return;
+    const sg = senderT - last.st;
+    const rg = recvT - lr;
+    if (!(sg > 0 && sg < 200 && rg < 400)) return;
+    this.gap += (sg - this.gap) * 0.1;
+    const dev = Math.abs(rg - sg);
+    // sube rápido (un tirón de la red se nota ya) y baja despacio (que un rato bueno no lo deje al límite)
+    this.jitter += (dev - this.jitter) * (dev > this.jitter ? 0.25 : 0.02);
+    const t = this.gap + 2.5 * this.jitter + Math.min(20, this.rtt * 0.05);
+    this.target = Math.max(DELAY_MIN, Math.min(DELAY_MAX, t));
+  }
 
   /** desfase mínimo visto (recibido − enviado, ms); null = aún sin estados */
   get minOffset(): number | null {
@@ -64,6 +121,7 @@ export class RemoteInterp {
     if (this.offset === null || off < this.offset) this.offset = off;
     else this.offset += (off - this.offset) * 0.002;
     const last = this.buf[this.buf.length - 1];
+    this.measure(senderT, recvT, last, s);
     // separación del emisor desde el anterior (acotada), pegada a la hora de llegada. Una hora del emisor que no crece
     // (servidor antiguo que la recortaba, reloj raro) NO descarta el estado: se coloca a su hora de llegada.
     const sane = !!last && last.st !== -Infinity && senderT > last.st && senderT - last.st < 1000;
@@ -85,7 +143,7 @@ export class RemoteInterp {
    * siguientes continúan desde este punto.
    */
   reset(now: number, s: RemoteSnap) {
-    this.buf = [{ ...s, t: now - this.delayMs, st: -Infinity }];
+    this.buf = [{ ...s, t: now - this.delay, st: -Infinity }];
   }
 
   /** estados guardados (diagnóstico) */
@@ -96,13 +154,20 @@ export class RemoteInterp {
   clear() {
     this.buf = [];
     this.offset = null;
+    this.lastRecv = -1;
   }
 
   /** Posición a mostrar en `now` (ms, reloj local). null = aún no hay estados. */
   sample(now: number): InterpSample | null {
     const b = this.buf;
     if (!b.length) return null;
-    const rt = now - this.delayMs;
+    // el retraso va hacia el objetivo como mucho DELAY_SLEW ms por segundo (sin saltos del rival)
+    if (this.lastSample >= 0 && this.delay !== this.target) {
+      const step = (Math.min(100, Math.max(0, now - this.lastSample)) / 1000) * DELAY_SLEW;
+      this.delay = this.target > this.delay ? Math.min(this.target, this.delay + step) : Math.max(this.target, this.delay - step);
+    }
+    this.lastSample = now;
+    const rt = now - this.delay;
     // quitar lo que ya quedó atrás (se conserva uno anterior al instante mostrado)
     while (b.length > 2 && b[1].t <= rt) b.shift();
     const a = b[0];

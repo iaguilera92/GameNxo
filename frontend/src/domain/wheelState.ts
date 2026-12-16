@@ -18,7 +18,8 @@ export type WheelReward =
   | { kind: 'chest' };
 
 /** Nivel de la ruleta (15-11-2026): normal, DORADA (+15 % a los premios) o ÉPICA (+20 %). Los ids no se cambian nunca. */
-export type WheelTier = 'normal' | 'gold' | 'epic';
+// (16-12-2026, usuario) LEGENDARIA: solo la da la AYUDA AL QUE VA MUY MAL (dailyWheel.cashHelp); los toques nunca suben a ella
+export type WheelTier = 'normal' | 'gold' | 'epic' | 'legendary';
 
 export interface WheelSpin {
   /** 0..perDay-1 */
@@ -55,6 +56,9 @@ export interface WheelState {
   spins: WheelSpin[];
   /** Giros bonus del pase: no caducan con el reinicio diario. */
   bonusSpins: WheelSpin[];
+  /** (16-12-2026) AYUDA AL QUE GANA POCO: lunes (AAAA-MM-DD) de la semana en curso y DINERO total ganado (earnings) al empezarla */
+  week?: string;
+  weekCash0?: number;
 }
 
 export function newWheelState(cycle = ''): WheelState {

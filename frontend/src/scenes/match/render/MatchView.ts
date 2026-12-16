@@ -1,5 +1,5 @@
 /**
- * TEMA: el dibujo del partido que no es interfaz: la cancha y el ambiente (drawCourt, launchBird, setAmbientPaused, renderZoneFx)
+ * TEMA: el dibujo del partido que no es interfaz: la cancha y el ambiente (drawCourt, launchBird, setAmbientPaused, setPetsPaused, renderZoneFx)
  * y los personajes y mascotas (renderActors, renderActorPose, actorPoseBoost, actorProjection, snapVisFrom, snapVisRest, runDust,
  * addPetFollow, renderPet, renderPetFollower, petCelebrateMatch). Movido tal cual desde MatchScene.ts.
  *       Además: la CÁMARA del cuadro (etapa 'camara' #19: stageCamera) y la viñeta del globo (makeVignette).
@@ -226,6 +226,19 @@ export class MatchView {
     this.birdPerch = null;
     if (bird) spawnAmbientBird(this.m, bird, this.m.ambientClock);
   }
+  /**
+   * (16-12-2026, usuario: "la mascota quedaba quieta pero seguía cambiando de cuadro") congela o suelta la ANIMACIÓN de las mascotas.
+   * Se llama al empezar y al terminar la cinemática (durante ella no se dibuja, así que renderPet no alcanzaba a pausarlas).
+   */
+  setPetsPaused(on: boolean) {
+    for (const p of this.m.pets) {
+      if (on === !!p.flashFrozen) continue;
+      p.flashFrozen = on;
+      if (on) p.spr.anims.pause();
+      else p.spr.anims.resume();
+    }
+  }
+
   setAmbientPaused(on: boolean) {
     if (!on && !this.m.ambientClock.paused) return;
     this.m.ambientClock.setPaused(on);
@@ -388,18 +401,8 @@ export class MatchView {
 
   renderPet(p: PetFollow) {
     const pet = p.spr;
-    // (16-12-2026, usuario) DEFENSIVO SAMURAI: la mascota se queda QUIETA y con su cuadro congelado mientras dura (como el resto del partido)
-    if (this.m.samuraiCtl.flashCineActive) {
-      if (!p.flashFrozen) {
-        p.flashFrozen = true;
-        pet.anims.pause();
-      }
-      return;
-    }
-    if (p.flashFrozen) {
-      p.flashFrozen = false;
-      pet.anims.resume();
-    }
+    // (16-12-2026, usuario) DEFENSIVO SAMURAI: la mascota se queda QUIETA y con su cuadro congelado mientras dura (setPetsPaused)
+    if (this.m.samuraiCtl.flashCineActive || p.flashFrozen) return;
     const pos = p.pos;
     const mine = p.who === 'player';
     const pl = mine ? this.m.player : this.m.bot;

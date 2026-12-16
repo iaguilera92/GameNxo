@@ -86,6 +86,10 @@ export class NetDiag {
         lagMax: Math.round(f.lagMax),
         buf: Math.round((f.bufSum / f.frames) * 10) / 10,
         rtt: Math.round(this.m.netRtt),
+        // (16-12-2026) retraso adaptativo del rival (net/interp.ts): el usado, el jitter medido y los estados atrasados descartados (total)
+        dly: Math.round(this.m.netInterp.delayMs),
+        jit: Math.round(this.m.netInterp.jitterMs),
+        old: this.m.net?.staleStates || undefined,
         phase: this.m.phase,
       });
     }

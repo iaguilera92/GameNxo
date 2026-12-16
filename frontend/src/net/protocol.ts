@@ -178,6 +178,11 @@ export interface StateMsg {
   pt?: number;
   /** 2v2: de quién es el estado (0 = el emisor; 1 y 2 = los bots que simula el host). Sin él, 0 */
   a?: number;
+  /**
+   * (16-12-2026) número de secuencia del estado (entero 0..65535, por actor `a`, da la vuelta): el receptor descarta los
+   * más viejos que el último aplicado. Los clientes antiguos no lo mandan.
+   */
+  n?: number;
 }
 
 export type HitKind = 'hit' | 'serve';

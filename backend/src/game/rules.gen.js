@@ -1,5 +1,5 @@
 // GENERADO por frontend/tools/build-server-rules.mjs (cambio 830): NO editar. Reglas del juego para el servidor.
-// huella: a47d1ccb400f690d
+// huella: a52ff8b2969df459
 // archivos: ../backend/src/friends/playerName.ts src/characters/catalog.ts src/config.ts src/domain/account.ts src/domain/battlePass.ts src/domain/battlePassConfig.ts src/domain/battlePassState.ts src/domain/charColors.ts src/domain/characterPassives.ts src/domain/chargeFx.ts src/domain/chest.ts src/domain/coins2v2.ts src/domain/dailyLogin.ts src/domain/dailyWheel.ts src/domain/defensiveEvolution.ts src/domain/defensivePowers.ts src/domain/earnings.ts src/domain/emotes.ts src/domain/friends.ts src/domain/infernoPowers.ts src/domain/league2v2.ts src/domain/league2v2State.ts src/domain/matchMissions.ts src/domain/matchRewards.ts src/domain/matchStats.ts src/domain/migrate.ts src/domain/operations.ts src/domain/pets.ts src/domain/player.ts src/domain/profileFrames.ts src/domain/profileWire.ts src/domain/ranked.ts src/domain/rankedBots.ts src/domain/rankedConfig.ts src/domain/rankedState.ts src/domain/riskMode.ts src/domain/serverBundle.ts src/domain/serverOps.ts src/domain/shopCatalog.ts src/domain/shopGift.ts src/domain/shopRotation.ts src/domain/smashPowers.ts src/domain/timeSource.ts src/domain/tutorial.ts src/domain/tutorialMatch.ts src/domain/tutorialMissions.ts src/domain/unlocks.ts src/domain/wheelConfig.ts src/domain/wheelState.ts src/domain/zoneProgress.ts
 // src/config.ts
 var MAX_LEVEL = 20;
@@ -607,7 +607,7 @@ function sanitizeMasteryPending(raw, mastery) {
 }
 
 // src/domain/shopCatalog.ts
-var CHARACTER_PRICE = { clp: 6990, price: 1e3 };
+var CHARACTER_PRICE = { clp: 5490, price: 200 };
 var BASE_ITEMS = [
   { id: "skin:flo", kind: "skin", name: "Flo", ...CHARACTER_PRICE, minLevel: 1, available: true },
   { id: "skin:zac", kind: "skin", name: "Zac", ...CHARACTER_PRICE, minLevel: 1, available: true },
@@ -745,7 +745,7 @@ var BASE_ITEMS = [
 var MASCOTA_RARITY = { perro: "epica", flaca: "epica", gorda: "epica", oddie: "epica" };
 var LEGENDARY_PRICE = { clp: 59990, price: 3500 };
 var APOCALIPSIS_PRICE = { clp: 199990, price: 13e3 };
-var EPIC_PRICE = 600;
+var EPIC_PRICE = 240;
 var POWER_CLP = { especial: 990, epica: 2990, legendaria: 69990 };
 var POWER_LEGENDARY_PRICE = { clp: 69990, price: 4500 };
 var POWER_KINDS = ["inferno", "smash", "defensive", "zone"];
@@ -805,8 +805,8 @@ function priceFor(item, level2, owned = []) {
   if (item.kind === "skin") return characterPrice(item.id, owned);
   return level2 < 20 && TUTORIAL_DEFENSIVES.includes(item.id) ? Math.min(item.price, TUTORIAL_PRICE) : item.price;
 }
-var CHARACTER_PRICE_SAME = 100;
-var CHARACTER_PRICE_NEW = 120;
+var CHARACTER_PRICE_SAME = 170;
+var CHARACTER_PRICE_NEW = CHARACTER_PRICE.price;
 function characterPrice(id2, owned) {
   const pas = passiveOf(id2.split(":")[1] ?? "")?.id;
   const same = !!pas && owned.some((o) => o !== id2 && o.startsWith("skin:") && passiveOf(o.slice(5))?.id === pas);
@@ -2458,6 +2458,23 @@ var WHEEL = {
   /** cosmético que ya se tiene (o catálogo agotado): compensación en monedas */
   duplicatePolicy: "coins",
   duplicateCoins: 300,
+  /**
+   * (16-12-2026, usuario) AYUDA AL QUE GANA POCO (docs/ECONOMIA.md §8.1): todo jugador gratis debe juntar para un ESPECIAL en 1 semana.
+   * Desde el día `fromDay` de la semana (0 = lunes; 5 = sábado: "luego de 5 días"), si el DINERO ganado esa semana va bajo `target`,
+   * cada ruleta diaria sale ÉPICA con DINERO: lo que le falta (entre `min` y `max`, antes del +20 % de la épica). Con el
+   * anuncio x2 llega antes. Nunca da más de lo que falta x2, así que no alcanza para un ÉPICO (240) esa semana.
+   */
+  // lo que falta se mide contra lo que juntará SOLO al ritmo de la semana: al REGULAR (va a ~75) casi no le da (si no, su épica bajaba a 2 semanas)
+  help: { fromDay: 5, target: 80, min: 6, max: 25 },
+  /**
+   * (16-12-2026, usuario) RULETA LEGENDARIA: al que VA MUY MAL. Desde el día `fromDay` (3 = jueves), si jugó al menos `minMatches` partidas
+   * esta semana y al ritmo de la semana juntaría menos de `slowPace`, la ruleta diaria sale LEGENDARIA (+50 %) con el DINERO que le falta
+   * para el especial (base entre `min` y `max`). `richPace`: al que va a juntar esto o más en la semana NO le salen ruletas épicas ni
+   * legendarias (los toques llegan como mucho a DORADA): no queremos que junten tanto.
+   */
+  legendary: { fromDay: 3, minMatches: 6, slowPace: 40, min: 15, max: 40 },
+  richPace: 150,
+  // min 6: distinto del sector de 5 (así se reconoce la ruleta de ayuda: isCashHelpSpin)
   /** victorias recordadas por ciclo (ids de partida) para no contar dos veces la misma */
   maxMatchIds: 32,
   /**
@@ -2470,7 +2487,7 @@ var WHEEL = {
     maxTaps: 4,
     upgrade: { normal: { gold: 1200, epic: 200 }, gold: { epic: 1e3 } },
     /** % que suben los premios */
-    bonusPct: { normal: 0, gold: 15, epic: 20 }
+    bonusPct: { normal: 0, gold: 15, epic: 20, legendary: 50 }
   },
   /**
    * 10 sectores, en el orden en que se dibujan (sentido horario desde arriba).
@@ -2597,11 +2614,60 @@ function syncCycle(s, now) {
   if (n.wheel.cycle && cycle <= n.wheel.cycle) return n;
   if (n === s) n = clonePlayer(s);
   for (const sp of n.wheel.spins) if (sp.reward && !sp.claimed) n = applyReward(n, sp.reward, now).state;
-  const bonusSpins = n.wheel.bonusSpins;
+  const { bonusSpins, week, weekCash0 } = n.wheel;
   n.wheel = newWheelState(cycle);
   n.wheel.bonusSpins = bonusSpins;
+  const wk = weekOfCycle(cycle);
+  if (week === wk) {
+    n.wheel.week = week;
+    n.wheel.weekCash0 = weekCash0 ?? earnedCash(n);
+  } else {
+    n.wheel.week = wk;
+    n.wheel.weekCash0 = earnedCash(n);
+  }
   return n;
 }
+function weekParts(cycle) {
+  const t = Date.parse(`${cycle}T00:00:00Z`);
+  if (!Number.isFinite(t)) return { week: "", day: 0 };
+  const day = (new Date(t).getUTCDay() + 6) % 7;
+  return { week: new Date(t - day * 864e5).toISOString().slice(0, 10), day };
+}
+var weekOfCycle = (cycle) => weekParts(cycle).week;
+function earnedCash(s) {
+  return EARN_ORIGINS.reduce((a, o) => a + (s.earned?.[o]?.cash ?? 0), 0);
+}
+function isCashHelpSpin(sp) {
+  return !!sp && sp.slot === "d5" && sp.base?.kind === "cash" && sp.base.amount !== 5;
+}
+function weekCash(s) {
+  return Math.max(0, earnedCash(s) - (s.wheel.weekCash0 ?? earnedCash(s)));
+}
+function weekPace(s) {
+  if (!s.wheel.cycle || s.wheel.weekCash0 === void 0 || s.wheel.week !== weekOfCycle(s.wheel.cycle)) return null;
+  const day = weekParts(s.wheel.cycle).day;
+  const got = weekCash(s);
+  const helpToday = s.wheel.spins.reduce((a, sp) => a + (sp.claimed && sp.reward?.kind === "cash" && isCashHelpSpin(sp) ? sp.reward.amount * (sp.adBonusClaimed ? 2 : 1) : 0), 0);
+  const pace = day > 0 ? Math.max(0, got - helpToday) * 7 / day : got;
+  return { day, got, pace };
+}
+function cashHelp(s) {
+  const h = WHEEL.help;
+  const lg = WHEEL.legendary;
+  const w = weekPace(s);
+  if (!w) return null;
+  const missing = h.target - Math.max(w.got, w.pace);
+  if (missing <= 0) return null;
+  const amount = (tier, min, max) => Math.max(min, Math.min(max, Math.ceil(missing / (1 + WHEEL.tiers.bonusPct[tier] / 100))));
+  if (w.day >= lg.fromDay && (s.ranked?.weekMatches ?? 0) >= lg.minMatches && w.pace < lg.slowPace) return { tier: "legendary", amount: amount("legendary", lg.min, lg.max) };
+  if (w.day >= h.fromDay) return { tier: "epic", amount: amount("epic", h.min, h.max) };
+  return null;
+}
+function richThisWeek(s) {
+  const w = weekPace(s);
+  return !!w && Math.max(w.got, w.pace) >= WHEEL.richPace;
+}
+var capTier = (s, t) => t === "epic" && richThisWeek(s) ? "gold" : t;
 function recordWin(s, matchId, now) {
   if (!matchId || matchId.startsWith("dev-preview:")) return fail3("invalid");
   const n = clonePlayer(syncCycle(s, now));
@@ -2686,15 +2752,17 @@ function spin(s, index, now, rng2 = secureRng, bonus = false, forceSlot) {
   }
   const TUT_SLOT = { [GUIDE_FIRST_WHEEL]: "c100", "tutorial-level:2": "d5", "tutorial-level:3": "c150", "tutorial-level:4": "d5", "tutorial-level:7": "chest" };
   const fixedId = sp.matchId ? TUT_SLOT[sp.matchId] : void 0;
-  const slot = (fixedId ? slotById(fixedId) : forceSlot && slotById(forceSlot)) || pickWeighted(WHEEL.slots, rng2);
-  const base = resolvePrize(slot, n, rng2);
-  const tier = fixedId ? "normal" : rollTier("normal", rng2);
+  const helpR = !bonus && !fixedId && !forceSlot ? cashHelp(n) : null;
+  const help = helpR?.amount ?? 0;
+  const slot = (help ? slotById("d5") : fixedId ? slotById(fixedId) : forceSlot && slotById(forceSlot)) || pickWeighted(WHEEL.slots, rng2);
+  const base = help ? { kind: "cash", amount: help } : resolvePrize(slot, n, rng2);
+  const tier = helpR ? helpR.tier : fixedId ? "normal" : capTier(n, rollTier("normal", rng2));
   const reward = scaleReward(base, tier);
   sp.slot = slot.id;
   sp.base = base;
   sp.reward = reward;
   sp.tier = tier;
-  sp.taps = 1;
+  sp.taps = help ? WHEEL.tiers.maxTaps : 1;
   sp.presented = true;
   sp.seed = Math.floor(rng2() * 4294967296) >>> 0;
   return { ok: true, state: n, slot, reward, tier, repeated: false };
@@ -2708,7 +2776,7 @@ function boost(s, index, now, rng2 = secureRng, bonus = false) {
   if (sp.claimed || !sp.base || taps >= WHEEL.tiers.maxTaps) return { ok: true, state: n, reward: sp.reward, tier, upgraded: false };
   sp.taps = taps + 1;
   const goldTut = sp.matchId === GOLD_TUTORIAL_WHEEL;
-  const next = goldTut ? "gold" : rollTier(tier, sp.seed !== void 0 ? tapRng(sp.seed, taps) : rng2);
+  const next = goldTut ? "gold" : capTier(n, rollTier(tier, sp.seed !== void 0 ? tapRng(sp.seed, taps) : rng2));
   if (next === tier) return { ok: true, state: n, reward: sp.reward, tier, upgraded: false };
   sp.tier = next;
   sp.reward = scaleReward(sp.base, next);
@@ -2772,7 +2840,7 @@ function sanitizeWheel(raw) {
       const slot = typeof o.slot === "string" && slotById(o.slot) ? o.slot : null;
       const reward = slot ? validReward(o.reward) : null;
       const base = reward ? validReward(o.base) : null;
-      const tier = o.tier === "gold" || o.tier === "epic" ? o.tier : "normal";
+      const tier = o.tier === "gold" || o.tier === "epic" || o.tier === "legendary" ? o.tier : "normal";
       const taps = typeof o.taps === "number" && Number.isInteger(o.taps) ? Math.min(WHEEL.tiers.maxTaps, Math.max(0, o.taps)) : void 0;
       into.push({
         index: into.length,
@@ -2791,6 +2859,8 @@ function sanitizeWheel(raw) {
   };
   parseSpins(spins, WHEEL.perDay, w.spins);
   parseSpins(Array.isArray(r.bonusSpins) ? r.bonusSpins : [], 100, w.bonusSpins);
+  if (typeof r.week === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.week)) w.week = r.week;
+  if (typeof r.weekCash0 === "number" && Number.isFinite(r.weekCash0)) w.weekCash0 = Math.max(0, Math.floor(r.weekCash0));
   return w;
 }
 function validReward(v) {
@@ -4334,7 +4404,7 @@ function giroOut(g, extra, indice) {
     extra,
     partida_id: g.matchId ? g.matchId.slice(0, 80) : null,
     sector_id: r ? g.slot : null,
-    nivel_ruleta: g.tier === "gold" || g.tier === "epic" ? g.tier : "normal",
+    nivel_ruleta: g.tier === "gold" || g.tier === "epic" || g.tier === "legendary" ? g.tier : "normal",
     toques: n02(g.taps),
     premio_tipo: r ? r.kind : null,
     premio_cantidad: amount,
@@ -4350,7 +4420,9 @@ function giroOut(g, extra, indice) {
 var ruletaOut = (w) => ({
   ciclo: dayOr(w.cycle),
   victorias: n02(w.wins),
-  giros: [...w.spins.map((g, i) => giroOut(g, false, i)), ...w.bonusSpins.map((g, i) => giroOut(g, true, i))]
+  giros: [...w.spins.map((g, i) => giroOut(g, false, i)), ...w.bonusSpins.map((g, i) => giroOut(g, true, i))],
+  semana: w.week && w.weekCash0 !== void 0 ? w.week : null,
+  semana_dinero: w.week && w.weekCash0 !== void 0 ? n02(w.weekCash0) : null
 });
 function loginOut(s) {
   const l = s.login;
@@ -4537,7 +4609,8 @@ function applyPerfil(base, p) {
       wins: q?.victorias ?? 0,
       matchIds: [.../* @__PURE__ */ new Set([...base.wheel.cycle === q?.ciclo ? base.wheel.matchIds : [], ...spins.map((g) => g.matchId).filter(Boolean)])],
       spins,
-      bonusSpins: byIndex(true)
+      bonusSpins: byIndex(true),
+      ...q?.semana && typeof q.semana_dinero === "number" ? { week: q.semana, weekCash0: Math.max(0, Math.floor(q.semana_dinero)) } : {}
     };
   }
   if (p.cofre !== void 0) {

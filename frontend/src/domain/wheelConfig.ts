@@ -67,6 +67,22 @@ export const WHEEL = {
   /** cosmético que ya se tiene (o catálogo agotado): compensación en monedas */
   duplicatePolicy: 'coins' as 'coins',
   duplicateCoins: 300,
+  /**
+   * (16-12-2026, usuario) AYUDA AL QUE GANA POCO (docs/ECONOMIA.md §8.1): todo jugador gratis debe juntar para un ESPECIAL en 1 semana.
+   * Desde el día `fromDay` de la semana (0 = lunes; 5 = sábado: "luego de 5 días"), si el DINERO ganado esa semana va bajo `target`,
+   * cada ruleta diaria sale ÉPICA con DINERO: lo que le falta (entre `min` y `max`, antes del +20 % de la épica). Con el
+   * anuncio x2 llega antes. Nunca da más de lo que falta x2, así que no alcanza para un ÉPICO (240) esa semana.
+   */
+  // lo que falta se mide contra lo que juntará SOLO al ritmo de la semana: al REGULAR (va a ~75) casi no le da (si no, su épica bajaba a 2 semanas)
+  help: { fromDay: 5, target: 80, min: 6, max: 25 },
+  /**
+   * (16-12-2026, usuario) RULETA LEGENDARIA: al que VA MUY MAL. Desde el día `fromDay` (3 = jueves), si jugó al menos `minMatches` partidas
+   * esta semana y al ritmo de la semana juntaría menos de `slowPace`, la ruleta diaria sale LEGENDARIA (+50 %) con el DINERO que le falta
+   * para el especial (base entre `min` y `max`). `richPace`: al que va a juntar esto o más en la semana NO le salen ruletas épicas ni
+   * legendarias (los toques llegan como mucho a DORADA): no queremos que junten tanto.
+   */
+  legendary: { fromDay: 3, minMatches: 6, slowPace: 40, min: 15, max: 40 },
+  richPace: 150, // min 6: distinto del sector de 5 (así se reconoce la ruleta de ayuda: isCashHelpSpin)
   /** victorias recordadas por ciclo (ids de partida) para no contar dos veces la misma */
   maxMatchIds: 32,
   /**
@@ -82,7 +98,7 @@ export const WHEEL = {
       gold: { epic: number };
     },
     /** % que suben los premios */
-    bonusPct: { normal: 0, gold: 15, epic: 20 } as Record<WheelTier, number>,
+    bonusPct: { normal: 0, gold: 15, epic: 20, legendary: 50 } as Record<WheelTier, number>,
   },
   /**
    * 10 sectores, en el orden en que se dibujan (sentido horario desde arriba).
@@ -132,5 +148,9 @@ export function validateWheelConfig(): string[] {
     if (!Number.isInteger(s.weight) || s.weight < 0) errs.push(`peso inválido en ${s.id}`);
     if ((s.prize.kind === 'coins' || s.prize.kind === 'coins2v2' || s.prize.kind === 'xp' || s.prize.kind === 'cash') && (!Number.isInteger(s.prize.amount) || s.prize.amount <= 0)) errs.push(`cantidad inválida en ${s.id}`);
   }
+  const h = WHEEL.help;
+  const lg = WHEEL.legendary;
+  if (!(lg.fromDay >= 0 && lg.fromDay <= 6 && lg.min >= 6 && lg.max >= lg.min && lg.slowPace <= h.target && WHEEL.richPace > h.target)) errs.push('ruleta legendaria inválida');
+  if (!(h.fromDay >= 0 && h.fromDay <= 6 && h.min >= 1 && h.min !== 5 && h.max >= h.min && h.target > 0)) errs.push('ayuda al que gana poco inválida');
   return errs;
 }

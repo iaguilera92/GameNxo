@@ -44,12 +44,15 @@ export function placeActor(ch: Phaser.GameObjects.Container & { shadow: Phaser.G
     py += -cH + cH * Math.cos(a.spin);
   }
   const sq = a.squat ?? 0;
-  ch.setPosition(px, py).setScale(k * a.warp * (1 + 0.08 * sq), k * (1 + (1 - a.warp) * 0.8) * (1 - 0.2 * sq));
+  // (16-12-2026, usuario: "el rival queda aplastado") el regreso del DESTELLO usa Back.easeOut y warp pasaba de 1 (~1,1): ancho ×1,1 y
+  // alto ×0,92. Se recorta a 0..1 para que nunca deforme al personaje (usuario, rival bot y rival online; también las demos).
+  const w = Math.min(1, Math.max(0, a.warp));
+  ch.setPosition(px, py).setScale(k * w * (1 + 0.08 * sq), k * (1 + (1 - w) * 0.8) * (1 - 0.2 * sq));
   const depth = p.sy + (a.depthBoost ?? 0);
   if (ch.depth !== depth) ch.setDepth(depth);
   if (a.spin || a.spinWas) ch.setAngle(((a.spin ?? 0) * 180) / Math.PI); // al terminar vuelve a 0
   a.spinWas = !!a.spin;
-  ch.setAlpha(0.25 + 0.75 * a.warp);
+  ch.setAlpha(0.25 + 0.75 * w);
   // SOMBRA: se queda en el SUELO mientras el dibujo salta o gira (antes subía pegada a los pies del personaje) y se achica y aclara con la
   // altura. Se coloca deshaciendo la posición, el giro y la escala del personaje.
   const airborne = (a.lift ?? 0) > 0 || !!a.spin;

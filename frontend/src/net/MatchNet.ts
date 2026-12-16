@@ -12,6 +12,10 @@ import { connect, type NetTransport } from './NetClient';
 
 /** RECONEXIÓN: tiempo máximo intentando volver al partido (el servidor guarda el sitio RECONNECT_GRACE_MS = 15 s) */
 const RECONNECT_MS = 14000;
+/** StateMsg.n: el contador da la vuelta aquí (el servidor recorta los números a ±100 000) */
+const STATE_SEQ_MOD = 65536;
+/** un estado hasta este número de posiciones más viejo que el último es un atrasado; más, un emisor que empezó de nuevo */
+const STATE_SEQ_BACK = 64;
 import { mirrorBall, mirrorX, mirrorY } from './mirror';
 
 export interface MatchNetHandlers {
@@ -51,6 +55,11 @@ export class MatchNet {
   /** últimos números de secuencia recibidos del rival (descarta repetidos / atrasados) */
   private lastHitIn = -1;
   private lastPointIn = -1;
+  /** (16-12-2026) número de secuencia de los estados (StateMsg.n), por actor (`a`): los que se mandan y el último recibido */
+  private stateSeqOut = [0, 0, 0, 0];
+  private stateSeqIn = [-1, -1, -1, -1];
+  /** estados descartados por llegar atrasados o repetidos (diagnóstico) */
+  staleStates = 0;
   private bound: [string, (d: never) => void][] = [];
   private early: [string, (d: never) => void][] = [];
   private handlers: MatchNetHandlers | null = null;
@@ -98,8 +107,9 @@ export class MatchNet {
     on('disconnect', () => this.onDrop());
     on(EV.OPPONENT_AWAY, () => this.handlers?.onOpponentAway?.());
     on<{ gone?: boolean }>(EV.MATE_AWAY, (m) => this.handlers?.onMateAway?.(!!m?.gone));
-    on<ScoreMsg>(EV.MATE_BACK, (s) => this.handlers?.onMateBack?.(s));
-    on<ScoreMsg>(EV.OPPONENT_BACK, (s) => this.handlers?.onOpponentBack?.(s));
+    // quien vuelve puede ser una app nueva (su contador de estados empieza de 0): se olvida el último recibido
+    on<ScoreMsg>(EV.MATE_BACK, (s) => (this.stateSeqIn.fill(-1), this.handlers?.onMateBack?.(s)));
+    on<ScoreMsg>(EV.OPPONENT_BACK, (s) => (this.stateSeqIn.fill(-1), this.handlers?.onOpponentBack?.(s)));
     on<ScoreMsg>(EV.PROMOTED, (s) => {
       // 2v2: el servidor ya me tiene como anfitrión (juez de los puntos): desde aquí simulo a los bots
       this.role = 'host';
@@ -161,11 +171,13 @@ export class MatchNet {
       if (res) {
         this.reconnecting = false;
         if (this.started) {
-          this.handlers?.onReconnected?.(res.score);
+          this.stateSeqIn.fill(-1);
+        this.handlers?.onReconnected?.(res.score);
           return;
         }
         // volvió antes de la salida: se quita el aviso; si ya empezó mientras tanto, se da la salida aquí; si no, se repite READY
         // (si la escena del partido ya cargó: el READY anterior pudo perderse con la conexión vieja)
+        this.stateSeqIn.fill(-1);
         this.handlers?.onReconnected?.(res.score);
         if (res.started) {
           this.started = true;
@@ -213,7 +225,7 @@ export class MatchNet {
     };
     // 2v2 (mismo equipo): todos ven la cancha con la misma orientación, así que NADA se espeja; en 1v1 el rival está al otro lado y se espeja todo
     const mir = this.mode !== '2v2';
-    on<StateMsg>(EV.STATE, (s) => h.onState(mir ? { ...s, x: mirrorX(s.x), y: mirrorY(s.y), dirX: -s.dirX, facing: -s.facing } : s));
+    on<StateMsg>(EV.STATE, (s) => this.freshState(s) && h.onState(mir ? { ...s, x: mirrorX(s.x), y: mirrorY(s.y), dirX: -s.dirX, facing: -s.facing } : s));
     on<HitMsg>(EV.HIT, (m) => {
       if (typeof m.seq === 'number') {
         if (m.seq <= this.lastHitIn) return; // repetido
@@ -267,7 +279,30 @@ export class MatchNet {
   }
 
   sendState(s: StateMsg) {
-    this.transport.emitVolatile(EV.STATE, s);
+    const a = s.a ?? 0;
+    const n = this.stateSeqOut[a] ?? 0;
+    this.stateSeqOut[a] = (n + 1) % STATE_SEQ_MOD;
+    this.transport.emitVolatile(EV.STATE, { ...s, n });
+  }
+
+  /**
+   * (16-12-2026) ¿Estado nuevo? Descarta los atrasados o repetidos (número `n` menor o igual que el último aplicado de ese
+   * actor; con vuelta del contador). Un salto atrás grande (> STATE_SEQ_BACK) es un emisor que reinició (reconexión): se acepta.
+   * Sin `n` (versión antigua) se acepta siempre.
+   */
+  private freshState(s: StateMsg): boolean {
+    if (typeof s.n !== 'number') return true;
+    const a = s.a ?? 0;
+    const last = this.stateSeqIn[a] ?? -1;
+    if (last >= 0) {
+      const back = (last - s.n + STATE_SEQ_MOD) % STATE_SEQ_MOD; // cuánto más viejo que el último (0 = repetido)
+      if (back < STATE_SEQ_BACK) {
+        this.staleStates++;
+        return false;
+      }
+    }
+    this.stateSeqIn[a] = s.n;
+    return true;
   }
 
   sendHit(h: Omit<HitMsg, 'seq'>) {

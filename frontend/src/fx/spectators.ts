@@ -131,7 +131,10 @@ function rivalHeightAt(sy: number): number {
 
 export function queueSpectators(load: Phaser.Loader.LoaderPlugin, ambiente: string) {
   if (ambiente === 'ambiente-diamante') {
-    if (!load.textureManager.exists('diamante-recogepelotas')) load.spritesheet('diamante-recogepelotas', DIAMANTE.file, { frameWidth: DIAMANTE.cell.w, frameHeight: DIAMANTE.cell.h });
+    if (!load.textureManager.exists('diamante-recogepelotas-nino')) load.spritesheet('diamante-recogepelotas-nino', 'assets/ambientes/diamante-recogepelotas-nino.png', { frameWidth: 724, frameHeight: 724 });
+    if (!load.textureManager.exists('diamante-recogepelotas-nina')) load.spritesheet('diamante-recogepelotas-nina', 'assets/ambientes/diamante-recogepelotas-nina.png', { frameWidth: 724, frameHeight: 724 });
+    if (!load.textureManager.exists('diamante-recogepelotas-fondo-rival')) load.image('diamante-recogepelotas-fondo-rival', 'assets/ambientes/diamante-recogepelotas-fondo-rival.png');
+    if (!load.textureManager.exists('diamante-recogepelotas-fondo-jugador')) load.image('diamante-recogepelotas-fondo-jugador', 'assets/ambientes/diamante-recogepelotas-fondo-jugador.png');
     if (!load.textureManager.exists('diamante-recogepelotas-accion')) load.spritesheet('diamante-recogepelotas-accion', DIAMANTE_ACCION.file, { frameWidth: DIAMANTE_ACCION.cell.w, frameHeight: DIAMANTE_ACCION.cell.h });
     if (!load.textureManager.exists('diamante-arbitro')) load.spritesheet('diamante-arbitro', 'assets/ambientes/diamante-arbitro.png', { frameWidth: 724, frameHeight: 724 });
     for (const name of ['silla-arbitro']) {
@@ -157,18 +160,17 @@ export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { le
     const retrievers: Phaser.GameObjects.Image[] = [];
     const retrieverShadows: Phaser.GameObjects.Ellipse[] = [];
     let umpire: Phaser.GameObjects.Image | null = null;
-    if (scene.textures.exists('diamante-recogepelotas')) {
+    if (scene.textures.exists('diamante-recogepelotas-nino') && scene.textures.exists('diamante-recogepelotas-nina')) {
       for (let row = 0; row < DIAMANTE.rows; row++) {
-        const frame = row * DIAMANTE.frames;
+        const key = row === 0 ? 'diamante-recogepelotas-nino' : 'diamante-recogepelotas-nina';
         // La mujer queda fuera del lateral izquierdo y el niño fuera del derecho; ambos a la altura de la red.
         const x = row === 0 ? 170 : 770;
         // El sprite derecho (niña) queda un poco más arriba; el izquierdo (niño), más abajo.
-        const y = row === 0 ? 1175 : 1080;
-        const height = row === 0 ? DIAMANTE.heights[0] : DIAMANTE.heights[1];
-        const shadow = scene.add.ellipse(img.left + x * img.s, img.top + (y + DIAMANTE.feetPad - 2) * img.s, 28 * img.s, 7 * img.s, 0x102015, 0.24)
+        const y = row === 0 ? 1175 : 1090;
+        const shadow = scene.add.ellipse(img.left + x * img.s, img.top + (y + DIAMANTE.feetPad - 8) * img.s, 28 * img.s, 7 * img.s, 0x102015, 0.24)
           .setDepth(-9.6);
-        const sprite = scene.add.image(img.left + x * img.s, img.top + y * img.s + DIAMANTE.feetPad * img.s, 'diamante-recogepelotas', frame)
-          .setOrigin(0.5, 1).setScale((56 * img.s) / height).setFlipX(row === 1)
+        const sprite = scene.add.image(img.left + x * img.s, img.top + y * img.s, key, 0)
+          .setOrigin(0.5, 1).setScale((56 * img.s) / 724).setFlipX(row === 1)
           .setDepth(row === 0 ? -9.3 : -9.5);
         retrievers.push(sprite);
         retrieverShadows.push(shadow);
@@ -178,6 +180,14 @@ export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { le
       umpire = scene.add.image(img.left + 150 * img.s, img.top + 1050 * img.s, 'diamante-arbitro', 0)
         .setOrigin(0.5, 1).setScale((96 * img.s) / 724).setDepth(-9.3);
     }
+    if (scene.textures.exists('diamante-recogepelotas-fondo-rival')) {
+      scene.add.image(img.left + 720 * img.s, img.top + 930 * img.s, 'diamante-recogepelotas-fondo-rival')
+        .setOrigin(0.5, 1).setScale((52 * img.s) / 1024).setDepth(-9.7);
+    }
+    if (scene.textures.exists('diamante-recogepelotas-fondo-jugador')) {
+      scene.add.image(img.left + 150 * img.s, img.top + 1510 * img.s, 'diamante-recogepelotas-fondo-jugador')
+        .setOrigin(0.5, 1).setScale((52 * img.s) / 1024).setDepth(-9.7).setVisible(false);
+    }
     // Silla fuera del lateral izquierdo, junto a la red y completamente fuera de la cancha.
     put('diamante-silla-arbitro', 150, 1130, 165, -9.4);
     const collect = (side: 'near' | 'far') => {
@@ -186,11 +196,13 @@ export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { le
       const shadow = retrieverShadows[index];
       if (!sprite || !shadow || !scene.textures.exists('diamante-recogepelotas-accion') || sprite.getData('collecting')) return;
       sprite.setData('collecting', true);
-      const startX = sprite.x, startY = sprite.y, shadowX = shadow.x, shadowY = shadow.y;
+      const restingDepth = index === 0 ? -9.3 : -9.5;
+      sprite.setVisible(true).setDepth(-8);
+      const startX = sprite.x, startY = sprite.y;
       const targetX = img.left + (side === 'near' ? 360 : 620) * img.s;
       const targetY = img.top + (side === 'near' ? 1500 : 980) * img.s;
       const actionRow = index * DIAMANTE_ACCION.frames;
-      const run = (x: number, y: number, sx: number, sy: number, done: () => void) => scene.tweens.add({
+      const run = (x: number, y: number, done: () => void) => scene.tweens.add({
         targets: [sprite, shadow], x, y, duration: 760, ease: 'Sine.easeInOut',
         onUpdate: (tw: Phaser.Tweens.Tween) => {
           const p = tw.progress;
@@ -198,8 +210,9 @@ export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { le
         }, onComplete: done,
       });
       sprite.setTexture('diamante-recogepelotas-accion', actionRow);
-      run(targetX, targetY, shadowX, shadowY, () => scene.time.delayedCall(180, () => run(startX, startY, shadowX, shadowY, () => {
-        sprite.setTexture('diamante-recogepelotas', index * DIAMANTE.frames);
+      run(targetX, targetY, () => scene.time.delayedCall(180, () => run(startX, startY, () => {
+        sprite.setTexture(index === 0 ? 'diamante-recogepelotas-nino' : 'diamante-recogepelotas-nina', 0);
+        sprite.setDepth(restingDepth);
         sprite.setData('collecting', false);
       })));
     };
@@ -207,13 +220,13 @@ export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { le
       serve: () => {
         // Al comenzar el peloteo, cada uno sigue la trayectoria de su lado.
         retrievers[0]?.setFrame(1);
-        retrievers[1]?.setFrame(2 + DIAMANTE.frames);
+        retrievers[1]?.setFrame(1);
         umpire?.setFrame(1);
       },
       cheer: () => {
         // Al terminar el punto vuelven a esperar mirando al frente.
         retrievers[0]?.setFrame(0);
-        retrievers[1]?.setFrame(DIAMANTE.frames);
+        retrievers[1]?.setFrame(0);
         umpire?.setFrame(0);
         const ballX = (scene as Phaser.Scene & { ball?: { s: { x: number } } }).ball?.s.x;
         if (ballX !== undefined) collect(ballX < NET_X ? 'near' : 'far');

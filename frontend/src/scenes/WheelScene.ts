@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import { FONT, restartOnResize } from '../ui/theme';
-import { GOLD, NAVY, SECTOR, TIER_LOOK, CHEST_TEX, WHEEL_FRAME as FRAME, WHEEL_FRAME_KEYS, type SectorAmountLabel, addSectorContent, addWheelFace, chestImage, coin2v2Image, coinIcon, drawSlotIcon, isSpecial, sectorCenter, wheelFaceKey } from '../ui/wheelArt';
+import { GOLD, LEGENDARY_FRAME_TINT, NAVY, SECTOR, TIER_LOOK, CHEST_TEX, WHEEL_FRAME as FRAME, WHEEL_FRAME_KEYS, type SectorAmountLabel, addSectorContent, addWheelFace, chestImage, coin2v2Image, coinIcon, drawSlotIcon, isSpecial, sectorCenter, wheelFaceKey } from '../ui/wheelArt';
 import { WHEEL, type WheelSlot } from '../domain/wheelConfig';
 import type { WheelReward, WheelTier } from '../domain/wheelState';
-import { scaleReward, slotById } from '../domain/dailyWheel';
+import { isCashHelpSpin, scaleReward, slotById } from '../domain/dailyWheel';
 import { CHEST } from '../domain/chest';
 import { playChestEvolve } from '../ui/chestEvolve';
 import { getPlayer } from '../domain/playerStore';
@@ -47,6 +47,7 @@ const TIER_BG: Record<WheelTier, { color: number; alpha: number } | null> = {
   normal: null,
   gold: { color: 0xb8860b, alpha: 0.42 },
   epic: { color: 0x6a22c8, alpha: 0.42 },
+  legendary: { color: 0xc8340e, alpha: 0.46 },
 };
 // (02-12-2026, usuario) que PARE ANTES (no que gire más rápido): ~30 % menos de tiempo y menos vueltas, con casi la misma velocidad de giro
 // (antes 5, 7, 9, 11 vueltas en 3400, 4000, 4700, 5500 ms)
@@ -675,6 +676,9 @@ export class WheelScene extends Phaser.Scene {
       const size = this.outerR * 2;
       this.frameImg?.setTexture(key).setDisplaySize(size, size);
       this.frameGlow?.setTexture(key).setDisplaySize(size, size);
+      // LEGENDARIA: marco épico teñido (hasta tener su imagen)
+      if (tier === 'legendary') this.frameImg?.setTint(LEGENDARY_FRAME_TINT);
+      else this.frameImg?.clearTint();
     }
     // (17-11-2026, usuario) el FONDO también se tiñe: dorado en la ruleta dorada, morado en la épica
     if (this.tierTint?.active) {
@@ -686,8 +690,10 @@ export class WheelScene extends Phaser.Scene {
     this.showTierAmounts(tier, animate);
     this.showTierTitle(tier, animate);
     if (!animate || tier === 'normal') return;
-    wheelWin(this, tier === 'epic');
-    this.cameras.main.flash(tier === 'epic' ? 320 : 220, tier === 'epic' ? 190 : 255, tier === 'epic' ? 140 : 215, tier === 'epic' ? 255 : 110);
+    const top = tier === 'epic' || tier === 'legendary';
+    wheelWin(this, top);
+    if (tier === 'legendary') this.cameras.main.flash(420, 255, 150, 60);
+    else this.cameras.main.flash(top ? 320 : 220, top ? 190 : 255, top ? 140 : 215, top ? 255 : 110);
     const ring = this.add.circle(this.cx, this.cy, this.R * 0.4, 0xffffff, 0).setStrokeStyle(10, look.glow, 1).setBlendMode(Phaser.BlendModes.ADD).setDepth(40);
     this.tweens.add({ targets: ring, scale: 4.2, alpha: 0, duration: 650, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
     for (let i = 0; i < 22; i++) {
@@ -734,7 +740,7 @@ export class WheelScene extends Phaser.Scene {
    * (el mismo cálculo que el cobro, dailyWheel.scaleReward), en el color del nivel, con un salto y un "+N" que sube.
    */
   private showTierAmounts(tier: WheelTier, animate: boolean) {
-    const col = tier === 'epic' ? '#e4c8ff' : tier === 'gold' ? '#ffe36b' : '#ffffff';
+    const col = tier === 'legendary' ? '#ffc27a' : tier === 'epic' ? '#e4c8ff' : tier === 'gold' ? '#ffe36b' : '#ffffff';
     for (const a of this.amounts) {
       const p = a.slot.prize;
       if (p.kind !== 'coins' && p.kind !== 'xp' && p.kind !== 'cash') continue;
@@ -974,6 +980,8 @@ export class WheelScene extends Phaser.Scene {
       big = `+${n(target)}`;
       small = reward.kind === 'xp' ? 'EXP' : reward.kind === 'cash' ? 'DINERO' : reward.kind === 'coins2v2' ? 'MONEDAS 2V2' : 'MONEDAS';
       if (reward.kind === 'coins' && reward.duplicateOf !== undefined) note = reward.duplicateOf ? 'Ya tenías ese cosmético: compensación' : 'Ya tienes todos los cosméticos: compensación';
+      // (16-12-2026, usuario) AYUDA DE LA SEMANA (docs/ECONOMIA.md §8.1): se invita a duplicarla con el anuncio
+      if (reward.kind === 'cash' && isCashHelpSpin(wheelSpin(this.index, this.bonus))) note = '¡AYUDA DE LA SEMANA! Mira el anuncio y duplícala';
     }
     const ty = cy + Math.min(150, W * 0.2) + 90;
     const textOnly = reward.kind === 'item' || reward.kind === 'chest';

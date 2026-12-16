@@ -220,8 +220,8 @@ export class ComboCtl {
     this.m.ev?.mark('combo'); // EVENTOS
     this._comboResponseSoundPending = true;
     this.clearComboWhite();
-    // EFECTO (Mat): al usar el COMBO ya pasa a su golpe (combo-passive) y espera la pelota en el cuadro 4
-    if (kind === 'spin') this.m.player.ch.holdComboCharge('spin');
+    // (16-12-2026, usuario) EFECTO: al activarlo solo el aura de estrella y sigue moviéndose normal; su sprite (combo-passive) sale recién
+    // al golpear, con la pausa del COMBO (startComboPause → holdComboCharge). Antes pasaba a ese sprite ya con el doble toque
   }
 
   /** Dos pulsos en el punto del doble toque: el primero confirma y el segundo anuncia el combo sobre el oscurecido. */

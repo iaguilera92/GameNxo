@@ -331,7 +331,9 @@ export class NetRivalCtl {
       const side = -Math.sign(h.lunge);
       bt.ch.facing = side;
       // ya se tiró con su aviso 'lunge': no se repite la estirada (solo el efecto del contacto)
-      if (performance.now() - this.m.netLungeAt < 900) fx = 0;
+      // su COMBO de AGILIDAD ya se estiró en la pausa (netRemoteComboPause): sigue desde el cuadro congelado, sin repetir la estirada
+      if (h.combo && this.m.rivalAgilityCtl.release(bt)) fx = 0;
+      else if (performance.now() - this.m.netLungeAt < 900) fx = 0;
       else fx = bt.ch.lunge(side) ? 0 : bt.ch.swing();
     } else {
       // animación exacta: los mismos datos (cargado / remate / volea / smash) que usó el emisor

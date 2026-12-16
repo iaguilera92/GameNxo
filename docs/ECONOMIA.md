@@ -100,6 +100,7 @@ Techo semanal sin pagar: ~165 (30 del diario con anuncio + 125 de Challenger Top
 - MASCOTAS (se compran aparte de su DEFENSIVO; JAMES, el perro, es de regalo): especial **$2.990** (130), épica **$6.990** (350), legendaria **$39.990** (2.300). (`PET_PRICE`)
 - DEFENSIVO de mascota: **$3.990** (150). (`PET_DEFENSIVE_PRICE`)
 - Cargando golpe y efectos de pelota no cambian (su legendaria sigue en $59.990 / 3.500).
+- **DINERO VIRTUAL de la ÉPICA: 240** (ESPECIAL y DEFENSIVO épicos 230), todas las categorías (`EPIC_PRICE`). Meta del usuario: en 1 semana alcanza para ESPECIALES (70-80) pero NO para ÉPICOS. Simulado (`tools/sim-economy.mjs --runs=10`): REGULAR junta ~102 la semana 1 (especial el día 7, épica el día ~21); INTENSO ~135 (épica el día ~13); INTENSO CON SUERTE ~178 (épica el día ~9); CASUAL ~37 (especial el día ~29).
 
 | Ítem | Dinero | CLP directo | Nivel mín. |
 |---|---|---|---|
@@ -197,8 +198,38 @@ El rival se elige por tu nivel (tu nivel ±2; en Ranked, +2 por liga): subir de 
 
 ## 8. Ruleta diaria (`frontend/src/domain/wheelConfig.ts`)
 
-4 giros por día, 1 por victoria en una partida completada. Se reinicia a las 23:59, hora de
-Chile.
+5 giros por día (`WHEEL.perDay`), 1 por partido GANADO (perder, rendirse o que el rival se vaya no da). Se reinicia a las 23:59, hora de
+Chile. Aparte: 1 por nivel del tutorial superado y 1 de bonus al completar el pase gratis (una por temporada mensual).
+
+### 8.1 Meta y ayuda al que gana poco (decisión del usuario, 16-12-2026; PROGRAMADA el mismo día)
+
+- **Meta:** todo jugador gratis junta para un ESPECIAL (70-80) en **1 semana**, pero NO para un ÉPICO (240): el épico toma ~3 semanas.
+- **Hoy (simulado, `tools/sim-economy.mjs --runs=10`, dinero juntado sin gastar):** CASUAL (1 sesión, 3 partidas/día, gana 45 %,
+  sin premio diario ni anuncios) ~37 la semana 1 y ~13-18 por semana después: compra su primer especial el día ~29. NO cumple la meta.
+  REGULAR ~102 (especial día 7, épica ~21). INTENSO ~135 (épica ~13). INTENSO CON SUERTE ~178 (épica ~9).
+- **Ayuda (a programar):** si en los primeros **5 días** de la semana el jugador ganó poco dinero (por debajo de lo que necesita para
+  llegar a un especial ese día 7), sus próximas ruletas salen **ÉPICAS con más dinero**, hasta completar lo que le falta para el
+  especial. Nunca debe acercarlo a un épico en esa semana. Lo decide el SERVIDOR (`RANDOM_OPS` / `serverOps.ts`), no la app.
+- **Anuncios:** incentivar el x2 con anuncio sobre todo en esas ruletas épicas (y en el premio diario): debe ser claro que ver el
+  anuncio DUPLICA el dinero. Con el x2 la ayuda llega antes.
+- **Cómo está programada** (`dailyWheel.cashHelpAmount`, config `WHEEL.help` = `{ fromDay: 5, target: 80, min: 6, max: 25 }`):
+  - al empezar la semana (lunes, hora de Chile) se anota el DINERO total ganado (`earnings`): `wheel.week` / `wheel.weekCash0`
+    (BD: `usuarios_ruleta.semana` / `semana_dinero`);
+  - desde el SÁBADO, en cada ruleta diaria (no las extra ni las del tutorial) se mira lo que juntará SOLO al ritmo de la semana
+    (lo ganado en los días pasados llevado a 7, sin la ayuda de hoy). Si no llega a 80, la ruleta sale ÉPICA en el sector de dinero con lo
+    que le falta (base entre 6 y 25, +20 % de la épica = hasta 30). El giro lo decide el servidor (`ruleta.girar` ya está en `RANDOM_OPS`);
+  - pantalla de la ruleta: "¡AYUDA DE LA SEMANA! Mira el anuncio y duplícala" sobre el botón x2 (`isCashHelpSpin`: sector de 5 con otra
+    cantidad base; por eso `min` nunca es 5).
+- **RULETA LEGENDARIA** (16-12-2026, usuario; `WHEEL.legendary` = `{ fromDay: 3, minMatches: 6, slowPace: 40, min: 15, max: 40 }`): al que
+  VA MUY MAL. Desde el JUEVES, si jugó al menos 6 partidas Ranked esta semana (`ranked.weekMatches`) y al ritmo de la semana juntaría menos de
+  40, la ruleta diaria sale LEGENDARIA (+50 %, hasta 60) con lo que le falta para el especial. Nivel nuevo `legendary` (BD:
+  `usuarios_ruleta_giros.nivel_ruleta`); los toques nunca suben a ella. Aspecto: colores rojo-naranja y, por ahora, el marco épico teñido
+  (`LEGENDARY_FRAME_TINT`) hasta tener `ruleta-frame-legendary.webp`.
+- **Al que gana MUCHO no le salen épicas ni legendarias** (`WHEEL.richPace` = 150): si va a juntar 150 o más en la semana, los toques de
+  la ruleta llegan como mucho a DORADA (`capTier`).
+- **PERSONAJES** (16-12-2026, usuario): **200 de dinero virtual / $5.490**; con otro de su misma pasiva **170 / $4.390** (antes 120 / $6.990 y 100 / $5.990; `CHARACTER_PRICE`, `CHARACTER_PRICE_SAME`, `CHARACTER_CLP_SAME`). Ambos cumplen la regla de paquetes ($5.960 / $4.480).
+- **Simulado** (`--runs=10`, días para juntar sin gastar): CASUAL especial 7 · personaje 18 · épica 18; CASUAL + anuncios 6 · 11 · 17;
+  REGULAR 7 · 14 · 17; INTENSO 4 · 11 · 13; CON SUERTE 3 · 8 · 9. Nadie llega a una épica en la semana 1.
 
 | Premio | Probabilidad |
 |---|---|

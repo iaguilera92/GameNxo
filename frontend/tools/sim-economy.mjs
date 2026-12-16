@@ -22,6 +22,9 @@
 //     cosméticos ya obtenidos salen como "repetido"). El reloj del juego (gameClock) sigue al de la simulación.
 //   - Empieza el lunes 01-03-2027: el primer mes de pase es completo (marzo) y el segundo también (abril).
 //   - COLCHÓN RANKED: antes de cada partida se mira cuántas entradas x1 de su liga puede pagar con su saldo.
+//   - (16-12-2026) También: MAESTRÍA del personaje equipado (cada victoria, con su x2 si el perfil ve anuncios), EVOLUCIÓN del DEFENSIVO
+//     (defUses por partido), COFRES de la ruleta (se abren en cuanto están listos) y REGALOS de amigos (friends al día). Perfil SUERTE =
+//     INTENSO con los sectores de 5 de dinero y COFRE ×3 en la ruleta. "DINERO juntado" = lo ganado a la semana 1, 2, 3 y 4 sin gastar.
 import { register } from 'node:module';
 
 // --xp=a,b: otra curva de XP. xpToNext vive en src/config.ts (no es del dominio) y un export no se cambia en memoria:
@@ -61,6 +64,11 @@ const zs = (st) => Z.zoneStatsOf(st.zone, 'nxo');
 const U = await import('../src/domain/unlocks.ts');
 const TS = await import('../src/domain/timeSource.ts');
 const CFG = await import('../src/config.ts');
+// (16-12-2026, usuario) también MAESTRÍA, EVOLUCIÓN del DEFENSIVO, COFRES de la ruleta y REGALOS de amigos
+const CH = await import('../src/domain/chest.ts');
+const DE = await import('../src/domain/defensiveEvolution.ts');
+const MR = await import('../src/domain/matchRewards.ts');
+const FR = await import('../src/domain/friends.ts');
 
 // ---------------------------------------------------------------- argumentos
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')).map(([k, v]) => [k, v ?? '1']));
@@ -107,11 +115,16 @@ function applyVariants() {
 
 // ---------------------------------------------------------------- perfiles
 const PROFILES = {
-  casual: { label: 'CASUAL', sessions: [12], matches: [3], winRate: 0.45, bet: 1, login: false, adLogin: false, adWheels: 0 },
-  regular: { label: 'REGULAR', sessions: [12, 20], matches: [4, 4], winRate: 0.5, bet: 1, login: true, adLogin: true, adWheels: 1 },
-  intenso: { label: 'INTENSO', sessions: [10, 15, 20], matches: [7, 7, 6], winRate: 0.55, bet: 2, login: true, adLogin: true, adWheels: 99 },
+  // friends: amigos que le mandan un regalo al día · defUses: DEFENSIVOS por partido (evolución) · adMastery: x2 de la maestría con anuncio
+  casual: { label: 'CASUAL', sessions: [12], matches: [3], winRate: 0.45, bet: 1, login: false, adLogin: false, adWheels: 0, friends: 0, defUses: 2, adMastery: false },
+  // (16-12-2026) el mismo casual, pero duplica con anuncio todas sus ruletas (la AYUDA DE LA SEMANA invita a hacerlo)
+  casualAd: { label: 'CASUAL + anuncios', sessions: [12], matches: [3], winRate: 0.45, bet: 1, login: false, adLogin: false, adWheels: 99, friends: 0, defUses: 2, adMastery: false },
+  regular: { label: 'REGULAR', sessions: [12, 20], matches: [4, 4], winRate: 0.5, bet: 1, login: true, adLogin: true, adWheels: 1, friends: 2, defUses: 3, adMastery: true },
+  intenso: { label: 'INTENSO', sessions: [10, 15, 20], matches: [7, 7, 6], winRate: 0.55, bet: 2, login: true, adLogin: true, adWheels: 99, friends: 5, defUses: 4, adMastery: true },
+  // (16-12-2026, usuario) INTENSO CON SUERTE: la ruleta le da más DINERO y COFRES (sectores de 5 de dinero y COFRE ×3, a costa de 50 monedas)
+  suerte: { label: 'INTENSO CON SUERTE', sessions: [10, 15, 20], matches: [7, 7, 6], winRate: 0.55, bet: 2, login: true, adLogin: true, adWheels: 99, friends: 5, defUses: 4, adMastery: true, lucky: true },
   // prueba de estrés: juega como el casual pero pierde 6 de cada 10 (el peor caso para el colchón de Ranked)
-  novato: { label: 'NOVATO (estrés)', sessions: [12], matches: [3], winRate: 0.4, bet: 1, login: false, adLogin: false, adWheels: 0 },
+  novato: { label: 'NOVATO (estrés)', sessions: [12], matches: [3], winRate: 0.4, bet: 1, login: false, adLogin: false, adWheels: 0, friends: 0, defUses: 2, adMastery: false },
 };
 
 // ---------------------------------------------------------------- utilidades
@@ -167,6 +180,21 @@ const SHOP_BY_PRICE = [...SHOP.SHOP_ITEMS].sort((a, b) => a.price - b.price || a
 // ---------------------------------------------------------------- una partida simulada
 function simulate(profileKey, seed) {
   const pr = PROFILES[profileKey];
+  // con suerte: pesos de la ruleta cambiados SOLO durante esta simulación (la suma sigue en WEIGHT_TOTAL)
+  const slot = (id) => WC.WHEEL.slots.find((x) => x.id === id);
+  const saved = WC.WHEEL.slots.map((x) => x.weight);
+  if (pr.lucky) {
+    slot('d5').weight *= 3;
+    slot('chest').weight *= 3;
+    slot('c50').weight -= saved[WC.WHEEL.slots.indexOf(slot('d5'))] * 2 + saved[WC.WHEEL.slots.indexOf(slot('chest'))] * 2;
+  }
+  try {
+    return simulateRun(profileKey, seed, pr);
+  } finally {
+    WC.WHEEL.slots.forEach((x, i) => (x.weight = saved[i]));
+  }
+}
+function simulateRun(profileKey, seed, pr) {
   const rnd = rngFrom(seed * 7919 + profileKey.length);
   let s = P.newPlayer();
   if (PROPOSAL.startingCoins != null) s.coins = PROPOSAL.startingCoins;
@@ -187,6 +215,7 @@ function simulate(profileKey, seed) {
     s = next;
   };
   const levelDay = { 1: 0 };
+  const earnedAt = {};
   const events = []; // días con algo nuevo (compra, cosmético, desbloqueo)
   const bought = []; // { id, day }
   const balances = {};
@@ -217,6 +246,17 @@ function simulate(profileKey, seed) {
       for (const w of s.ranked.rewards) if (!w.claimed) {
         const r = R.claimWeekly(s, w.week);
         if (r.ok) book('semanal Ranked', r.state);
+      }
+      // COFRE de la ruleta: se abre en cuanto está listo
+      const ch = CH.openChest(s, now);
+      if (ch) book('cofre', ch.state);
+      // regalos de los amigos (uno por amigo al día)
+      if (si === 0) for (let f = 0; f < (pr.friends ?? 0); f++) {
+        const tot = FR.FRIEND_GIFT_OPTIONS.reduce((a, o) => a + o.weight, 0);
+        let r = rnd() * tot;
+        const g = FR.FRIEND_GIFT_OPTIONS.find((o) => (r -= o.weight) < 0) ?? FR.FRIEND_GIFT_OPTIONS[0];
+        const a = FR.applyFriendGift(s, g);
+        if (a.ok) book('amigos', a.state);
       }
       // premio diario (+ x2 con anuncio)
       if (pr.login && si === 0) {
@@ -293,6 +333,30 @@ function simulate(profileKey, seed) {
             }
           }
         }
+        // MAESTRÍA del personaje con que gana (se cobra al momento, con su x2 si ve el anuncio)
+        if (win) {
+          const skin = s.equipped.skin;
+          const mm = OPS.awardMastery(s, skin);
+          if (mm.ok) s = mm.state;
+          for (const lv of [...(s.masteryPending?.[skin] ?? [])]) {
+            const c = OPS.claimMasteryReward(s, skin, lv, rnd);
+            if (c.ok) book('maestría', c.state);
+            if (pr.adMastery) {
+              const a = OPS.claimMasteryAdBonus(s, skin, lv);
+              if (a.ok) book('anuncio x2 (maestría)', a.state);
+            }
+          }
+        }
+        // EVOLUCIÓN del DEFENSIVO que usa (se cobra cada nivel en cuanto llega)
+        {
+          const dId = s.equipped.defensive ?? 'dash';
+          s = MR.applyDefensiveUses(s, id, { [dId]: pr.defUses ?? 0 }, now);
+          for (let lv = DE.defEvoClaimable(s, dId); lv != null; lv = DE.defEvoClaimable(s, dId)) {
+            const c = DE.claimDefEvo(s, dId, lv);
+            if (!c.ok) break;
+            book('defensivo (evolución)', c.state);
+          }
+        }
         for (let l = before + 1; l <= s.level; l++) levelDay[l] ??= day + 1;
       }
       // pase de batalla (camino GRATIS): bienvenida + todos los niveles alcanzados
@@ -343,6 +407,7 @@ function simulate(profileKey, seed) {
     }
     // dinero ganado total (para "cuándo podría comprar cada ítem ahorrando solo para él")
     const earned = Object.entries(led.gems).filter(([k, v]) => v > 0 && k !== 'tienda').reduce((a, [, v]) => a + v, 0);
+    if ([7, 14, 21, 28].includes(day + 1)) earnedAt[day + 1] = earned; // (16-12-2026) dinero juntado a la semana 1, 2, 3 y 4
     for (const it of SHOP.SHOP_ITEMS) if (!it.realMoneyOnly && earned >= it.price) firstAffordDay[it.id] ??= day + 1;
     for (const [, lvl] of UNLOCK_AT) if (s.level >= lvl && levelDay[lvl] === day + 1) events.push(day + 1);
     if ([7, 14, 30, 60, DAYS].includes(day + 1))
@@ -350,7 +415,7 @@ function simulate(profileKey, seed) {
   }
   const evDays = [...new Set(events)].sort((a, b) => a - b);
   const gaps = evDays.map((d, i) => d - (i ? evDays[i - 1] : 0));
-  return { s, passDay, passBy, cush, allOwnedDay, led, levelDay, bought, balances, firstAffordDay, rankedMatches, friendly, maxLossStreak, brokeDays, leagueDay, evDays, maxGap: Math.max(0, ...gaps, DAYS - (evDays.at(-1) ?? 0)), avgGap: evDays.length ? DAYS / evDays.length : null };
+  return { earnedAt, s, passDay, passBy, cush, allOwnedDay, led, levelDay, bought, balances, firstAffordDay, rankedMatches, friendly, maxLossStreak, brokeDays, leagueDay, evDays, maxGap: Math.max(0, ...gaps, DAYS - (evDays.at(-1) ?? 0)), avgGap: evDays.length ? DAYS / evDays.length : null };
 }
 
 // ---------------------------------------------------------------- informe
@@ -409,6 +474,7 @@ function report(key) {
   // dinero ganado (sin restar gastos) y su valor al precio del paquete más chico
   const small = SHOP.CASH_PACKS.reduce((a, p) => (p.cash < a.cash ? p : a));
   const earned = mean((r) => Object.entries(r.led.gems).filter(([k, v]) => v > 0 && k !== 'tienda').reduce((a, [, v]) => a + v, 0));
+  console.log(`DINERO juntado (sin gastar) · semana 1: ${[7, 14, 21, 28].map((d) => fmt(mean((r) => r.earnedAt[d] ?? 0))).join(' · semana 2: ').replace(/ · semana 2: ([^·]+) · semana 2: ([^·]+) · semana 2: /, ' · semana 2: $1 · semana 3: $2 · semana 4: ')}`);
   console.log(`DINERO ganado en ${DAYS} días: ${fmt(earned)} (${fmt((earned / DAYS) * 7)} por semana) · vale ${SHOP.clpLabel(Math.round((earned * small.clp) / small.cash))} al precio del paquete "${small.name}"`);
 }
 

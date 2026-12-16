@@ -119,7 +119,7 @@ export class SupabaseProfileStore implements ProfileStore {
       this.db.select<Omit<PasePerfil, 'recompensas'>>('usuarios_pase', `select=temporada_id,xp,premium,bonus_cobrado&${id}`),
       this.db.select<{ temporada_id: string; nivel: number; linea: 'gratis' | 'premium' }>('usuarios_pase_recompensas', `select=temporada_id,nivel,linea&${id}&order=nivel`),
       this.db.select<GananciaPerfil>('usuarios_ganancias', `select=${GANANCIA}&${id}`),
-      this.db.select<{ ciclo: string | null; victorias: number }>('usuarios_ruleta', `select=ciclo,victorias&${id}`),
+      this.db.select<{ ciclo: string | null; victorias: number; semana: string | null; semana_dinero: number | null }>('usuarios_ruleta', `select=ciclo,victorias,semana,semana_dinero&${id}`),
       this.db.select<GiroPerfil>('usuarios_ruleta_giros', `select=${GIRO}&${id}&order=extra,indice`),
       this.db.select<CofrePerfil>('usuarios_cofre', `select=cofre_nivel,listo_en&${id}`),
       this.db.select<LoginPerfil>('usuarios_login_diario', `select=${LOGIN}&${id}`),
@@ -158,7 +158,7 @@ export class SupabaseProfileStore implements ProfileStore {
           ? { ...pase, recompensas: cobrados.filter((c) => c.temporada_id === pase.temporada_id).map(({ nivel, linea }) => ({ nivel, linea })) }
           : null,
         ganancias,
-        ruleta: ruleta ? { ciclo: ruleta.ciclo, victorias: Number(ruleta.victorias) || 0, giros } : null,
+        ruleta: ruleta ? { ciclo: ruleta.ciclo, victorias: Number(ruleta.victorias) || 0, giros, semana: ruleta.semana ?? null, semana_dinero: ruleta.semana_dinero ?? null } : null,
         cofre: cofre ? { cofre_nivel: Number(cofre.cofre_nivel), listo_en: new Date(cofre.listo_en).toISOString() } : null,
         login_diario: login ? { ...login, dias_cobrados: [...(login.dias_cobrados ?? [])] } : null,
         estadisticas: estadisticas.map((e) => ({ ...e, ultima_partida: e.ultima_partida ? new Date(e.ultima_partida).toISOString() : null })),
@@ -229,7 +229,7 @@ export class SupabaseProfileStore implements ProfileStore {
         if (same) for (const [k, g] of before) if (!g.extra) merged.set(k, g);
         for (const g of q.giros) merged.set(giroKey(g), mergeGiro(g.extra || same ? before.get(giroKey(g)) : undefined, g));
         const victorias = same ? Math.max(Number(old.victorias) || 0, q.victorias) : q.victorias;
-        await this.db.upsert('usuarios_ruleta', { usuario_id: usuarioId, ciclo: q.ciclo, victorias }, 'usuario_id', 'usuario_id');
+        await this.db.upsert('usuarios_ruleta', { usuario_id: usuarioId, ciclo: q.ciclo, victorias, semana: q.semana ?? null, semana_dinero: q.semana === null || q.semana === undefined ? null : q.semana_dinero ?? null }, 'usuario_id', 'usuario_id');
         await this.db.remove('usuarios_ruleta_giros', id);
         const rows = [...merged.values()].map((g) => ({ usuario_id: usuarioId, ciclo: q.ciclo ?? new Date().toISOString().slice(0, 10), ...g }));
         if (rows.length) await this.db.insert('usuarios_ruleta_giros', rows, 'usuario_id');

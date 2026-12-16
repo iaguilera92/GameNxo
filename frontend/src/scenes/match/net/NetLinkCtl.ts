@@ -5,9 +5,10 @@
  * netRemoteTiming, netAdvanceBall, netEarlyStart) y el punto que decide el otro teléfono (netApplyPoint). Movido tal cual.
  * NO HACE: mover al rival remoto ni aplicar su golpe (NetRivalCtl.ts), sus poderes y cinemáticas (NetRemotePowersCtl.ts), el 2v2 en red
  * (Net2Ctl.ts), el LOG de diagnóstico (NetDiag.ts), el protocolo (net/protocol.ts: un paso de refactor no lo toca).
- * ESTADO PROPIO (private): netStateAt, netPrev, netHoldUi. Siguen en la escena: net, netLastMsgAt, netWeak, netRtt, netPingAt…
+ * ESTADO PROPIO (private): netStateAt, netPrev, netHoldUi, hitSentAt. Siguen en la escena: net, netLastMsgAt, netWeak, netRtt, netPingAt…
  * ESCRIBE COMPARTIDO: m.state (fase), m.paused, m.netLastMsgAt, m.netWeak, m.diag; los mensajes a la red.
  * LEE: m.net, m.ball, m.player, m.bot, m.score.
+ * (16-12-2026) netSendState va a 30 Hz cerca de la pelota / cargando / tras golpear (solo 1v1) y pasa el RTT al retraso adaptativo.
  * ETAPA del cuadro: siempre y enviar (netFlushHit, netSendState), relojes (netPingTick, netSignalTick). CICLO: todo el partido.
  * CASOS: usuario — · rival bot — · rival online ✔ (1v1 y 2v2).
  */
@@ -27,10 +28,16 @@ import { playStreakFx, playTimingFx } from '../../../fx/timingFx';
 import { clamp, OVERHEAD_Z, NET_START_WAIT_MS } from '../constants';
 import { type Who } from '../types';
 
+/** (16-12-2026) envío denso: distancia pelota–jugador (unidades de cancha) y tiempo tras el golpe propio (ms) */
+const NET_DENSE_BALL_DIST = 300;
+const NET_DENSE_AFTER_HIT_MS = 300;
+
 export class NetLinkCtl {
   constructor(private readonly m: MatchScene) {}
   private netStateAt = 0;
   private netPrev = { x: 0, y: 0 };
+  /** (16-12-2026) hora (time.now) del último golpe propio enviado: los estados siguientes van a 30 Hz un momento */
+  private hitSentAt = -1e9;
 
   /** aviso RECONECTANDO… en pantalla (partido en pausa) */
   private netHoldUi: Phaser.GameObjects.Container | null = null;
@@ -192,6 +199,7 @@ export class NetLinkCtl {
     if (!this.m.net || !this.m.shot.netHitPending) return;
     this.m.wdTouch();
     this.m.shot.setNetHitPending(false);
+    this.hitSentAt = this.m.time.now;
     const s = this.m.ball.s;
     // datos reales que guardó el golpe (playerHit / executeServe / playerLunge / playerImpact); sin ellos, los de siempre
     const i = this.m.shot.netHit;
@@ -229,7 +237,22 @@ export class NetLinkCtl {
     });
   }
 
-  /** Estado propio para el rival (~20 Hz). */
+  /**
+   * (16-12-2026) ¿Envío denso (30 Hz)? Solo en 1v1 y cuando importa ver bien al jugador: cargando el golpe, justo después de
+   * golpear, o con la pelota en juego cerca. En 2v2 el host ya manda 3 actores (~60/s): seguiría a 20 Hz para no pasar del
+   * límite del servidor (guard.ts, state 70/s).
+   */
+  private netDense(now: number): boolean {
+    if (this.m.net2) return false;
+    if (this.m.charging || now - this.hitSentAt < NET_DENSE_AFTER_HIT_MS) return true;
+    const ph = this.m.phase;
+    if (ph !== 'rally' && ph !== 'toss') return false;
+    const b = this.m.ball.s;
+    const pl = this.m.player;
+    return Math.hypot(b.x - pl.x, b.y - pl.y) < NET_DENSE_BALL_DIST;
+  }
+
+  /** Estado propio para el rival: 20 Hz; 30 Hz si importa (netDense); quieto, un latido cada 250 ms. */
   netSendState() {
     if (!this.m.net) return;
     const now = this.m.time.now;
@@ -237,7 +260,7 @@ export class NetLinkCtl {
     const l = this.m.netLastState;
     // arranca a moverse estando quieto: se envía YA (sin esperar los 50 ms), así el rival no lo ve arrancar tarde
     const starts = !!l && !l.moving && Math.hypot(pl.x - this.netPrev.x, pl.y - this.netPrev.y) > 0.6;
-    if (now - this.netStateAt < (starts ? 16 : 50)) return;
+    if (now - this.netStateAt < (starts ? 16 : this.netDense(now) ? 33 : 50)) return;
     const dx = pl.y - this.netPrev.y; // en pantalla, derecha = +y de la cancha
     const moving = Math.hypot(pl.x - this.netPrev.x, dx) > 0.6;
     const dirX = Math.abs(dx) > 0.3 ? Math.sign(dx) : 0;
@@ -383,6 +406,9 @@ export class NetLinkCtl {
     if (rtt < 0) rtt += 100_000; // dio la vuelta al tope entre el ping y el pong
     if (!Number.isFinite(rtt) || rtt < 0 || rtt > 3000) return;
     this.m.netRtt = this.m.netRtt ? this.m.netRtt + (rtt - this.m.netRtt) * 0.3 : rtt;
+    // (16-12-2026) el retraso adaptativo del rival (net/interp.ts) usa también el RTT
+    this.m.netInterp.setRtt(this.m.netRtt);
+    for (const r of this.m.net2Rem) r.interp.setRtt(this.m.netRtt);
   }
 
   /**

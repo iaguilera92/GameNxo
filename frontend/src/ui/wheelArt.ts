@@ -17,10 +17,14 @@ export const WHEEL_FRAME_KEYS: Record<WheelTier, string> = {
   normal: WHEEL_FRAME.key,
   gold: 'ruleta-frame-gold',
   epic: 'ruleta-frame-epic',
+  // (16-12-2026) LEGENDARIA: por ahora el marco épico teñido (LEGENDARY_FRAME_TINT) hasta tener ruleta-frame-legendary.webp
+  legendary: 'ruleta-frame-epic',
 };
+/** tinte del marco de la ruleta LEGENDARIA mientras usa el marco épico */
+export const LEGENDARY_FRAME_TINT = 0xffa040;
 
 export function queueWheelFrames(scene: Phaser.Scene) {
-  for (const key of Object.values(WHEEL_FRAME_KEYS)) {
+  for (const key of new Set(Object.values(WHEEL_FRAME_KEYS))) {
     if (!scene.textures.exists(key)) scene.load.image(key, `assets/${key}.webp`);
   }
 }
@@ -168,6 +172,7 @@ export const SECTOR_PALETTE = [
 ];
 
 const SECTOR_PALETTE_GOLD = [0xd9a100, 0x9c5a0b, 0xf0bf2a, 0x7e4a08, 0xe08a12, 0xb67a00, 0xf7cf55, 0x8f520b, 0xe8a91f, 0xc47f10];
+const SECTOR_PALETTE_LEGENDARY = [0xe8401c, 0x8a1608, 0xff8a1e, 0x5e0c06, 0xffb62e, 0xb3260c, 0xf05a22, 0x6e1208, 0xffa01a, 0xc8340e];
 const SECTOR_PALETTE_EPIC = [0x7a2ff0, 0x42188f, 0xb43ee0, 0x2a1266, 0xd24ad0, 0x5b25c4, 0x9440d0, 0x35177d, 0xa24cf0, 0x6a2fb8];
 
 /**
@@ -178,6 +183,7 @@ export const TIER_LOOK = {
   normal: { palette: SECTOR_PALETTE, line: [0x5fe6ff, 0x7ff0ff, 0x9ff4ff], glow: 0xffd23f, text: '#ffd23f', title: '' },
   gold: { palette: SECTOR_PALETTE_GOLD, line: [0xffe27a, 0xfff0a0, 0xfff8d0], glow: 0xffc42e, text: '#ffd23f', title: '¡RULETA DORADA!' },
   epic: { palette: SECTOR_PALETTE_EPIC, line: [0xc68bff, 0xe0b0ff, 0xf3dcff], glow: 0xb878ff, text: '#d9a8ff', title: '¡RULETA ÉPICA!' },
+  legendary: { palette: SECTOR_PALETTE_LEGENDARY, line: [0xffb03a, 0xffd27a, 0xfff0c8], glow: 0xff7a1e, text: '#ffa040', title: '¡RULETA LEGENDARIA!' },
 } as const;
 
 const mix = (a: number, b: number, t: number) => {
@@ -190,11 +196,11 @@ const mix = (a: number, b: number, t: number) => {
  * degradado radial sutil, brillo interior y divisiones luminosas. Sin huecos ni zonas transparentes.
  * `detail`: divisiones con halo (grande) o simplificado (miniatura).
  */
-export function drawWheelFace(g: Phaser.GameObjects.Graphics, r: number, detail = true, tier: 'normal' | 'gold' | 'epic' = 'normal') {
+export function drawWheelFace(g: Phaser.GameObjects.Graphics, r: number, detail = true, tier: WheelTier = 'normal') {
   const look = TIER_LOOK[tier];
   const palette = look.palette;
   // base continua: ningún hueco entre sectores
-  g.fillStyle(tier === 'gold' ? 0x4a2c04 : tier === 'epic' ? 0x1c0b45 : 0x0b1f4a, 1).fillCircle(0, 0, r);
+  g.fillStyle(tier === 'gold' ? 0x4a2c04 : tier === 'epic' ? 0x1c0b45 : tier === 'legendary' ? 0x3a0a04 : 0x0b1f4a, 1).fillCircle(0, 0, r);
   WHEEL.slots.forEach((_, i) => {
     const col = palette[i % palette.length];
     const a0 = sectorCenter(i) - SECTOR / 2 - 0.004;

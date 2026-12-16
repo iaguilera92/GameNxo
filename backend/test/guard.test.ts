@@ -23,6 +23,13 @@ test('sanitizeState: número de punto (pt) entero ≥ 0, solo si viene', () => {
   assert.equal('pt' in sanitizeState({ x: 1, y: 2, pt: 'x' })!, false);
 });
 
+test('sanitizeState: número de secuencia (n) entero 0..65535, solo si viene', () => {
+  assert.equal(sanitizeState({ x: 1, y: 2, n: 41.7 })!.n, 41);
+  assert.equal('n' in sanitizeState({ x: 1, y: 2 })!, false);
+  assert.equal('n' in sanitizeState({ x: 1, y: 2, n: -1 })!, false);
+  assert.equal('n' in sanitizeState({ x: 1, y: 2, n: 65536 })!, false);
+});
+
 test('sanitizeHit: pelota obligatoria, booleanos estrictos, texto recortado, opcionales solo si vienen', () => {
   assert.equal(sanitizeHit({ ...hit, ball: { x: 1 } }), null);
   assert.equal(sanitizeHit({ ...hit, kind: 'otro' }), null);

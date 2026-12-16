@@ -44,7 +44,8 @@ export interface ShopItem {
 }
 
 /** (21-11-2026, usuario) PERSONAJES de la Tienda: $6.990 CLP cada uno y también con dinero virtual. El virtual es PROVISIONAL (~3 semanas jugando): se cambia solo aquí. */
-export const CHARACTER_PRICE = { clp: 6990, price: 1000 } as const;
+// (16-12-2026, usuario) virtual 1000 -> 200: que en ~1 semana se pueda desbloquear un personaje jugando
+export const CHARACTER_PRICE = { clp: 5490, price: 200 } as const; // (16-12-2026, usuario) $6.990 -> $5.490: no más caro que 200 de dinero en paquetes ($5.960)
 
 const BASE_ITEMS: ShopItem[] = [
   { id: 'skin:flo', kind: 'skin', name: 'Flo', ...CHARACTER_PRICE, minLevel: 1, available: true },
@@ -186,7 +187,9 @@ export const LEGENDARY_PRICE = { clp: 59990, price: 3500 } as const;
  */
 export const APOCALIPSIS_PRICE = { clp: 199990, price: 13000 } as const;
 /** (21-11-2026, usuario) PRECIO EN DINERO VIRTUAL DE TODA ÉPICA: 600, alto a propósito (un casual junta ~274 en 60 días). Su CLP no cambia: sigue siendo más barato que juntar 600 con los paquetes. */
-export const EPIC_PRICE = 600;
+// (16-12-2026, usuario: "que alcance para especiales pero no para épicos en una semana") 600 -> 240: ~3 semanas de un jugador REGULAR
+// (tools/sim-economy: regular junta ~102 la semana 1 y ~244 a la 3; el intenso con suerte ~178 la semana 1). Los especiales (70-80) alcanzan en 1 semana.
+export const EPIC_PRICE = 240;
 // REGLA DEL DINERO VIRTUAL (21-11-2026, usuario): todo se compra con dinero virtual Y con dinero real, MENOS lo LEGENDARIO (solo dinero real)
 /**
  * (02-12-2026, usuario) PRECIO ÚNICO POR RAREZA para ULTI, ESPECIAL y DEFENSIVO. Todo (también lo LEGENDARIO) se compra con dinero virtual y real.
@@ -306,8 +309,9 @@ export function priceFor(item: ShopItem, level: number, owned: readonly string[]
   return level < 20 && TUTORIAL_DEFENSIVES.includes(item.id) ? Math.min(item.price, TUTORIAL_PRICE) : item.price;
 }
 /** (02-12-2026, usuario) PERSONAJE: 100 de dinero si ya tienes un personaje con su misma pasiva; 120 si no */
-export const CHARACTER_PRICE_SAME = 100;
-export const CHARACTER_PRICE_NEW = 120;
+// (16-12-2026, usuario) 120/100 -> 200/170 (nuevo / con su misma pasiva)
+export const CHARACTER_PRICE_SAME = 170;
+export const CHARACTER_PRICE_NEW = CHARACTER_PRICE.price;
 export function characterPrice(id: string, owned: readonly string[]): number {
   const pas = passiveOf(id.split(':')[1] ?? '')?.id;
   const same = !!pas && owned.some((o) => o !== id && o.startsWith('skin:') && passiveOf(o.slice(5))?.id === pas);
@@ -317,7 +321,8 @@ export function characterPrice(id: string, owned: readonly string[]): number {
  * (03-12-2026, usuario) el precio REAL del personaje también baja con el virtual: 120 → $6.990 (CHARACTER_PRICE.clp) y 100 → $5.990
  * (~6.990 × 100/120, redondeado a un precio de tienda).
  */
-export const CHARACTER_CLP_SAME = 5990;
+// (16-12-2026, usuario) 200 -> $5.490 (CHARACTER_PRICE.clp) y 170 -> $4.390: no más caros que su dinero en paquetes ($5.960 / $4.480)
+export const CHARACTER_CLP_SAME = 4390;
 /** precio en CLP que paga el jugador (los personajes según su pasiva; el resto, el del catálogo) */
 export function clpFor(item: ShopItem, owned: readonly string[] = []): number {
   if (item.kind === 'skin' && characterPrice(item.id, owned) === CHARACTER_PRICE_SAME) return CHARACTER_CLP_SAME;

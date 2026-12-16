@@ -427,7 +427,7 @@ Reglas de los productos:
 - `usuario_id` uuid · `temporada_id` text · `nivel` integer · `linea` text · `item_id` text · clave (los cuatro primeros)
 
 **usuarios_ruleta** (`wheel`, 1 a 1)
-- `usuario_id` uuid · `ciclo` date · `victorias` integer
+- `usuario_id` uuid · `ciclo` date · `victorias` integer · `semana` date · `semana_dinero` integer (16-12-2026, AYUDA AL QUE GANA POCO: lunes de la semana y DINERO total ganado al empezarla = `wheel.week` / `wheel.weekCash0`; null = sin anotar; ver docs/ECONOMIA.md §8.1)
 
 **usuarios_ruleta_giros** (`spins` y `bonusSpins` del ciclo; se borran al empezar otro ciclo)
 - `id` uuid · `usuario_id` uuid · `ciclo` date · `indice` integer · `extra` boolean (giro de bonificación)

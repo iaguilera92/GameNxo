@@ -1795,7 +1795,7 @@ export class ShopScene extends Phaser.Scene {
 
   private characterCard(x: number, y: number, w: number, h: number, hero: ShopItem | typeof GUS) {
     const s0 = getPlayer();
-    // (02-12-2026) 100/120 según su pasiva; (03-12-2026, usuario) el CLP baja igual: $5.990 / $6.990
+    // (02-12-2026) precio según su pasiva (16-12-2026: 170 / 200 y $4.390 / $5.490)
     const it = 'kind' in hero ? { ...hero, price: priceFor(hero, s0.level, s0.owned), clp: clpFor(hero, s0.owned) } : undefined;
     const skin = it ? it.id.split(':')[1] : hero.id;
     const k = w / 961; // px del arte -> pantalla

@@ -1,7 +1,7 @@
 {
   "uiWrites": 5,
   "protocolSha1": "2bb536774c35a074efddf84506b967efd3c4ba43",
-  "at": "2026-12-16T13:15:54.552Z",
+  "at": "2026-12-16T23:51:13.811Z",
   "sceneMembers": [
     "P",
     "_lastHitter",
@@ -109,9 +109,7 @@
     "curveLob",
     "dashBtn",
     "dashFx",
-    "defBallHold",
     "defFailText",
-    "defHoldUntil",
     "diag",
     "diag2",
     "diagDef",

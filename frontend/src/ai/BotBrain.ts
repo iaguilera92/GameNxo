@@ -82,6 +82,11 @@ export interface BotTickInput {
    * saque): espera para decidir (allí la pelota se queda quieta y va a buscarla). Sin él (red / 2v2), como antes.
    */
   defReady?: boolean;
+  /**
+   * (16-12-2026, usuario: "dice NO LLEGÓ y estaba en rango") la pelota llegará a la zona donde su DEFENSIVO la retiene (botHoldReachable): con
+   * él llega siempre (la pelota lo espera), aunque no haya punto de intercepción a su profundidad
+   */
+  defHold?: boolean;
   /** (09-12-2026, usuario: "se pausó y fue caminando") la pelota está retenida por su DEFENSIVO: sigue a la velocidad del DASH hasta llegar a ella */
   keepDash?: boolean;
 }
@@ -398,17 +403,26 @@ export class BotBrain {
     // espera a que tu SMASH salga hacia él y (10-12-2026, usuario) a que pase la zona del DEFENSIVO (defReady), como el tuyo: no responde pegado a la red
     const forced = this.forceDash && !frozen && phase === 'rally' && inp.ball.vx > 0 && inp.defReady !== false;
     if (forced) this.forceDash = false;
-    if (forced || (reading && !this.dashDecided && !frozen && inp.defReady !== false)) {
+    // (16-12-2026, usuario: "el defensivo debe usarse sí o sí si estamos en rango, es la habilidad para salvar un punto") ya no decide UNA
+    // sola vez ni con un sorteo: mientras viene la pelota (y su DEFENSIVO está listo) mira en cada cuadro si llega CORRIENDO; si no llega y con
+    // el DEFENSIVO sí, lo usa siempre. Antes: decidía al entrar la pelota en su zona y, con el sorteo (normal 65 %) o una lectura que luego
+    // cambiaba (bote, efecto), no lo usaba y perdía el punto
+    if (forced || (reading && !this.dashBall && !frozen && inp.defReady !== false)) {
+      const first = !this.dashDecided;
       this.dashDecided = true;
       const target = inp.chaseTarget ?? this.ai.target;
       const need = Math.hypot(target.x - body.x, target.y - body.y) / this.ai.speed;
-      const wants = !inp.noAbilities && !this.netPractice && !this.safeFeed && this.dashCd <= 0 && (forced ? this.abil.dash > 0 : need > DASH_AI.needS && Math.random() < this.abil.dash);
-      // (09-12-2026, usuario) antes de gastarlo: ¿con SU DEFENSIVO llega a donde la pelota cruza su profundidad, antes que ella? (si no, lo guarda)
-      const plan = wants && inp.defensiveEta ? BotAI.intercept(inp.ball, body.x) : undefined;
-      const reachable = !wants || !inp.defensiveEta || (!!plan && inp.defensiveEta(body, plan) + DASH_AI.etaSlack <= plan.t);
-      if (wants && !reachable) this.dashHopeless = true;
-      // (09-12-2026, usuario) diagnóstico (MatchScene lo escribe en _temp/logs/bot-defensivo.txt solo en localhost)
-      if (forced || need > DASH_AI.needS) {
+      const plan = inp.defensiveEta ? BotAI.intercept(inp.ball, body.x) : undefined;
+      // ¿llega corriendo? con el punto donde la pelota cruza su profundidad: lo que tarda en tenerla a su alcance contra lo que le falta a la
+      // pelota; sin ese punto, el umbral de siempre
+      const runLate = plan ? Math.max(0, Math.hypot(plan.x - body.x, plan.y - body.y) - HIT_RANGE * 0.8) / this.ai.speed + DASH_AI.etaSlack > plan.t : need > DASH_AI.needS;
+      const able = !inp.noAbilities && !this.netPractice && !this.safeFeed && this.dashCd <= 0 && this.abil.dash > 0;
+      const wants = able && (forced || runLate);
+      // antes de gastarlo: ¿con SU DEFENSIVO llega antes que la pelota? Con la pelota que llega a su zona de retención, siempre (lo espera)
+      const reachable = !wants || !inp.defensiveEta || !!inp.defHold || !plan || inp.defensiveEta(body, plan) + DASH_AI.etaSlack <= plan.t;
+      this.dashHopeless = wants && !reachable;
+      // (09-12-2026, usuario) diagnóstico (MatchScene lo escribe en _temp/logs/bot-defensivo.txt solo en localhost): la 1.ª lectura y cuando lo usa
+      if ((first || (wants && reachable)) && (forced || runLate)) {
         const why = wants ? (reachable ? 'USA' : 'NO-LLEGA') : inp.noAbilities ? 'sin-habilidades' : this.netPractice ? 'practica-red' : this.safeFeed ? 'safeFeed'
           : this.dashCd > 0 ? `recarga ${this.dashCd.toFixed(1)}s` : 'sorteo';
         this.lastDash = {

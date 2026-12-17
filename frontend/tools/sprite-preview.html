@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><base href="/"><title>Vista previa de sprite</title>
+<style>html,body{margin:0;height:100%;background:#2f6fd0;font:15px sans-serif;color:#fff}canvas{display:block;width:100%;height:100%}#bar{position:fixed;top:8px;left:8px;display:flex;gap:6px}button{padding:7px}</style>
+<div id="bar"><button id="mode">Ida y vuelta</button><button id="slow">Lento</button></div>
+<canvas id="c"></canvas>
+<script type="module">
+// Vista previa de un clip de personaje como lo arma el juego: hoja de <frames> cuadros en fila, a sus fps y con su ancla (pies).
+// Uso: /tools/sprite-preview.html?char=nxo-front&clip=run (compara con el reposo 'idle' al lado, a la misma escala).
+import meta from '/src/characters/nxo-front-sprites.json';
+const q = new URLSearchParams(location.search);
+const CHAR = q.get('char') ?? 'nxo-front', CLIP = q.get('clip') ?? 'run';
+const A = meta.animations;
+const load = (f) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = `/assets/characters/${CHAR}-v2/${f}`; });
+const [run, idle] = await Promise.all([load(A[CLIP].file), load(A.idle.file)]);
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+let roam = true, slow = 1;
+document.getElementById('mode').onclick = (e) => { roam = !roam; e.target.textContent = roam ? 'Ida y vuelta' : 'En el lugar'; };
+document.getElementById('slow').onclick = (e) => { slow = slow === 1 ? 0.35 : 1; e.target.textContent = slow === 1 ? 'Lento' : 'Normal'; };
+const draw = (img, a, frame, x, y, k, flip) => {
+  const { w, h } = a.cell; const sx = frame * w;
+  g.save(); g.translate(x, y); if (flip) g.scale(-1, 1);
+  g.drawImage(img, sx, 0, w, h, -w * a.origin.x * k, -h * a.origin.y * k, w * k, h * k); g.restore();
+};
+const t0 = performance.now();
+const tick = (now) => {
+  const W = cv.width = innerWidth * devicePixelRatio, H = cv.height = innerHeight * devicePixelRatio;
+  g.fillStyle = '#3d7fe0'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#2a5fb5'; g.fillRect(0, H * 0.62, W, H);
+  g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, H * 0.62); g.lineTo(W, H * 0.62); g.stroke();
+  const t = (now - t0) / 1000 * slow;
+  const k = Math.min(W / 700, H / 500) * 1.6, y = H * 0.62;
+  const fr = Math.floor(t * A[CLIP].fps) % A[CLIP].frames;
+  const fi = Math.floor(t * A.idle.fps) % A.idle.frames;
+  draw(idle, A.idle, fi, W * 0.18, y, k, false);
+  let x = W * 0.6, flip = false;
+  if (roam) { const span = W * 0.55, p = (t * 0.35) % 2; x = W * 0.38 + (p < 1 ? p : 2 - p) * span; flip = p >= 1; }
+  draw(run, A[CLIP], fr, x, y, k, flip);
+  g.fillStyle = '#fff'; g.font = `${14 * devicePixelRatio}px sans-serif`;
+  g.fillText(`${CHAR} · ${CLIP}: cuadro ${fr + 1}/${A[CLIP].frames} · ${A[CLIP].fps} fps${slow < 1 ? ' (lento)' : ''}  ·  izquierda: idle`, 10 * devicePixelRatio, H - 14 * devicePixelRatio);
+  requestAnimationFrame(tick);
+};
+requestAnimationFrame(tick);
+</script>
+</html>

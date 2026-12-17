@@ -125,7 +125,7 @@ export class HitsCtl {
     const maxZ = a === this.m.player ? this.m.userDef.defensiveMaxZ() : DEFENSIVE_CONTACT_Z;
     // con la pelota RETENIDA por tu DEFENSIVO no avanza:
     // nunca llegaba a su punto más cercano (atContact) y el golpe esperaba a que se soltara (hasta ~0,9 s después). Quieta, basta con estar a su alcance
-    const held = a === this.m.player && this.m.defBallHold && performance.now() < this.m.defHoldUntil;
+    const held = a === this.m.player && this.m.userDef.ballHeldNow();
     if ((a.vanished && !approaching) || a.racket || a.stun > 0 || s.z > maxZ || this.m.reachDist(a, s) > HIT_RANGE * 0.8 || (!held && !this.atContact(a, s))) return null;
     const facing = backhand ? -1 : s.y >= a.y ? 1 : -1;
     const yMargin = a === this.m.player ? 0 : BOT_WIDE_RUN;
@@ -412,7 +412,10 @@ export class HitsCtl {
         if (!(this.m.smashImpact.smashArmed && !this.m.serveLock && this.m.smashImpact.startSmashCine())) this.playerHit();
       }
       else {
-        const c = this.m.comboAgilityDive ? this.m.comboCtl.comboAgilityContact() : this.lungeContact(1);
+        let c = this.m.comboAgilityDive ? this.m.comboCtl.comboAgilityContact() : this.lungeContact(1);
+        // (16-12-2026, usuario: "a veces no lo hace") AGILIDAD armada sin punto de estirada (globo alto, pelota ya encima, el cálculo del
+        // DEFENSIVO no da contacto): con la pelota a tu alcance normal se estira AHÍ MISMO. Antes no golpeaba y el punto se perdía
+        if (!c && this.m.comboAgilityDive && this.m.inReach(this.m.player, s, reach) && inInnerCircle(this.m.player, s) && this.atContact(this.m.player, s)) c = { t: 0, x: s.x, y: s.y, z: s.z };
         if (c) {
           if (this.m.comboAgilityDive) this.m.comboCtl.startComboAgilityCine(c);
           else this.playerLunge(c);
@@ -430,6 +433,9 @@ export class HitsCtl {
       // nivel 2, P3: el bot SIEMPRE devuelve tu saque (alcance amplio): es la MISMA pelota, no una nueva
       const near = !!contact || this.m.inReach(this.m.bot) || (this.m.tut.guidedLobInPlay() && this.m.inReach(this.m.bot, s, HIT_RANGE * 2.4));
       // ESPECIAL del BOT: con él listo (y decidido para esta pelota) llega un poco más lejos, y ese golpe es su ESPECIAL
+      // (16-12-2026, usuario: "a veces el rival no hace el COMBO") con su COMBO listo, su golpe ES el COMBO: ni remate normal, ni ESPECIAL
+      // (con el alcance del ESPECIAL igual llega, pero golpea con el COMBO), ni ULTI
+      const comboFirst = this.m.remoteComboCtl.botComboFirst(this.m.bot);
       const smashReach = !near && !this.m.ball.power && !this.m.serveLock && this.m.botDriver.botSmashRoll() && this.m.inReach(this.m.bot, s, HIT_RANGE * SMASH_REACH);
       // GLOBO del duelo: el bot se tira a por él (estirada) si no llega con el alcance normal
       if (!near && !smashReach && this.m.duelCtl.duelDefend === 'bot' && this.m.ball.shotKind === 'lob' && this.m.duelCtl.botDuelLunge(s)) return;
@@ -464,9 +470,9 @@ export class HitsCtl {
         // en ZONA el rival RESISTE el ESPECIAL; la ULTI aturde siempre
         if (this.m.ball.power && (this.m.shot.infernoFlight || !this.m.zone.active('bot'))) this.m.smashImpact.fireImpact();
         else if (this.m.ball.power && !this.m.shot.infernoFlight) this.m.smashImpact.fireImpact(true);
-        else if (near && !contact && this.m.botRemateCtl.canBotUseNormalSmash(s)) this.m.botRemateCtl.botNormalSmash();
-        else if (smashReach) this.m.botDriver.botHit(false, 'fire', true);
-        else if (contact || !this.m.ultiCtl.botUlti(s)) this.m.botDriver.botHit();
+        else if (near && !contact && !comboFirst && this.m.botRemateCtl.canBotUseNormalSmash(s)) this.m.botRemateCtl.botNormalSmash();
+        else if (smashReach) this.m.botDriver.botHit(false, 'fire', !comboFirst);
+        else if (contact || comboFirst || !this.m.ultiCtl.botUlti(s)) this.m.botDriver.botHit();
       }
     }
   }
@@ -1006,8 +1012,11 @@ export class HitsCtl {
     if (!power && this.m.smashImpact.smashArmed) this.m.ball.setIgnited(false);
     this.m.ball.setKind(kind, charged || remate, this.m.trailLook);
     if (spinCombo) this.m.ball.setComboSpin(true);
-    if (forced && !power && getProfile().defensive === 'slowmo') this.m.meteorCtl.aimReturn(s); // IMPACTO: cae en el medio del cuadro de saque
-    if ((forced || aerialDefensive) && !power && this.m.defEvoCtl.takeCharge()) this.m.defEvoCtl.shapeReturn(s); // EVOLUCIÓN: pega en la red y cae una cortita
+    // devolución del DEFENSIVO de verdad: el REMATE (SUPER SMASH) también llega con `forced`, y el ESPECIAL / ULTI / INFERNO / COMBO no son del
+    // defensivo: con ellos no sale el IMPACTO ni se gasta la EVOLUCIÓN (usuario 16-12-2026: el SUPER SMASH pegaba en la red y caía la cortita)
+    const defReturn = (forced || aerialDefensive) && !power && !rs && !comboKind && !strengthHit && !inferno;
+    if (defReturn && forced && getProfile().defensive === 'slowmo') this.m.meteorCtl.aimReturn(s); // IMPACTO: cae en el medio del cuadro de saque
+    if (defReturn && this.m.defEvoCtl.takeCharge()) this.m.defEvoCtl.shapeReturn(s); // EVOLUCIÓN: pega en la red y cae una cortita
     if (comboKind === 'precision') this.m.ball.setComboPrecision(true); // estela morada de PRECISIÓN
     // (usuario) figura al 100 %: rastro de la ESTRELLA (el color del COMBO); si no, del color de la pasiva
     if (comboKind) this.m.ball.setComboTrail(passiveOf(getPlayer().equipped.skin)?.color ?? 0xffffff, this.m.comboGesturePerfect);

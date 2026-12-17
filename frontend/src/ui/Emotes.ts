@@ -15,7 +15,7 @@ const BUBBLE_MS = 2200;
 const EMOJI_PX = 100;
 const EMOJI_ANIM_PX = 118;
 /** Globo apenas sobre la cabeza: el contenedor ya incluye la altura de la burbuja. */
-const REMOTE_LIFT = 28;
+const REMOTE_LIFT = 60; // (16-12-2026, usuario: "la nube del rival le sale encima") antes 28: el globo del rival queda más arriba de su cabeza
 const SELF_LIFT = 40;
 const PANEL_AUTOCLOSE_MS = 4000;
 

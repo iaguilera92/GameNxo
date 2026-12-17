@@ -150,12 +150,13 @@ export class NetRivalCtl {
       // deslizamiento hasta su sitio de saque, corre hacia allí
       const sl = this.netSnap;
       const sliding = !!sl && sl.ms === NET_POINT_SLIDE_MS && Math.hypot(sl.x, sl.y) > 40;
-      const moving = sliding || (smp ? !smp.stale && (r.moving || smp.speed > PLAYER_SPEED * MOTION.moveMin) : r.moving);
+      // (16-12-2026, usuario) en la estirada de su COMBO de AGILIDAD no corre: su hoja manda, quieta en el cuadro del golpe (RivalAgilityCtl)
+      const moving = !this.m.rivalAgilityCtl.posing(bt) && (sliding || (smp ? !smp.stale && (r.moving || smp.speed > PLAYER_SPEED * MOTION.moveMin) : r.moving));
       // ya no remata y se mueve: si su pose de remate quedó sin golpe (no llegó o fue al aire), se suelta para correr
       if (moving) bt.ch.releaseRemate();
       const dirX = sliding ? Math.sign(-sl!.x) || r.dirX : r.dirX;
       bt.ch.setMoving(moving, dirX, sliding ? 1 : moving && speedK !== undefined ? Math.max(speedK, MOTION.moveMin) : speedK);
-      bt.ch.setCharging(r.charging && !moving);
+      if (!this.m.rivalAgilityCtl.posing(bt)) bt.ch.setCharging(r.charging && !moving);
       if (r.charging && !moving) this.m.chargeCtl.setRivalChargeT(this.m.chargeCtl.rivalChargeT + (dt));
       else this.m.chargeCtl.setRivalChargeT(0);
     } else this.m.chargeCtl.setRivalChargeT(0);

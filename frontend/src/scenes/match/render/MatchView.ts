@@ -4,7 +4,7 @@
  * addPetFollow, renderPet, renderPetFollower, petCelebrateMatch). Movido tal cual desde MatchScene.ts.
  *       Además: la CÁMARA del cuadro (etapa 'camara' #19: stageCamera) y la viñeta del globo (makeVignette).
  * NO HACE: la interfaz (ui/: marcador, botones, joystick), la lógica de movimiento de los actores.
- * ESTADO PROPIO (private): birdPerch. Siguen en la escena: pets, backWall, netView, ambienteKey, spectators*…
+ * ESTADO PROPIO (private): birdPerch, petsCine (mascotas congeladas por la cinemática del ESPECIAL / ULTI: freezeForCine). Siguen en la escena: pets, backWall, netView, ambienteKey, spectators*…
  * ESCRIBE COMPARTIDO: solo dibujo (sprites, sombras, mascotas, polvo, fondo).
  * LEE: m.player, m.bot, m.ally, m.rivalActors, m.ball, m.pets.
  * ETAPA del cuadro: 'dibujo' (stageRender -> renderActors). CICLO: drawCourt en create.
@@ -40,6 +40,20 @@ export class MatchView {
 
   /** dónde puede posarse la paloma del ambiente (null = sin ambiente o ya lanzada) */
   private birdPerch: Parameters<typeof spawnAmbientBird>[1] | null = null;
+  /** mascotas congeladas por una cinemática (ESPECIAL / ULTI / LEGENDARIA); renderPetFollower las suelta al primer cuadro sin ella */
+  private petsCine = false;
+
+  /**
+   * (16-12-2026, usuario: "cuando voy a hacer el especial o la ulti, que la mascota se quede quieta y pare su frame") mientras dura la
+   * cinemática (etapa 'cinematica') o la LEGENDARIA, las mascotas quedan quietas y con su cuadro congelado. En el tutorial congela también
+   * el ambiente, como antes. Vale para la mascota del usuario y la del rival (bot u online).
+   */
+  freezeForCine(tutorial = false) {
+    if (tutorial) this.setAmbientPaused(true);
+    if (this.petsCine) return;
+    this.petsCine = true;
+    this.setPetsPaused(true);
+  }
 
   drawCourt() {
     // Se dibuja en un Graphics temporal y se hornea en una RenderTexture (1 sola vez)
@@ -189,8 +203,8 @@ export class MatchView {
     if (drawn) startAmbientLights(this.m, drawn.key, drawn.img, this.m.ambientClock); // farol que parpadea (ambiente-1)
     if (drawn?.key === 'ambiente-4') startSnowFall(this.m, drawn.img, this.m.ambientClock);
     const wall = wallForAmbiente(drawn?.key ?? null, drawn ? wallFromArt(project, LAT_C, drawn.wallAtY, drawn.padPx, drawn.fencePx, VIEW.Z_K) : { x: ax1, padZ: WALL_Z, fenceZ: WALL_Z });
-    // En Diamante la pared detiene la pelota al contacto; no hay rebote visual.
-    this.m.backWall = drawn?.key === 'ambiente-diamante' && wall ? { ...wall, restitution: 0, fenceRestitution: 0 } : wall;
+    // La pared de Diamante también devuelve la pelota: con restitución cero quedaba inmóvil contra ella.
+    this.m.backWall = wall;
     if (!drawn) {
       const BX = -1000;
       const BY = -700; // incluye el cielo de arriba: al alejar la cámara (globo) no queda franja negra
@@ -396,6 +410,10 @@ export class MatchView {
   /** Mascotas: siguen a su dueño con retraso y corren detrás de él, respetando la perspectiva de la cancha. */
   renderPetFollower() {
     this.m.dogCtl.tickDogDef(); // (usuario) EMBESTIDA: los cuadros que quedan tras el cabezazo, con el partido ya en marcha
+    if (this.petsCine && !this.m.samuraiCtl.flashCineActive) { // terminó la cinemática: vuelven a moverse (el SAMURAI las suelta él)
+      this.petsCine = false;
+      this.setPetsPaused(false);
+    }
     for (const p of this.m.pets) this.renderPet(p);
   }
 

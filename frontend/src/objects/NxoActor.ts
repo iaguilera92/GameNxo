@@ -195,6 +195,12 @@ const JUMP_H = CHAR_UNITS_H * 0.22;
 
 /** al empezar a moverse camina este tiempo (ms) y luego corre (hojas nuevas) */
 const WALK_MS = 500;
+/**
+ * (14-12-2026, usuario: "que el arranque con los pies juntos pase a la carrera fluido") el paso de arranque walk-short (5 cuadros: de pie, abre,
+ * pies juntos, abre, de pie) se corta en el 4.º (cae ABIERTO, impulsándose) y va un 35 % más rápido: ~250 ms en vez de 417. Antes volvía a quedar de
+ * pie justo antes de girar a correr (el salto que se veía) y el cuerpo ya se desplazaba a toda velocidad mientras daba el saltito (patinaba).
+ */
+const WALK_SHORT = { frames: 4, rate: 1.35 } as const;
 /** caminata lenta de la ENTRADA al partido (sprites HD, `<pack>-extras-1`); no todos los packs la traen */
 const WALK_INTRO = 'walk-intro' as ExtraAnim;
 // (08-12-2026, usuario: "la caminata de GUS de rival al revés") gus-front camina hacia la DERECHA como zac-front y mai-front: fuera de la lista
@@ -230,11 +236,17 @@ const ORIGIN_OF = new Map<string, { x: number; y: number }>();
 const SCALE_OF = new Map<string, number>();
 const MATCH_CORRECTION_OF = new Map<string, number>();
 /**
- * (usuario) COMBO de AGILIDAD con su sprite nuevo: ms de cada cuadro (1..8). El 6.º (null) se SOSTIENE con fuerza (temblor) hasta que se
- * completa la figura; al soltarse, el 7.º (el golpe) y el 8.º van rápidos. Solo los packs de la lista; los demás, el clip de siempre.
+ * (usuario) COMBO de AGILIDAD con su sprite nuevo: secuencia propia de cada pack. `frames` = índices de la hoja que se muestran, en orden (sin él,
+ * los 8); `ms` = cuánto dura cada uno. El de `null` se SOSTIENE hasta que sale el golpe (releaseComboAgility); al soltarse sigue desde el
+ * siguiente (el del CONTACTO). `shake` = tiembla con fuerza mientras se sostiene. Solo los packs de la lista; los demás, el clip de siempre.
+ * - nxo (espaldas): 1, 2 (0,2 s), 3, 4 (0,3 s), 5 y se queda en el 6 con temblor; golpe: 7 y 8 rápidos.
+ * - nxof = nxo-front (rival, 16-12-2026, usuario: hoja voltereta-frente-8-v10): salta con el 2, sigue por 3 y 4, se QUEDA QUIETO en el 5 mientras
+ *   espera el golpe, el 6 EXACTAMENTE al contactar la pelota, el 7 durante 0,2 s y termina en el 8 (el 1 no se usa).
  */
-const COMBO_AGILITY_TIMING: Partial<Record<string, (number | null)[]>> = {
-  nxo: [90, 200, 90, 300, 90, null, 60, 80],
+type AgilitySeq = { frames?: number[]; ms: (number | null)[]; shake?: boolean };
+const COMBO_AGILITY_TIMING: Partial<Record<string, AgilitySeq>> = {
+  nxo: { ms: [90, 200, 90, 300, 90, null, 60, 80], shake: true },
+  nxof: { frames: [1, 2, 3, 4, 5, 6, 7], ms: [180, 180, 180, null, 110, 200, 180] },
 };
 /** carga una tira con su celda (la propia de la animación o la del grupo) y recuerda su ancla propia */
 function loadStrip(load: Phaser.Loader.LoaderPlugin, id: SheetId, { key, url, info, group }: StripEntry) {
@@ -1088,7 +1100,7 @@ export class NxoActor {
     else if (this.state === 'run' || this.state === 'runstop') this.flipMovement(this.sprite.anims.currentAnim?.key);
     // carrera al ritmo de la velocidad real (sin patinar al ir despacio)
     if (this.state === 'run' && !this.legacyMove) {
-      this.sprite.anims.timeScale = this.startupWalk === 'walk-short' && this.sprite.anims.currentAnim?.key === this.xk('walk-short') ? 1 : runAnimRate(this.speedK);
+      this.sprite.anims.timeScale = this.startupWalk === 'walk-short' && this.sprite.anims.currentAnim?.key === this.xk('walk-short') ? WALK_SHORT.rate : runAnimRate(this.speedK);
     }
   }
 
@@ -1259,6 +1271,11 @@ export class NxoActor {
   freezePose() {
     this.stopShake();
     if (this.sprite.anims.isPlaying) this.sprite.anims.pause();
+  }
+
+  /** (16-12-2026) suelta freezePose: la animación sigue desde el cuadro en que quedó */
+  resumePose() {
+    if (this.sprite.anims.isPaused) this.sprite.anims.resume();
   }
 
   /** La pelota viene hacia el jugador y estÃ¡ cerca: ponerse en guardia con la raqueta atrÃ¡s. */
@@ -1798,40 +1815,59 @@ export class NxoActor {
     // `emote` reproduce los ocho cuadros sin activar la recuperación automática de las estiradas normales.
     this.state = 'emote';
     const timed = this.comboAgilityTimedKey();
-    if (timed) {
-      // (usuario) su secuencia: 1, 2 (0,2 s), 3, 4 (0,3 s), 5 y se queda en el 6 con fuerza hasta golpear (7 y 8 rápidos)
+    const seq = COMBO_AGILITY_TIMING[this.P.key];
+    if (timed && seq) {
+      // (usuario) su secuencia (COMBO_AGILITY_TIMING): fluye hasta el cuadro sostenido y se queda ahí hasta golpear (releaseComboAgility)
       this.sprite.anims.timeScale = 1;
       this.playClip(timed);
+      this.offAgilityHold();
+      const holdIndex = seq.ms.indexOf(null) + 1; // índice de Phaser (desde 1) del cuadro sostenido; 0 = no sostiene
       const onFrame = (_a: Phaser.Animations.Animation, fr: Phaser.Animations.AnimationFrame) => {
-        if (this.sprite.anims.currentAnim?.key !== timed) return void this.sprite.off(Phaser.Animations.Events.ANIMATION_UPDATE, onFrame);
-        if (fr.index !== 6) return;
-        this.sprite.off(Phaser.Animations.Events.ANIMATION_UPDATE, onFrame);
+        if (this.sprite.anims.currentAnim?.key !== timed) return this.offAgilityHold();
+        if (fr.index !== holdIndex) return;
+        this.offAgilityHold();
         this.sprite.anims.pause();
-        if (!this.shake) this.shake = this.scene.tweens.add({ targets: this.sprite, x: { from: -2.2, to: 2.2 }, duration: 45, yoyo: true, repeat: -1 });
+        if (seq.shake && !this.shake) this.shake = this.scene.tweens.add({ targets: this.sprite, x: { from: -2.2, to: 2.2 }, duration: 45, yoyo: true, repeat: -1 });
       };
-      this.sprite.on(Phaser.Animations.Events.ANIMATION_UPDATE, onFrame);
+      if (holdIndex > 0) {
+        this.agilityHoldListener = onFrame;
+        this.sprite.on(Phaser.Animations.Events.ANIMATION_UPDATE, onFrame);
+      }
       return true;
     }
     this.sprite.anims.timeScale = speed;
     this.playClip(this.xk('combo-agility'));
     return true;
   }
-  /** (usuario) ms desde que empieza el COMBO de AGILIDAD hasta su cuadro sostenido (el 6.º); null = este pack no tiene secuencia propia */
-  comboAgilityReachMs(): number | null {
-    const ms = COMBO_AGILITY_TIMING[this.P.key];
-    if (!ms) return null;
-    const hold = ms.indexOf(null);
-    return ms.slice(0, hold < 0 ? ms.length : hold).reduce<number>((a, b) => a + (b ?? 0), 0);
+  /** quita el aviso de "llegó al cuadro sostenido" de AGILIDAD (se pone en comboAgility) */
+  private agilityHoldListener?: (a: Phaser.Animations.Animation, fr: Phaser.Animations.AnimationFrame) => void;
+  private offAgilityHold() {
+    if (this.agilityHoldListener) this.sprite.off(Phaser.Animations.Events.ANIMATION_UPDATE, this.agilityHoldListener);
+    this.agilityHoldListener = undefined;
   }
-  /** (usuario) el clip con los tiempos propios de cada cuadro (COMBO_AGILITY_TIMING), creado una vez; null = este pack no lo tiene */
+  /** (usuario) ms desde que empieza el COMBO de AGILIDAD hasta su cuadro sostenido; null = este pack no tiene secuencia propia */
+  comboAgilityReachMs(): number | null {
+    const seq = COMBO_AGILITY_TIMING[this.P.key];
+    if (!seq) return null;
+    const hold = seq.ms.indexOf(null);
+    return seq.ms.slice(0, hold < 0 ? seq.ms.length : hold).reduce<number>((a, b) => a + (b ?? 0), 0);
+  }
+  /** (usuario) ms desde que sale el golpe (releaseComboAgility: cuadro del contacto) hasta que termina la secuencia; null = sin secuencia propia */
+  comboAgilityReleaseMs(): number | null {
+    const seq = COMBO_AGILITY_TIMING[this.P.key];
+    if (!seq) return null;
+    return seq.ms.slice(seq.ms.indexOf(null) + 1).reduce<number>((a, b) => a + (b ?? 0), 0);
+  }
+  /** (usuario) el clip con la secuencia propia (COMBO_AGILITY_TIMING: cuadros y tiempos), creado una vez; null = este pack no la tiene */
   private comboAgilityTimedKey(): string | null {
-    const ms = COMBO_AGILITY_TIMING[this.P.key];
+    const seq = COMBO_AGILITY_TIMING[this.P.key];
     const base = this.xk('combo-agility');
-    const src = ms && this.scene.anims.get(base);
-    if (!ms || !src) return null;
+    const src = seq && this.scene.anims.get(base);
+    if (!seq || !src) return null;
     const key = `${base}-timed`;
     if (!this.scene.anims.exists(key)) {
-      const frames = src.frames.map((f, i) => ({ key: f.textureKey, frame: f.textureFrame, duration: ms[i] ?? 0 }));
+      const order = seq.frames ?? src.frames.map((_f, i) => i);
+      const frames = order.filter((i) => src.frames[i]).map((i, k) => ({ key: src.frames[i].textureKey, frame: src.frames[i].textureFrame, duration: seq.ms[k] ?? 0 }));
       this.scene.anims.create({ key, frames, frameRate: 1000, repeat: 0 });
       for (const m of [ORIGIN_OF, SCALE_OF, MATCH_CORRECTION_OF] as Map<string, unknown>[]) if (m.has(base)) m.set(key, m.get(base));
     }
@@ -1853,9 +1889,11 @@ export class NxoActor {
     const anims = this.sprite.anims;
     const anim = anims.currentAnim;
     if (anim?.key === `${this.xk('combo-agility')}-timed`) {
-      // (usuario) golpe: fuera el temblor y el 7.º y 8.º, rápidos
+      // (usuario) golpe: fuera el temblor y sigue desde el cuadro del CONTACTO (el siguiente al sostenido), justo ahora
+      this.offAgilityHold();
       this.stopShake();
-      if (anim.frames[6]) anims.setCurrentFrame(anim.frames[6]);
+      const contact = anim.frames[(COMBO_AGILITY_TIMING[this.P.key]?.ms.indexOf(null) ?? 5) + 1];
+      if (contact) anims.setCurrentFrame(contact);
       anims.timeScale = 1;
       anims.resume();
       return true;
@@ -2321,7 +2359,7 @@ export class NxoActor {
     this.skidArmed = false;
     // solo la carrera (y su frenada) se voltea segÃºn la direcciÃ³n; el reposo mira siempre igual (hojas nuevas: nunca)
     const runKey = s === 'run' ? this.runKey() : undefined;
-    if (s === 'run' && !this.legacyMove) this.sprite.anims.timeScale = runKey === this.xk('walk-short') ? 1 : runAnimRate(this.speedK);
+    if (s === 'run' && !this.legacyMove) this.sprite.anims.timeScale = runKey === this.xk('walk-short') ? WALK_SHORT.rate : runAnimRate(this.speedK);
     if (s === 'run' || s === 'runstop') this.flipMovement(runKey);
     else this.flip(false);
     if (runKey) this.playClip(runKey);
@@ -2361,6 +2399,7 @@ export class NxoActor {
    */
   private walkMs() {
     const w = this.P.extra.animations[this.startupWalk];
+    if (w && this.startupWalk === 'walk-short' && !w.loop) return Math.min(WALK_MS, (Math.min(WALK_SHORT.frames, w.frames) / (w.fps * WALK_SHORT.rate)) * 1000);
     return w && !w.loop ? Math.min(WALK_MS, (w.frames / w.fps) * 1000) : WALK_MS;
   }
 

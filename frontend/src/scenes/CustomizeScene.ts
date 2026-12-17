@@ -78,6 +78,8 @@ const ABILITY_ART: Partial<Record<AbilityId, { key: string; file: string; w: num
 
 const NAVY = 0x0b1733;
 const NEON = 0x3a7bff;
+/** (14-12-2026, usuario) las cards de la vitrina (nombre del personaje, CAMBIAR PERSONAJE y REACCIONES): todas del mismo tamaño */
+const SHOWCASE_CARD = { w: 164, h: 60 } as const;
 
 /** Separación entre tarjetas (filas y columnas) de la cuadrícula de habilidades: la misma en todas. */
 const GRID_GAP = 12;
@@ -617,13 +619,16 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     const name = skinById(skin).name.toUpperCase();
     const px = 40;
     const py = feetY - 70;
-    const pw = 170;
-    const ph = 58;
+    // (14-12-2026, usuario) la MISMA card que CAMBIAR PERSONAJE y REACCIONES (tamaño, forma, relleno y borde: showcaseActions), sin ícono y con el nombre
+    // centrado (antes 170 × 58 y letra de 32 px)
+    const pw = SHOWCASE_CARD.w;
+    const ph = SHOWCASE_CARD.h;
     const plate = this.add.graphics();
     const shape = roundedPoly([[px + 10, py], [px + pw, py], [px + pw - 10, py + ph], [px, py + ph]], 12);
     plate.fillStyle(NAVY, 0.92).fillPoints(shape, true);
     plate.lineStyle(3, NEON, 1).strokePoints(shape, true, true);
-    this.add.text(px + pw / 2, py + ph / 2, name, { fontFamily: FONT, fontSize: '32px', color: '#ffffff' }).setOrigin(0.5).setLetterSpacing(2);
+    const nameT = this.add.text(px + pw / 2, py + ph / 2, name, { fontFamily: FONT, fontSize: '22px', color: '#ffffff' }).setOrigin(0.5).setLetterSpacing(1.5);
+    refitWhenFontsReady(nameT, () => nameT.setScale(Math.min(1, (pw - 32) / nameT.width)));
 
     // (09-12-2026, usuario) CON MASCOTA (fuera del tutorial): la mascota va a la derecha del personaje, así que CAMBIAR PERSONAJE y REACCIONES pasan a la
     // izquierda, sobre la placa del nombre (REACCIONES justo encima). Sin mascota o en el tutorial, como siempre (a la derecha)
@@ -1108,8 +1113,8 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
 
   /** Accesos del personaje a la derecha de la vitrina. */
   private showcaseActions(right: number, cy0: number, skin: SkinId, left?: { x: number; top: number }) {
-    const w = 164;
-    const h = 60;
+    const w = SHOWCASE_CARD.w;
+    const h = SHOWCASE_CARD.h;
     const x = left ? left.x : right - w;
     const ix = x + 28;
     // (09-12-2026, usuario) CAMBIAR PERSONAJE y REACCIONES INTERCAMBIADOS: CAMBIAR PERSONAJE va donde estaba REACCIONES (junto a la placa del nombre)
@@ -1131,7 +1136,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
       this.add.zone(x + w / 2, y, w, h).setDepth(3).setInteractive({ useHandCursor: true }).on('pointerup', onTap);
     };
     addAction(emoteY, 'REACCIONES', () => this.scene.start(EmoteLoadoutScene.KEY, { skin }));
-    addAction(cy, 'CAMBIAR\nPERSONAJE', () => this.openCharacterDialog(skin), true);
+    addAction(cy, 'CAMBIAR\nPERSONAJE', () => this.openCharacterDialog(skin)); // (14-12-2026, usuario) igual que REACCIONES (sin el relleno ni el borde claros)
 
     const emotes = BUTTON_ART.emotes.key;
     if (this.textures.exists(emotes)) {
@@ -1330,25 +1335,38 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
             // última fila: la franja no pasa del borde de abajo de la tarjeta (centrada en la fila hasta donde quepa)
             const half = Math.min(step / 2 - 3, top + h - 8 - cy - 3);
             const bx0 = item.x + 6, by0 = cy - half, bw0 = w - 12, bh0 = half * 2;
-            band.fillStyle(0x000000, 0.35).fillRoundedRect(bx0, by0 + 3, bw0, bh0, 10); // sombra: la franja se despega de la tarjeta
-            band.fillStyle(0x6a1f0c, 1).fillRoundedRect(bx0, by0, bw0, bh0, 10);
-            band.fillStyle(0x8a2d10, 1).fillRoundedRect(bx0 + 2, by0 + 2, bw0 - 4, bh0 / 2 - 2, { tl: 8, tr: 8, bl: 0, br: 0 });
-            band.lineStyle(2.5, 0xffc42e, 1).strokeRoundedRect(bx0, by0, bw0, bh0, 10);
+            // (14-12-2026, usuario: "no me gusta el rojo ni el borde de DERRIBAR") otro diseño, del lenguaje de la tarjeta: una línea fina la separa de
+            // los atributos, un fondo apenas más oscuro SIN borde y su barra en 10 SEGMENTOS (su tope es 10) del color de la tarjeta
+            band.lineStyle(1.5, 0xffffff, 0.2).lineBetween(item.x + 14, by0 - 2, item.x + w - 14, by0 - 2);
+            band.fillStyle(0x061431, 0.42).fillRoundedRect(bx0, by0 + 2, bw0, bh0 - 2, 10);
           }
           // fila: nombre | barra | n/20 | botón +, con aire entre columnas
-          const lab = this.add.text(item.x + 14, cy, labels[key], { fontFamily: FONT, fontSize: knock ? '16px' : '15px', color: knock ? '#ffd23f' : '#ffffff', stroke: knock ? '#3a1500' : '#061431', strokeThickness: knock ? 4 : 3 }).setOrigin(0, 0.5);
+          const lab = this.add.text(item.x + 14, cy, labels[key], { fontFamily: FONT, fontSize: '15px', color: '#ffffff', stroke: '#061431', strokeThickness: 3 }).setOrigin(0, 0.5);
           if (lab.width > 92) lab.setScale(92 / lab.width);
           const bx = item.x + 112;
           const bw = Math.max(38, w - 112 - 88);
           const bar = this.add.graphics();
-          bar.fillStyle(0x04132e, 1).fillRoundedRect(bx, cy - 8, bw, 16, 8);
-          bar.lineStyle(1.5, 0x3472a2, 0.9).strokeRoundedRect(bx, cy - 8, bw, 16, 8);
-          if (level > 0) {
+          if (knock) {
+            // 10 segmentos: uno por nivel, los alcanzados en el color de la tarjeta con su brillo
+            const gap = 3;
+            const sw = (bw - gap * (max - 1)) / max;
+            for (let i = 0; i < max; i++) {
+              const sx = bx + i * (sw + gap);
+              const on = i < level;
+              bar.fillStyle(on ? item.color : 0x04132e, 1).fillRoundedRect(sx, cy - 8, sw, 16, 4);
+              if (on) bar.fillStyle(0xffffff, 0.4).fillRoundedRect(sx + 2, cy - 5, Math.max(0, sw - 4), 4, 2);
+              else bar.lineStyle(1.5, 0x3472a2, 0.9).strokeRoundedRect(sx, cy - 8, sw, 16, 4);
+            }
+          } else {
+            bar.fillStyle(0x04132e, 1).fillRoundedRect(bx, cy - 8, bw, 16, 8);
+            bar.lineStyle(1.5, 0x3472a2, 0.9).strokeRoundedRect(bx, cy - 8, bw, 16, 8);
+          }
+          if (level > 0 && !knock) {
             const fw = Math.max(16, (bw * level) / max);
-            bar.fillStyle(knock ? 0xff6a2a : item.color, 1).fillRoundedRect(bx, cy - 8, fw, 16, 8);
+            bar.fillStyle(item.color, 1).fillRoundedRect(bx, cy - 8, fw, 16, 8);
             bar.fillStyle(0xffffff, 0.45).fillRoundedRect(bx + 4, cy - 5, Math.max(0, fw - 8), 4, 2);
           }
-          this.add.text(item.x + w - 46, cy, `${level}/${max}`, { fontFamily: FONT, fontSize: '13px', color: knock ? '#ffe27a' : '#d8eeff' }).setOrigin(1, 0.5);
+          this.add.text(item.x + w - 46, cy, `${level}/${max}`, { fontFamily: FONT, fontSize: '13px', color: '#d8eeff' }).setOrigin(1, 0.5);
           const plusX = item.x + w - 24;
           const enabled = level < max && canSpend;
           const plus = this.add.graphics({ x: plusX, y: cy }).setAlpha(enabled ? 1 : 0.42);

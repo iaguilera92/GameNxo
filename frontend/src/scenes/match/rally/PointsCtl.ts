@@ -95,6 +95,7 @@ export class PointsCtl {
     this.m.tut.onPointPowers(); // nivel 9, P2: la ULTI llena y lista
     this.m.ultiCtl.resetPointUlti();
     this.m.rivalAgilityCtl.resetPoint(); // suelta la pose de carga del COMBO de AGILIDAD del rival
+    this.m.defHoldCtl.resetPoint(); // suelta al que quedó congelado por la pelota quieta del DEFENSIVO
     this.m.serveFlow.resetPointServe();
     this.m.serveFlow.placeForServe();
     this.m.state.setPhase('serve', 'startPoint');

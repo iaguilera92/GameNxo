@@ -222,6 +222,37 @@ export function drawGestureShape(g: Phaser.GameObjects.Graphics, cx: number, cy:
   }
 }
 
+/** (16-12-2026, usuario: "que la animación cuando aparecen las figuras esté buena") lo que dura el destello de entrada de una figura */
+const BURST_MS = 380;
+/**
+ * Debajo de los círculos: al salir la figura, un DESTELLO (aro del color de la pasiva que se abre desde su centro, con un brillo blanco) y,
+ * ya formada, su CAMINO tenue (las líneas que unen los círculos, en el orden del trazo) para que se lea qué figura es y cómo se recorre.
+ * `t` = ms desde que sale esta figura; `mul` 0..1 la apaga (elegida otra, fallo, completada).
+ */
+export function drawGestureGuide(g: Phaser.GameObjects.Graphics, cx: number, cy: number, zoom: number, l: ShapeLayout, color: number, t: number, mul = 1) {
+  if (t < 0 || mul <= 0.01) return;
+  const z = 1 / zoom;
+  const reach = l.dots.reduce((m, d) => Math.max(m, Math.hypot(d.x, d.y)), 0) + l.r;
+  const bk = clamp01(t / BURST_MS);
+  if (bk < 1) {
+    const e = easeOut(bk);
+    const R = (14 + (reach + 26 - 14) * e) * z;
+    const a = (1 - bk) * mul;
+    g.fillStyle(0xffffff, 0.35 * a * (1 - e)).fillCircle(cx, cy, R * 0.55);
+    g.lineStyle(10 * z, color, 0.35 * a).strokeCircle(cx, cy, R);
+    g.lineStyle(3.5 * z, mixWhite(color, 0.6), a).strokeCircle(cx, cy, R);
+  }
+  const pk = clamp01((t - formedAt(l.dots.length) * 0.55) / 320) * mul;
+  if (pk <= 0) return;
+  for (const s of l.strokes) {
+    for (let i = 1; i < s.length; i++) {
+      const a = s[i - 1], b = s[i];
+      g.lineStyle(14 * z, color, 0.12 * pk).lineBetween(cx + a.x * z, cy + a.y * z, cx + b.x * z, cy + b.y * z);
+      g.lineStyle(4 * z, mixWhite(color, 0.55), 0.38 * pk).lineBetween(cx + a.x * z, cy + a.y * z, cx + b.x * z, cy + b.y * z);
+    }
+  }
+}
+
 /** px por segundo de la mano (sin zoom) y pausa entre vueltas */
 const HAND_SPEED = 260;
 const HAND_GAP_MS = 420;

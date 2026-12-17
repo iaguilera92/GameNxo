@@ -14,3 +14,28 @@
 - serverOps.ts 'ruleta.victoria': en el servidor solo con el partido YA PAGADO (mismo id en partidas_pagadas); si no, 'partido_sin_pagar'. 'partido.online' (interna): al ganar (y si el rival no se fue) desbloquea la ruleta con el id de la sala.
 - MatchEndScene: la ruleta usa el mismo id del pago (_payId).
 - Tests: game.test.ts setup con reloj que avanza (tick) y paid(); +1 prueba. rules.gen.js regenerado. tsc OK; npm test 136/136.
+
+(16-12-2026) cambio 989 (usuario): COMBO DE AGILIDAD DEL RIVAL Y EVOLUCION DEL DEFENSIVO.
+- combo/RivalAgilityCtl.ts: desde su estirada (strike) hasta que termina su golpe el rival POSA (posing): MovementCtl.stageRival y NetRivalCtl.netBotTick ya no lo ponen a correr ni a cargar; queda quieto en el cuadro del golpe hasta que decide el lado. Rival online: se desliza hasta la pelota durante su pausa (antes se quedaba en su sitio y al llegar su golpe iba corriendo con la hoja de carrera).
+- rally/HitsCtl.ts: la EVOLUCION del defensivo (y el IMPACTO de slowmo) solo en una devolucion del DEFENSIVO de verdad (defReturn): el REMATE / SUPER SMASH llegaba con forced=true y gastaba la evolucion (pegaba en la red y caia la cortita). Tambien fuera con ESPECIAL, INFERNO y COMBO.
+- Sin cambios de BD. tsc OK; check-match 0 errores; match-owners OK. Sin probar en telefono ni navegador. (NXO de frente no tiene hoja combo-agility: usa la estirada de siempre.)
+
+(16-12-2026) cambio 990 (usuario): COMBO DE LAS 5 PASIVAS: CINEMATICA, FIGURAS Y GOLPE.
+- Revisados 5 casos por pasiva (AGILIDAD, FUERZA, PRECISION, EFECTO, RESISTENCIA): completa, fallada, a medio hacer al acabarse el tiempo, sin tocar figura y casos raros (globo, ESPECIAL listo).
+- combo/ComboCtl.ts: CINEMATICA de entrada de tu COMBO con figura (COMBO_INTRO_MS 750: banda con el nombre de la pasiva y que hace) antes de las figuras; despues una ayuda corta ("DESLIZA UNA FIGURA / EL GOLPE VA A ESE LADO"; RESISTENCIA: "RECORRE EL ESCUDO") hasta elegir. EFECTO: con figura el joystick ya no cambia el lado.
+- fx/comboGestureFx.ts drawGestureGuide + ComboGesture: las figuras salen una tras otra (FIG_STAGGER_MS) con destello y su camino tenue. Completar = golpe rapido (GESTURE_FAST_DONE_MS 450, antes 820) con la camara saliendo en ese tiempo (beginQuickOut).
+- ComboGesture.settleUnresolved: figura elegida pero sin terminar (X / flechas a medio hacer) al acabarse el tiempo = fallada: el golpe va a SU lado con menos potencia (antes FUERZA/EFECTO seguian al joystick y AGILIDAD iba al azar).
+- rally/HitsCtl.ts: AGILIDAD armada sin punto de estirada (globo, pelota encima) con la pelota a tu alcance: se estira ahi mismo (antes no golpeaba). Bot con COMBO listo (RemoteComboCtl.botComboFirst): su golpe es el COMBO, no remate normal / ESPECIAL / ULTI (BotDriver: planShot sin ESPECIAL).
+- Sin cambios de BD. tsc OK; check-match 0 errores; match-owners OK. Sin probar en telefono ni navegador.
+
+(16-12-2026) cambio 991 (usuario): DEFENSIVO DEL BOT SI O SI EN RANGO.
+- Revisados 10 casos del peloteo (golpe a su lado, a la esquina lejana, en recarga, cortita, globo, con efecto, lectura que cambia, ya usado, pelota larga, resto del saque).
+- ai/BotBrain.ts (no botProduction.ts): ya no decide UNA sola vez ni con sorteo (normal 65 %). En cada cuadro, con el DEFENSIVO listo, mira si llega CORRIENDO al punto donde la pelota cruza su profundidad; si no llega y con el DEFENSIVO si, lo usa siempre. Con la pelota que llegara a su zona de retencion (defHold = botHoldReachable) cuenta como que llega (antes, sin punto de intercepcion, decia NO LLEGO).
+- rally/MovementCtl.ts: defHold y defReady tambien apenas pasa la red si la pelota no llegara a la zona (cortita): antes nunca lo usaba.
+- Sin cambios de BD. tsc OK; check-match 0 errores. Sin probar en telefono ni navegador.
+
+(16-12-2026) cambio 992 (usuario): NUEVA MECANICA DEL DEFENSIVO: PELOTA QUIETA Y RIVAL QUIETO HASTA LA DEVOLUCION.
+- Todos los defensivos (tuyos, del bot y del rival online) ya retenian la pelota en su zona; ahora la retencion dura hasta que el defensor llega y la devuelve (tope de seguridad DEF_HOLD_MAX_MS 3000 -> 5000; la tuya antes duraba solo su animacion + 0,9 s).
+- powers/DefHoldCtl.ts (nuevo): mientras la pelota esta retenida, el que la golpeo queda congelado (sin moverse, freezePose) y al soltarse sigue su animacion (Character/NxoActor.resumePose). MovementCtl lo consulta en stagePlayer / stageRival. 1v1 online: cada telefono congela a su propio jugador con 'ball-hold'. Sin 2v2.
+- defBallHold / defHoldUntil salen de MatchScene.ts a powers/UserDefensiveCtl.ts (privados, getter defBallHold y ballHeldNow()).
+- Sin cambios de BD. tsc OK; check-match 0 errores. Sin probar en telefono ni navegador.

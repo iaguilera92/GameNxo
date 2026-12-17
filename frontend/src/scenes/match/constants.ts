@@ -62,8 +62,9 @@ export const NET_SPECIAL_SPEED_K = 1.3;
  * velocidad y tiro DIRECTO con caída (aimDipShot), sin el arco alto ni los botes altos que hacían ver que perdía fuerza. Desde atrás, igual que antes.
  */
 export const NET_POWER_SPEED_K = 1.2;
-/** tope (ms) de la pelota retenida por el DEFENSIVO: si su golpe no llega, se suelta sola */
-export const DEF_HOLD_MAX_MS = 3000;
+/** tope (ms) de la pelota retenida por el DEFENSIVO: queda quieta hasta que el defensor llega y la devuelve; solo si su golpe no llega se suelta
+ * sola (16-12-2026: antes 3000 y, la tuya, lo que tardaba su animación + 0,9 s) */
+export const DEF_HOLD_MAX_MS = 5000;
 /** la pelota solo se retiene a una altura que se devuelve de pie (no un globo alto en la red) */
 export const DEF_HOLD_MAX_Z = HIT_MAX_Z;
 /** peloteo de la BOLA DE ENERGÍA: golpes-3 entero desde su cuadro 1 llega a su impacto (cuadro 6 a 15 fps) en ~330 ms */
@@ -297,6 +298,14 @@ export const ONE_BOUNCE_PAST = 30;
 export const ONE_BOUNCE_MAX_VZ = 650;
 /** (usuario) figura del COMBO completada: lo que dura su animación (la línea se acomoda 260 ms, se une a la mira 200 ms y la mira se enciende) */
 export const GESTURE_DONE_MS = 820;
+/**
+ * (16-12-2026, usuario) TU COMBO con figura: CINEMÁTICA de entrada (nombre de la pasiva, qué hace, la cámara llega) antes de que salgan las
+ * figuras (ms, se suman a la pausa); las dos figuras salen una tras otra (FIG_STAGGER_MS); figura completada = el golpe sale RÁPIDO
+ * (GESTURE_FAST_DONE_MS: la línea se acomoda, la mira se enciende y golpea), sin esperar los 820 ms de antes.
+ */
+export const COMBO_INTRO_MS = 750;
+export const FIG_STAGGER_MS = 140;
+export const GESTURE_FAST_DONE_MS = 450;
 /** (usuario) COMBO de AGILIDAD: deja correr los 5 primeros cuadros hasta pausar en el 6.º (8 fps = 625 ms). */
 export const AGILITY_COMBO_HOLD_MS = 625;
 /** el rival que se lanza con su COMBO de AGILIDAD no llega más cerca de la red que esto (antes quedaba pegado a ella) */

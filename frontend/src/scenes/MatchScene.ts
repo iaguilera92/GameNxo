@@ -101,6 +101,7 @@ import { DefDim } from './match/powers/DefDim';
 import { SamuraiCtl } from './match/powers/SamuraiCtl';
 import { DefensiveEvoCtl } from './match/powers/DefensiveEvoCtl';
 import { RivalAgilityCtl } from './match/combo/RivalAgilityCtl';
+import { DefHoldCtl } from './match/powers/DefHoldCtl';
 import { MatchView } from './match/render/MatchView';
 import { PointsCtl } from './match/rally/PointsCtl';
 import { ChargeCtl } from './match/rally/ChargeCtl';
@@ -1424,15 +1425,6 @@ export class MatchScene extends Phaser.Scene {
   /** el aviso de DEFENSIVO no activado en pantalla: se quita si luego se activa (salía "ESPERA LA PELOTA" tapado por DEFENSIVO) */
   defFailText: Record<Who, Phaser.GameObjects.Text | null> = { player: null, bot: null };
 
-  /**
-   * TODOS los DEFENSIVOS: al pulsarlo con la pelota ya a su alcance (en tu cancha, a una altura que se pueda devolver), la
-   * pelota se QUEDA donde está mientras dura la animación del defensivo y la devuelve desde ahí: ya no falla porque la pelota siga su vuelo (es la
-   * única habilidad de recuperación). Todos los defensivos piden su punto a dashPlan(): con la pelota retenida, dashPlan devuelve el punto de la
-   * pelota AHORA (con el tiempo mínimo de su animación). Sin alcance (pelota lejos, alta o aún por pasar la red) queda la previsión de siempre.
-   * 1v1 online: el rival recibe 'ball-hold' y deja quieta también la suya; en 2v2 online no se retiene (descuadraría a los bots del host).
-   */
-  defBallHold = false;
-  defHoldUntil = 0;
   /** (red) hasta cuándo (performance.now) se retiene la pelota porque el rival usó su DEFENSIVO; su golpe (o 'ball-hold' 0) la suelta */
   netBallHoldUntil = 0;
   /** ALAS DE FUEGO: hasta cuándo (performance.now) la pelota queda quieta mientras te preparas para saltar */
@@ -2166,9 +2158,11 @@ export class MatchScene extends Phaser.Scene {
   readonly defDimCtl = new DefDim(this);
   /** SAMURAI */
   readonly samuraiCtl = new SamuraiCtl(this);
-  readonly defEvoCtl = new DefensiveEvoCtl(this); // EVOLUCIÓN DEL DEFENSIVO
+  readonly defEvoCtl = new DefensiveEvoCtl(this); // EVOLUCIÓN DEL DEFENSIVO
+
   /** COMBO de AGILIDAD del rival: pose de carga hasta su golpe y su estirada */
   readonly rivalAgilityCtl = new RivalAgilityCtl(this);
+  readonly defHoldCtl = new DefHoldCtl(this); // PELOTA QUIETA DEL DEFENSIVO: congela al que golpeó
   readonly extraButtons = new ExtraButtonsCtl(this);
   readonly setup = new MatchSetupCtl(this);
   readonly movement = new MovementCtl(this);
@@ -2320,7 +2314,7 @@ export class MatchScene extends Phaser.Scene {
   stageCine(f: Frame): 'stop' | void {
     // cinemática del SMASH: el partido queda congelado (física, jugadores, IA, relojes); solo se animan sus efectos
     if (this.cine.active) {
-      if (this.guide) this.view.setAmbientPaused(true); // tutorial: el ambiente también queda congelado (animaciones incluidas)
+      this.view.freezeForCine(!!this.guide); // mascotas quietas con su cuadro congelado; en el tutorial, también el ambiente (animaciones incluidas)
       this.netCineSeen = true;
       this.fluPause(false); // (log de fluidez) la congelación de la cinemática no cuenta como tirón // (log) durante la cinemática no se envían ni reciben estados: no es un corte de red ni una caída de fps
       this.chargeSprite.hide(); // el efecto de carga no se queda congelado a medias

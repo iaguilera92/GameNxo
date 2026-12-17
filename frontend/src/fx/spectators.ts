@@ -2,11 +2,10 @@ import Phaser from 'phaser';
 import type { AmbientClock } from './ambientClock';
 import BARRIO from '../view/espectadores-barrio.json';
 import ARCILLA from '../view/espectadores-arcilla.json';
-import DIAMANTE from '../view/diamante-recogepelotas.json';
-import DIAMANTE_ACCION from '../view/diamante-recogepelotas-accion.json';
 import { COURT, NET_X } from '../config';
 import { VIEW, project } from '../view/projection';
 import { CHAR_UNITS_H } from '../characters/skins';
+import { DIAMOND_RETRIEVER, diamondRetrieverForX } from './diamondRetrievers';
 
 const CLUB = {
   file: 'assets/ambientes/espectadores-club.webp',
@@ -16,6 +15,22 @@ const CLUB = {
   feetPad: 2,
   heights: [275, 270, 270, 278],
 } as typeof BARRIO;
+// Cuatro hojas: 8 cuadros horizontales por personaje (reposo, carrera ×4, agacharse, tomar, levantar). Índice = diamondRetrieverForX.
+// (16-12-2026, usuario) La 4.ª es el niño de pie junto al muro del fondo rival (diamante-recoge-nino-pared, armada desde su dibujo
+// con los pies en la fila 708): recoge en el fondo del rival. La 3.ª, la niña del fondo del jugador, toda DE ESPALDAS (sale desde
+// cámara hacia la cancha; diamante-recoge-nina-fondo-espalda, misma forma). Ya no se usan diamante-recoge-nino-fondo ni -nina-fondo.
+const DIAMOND_RETRIEVERS = [
+  'diamante-recoge-nino-red', 'diamante-recoge-nina-red', 'diamante-recoge-nina-fondo-espalda', 'diamante-recoge-nino-pared',
+] as const;
+const RETRIEVER_CELL = { w: 271, h: 724 };
+// (16-12-2026, usuario: "todos se agachan 2 veces") Cuadros por hoja. Hojas de la RED (niño y niña): 0 agachado esperando,
+// 1 medio agachado (arranque), 2-4 carrera, 5 agachado tomando la pelota, 6 de pie con la pelota, 7 agachado otra vez con la
+// pelota: el 1 en la carrera y el 7 al final hacían agacharse de nuevo, ya no se usan. Hojas nuevas (muro y fondo del jugador):
+// 0 reposo, 1-4 carrera, 5 agacharse, 6 tomar, 7 levantarse.
+const RETRIEVER_FRAMES = {
+  red: { run: [2, 3, 4, 3], reach: 5, take: 5, lift: 6 },
+  nueva: { run: [1, 2, 3, 4], reach: 5, take: 6, lift: 7 },
+} as const;
 /**
  * (21-11-2026, usuario) ESPECTADORES sentados en las gradas de los costados (ambiente-1). Casi siempre quietos (cuadro 1 de su fila) y de vez
  * en cuando hacen su movimiento sutil una vez y vuelven a quedar quietos. Hoja: tools/build-paseantes.mjs <png> espectadores-barrio 3
@@ -61,10 +76,10 @@ const SETS: Record<string, SpectatorSet> = {
     key: 'spect-club', meta: CLUB, h: 70, fps: 6,
     // Escalones centrales y bancos laterales, en los 977 px lógicos del ambiente.
     seats: [
-      { row: 0, x: 380, y: 680, flip: false, every: [7000, 14000], clap: true, size: 0.72 },
+      { row: 0, x: 382, y: 680, flip: false, every: [7000, 14000], clap: true, size: 0.72 },
       { row: 1, x: 430, y: 680, flip: true, every: [7000, 14000], clap: true, size: 0.72 },
       { row: 2, x: 80, y: 710, flip: false, every: [5000, 11000], size: 1.1 }, // sentada con teléfono, sobre el asiento del banco izquierdo
-      { row: 3, x: 210, y: 880, flip: false, every: [5000, 10000], size: 1.15 }, // mujer de pie tomando nota, junto a la red a la izquierda
+      { row: 3, x: 170, y: 880, flip: false, every: [5000, 10000], size: 1.15 }, // mujer de pie tomando nota, junto a la red a la izquierda (16-12-2026: 210 -> 170, más a la izquierda)
     ],
   },
   'ambiente-bronce-escolar': {
@@ -131,11 +146,9 @@ function rivalHeightAt(sy: number): number {
 
 export function queueSpectators(load: Phaser.Loader.LoaderPlugin, ambiente: string) {
   if (ambiente === 'ambiente-diamante') {
-    if (!load.textureManager.exists('diamante-recogepelotas-nino')) load.spritesheet('diamante-recogepelotas-nino', 'assets/ambientes/diamante-recogepelotas-nino.png', { frameWidth: 724, frameHeight: 724 });
-    if (!load.textureManager.exists('diamante-recogepelotas-nina')) load.spritesheet('diamante-recogepelotas-nina', 'assets/ambientes/diamante-recogepelotas-nina.png', { frameWidth: 724, frameHeight: 724 });
-    if (!load.textureManager.exists('diamante-recogepelotas-fondo-rival')) load.image('diamante-recogepelotas-fondo-rival', 'assets/ambientes/diamante-recogepelotas-fondo-rival.png');
-    if (!load.textureManager.exists('diamante-recogepelotas-fondo-jugador')) load.image('diamante-recogepelotas-fondo-jugador', 'assets/ambientes/diamante-recogepelotas-fondo-jugador.png');
-    if (!load.textureManager.exists('diamante-recogepelotas-accion')) load.spritesheet('diamante-recogepelotas-accion', DIAMANTE_ACCION.file, { frameWidth: DIAMANTE_ACCION.cell.w, frameHeight: DIAMANTE_ACCION.cell.h });
+    for (const key of DIAMOND_RETRIEVERS) {
+      if (!load.textureManager.exists(key)) load.spritesheet(key, `assets/ambientes/${key}.png`, { frameWidth: RETRIEVER_CELL.w, frameHeight: RETRIEVER_CELL.h });
+    }
     if (!load.textureManager.exists('diamante-arbitro')) load.spritesheet('diamante-arbitro', 'assets/ambientes/diamante-arbitro.png', { frameWidth: 724, frameHeight: 724 });
     for (const name of ['silla-arbitro']) {
       const key = `diamante-${name}`;
@@ -150,86 +163,145 @@ export function queueSpectators(load: Phaser.Loader.LoaderPlugin, ambiente: stri
 /** Pone los espectadores y devuelve las reacciones al saque y al cierre del punto. */
 export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { left: number; top: number; s: number }, clock: AmbientClock): SpectatorActions | null {
   if (ambiente === 'ambiente-diamante') {
-    // Coordenadas sobre el lienzo lógico 977 × 1930. Las figuras quedan por fuera de las líneas de juego.
-    const put = (key: string, x: number, y: number, h: number, depth: number) => {
-      if (!scene.textures.exists(key)) return;
-      const sourceH = scene.textures.get(key).getSourceImage().height;
-      scene.add.image(img.left + x * img.s, img.top + y * img.s, key)
-        .setOrigin(0.5, 1).setScale((h * img.s) / sourceH).setDepth(depth);
-    };
-    const retrievers: Phaser.GameObjects.Image[] = [];
+    // (16-12-2026, usuario) Anclados a la CANCHA (coordenadas de mundo, project), no a la imagen: en teléfonos más altos que
+    // 720 × 1280 la imagen del estadio se agranda (drawCourtView) pero la cancha no, y en px de imagen la silla, el árbitro y el
+    // niño se salían de la pantalla. Así quedan igual en todos los teléfonos. Tamaños en px de pantalla: R = escala de la imagen
+    // en 720 × 1280. Todos fuera del pasillo de dobles (y < COURT.top - ALLEY = 158 a la izquierda; y > COURT.bottom + ALLEY = 662).
+    const R = 1.25;
+    // Dos junto a la red, uno en el fondo del jugador (espera fuera de cámara) y uno de pie junto al muro del fondo rival.
+    // Cada uno tiene su propia hoja de correr y recoger. size: factor sobre retrieverScaleAt; feet: origen en los pies (fila 708).
+    const homes = [
+      { x: 578, y: 128, flip: false, hidden: false, front: true, size: 1, feet: false }, // niño: un poco por debajo del poste izquierdo de la red, fuera del pasillo (más abajo se sale de la pantalla), de nuestro lado: DELANTE de la red
+      { x: 745, y: 700, flip: true, hidden: false, front: false, size: 1, feet: false },  // niña: lado del rival, fuera del pasillo de dobles derecho
+      { x: -200, y: (COURT.top + COURT.bottom) / 2, flip: false, hidden: true, front: false, size: 1.15, feet: true },  // niña del fondo del jugador, de espaldas: espera bajo la pantalla, al medio (sy ~2060: oculta hasta teléfonos de 720 × 1890) y entra corriendo desde abajo
+      // niño de pie del muro: en reposo mide 1,05 del rival (su dibujo de pie mide 396 de 724 px: 0,792 × 1,326)
+      { x: 1333, y: 600, flip: false, hidden: false, front: false, size: 1.326, feet: true },
+    ] as const;
+    const retrievers: Phaser.GameObjects.Sprite[] = [];
     const retrieverShadows: Phaser.GameObjects.Ellipse[] = [];
+    const retrieverScaleAt = (screenY: number) => (rivalHeightAt(screenY) * 0.7) / 350;
+    // La red se dibuja a la profundidad de su centro en pantalla (MatchView: NetView); el de nuestro lado va encima de ella.
+    const netDepth = project(NET_X, (COURT.top + COURT.bottom) / 2, 0).sy;
+    // Tope de tamaño: al entrar desde debajo de la pantalla no crece más que cerca de nuestra línea de fondo.
+    const nearestY = project(COURT.left - 70, (COURT.top + COURT.bottom) / 2, 0).sy;
+    const scaleOf = (i: number, screenY: number) => retrieverScaleAt(Math.min(screenY, nearestY)) * homes[i].size;
+    // Sombra centrada en la línea de los pies (16-12-2026, usuario: los de la red no tenían sombra visible: quedaba 5R más arriba,
+    // tapada por las piernas). Hojas de la red: pies en la fila ~555 y origen 0,78 (565): los pies quedan ~10 px de celda arriba.
+    const shadowDy = (i: number, scale: number) => (homes[i].feet ? 0 : 10 * scale);
+    const homeDepth = (i: number) => (homes[i].front ? netDepth + 0.5 : -9.3);
     let umpire: Phaser.GameObjects.Image | null = null;
-    if (scene.textures.exists('diamante-recogepelotas-nino') && scene.textures.exists('diamante-recogepelotas-nina')) {
-      for (let row = 0; row < DIAMANTE.rows; row++) {
-        const key = row === 0 ? 'diamante-recogepelotas-nino' : 'diamante-recogepelotas-nina';
-        // La mujer queda fuera del lateral izquierdo y el niño fuera del derecho; ambos a la altura de la red.
-        const x = row === 0 ? 170 : 770;
-        // El sprite derecho (niña) queda un poco más arriba; el izquierdo (niño), más abajo.
-        const y = row === 0 ? 1175 : 1090;
-        const shadow = scene.add.ellipse(img.left + x * img.s, img.top + (y + DIAMANTE.feetPad - 8) * img.s, 28 * img.s, 7 * img.s, 0x102015, 0.24)
-          .setDepth(-9.6);
-        const sprite = scene.add.image(img.left + x * img.s, img.top + y * img.s, key, 0)
-          .setOrigin(0.5, 1).setScale((56 * img.s) / 724).setFlipX(row === 1)
-          .setDepth(row === 0 ? -9.3 : -9.5);
+    if (DIAMOND_RETRIEVERS.every((key) => scene.textures.exists(key))) {
+      homes.forEach((home, index) => {
+        const { sx: x, sy: y } = project(home.x, home.y, 0);
+        const shadow = scene.add.ellipse(x, y - shadowDy(index, scaleOf(index, y)), 34 * R, 9 * R, 0x0b1a0e, 0.34)
+          .setDepth(home.front ? netDepth + 0.4 : -9.6).setVisible(!home.hidden);
+        const sprite = scene.add.sprite(x, y, DIAMOND_RETRIEVERS[index], 0)
+          .setOrigin(0.5, home.feet ? 708 / RETRIEVER_CELL.h : 0.78).setScale(scaleOf(index, y)).setFlipX(home.flip)
+          .setDepth(homeDepth(index)).setVisible(!home.hidden);
         retrievers.push(sprite);
         retrieverShadows.push(shadow);
-      }
+      });
+    }
+    // Silla fuera del pasillo de dobles izquierdo, junto a la red (lado del rival); el árbitro va sentado encima.
+    const chair = project(NET_X + 16, 112, 0); // a la altura de la red (+16: 0,8 % más arriba), pegada al borde izquierdo
+    if (scene.textures.exists('diamante-silla-arbitro')) {
+      const sourceH = scene.textures.get('diamante-silla-arbitro').getSourceImage().height;
+      scene.add.image(chair.sx, chair.sy, 'diamante-silla-arbitro')
+        .setOrigin(0.5, 1).setScale((165 * R) / sourceH).setDepth(-9.4);
     }
     if (scene.textures.exists('diamante-arbitro')) {
-      umpire = scene.add.image(img.left + 150 * img.s, img.top + 1050 * img.s, 'diamante-arbitro', 0)
-        .setOrigin(0.5, 1).setScale((96 * img.s) / 724).setDepth(-9.3);
+      umpire = scene.add.image(chair.sx - 3 * R, chair.sy - 94 * R, 'diamante-arbitro', 0) // sentado en el asiento de la silla
+        .setOrigin(0.5, 1).setScale((86 * R) / 724).setDepth(-9.3);
     }
-    if (scene.textures.exists('diamante-recogepelotas-fondo-rival')) {
-      scene.add.image(img.left + 720 * img.s, img.top + 930 * img.s, 'diamante-recogepelotas-fondo-rival')
-        .setOrigin(0.5, 1).setScale((52 * img.s) / 1024).setDepth(-9.7);
-    }
-    if (scene.textures.exists('diamante-recogepelotas-fondo-jugador')) {
-      scene.add.image(img.left + 150 * img.s, img.top + 1510 * img.s, 'diamante-recogepelotas-fondo-jugador')
-        .setOrigin(0.5, 1).setScale((52 * img.s) / 1024).setDepth(-9.7).setVisible(false);
-    }
-    // Silla fuera del lateral izquierdo, junto a la red y completamente fuera de la cancha.
-    put('diamante-silla-arbitro', 150, 1130, 165, -9.4);
-    const collect = (side: 'near' | 'far') => {
-      const index = side === 'near' ? 0 : 1;
+    const match = scene as Phaser.Scene & {
+      phase?: string;
+      ball?: { s: { x: number; y: number }; shadow: Phaser.GameObjects.Ellipse; setVisible: (visible: boolean) => void };
+    };
+    const collectAt = (index: number, ballX: number, ballY: number) => {
       const sprite = retrievers[index];
       const shadow = retrieverShadows[index];
-      if (!sprite || !shadow || !scene.textures.exists('diamante-recogepelotas-accion') || sprite.getData('collecting')) return;
+      if (!sprite || !shadow || sprite.getData('collecting')) return;
+      const frames = homes[index].feet ? RETRIEVER_FRAMES.nueva : RETRIEVER_FRAMES.red;
       sprite.setData('collecting', true);
-      const restingDepth = index === 0 ? -9.3 : -9.5;
-      sprite.setVisible(true).setDepth(-8);
+      // (16-12-2026, usuario) Al recoger se ordenan por su y de pantalla, como los personajes: la pelota usa sy + 2 (Ball.ts), así que
+      // el recogepelotas (sy + 4) queda ENCIMA de la pelota que toma, y la red (profundidad = su centro en pantalla) lo tapa solo si está detrás.
+      const runDepth = () => { sprite.setDepth(sprite.y + 4); shadow.setDepth(sprite.y + 1); };
+      sprite.setVisible(true);
+      runDepth();
+      shadow.setVisible(true);
       const startX = sprite.x, startY = sprite.y;
-      const targetX = img.left + (side === 'near' ? 360 : 620) * img.s;
-      const targetY = img.top + (side === 'near' ? 1500 : 980) * img.s;
-      const actionRow = index * DIAMANTE_ACCION.frames;
-      const run = (x: number, y: number, done: () => void) => scene.tweens.add({
-        targets: [sprite, shadow], x, y, duration: 760, ease: 'Sine.easeInOut',
-        onUpdate: (tw: Phaser.Tweens.Tween) => {
-          const p = tw.progress;
-          sprite.setFrame(actionRow + (Math.floor(p * 7) % DIAMANTE_ACCION.frames));
-        }, onComplete: done,
-      });
-      sprite.setTexture('diamante-recogepelotas-accion', actionRow);
-      run(targetX, targetY, () => scene.time.delayedCall(180, () => run(startX, startY, () => {
-        sprite.setTexture(index === 0 ? 'diamante-recogepelotas-nino' : 'diamante-recogepelotas-nina', 0);
-        sprite.setDepth(restingDepth);
-        sprite.setData('collecting', false);
-      })));
+      const run = (x: number, y: number, maxMs: number, done: () => void) => {
+        const distance = Math.hypot(x - sprite.x, y - sprite.y);
+        scene.tweens.add({
+          targets: sprite, x, y, duration: Phaser.Math.Clamp(distance * 2.1, DIAMOND_RETRIEVER.runMinMs, maxMs), ease: 'Linear',
+          onUpdate: () => {
+            sprite.setFrame(frames.run[Math.floor(scene.time.now / 90) % frames.run.length]);
+            sprite.setScale(scaleOf(index, sprite.y)); // crece al acercarse a cámara y se achica hacia el fondo
+            runDepth();
+            shadow.setPosition(sprite.x, sprite.y - shadowDy(index, sprite.scaleY));
+            shadow.setScale(sprite.scaleX / scaleOf(index, startY));
+          }, onComplete: done,
+        });
+      };
+      const returnHome = () => {
+        sprite.setFlipX(startX < sprite.x);
+        run(startX, startY, DIAMOND_RETRIEVER.returnMaxMs, () => {
+          sprite.setFrame(0);
+          sprite.setFlipX(homes[index].flip).setDepth(homeDepth(index)).setVisible(!homes[index].hidden);
+          shadow.setVisible(!homes[index].hidden).setDepth(homes[index].front ? netDepth + 0.4 : -9.6);
+          sprite.setData('collecting', false);
+        });
+      };
+      const pickup = () => {
+        if (match.phase !== 'pointover') { returnHome(); return; }
+        sprite.setFrame(frames.reach); // se agacha UNA vez: agacharse -> tomar -> levantarse
+        scene.time.delayedCall(DIAMOND_RETRIEVER.reachMs, () => {
+          if (match.phase !== 'pointover') { returnHome(); return; }
+          sprite.setFrame(frames.take);
+          match.ball?.setVisible(false); // ya está en la mano: no queda otra pelota en el suelo
+          scene.time.delayedCall(DIAMOND_RETRIEVER.liftMs - DIAMOND_RETRIEVER.reachMs, () => {
+            sprite.setFrame(frames.lift);
+            scene.time.delayedCall(120, returnHome);
+          });
+        });
+      };
+      const arrive = (adjusted: boolean) => {
+        if (match.phase !== 'pointover') { returnHome(); return; }
+        const ball = match.ball;
+        if (!adjusted && ball) {
+          // La sombra sigue a la pelota que se ve (incluido el pequeño retraso visual de los golpes).
+          const actual = ball.shadow.visible ? { sx: ball.shadow.x, sy: ball.shadow.y } : project(ball.s.x, ball.s.y, 0);
+          if (Math.hypot(actual.sx - sprite.x, actual.sy - sprite.y) > 18 * R) {
+            sprite.setFlipX(actual.sx < sprite.x);
+            run(actual.sx, actual.sy, 260, () => arrive(true));
+            return;
+          }
+        }
+        pickup();
+      };
+      const target = project(ballX, ballY, 0);
+      sprite.setFlipX(target.sx < startX);
+      run(target.sx, target.sy, DIAMOND_RETRIEVER.runMaxMs, () => arrive(false));
+    };
+    const collect = (_side: 'near' | 'far') => {
+      const ball = match.ball?.s;
+      if (ball && match.phase === 'pointover') collectAt(diamondRetrieverForX(ball.x), ball.x, ball.y);
     };
     return {
       serve: () => {
         // Al comenzar el peloteo, cada uno sigue la trayectoria de su lado.
-        retrievers[0]?.setFrame(1);
-        retrievers[1]?.setFrame(1);
+        retrievers.forEach((sprite) => { if (!sprite.getData('collecting')) sprite.setFrame(0); });
         umpire?.setFrame(1);
       },
       cheer: () => {
         // Al terminar el punto vuelven a esperar mirando al frente.
-        retrievers[0]?.setFrame(0);
-        retrievers[1]?.setFrame(0);
+        retrievers.forEach((sprite) => { if (!sprite.getData('collecting')) sprite.setFrame(0); });
         umpire?.setFrame(0);
-        const ballX = (scene as Phaser.Scene & { ball?: { s: { x: number } } }).ball?.s.x;
-        if (ballX !== undefined) collect(ballX < NET_X ? 'near' : 'far');
+        // El punto puede terminar en pleno vuelo: esperamos a que la pelota se acerque al suelo.
+        scene.time.delayedCall(250, () => {
+          const ballX = match.ball?.s.x;
+          if (ballX !== undefined) collect(ballX < NET_X ? 'near' : 'far');
+        });
       },
       collect,
     };
@@ -261,6 +333,8 @@ export function startSpectators(scene: Phaser.Scene, ambiente: string, img: { le
       continue; // sin temporizador: solo aplaude en los puntos
     }
     if (ambiente === 'ambiente-bronce' && seat.row === 3) {
+      // (16-12-2026, usuario) sombra a sus pies, como los recogepelotas del diamante; bajo ella y sobre la imagen
+      scene.add.ellipse(spr.x, img.top + seat.y * img.s, spr.displayWidth * 0.7, spr.displayWidth * 0.2, 0x000814, 0.45).setDepth(-19.6);
       noteTaker = spr;
       noteFrame = first;
       continue; // mira el saque y el punto; entre puntos se queda apuntando

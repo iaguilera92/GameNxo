@@ -322,6 +322,21 @@
         "x": 0.5,
         "y": 0.97895
       }
+    },
+    "combo-agility": {
+      "file": "combo-agility.webp",
+      "frames": 8,
+      "fps": 8,
+      "loop": false,
+      "cell": {
+        "w": 178,
+        "h": 192
+      },
+      "origin": {
+        "x": 0.5,
+        "y": 0.97917
+      },
+      "scale": 1.09
     }
   }
 }

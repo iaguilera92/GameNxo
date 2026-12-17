@@ -1,5 +1,5 @@
 /**
- * TEMA: COMBO del rival: el bot (readyBotCombo, startBotCombo, tickRivalComboCue, releaseBotCombo, botComboContact, su figura y su
+ * TEMA: COMBO del rival: el bot (readyBotCombo, botComboFirst, startBotCombo, tickRivalComboCue, releaseBotCombo, botComboContact, su figura y su
  * mira: drawRivalAim, drawRivalSpin, rivalShieldFinger, rivalSpinTarget, la estirada de AGILIDAD: botAgilityDive) y el rival online
  * (netRemoteComboPause, tickRemoteComboFx, clearRemoteComboFx / Pause, resumeRemoteComboFrozen, netComboHitFx, rivalComboCue), y el
  * botón de prueba del COMBO del rival (make / toggleRivalComboPicker). Movido tal cual desde MatchScene.ts.
@@ -52,6 +52,16 @@ export class RemoteComboCtl {
     if (this.m.duel) return; // DUELO RED: el bot no usa su COMBO (tú tampoco puedes)
     const state = this.m.botCombos.get(actor);
     if (state && !state.used && state.energy >= COMBO.max) return this.m.passiveFor(actor)?.id;
+  }
+
+  /**
+   * (16-12-2026, usuario: "a veces el rival no hace el COMBO") ¿el bot tiene su COMBO listo para esta pelota? Entonces su golpe ES el COMBO:
+   * no remata ni usa ESPECIAL / ULTI (antes mostraba el brillo del COMBO y pegaba otra cosa, y el COMBO quedaba para después)
+   */
+  botComboFirst(actor: Actor): boolean {
+    if (this.m.net && !this.m.net2host) return false; // el rival online decide en su teléfono
+    if (this.m.comboPause || this.m.lastHitter === 'bot') return false;
+    return !!this.readyBotCombo(actor);
   }
 
   startBotCombo(actor: Actor, kind: ComboKind, fire: (target?: PrecisionTarget) => void): boolean {
@@ -328,7 +338,8 @@ export class RemoteComboCtl {
       // (netApplyHit → rivalAgilityCtl.release); antes se veía corriendo toda la pausa
       const until = this.m.remoteComboUntil;
       actor.ch.facing = this.m.ball.s.y > actor.y ? 1 : -1;
-      this.m.rivalAgilityCtl.strike(actor, this.m.ball.s.y > actor.y, AGILITY_COMBO_HOLD_MS);
+      // (16-12-2026, usuario: "va a la pelota") en su teléfono se estira HASTA la pelota: aquí también se desliza hasta ella en la pausa
+      this.m.rivalAgilityCtl.strike(actor, this.m.ball.s.y > actor.y, AGILITY_COMBO_HOLD_MS, actor === this.m.bot);
       this.m.time.delayedCall(AGILITY_COMBO_HOLD_MS, () => { if (this.m.remoteComboUntil === until) this.m.rivalAgilityCtl.hold(actor); });
     }
     // (usuario: "FLO y JUN de rival no usan combo-block") rival ONLINE con RESISTENCIA: su pose del COMBO durante su pausa (no la guardia)

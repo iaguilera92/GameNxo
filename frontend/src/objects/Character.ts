@@ -632,6 +632,10 @@ export class Character extends Phaser.GameObjects.Container {
   comboAgilityReachMs(): number | null {
     return this.nxo?.comboAgilityReachMs() ?? null;
   }
+  /** (usuario) ms desde el golpe (cuadro del contacto) hasta el final de esa secuencia (null = sin ella) */
+  comboAgilityReleaseMs(): number | null {
+    return this.nxo?.comboAgilityReleaseMs() ?? null;
+  }
   holdComboAgility(): boolean {
     return this.nxo?.holdComboAgility() ?? false;
   }
@@ -649,6 +653,11 @@ export class Character extends Phaser.GameObjects.Container {
   /** Tutorial: congela la pose actual (sin temblor ni animación). */
   freezePose() {
     this.nxo?.freezePose();
+  }
+
+  /** (16-12-2026) suelta freezePose: la animación sigue desde el cuadro en que quedó (pelota quieta del DEFENSIVO). */
+  resumePose() {
+    this.nxo?.resumePose();
   }
 
   /** REMATE del globo: pose de preparación del remate con salto congelada hasta el golpe (false = sin hoja). */

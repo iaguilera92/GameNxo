@@ -4,8 +4,9 @@
  * ALAS: startWings; PATINAJE: startSkate; PARPADEO: startBlink; RAYO: startLightning, lightningWarp), el DASH (dashPlan,
  * updateDashHit, startDashSprint, updateDashSprint, dashSprintOn), sus efectos (saltos, humo, hielo, portal) y el aviso de fallo (defFail). Movido tal cual desde MatchScene.ts.
  * NO HACE: los DEFENSIVOS del bot (bot/BotDriver.botFly…) y del rival online (net/NetRemotePowersCtl), los que ya tienen su archivo (ZONA, TIEMPO LENTO, METEORO, SAMURAI, PERRO, EVOLUCIÓN: powers/).
- * ESTADO PROPIO (private): defFailAt, pickupHoldSent. Siguen en la escena: dashRun, shadowRun, defBallHold, defHoldUntil, prepBallHoldUntil…
- * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): dashRun.
+ * ESTADO PROPIO (private): defFailAt, pickupHoldSent, defBallHold / defHoldUntil (la pelota retenida por tu DEFENSIVO). Siguen en la escena: shadowRun,
+ *   prepBallHoldUntil…
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): dashRun, defBallHold (se lee con defBallHold / ballHeldNow()).
  * ESCRIBE COMPARTIDO: m.shot.dashHit, m.dashRun, m.shadowRun, el jugador y la pelota durante el DEFENSIVO, la red ('defensive').
  * LEE: m.player, m.ball, m.phase, m.net, m.tut, getProfile().defensive.
  * ETAPA del cuadro: 'jugador' (updateDashHit, updateShadowRun, updateDashSprint). CICLO: por DEFENSIVO.
@@ -39,6 +40,19 @@ export class UserDefensiveCtl {
   /** DASH sprint en curso (src/logic/DashSprint.ts): mueve al jugador en arranque / sprint / frenada */
   get dashRun() { return this._dashRun; }
   setDashRun(v: typeof this._dashRun) { this._dashRun = v; }
+  /**
+   * TODOS los DEFENSIVOS: al pulsarlo con la pelota ya a su alcance (en tu cancha, a una altura que se pueda devolver), la
+   * pelota se QUEDA donde está y la devuelve desde ahí: ya no falla porque la pelota siga su vuelo (es la única habilidad de recuperación).
+   * Todos los defensivos piden su punto a dashPlan(): con la pelota retenida, dashPlan devuelve el punto de la pelota AHORA (con el tiempo
+   * mínimo de su animación). Sin alcance (pelota lejos, alta o aún por pasar la red) queda la previsión de siempre.
+   * (16-12-2026, usuario) queda quieta hasta que llegas y la devuelves (tope DEF_HOLD_MAX_MS) y el rival queda congelado (powers/DefHoldCtl).
+   * 1v1 online: el rival recibe 'ball-hold' y deja quieta también la suya; en 2v2 online no se retiene (descuadraría a los bots del host).
+   */
+  private _defBallHold = false;
+  private defHoldUntil = 0;
+  get defBallHold() { return this._defBallHold; }
+  /** ¿tu DEFENSIVO retiene la pelota ahora (sin soltarla como defHeld)? */
+  ballHeldNow() { return this._defBallHold && performance.now() < this.defHoldUntil; }
 
   // ---------------------------------------------------------------- habilidades
   /**
@@ -110,19 +124,20 @@ export class UserDefensiveCtl {
     // casi a la mitad de TU cuadro de saque (los puntos guiados del tutorial llevan sus propias reglas en activateDashCore)
     if (this.m.phase === 'rally' && this.m.lastHitter === 'bot' && !this.m.serving && !this.defGuided() && !deep) return false;
     // con la pelota ALTA (sobre DEF_HOLD_MAX_Z) no se retiene: el DEFENSIVO va a donde va a caer (dashPlan) y la devuelve al bajar
-    this.m.defBallHold = !this.m.net2 && this.m.phase === 'rally' && this.m.lastHitter === 'bot' && !this.m.serving && this.m.ball.s.vx < 0 && deep && this.m.ball.s.z <= DEF_HOLD_MAX_Z && !!this.defContactNow(0);
+    this._defBallHold = !this.m.net2 && this.m.phase === 'rally' && this.m.lastHitter === 'bot' && !this.m.serving && this.m.ball.s.vx < 0 && deep && this.m.ball.s.z <= DEF_HOLD_MAX_Z && !!this.defContactNow(0);
     const ok = this.activateDashCore();
-    if (ok && this.m.defBallHold && this.m.shot.dashHit) {
-      // se retiene lo que tarde su animación en llegar, con margen (si su golpe no sale, se suelta sola)
-      const ms = Math.min(DEF_HOLD_MAX_MS, this.m.shot.dashHit.t * 1000 + 900);
-      this.m.defHoldUntil = performance.now() + ms;
+    if (ok && this._defBallHold && this.m.shot.dashHit) {
+      // (16-12-2026, usuario) se retiene hasta que llegas y la devuelves (tu golpe la suelta: lastHitter pasa a 'player'); el tope
+      // DEF_HOLD_MAX_MS es solo por si su golpe no sale. Antes: lo que tardaba su animación + 0,9 s
+      const ms = DEF_HOLD_MAX_MS;
+      this.defHoldUntil = performance.now() + ms;
       this.m.net?.sendAction('ball-hold', { ms });
-    } else this.m.defBallHold = false;
+    } else this._defBallHold = false;
     return ok;
   }
   defHeld(): boolean {
-    if (!this.m.defBallHold) return false;
-    if (this.m.shot.dashHit && performance.now() < this.m.defHoldUntil && this.m.phase === 'rally' && this.m.lastHitter === 'bot') return true;
+    if (!this._defBallHold) return false;
+    if (this.m.shot.dashHit && performance.now() < this.defHoldUntil && this.m.phase === 'rally' && this.m.lastHitter === 'bot') return true;
     this.releaseDefHold();
     return false;
   }
@@ -140,8 +155,8 @@ export class UserDefensiveCtl {
     return mine || bot;
   }
   releaseDefHold() {
-    if (!this.m.defBallHold) return;
-    this.m.defBallHold = false;
+    if (!this._defBallHold) return;
+    this._defBallHold = false;
     this.m.net?.sendAction('ball-hold', { ms: 0 }); // el rival la suelta también (su propio golpe llega aparte)
   }
   /** Punto de contacto de la pelota AHORA (sin previsión) si se puede devolver con el DEFENSIVO; null si no. */
@@ -730,7 +745,7 @@ export class UserDefensiveCtl {
   }
 
   dashPlan(minT: number): { x: number; y: number; z: number; t: number } | null {
-    if (this.m.defBallHold) return this.defContactNow(minT); // pelota retenida: el punto es donde está ahora
+    if (this._defBallHold) return this.defContactNow(minT); // pelota retenida: el punto es donde está ahora
     const s = { ...this.m.ball.s };
     let bounces = this.m.bounces;
     let volley: { x: number; y: number; z: number; t: number } | null = null;
@@ -833,7 +848,7 @@ export class UserDefensiveCtl {
     };
     // con la pelota RETENIDA no se prevé su vuelo (no se mueve): se corre hasta donde está AHORA, y el
     // golpe se espera para cuando llegue (antes corría hasta donde la pelota iba a estar más tarde y la pelota se quedaba atrás)
-    const held = this.m.defBallHold ? this.defContactNow(0) : null;
+    const held = this._defBallHold ? this.defContactNow(0) : null;
     const heldPlan = held ? planSprint([{ t: 3, x: held.x, y: held.y, good: true }], pl, PLAYER_SPEED, bounds) : null;
     if (heldPlan) heldPlan.t = arrivalTime(heldPlan.dist, heldPlan.mult, PLAYER_SPEED, { startS: heldPlan.startS ?? DASH.startS, landS: heldPlan.landS ?? DASH.landS });
     const plan = held ? heldPlan : planAt(DEFENSIVE_CONTACT_Z) ?? (this.defensiveMaxZ() > DEFENSIVE_CONTACT_Z ? planAt(DEFENSIVE_AIR_MAX_Z) : null);

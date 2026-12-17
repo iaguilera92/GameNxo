@@ -281,6 +281,7 @@ export class LegendCtl {
   }
   /** Cada fotograma del peloteo (partido congelado). `deltaMs` = tiempo del fotograma (se para con la pausa). */
   tickLegend(deltaMs: number) {
+    this.m.view.freezeForCine(); // (16-12-2026, usuario) la mascota quieta y con su cuadro congelado mientras dura
     const run = this.legend!;
     if (run.stage !== 'rally') return;
     if (this.m.phase === 'over') {

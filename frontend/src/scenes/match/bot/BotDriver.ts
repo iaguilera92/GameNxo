@@ -217,10 +217,10 @@ export class BotDriver {
     if (!this.m.net) this.m.netRemotePowers.netEndBotFly(true); // golpea: su SOMBRA / SUPERSALTO / VOLTERETA / PATINAJE (botFly) termina ya en el punto
     const s = this.m.ball.s;
     // a dónde y cómo devuelve: lo decide el cerebro; la física del golpe se aplica aquí como siempre
-    // sin ESPECIAL en el resto del saque (serveLock: este golpe sería el 2º del punto)
+    // sin ESPECIAL en el resto del saque (serveLock: este golpe sería el 2º del punto) ni con su COMBO listo (16-12-2026: el golpe es el COMBO)
     if (this.m.botMissAt) this.m.brain.forceOut = ++this._botHitsPoint >= this.m.botMissAt ? 1 : 0; // niveles 1-2: falla al 3.º-4.º
     let shot = this.m.brain.planShot(s, { playerX: this.m.player.x, playerY: this.m.player.y, botX: this.m.bot.x, botY: this.m.bot.y }, ulti,
-      !this.m.tut.botSpecialForced() && (this.m.serveLock || !this.botAbilityUnlocked('special') || (this.m.rivalSpecialLimit && !ulti)), forcePower || this.m.tut.botSpecialForced(), !this.m.tut.botDropZeroOff() && !(this.m.tutorial && getPlayer().level < BOT_DROP0_LEVEL)); // nivel 6, P1: sin DROP SHOT 0 // el rival sin DROP SHOT 0 hasta después de enseñarlo
+      !this.m.tut.botSpecialForced() && (this.m.serveLock || !this.botAbilityUnlocked('special') || (this.m.rivalSpecialLimit && !ulti) || (!ulti && !forcePower && this.m.remoteComboCtl.botComboFirst(this.m.bot))), forcePower || this.m.tut.botSpecialForced(), !this.m.tut.botDropZeroOff() && !(this.m.tutorial && getPlayer().level < BOT_DROP0_LEVEL)); // nivel 6, P1: sin DROP SHOT 0 // el rival sin DROP SHOT 0 hasta después de enseñarlo
     // DROP SHOT 0 del rival solo con la carga COMPLETA, como el tuyo (1,1 s quieto cargando); si no, cortita normal
     if (shot.dropZero && this.m.chargeCtl.rivalChargeT < 1.1 * 0.995) {
       const { dropZero: _dz, ...rest } = shot;

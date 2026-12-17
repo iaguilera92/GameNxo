@@ -1,6 +1,6 @@
 /**
  * TEMA: figura del COMBO: crear las figuras (createComboGesture), el dedo (begin / endComboGesture, eatGestureDots), el juicio
- * (resolveComboGesture, gestureScore, gestureSloppy), el dibujo (drawComboGesture, gestureMorph, drawGestureTapHands), la mira de
+ * (resolveComboGesture, settleUnresolved, gestureScore, gestureSloppy), el dibujo (drawComboGesture, gestureMorph, drawGestureTapHands), la mira de
  * PRECISIÓN (tapPrecisionTarget, drawPrecisionAim, precisionScan) y el texto y la mano de ayuda. Movido tal cual desde MatchScene.ts.
  * NO HACE: la pausa del COMBO ni su final (ComboCtl.ts), la pantalla dividida (ComboSplit.ts), el COMBO del rival (RemoteComboCtl.ts).
  * ESTADO PROPIO (private): comboGestureHand. El gesto en curso vive en m.comboPause.gesture / .aim (lo crea y limpia la pausa).
@@ -14,12 +14,12 @@ import type { MatchScene } from '../../MatchScene';
 import Phaser from 'phaser';
 import { COURT, NET_X } from '../../../config';
 import { GUIDE_HAND, loadGuideHand } from '../../../ui/guideFocus';
-import { drawGestureShape, handAt, handStartMs, isArrowShape, shapeLayout, type GestureShape } from '../../../fx/comboGestureFx';
+import { drawGestureGuide, drawGestureShape, handAt, handStartMs, isArrowShape, shapeLayout, type GestureShape } from '../../../fx/comboGestureFx';
 import { COMBO, type ComboKind } from '../../../logic/Combo';
 import { PASSIVES } from '../../../domain/characterPassives';
 import { textStyle } from '../../../ui/theme';
 import { vibrate } from '../../../fx/timingFx';
-import { LAT_C, clamp, GESTURE_OK, GESTURE_DEPTH, COMBO_SPLIT, starHue, GESTURE_DONE_MS, GESTURE_RESULT_MS, GESTURE_HAND_TURN_MS, GESTURE_NEAR_K, GESTURE_NEAR_MIN, PRECISION_SCAN_MS } from '../constants';
+import { LAT_C, clamp, GESTURE_OK, GESTURE_DEPTH, COMBO_SPLIT, starHue, GESTURE_RESULT_MS, GESTURE_HAND_TURN_MS, GESTURE_NEAR_K, GESTURE_NEAR_MIN, PRECISION_SCAN_MS, FIG_STAGGER_MS, GESTURE_FAST_DONE_MS } from '../constants';
 
 /** `n` puntos repartidos parejo a lo largo de un camino */
 function resamplePath(pts: { x: number; y: number }[], n: number): { x: number; y: number }[] {
@@ -202,6 +202,7 @@ export class ComboGesture {
     }
     // (usuario) UN SOLO INTENTO, también en el tutorial (antes el nivel 9 dejaba reintentar): la figura se hace bien en el primer deslizamiento
     if (gesture.completed || gesture.failedAt !== undefined) return; // un solo intento: completado o fallado ya no cambia
+    if (this.m.time.now < gesture.createdAt) return; // (16-12-2026) aún en la cinemática de entrada: las figuras no salieron
     const p = this.m.cameras.main.getWorldPoint(pointer.x, pointer.y);
     // durante la pausa del COMBO SOLO cuentan los toques sobre las figuras:
     // un toque lejos de todas no elige figura ni dibuja (antes elegía la más cercana y, al soltar, la daba por fallada y salía el golpe). Vale para todas las pasivas
@@ -270,7 +271,7 @@ export class ComboGesture {
       const arrow = isArrowShape(gesture.shapes[i]); // también la flecha curva de EFECTO
       f.dots.forEach((d, j) => {
         const key = `${i}:${j}`;
-        if (gesture.eaten.has(key) || t < handStartMs(layout) * 0.6) return;
+        if (gesture.eaten.has(key) || t - i * FIG_STAGGER_MS < handStartMs(layout) * 0.6) return;
         if (Phaser.Math.Distance.Between(d.x, d.y, x, y) > reach || gesture.strokeHits.has(key)) return;
         // FLECHA: un deslizamiento toma UN trazo (palo o cabeza): el primer círculo propio de un trazo lo fija y los del
         // otro no se borran hasta el siguiente deslizamiento (no se hace toda con un solo deslizamiento). La punta es de los dos
@@ -359,6 +360,18 @@ export class ComboGesture {
     return close / pts.length < GESTURE_NEAR_MIN;
   }
 
+  /**
+   * (16-12-2026, usuario: "aunque lo haga mal debe ir a ese lado") la pausa se acabó con una figura ELEGIDA pero sin juzgar (la X o la
+   * flecha a medio hacer, o el dedo aún apoyado): se juzga ahora como fallada, así el golpe va al lado de esa figura, con lo alcanzado. Antes
+   * quedaba sin lado (FUERZA y EFECTO seguían al joystick y AGILIDAD iba al azar)
+   */
+  settleUnresolved(gesture: NonNullable<MatchScene['comboPause']>['gesture']) {
+    if (!gesture || gesture.completed || gesture.failedAt !== undefined || gesture.selected === null) return;
+    gesture.drawing = false;
+    gesture.sloppy = this.gestureSloppy(gesture, gesture.selected);
+    this.resolveComboGesture(gesture, false, gesture.selected);
+  }
+
   /** completado (sale el golpe) o fallado; `nearest` = la figura elegida */
   resolveComboGesture(gesture: NonNullable<NonNullable<MatchScene['comboPause']>['gesture']>, ok: boolean, nearest: number) {
     gesture.selected = nearest;
@@ -374,7 +387,10 @@ export class ComboGesture {
         const release = gesture.kind === 'precision' ? COMBO.precisionReleaseMs : 0;
         // (usuario: "en la partida no vi las líneas al completar la figura") fuera del tutorial la pausa es de 3 s: si la completabas al final
         // quedaban < 0,5 s y se cortaba la línea que se acomoda a la figura y la mira. Ahora siempre queda el tiempo de esa animación, como en el tutorial
-        pause.remaining = release + Math.max(COMBO.gestureZoomTransitionMs, GESTURE_DONE_MS);
+        // (16-12-2026, usuario: "al completar una figura bien golpee rápido") ya no espera los 820 ms: la línea se acomoda, la mira se
+        // enciende y golpea (GESTURE_FAST_DONE_MS); la cámara sale en ese mismo tiempo (ComboCtl.beginQuickOut)
+        pause.remaining = release + GESTURE_FAST_DONE_MS;
+        this.m.comboCtl.beginQuickOut(pause, GESTURE_FAST_DONE_MS);
       }
       this.hideComboGestureTutorial();
       this.m.comboPause?.fx?.pulse(); // RESISTENCIA: pulso del escudo al completar la figura
@@ -502,13 +518,21 @@ export class ComboGesture {
     const now = this.m.time.now;
     const t = now - gesture.createdAt;
     this.placeComboGestureText();
+    // (16-12-2026) el "¡APUNTA Y DESLIZA!" del tutorial sale con las figuras, no encima de la cinemática de entrada
+    this.m.comboGestureTitle?.setVisible(t >= 0);
+    this.m.comboGestureSub?.setVisible(t >= 0);
     let hint: { x: number; y: number; layout: ReturnType<typeof shapeLayout> } | null = null;
     this.gestureFigs(gesture).forEach(({ cx, cy, layout }, i) => {
       const chosen = gesture.selected === i;
       // las que no elegiste se apagan apenas eliges una (con el primer toque)
       const otherAt = gesture.selected !== null && !chosen ? (gesture.chosenAt ?? gesture.completedAt) : undefined;
+      // (16-12-2026, usuario) las figuras salen una tras otra, cada una con su destello y su camino tenue (se ve qué figura es y cómo se
+      // recorre); el camino se apaga al elegir otra, al completar o al fallar
+      const ti = t - i * FIG_STAGGER_MS;
+      const guideOff = gesture.completedAt !== undefined || gesture.failedAt !== undefined || otherAt !== undefined;
+      drawGestureGuide(g, cx, cy, zoom, layout, color, ti, guideOff ? 0 : 1);
       drawGestureShape(g, cx, cy, zoom, layout, color, {
-        t,
+        t: ti,
         done: gesture.completedAt !== undefined && chosen ? now - gesture.completedAt : undefined,
         other: otherAt !== undefined ? (now - otherAt) * 1.6 : undefined,
         // (usuario) la figura elegida al soltar sin completar no se deshace: muestra acertados (verde) y fallados (rojo)
@@ -521,21 +545,21 @@ export class ComboGesture {
         },
       });
       // (usuario: "la mano en ambas figuras, así sabe que puede elegir") sin elegir, la mano va alternando por cada figura
-      const turn = gesture.selected === null ? Math.floor(Math.max(0, t - handStartMs(layout)) / GESTURE_HAND_TURN_MS) % gesture.targets.length : -1;
+      const turn = gesture.selected === null ? Math.floor(Math.max(0, t - FIG_STAGGER_MS - handStartMs(layout)) / GESTURE_HAND_TURN_MS) % gesture.targets.length : -1;
       if (hint === null && (gesture.selected === null ? i === turn : chosen)) hint = { x: cx, y: cy, layout };
     });
     const m = gesture.morph;
     if (m && gesture.completedAt !== undefined) {
       // completada: el trazo se ACOMODA a la figura perfecta, luego se une a la MIRA y la mira brilla
       const e = now - gesture.completedAt;
-      const MORPH_MS = 260;
-      const JOIN_MS = 200;
+      const MORPH_MS = 200; // (16-12-2026) más corto: el golpe sale a los GESTURE_FAST_DONE_MS
+      const JOIN_MS = 150;
       const mk = Phaser.Math.Easing.Cubic.InOut(Math.min(1, e / MORPH_MS));
       const aim = this.m.comboPause?.aim;
       // PRECISIÓN ya sin mira propia: el trazo se cierra sobre su propia figura (antes se unía a la mira)
       void aim;
       const target = { x: m.cx, y: m.cy };
-      const jk = Phaser.Math.Easing.Cubic.In(Math.min(1, Math.max(0, (e - MORPH_MS - 60) / JOIN_MS)));
+      const jk = Phaser.Math.Easing.Cubic.In(Math.min(1, Math.max(0, (e - MORPH_MS - 30) / JOIN_MS)));
       const pts = m.from.map((q, k) => {
         const px = q.x + (m.to[k].x - q.x) * mk;
         const py = q.y + (m.to[k].y - q.y) * mk;
@@ -546,7 +570,7 @@ export class ComboGesture {
         this.drawGestureLine(g, pts.slice(0, m.split), undefined, zoom, now, 1 - jk * 0.85);
         this.drawGestureLine(g, pts.slice(m.split), undefined, zoom, now, 1 - jk * 0.85);
       } else this.drawGestureLine(g, pts, undefined, zoom, now, 1 - jk * 0.85);
-      if (gesture.kind !== 'precision' && gesture.kind !== 'resistance') this.drawRainbowAim(g, target.x, target.y, zoom, now, Math.min(1, Math.max(0, (e - MORPH_MS) / 160)));
+      if (gesture.kind !== 'precision' && gesture.kind !== 'resistance') this.drawRainbowAim(g, target.x, target.y, zoom, now, Math.min(1, Math.max(0, (e - MORPH_MS + 60) / 140)));
     } else {
       // la LÍNEA del trazo (se va armando con el dedo): arcoíris de la estrella; se apaga al fallar
       for (const pts of [...gesture.oldStrokes, gesture.points]) this.drawGestureLine(g, pts, gesture.failedAt, zoom, now);

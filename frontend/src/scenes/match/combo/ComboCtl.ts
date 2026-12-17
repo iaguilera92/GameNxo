@@ -3,9 +3,11 @@
  * comboActivate), la pausa de 1 s del COMBO (startComboPause, tickComboPause, clearComboPause), el empuje tras el COMBO (armComboPush),
  * el sonido de AGILIDAD, el impacto y el nombre del COMBO (también los del rival) y comboReset. Movido tal cual desde MatchScene.ts.
  *       Además: la cinemática de AGILIDAD (startComboAgilityCine, comboAgilityContact, comboAgilityReach).
+ *       (16-12-2026) La CINEMÁTICA de entrada de tu COMBO con figura (startComboIntro: banda con el nombre y qué hace, COMBO_INTRO_MS antes
+ *       de las figuras), la ayuda mientras eliges (tickIntroHint) y la salida rápida de cámara al completar (beginQuickOut).
  * NO HACE: la figura del dedo y la mira de PRECISIÓN (ComboGesture.ts), la pantalla dividida (ComboSplit.ts), el COMBO del rival bot y
  * online (RemoteComboCtl.ts), el golpe del COMBO (playerHit / startComboAgilityCine siguen en la escena: rally).
- * ESTADO PROPIO (private): _comboArmed (se lee comboArmed; se arma en comboActivate y se gasta con disarmCombo), comboActivatedAt, comboWhiteToken, comboReadyBurstToken, comboReadyGlow, comboFullAt, comboAbsorbAt, comboNameAt.
+ * ESTADO PROPIO (private): introObjs, introHint, quickOut, _comboArmed (se lee comboArmed; se arma en comboActivate y se gasta con disarmCombo), comboActivatedAt, comboWhiteToken, comboReadyBurstToken, comboReadyGlow, comboFullAt, comboAbsorbAt, comboNameAt.
  * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): comboBlockHeld, comboResponseSoundPending, comboResistUntil.
  * Siguen en la escena (los leen golpes, tutorial y red): comboPause, playerCombo, comboGesture*, comboResistUntil…
  * ESCRIBE COMPARTIDO: m.comboPause, m.playerCombo, el empuje (zoneCtl.armZonePush), la cámara de la pausa, el realce y la interfaz por el
@@ -30,7 +32,8 @@ import { showMissionAlert } from '../../../fx/missionAlert';
 import { vibrate } from '../../../fx/timingFx';
 import { STAR_GLOW_MS } from '../../../fx/starPowerFx';
 import { sfx } from '../../../fx/sfx';
-import { COMBO_AGILITY_SFX_MIN_MS, COMBO_PUSH_MAX_MS, COMBO_PUSH_MIN_MS, LAT_C, clamp, COMBO_SPLIT, STRENGTH_COMBO, RIVAL_COMBO_SHOW_MS, RIVAL_PRECISION_ZOOM, RIVAL_SPIN_ZOOM, RIVAL_RESIST_ZOOM, COMBO_NAME_GAP_MS, SPIN_COMBO_ZOOM_K, PRECISION_CAM_DOWN, PRECISION_X_INSET, COMBO_ARMED_GLOW_MS } from '../constants';
+import { COMBO_AGILITY_SFX_MIN_MS, COMBO_PUSH_MAX_MS, COMBO_PUSH_MIN_MS, LAT_C, clamp, COMBO_SPLIT, STRENGTH_COMBO, RIVAL_COMBO_SHOW_MS, RIVAL_PRECISION_ZOOM, RIVAL_SPIN_ZOOM, RIVAL_RESIST_ZOOM, COMBO_NAME_GAP_MS, SPIN_COMBO_ZOOM_K, PRECISION_CAM_DOWN, PRECISION_X_INSET, COMBO_ARMED_GLOW_MS, COMBO_INTRO_MS } from '../constants';
+import { textStyle } from '../../../ui/theme';
 import { type Actor } from '../types';
 import { LUNGE_RECOVER, LUNGE_CONTACT_S } from '../../../config';
 import { comboMasteryMultiplier } from '../../../logic/Combo';
@@ -38,8 +41,26 @@ import { masteryLevel } from '../../../domain/characterPassives';
 import { P_X, AGILITY_COMBO_HOLD_MS, DEF_HOLD_MAX_Z } from '../constants';
 import { Y_MIN, Y_MAX } from '../lane';
 
+/** (16-12-2026, usuario) la cinemática de entrada de TU COMBO: qué hace cada pasiva (debajo de su nombre) */
+const INTRO_SUB: Record<string, string> = {
+  agility: 'SE LANZA A LA PELOTA',
+  strength: 'GOLPE CON TODA SU FUERZA',
+  precision: 'TIRO DIRECTO A LA ESQUINA',
+  spin: 'GOLPE CON CURVA',
+  resistance: 'ESCUDO QUE AGUANTA EL GOLPE',
+};
+
 export class ComboCtl {
   constructor(private readonly m: MatchScene) {}
+  /** (16-12-2026) la cinemática de entrada de tu COMBO (banda, nombre y qué hace) y la ayuda que queda mientras eliges figura */
+  private introObjs: Phaser.GameObjects.GameObject[] = [];
+  private introHint?: Phaser.GameObjects.Text;
+  /** figura completada: la cámara sale en `ms` (no en COMBO.gestureZoomTransitionMs) para que el golpe salga rápido */
+  private quickOut: { pause: object; ms: number } | null = null;
+  /** ComboGesture al completar la figura: la salida de la cámara (y de la pantalla dividida) dura `ms` */
+  beginQuickOut(pause: object, ms: number) {
+    this.quickOut = { pause, ms };
+  }
   private _comboBlockHeld = false;
   /** el sprite combo-block ya está puesto desde la pausa de RESISTENCIA (el impacto no lo vuelve a empezar) */
   get comboBlockHeld() { return this._comboBlockHeld; }
@@ -334,7 +355,7 @@ export class ComboCtl {
     const resistMine = actor === this.m.player && this.comboArmed === 'resistance';
     const passive = this.m.passiveFor(actor)?.id;
     const agilityDive = !precision && passive === 'agility';
-    const total = actor === this.m.player && this.comboArmed ? (this.m.tut.comboLesson() ? 10000 : COMBO.gesturePauseMs) : precision ? (actor === this.m.player ? COMBO.precisionPauseMs : RIVAL_COMBO_SHOW_MS) : resistMine ? COMBO.resistPauseMs : agilityDive ? (actor === this.m.player ? COMBO.agilityPauseMs : RIVAL_COMBO_SHOW_MS) : (passive === 'spin' || passive === 'resistance') && actor !== this.m.player ? RIVAL_COMBO_SHOW_MS : COMBO.pauseMs;
+    const total = actor === this.m.player && this.comboArmed ? (this.m.tut.comboLesson() ? 10000 : COMBO.gesturePauseMs) + COMBO_INTRO_MS : precision ? (actor === this.m.player ? COMBO.precisionPauseMs : RIVAL_COMBO_SHOW_MS) : resistMine ? COMBO.resistPauseMs : agilityDive ? (actor === this.m.player ? COMBO.agilityPauseMs : RIVAL_COMBO_SHOW_MS) : (passive === 'spin' || passive === 'resistance') && actor !== this.m.player ? RIVAL_COMBO_SHOW_MS : COMBO.pauseMs;
     const pause: NonNullable<MatchScene['comboPause']> = { actor, remaining: total, total, dim, fire };
     this.m.comboPause = pause;
     if (actor === this.m.player) this.m.comboGesturePerfect = false;
@@ -469,6 +490,8 @@ export class ComboCtl {
     }
     if (actor === this.m.player && this.comboArmed) {
       this.m.comboGestureCtl.createComboGesture(pause, this.comboArmed);
+      // (16-12-2026, usuario: "su cinemática al principio antes de que aparezcan las figuras") las figuras salen tras la entrada
+      if (pause.gesture) pause.gesture.createdAt += COMBO_INTRO_MS;
       // mientras deslizas la figura: sin marcador y sin el botón de cambiar personaje (pruebas del nivel 9)
       // el marcador se va SUAVE con la pantalla dividida (apocHideUi)
       // sin la franja de los controles: con el zoom de la pausa la
@@ -505,6 +528,7 @@ export class ComboCtl {
         pause.uiHidden = true;
       } else if (pause.gesture) this.m.comboSplitCtl.startComboSplit(pause);
     }
+    if (actor === this.m.player && pause.gesture) this.startComboIntro(pause);
     const tag = this.m.net2Ctl.net2Tag(actor);
     // la pausa real (3 s con el gesto) viaja con el aviso: antes el rival la suponía de 0,75 s (AGILIDAD) y la pelota seguía rodando en su pantalla mientras aquí estaba congelada
     if (tag) this.m.net?.sendAction('combo-pause', { ...tag, ms: Math.round(total) });
@@ -542,6 +566,8 @@ export class ComboCtl {
       this.m.tickGuideUiDim(!!this.m.guideDim?.visible);
     }
     this.m.comboGestureCtl.hideComboGestureTutorial();
+    this.clearComboIntro();
+    if (this.quickOut?.pause === pause) this.quickOut = null;
     for (const sp of pause?.frozen ?? []) if (sp.active && sp.anims?.isPaused) sp.anims.resume();
     if (releaseCharge) pause?.actor.ch.releaseComboCharge();
   }
@@ -559,7 +585,8 @@ export class ComboCtl {
     // vuelve a poner como corresponda)
     if (pause.actor === this.m.player && (aim || this.comboArmed === 'spin')) this.m.joy.setLocked(false);
     // EFECTO: el lado se elige con el joystick (o A / D) mientras dura la pausa; se queda con el último
-    if (!aim && pause.actor === this.m.player && this.comboArmed === 'spin') {
+    // (16-12-2026) con figura, el lado lo pone la figura (antes el joystick apretado lo cambiaba después de elegirla)
+    if (!aim && !pause.gesture && pause.actor === this.m.player && this.comboArmed === 'spin') {
       const dx = this.m.hitsCtl.manualInputVector().x;
       if (Math.abs(dx) > 0.3) this.m.comboSpinSide = dx < 0 ? -1 : 1;
     }
@@ -586,6 +613,9 @@ export class ComboCtl {
         : gesture?.completed && gesture.selected !== null ? gesture.targets[gesture.selected] : undefined;
     pause.remaining = Math.max(0, pause.remaining - deltaMs);
     const remaining = pause.remaining - (aim?.releaseAtRemaining ?? 0);
+    // figura completada: la salida de la cámara se comprime al tiempo que queda (el golpe sale rápido, sin saltos de zoom)
+    const qo = this.quickOut?.pause === pause ? this.quickOut : null;
+    const camLeft = qo ? remaining * (COMBO.gestureZoomTransitionMs / Math.max(1, qo.ms)) : remaining;
     pause.onProgress?.(1 - pause.remaining / pause.total);
     if (pause.zoomPlayer) {
       // se acerca en 0,3 s y se queda; al seguir el juego, la cámara normal lo suelta sola (slowCam baja en ~0,45 s)
@@ -593,12 +623,12 @@ export class ComboCtl {
       this.m.slowCtl.slowCamX = 0;
       this.m.slowCtl.slowmoCamera();
     }
-    if (pause.split) this.m.comboSplitCtl.tickComboSplit(pause, remaining);
+    if (pause.split) this.m.comboSplitCtl.tickComboSplit(pause, camLeft);
     else if (pause.cam) {
       // entra en 0,3 s y vuelve en los últimos 0,3 s (suave)
       const c = pause.cam;
       const transitionMs = COMBO.gestureZoomTransitionMs;
-      const raw = Math.min(1, (pause.total - pause.remaining) / transitionMs, Math.max(0, remaining) / transitionMs);
+      const raw = Math.min(1, (pause.total - pause.remaining) / transitionMs, Math.max(0, camLeft) / transitionMs);
       const k = raw * raw * (3 - 2 * raw);
       this.m.cameras.main.setZoom(c.zoom + (c.toZoom - c.zoom) * k).setScroll(c.x + (c.toX - c.x) * k, c.y + (c.toY - c.y) * k);
     }
@@ -613,6 +643,7 @@ export class ComboCtl {
       }
     }
     if (gesture) this.m.comboGestureCtl.drawComboGesture(gesture);
+    this.tickIntroHint(gesture, deltaMs);
     // tu personaje y la pelota siguen sobre el oscurecido toda la pausa: su pedido 'combo' dura hasta clearComboPause y
     // nadie más puede bajarlo (realce = el más alto)
     this.m.view.renderActorPose(pause.actor);
@@ -651,6 +682,8 @@ export class ComboCtl {
       if (pause.rivalG) this.m.remoteComboCtl.drawRivalSpin(pause); // la curva del EFECTO del rival
       return;
     }
+    // (16-12-2026, usuario) figura elegida y sin terminar al acabarse el tiempo: cuenta como fallada, así el golpe va a SU lado (más flojo)
+    this.m.comboGestureCtl.settleUnresolved(gesture);
     this.clearComboPause(false);
     this.m.comboGesturePerfect = gesture?.completed ?? true;
     // (usuario: "con lo que se alcanzó hacer bien sale la potencia y el efecto") 0..1: los círculos de la figura elegida que borraste (garabato = 0)
@@ -658,6 +691,71 @@ export class ComboCtl {
     this.m.comboNoFigure = !!gesture && gesture.selected === null;
     pause.fire(target);
     pause.actor.ch.releaseComboCharge();
+  }
+
+  /**
+   * (16-12-2026, usuario: "que tenga su cinemática al principio antes de que aparezcan las figuras; que sea precisa y muestre lo que debe
+   * hacer") TU COMBO con figura: una banda cruza la pantalla con el NOMBRE de la pasiva y QUÉ HACE (COMBO_INTRO_MS, mientras la cámara llega
+   * y tu personaje toma su pose); se va justo cuando salen las figuras. Después queda una ayuda corta (qué hacer) hasta que eliges figura.
+   */
+  private startComboIntro(pause: NonNullable<MatchScene['comboPause']>) {
+    this.clearComboIntro();
+    const kind = pause.gesture?.kind;
+    const passive = this.m.passiveFor(this.m.player);
+    if (!kind || !passive) return;
+    const W = this.m.scale.width;
+    const H = this.m.scale.height;
+    const cy = pause.split ? H * COMBO_SPLIT.topFrac * 0.5 : H * 0.34;
+    const D = 6085;
+    const bandH = 150;
+    const add = <T extends Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.ScrollFactor & Phaser.GameObjects.Components.Depth>(o: T, d: number) => {
+      o.setScrollFactor(0).setDepth(D + d);
+      this.introObjs.push(o);
+      return o;
+    };
+    const band = add(this.m.add.rectangle(W / 2, cy, W, bandH, 0x050a1c, 0.8), 0).setScale(1, 0);
+    const lines = [cy - bandH / 2, cy + bandH / 2].map((y) => add(this.m.add.rectangle(W / 2, y, W, 5, passive.color, 1), 0.1).setScale(0, 1));
+    const sweep = add(this.m.add.rectangle(-W * 0.25, cy, W * 0.3, bandH, 0xffffff, 0.2), 0.2).setBlendMode(Phaser.BlendModes.ADD);
+    const title = add(this.m.add.text(W / 2, cy - 20, `¡${passive.name}!`, { ...textStyle(72, passive.css), stroke: '#050a1c', strokeThickness: 10 }), 0.3).setOrigin(0.5).setAlpha(0).setScale(1.7);
+    const sub = add(this.m.add.text(W / 2, cy + 44, INTRO_SUB[kind] ?? 'COMBO', { ...textStyle(30, '#ffffff'), stroke: '#050a1c', strokeThickness: 6 }), 0.3).setOrigin(0.5).setAlpha(0);
+    this.m.tweens.add({ targets: band, scaleY: 1, duration: 150, ease: 'Cubic.easeOut' });
+    this.m.tweens.add({ targets: lines, scaleX: 1, duration: 240, ease: 'Cubic.easeOut' });
+    this.m.tweens.add({ targets: sweep, x: W * 1.25, duration: 520, delay: 110, ease: 'Quad.easeInOut' });
+    this.m.tweens.add({ targets: title, alpha: 1, scale: 1, duration: 260, delay: 60, ease: 'Back.easeOut' });
+    this.m.tweens.add({ targets: sub, alpha: 1, duration: 200, delay: 220 });
+    sfx(this.m, 'power-up', 0.35);
+    // se va justo cuando empiezan a salir las figuras
+    const objs = [...this.introObjs];
+    this.m.time.delayedCall(COMBO_INTRO_MS - 190, () => {
+      const alive = objs.filter((o) => o.active);
+      if (!alive.length) return;
+      this.m.tweens.add({ targets: alive, alpha: 0, duration: 190, ease: 'Quad.easeIn' });
+      this.m.tweens.add({ targets: band.active ? band : [], scaleY: 0, duration: 190, ease: 'Quad.easeIn' });
+    });
+    // la ayuda (fuera del tutorial: el nivel 9 trae su propio "¡APUNTA Y DESLIZA!")
+    if (!this.m.tut.comboLesson()) {
+      const hint = kind === 'resistance' ? 'RECORRE EL ESCUDO CON EL DEDO' : 'DESLIZA UNA FIGURA\nEL GOLPE VA A ESE LADO';
+      const hy = COMBO_SPLIT.titleY(H); // arriba: abajo (sin dividir) tapaba a tu personaje en la estirada
+      this.introHint = this.m.add.text(W / 2, hy, hint, { ...textStyle(30, '#ffffff'), align: 'center', stroke: '#050a1c', strokeThickness: 7 }).setOrigin(0.5).setScrollFactor(0).setDepth(D).setAlpha(0);
+    }
+  }
+  /** la ayuda aparece con las figuras y se va al elegir una (o al completar / fallar) */
+  private tickIntroHint(gesture: NonNullable<MatchScene['comboPause']>['gesture'], deltaMs: number) {
+    const h = this.introHint;
+    if (!h?.active) return;
+    const show = !!gesture && this.m.time.now >= gesture.createdAt && gesture.selected === null && !gesture.completed && gesture.failedAt === undefined;
+    const a = Phaser.Math.Clamp(h.alpha + (show ? 1 : -1) * (deltaMs / 180), 0, 1);
+    h.setAlpha(a);
+    if (show) h.setScale(1 + 0.04 * Math.sin(this.m.time.now / 160));
+  }
+  private clearComboIntro() {
+    for (const o of this.introObjs) {
+      this.m.tweens.killTweensOf(o);
+      o.destroy();
+    }
+    this.introObjs = [];
+    this.introHint?.destroy();
+    this.introHint = undefined;
   }
 
   comboWhitePulse() {

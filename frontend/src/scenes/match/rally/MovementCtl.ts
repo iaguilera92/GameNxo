@@ -6,7 +6,8 @@
  * ESTADO PROPIO (private): stunLockOn.
  * ESCRIBE COMPARTIDO: posición y animación de m.player y m.bot, m.motion, m.lastDir / lastDirAt / vertDir / vertSince, m.remateRecover,
  *          m.ai.speed (se cambia y se restaura dentro de la etapa), m.botDashFx, m.botDefTry, m.botRun / botRunTo, f.pl, f.bt, f.frozen.
- * LEE: m.phase, m.ball, m.zone, m.tut (ganchos), m.serveCtl, m.net / net2, m.duelFrozen, m.remate*, m.shot.dashHit, m.userDef.
+ * LEE: m.phase, m.ball, m.zone, m.tut (ganchos), m.serveCtl, m.net / net2, m.duelFrozen, m.remate*, m.shot.dashHit, m.userDef,
+ *      m.defHoldCtl.holds (pelota quieta del DEFENSIVO: el que golpeó no se mueve).
  * ETAPA del cuadro: 'jugador' (#11) y 'rival' (#12).
  * CASOS: usuario ✔ · rival bot ✔ · rival online ✔ (por red: netBotTick / net2Tick).
  */
@@ -33,6 +34,13 @@ export class MovementCtl {
     // --- jugador
     const pl = this.m.player;
     f.pl = pl;
+    // (16-12-2026, usuario) PELOTA QUIETA DEL DEFENSIVO: el rival retiene tu pelota con su DEFENSIVO → quedas quieto en tu cuadro hasta que la devuelve
+    if (this.m.defHoldCtl.holds(pl)) {
+      stopMotion(this.m.motion);
+      f.frozen = true;
+      this.m.chargeCtl.liveAbilityTick();
+      return;
+    }
     this.m.userDef.updateDashSprint(dt); // DASH sprint: el recorrido mueve al jugador (arranque / sprint / frenada)
     this.m.slowCtl.updateSlowDash(realDt); // TIEMPO LENTO: cámara lenta y zoom suave mientras corre
     this.m.userDef.updateShadowRun(dt); // SOMBRA: el clon corre al punto y al llegar cambias tu lugar con él
@@ -163,7 +171,11 @@ export class MovementCtl {
     else {
       // movimiento del rival: lo decide el cerebro (src/ai/BotBrain.ts); aquí solo se aplica
       // ZONA del rival: más rápido mientras dure (se restaura tras el paso)
+      // (16-12-2026, usuario) PELOTA QUIETA DEL DEFENSIVO: retienes su pelota con tu DEFENSIVO → el bot queda quieto en su cuadro hasta que la devuelves
+      if (this.m.defHoldCtl.holds(bt)) return;
       const aiSpeed = this.m.ai.speed;
+      // (16-12-2026) tu pelota llegará a la zona donde su DEFENSIVO la retiene: con él llega siempre (BotBrain: defHold / defReady)
+      const botHold = this.m.phase === 'rally' && this.m.lastHitter === 'player' && this.m.ball.s.vx > 0 && this.m.botDriver.botHoldReachable();
       if (this.m.zone.active('bot')) this.m.ai.speed = aiSpeed * ZONE.speedMult; // el atributo 'speed' es ahora DERRIBAR (empujón), no velocidad
     // tras su COMBO el rival vuelve a la T despacio: parte al 35 % de su velocidad y la recupera en BOT_COMBO_RECOVER_MS
     const comboSlow = this.m.botComboSlowUntil - this.m.time.now;
@@ -208,7 +220,9 @@ export class MovementCtl {
         // también en 2v2 (bots locales o del host) y para el DEFENSIVO
         // forzado contra tu ESPECIAL / SUPER SMASH: no antes de que la pelota pase la misma zona que el tuyo (DEF_HOLD_DEPTH). En 1v1 online el rival
         // es una persona: lo limita su propio teléfono (activateDash)
-        defReady: this.m.net && !this.m.doubles ? undefined : this.m.ball.s.x >= this.m.botDriver.botHoldZoneX(),
+        // (16-12-2026, usuario) una pelota que NO llegará a esa zona (cortita, bota dos veces antes): decide apenas pasa la red (si no, nunca lo usaba)
+        defReady: this.m.net && !this.m.doubles ? undefined : this.m.ball.s.x >= this.m.botDriver.botHoldZoneX() || (this.m.ball.s.x > NET_X && !botHold),
+        defHold: botHold,
         keepDash: !!heldTarget,
       });
       this.m.ai.speed = aiSpeed;
@@ -254,7 +268,7 @@ export class MovementCtl {
         }
         if (d.ghosts >= 3 || d.t > 1.4) this.m.botDashFx = null;
       }
-      if (!this.m.entering && !this.m.botPoseLocked) bt.ch.setMoving(mv.moving && !bt.vanished && !bt.remateLanding, mv.dirX);
+      if (!this.m.entering && !this.m.botPoseLocked) bt.ch.setMoving(mv.moving && !bt.vanished && !bt.remateLanding && !this.m.rivalAgilityCtl.posing(bt), mv.dirX); // AGILIDAD: su estirada manda
       this.m.botRun.on = false; // (lo vuelve a encender steerBotToBall mientras el guion lo lleve)
       if (this.m.lastHitter !== 'player') this.m.botRunTo = null; // ya golpeó (o no hay tu pelota en juego): el próximo cálculo es nuevo
       if (mv.readyToToss && !(this.m.guide === 'first' && this.m.score.played === 0)) this.m.serveFlow.beginToss(this.m.botPlan.kind);

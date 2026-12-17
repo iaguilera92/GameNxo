@@ -137,7 +137,7 @@ const MATCH_SCALE: Partial<Record<SheetId, { otherClips?: number; clips?: Record
   },
   'nxo-front': {
     otherClips: 1.06,
-    clips: { run: 1.03, walk: 1, 'walk-intro': 1, 'serve-bounce': 1, 'run-nr': 1.03 },
+    clips: { run: 1.2, walk: 1, 'walk-intro': 1, 'serve-bounce': 1, 'run-nr': 1.03 },
   },
   mai: { clips: { run: 1.15, runstop: 1.15, 'walk-intro': 1.16 } }, // (02-12-2026) run/runstop 1.04 -> 1.15: la gorra se veia ~12 % mas chica que en idle; // (02-12-2026) walk-intro medida ~14 % más chica que idle
   'mai-front': { clips: { smash: 1.06 } },

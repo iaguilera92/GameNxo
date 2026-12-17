@@ -96,7 +96,9 @@ export const AMBIENTES: Ambiente[] = [
   // (15-12-2026) DIAMANTE: estadio soleado exclusivo de los partidos de esa liga.
   // Diamante: público tipo sprite. Reservas para sprites propios: 2 asientos en la fila frontal,
   // separados (uno en el lado izquierdo y otro en el lado derecho); no se colocan juntos.
-  { key: 'ambiente-diamante', file: 'assets/ambientes/ambiente-diamante-publico.png', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, wallBottomY: 937, wallTopY: 827, fenceTopY: 937, surface: 'grass', sky: 0x4ca8f5, footer: 0x164a20, edges: { top: 0x4ca8f5, bottom: 0x164a20 }, coversControls: true },
+  // (16-12-2026) Sin valla sobre el muro: fenceTopY = wallTopY. Antes valía 937 (= wallBottomY), la valla medía 0 de alto
+  // (fenceZ = 0) y wallHit dejaba pasar "por encima" toda pelota: nunca rebotaba en la pared del fondo rival.
+  { key: 'ambiente-diamante', file: 'assets/ambientes/ambiente-diamante-publico.png', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, wallBottomY: 937, wallTopY: 827, fenceTopY: 827, surface: 'grass', sky: 0x4ca8f5, footer: 0x164a20, edges: { top: 0x4ca8f5, bottom: 0x164a20 }, coversControls: true },
   // (14-12-2026) AMBIENTES DE LIGA BRONCE: se eligen explícitamente desde Matchmaking, no entran al sorteo normal.
   // Las dos imágenes comparten la geometría: el pie de la valla está en y ~700 de sus 977 px lógicos.
   { key: 'ambiente-bronce', file: 'ambiente-bronce-club-alto-hd.webp', w: 977, h: 1930, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 0.94, wallBottomY: 700, wallTopY: 650, fenceTopY: 590, surface: 'hard', sky: 0x178de4, footer: 0x0642a7, edges: { top: 0x178de4, bottom: 0x0642a7 }, coversControls: true },

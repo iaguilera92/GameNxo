@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><base href="/"><title>Vista previa de ESPECIAL y DEFENSIVO</title>
+<style>
+html,body{margin:0;height:100%;background:#142824;font:14px sans-serif;color:#dfeee9}body{display:flex}
+#controls{flex:0 0 196px;box-sizing:border-box;padding:8px;display:flex;flex-direction:column;gap:4px;background:#0d1c19;border-right:1px solid #24443d;overflow-y:auto}
+#controls h3{margin:8px 0 2px;font-size:12px;color:#8fb9ad;text-transform:uppercase;letter-spacing:1px}
+button{padding:6px;width:100%}button.on{background:#f2c230;border-color:#fff3b0;font-weight:bold}
+.row{display:flex;gap:4px}.row button{flex:1}
+.combo{background:#1d3b6e;color:#fff;border:2px solid #8fc1ff;border-radius:6px;font-weight:bold}
+.rival{background:#6e1d2c;color:#fff;border:2px solid #ff9aa3;border-radius:6px;font-weight:bold}
+#info{font:12px/1.5 monospace;white-space:pre;background:#071210;padding:6px;border-radius:4px;min-height:120px}
+label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:#8fb9ad}select{width:100%;padding:4px}
+#stage{flex:1;min-width:0;height:100%}
+</style>
+<div id="controls">
+  <h3>Tus habilidades</h3>
+  <button id="pl-smash" class="combo">ESPECIAL</button>
+  <button id="pl-def" class="combo">DEFENSIVO</button>
+  <h3>Rival</h3>
+  <button id="rv-smash" class="rival">ESPECIAL (próximo golpe)</button>
+  <button id="rv-def" class="rival">DEFENSIVO (próxima pelota)</button>
+  <h3>Juego</h3>
+  <button id="auto">AUTO (juegas solo)</button>
+  <h3>Velocidad</h3>
+  <div class="row"><button data-speed="1">1×</button><button data-speed="0.5">½</button><button data-speed="0.25">¼</button><button data-speed="0.1">⅒</button></div>
+  <div class="row"><button id="pause">❚❚ Pausa</button><button id="step">Paso ▶</button></div>
+  <h3>Jugador</h3>
+  <label>Personaje<select id="pj"></select></label>
+  <label>ESPECIAL<select id="pj-smash"></select></label>
+  <label>DEFENSIVO<select id="pj-def"></select></label>
+  <h3>Rival</h3>
+  <label>Personaje<select id="rival"></select></label>
+  <label>ESPECIAL<select id="rv-smash-pow"></select></label>
+  <label>DEFENSIVO<select id="rv-def-pow"></select></label>
+  <button id="reload">Cambiar</button>
+  <h3>Estado</h3>
+  <div id="info"></div>
+</div>
+<div id="stage"></div>
+<script type="module" src="/tools/ability-preview.ts"></script>
+</html>

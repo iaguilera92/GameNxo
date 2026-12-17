@@ -411,7 +411,7 @@ export class UserDefensiveCtl {
     this.m.time.delayedCall((prep.f1 + prep.hold) * 1000, () => {
       if (!pl.vanished || this.m.phase !== 'rally') return void pl.ch.releaseRemate();
       pl.ch.rematePose(3);
-      defFx.superSmashTakeoff(this.m, pl.x, pl.y, pl.ch.depth);
+      defFx.superSmashTakeoff(this.m, pl.x, pl.y, pl.ch);
       fly();
     });
     return prep.f1 + prep.hold;

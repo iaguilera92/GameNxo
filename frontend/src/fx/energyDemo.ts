@@ -864,7 +864,7 @@ export class EnergyDemo {
     if (!this.jumped && t >= lift.t0) {
       this.jumped = true;
       if (!pl.rematePose(3) && !pl.remateJump()) pl.remateHold(); // despega con el cuadro 4
-      superSmashTakeoff(h.st, hop.from.x, hop.from.y, pl.depth); // (09-12-2026, usuario) el polvo y el sonido del salto del SUPER SMASH
+      superSmashTakeoff(h.st, hop.from.x, hop.from.y, pl); // (09-12-2026, usuario) el polvo y el sonido del salto del SUPER SMASH
     }
     const spinAt = hop.spinAt;
     if (t >= spinAt) {

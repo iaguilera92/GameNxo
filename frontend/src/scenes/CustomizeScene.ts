@@ -55,7 +55,7 @@ import { RARITY_STYLE } from '../ui/rarity';
 import { slideAlert } from '../ui/slideAlert';
 import { elementTexture } from '../ui/AbilityButton';
 import { CHARGE_FX, type ChargeFxId, chargeFxOf, chargeFxOwned } from '../domain/chargeFx';
-import { chargePreview, queueChargeFxArt } from '../fx/chargeFx';
+import { chargeFxReady, chargePreview, queueChargeFxArt } from '../fx/chargeFx';
 import { INFERNO } from '../logic/InfernoDrive';
 import { ZONE } from '../logic/Zone';
 import { ZONE_SKINS, ZONE_SKIN_IDS, type ZoneSkinDef, type ZoneSkinId, equipZoneSkin, zoneSkinOf, zoneSkinOwned } from '../domain/zoneSkins';
@@ -273,7 +273,6 @@ export class CustomizeScene extends Phaser.Scene {
     queueApocalipsisArt(this.load, true); // (13-12-2026) el meteorito de la ULTI APOCALIPSIS (su icono)
     // sonidos del partido que usan las demostraciones del ESPECIAL y la ULTI (fx/powerDemo.ts): carga, golpe y golpe de la ULTI
     for (const [k, file] of [['cargando', 'mp3/cargando.mp3'], ['inferno-hit', 'mp3/inferno.mp3'], ['golpe-fuerte', 'mp3/golpe-fuerte.mp3']] as const) if (!this.cache.audio.exists(k)) this.load.audio(k, file);
-    queueChargeFxArt(this.load, ['fire', 'energy', 'hielo', 'light', 'wild', 'glitch', 'tulip', 'shadow', 'luz', 'time', 'pulso', 'volcan', 'galaxia', 'arena']); // aros de carga (vista previa del diálogo CARGANDO GOLPE)
   }
 
   create(data?: { characterChanged?: boolean }) {
@@ -2160,6 +2159,18 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
   /** CARGANDO GOLPE: televisión con el efecto de carga elegido y los disponibles (clásico, fuego, energía, tulipán y rayo). */
   private openChargeDialog() {
     if (this.guideDone) return; // (27-11-2026, usuario) tras equipar en la guía: solo VOLVER AL MENÚ
+    // (17-12-2026, rendimiento) Las hojas de los aros pesan bastante y solo se usan en este diálogo.
+    // No bloqueamos la entrada a PERSONALIZAR cargándolas todas en preload; se piden justo al abrirlo.
+    const chargeIds: ChargeFxId[] = ['fire', 'energy', 'hielo', 'light', 'wild', 'glitch', 'tulip', 'shadow', 'luz', 'time', 'pulso', 'volcan', 'galaxia', 'arena'];
+    queueChargeFxArt(this.load, chargeIds);
+    if (chargeIds.some((id) => !chargeFxReady(this, id))) {
+      const openAfterLoad = () => {
+        if (this.sys.isActive()) this.openChargeDialog();
+      };
+      this.load.once(Phaser.Loader.Events.COMPLETE, openAfterLoad);
+      if (!this.load.isLoading()) this.load.start();
+      return;
+    }
     const p = getPlayer();
     const skin = p.equipped.skin;
     const cur = chargeFxOf(p.equipped.charge, skin);

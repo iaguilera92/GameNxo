@@ -414,7 +414,11 @@ export class HitFxCtl {
     // después de que la pelota se levanta (dibujada bajo los personajes y la pelota, sobre la cancha)
     const mark = this.m.add.ellipse(p.sx, p.sy, 22 * p.s, 9 * p.s, 0x000000, 0.42).setDepth(1);
     this.m.tweens.add({ targets: mark, alpha: 0, scaleX: 1.15, delay: 1000, duration: 350, ease: 'Quad.easeIn', onComplete: () => mark.destroy() });
-    if (bounceImpactFx(this.m, p.sx, p.sy, p.s)) return; // (rebote-suelo) sprite; sin la hoja, el aro de siempre
+    // (17-12-2026, usuario) el golpe de un COMBO (cualquier pasiva) al botar en la cancha del RIVAL de quien la golpeó: el polvo del bote al DOBLE
+    const hitter = this.m.lastHitter;
+    const rivalCourt = hitter === 'player' ? x > NET_X : hitter ? x < NET_X : false;
+    const big = this.m.ball.comboShot && rivalCourt ? 2 : 1;
+    if (bounceImpactFx(this.m, p.sx, p.sy, p.s, 2, big)) return; // (rebote-suelo) sprite; sin la hoja, el aro de siempre
     const e = this.m.add.ellipse(p.sx, p.sy, 20 * p.s, 8 * p.s, 0xffffff, 0.5).setDepth(1);
     this.m.tweens.add({ targets: e, scaleX: 2.6, scaleY: 2.6, alpha: 0, duration: 300, onComplete: () => e.destroy() });
   }

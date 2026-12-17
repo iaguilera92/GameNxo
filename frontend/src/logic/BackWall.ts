@@ -34,9 +34,15 @@ export interface WallGeom {
   fenceRestitution?: number;
 }
 
-/** La playa del Caribe no tiene muro: la pelota continúa hacia el mar. */
+/**
+ * La playa del Caribe no tiene muro: la pelota continúa hacia el mar.
+ * El estadio Diamante tiene un muro macizo con las gradas encima y sin valla: nada pasa por encima. Sin esto, una pelota más alta
+ * que el muro cruzaba el plano, caía detrás y se dibujaba sobre el muro, como pegada a él.
+ */
 export function wallForAmbiente(ambiente: string | null, wall: WallGeom): WallGeom | null {
-  return ambiente === 'ambiente-3' ? null : wall;
+  if (ambiente === 'ambiente-3') return null;
+  if (ambiente === 'ambiente-diamante') return { ...wall, padZ: Infinity, fenceZ: Infinity };
+  return wall;
 }
 
 interface BallLike {

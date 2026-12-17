@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><base href="/"><title>Vista previa de ambiente</title>
+<style>html,body{margin:0;height:100%;background:#142824;font:14px sans-serif}body{display:flex}canvas{display:block}#controls{flex:0 0 166px;box-sizing:border-box;padding:8px;display:flex;flex-direction:column;gap:4px;background:#0d1c19;border-right:1px solid #24443d}#stage{flex:1;min-width:0;height:100%}button{padding:6px;width:150px}#zoom{background:#1d3b6e;color:#fff;border:2px solid #8fc1ff;border-radius:6px;font-weight:bold}#zoom.on{background:#f2c230;color:#1d2a10;border-color:#fff3b0}#pan{display:flex;gap:4px;width:150px}#pan button{flex:1;width:auto;font-size:16px}#pan button:disabled{opacity:0.4}</style>
+<div id="controls"><button id="pl-fondo">Jugador al fondo</button><button id="pl-red">Jugador a la red</button><button id="rv-fondo">Rival al fondo</button><button id="rv-red">Rival a la red</button><button id="zoom">&#x26F6; Zoom</button><div id="pan"><button data-pan="-1" title="Mover a la izquierda">&#x25C0;</button><button data-pan="1" title="Mover a la derecha">&#x25B6;</button></div></div>
+<div id="stage"></div>
+<script type="module" src="/tools/ambiente-full-preview.ts"></script>
+</html>

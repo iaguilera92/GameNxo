@@ -27,8 +27,11 @@ class Preview extends Phaser.Scene {
     // Misma cancha que el partido (imagen, pasto y líneas de dobles e individuales): drawCourtView de view/CourtView.ts.
     const drawn = drawCourtView(this, AMB);
     if (!drawn) throw new Error('No cargó el ambiente Diamante');
-    // Misma cámara que MatchScene (layout): centrada en horizontal y con VIEW.CAM_ZOOM (0,85); sin esto se veía más cerca y cortada.
-    this.cameras.main.setScroll((VIEW.W - this.scale.width) / 2, 0).setZoom(VIEW.CAM_ZOOM);
+    // (17-12-2026, usuario) se ve la imagen COMPLETA del ambiente: la cámara la encuadra entera (en el partido se ve solo su centro).
+    const im = drawn.img;
+    const iw = im.w; // ya en px de mundo (amb.w × s)
+    const ih = im.h;
+    this.cameras.main.setZoom(Math.min(this.scale.width / iw, this.scale.height / ih)).centerOn(im.left + iw / 2, im.top + ih / 2);
     // La red con los mismos datos que MatchView.ts (malla, cinta, postes y sombra).
     const P = (x: number, y: number, z = 0) => { const p = project(x, y, z); return new Phaser.Math.Vector2(p.sx, p.sy); };
     new NetView(this, P, NET_X, COURT.top - ALLEY - NET_OVERHANG, COURT.bottom + ALLEY + NET_OVERHANG, NET_HEIGHT, P(NET_X, (COURT.top + COURT.bottom) / 2).y);
@@ -54,5 +57,6 @@ class Preview extends Phaser.Scene {
   }
 }
 
-// EXPAND, como el juego (main.ts): mínimo 720 × 1280 y se alarga con la forma de la ventana (un teléfono alto muestra más ambiente).
-new Phaser.Game({ type: Phaser.AUTO, parent: document.body, backgroundColor: '#145a24', scale: { mode: Phaser.Scale.EXPAND, autoCenter: Phaser.Scale.CENTER_BOTH, width: VIEW.W, height: VIEW.H }, scene: Preview });
+// (17-12-2026, usuario) FIT con la forma de la imagen del ambiente (977 × 1930): con EXPAND, una ventana ancha de PC mostraba las copias
+// espejadas que CourtView pone a los costados (lados duplicados). Así se ve la imagen entera y nada más.
+new Phaser.Game({ type: Phaser.AUTO, parent: document.body, backgroundColor: '#145a24', scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, width: VIEW.W, height: Math.round(VIEW.W * 1930 / 977) }, scene: Preview });

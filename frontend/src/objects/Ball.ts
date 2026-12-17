@@ -29,6 +29,37 @@ export interface BallState {
    */
   back?: number;
   backBounced?: boolean;
+  /**
+   * (17-12-2026, usuario) golpe del COMBO de AGILIDAD aplanado (aimNoLob): si roza la cinta NO se queda en la red, pasa ROZÁNDOLA y sigue con
+   * su impulso (un poco más lenta). Se borra con el golpe siguiente (aimShot).
+   */
+  cord?: boolean;
+}
+
+/** (17-12-2026, usuario) altura máxima del golpe del COMBO de AGILIDAD: como mucho la de un golpe normal (~110), nunca un globo */
+export const NO_LOB_APEX = 130;
+/**
+ * (17-12-2026, usuario: "no debe salir globo con el COMBO de AGILIDAD, como máximo un golpe normal; mejor que toque la red y siga") apunta
+ * como aimShot y, si el arco pasa de NO_LOB_APEX (pegado a la red, aimShot alarga el vuelo hasta pasar la cinta), apunta sin alargarlo
+ * (vuelo directo) y marca `cord`: si roza la cinta, pasa y sigue. Para el jugador y el rival.
+ */
+/** (17-12-2026) ¿el vuelo que sale ahora pasa sobre la cinta? (sin red por delante, o ya pasada: true) */
+export function clearsNet(s: BallState): boolean {
+  if (!s.vx || (NET_X - s.x) / s.vx <= 0) return true;
+  const t = (NET_X - s.x) / s.vx;
+  const y = s.y + s.vy * t + 0.5 * (s.ay ?? 0) * t * t;
+  const z = s.z + s.vz * t - 0.5 * (s.g ?? GRAVITY) * t * t;
+  return z >= netTapeHeight(y) + NET_BALL_CLEARANCE;
+}
+
+/** punto más alto del vuelo que sale ahora */
+export const apexOf = (s: BallState) => s.z + (s.vz > 0 ? (s.vz * s.vz) / (2 * (s.g ?? GRAVITY)) : 0);
+
+export function aimNoLob(s: BallState, tx: number, ty: number, speed: number, netMargin = 18): void {
+  aimShot(s, tx, ty, speed, netMargin);
+  if (apexOf(s) <= NO_LOB_APEX) return;
+  aimShot(s, tx, ty, speed, netMargin, 1);
+  s.cord = true;
 }
 
 /** DROP SHOT 0: velocidad horizontal de la vuelta y altura con la que vuelve a pasar sobre la red */
@@ -100,7 +131,13 @@ export function stepBall(s: BallState, dt: number, crossing?: NetCrossing): Ball
     const rolling = prevZ <= 0 && vz0 <= 0;
     if (y >= NET_Y_MIN && y <= NET_Y_MAX && (z >= 0 || rolling)) {
       const clearance = Math.max(0, z) - netTapeHeight(y) - NET_BALL_CLEARANCE;
-      if (clearance < 0) {
+      if (clearance < 0 && s.cord) {
+        // golpe aplanado del COMBO de AGILIDAD: roza la cinta y sigue (sobre la cinta, un poco más lenta y algo hacia arriba)
+        s.cord = undefined;
+        s.z = Math.max(s.z, netTapeHeight(y) + NET_BALL_CLEARANCE + 2);
+        s.vx *= 0.8;
+        s.vz = Math.max(s.vz, 60);
+      } else if (clearance < 0) {
         s.x = NET_X - Math.sign(s.vx) * 6;
         s.y = y;
         s.z = Math.max(0, z);
@@ -216,6 +253,7 @@ export function aimShot(from: BallState, tx: number, ty: number, speed: number, 
   from.g = undefined;
   from.back = undefined;
   from.backBounced = undefined;
+  from.cord = undefined;
   from.vx = dx / T;
   from.vy = dy / T;
   from.vz = (0.5 * GRAVITY * T * T - from.z) / T;
@@ -418,6 +456,10 @@ export class Ball {
 
   get comboSpinActive() {
     return this.comboSpinDirection !== 0;
+  }
+  /** (17-12-2026) ¿esta pelota es el golpe de un COMBO (cualquier pasiva)? Hasta el próximo golpe */
+  get comboShot() {
+    return this.comboTrail !== null || this.comboSpinActive || this.comboStrength || this.comboPrecision;
   }
 
   /** (25-11-2026) se suma a la profundidad del dibujo (nivel 1: la pelota por encima del oscurecido de la guía) */
@@ -667,7 +709,7 @@ export class Ball {
     const spinDir = this.comboSpinDirection || Math.sign(this.s.vx || 1);
     // (02-12-2026, usuario: "que gire bastante") COMBO de EFECTO: giro fijo y rápido que SE VE (a 56 rad/s, ~1 rad por cuadro, el ojo lo leía lento
     // o al revés)
-    const spinSpeed = this.comboSpinActive ? 26 : Math.min(v, 1600) / 70;
+    const spinSpeed = this.comboSpinActive ? 34 : Math.min(v, 1600) / 70; // (17-12-2026, usuario: "que gire un poco más") 34 (antes 26)
     this.felt.rotation += (spinDir * spinSpeed + this.spinExtra) * dt;
     if (this.comboSpinActive) this.drawComboSpin();
     if (this.spinServeOrbit) {

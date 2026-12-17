@@ -28,15 +28,15 @@
     "dash": {
       "file": "dash.webp",
       "frames": 8,
-      "fps": 18,
+      "fps": 12,
       "loop": true,
       "cell": {
-        "w": 164,
-        "h": 194
+        "w": 152,
+        "h": 160
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97938
+        "y": 0.975
       }
     },
     "defeat": {
@@ -216,12 +216,12 @@
       "loop": false,
       "impact": 4,
       "cell": {
-        "w": 142,
-        "h": 171
+        "w": 150,
+        "h": 160
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97661
+        "y": 0.975
       }
     },
     "dropshot": {
@@ -316,11 +316,11 @@
       "loop": false,
       "cell": {
         "w": 130,
-        "h": 190
+        "h": 191
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97895
+        "y": 0.97906
       }
     },
     "combo-agility": {

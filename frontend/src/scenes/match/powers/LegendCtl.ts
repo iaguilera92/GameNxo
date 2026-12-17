@@ -214,12 +214,12 @@ export class LegendCtl {
     this.m.energyCine.drawOrbs(e / ENERGY_MATCH_K, of);
     this.legendZoneFrame(run, dt);
   }
-  /** Enciende la ZONA del que la lanza (su ESTILO DE ZONA: rayo de los ojos + aura) con el aura más fuerte. */
+  /** Enciende la ZONA del que la lanza (su ESTILO DE ZONA: rayo de los ojos + aura; con la Zona por defecto, sin rayo) con el aura más fuerte. */
   private legendZoneOn(run: LegendRun) {
     const side: ZoneSide = run.att;
     const fx = this.m.zoneCtl.zoneFx[side];
     run.zoneWas = !!fx?.active;
-    if (fx && !fx.active) fx.start();
+    this.m.zoneCtl.startZoneEye(side);
     const aura = side === 'player' ? this.m.aura : this.m.botAura;
     run.auraWas = !!aura?.active;
     if (aura && !aura.active) aura.start(this.m.zoneCtl.zoneLook[side].aura, true); // también la ELÉCTRICA (que no trae aura): la LEGENDARIA sí la enciende
@@ -247,7 +247,7 @@ export class LegendCtl {
     if (run.power === 'helicopter' && run.helicopterSpin) {
       const look = this.m.zoneCtl.zoneLook[side];
       if (aura && !aura.active && (run.auraWas || (inZone && !look.noAura))) aura.start(look.aura);
-      if (fx && !fx.active && (run.zoneWas || inZone)) fx.start();
+      if (run.zoneWas || inZone) this.m.zoneCtl.startZoneEye(side);
     }
   }
   /** Fin de la carga: empieza el peloteo automático (el partido sigue congelado: lo mueve tickLegend). */
@@ -453,7 +453,7 @@ export class LegendCtl {
       this.m.energyCine.hideCharge();
       const takeoff = this.legendLocal(run, hop.from, { ...hop.from });
       // el salto con el polvo (y sonido) del SUPER SMASH
-      defFx.superSmashTakeoff(this.m, takeoff.x, takeoff.y, actor.ch.depth);
+      defFx.superSmashTakeoff(this.m, takeoff.x, takeoff.y, actor.ch);
     }
     const spinT = t - hop.spinAt;
     if (spinT < 0) return false;
@@ -771,9 +771,13 @@ export class LegendCtl {
         run.helicopterLightning?.destroy();
         run.heliRing?.destroy();
         run.heliRing = undefined;
-        if (!A.lift || landingMs <= HELICOPTER_GUARD_LEAD_MS || !run.helicopterCustom) A.ch.setHelicopterFrame();
+        const settleNow = !A.lift || landingMs <= HELICOPTER_GUARD_LEAD_MS || !run.helicopterCustom;
+        if (settleNow) A.ch.setHelicopterFrame();
         A.ch.setCharging(false);
         A.ch.releaseRemate();
+        // igual que EN ACCIÓN (tienda): sin tornado el personaje queda en reposo. El golpe final real (usuario) o el del rival online dejan el swing / la pose
+        // congelada detrás del dibujo del tornado: al descubrirlo, caía con el cuadro de ese golpe en vez del de reposo
+        if (settleNow && A.lift) A.ch.resetPose();
         if (run.helicopterRigSx !== undefined) A.ch.rig.scaleX = run.helicopterRigSx; // (se cortó en pleno giro sin hoja)
         const f = run.camFrom;
         if (f) this.m.cameras.main.setZoom(f.zoom).setScroll(f.x, f.y); // la cámara vuelve a donde estaba
@@ -806,11 +810,15 @@ export class LegendCtl {
         this.m.tweens.killTweensOf(A);
         const descentMs = landingMs || 200;
         const guardProgress = 1 - HELICOPTER_GUARD_LEAD_MS / descentMs;
+        let settled = false;
         const keepTornadoPose = landingMs > HELICOPTER_GUARD_LEAD_MS && run.helicopterCustom;
         this.m.tweens.add({
           targets: A, lift: 0, duration: descentMs, ease: landingMs ? 'Linear' : 'Quad.easeIn',
           onUpdate: keepTornadoPose ? (tween) => {
-            if (tween.progress >= guardProgress) A.ch.setHelicopterFrame();
+            if (tween.progress >= guardProgress && !settled) {
+              settled = true;
+              A.ch.resetPose(); // quita el tornado y deja el reposo (como EN ACCIÓN): sin el cuadro del golpe final
+            }
           } : undefined,
           onComplete: () => {
             if (keepTornadoPose) A.ch.setHelicopterFrame();

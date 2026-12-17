@@ -63,7 +63,7 @@ export class PowerLift {
         if (!apoc) this.m.legendCtl.tornadoSndStart(); // empieza el tornado (el que la lanza: tú, o el rival online en tu pantalla); termina con el golpe final
         else {
           // APOCALIPSIS: despega con el polvo del SUPER SMASH (sin tornado ni su sonido)
-          defFx.superSmashTakeoff(this.m, A.x, A.y, A.ch.depth); // (en la cancha, como el salto del TORNADO)
+          defFx.superSmashTakeoff(this.m, A.x, A.y, A.ch); // (en la cancha, como el salto del TORNADO)
           // (sin el círculo: brilla con la estrella roja, que ya empezó agachado; aquí solo si no hubo cuadro de agacharse)
           if (!run.apocStar) {
             const finT0 = run.plan.shots[run.plan.shots.length - 1].t0;

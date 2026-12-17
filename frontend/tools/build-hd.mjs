@@ -351,6 +351,11 @@ function hdFile(clip) {
     const lateral = srcImg(`${FID}-movimientos-11`);
     if (lateral) return lateral;
   }
+  // (17-12-2026, usuario) NXO rival: `movimientos-6` ya no aplica; el DASH sale de `nxo-rival-movimientos-2` (la misma hoja de la carrera)
+  if (clip === 'dash' && ID === 'nxo-front') {
+    const run2 = srcImg(`${FID}-movimientos-2`);
+    if (run2) return run2;
+  }
   for (const [sheet, rows] of Object.entries(ROWS_NXO)) {
     const made = [...(PREPEND[sheet] ?? []), ...Object.keys(rows).sort((a, b) => a - b).map((r) => rows[r]).filter((c) => !SKIP.has(c) && !MOVED.has(c)), ...(APPEND[sheet] ?? [])];
     const n = made.indexOf(clip) + 1;
@@ -359,6 +364,11 @@ function hdFile(clip) {
       if (f) return f;
     }
   }
+  // (17-12-2026, usuario) hojas con el nombre del paquete, sin copias en las carpetas: `<pack>-golpes-11` = backhand-power-alt (todos los
+  // personajes, jugador y rival) y `nxo-combo-agilidad` = combo-agility (solo NXO rival). Si no existen, se lee `<clip>.png` como antes.
+  const own = clip === 'backhand-power-alt' ? `${FID}-golpes-11` : clip === 'combo-agility' && ID === 'nxo-front' ? 'nxo-combo-agilidad' : null;
+  const named = own ? srcImg(own) : null;
+  if (named) return named;
   return srcImg(clip);
 }
 

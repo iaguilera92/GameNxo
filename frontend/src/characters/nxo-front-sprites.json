@@ -21,27 +21,27 @@
       "loop": true,
       "scale": 1,
       "cell": {
-        "w": 122,
-        "h": 197
+        "w": 128,
+        "h": 199
       },
       "origin": {
         "x": 0.5,
-        "y": 0.9797
+        "y": 0.9799
       }
     },
     "run": {
       "file": "run.webp",
       "frames": 8,
-      "fps": 14,
+      "fps": 12,
       "loop": true,
       "scale": 1,
       "cell": {
-        "w": 164,
-        "h": 167
+        "w": 152,
+        "h": 160
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97605
+        "y": 0.975
       }
     },
     "runstop": {
@@ -52,11 +52,11 @@
       "scale": 1,
       "cell": {
         "w": 158,
-        "h": 180
+        "h": 181
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97778
+        "y": 0.9779
       }
     },
     "forehand": {
@@ -67,12 +67,12 @@
       "impact": 5,
       "scale": 1,
       "cell": {
-        "w": 160,
-        "h": 185
+        "w": 138,
+        "h": 157
       },
       "origin": {
         "x": 0.5,
-        "y": 0.97838
+        "y": 0.97452
       }
     },
     "backhand": {
@@ -110,7 +110,7 @@
     "smash": {
       "file": "smash.webp",
       "frames": 8,
-      "fps": 14,
+      "fps": 12,
       "loop": false,
       "impact": 4,
       "scale": 1,

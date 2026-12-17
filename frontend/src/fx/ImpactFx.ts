@@ -233,11 +233,12 @@ export function queueBounceFx(load: Phaser.Loader.LoaderPlugin) {
 }
 
 /** Rebote en (x, y) de pantalla; `persp` = project().s. false si falta la hoja (la escena dibuja el aro de siempre). */
-export function bounceImpactFx(scene: Phaser.Scene, x: number, y: number, persp: number, depth = 2): boolean {
+/** `big`: (17-12-2026) multiplica el tamaño (bote del golpe de un COMBO en la cancha rival: el doble) */
+export function bounceImpactFx(scene: Phaser.Scene, x: number, y: number, persp: number, depth = 2, big = 1): boolean {
   if (!scene.textures.exists(BOUNCE_FX.key)) return false;
   const anim = `${BOUNCE_FX.key}-play`;
   if (!scene.anims.exists(anim)) scene.anims.create({ key: anim, frames: scene.anims.generateFrameNumbers(BOUNCE_FX.key, { start: 0, end: BOUNCE_FX.frames - 1 }), frameRate: BOUNCE_FX.fps, repeat: 0 });
-  const k = BOUNCE_FX.scale * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1);
+  const k = BOUNCE_FX.scale * Phaser.Math.Clamp(persp / 1.45, 0.5, 1.1) * big;
   const sp = scene.add.sprite(x, y, BOUNCE_FX.key, 0).setOrigin(0.5, BOUNCE_FX.groundY).setDepth(depth).setScale(k).setBlendMode(Phaser.BlendModes.ADD);
   sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sp.destroy());
   sp.play(anim);

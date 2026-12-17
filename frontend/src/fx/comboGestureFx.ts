@@ -66,7 +66,7 @@ export function shapeLayout(shape: GestureShape, big = false, ringPx?: number): 
     return make([[top, { x: h * 1.05, y: h * 0.8 }, { x: -h * 1.05, y: h * 0.8 }, top]]);
   }
   if (shape === 'square') {
-    const a = 44;
+    const a = 44 * 1.05; // (17-12-2026, usuario) un 5 % más grande
     return make([[{ x: -a, y: -a }, { x: a, y: -a }, { x: a, y: a }, { x: -a, y: a }, { x: -a, y: -a }]]);
   }
   if (shape === 'v') {

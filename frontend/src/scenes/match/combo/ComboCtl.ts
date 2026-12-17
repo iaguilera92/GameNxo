@@ -481,10 +481,11 @@ export class ComboCtl {
       // PRECISIÓN del RIVAL: la cámara se acerca un poco encuadrando al rival y tu cancha; la mira la dibuja drawRivalAim
       if (actor !== this.m.player && !this.m.doubles) {
         const cam = this.m.cameras.main;
+        // (17-12-2026, usuario: "no puede quedar la cancha fuera, hay que ver las zonas donde apunta") encuadra al rival Y tus 4 zonas, con menos zoom
         const pts = [...targets.map((t) => this.m.P(t.x, t.y)), this.m.P(actor.x, actor.y), this.m.headPos(actor)];
         const minX = Math.min(...pts.map((q) => q.x)), maxX = Math.max(...pts.map((q) => q.x));
         const minY = Math.min(...pts.map((q) => q.y)), maxY = Math.max(...pts.map((q) => q.y));
-        const toZoom = clamp(Math.min(cam.width / (maxX - minX + 160), cam.height / (maxY - minY + 200)), cam.zoom, cam.zoom * RIVAL_PRECISION_ZOOM);
+        const toZoom = clamp(Math.min(cam.width / (maxX - minX + 200), cam.height / (maxY - minY + 240)), cam.zoom, cam.zoom * RIVAL_PRECISION_ZOOM);
         pause.cam = { zoom: cam.zoom, x: cam.scrollX, y: cam.scrollY, toZoom, toX: (minX + maxX) / 2 - cam.width / 2, toY: (minY + maxY) / 2 - cam.height / 2 };
       }
     }

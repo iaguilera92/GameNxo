@@ -78,7 +78,7 @@ export class NetRemotePowersCtl {
     const t0 = performance.now();
     const takeoff = () => {
       if (a.remoteRemate !== motion || motion.ended) return;
-      defFx.superSmashTakeoff(this.m, a.x, a.y, a.ch.depth);
+      defFx.superSmashTakeoff(this.m, a.x, a.y, a.ch);
       const left = duration * REMATE.contactAt * 1000 - (performance.now() - t0) * this.m.slowMo;
       motion.rise = this.m.tweens.add({
         targets: a, lift: top,
@@ -223,7 +223,7 @@ export class NetRemotePowersCtl {
     } else if (kind === 'wings') {
       // ALAS DE FUEGO del rival: despegue de fuego y sus alas durante el vuelo
       wingsTakeoff(this.m, bt.x, bt.y);
-      defFx.superSmashTakeoff(this.m, bt.x, bt.y, bt.ch.depth); // el polvo del SUPER SMASH al despegar (como en su teléfono)
+      defFx.superSmashTakeoff(this.m, bt.x, bt.y, bt.ch); // el polvo del SUPER SMASH al despegar (como en su teléfono)
       fly.jump = { f: 0 }; // con los cuadros del salto del SUPER SMASH (su sonido: superSmashTakeoff)
       fly.wings = attachFireWings(this.m, bt.ch, dur * 1000 + 80);
       this.m.popText(h.x, h.y - 10, 'DEFENSIVO', '#ffb35a', 26);
@@ -237,7 +237,7 @@ export class NetRemotePowersCtl {
         fly.t = -prepS;
       } else {
         meteorTakeoff(this.m, bt.x, bt.y);
-        defFx.superSmashTakeoff(this.m, bt.x, bt.y, bt.ch.depth);
+        defFx.superSmashTakeoff(this.m, bt.x, bt.y, bt.ch);
       }
       this.m.popText(h.x, h.y - 10, 'DEFENSIVO', '#ff9a4a', 26);
     } else {
@@ -333,7 +333,7 @@ export class NetRemotePowersCtl {
       }
       f.prep = undefined;
       meteorTakeoff(this.m, bt.x, bt.y);
-      defFx.superSmashTakeoff(this.m, bt.x, bt.y, bt.ch.depth);
+      defFx.superSmashTakeoff(this.m, bt.x, bt.y, bt.ch);
     }
     const k = Math.min(1, f.t / f.dur);
     const x = f.from.x + (f.to.x - f.from.x) * k;

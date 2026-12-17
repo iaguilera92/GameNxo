@@ -1,6 +1,6 @@
 // Pruebas de la pared del fondo. Uso: node tools/test-wall.mjs
 import assert from 'node:assert/strict';
-import { WALL, wallFromArt, wallHit, wallOutcome } from '../src/logic/BackWall.ts';
+import { WALL, wallForAmbiente, wallFromArt, wallHit, wallOutcome } from '../src/logic/BackWall.ts';
 
 let ok = 0;
 const test = (name, fn) => {
@@ -72,6 +72,16 @@ test('choque: solo al cruzar el plano yendo hacia la pared, por debajo de la val
   assert.equal(wallHit(1214, { x: 1210, y: 400, z: 40, vx: -300, vy: 0, vz: 0 }, w), null, 'alejándose');
 });
 
+test('diamante: muro macizo, ninguna pelota pasa por encima (antes caia detras y se veia pegada al muro)', () => {
+  const base = { x: 1212, padZ: 100, fenceZ: 100 };
+  assert.equal(wallHit(1205, { x: 1214, y: 400, z: 230, vx: 600, vy: 0, vz: 0 }, base), null, 'sin el arreglo pasaba de largo');
+  const w = wallForAmbiente('ambiente-diamante', base);
+  const alta = { x: 1214, y: 400, z: 230, vx: 600, vy: 0, vz: 0 };
+  assert.equal(wallHit(1205, alta, w), 'pad');
+  assert.ok(alta.x < w.x && alta.vx < 0, 'rebota hacia la pista');
+  assert.equal(wallForAmbiente('ambiente-3', base), null, 'la playa sigue sin muro');
+  assert.equal(wallForAmbiente('ambiente-1', base), base, 'los demas ambientes no cambian');
+});
 test('reglas: tras botar → punto de quien golpeó; sin botar → fuera; saque → falta; punto ya decidido → nada', () => {
   assert.deepEqual(wallOutcome({ rally: true, hitter: 'player', serving: false, bounces: 1 }), { kind: 'point', winner: 'hitter', reason: 'winner' });
   assert.deepEqual(wallOutcome({ rally: true, hitter: 'player', serving: false, bounces: 0 }), { kind: 'point', winner: 'receiver', reason: 'out' });
@@ -225,3 +235,4 @@ console.log(`  llegan a la pared antes de decidirse el punto: ${((toWall / valid
 console.log(`  el final del punto se ve antes: mediana ${(med(earlier) * 1000).toFixed(0)} ms`);
 console.log(`  (física de siempre, sin pared) a 30 fps el bote se desplaza hasta ${physDrift.toFixed(1)} u respecto a 240 fps`);
 console.log(`  devoluciones del rival que la pared le quita (rival donde lo coloca su IA): ${((behind / valid) * 100).toFixed(2)} %`);
+

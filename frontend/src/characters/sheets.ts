@@ -131,29 +131,56 @@ const MATCH_SCALE: Partial<Record<SheetId, { otherClips?: number; clips?: Record
   nxo: {
     clips: {
       runstop: 0.96, 'brake-turn': 0.9, forehand: 0.94, backhand: 0.97,
-      'forehand-power': 0.96, 'forehand-power-alt': 0.96, 'serve-spin': 0.96, volley: 0.98,
+      'forehand-power': 0.96, 'forehand-power-alt': 0.96, 'serve-spin': 0.96, volley: 1.1, // (17-12-2026) volea nueva: medida ~13 % más chica que idle
       'walk-intro': 1.15, // (02-12-2026, usuario) caminata de entrada medida ~12 % más chica que idle (movimientos-1)
     },
   },
   'nxo-front': {
     otherClips: 1.06,
-    clips: { run: 1.2, walk: 1, 'walk-intro': 1, 'serve-bounce': 1, 'run-nr': 1.03 },
+    clips: { run: 1.2, walk: 1, 'walk-intro': 1, 'serve-bounce': 1, 'run-nr': 1.03, volley: 1.2 }, // (17-12-2026) volea nueva: medida ~22 % más chica que idle
   },
   mai: { clips: { run: 1.15, runstop: 1.15, 'walk-intro': 1.16 } }, // (02-12-2026) run/runstop 1.04 -> 1.15: la gorra se veia ~12 % mas chica que en idle; // (02-12-2026) walk-intro medida ~14 % más chica que idle
-  'mai-front': { clips: { smash: 1.06 } },
-  mat: { otherClips: 0.9, clips: { 'walk-short': 1 } },
-  isa: { otherClips: 0.9, clips: { 'walk-short': 1 } },
-  jun: { otherClips: 0.9, clips: { 'walk-short': 1 } },
+  'mai-front': { clips: { smash: 1.06, 'walk-intro': 0.85 } }, // (17-12-2026) walk-intro medida más grande que idle
+  'mat-front': { clips: { 'walk-short': 1.1, 'walk-intro': 0.86 } }, // (17-12-2026) walk-short ~10 % más chica y walk-intro ~16 % más grande que idle
+  mat: { otherClips: 0.9, clips: { 'walk-short': 0.92 } }, // (17-12-2026) walk-short medida ~9 % más grande que idle
+  isa: { otherClips: 0.9, clips: { 'walk-short': 0.92 } },
+  jun: { otherClips: 0.9, clips: { 'walk-short': 0.91 } },
   net: { otherClips: 0.9, clips: { 'walk-short': 1 } },
-  zac: { clips: { walk: 0.9, run: 0.95 } }, // run: ~5 % mas grande que idle (cabeza/hombros; idle esta agachado, el alto no sirve). // (02-12-2026, usuario) su walk medía ~11 % más grande que idle (movimientos-1)
-  flo: { otherClips: 0.9, clips: { 'walk-short': 1 } },
-  'flo-front': { otherClips: 0.9, clips: { walk: 0.87, 'walk-short': 1 } },
-  gus: { clips: { idle: 1 / 0.9, 'walk-short': 1 / 0.9 } }, // La tira de reposo heredó la escala de NXO al generarse.
+  zac: { clips: { walk: 0.9, run: 0.95, 'walk-intro': 0.89 } }, // run: ~5 % mas grande que idle (cabeza/hombros; idle esta agachado, el alto no sirve). // (02-12-2026, usuario) su walk medía ~11 % más grande que idle (movimientos-1)
+  flo: { otherClips: 0.9, clips: { 'walk-short': 0.93 } },
+  'flo-front': { otherClips: 0.9, clips: { walk: 0.87, 'walk-short': 0.88 } },
+  'isa-front': { clips: { 'walk-intro': 0.78 } }, // (17-12-2026) walk-intro medida más grande que idle
+  'net-front': { clips: { 'walk-intro': 0.78 } },
+  'zac-front': { clips: { 'walk-intro': 0.81, run: 0.78, 'smash-power': 0.85, 'forehand-power-alt': 1.2 } }, // (17-12-2026, usuario: "se agranda de la nada al moverse y en el smash") medidas contra idle: run ~28 % y smash-power ~15 % más grandes, forehand-power-alt ~20 % más chica
+  'rin-front': { clips: { 'walk-intro': 0.78 } },
+  'gus-front': { clips: { 'walk-intro': 0.78 } },
+  gus: { clips: { idle: 1 / 0.9, 'walk-short': 0.92 / 0.9 } }, // La tira de reposo heredó la escala de NXO al generarse.
+};
+
+/**
+ * (17-12-2026, usuario: "Nxo rival se ve más grande que Mat jugador"; en 2v2 Mai más grande que Mat estando más lejos)
+ * Tamaño del cuerpo en cancha de cada hoja, para que TODOS midan lo mismo en el mismo punto de la cancha y solo la
+ * perspectiva (y RIVAL_SIZE_K) cambie el tamaño. Medido en el reposo (idle) con su escala final: alto de los ojos y alto de
+ * la cabeza sobre los pies; referencia = NXO de espaldas (1). Gus es grande a propósito (×1,16 sobre el resto).
+ * Antes: Mat/Isa/Jun/Net/Flo de espaldas ~20 % más chicos que NXO/Mai; de frente NXO y Zac ~12 % más grandes.
+ * Si se cambia una hoja (idle), volver a medir.
+ */
+const BODY_SCALE: Record<SheetId, number> = {
+  nxo: 1, 'nxo-front': 0.89,
+  mai: 0.98, 'mai-front': 1.02,
+  mat: 1.22, 'mat-front': 0.95,
+  isa: 1.21, 'isa-front': 0.97,
+  jun: 1.21, 'jun-front': 1.04,
+  net: 1.23, 'net-front': 1.06,
+  zac: 1.11, 'zac-front': 0.87,
+  flo: 1.22, 'flo-front': 1.11,
+  rin: 1.12, 'rin-front': 1.12,
+  gus: 1.24, 'gus-front': 1.16,
 };
 
 /** Escala del cuerpo en cancha, compartida por las tiras normales y las poses de las cinemáticas. */
 export function matchBodyScale(id: SheetId): number {
-  return id === 'gus' || id === 'gus-front' ? 1.16 : 1;
+  return BODY_SCALE[id] ?? 1;
 }
 
 export function matchSpriteCorrection(id: SheetId, file: string): number {

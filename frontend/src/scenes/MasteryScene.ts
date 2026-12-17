@@ -253,6 +253,11 @@ export class MasteryScene extends Phaser.Scene {
         reward.add(mysteryIcon(this, 0, -24, 100));
       }
       if (gold) {
+        // (17-12-2026) El premio del nivel 10 une visualmente el personaje con el bono que completa:
+        // el texto queda a su izquierda, ambos agrupados en el centro de la tarjeta.
+        const comboReward = label(-105, 55, '100% COMBO', 21, '#f3bcff').setLetterSpacing(0.5);
+        refitWhenFontsReady(comboReward, () => comboReward.setScale(Math.min(1, 132 / Math.max(1, comboReward.width))));
+        reward.add(comboReward);
         const prizePortrait = addPortrait(this, gain.skin as SkinId, 57, 57, 166);
         if (prizePortrait) {
           applyCharColor(prizePortrait, MASTERY_STYLE.color, gain.skin);

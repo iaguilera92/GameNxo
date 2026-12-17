@@ -68,3 +68,8 @@ El partido se está partiendo por temas (`docs/ANALISIS-PARTIR-MATCHSCENE.md`). 
 Las demostraciones de PERSONALIZAR y la Tienda (EN ACCIÓN / Preview) muestran cada habilidad exactamente como en el partido: mismos sprites,
 efectos, tamaños, qué va encima de qué, tiempos y sonidos. La única diferencia es que en vez del rival hay máquinas. Al crear o editar una
 habilidad, el cambio va en el partido y en las demostraciones en el mismo cambio, usando las mismas funciones. Detalle en `.kiro/steering/partido.md`.
+
+## PREVIEW = página suelta en `frontend/tools/` (regla del usuario, 17-12-2026)
+
+Cuando el usuario pide un PREVIEW (de un ambiente, efecto, etc.), lee primero `docs/PREVIEWS.md`. Para ambientes ya existe:
+`http://localhost:5173/tools/ambiente-full-preview.html?amb=<clave>` (imagen completa, con la cancha, la red y el público del partido).

@@ -537,6 +537,11 @@ export class Character extends Phaser.GameObjects.Container {
     return this.nxo?.holdComboCharge(kind) ?? false;
   }
 
+  /** (17-12-2026) el rival devolvió: suelta la pose del golpe del COMBO para poder responder (NxoActor.cancelComboPose) */
+  cancelComboPose() {
+    this.nxo?.cancelComboPose();
+  }
+
   releaseComboCharge() {
     this.nxo?.releaseComboCharge();
   }

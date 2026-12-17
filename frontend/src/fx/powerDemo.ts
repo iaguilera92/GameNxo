@@ -2191,7 +2191,7 @@ class DefensiveDemo implements PowerDemo {
       if (this.apocStage >= 1 && this.apocStage < 3 && T >= jump0) {
         this.apocStage = 3;
         if (this.apocPose) this.pl.rematePose(3); // despega con el cuadro 4
-        defFx.superSmashTakeoff(this.st, this.pa.x, this.pa.y, this.pl.depth);
+        defFx.superSmashTakeoff(this.st, this.pa.x, this.pa.y, this.pl);
 
       }
       if (this.apocStage === 3 && T >= jump0 + 90) {

@@ -32,7 +32,7 @@
     "run": {
       "file": "run.webp",
       "frames": 8,
-      "fps": 14,
+      "fps": 16,
       "loop": true,
       "scale": 1,
       "cell": {

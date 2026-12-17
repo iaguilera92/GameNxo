@@ -189,7 +189,7 @@ export class BotRemateCtl {
     if (r.pose !== pose) {
       r.pose = pose;
       bt.ch.rematePose(pose);
-      if (pose === takeoffFrame) defFx.superSmashTakeoff(this.m, bt.x, bt.y, bt.ch.depth);
+      if (pose === takeoffFrame) defFx.superSmashTakeoff(this.m, bt.x, bt.y, bt.ch);
     }
     bt.lift = top * Math.sin((q * Math.PI) / 2);
     // salta desde el centro del círculo y se desliza bajo el punto del golpe mientras sube (como tu personaje)

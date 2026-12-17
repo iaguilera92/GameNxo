@@ -1,19 +1,39 @@
 <!doctype html>
 <html lang="es"><meta charset="utf-8"><base href="/"><title>Vista previa de sprite</title>
 <style>html,body{margin:0;height:100%;background:#2f6fd0;font:15px sans-serif;color:#fff}canvas{display:block;width:100%;height:100%}#bar{position:fixed;top:8px;left:8px;display:flex;gap:6px}button{padding:7px}</style>
-<div id="bar"><button id="mode">Ida y vuelta</button><button id="slow">Lento</button></div>
+<div id="bar"><button id="mode">Ida y vuelta</button><button id="slow">Lento</button><span style="padding:7px 4px 0 10px">fps:</span><button data-fps="6">6</button><button data-fps="10">10</button><button data-fps="14">14</button><button data-fps="18">18</button><button data-fps="0">del juego</button><span id="seqbar" style="display:none;padding-left:10px"><button data-seq="">Hoja completa</button><button data-seq="1,2,3,1,2,3,1" data-dir="1">Derecha</button><button data-seq="1,4,3,1" data-dir="-1">Izquierda</button><button id="walk33">3 der + 3 izq</button></span></div>
 <canvas id="c"></canvas>
 <script type="module">
 // Vista previa de un clip de personaje como lo arma el juego: hoja de <frames> cuadros en fila, a sus fps y con su ancla (pies).
 // Uso: /tools/sprite-preview.html?char=nxo-front&clip=run (compara con el reposo 'idle' al lado, a la misma escala).
-import meta from '/src/characters/nxo-front-sprites.json';
+// (17-12-2026) también los clips de nxo-front-extra.json (dash, defeat…) y botones de fps (o ?fps=); "del juego" = los fps de su JSON.
+// (17-12-2026) ?char=nxo = el JUGADOR (de espaldas); por defecto nxo-front = el rival
 const q = new URLSearchParams(location.search);
 const CHAR = q.get('char') ?? 'nxo-front', CLIP = q.get('clip') ?? 'run';
-const A = meta.animations;
+const [{ default: meta }, { default: extra }, { default: special }] = await Promise.all(['sprites', 'extra', 'special'].map((k) => import(`/src/characters/${CHAR}-${k}.json`)));
+const withCell = (o, g) => Object.fromEntries(Object.entries(o.animations).map(([k, a]) => [k, { ...a, cell: a.cell ?? g.cell, origin: a.origin ?? g.origin }]));
+const A = { ...withCell(special, special), ...withCell(extra, extra), ...withCell(meta, meta) };
+let fpsOver = Number(q.get('fps')) || 0;
+const fpsOf = () => fpsOver || A[CLIP].fps;
+document.querySelectorAll('[data-fps]').forEach((b) => { b.onclick = () => { fpsOver = Number(b.dataset.fps); }; });
+// (17-12-2026, usuario) SECUENCIA de cuadros (1 = el primero) que se ve una vez y queda en el último; luego se repite. ?seq=1,2,3,1
+// En walk-short: botones Derecha (1,2,3,1,2,3,1) e Izquierda (1,4,3,1), con el paso hacia ese lado (sin voltear: raqueta a la derecha)
+let SEQ = (q.get('seq') ?? '').split(',').map(Number).filter((n) => n > 0);
+let seqDir = 0;
+let seqT0 = performance.now();
+if (CLIP === 'walk-short') document.getElementById('seqbar').style.display = '';
+document.querySelectorAll('[data-seq]').forEach((b) => { b.onclick = () => { SEQ = b.dataset.seq.split(',').map(Number).filter((n) => n > 0); seqDir = Number(b.dataset.dir ?? 0); seqT0 = performance.now(); WALK = null; }; });
+// (17-12-2026, usuario) PASEO: 3 pasos a la derecha (1-2-3-1-2-3-1 cada uno) y 3 a la izquierda (1-4-3-1), con una pausa corta entre pasos, y otra vez
+const RIGHT = [1, 2, 3, 1, 2, 3, 1], LEFT = [1, 4, 3, 1];
+let WALK = null;
+const startWalk = () => { WALK = [...Array(3).fill({ seq: RIGHT, dir: 1 }), ...Array(3).fill({ seq: LEFT, dir: -1 })]; SEQ = []; seqT0 = performance.now(); };
+document.getElementById('walk33').onclick = startWalk;
+if (CLIP === 'walk-short' && !SEQ.length) startWalk();
 const load = (f) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = `/assets/characters/${CHAR}-v2/${f}`; });
 const [run, idle] = await Promise.all([load(A[CLIP].file), load(A.idle.file)]);
 const cv = document.getElementById('c'), g = cv.getContext('2d');
-let roam = true, slow = 1;
+let roam = ['run', 'dash', 'walk', 'walk-intro'].includes(CLIP), slow = 1; // golpes y demás: en el lugar
+if (!roam) document.getElementById('mode').textContent = 'En el lugar';
 document.getElementById('mode').onclick = (e) => { roam = !roam; e.target.textContent = roam ? 'Ida y vuelta' : 'En el lugar'; };
 document.getElementById('slow').onclick = (e) => { slow = slow === 1 ? 0.35 : 1; e.target.textContent = slow === 1 ? 'Lento' : 'Normal'; };
 const draw = (img, a, frame, x, y, k, flip) => {
@@ -29,14 +49,48 @@ const tick = (now) => {
   g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, H * 0.62); g.lineTo(W, H * 0.62); g.stroke();
   const t = (now - t0) / 1000 * slow;
   const k = Math.min(W / 700, H / 500) * 1.6, y = H * 0.62;
-  const fr = Math.floor(t * A[CLIP].fps) % A[CLIP].frames;
+  let fr = Math.floor(t * fpsOf()) % A[CLIP].frames;
+  let seqX = null;
+  let walkInfo = '';
+  if (WALK) {
+    const f = Math.floor((now - seqT0) / 1000 * slow * fpsOf());
+    const gap = Math.round(0.15 * fpsOf()); // pausa entre pasos (quieto en el cuadro 1)
+    const total = WALK.reduce((a, st) => a + st.seq.length + gap, 0) + Math.round(0.6 * fpsOf());
+    let i = f % total, pos = 0, step = 0;
+    fr = 0;
+    for (const st of WALK) {
+      const len = st.seq.length + gap;
+      if (i < len) {
+        const j = Math.min(i, st.seq.length - 1);
+        fr = st.seq[j] - 1;
+        pos += st.dir * (j / (st.seq.length - 1));
+        walkInfo = ` · paso ${step + 1}/6 ${st.dir > 0 ? 'derecha' : 'izquierda'} (${st.seq.join('-')})`;
+        break;
+      }
+      i -= len;
+      pos += st.dir;
+      step++;
+    }
+    if (!walkInfo) walkInfo = ' · pausa';
+    seqX = W * 0.42 + pos * W * 0.09;
+  } else if (SEQ.length) {
+    // la secuencia, el último cuadro 0,6 s quieto y otra vez
+    const ts = (now - seqT0) / 1000 * slow;
+    const n = SEQ.length, hold = Math.round(0.6 * fpsOf());
+    const i = Math.floor(ts * fpsOf()) % (n + hold);
+    fr = SEQ[Math.min(i, n - 1)] - 1;
+    if (seqDir) seqX = W * 0.6 + seqDir * W * 0.12 * (Math.min(i, n - 1) / Math.max(1, n - 1));
+  }
   const fi = Math.floor(t * A.idle.fps) % A.idle.frames;
   draw(idle, A.idle, fi, W * 0.18, y, k, false);
   let x = W * 0.6, flip = false;
-  if (roam) { const span = W * 0.55, p = (t * 0.35) % 2; x = W * 0.38 + (p < 1 ? p : 2 - p) * span; flip = p >= 1; }
-  draw(run, A[CLIP], fr, x, y, k, flip);
+  if (seqX !== null) x = seqX;
+  else if (roam) { const span = W * 0.55, p = (t * 0.35) % 2; x = W * 0.38 + (p < 1 ? p : 2 - p) * span; flip = p >= 1; }
+  // (17-12-2026, usuario) en el paso lateral, un pequeño elevo en el cuadro 3: 1 % del alto del sprite
+  const lift = SEQ.length || WALK ? (fr === 2 ? A[CLIP].cell.h * k * 0.01 : 0) : 0;
+  draw(run, A[CLIP], fr, x, y - lift, k, flip);
   g.fillStyle = '#fff'; g.font = `${14 * devicePixelRatio}px sans-serif`;
-  g.fillText(`${CHAR} · ${CLIP}: cuadro ${fr + 1}/${A[CLIP].frames} · ${A[CLIP].fps} fps${slow < 1 ? ' (lento)' : ''}  ·  izquierda: idle`, 10 * devicePixelRatio, H - 14 * devicePixelRatio);
+  g.fillText(`${CHAR} · ${CLIP}: cuadro ${fr + 1}/${A[CLIP].frames}${SEQ.length ? ` · secuencia ${SEQ.join('-')}` : walkInfo} · ${fpsOf()} fps${fpsOver ? ` (juego: ${A[CLIP].fps})` : ''}${slow < 1 ? ' (lento)' : ''}  ·  izquierda: idle`, 10 * devicePixelRatio, H - 14 * devicePixelRatio);
   requestAnimationFrame(tick);
 };
 requestAnimationFrame(tick);

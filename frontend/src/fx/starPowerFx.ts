@@ -178,3 +178,45 @@ export function starPowerGlow(scene: Phaser.Scene, ch: Phaser.GameObjects.Contai
   tick();
   return end;
 }
+
+/**
+ * (17-12-2026, usuario) AURA DE ESTRELLA DELGADA para el personaje del MENÚ al recibir MAESTRÍA: el mismo borde de arcoíris del COMBO, pero solo
+ * un contorno fino alrededor del retrato (sin el cuerpo blanco ni los halos grandes): el personaje se sigue viendo. El contorno son 8 copias
+ * del retrato desplazadas `px` hacia los lados, detrás de él, en ADD; así el grosor es el mismo en toda la silueta. Sin preFX / postFX.
+ * Devuelve la función que lo cierra (se cierra solo a los `ms`).
+ */
+export function starPowerRim(scene: Phaser.Scene, src: Phaser.GameObjects.Image, ms = 1900, px = 3.5): () => void {
+  const N = 8;
+  const copies = Array.from({ length: N }, () =>
+    scene.add.image(src.x, src.y, src.texture.key, src.frame.name).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0),
+  );
+  const t0 = performance.now();
+  let done = false;
+  const end = () => {
+    if (done) return;
+    done = true;
+    scene.events.off('postupdate', tick);
+    for (const c of copies) if (c.active) c.destroy();
+  };
+  const tick = () => {
+    if (!src.active) return end();
+    const now = performance.now();
+    const p = (now - t0) / ms;
+    if (p >= 1) return end();
+    // entra rápido, respira y se apaga en el último 30 %
+    const fade = Math.min(1, p * 8) * (p > 0.7 ? (1 - p) / 0.3 : 1);
+    const breath = 0.85 + 0.15 * Math.sin(now / 70);
+    const h0 = (now / 700) % 1; // el arcoíris recorre los colores
+    copies.forEach((c, i) => {
+      if (!c.active) return;
+      const a = (i / N) * Math.PI * 2;
+      c.setTexture(src.texture.key, src.frame.name).setOrigin(src.originX, src.originY)
+        .setPosition(src.x + Math.cos(a) * px, src.y + Math.sin(a) * px).setScale(src.scaleX, src.scaleY).setAngle(src.angle).setFlipX(src.flipX)
+        .setTintFill(rainbow(h0 + i / N, 0.6)).setAlpha(0.9 * fade * breath).setDepth(src.depth - 0.01).setVisible(src.visible);
+    });
+  };
+  scene.events.on('postupdate', tick);
+  scene.events.once('shutdown', end);
+  tick();
+  return end;
+}

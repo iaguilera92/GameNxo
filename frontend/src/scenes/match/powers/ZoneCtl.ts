@@ -191,9 +191,18 @@ export class ZoneCtl {
       color,
     });
   }
-  /** Entra en Zona: aura + rayo en los ojos durante 2 puntos (logic/Zone.ts). */
+  /**
+   * (17-12-2026, usuario) Enciende el rayo de los ojos de ese lado, salvo con la ZONA por defecto (Eléctrica, sin estilo de la Tienda):
+   * en el partido se veía raro. Los estilos comprados (especial/épica/legendaria) llevan su aura y su rayo. Usuario, rival bot y online.
+   */
+  startZoneEye(side: ZoneSide) {
+    if (this.zoneLook[side].noAura) return;
+    const fx = this.zoneFx[side];
+    if (fx && !fx.active) fx.start();
+  }
+  /** Entra en Zona: aura + rayo en los ojos durante 2 puntos (logic/Zone.ts); con la Zona por defecto, ninguno de los dos. */
   zoneStart(side: ZoneSide, tutorialEntrance = false) {
-    this.zoneFx[side]?.start();
+    this.startZoneEye(side);
     // El sonido sale desde `playZoneEntrance`, justo al encender el rayo y el aura (una sola vez).
     // destello del color de su ESTILO DE ZONA (azul eléctrico por defecto)
     const W = this.m.scale.width;

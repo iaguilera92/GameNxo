@@ -13,7 +13,6 @@
 import { REMATE } from '../../logic/LobSmash';
 import { HIT_MAX_Z, COURT, NET_X } from '../../config';
 import { HURRICANE_COL } from '../../fx/hurricaneFx';
-import { project } from '../../view/projection';
 import Phaser from 'phaser';
 import { COMBO } from '../../logic/Combo';
 
@@ -151,7 +150,6 @@ export const B_X = [NET_X + 45, COURT.right + 130];
 export const RIVAL_WALL_GAP = 30;
 /** 2v2: distancia a la red del jugador que sube a volear (aliado y rival) */
 export const DOUBLES_NET_GAP = 120;
-export const MAT_ALLY_NET_SCALE = project(NET_X - DOUBLES_NET_GAP * 2, LAT_C).s;
 export const rand = Phaser.Math.FloatBetween;
 export const clamp = Phaser.Math.Clamp;
 /** Solo animación: altura de pelota desde la que el golpe del jugador se muestra como remate. */
@@ -321,7 +319,7 @@ export const RIVAL_COMBO_SHOW_MS = RIVAL_COMBO_FIGURE_MS + GESTURE_DONE_MS;
 // 1,2 s el rival online). Al llenar la barra, los dos 2,5 s (STAR_GLOW_MS). Se corta igual al usar el COMBO
 export const RIVAL_COMBO_STAR_MS = COMBO.gesturePauseMs;
 /** PRECISIÓN del rival: cuánto se acerca la cámara como mucho (encuadra al rival y tu cancha) */
-export const RIVAL_PRECISION_ZOOM = 1.25;
+export const RIVAL_PRECISION_ZOOM = 1.12; // (17-12-2026, usuario) un poco menos (antes 1,25), siempre encuadrando al rival y tus 4 zonas
 /** EFECTO del rival: acercamiento de cámara (menos que PRECISIÓN) */
 export const RIVAL_SPIN_ZOOM = 1.15;
 /** RESISTENCIA del rival: acercamiento de cámara sobre él */

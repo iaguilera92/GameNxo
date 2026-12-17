@@ -13,7 +13,7 @@
 import type { MatchScene } from '../../MatchScene';
 import Phaser from 'phaser';
 import { COURT, DEFENSIVE_CONTACT_Z, HIT_MAX_Z, HIT_RANGE, LUNGE_MAX_Z, LUNGE_RANGE, LUNGE_RECOVER, LUNGE_CONTACT_S, LUNGE_ARM, SMASH_REACH, NET_X, GRAVITY, SHOT_SPEED, SMASH_SPEED_MULT, BOUNCE_DAMP } from '../../../config';
-import { type BallState, type ShotKind, aimDipShot, aimNetFault, aimOutFault, aimShot, stepBall } from '../../../objects/Ball';
+import { type BallState, type ShotKind, aimDipShot, aimNetFault, aimOutFault, aimShot, aimNoLob, apexOf, NO_LOB_APEX, stepBall } from '../../../objects/Ball';
 import { shockFx } from '../../../fx/shotFx';
 import { getProfile } from '../../../logic/Profile';
 import { COMBO, applyComboSpin, comboMasteryMultiplier, type ComboHit, type PrecisionTarget } from '../../../logic/Combo';
@@ -51,6 +51,9 @@ export class HitsCtl {
   private comboSpinBulgeLast: -1 | 0 | 1 = 0;
   recordHit(v: Who | null, defensive = false, hitter?: Actor, ulti = false) {
     if (v === 'bot') this.m.botDefTry = false;
+    // (17-12-2026, usuario) la pelota vuelve: el lado que la recibe suelta la pose del golpe de su COMBO (prioridad: devolverla).
+    // dir > 0 = juega desde tu lado (le pega hacia el rival)
+    if (v) for (const a of this.m.everyone()) if ((a.dir > 0) === (v === 'bot')) a.ch.cancelComboPose();
     const shove = this.m.zoneCtl.returnShove;
     this.m.zoneCtl.setReturnShove(null);
     // Cada devolución aplica el empuje al actor que tocó la pelota. En red lo aplica quien simula a ese actor.
@@ -267,7 +270,12 @@ export class HitsCtl {
     else if (normalReturn && this.m.comboGesturePerfect) {
       aimShot(s, tgx, tgy, SHOT_SPEED * SMASH_SPEED_MULT * AGILITY_COMBO_K, 6);
       this.m.flattenShot(s, tgx, tgy, SHOT_SPEED * SMASH_SPEED_MULT * AGILITY_COMBO_K, 6);
-    } else aimShot(s, tgx, tgy, normalReturn ? SHOT_SPEED * (1 + (AGILITY_COMBO_K * 1.4 - 1) * q) : SHOT_SPEED * 0.72, normalReturn ? 18 : 80); // de un golpe normal (q 0) a lo más rápido (q 1), sin arco de globo
+      if (apexOf(s) > NO_LOB_APEX) aimNoLob(s, tgx, tgy, SHOT_SPEED * SMASH_SPEED_MULT * AGILITY_COMBO_K, 6); // (17-12-2026) nunca un globo
+    }
+    // (17-12-2026, usuario: "pegado a la red sale un globo demasiado arriba; como máximo un golpe normal, mejor que toque la red y siga") el
+    // COMBO apunta con aimNoLob: pegado a la red aimShot alargaba el vuelo hasta pasar la cinta (a 15-30 px el arco subía 240-540, normal ~110)
+    else if (normalReturn) aimNoLob(s, tgx, tgy, SHOT_SPEED * (1 + (AGILITY_COMBO_K * 1.4 - 1) * q), 18); // de un golpe normal (q 0) a lo más rápido (q 1)
+    else aimShot(s, tgx, tgy, SHOT_SPEED * 0.72, 80); // estirada normal (DEFENSIVO): globo
     if (normalReturn && q >= 0.6) this.m.oneBounce(s, tgx); // (usuario) el golpe del COMBO bota UNA vez en la cancha rival; solo si la figura salió bien: el empujón del bote hacía un globo raro con el golpe flojo
     this.m.ball.setPower(false);
     // ESPECIAL armado: la estirada NO lo gasta (se pagó su recarga al armarlo) y sigue armado para tu próximo golpe, pero

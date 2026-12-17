@@ -698,7 +698,9 @@ export class BotBrain {
     ty += (1 - q) * rand(-90, 90);
     // a veces sale mal: los golpes arriesgados y el mal contacto lo hacen más probable
     // (24-11-2026) `forceOut`: partido del tutorial que se gana siempre (domain/tutorialMatch.ts botForcedOutChance)
-    if (Math.random() < this.forceOut || Math.random() < ai.outChance * STRAT.risk[intent] * (STRAT.outBase + STRAT.outBadContact * (1 - q))) {
+    // (17-12-2026, usuario: "el rival usó su DEFENSIVO y la tiró a la red; eso nunca debe pasar") la devolución del DEFENSIVO (dashBall) NUNCA
+    // sale mal: el DEFENSIVO es la habilidad que recupera pelotas
+    if (!this.dashBall && (Math.random() < this.forceOut || Math.random() < ai.outChance * STRAT.risk[intent] * (STRAT.outBase + STRAT.outBadContact * (1 - q)))) {
       const r = Math.random();
       if (intent === 'drop' || r < 0.33) tx = NET_X + rand(10, 45); // (26-11-2026) a la RED: se queda en su campo
       else if (r < 0.66) tx = COURT.left - rand(15, 55);

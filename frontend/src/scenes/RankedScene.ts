@@ -226,7 +226,6 @@ export class RankedScene extends Phaser.Scene {
     // ---- cabecera
     const headY = 60;
     const headerStart = this.children.list.length;
-    this.backButton(50, headY);
     // título LIGA (antes la imagen "RANKED"; 16-11-2026: los títulos de Ranked pasan a LIGA)
     // (18-11-2026) título en imagen (mismo estilo que TIENDA: liga-titulo.webp, 3:1); sin ella, el texto de antes
     const titleKey = is2 ? 'liga-2v2-title' : 'liga-title';
@@ -242,7 +241,12 @@ export class RankedScene extends Phaser.Scene {
     const tabsBottom = this.drawTabs(W, tabsVisTop, is2);
     const tabGroup = this.add.container(0, 0, this.tabIntroParts);
     const headerObjects = this.children.list.slice(headerStart);
+    // (16-12-2026, usuario) Phaser detecta el toque con el scrollFactor de cada HIJO del contenedor (el del contenedor solo mueve el dibujo): con el
+    // scroll abajo el área táctil de la cabecera quedaba desplazada. Cada hijo también fijo a la pantalla.
+    headerObjects.forEach((o) => (o as Phaser.GameObjects.GameObject & { setScrollFactor?: (x: number, y?: number) => unknown }).setScrollFactor?.(0));
     this.add.container(0, 0, headerObjects).setScrollFactor(0);
+    // VOLVER: suelto (fuera de la cabecera), fijo a la pantalla y por ENCIMA de las cards, para poder pulsarlo con el scroll en cualquier punto
+    this.backButton(50, headY);
     const contentStart = this.children.list.length;
 
     // ---- LIGA ACTUAL (21-11-2026, mockup): la imagen escenario-liga (pedestal, laureles, estandartes, placa y riel de la barra); encima el
@@ -1658,6 +1662,7 @@ export class RankedScene extends Phaser.Scene {
     g.lineStyle(3, NEON, 1).strokeRoundedRect(-30, -30, 60, 60, 16);
     g.lineStyle(6, 0xffffff, 1).beginPath().moveTo(6, -13).lineTo(-8, 0).lineTo(6, 13).strokePath();
     c.add(g);
+    c.setScrollFactor(0).setDepth(7500); // sobre las cards y bajo los avisos (depth 8000)
     c.setSize(64, 64).setInteractive({ useHandCursor: true });
     c.on('pointerup', () => {
       this.cameras.main.fadeOut(180, 0, 0, 0);

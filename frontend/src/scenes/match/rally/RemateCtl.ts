@@ -217,7 +217,7 @@ export class RemateCtl {
       this.rematePoseAt = pose;
       pl.ch.rematePose(pose);
       if (pose === 2) {
-        defFx.superSmashTakeoff(this.m, pl.x, pl.y, pl.ch.depth);
+        defFx.superSmashTakeoff(this.m, pl.x, pl.y, pl.ch);
       }
     }
     const c = this.remateContactPose(r.contact);

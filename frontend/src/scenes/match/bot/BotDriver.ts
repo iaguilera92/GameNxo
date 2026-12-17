@@ -16,7 +16,7 @@
 import type { MatchScene } from '../../MatchScene';
 import { devLog, devLogOn } from '../../../debug/devLog';
 import { COURT, DEFENSIVE_CONTACT_Z, HIT_MAX_Z, HIT_RANGE, NET_X, GRAVITY, SERVE, BOT_SERVE, SHOT_SPEED, SMASH_SPEED_MULT } from '../../../config';
-import { type BallState, aimShot, isInCourt, stepBall } from '../../../objects/Ball';
+import { type BallState, aimShot, aimNoLob, clearsNet, isInCourt, stepBall } from '../../../objects/Ball';
 import { Character, lookForSkin, playerLook } from '../../../objects/Character';
 import { BotBrain } from '../../../ai/BotBrain';
 import { BOT_PRODUCTION } from '../../../ai/botProduction';
@@ -336,7 +336,9 @@ export class BotDriver {
       this.m.zoneCtl.armZonePush('player', true);
     }
     const margin = shot.margin;
-    aimShot(s, shot.tx, shot.ty, shotSpeed, margin, shot.kind === 'lob' ? BOT_LOB_MAX_STRETCH : Infinity);
+    // (17-12-2026, usuario) COMBO de AGILIDAD del rival: nunca un globo (aimNoLob: pegado a la red, roza la cinta y sigue)
+    if (botCombo === 'agility') aimNoLob(s, shot.tx, shot.ty, shotSpeed, margin);
+    else aimShot(s, shot.tx, shot.ty, shotSpeed, margin, shot.kind === 'lob' ? BOT_LOB_MAX_STRETCH : Infinity);
     // golpes del bot que NO son globo: sin arcos altos (desde el fondo salían pelotas de ~240 de alto que se iban
     // por arriba de la pantalla y parecían globos). Se aplanan como los tuyos (DIRECT.apex), con más velocidad.
     if (!botCombo && shot.kind !== 'lob' && !power) {
@@ -348,6 +350,9 @@ export class BotDriver {
         aimShot(s, shot.tx, shot.ty, sp, margin, BOT_LOB_MAX_STRETCH);
       }
     }
+    // (17-12-2026, usuario) la devolución de su DEFENSIVO nunca va a la red: si el golpe aplanado (estirado como mucho BOT_LOB_MAX_STRETCH) no
+    // pasa la cinta (pelota baja cerca de la red), se apunta sin ese tope: aimShot alarga el vuelo hasta pasarla
+    if (this.m.brain.dashBall && !botCombo && !clearsNet(s)) aimShot(s, shot.tx, shot.ty, shotSpeed, Math.max(margin, 18));
     if (botCombo === 'strength') this.m.flattenShot(s, shot.tx, shot.ty, shotSpeed, margin);
     if (botCombo === 'spin') applyComboSpin(s, { x: shot.tx, y: shot.ty }, COMBO.effectiveness(0));
     if ((botCombo || power) && shot.kind !== 'lob' && shot.kind !== 'drop') this.m.oneBounce(s, shot.tx); // (usuario) un solo bote, también el rival

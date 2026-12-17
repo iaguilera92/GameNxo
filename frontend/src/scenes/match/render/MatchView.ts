@@ -26,7 +26,7 @@ import { startSpectators } from '../../../fx/spectators';
 import { ZoneFx } from '../../../fx/ZoneFx';
 import { placeActor } from '../../../fx/actorPose';
 import { wallForAmbiente, wallFromArt } from '../../../logic/BackWall';
-import { SNAP_VIS_MAX_MS, PET_SURPRISE_HOLD_FRAME, PET_SURPRISE_LEAD_MS, LAT_C, P_X, B_X, MAT_ALLY_NET_SCALE, clamp, PET_SIDE_Y, PET_VICTORY_SIDE_Y, PET_MATCH_K, PET_MATCH_H, PET_FRAME_VIS_H, PET_RUN_K, PET_RUN_FEET, RIVAL_SIZE_K, PET_STILL_K } from '../constants';
+import { SNAP_VIS_MAX_MS, PET_SURPRISE_HOLD_FRAME, PET_SURPRISE_LEAD_MS, LAT_C, P_X, B_X, clamp, PET_SIDE_Y, PET_VICTORY_SIDE_Y, PET_MATCH_K, PET_MATCH_H, PET_FRAME_VIS_H, PET_RUN_K, PET_RUN_FEET, RIVAL_SIZE_K, PET_STILL_K } from '../constants';
 import { type Actor, type PetFollow } from '../types';
 import { Y_MIN, Y_MAX } from '../lane';
 import { LOB_SMASH } from '../../../logic/LobSmash';
@@ -317,8 +317,7 @@ export class MatchView {
   actorProjection(a: Actor, z = 0) {
     const p = project(a.x, a.y, z);
     const mine = a === this.m.player || a === this.m.ally;
-    // (16-12-2026, usuario) Mat (tuyo o aliado): suaviza la reducción cerca de la red, conservando la perspectiva y los tamaños de las hojas
-    if (mine && a.ch.skinId === 'mat') p.s += Math.max(0, MAT_ALLY_NET_SCALE - p.s) * 0.65;
+    // (17-12-2026) el tamaño de cada personaje se iguala en sus hojas (sheets.ts BODY_SCALE); aquí solo la perspectiva
     // (16-12-2026, usuario: "no puede quedar más chico que el rival") tu lado nunca se dibuja más chico que el rival (con su RIVAL_SIZE_K)
     if (mine && !this.m.bot.vanished) p.s = Math.max(p.s, project(this.m.bot.x, this.m.bot.y).s * RIVAL_SIZE_K);
     return p;

@@ -77,13 +77,13 @@ const SETS: Record<string, WalkSet> = {
     meta: PARK,
     path: {
       /**
-       * (19-11-2026, usuario) pies sobre el PASEO que cruza toda la imagen detrás del muro (vereda de y 274 a ~312): en y 284 quedan por encima
-       * de las rejas de los costados (empiezan en y ~287), así se ven enteros de un borde al otro
+       * (17-12-2026) El arte nuevo de ambiente-1-2v2 conserva el paseo en la franja superior del parque, justo detrás del muro.
+       * El valor anterior pertenecía al lienzo antiguo y dejaba los paseantes fuera del encuadre.
        */
-      feetY: 176, // Paseo superior detrás del muro en el lienzo lógico alto de 977 px.
+      feetY: 690, // Paseo superior detrás del muro en el lienzo lógico de 1016 px.
       /** tramo que recorren: de fuera de la imagen por un lado a fuera por el otro (sin desaparecer) */
-      x0: -45,
-      x1: 1022,
+      x0: -40,
+      x1: 814,
       /** alto de un adulto en px de la imagen (las bancas miden ~45) */
       adultH: 57,
     },

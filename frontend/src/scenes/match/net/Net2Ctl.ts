@@ -313,7 +313,7 @@ export class Net2Ctl {
       if (this.m.phase !== 'rally') return;
       const T = clamp(Number(d?.t) || 0.4, 0.12, 0.8);
       a.ch.remateHold();
-      defFx.superSmashTakeoff(this.m, a.x, a.y, a.ch.depth);
+      defFx.superSmashTakeoff(this.m, a.x, a.y, a.ch);
       this.m.tweens.add({ targets: a, lift: REMATE.jump, duration: T * 1000, ease: 'Sine.easeOut' });
       return;
     }

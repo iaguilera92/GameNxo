@@ -61,7 +61,7 @@ export class MeteorCtl {
     navigator.vibrate?.(25);
     const launch = () => {
       meteorTakeoff(this.m, pl.x, pl.y);
-      defFx.superSmashTakeoff(this.m, pl.x, pl.y, pl.ch.depth); // el polvo (y el sonido) del salto del SUPER SMASH al despegar
+      defFx.superSmashTakeoff(this.m, pl.x, pl.y, pl.ch); // el polvo (y el sonido) del salto del SUPER SMASH al despegar
       const st = { k: 0 };
       const jump = { f: 3 };
       this.m.tweens.add({

@@ -303,6 +303,12 @@ export class RemoteComboCtl {
       const t = this.rivalSpinTarget(shot);
       return { ...directShot, tx: t.x, ty: t.y, speed: SHOT_SPEED * SPIN_COMBO.speed, margin: SPIN_COMBO.margin };
     }
+    if (kind === 'agility') {
+      // (17-12-2026, usuario) AGILIDAD: la pelota sale a UNA de sus 2 direcciones, cruzada a la línea lateral (izquierda o derecha, al
+      // azar), como las 2 de tu figura (HitsCtl: comboAgilitySide, HALF_W - 30). Profundidad media de tu cancha.
+      const side = Math.random() < 0.5 ? -1 : 1;
+      return { ...directShot, tx: NET_X - (NET_X - COURT.left) * (0.6 + Math.random() * 0.12), ty: LAT_C + side * (HALF_W - 30), speed: SHOT_SPEED, margin: 38 };
+    }
     return { ...directShot, speed: SHOT_SPEED, margin: 38 };
   }
 

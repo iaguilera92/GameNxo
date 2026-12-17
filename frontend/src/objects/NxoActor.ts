@@ -201,6 +201,15 @@ const WALK_MS = 500;
  * pie justo antes de girar a correr (el salto que se veía) y el cuerpo ya se desplazaba a toda velocidad mientras daba el saltito (patinaba).
  */
 const WALK_SHORT = { frames: 4, rate: 1.35 } as const;
+/**
+ * (17-12-2026, usuario) paso lateral (movimientos-11, 5 cuadros) de TODOS los personajes, jugador y rival: cuadros de la hoja (índices) según el
+ * lado. Derecha: 1-2-3-1-2-3 y queda en el 1; izquierda: 1-4-3 y queda en el 1 (el 5 no se usa). En el cuadro 3 (índice 2) se eleva un poco
+ * (WALK_SHORT_LIFT). Solo si la hoja trae los 5 cuadros; si no, en orden como antes.
+ */
+const WALK_SHORT_SEQ = { right: [0, 1, 2, 0, 1, 2, 0], left: [0, 3, 2, 0], frames: 5 } as const;
+const WALK_SHORT_LIFT = { frame: 2, k: 0.01 } as const;
+/** (17-12-2026, usuario) COMBO de EFECTO (combo-passive): ms que se queda quieto cada cuadro tras el golpe (índice 5 = cuadro 6, 6 = cuadro 7) */
+const COMBO_SPIN_HOLD_MS: Partial<Record<number, number>> = { 5: 200, 6: 400 };
 /** caminata lenta de la ENTRADA al partido (sprites HD, `<pack>-extras-1`); no todos los packs la traen */
 const WALK_INTRO = 'walk-intro' as ExtraAnim;
 // (08-12-2026, usuario: "la caminata de GUS de rival al revés") gus-front camina hacia la DERECHA como zac-front y mai-front: fuera de la lista
@@ -246,7 +255,8 @@ const MATCH_CORRECTION_OF = new Map<string, number>();
 type AgilitySeq = { frames?: number[]; ms: (number | null)[]; shake?: boolean };
 const COMBO_AGILITY_TIMING: Partial<Record<string, AgilitySeq>> = {
   nxo: { ms: [90, 200, 90, 300, 90, null, 60, 80], shake: true },
-  nxof: { frames: [1, 2, 3, 4, 5, 6, 7], ms: [180, 180, 180, null, 110, 200, 180] },
+  // (17-12-2026, usuario: "no veo el frame 6" / "mínimo 0,2 s antes del 7") el 6 (contacto) 210 ms (antes 110); ver releaseComboAgility
+  nxof: { frames: [1, 2, 3, 4, 5, 6, 7], ms: [180, 180, 180, null, 210, 200, 180] },
 };
 /** carga una tira con su celda (la propia de la animación o la del grupo) y recuerda su ancla propia */
 function loadStrip(load: Phaser.Loader.LoaderPlugin, id: SheetId, { key, url, info, group }: StripEntry) {
@@ -1055,7 +1065,7 @@ export class NxoActor {
   private flipMovement(key?: string) {
     // El paso lateral mantiene la guardia y la raqueta en su lado original
     // al salir del reposo hacia cualquiera de los dos lados.
-    if (key === this.xk('walk-short')) {
+    if (this.isWalkShort(key)) {
       this.flip(false);
       return;
     }
@@ -1100,7 +1110,7 @@ export class NxoActor {
     else if (this.state === 'run' || this.state === 'runstop') this.flipMovement(this.sprite.anims.currentAnim?.key);
     // carrera al ritmo de la velocidad real (sin patinar al ir despacio)
     if (this.state === 'run' && !this.legacyMove) {
-      this.sprite.anims.timeScale = this.startupWalk === 'walk-short' && this.sprite.anims.currentAnim?.key === this.xk('walk-short') ? WALK_SHORT.rate : runAnimRate(this.speedK);
+      this.sprite.anims.timeScale = this.startupWalk === 'walk-short' && this.isWalkShort(this.sprite.anims.currentAnim?.key) ? WALK_SHORT.rate : runAnimRate(this.speedK);
     }
   }
 
@@ -1118,11 +1128,10 @@ export class NxoActor {
       this.moving = false; // el sprint manda en la animaciÃ³n; al acabar, setMoving vuelve a decidir
       this.state = 'sprint';
       if (this.v2) {
-        // hojas nuevas: DASH propio hacia la derecha; hacia la izquierda, la carrera izquierda acelerada
-        const right = this.runDir > 0;
-        this.playClip(this.xk('dash'));
-        this.sprite.anims.timeScale = 1.2;
-        this.flip(!right);
+        // El defensivo que corre usa la hoja normal de movimientos-2, tanto en jugador como en rival.
+        this.playClip(this.k('run'));
+        this.sprite.anims.timeScale = 1;
+        this.flip(this.runDir < 0);
         return;
       }
       this.playClip(this.k('run'));
@@ -1295,7 +1304,27 @@ export class NxoActor {
     this.sprite.anims.timeScale = 1;
     this.playClip(this.xk(anim), frame);
     this.freezePose();
+    this.comboHoldKind = kind;
     return true;
+  }
+  /** (17-12-2026) pasiva del COMBO que dejó la pose quieta (holdComboCharge): el golpe de EFECTO sostiene sus cuadros 6 y 7 (COMBO_SPIN_HOLD_MS) */
+  private comboHoldKind?: 'precision' | 'strength' | 'spin';
+  private comboSpinSwing = false;
+  private comboFrameHold?: Phaser.Time.TimerEvent;
+
+  /**
+   * (17-12-2026, usuario: "si le devuelven la pelota antes (p. ej. con el DEFENSIVO) debe cancelar el sprite del COMBO y volver para responder; es
+   * prioridad devolver") el rival ya devolvió: el golpe del COMBO (combo-passive de EFECTO o FUERZA, ya golpeado) suelta su pose y sus cuadros
+   * sostenidos y vuelve al reposo o a correr. Antes no se podía cortar hasta el final del clip (advancingCombo) y respondía congelado.
+   */
+  cancelComboPose() {
+    if (this.state !== 'swing' || !this.swingHitDone || this.sprite.anims.currentAnim?.key !== this.xk('combo-passive')) return;
+    this.comboFrameHold?.remove();
+    this.comboFrameHold = undefined;
+    this.comboSpinSwing = false;
+    this.swingInterruptible = true;
+    this.enter('idle');
+    this.refresh();
   }
 
   releaseComboCharge() {
@@ -1403,6 +1432,10 @@ export class NxoActor {
     this.swingMirror = mirror && plain;
     this.sprite.setFlipX(this.swingMirror); // de espaldas nunca volteados; de frente, la derecha en espejo para la pelota a la derecha
     this.state = 'swing';
+    this.comboSpinSwing = !!comboInfo && this.comboHoldKind === 'spin';
+    this.comboHoldKind = undefined;
+    this.comboFrameHold?.remove();
+    this.comboFrameHold = undefined;
     this.swingImpact = impact;
     this.swingFrames = info.frames;
     this.swingPower = power;
@@ -1894,6 +1927,12 @@ export class NxoActor {
       this.stopShake();
       const contact = anim.frames[(COMBO_AGILITY_TIMING[this.P.key]?.ms.indexOf(null) ?? 5) + 1];
       if (contact) anims.setCurrentFrame(contact);
+      // (17-12-2026, usuario: "no se queda en el frame 6") setCurrentFrame NO reinicia el reloj del cuadro: quedaba el del sostenido (0 ms)
+      // y el del contacto pasaba al siguiente en un cuadro. Se reinicia para que dure su tiempo (COMBO_AGILITY_TIMING)
+      if (contact) {
+        anims.accumulator = 0;
+        anims.nextTick = contact.duration || anims.msPerFrame; // como Phaser (Animation.updateAndGetNextTick)
+      }
       anims.timeScale = 1;
       anims.resume();
       return true;
@@ -2326,7 +2365,7 @@ export class NxoActor {
         // pasar a la carrera al cumplirse el tiempo (setMoving no se llama en cada fotograma)
         this.walkTimer?.remove();
         this.walkTimer = this.scene.time.delayedCall(this.walkMs() + 10, () => {
-          if (this.state === 'run' && this.sprite.anims.currentAnim?.key === this.xk(this.startupWalk)) this.enter('run');
+          if (this.state === 'run' && this.sprite.anims.currentAnim?.key === this.startupKey()) this.enter('run');
         });
       }
     } else if (wantHold) {
@@ -2359,7 +2398,7 @@ export class NxoActor {
     this.skidArmed = false;
     // solo la carrera (y su frenada) se voltea segÃºn la direcciÃ³n; el reposo mira siempre igual (hojas nuevas: nunca)
     const runKey = s === 'run' ? this.runKey() : undefined;
-    if (s === 'run' && !this.legacyMove) this.sprite.anims.timeScale = runKey === this.xk('walk-short') ? WALK_SHORT.rate : runAnimRate(this.speedK);
+    if (s === 'run' && !this.legacyMove) this.sprite.anims.timeScale = this.isWalkShort(runKey) ? WALK_SHORT.rate : runAnimRate(this.speedK);
     if (s === 'run' || s === 'runstop') this.flipMovement(runKey);
     else this.flip(false);
     if (runKey) this.playClip(runKey);
@@ -2399,8 +2438,43 @@ export class NxoActor {
    */
   private walkMs() {
     const w = this.P.extra.animations[this.startupWalk];
+    const seq = this.walkShortSeq();
+    if (w && this.startupWalk === 'walk-short' && seq) return Math.min(WALK_MS, (seq.length / (w.fps * WALK_SHORT.rate)) * 1000);
     if (w && this.startupWalk === 'walk-short' && !w.loop) return Math.min(WALK_MS, (Math.min(WALK_SHORT.frames, w.frames) / (w.fps * WALK_SHORT.rate)) * 1000);
     return w && !w.loop ? Math.min(WALK_MS, (w.frames / w.fps) * 1000) : WALK_MS;
+  }
+
+  /** (17-12-2026) cuadros del paso lateral hacia el lado de la carrera (WALK_SHORT_SEQ), o null si el pack no tiene secuencia propia */
+  private walkShortSeq() {
+    if (this.scene.anims.get(this.xk('walk-short'))?.frames.length !== WALK_SHORT_SEQ.frames) return null;
+    return this.runDir < 0 ? WALK_SHORT_SEQ.left : WALK_SHORT_SEQ.right;
+  }
+  /** ¿es el paso lateral (el de la hoja o el de un lado)? */
+  private isWalkShort(key?: string) {
+    const base = this.xk('walk-short');
+    return !!key && (key === base || key === `${base}-r` || key === `${base}-l`);
+  }
+  /**
+   * clip del ARRANQUE: con secuencia propia (WALK_SHORT_SEQ), el paso lateral de ese lado (se crea la 1.ª vez con los cuadros de la hoja
+   * y su misma ancla y escala); si no, el clip tal cual
+   */
+  private startupKey() {
+    const base = this.xk(this.startupWalk);
+    const seq = this.startupWalk === 'walk-short' ? this.walkShortSeq() : null;
+    const src = seq && this.scene.anims.get(base);
+    if (!seq || !src) return base;
+    const key = `${base}-${this.runDir < 0 ? 'l' : 'r'}`;
+    if (!this.scene.anims.exists(key)) {
+      const fr = src.frames;
+      this.scene.anims.create({ key, frames: [...seq].filter((i) => fr[i]).map((i) => ({ key: fr[i].textureKey, frame: fr[i].textureFrame })), frameRate: src.frameRate, repeat: 0 });
+      const o = ORIGIN_OF.get(base);
+      if (o) ORIGIN_OF.set(key, o);
+      const sc = SCALE_OF.get(base);
+      if (sc) SCALE_OF.set(key, sc);
+      const mc = MATCH_CORRECTION_OF.get(base);
+      if (mc) MATCH_CORRECTION_OF.set(key, mc);
+    }
+    return key;
   }
 
   private runKey() {
@@ -2409,7 +2483,7 @@ export class NxoActor {
     const now = this.scene.time.now;
     // (14-11-2026) ENTRADA a la cancha: caminata lenta y tranquila propia (`walk-intro`, sprites HD) si el pack la trae
     if (this.v2 && now < this.walkUntil && this.xr(WALK_INTRO)) return this.xk(WALK_INTRO);
-    if (this.v2 && this.xr(this.startupWalk) && (now - this.runStartAt < this.walkMs() || now < this.walkUntil)) return this.xk(this.startupWalk);
+    if (this.v2 && this.xr(this.startupWalk) && (now - this.runStartAt < this.walkMs() || now < this.walkUntil)) return this.startupKey();
     return this.k('run');
   }
 
@@ -2554,6 +2628,8 @@ export class NxoActor {
   private onFrame(f: Phaser.Animations.AnimationFrame) {
     const frame = Number(f.textureFrame);
     this.jumpAt(this.sprite.anims.currentAnim?.key, frame);
+    // (17-12-2026, usuario) paso lateral (todos): un pequeño elevo (1 % de su alto) en el cuadro 3
+    if (frame === WALK_SHORT_LIFT.frame && this.walkShortSeq() && this.isWalkShort(this.sprite.anims.currentAnim?.key)) this.sprite.y = -this.sprite.displayHeight * WALK_SHORT_LIFT.k;
     this.slideAt(this.sprite.anims.currentAnim?.key, frame);
     // (20-11-2026, usuario) ESTIRADA: sin los cuadros de tirado en el suelo (6-8): al tocar el suelo (cuadro 5) pasa a LEVANTARSE desde su
     // cuadro 2 (de rodillas, mano en el suelo). Con `diveHold` (BOLA DE ENERGÍA) sigue la estirada entera y se queda tendido
@@ -2640,6 +2716,17 @@ export class NxoActor {
       const duration = 1000 / (anim.frameRate * this.sprite.anims.timeScale);
       this.comboAdvanceTween?.remove();
       this.comboAdvanceTween = this.scene.tweens.add({ targets: this, comboAdvance: distance, duration, ease: 'Sine.easeOut' });
+    }
+    // (17-12-2026, usuario) COMBO de EFECTO: tras el golpe (cuadro 5), el 6 se queda 0,2 s y el 7 0,4 s quieto; luego sigue
+    const spinHold = this.comboSpinSwing && advancingCombo && this.swingHitDone ? COMBO_SPIN_HOLD_MS[frame] : undefined;
+    if (spinHold) {
+      this.sprite.anims.pause();
+      this.comboFrameHold?.remove();
+      this.comboFrameHold = this.scene.time.delayedCall(spinHold, () => {
+        this.comboFrameHold = undefined;
+        if (this.state === 'swing' && this.sprite.anims.currentAnim?.key === anim?.key && this.sprite.anims.isPaused) this.sprite.anims.resume();
+      });
+      return;
     }
     if (!this.swingHitDone && frame >= this.swingImpact) {
       // Impacto: pausa breve y latigazo. Las demos mantienen su deformación de escala.

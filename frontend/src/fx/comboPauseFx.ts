@@ -84,7 +84,7 @@ export class ComboPauseFx {
     if (kind === 'resistance') this.pulse();
     if (kind === 'strength' || kind === 'agility' || kind === 'spin' || kind === 'precision') this.g2 = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
     if (kind === 'strength') this.cracks = makeCracks();
-    if (kind === 'spin') this.g3 = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD).setData('starOf', ch);
+    if (kind === 'spin' || kind === 'precision') this.g3 = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD).setData('starOf', ch);
   }
 
   /** (RESISTENCIA) onda de pulso: al activarse y al completar la figura */
@@ -146,6 +146,20 @@ export class ComboPauseFx {
 
   /** (cambio 924) PRECISIÓN: láseres finos de la raqueta a cada X (con un punto que corre por ellos) y esquinas de visor en la vista */
   private drawPrecision(p: number, v: ComboPauseView) {
+    // (17-12-2026, usuario) AURA en los PIES del personaje (jugador o rival): aros del color de la pasiva en el suelo, que laten y se abren
+    const ga = this.g3;
+    if (ga) {
+      ga.clear().setDepth(v.actorDepth - 0.5);
+      const Ia = 0.4 + 0.6 * Math.min(1, p);
+      const w = v.bodyH * 1.5, h = w * 0.32; // (17-12-2026, usuario) más amplia (antes 0,95)
+      const beat = 0.9 + 0.1 * Math.sin(this.t * 7);
+      ga.fillStyle(this.color, 0.16 * Ia * beat).fillEllipse(v.footX, v.footY, w * beat, h * beat);
+      ga.fillStyle(0xffffff, 0.12 * Ia).fillEllipse(v.footX, v.footY, w * 0.45, h * 0.45);
+      for (let i = 0; i < 2; i++) {
+        const u = (this.t * 0.9 + i * 0.5) % 1;
+        ga.lineStyle(3 * (1 - u) + 1, this.color, 0.75 * Ia * (1 - u)).strokeEllipse(v.footX, v.footY, w * (0.5 + 0.7 * u), h * (0.5 + 0.7 * u));
+      }
+    }
     const g2 = this.g2;
     if (!g2) return;
     g2.clear();
@@ -226,7 +240,7 @@ export class ComboPauseFx {
       g.lineStyle(6, CRACK_COLS[0], 0.25 * I).strokePoints(pts, false);
       g.lineStyle(2.4, CRACK_COLS[ci % 2], 0.9 * I * (0.8 + 0.2 * Math.sin(this.t * 14 + ci))).strokePoints(pts, false);
     }
-    g.fillStyle(CRACK_COLS[0], 0.35 * I).fillEllipse(v.footX, v.footY, v.bodyH * 0.5 * reach, v.bodyH * 0.14 * reach);
+    g.fillStyle(CRACK_COLS[0], 0.35 * I).fillEllipse(v.footX, v.footY, v.bodyH * 0.8 * reach, v.bodyH * 0.22 * reach); // (17-12-2026) más amplio (antes 0,5 × 0,14)
     // (usuario: "quítale ese círculo rojo alrededor del personaje") sin el aura de elipses ni su borde; quedan las lenguas, grietas y chispas
     void beat;
     // lenguas que suben desde el contorno del aura
@@ -308,9 +322,9 @@ export class ComboPauseFx {
     const x = v.footX;
     const y = v.footY - v.bodyH * 0.5;
     const mid = mixColor(0xffffff, GREEN, 0.4);
-    g.setDepth(v.actorDepth + 0.5);
-    g.fillStyle(GREEN, 0.14 * I * pulse).fillCircle(x, y, 46 * k);
-    g.fillStyle(0xffffff, 0.14 * I).fillCircle(x, y, 22 * k);
+    // (17-12-2026, usuario: "no se ve el personaje; el brillo no debe opacar su presencia") el remolino va DETRÁS del personaje y sin el disco blanco
+    g.setDepth(v.actorDepth - 0.4);
+    g.fillStyle(GREEN, 0.1 * I * pulse).fillCircle(x, y, 46 * k);
     const spin = this.t * (5 + 9 * I);
     const ray = (a0: number, r0: number, r1: number, turn: number, w: number, a: number) => {
       const pts: { x: number; y: number }[] = [];
@@ -324,11 +338,12 @@ export class ComboPauseFx {
       g.lineStyle(w * 1.2, mid, 0.6 * a * I).strokePoints(pts, false); // cuerpo blanco-verdoso
       g.lineStyle(w * 0.5, 0xffffff, 0.95 * a * I).strokePoints(pts, false); // núcleo blanco
     };
-    const n = 8 + Math.round(6 * I); // de 8 a 14 (antes 5 a 10)
+    const n = 5 + Math.round(3 * I); // (17-12-2026, usuario: "quítale un poco de rayas") de 5 a 8 (antes 8 a 14)
     for (let b = 0; b < n; b++) ray(spin + (b * Math.PI * 2) / n, 14 * k, (26 + 26 * I) * k, 1.35, (3.6 + 3 * I) * k, 1);
-    // segunda tanda: más larga y fina, gira al revés
-    const m = 6 + Math.round(4 * I);
-    for (let b = 0; b < m; b++) ray(-spin * 0.7 + (b * Math.PI * 2) / m, 20 * k, (40 + 30 * I) * k, -1.0, (2 + 1.6 * I) * k, 0.8);
+    // segunda tanda: más larga y fina. (17-12-2026, usuario: "2 rayas en distintas direcciones, debe ser una sola") gira y se curva en el MISMO
+    // sentido que la primera (antes al revés)
+    const m = 3 + Math.round(2 * I); // (antes 6 a 10)
+    for (let b = 0; b < m; b++) ray(spin * 0.7 + (b * Math.PI * 2) / m, 20 * k, (40 + 30 * I) * k, 1.0, (2 + 1.6 * I) * k, 0.8);
     // chispas que orbitan siguiendo las rayas
     for (let s = 0; s < 8; s++) {
       const ang = spin * 1.3 + (s * Math.PI * 2) / 8;
@@ -469,19 +484,33 @@ export class ComboPauseFx {
 /** (cambio 924) FUERZA: ramas de grietas desde los pies (unidades de alto del cuerpo; y aplastada, es el suelo) */
 function makeCracks(): { x: number; y: number }[][] {
   const out: { x: number; y: number }[][] = [];
-  const n = 7;
+  // (17-12-2026, usuario: "que se rompa un poco más, más amplia") 10 ramas (antes 7), más largas (≈ el doble de alcance) y con ramitas que salen de ellas
+  const n = 10;
   for (let i = 0; i < n; i++) {
     let a = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
     let x = 0;
     let y = 0;
     const br = [{ x, y }];
-    const segs = 4 + Math.floor(Math.random() * 2);
+    const segs = 6 + Math.floor(Math.random() * 2);
     for (let j = 0; j < segs; j++) {
       a += (Math.random() - 0.5) * 0.9;
-      const len = 0.08 + Math.random() * 0.07;
+      const len = 0.11 + Math.random() * 0.09;
       x += Math.cos(a) * len;
       y += Math.sin(a) * len * 0.35;
       br.push({ x, y });
+      // ramita lateral desde la mitad de la grieta
+      if (j === 2 || (j === 4 && Math.random() < 0.5)) {
+        let bx = x, by = y, ba = a + (Math.random() < 0.5 ? -1 : 1) * (0.6 + Math.random() * 0.5);
+        const twig = [{ x: bx, y: by }];
+        for (let k = 0; k < 3; k++) {
+          ba += (Math.random() - 0.5) * 0.7;
+          const l = 0.06 + Math.random() * 0.06;
+          bx += Math.cos(ba) * l;
+          by += Math.sin(ba) * l * 0.35;
+          twig.push({ x: bx, y: by });
+        }
+        out.push(twig);
+      }
     }
     out.push(br);
   }

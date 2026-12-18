@@ -481,6 +481,9 @@ export class Net2Ctl {
     this.m.ball.setMaxCharge(!!h.shock && !h.power && !h.inferno);
     if (h.rallyFault) this.m.hitsCtl.setRallyForcedShot(h.rallyFault);
     this.m.hitsCtl.recordHit(isBot ? 'bot' : 'player', h.defensive);
+    // (18-12-2026, log 2v2: los bots perdían todos los puntos) golpe de tu COMPAÑERO: los bots del anfitrión no se enteraban (sin onPlayerHit no
+    // leen la pelota) y se quedaban quietos hasta el bote. recordHit ya eligió (pickRival) qué bot recibe: ese empieza a leerla.
+    if (!isBot && this.m.net2host && h.kind !== 'serve') this.m.ai.onPlayerHit(!!(h.power || h.inferno));
     if (this.m.isRemoteMaxSide(h)) this.m.zoneCtl.setReturnShove({ receiver: isBot ? 'player' : 'bot', extraMs: 0 });
     this.m.state.setBounces(0, 'net2ApplyHit');
     this.m.state.setPhase('rally', 'net2ApplyHit');

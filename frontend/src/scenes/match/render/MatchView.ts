@@ -381,29 +381,36 @@ export class MatchView {
   }
 
   /** pone en la cancha la mascota `id` de `who` si su arte está cargado (tu mascota o la del rival online 1v1) */
-  addPetFollow(who: 'player' | 'bot', id: string | undefined) {
+  addPetFollow(who: 'player' | 'bot' | 'mate', id: string | undefined) {
     if (!isMascotaId(id)) return;
     const art = petArt(id);
     if (!this.m.textures.exists(art.corriendo)) return;
     ensurePetAnims(this.m, id); // carrera, reposo, patitas y reacciones
-    const owner = who === 'player' ? this.m.player : this.m.bot;
+    const owner = this.petOwner(who);
+    if (!owner) return;
     this.m.pets.push({
       who,
       id,
       art,
       spr: this.m.add.sprite(0, 0, art.corriendo, 0).setOrigin(0.5, 1).setVisible(false),
       shadow: null,
-      pos: { x: owner.x, y: owner.y + (who === 'player' ? PET_SIDE_Y : -PET_SIDE_Y) },
+      pos: { x: owner.x, y: owner.y + (who === 'bot' ? -PET_SIDE_Y : PET_SIDE_Y) },
       patitasNextAt: this.m.time.now + Phaser.Math.Between(6500, 11000),
       celebrateUntil: 0,
-      gamesSeen: this.m.score?.games?.[who === 'player' ? 0 : 1] ?? 0, // (el marcador aún no existe aquí en la primera partida de la escena)
+      gamesSeen: this.m.score?.games?.[who === 'bot' ? 1 : 0] ?? 0, // (el marcador aún no existe aquí en la primera partida de la escena)
     });
   }
 
-  /** fin del partido: la mascota del que gana celebra hasta el final (la tuya si ganas; la del rival online si gana él) */
+  /** dueño de la mascota (2v2 online: 'mate' = tu compañero) */
+  private petOwner(who: 'player' | 'bot' | 'mate') {
+    return who === 'player' ? this.m.player : who === 'mate' ? this.m.ally : this.m.bot;
+  }
+  /** fin del partido: la mascota del que gana celebra hasta el final (la tuya y la de tu compañero si ganan; la del rival online si gana él) */
   petCelebrateMatch(win: boolean) {
-    const pet = this.m.petOf(win ? 'player' : 'bot');
-    if (pet) pet.celebrateUntil = Infinity;
+    for (const who of win ? (['player', 'mate'] as const) : (['bot'] as const)) {
+      const pet = this.m.petOf(who);
+      if (pet) pet.celebrateUntil = Infinity;
+    }
   }
 
   /** Mascotas: siguen a su dueño con retraso y corren detrás de él, respetando la perspectiva de la cancha. */
@@ -422,10 +429,12 @@ export class MatchView {
     if (this.m.samuraiCtl.flashCineActive || p.flashFrozen) return;
     const pos = p.pos;
     const mine = p.who === 'player';
-    const pl = mine ? this.m.player : this.m.bot;
+    const myTeam = p.who !== 'bot'; // la tuya y la de tu compañero (2v2): en tu lado, a la derecha de su dueño
+    const pl = this.petOwner(p.who);
+    if (!pl) return;
     // la tuya a tu derecha (+y); la del rival a SU derecha, que aquí es la izquierda (-y). Cada una en el campo de su dueño
-    const side = mine ? 1 : -1;
-    const xr = mine ? P_X : B_X;
+    const side = myTeam ? 1 : -1;
+    const xr = myTeam ? P_X : B_X;
     const victoria = p.art.victoria?.anim;
     const animActual = pet.anims.currentAnim?.key;
     // cariño de VICTORIA (gatas): con el partido ganado y el personaje ya en el suelo, la gata va a su pierna; el roce empieza al LLEGAR (abajo)
@@ -434,7 +443,7 @@ export class MatchView {
     // SIEMPRE a la DERECHA del jugador (en pantalla: +y de cancha) y en su MISMA línea (misma profundidad x), no detrás ni más abajo
     const goal = {
       x: clamp(pl.x, xr[0], xr[1]),
-      y: clamp(pl.y + side * (carinoActivo ? PET_VICTORY_SIDE_Y : PET_SIDE_Y), Y_MIN - (mine ? 20 : 60), Y_MAX + (mine ? 60 : 20)),
+      y: clamp(pl.y + side * (carinoActivo ? PET_VICTORY_SIDE_Y : PET_SIDE_Y), Y_MIN - (myTeam ? 20 : 60), Y_MAX + (myTeam ? 60 : 20)),
     };
     const dt = Math.min(50, this.m.game.loop.delta) / 1000;
     const ease = 1 - Math.exp(-5.5 * dt);
@@ -447,7 +456,7 @@ export class MatchView {
     const carino = carinoActivo && (animActual === victoria || !moving) ? victoria! : null;
     // REACCIONES: CELEBRA al ganar un juego (2,5 s) y el partido (hasta el final); SORPRENDIDO mientras su dueño está aturdido.
     // (v2) sus hojas miran a la DERECHA, como las demás: espejo para mirar al dueño
-    const games = this.m.score.games[mine ? 0 : 1];
+    const games = this.m.score.games[myTeam ? 0 : 1];
     if (games > p.gamesSeen) p.celebrateUntil = Math.max(p.celebrateUntil, this.m.time.now + 2500);
     p.gamesSeen = games;
     const an = p.art.anim;

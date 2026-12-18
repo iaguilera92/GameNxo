@@ -390,7 +390,9 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
         }
         const opp = rooms.opponentOf(room, socket.id);
         if (!opp) return;
-        (volatile ? io.to(opp.id).volatile : io.to(opp.id)).emit(ev, data);
+        // (18-12-2026, log 2v2: al invitado le llegaban 0 estados del 2.º bot durante segundos) en el 2v2 el anfitrión manda su estado y el de sus
+        // 2 bots en el mismo instante: con volatile, mientras el socket escribe el 1.º, los demás se TIRAN. En el 2v2 van normales (en orden).
+        (volatile && room.mode !== '2v2' ? io.to(opp.id).volatile : io.to(opp.id)).emit(ev, data);
         // en el log: golpes y acciones que pasan por el servidor (los estados no: son 20 por segundo)
         if (!volatile) {
           const d = data as { kind?: unknown; seq?: unknown; a?: unknown; data?: { a?: unknown } };

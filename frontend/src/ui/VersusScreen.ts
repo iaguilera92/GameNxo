@@ -319,13 +319,30 @@ export function showVersus(scene: Phaser.Scene, player: VersusSide, rival: Versu
   else fighter(rival, true);
   if (duoOn) duoScene(scene, { right: duo!.mySkin, left: duo!.mateSkin }, false, W, H, yL, yR, twoBot ? botCloseUps : []);
   else fighter(player, false);
-  const duoPet = player.mascota && petArt(player.mascota).perfil;
-  if (duo && duoOn && duoPet && scene.textures.exists(duoPet)) {
-    const size = Math.min(76, H * 0.085);
-    const im = scene.add.image(W * 0.88, H * 0.88, duoPet).setOrigin(0.5, 1)
-      .setFlipX(player.mascota === 'oddie').setDepth(7);
-    im.setDisplaySize((size * im.width) / im.height, size); // (09-12-2026) con la proporción de cada foto
-  }
+  // 2v2: la foto de tu mascota (abajo a la derecha, sobre ti) y (18-12-2026, usuario) la de tu COMPAÑERO (abajo a la izquierda, sobre él)
+  const duoPet = (id: MascotaId | undefined, right: boolean) => {
+    if (!duo || !duoOn || !isMascotaId(id)) return;
+    const perfil = petArt(id).perfil;
+    const place = (fade: boolean) => {
+      if (!scene.sys.isActive() || !scene.textures.exists(perfil)) return;
+      const size = Math.min(152, H * 0.17); // (18-12-2026, usuario) el doble de grande (antes 76 / 0,085)
+      const im = scene.add.image(0, H * 0.88, perfil).setOrigin(0.5, 1).setDepth(7);
+      im.setDisplaySize((size * im.width) / im.height, size); // (09-12-2026) con la proporción de cada foto
+      // las fotos miran a la derecha: la del compañero (izquierda) se voltea para mirar al centro (oddie, al revés)
+      im.setFlipX(right ? id === 'oddie' : id !== 'oddie');
+      const half = im.displayWidth / 2;
+      im.setX(right ? Math.min(W * 0.88, W - 8 - half) : Math.max(W * 0.12, 8 + half)); // que no se salga por el borde
+      if (fade) scene.tweens.add({ targets: im.setAlpha(0), alpha: 1, duration: 250 });
+    };
+    if (scene.textures.exists(perfil)) place(false);
+    else {
+      scene.load.once(`filecomplete-image-${perfil}`, () => place(true));
+      queueMascotaPerfil(scene.load, id);
+      scene.load.start();
+    }
+  };
+  duoPet(player.mascota, true);
+  duoPet(duo?.cards?.mate.mascota, false);
 
   // ---------------------------------------------------------------- placas de nombre
   /**

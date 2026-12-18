@@ -322,7 +322,7 @@ export class LanSearchScene extends Phaser.Scene {
             // (19-11-2026, usuario) una card por persona: tú, tu compañero y los 2 bots del host
             cards: {
               me: { name: p.name, level: p.level, look: playerLook(p.skin), masteredCharacters },
-              mate: { name: opp.name, level: opp.level, look: playerLook(opp.skin), masteredCharacters: opp.masteredCharacters },
+              mate: { name: opp.name, level: opp.level, look: playerLook(opp.skin), masteredCharacters: opp.masteredCharacters, mascota: isMascotaId(opp.mascota) ? opp.mascota : undefined }, // (18-12-2026) su mascota en la VS
               rival1: { name: b1, level: Math.round((p.level + opp.level) / 2), look: lookForSkin(bots.rival1, 'front', p.skin) },
               rival2: { name: b2, level: Math.round((p.level + opp.level) / 2), look: lookForSkin(bots.rival2, 'front', p.skin) },
             },

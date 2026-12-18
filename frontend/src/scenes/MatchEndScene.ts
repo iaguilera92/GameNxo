@@ -174,6 +174,12 @@ const MAP_OUT_MIN = 0.75;
 const MAI_END = { dir: 'assets/characters/mai-front-end', cell: { w: 192, h: 128 }, clips: { idle: { fps: 9, loop: true }, victory: { fps: 10, loop: false }, defeat: { fps: 10, loop: false } } } as const;
 const maiEndKey = (c: keyof typeof MAI_END.clips) => `mai-front-end-${c}`;
 
+/** Reacción de ME GUSTA de los personajes que perdieron la apuesta: 2 cuadros, misma caja 3:4 de sus poses frontales. */
+const LIKE_CELL = { w: 768, h: 1024 } as const;
+const LIKE_SKINS = ['nxo', 'mat', 'jun', 'zac', 'gus', 'rin', 'mai', 'flo', 'isa', 'net'] as const;
+const likeKey = (skin?: SkinId) => (skin && (LIKE_SKINS as readonly string[]).includes(skin) ? `end-like-${skin}` : null);
+const likeFile = (skin: string) => `assets/characters/${skin}-front-v2/like-2f.png`;
+
 /** Clips de la tarjeta: los del personaje, salvo MAI de frente, que usa sus poses nuevas (si cargaron). */
 function endPosesFor(scene: Phaser.Scene, clips?: DuelClips): DuelClips | undefined {
   if (!clips || !clips.idle.key.startsWith('mai-front')) return clips;
@@ -297,6 +303,11 @@ export class MatchEndScene extends Phaser.Scene {
       const key = maiEndKey(c);
       if (!this.textures.exists(key)) this.load.spritesheet(key, `${MAI_END.dir}/${c}.webp`, { frameWidth: MAI_END.cell.w, frameHeight: MAI_END.cell.h });
     }
+    const skins = Object.values(this.d?.skins ?? {}).filter((s): s is SkinId => !!s);
+    for (const skin of skins) {
+      const key = likeKey(skin);
+      if (key && !this.textures.exists(key)) this.load.spritesheet(key, likeFile(skin), { frameWidth: LIKE_CELL.w, frameHeight: LIKE_CELL.h });
+    }
   }
 
   /** Animaciones de las poses de MAI (globales; una vez). */
@@ -308,12 +319,21 @@ export class MatchEndScene extends Phaser.Scene {
     }
   }
 
+  private ensureLikeAnims() {
+    for (const skin of LIKE_SKINS) {
+      const key = `end-like-${skin}`;
+      if (!this.textures.exists(key) || this.anims.exists(key)) continue;
+      this.anims.create({ key, frames: this.anims.generateFrameNumbers(key, { start: 0, end: 1 }), frameRate: 7, repeat: 0 });
+    }
+  }
+
   init(data: MatchEndData) {
     this.d = data;
   }
 
   create() {
     this.ensureMaiEndAnims();
+    this.ensureLikeAnims();
     // La guía del 2v2 del nivel 11 se completa al ganar.
     if (this.registry.get('tut.l11Pending')) {
       this.registry.remove('tut.l11Pending');
@@ -1079,7 +1099,7 @@ export class MatchEndScene extends Phaser.Scene {
     type Who = { clips?: DuelClips; pose?: { key: string; frame: number }; skin?: SkinId; pts?: number; mvp?: boolean; mine?: boolean; likeId?: string };
     // (09-12-2026, usuario) ME GUSTA (2v2): un botón de corazón sobre cada uno de los otros 3 (solo puedes dar uno) y, sobre cada card, los que recibe
     const LK = d.likes;
-    const likeSlots = new Map<string, { bc: Phaser.GameObjects.Container; x: number; y: number; n: number; badge?: Phaser.GameObjects.Container; btn?: Phaser.GameObjects.Container }>();
+    const likeSlots = new Map<string, { bc: Phaser.GameObjects.Container; x: number; y: number; n: number; badge?: Phaser.GameObjects.Container; btn?: Phaser.GameObjects.Container; onLike?: () => void }>();
     let likeGiven = !LK;
     const heart = (g: Phaser.GameObjects.Graphics, r: number, fill: number, line?: number) => {
       const pts: Phaser.Math.Vector2[] = [];
@@ -1120,6 +1140,7 @@ export class MatchEndScene extends Phaser.Scene {
       this.tweens.add({ targets: fly, alpha: 0, y: sl.y - 50, delay: 520, duration: 380, onComplete: () => fly.destroy() });
       sfx(this, 'equipar', 0.6);
       likeBoost(sl);
+      sl.onLike?.();
     };
     /** (17-12-2026, usuario) EXP que "recibe" quien recibe un ME GUSTA. Por ahora SOLO se muestra: el pago real de esa EXP queda pendiente (hay que decidirlo en el servidor). */
     const LIKE_EXP = 3;
@@ -1171,9 +1192,9 @@ export class MatchEndScene extends Phaser.Scene {
       LK.send?.(LK.ids.me, to);
     };
     /** el hueco de me gusta de una card (y su botón, si no es la tuya) */
-    const likeSlot = (bc: Phaser.GameObjects.Container, x: number, id: string, mine: boolean, delay: number) => {
+    const likeSlot = (bc: Phaser.GameObjects.Container, x: number, id: string, mine: boolean, delay: number, onLike?: () => void) => {
       const y = -bh / 2 + 22;
-      const sl: { bc: Phaser.GameObjects.Container; x: number; y: number; n: number; btn?: Phaser.GameObjects.Container } = { bc, x, y, n: 0 };
+      const sl: { bc: Phaser.GameObjects.Container; x: number; y: number; n: number; btn?: Phaser.GameObjects.Container; onLike?: () => void } = { bc, x, y, n: 0, onLike };
       likeSlots.set(id, sl);
       if (mine || likeGiven) return;
       const btn = this.add.container(x + (bw / 4 - 22) * (x < 0 ? -1 : 1), y).setScale(0);
@@ -1259,6 +1280,14 @@ export class MatchEndScene extends Phaser.Scene {
     const WIN_SHIFT = 0.06;
     const COIN_Y = -30;
     const VAL_Y = 38;
+    const playLikeReaction = (sp: Phaser.GameObjects.Sprite, skin?: SkinId) => {
+      const key = likeKey(skin);
+      if (!key || !this.textures.exists(key) || !this.anims.exists(key)) return;
+      sp.stop();
+      sp.setTexture(key, 0);
+      place(sp, key);
+      sp.play(key);
+    };
     const box = (x: number, color: number, amount: number, who: Who[]) => {
       const bc = this.add.container(x, by);
       const shadow = this.add.graphics();
@@ -1293,7 +1322,12 @@ export class MatchEndScene extends Phaser.Scene {
           else if (useDefault) bc.add(this.add.image(cx, feetY, 'portrait-nxo').setOrigin(0.5, 1).setDisplaySize(two ? 56 : 84, two ? 72 : 108));
         }
         if (two && u.pts !== undefined) pill(bc, cx, u.pts, !!u.mvp, 900 + ((x > 0 ? 2 : 0) + i) * 140); // una tras otra: tu equipo y luego el rival
-        if (two && LK && u.likeId) likeSlot(bc, cx, u.likeId, !!u.mine, 1700 + ((x > 0 ? 2 : 0) + i) * 120);
+        if (two && LK && u.likeId) {
+          // Solo la card roja (el equipo que perdió monedas) reacciona al like recibido.
+          const lost = color === 0x3a7bff ? !d.win : d.win;
+          const likeReaction = lost && useClip && sps.length ? () => playLikeReaction(sps[sps.length - 1].sp, u.skin) : undefined;
+          likeSlot(bc, cx, u.likeId, !!u.mine, 1700 + ((x > 0 ? 2 : 0) + i) * 120, likeReaction);
+        }
       });
       c.add(bc);
       if (two) {

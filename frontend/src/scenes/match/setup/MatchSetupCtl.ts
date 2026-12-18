@@ -297,6 +297,8 @@ export class MatchSetupCtl {
       this.m.allyBrain.noErrors = this.m.intro2v2;
       // contra bots, los tres bots usan sus habilidades en cuanto pueden (BotBrain.eager: recargas del jugador)
       if (!this.m.net) for (const b of [...this.m.rivalBrains, this.m.allyBrain]) b.eager = true;
+      // (18-12-2026, usuario: "las mascotas no se ven en el 2v2") la mascota de tu COMPAÑERO online (opponent.mascota), si no se ocultan
+      if (this.m.net2 && !getSettings().hidePetInMatch) this.m.view.addPetFollow('mate', this.m.net?.opponent.mascota);
     }
     // BOT PRODUCCIÓN: todos los bots del partido (rival / rivales y aliado) con habilidades en cuanto pueden y todos los golpes
     if (this.m.botProd) for (const b of new Set([this.m.brain, ...this.m.rivalBrains, ...(this.m.doubles && this.m.allyBrain ? [this.m.allyBrain] : [])])) {
@@ -634,7 +636,7 @@ export class MatchSetupCtl {
     else if (myPetDef) queueMascotaDefensivo(this.m.load, myPetDef);
     queueMascotaReacciones(this.m.load, petId);
     // la mascota del RIVAL online 1v1 (llega en opponent.mascota), si no se ocultan
-    const oppPet = this.m.vsOpp?.mascota;
+    const oppPet = this.m.vsOpp?.mascota ?? (this.m.net2 ? this.m.net?.opponent.mascota : undefined); // 2v2 online: la de tu compañero
     const rivalPet = getSettings().hidePetInMatch || !isMascotaId(oppPet) ? undefined : oppPet;
     queueMascotaCorriendo(this.m.load, rivalPet);
     queueMascotaQuieto(this.m.load, rivalPet);

@@ -218,7 +218,8 @@ export interface Actor {
  * La del rival va a SU derecha, que en esta pantalla es la izquierda (-y), igual que en su teléfono visto en espejo.
  */
 export type PetFollow = {
-  who: 'player' | 'bot';
+  /** (18-12-2026) 'mate': la de tu COMPAÑERO del 2v2 online (llega en opponent.mascota), en tu lado de la cancha */
+  who: 'player' | 'bot' | 'mate';
   id: MascotaId;
   art: ReturnType<typeof petArt>;
   spr: Phaser.GameObjects.Sprite;

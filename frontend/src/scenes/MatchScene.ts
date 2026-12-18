@@ -1765,7 +1765,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   /** la mascota que sigue a `who` (null si no tiene o no se ve) */
-  petOf(who: 'player' | 'bot') {
+  petOf(who: 'player' | 'bot' | 'mate') {
     return this.pets.find((p) => p.who === who) ?? null;
   }
 

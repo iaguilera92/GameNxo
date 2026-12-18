@@ -20,13 +20,28 @@ const pick = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
  * (el rival, un color nuevo). Esa primera vez el efecto cae al dibujo de siempre (aro y estrellas) y las siguientes ya llevan el sprite.
  */
 const requestedAt = new Map<string, number>();
+/**
+ * (18-12-2026, "Texture key already in use: fx-ulti-impact-violet") Las texturas son de TODO el juego, pero cada escena tiene su cargador: si la Tienda o
+ * PERSONALIZAR piden una hoja y sales antes de que llegue, la descarga sigue y la termina igual; el partido la pedía otra vez (aún no existía) y el
+ * segundo en llegar chocaba con la clave. Aquí se anota cada hoja pedida, de cualquier escena, y no se vuelve a pedir mientras va en camino
+ * (IN_FLIGHT_MS; pasado ese tiempo se asume que falló y se puede pedir de nuevo). Quien dibuja ya revisa textures.exists en cada uso.
+ */
+const inFlight = new Map<string, number>();
+const IN_FLIGHT_MS = 20000;
+function queueSheet(load: Phaser.Loader.LoaderPlugin, key: string, url: string, frameWidth: number, frameHeight: number): boolean {
+  if (load.textureManager.exists(key)) return false;
+  const t = inFlight.get(key);
+  if (t !== undefined && Date.now() - t < IN_FLIGHT_MS) return false;
+  inFlight.set(key, Date.now());
+  load.spritesheet(key, url, { frameWidth, frameHeight });
+  return true;
+}
 function lazySheet(scene: Phaser.Scene, key: string, file: string, frame: number): boolean {
   if (scene.textures.exists(key)) return true;
   const last = requestedAt.get(key);
   if (!scene.load || (last !== undefined && scene.time.now - last < 4000)) return false;
   requestedAt.set(key, scene.time.now);
-  scene.load.spritesheet(key, file, { frameWidth: frame, frameHeight: frame });
-  if (!scene.load.isLoading()) scene.load.start();
+  if (queueSheet(scene.load, key, file, frame, frame) && !scene.load.isLoading()) scene.load.start();
   return false;
 }
 
@@ -170,7 +185,7 @@ const COMBO_FX = { key: 'fx-combo-impact', file: 'assets/fx/combo-impact.webp', 
 
 /** Carga la hoja del combo (MatchScene.preload). Sin ella, el combo no dibuja este impacto. */
 export function queueComboImpactFx(load: Phaser.Loader.LoaderPlugin) {
-  if (!load.textureManager.exists(COMBO_FX.key)) load.spritesheet(COMBO_FX.key, COMBO_FX.file, { frameWidth: COMBO_FX.frame, frameHeight: COMBO_FX.frame });
+  queueSheet(load, COMBO_FX.key, COMBO_FX.file, COMBO_FX.frame, COMBO_FX.frame);
 }
 
 /** Impacto del combo en (x, y) de pantalla; `persp` = project().s (el del rival se ve más chico). */
@@ -197,12 +212,12 @@ const ACID_HIT_FX = { key: 'fx-acid-impact', file: 'assets/fx/acid-impact.webp',
 const TULIP_ULTI_FX = { key: 'fx-tulip-ulti-impact', file: 'assets/fx/tulip-ulti-impact.webp', frame: 256, frames: 8, fps: 13, scale: 1.9, impactY: 0.86, holdMs: 650, fadeMs: 450 };
 
 function queueAcidHitFx(load: Phaser.Loader.LoaderPlugin) {
-  if (!load.textureManager.exists(ACID_HIT_FX.key)) load.spritesheet(ACID_HIT_FX.key, ACID_HIT_FX.file, { frameWidth: ACID_HIT_FX.frame, frameHeight: ACID_HIT_FX.frame });
-  if (!load.textureManager.exists(ACID_BOUNCE_FX.key)) load.spritesheet(ACID_BOUNCE_FX.key, ACID_BOUNCE_FX.file, { frameWidth: ACID_BOUNCE_FX.w, frameHeight: ACID_BOUNCE_FX.h });
+  queueSheet(load, ACID_HIT_FX.key, ACID_HIT_FX.file, ACID_HIT_FX.frame, ACID_HIT_FX.frame);
+  queueSheet(load, ACID_BOUNCE_FX.key, ACID_BOUNCE_FX.file, ACID_BOUNCE_FX.w, ACID_BOUNCE_FX.h);
 }
 
 function queueTulipUltiFx(load: Phaser.Loader.LoaderPlugin) {
-  if (!load.textureManager.exists(TULIP_ULTI_FX.key)) load.spritesheet(TULIP_ULTI_FX.key, TULIP_ULTI_FX.file, { frameWidth: TULIP_ULTI_FX.frame, frameHeight: TULIP_ULTI_FX.frame });
+  queueSheet(load, TULIP_ULTI_FX.key, TULIP_ULTI_FX.file, TULIP_ULTI_FX.frame, TULIP_ULTI_FX.frame);
 }
 
 /** Tulipán que crece y florece sobre el punto de impacto de la ULTI. */
@@ -224,11 +239,11 @@ function tulipUltiImpactSprite(scene: Phaser.Scene, x: number, y: number, persp:
 }
 
 function queueAcidBounceFx(load: Phaser.Loader.LoaderPlugin) {
-  if (!load.textureManager.exists(ACID_BOUNCE_FX.key)) load.spritesheet(ACID_BOUNCE_FX.key, ACID_BOUNCE_FX.file, { frameWidth: ACID_BOUNCE_FX.w, frameHeight: ACID_BOUNCE_FX.h });
+  queueSheet(load, ACID_BOUNCE_FX.key, ACID_BOUNCE_FX.file, ACID_BOUNCE_FX.w, ACID_BOUNCE_FX.h);
 }
 
 export function queueBounceFx(load: Phaser.Loader.LoaderPlugin) {
-  if (!load.textureManager.exists(BOUNCE_FX.key)) load.spritesheet(BOUNCE_FX.key, BOUNCE_FX.file, { frameWidth: BOUNCE_FX.w, frameHeight: BOUNCE_FX.h });
+  queueSheet(load, BOUNCE_FX.key, BOUNCE_FX.file, BOUNCE_FX.w, BOUNCE_FX.h);
   queueAcidBounceFx(load);
 }
 
@@ -285,7 +300,7 @@ function acidImpactSprite(scene: Phaser.Scene, x: number, y: number, persp: numb
 const RUN_DUST_FX = { key: 'fx-run-dust', file: 'assets/fx/run-dust.webp', frame: 384, frames: 8, fps: 24, scale: 0.34, groundY: 0.88 };
 
 export function queueRunDustFx(load: Phaser.Loader.LoaderPlugin) {
-  if (!load.textureManager.exists(RUN_DUST_FX.key)) load.spritesheet(RUN_DUST_FX.key, RUN_DUST_FX.file, { frameWidth: RUN_DUST_FX.frame, frameHeight: RUN_DUST_FX.frame });
+  queueSheet(load, RUN_DUST_FX.key, RUN_DUST_FX.file, RUN_DUST_FX.frame, RUN_DUST_FX.frame);
 }
 
 /** Polvo de carrera, colocado en el pie retrasado; devuelve false si la hoja aún no está disponible. */
@@ -332,7 +347,7 @@ export function skidMarksFx(scene: Phaser.Scene, x: number, y: number, persp: nu
 const DEF_FX = { key: 'fx-defensivo-impact', file: 'assets/fx/defensivo-impact.webp', frame: 384, frames: 8, fps: 20, scale: 0.9 };
 
 export function queueDefensiveImpactFx(load: Phaser.Loader.LoaderPlugin) {
-  if (!load.textureManager.exists(DEF_FX.key)) load.spritesheet(DEF_FX.key, DEF_FX.file, { frameWidth: DEF_FX.frame, frameHeight: DEF_FX.frame });
+  queueSheet(load, DEF_FX.key, DEF_FX.file, DEF_FX.frame, DEF_FX.frame);
 }
 
 /** Impacto del defensivo en (x, y) de pantalla; `persp` = project().s. false (sin dibujar) si falta la hoja. */
@@ -369,7 +384,7 @@ const SPECIAL_LOOK: Partial<Record<string, SpecialColor>> = {
 export function queueSpecialImpactFx(load: Phaser.Loader.LoaderPlugin, els?: readonly string[]) {
   const colors = els ? [...new Set(els.map((e) => SPECIAL_LOOK[e] ?? 'gold'))] : SPECIAL_COLORS;
   for (const c of colors) {
-    if (!load.textureManager.exists(specialKey(c))) load.spritesheet(specialKey(c), `assets/fx/especial-impact-${c}.webp`, { frameWidth: SPECIAL_FX.frame, frameHeight: SPECIAL_FX.frame });
+    queueSheet(load, specialKey(c), `assets/fx/especial-impact-${c}.webp`, SPECIAL_FX.frame, SPECIAL_FX.frame);
   }
 }
 
@@ -406,7 +421,7 @@ const ULTI_LOOK: Partial<Record<string, SpecialColor>> = {
 export function queueUltiImpactFx(load: Phaser.Loader.LoaderPlugin, els?: readonly string[]) {
   const colors = els ? [...new Set(els.map((e) => ULTI_LOOK[e] ?? 'gold'))] : SPECIAL_COLORS;
   for (const c of colors) {
-    if (!load.textureManager.exists(ultiKey(c))) load.spritesheet(ultiKey(c), `assets/fx/ulti-impact-${c}.webp`, { frameWidth: ULTI_FX.frame, frameHeight: ULTI_FX.frame });
+    queueSheet(load, ultiKey(c), `assets/fx/ulti-impact-${c}.webp`, ULTI_FX.frame, ULTI_FX.frame);
   }
   if (!els || els.includes('acid')) queueAcidHitFx(load);
   if (!els || els.includes('tulip')) queueTulipUltiFx(load);
@@ -431,7 +446,7 @@ export function ultiImpactFx(scene: Phaser.Scene, el: string | undefined, x: num
 export function queueStunImpactFx(load: Phaser.Loader.LoaderPlugin, els?: readonly string[]) {
   const looks = els ? [...new Set(els.map((e) => STUN_LOOK[e] ?? 'orange'))] : (Object.keys(STUN_SHEETS) as StunLook[]);
   for (const { key, file } of looks.map((l) => STUN_SHEETS[l])) {
-    if (!load.textureManager.exists(key)) load.spritesheet(key, file, { frameWidth: STUN_FX.frame, frameHeight: STUN_FX.frame });
+    queueSheet(load, key, file, STUN_FX.frame, STUN_FX.frame);
   }
 }
 

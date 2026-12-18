@@ -13,7 +13,7 @@ for (const [x, expected] of [
 for (const name of [
   'diamante-recoge-nino-red', 'diamante-recoge-nina-red', 'diamante-recoge-nina-fondo-espalda', 'diamante-recoge-nino-pared',
 ]) {
-  const path = fileURLToPath(new URL(`../public/assets/ambientes/${name}.png`, import.meta.url));
+  const path = fileURLToPath(new URL(`../art/respaldo-png/assets/ambientes/${name}.png`, import.meta.url));
   const png = readFileSync(path);
   assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', `${name}: PNG válido`);
   assert.equal(png.readUInt32BE(16), 2172, `${name}: ancho de 8 cuadros`);

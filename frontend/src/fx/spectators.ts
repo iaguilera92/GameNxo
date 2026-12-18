@@ -150,9 +150,9 @@ function rivalHeightAt(sy: number): number {
 export function queueSpectators(load: Phaser.Loader.LoaderPlugin, ambiente: string) {
   if (ambiente === 'ambiente-diamante') {
     for (const key of DIAMOND_RETRIEVERS) {
-      if (!load.textureManager.exists(key)) load.spritesheet(key, `assets/ambientes/${key}.png`, { frameWidth: RETRIEVER_CELL.w, frameHeight: RETRIEVER_CELL.h });
+      if (!load.textureManager.exists(key)) load.spritesheet(key, `assets/ambientes/${key}.webp`, { frameWidth: RETRIEVER_CELL.w, frameHeight: RETRIEVER_CELL.h });
     }
-    if (!load.textureManager.exists('diamante-arbitro')) load.spritesheet('diamante-arbitro', 'assets/ambientes/diamante-arbitro.png', { frameWidth: 724, frameHeight: 724 });
+    if (!load.textureManager.exists('diamante-arbitro')) load.spritesheet('diamante-arbitro', 'assets/ambientes/diamante-arbitro.webp', { frameWidth: 724, frameHeight: 724 });
     for (const name of ['silla-arbitro']) {
       const key = `diamante-${name}`;
       if (!load.textureManager.exists(key)) load.image(key, `assets/ambientes/${key}.webp`);

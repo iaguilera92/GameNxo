@@ -260,10 +260,10 @@ export class CustomizeScene extends Phaser.Scene {
     if (!this.textures.exists('icon-zona')) this.load.image('icon-zona', 'assets/icon-zona.webp');
     if (!this.textures.exists('personalizar-title')) this.load.image('personalizar-title', 'assets/personalizar-titulo.webp'); // (18-11-2026) título en imagen
     for (const k of ['estilos', 'efecto', 'cargando', 'mascotas']) if (!this.textures.exists(`personalizar-${k}`)) this.load.image(`personalizar-${k}`, `assets/personalizar-${k}.webp`);
-    if (!this.textures.exists('mascota-conejo-bloqueado')) this.load.image('mascota-conejo-bloqueado', 'assets/mascotas/conejo-bloqueado.png');
-    if (!this.textures.exists('mascota-tuga-bloqueada')) this.load.image('mascota-tuga-bloqueada', 'assets/mascotas/tuga-bloqueada.png');
-    if (!this.textures.exists('mascota-morita-bloqueada')) this.load.image('mascota-morita-bloqueada', 'assets/mascotas/morita-bloqueada.png');
-    if (!this.textures.exists('mascota-pasita-bloqueada')) this.load.image('mascota-pasita-bloqueada', 'assets/mascotas/pasita-bloqueada.png');
+    if (!this.textures.exists('mascota-conejo-bloqueado')) this.load.image('mascota-conejo-bloqueado', 'assets/mascotas/conejo-bloqueado.webp');
+    if (!this.textures.exists('mascota-tuga-bloqueada')) this.load.image('mascota-tuga-bloqueada', 'assets/mascotas/tuga-bloqueada.webp');
+    if (!this.textures.exists('mascota-morita-bloqueada')) this.load.image('mascota-morita-bloqueada', 'assets/mascotas/morita-bloqueada.webp');
+    if (!this.textures.exists('mascota-pasita-bloqueada')) this.load.image('mascota-pasita-bloqueada', 'assets/mascotas/pasita-bloqueada.webp');
     if (!this.textures.exists('mascota-hamster-bloqueado')) this.load.image('mascota-hamster-bloqueado', 'assets/mascotas/hamster-bloqueado.webp');
     // (09-12-2026) JAMES y FLACA
     if (isDevMode() || isMascotaId(getPlayer().equipped.mascota) || petsUnlocked(getPlayer())) {

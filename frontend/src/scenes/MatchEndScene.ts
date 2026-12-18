@@ -186,7 +186,7 @@ const LIKE_CELL_WIDE = { w: 887, h: 887 } as const;
 const LIKE_WIDE = new Set<string>(['mat', 'jun', 'gus', 'mai', 'flo', 'isa', 'net']);
 const LIKE_SKINS = ['nxo', 'mat', 'jun', 'zac', 'gus', 'rin', 'mai', 'flo', 'isa', 'net'] as const;
 const likeKey = (skin?: SkinId) => (skin && (LIKE_SKINS as readonly string[]).includes(skin) ? `end-like-${skin}` : null);
-const likeFile = (skin: string) => `assets/characters/${skin}-front-v2/like-2f.png`;
+const likeFile = (skin: string) => `assets/characters/${skin}-front-v2/like-2f.webp`;
 
 /** Clips de la tarjeta: los del personaje, salvo MAI de frente, que usa sus poses nuevas (si cargaron). */
 function endPosesFor(scene: Phaser.Scene, clips?: DuelClips): DuelClips | undefined {

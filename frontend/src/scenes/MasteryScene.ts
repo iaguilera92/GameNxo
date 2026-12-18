@@ -540,7 +540,7 @@ export class MasteryScene extends Phaser.Scene {
       if (!ready || closing || reveal) return;
       closing = true;
       close();
-    }, { palette: 'yellow', noShadow: true });
+    }, { palette: 'yellow', noShadow: true, shape: 'rounded' });
     footer.add(button.setAlpha(0.45));
 
     this.tweens.add({

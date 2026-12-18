@@ -154,6 +154,11 @@ const DUEL_BOX_H = 214;
  * 2 filas × 2 columnas: los dos personajes y, debajo de cada uno, sus puntos. Alto extra del panel respecto de RANKED_H.
  */
 const DUEL_2V2_COIN_ROW = 46; // (03-12-2026, usuario) placa de monedas más alta y más aire hasta la card (24 -> 46)
+/** (18-12-2026, usuario) 1v1 y 2v2: aire bajo las 2 cards del duelo (verde y roja): la pastilla del ME GUSTA cuelga de su borde y chocaba con lo de abajo */
+const DUEL_LIKE_PAD = 26;
+/** (18-12-2026, usuario) 2v2: las 2 cards del duelo son más altas HACIA ABAJO (el contenido queda igual): la pastilla del ME GUSTA, que cuelga del borde
+ * de abajo, chocaba con las placas de PUNTOS */
+const DUEL_2V2_LIKE_ROOM = 18;
 /** 2v2: aire extra entre las 4 cards de ADICIONALES y el borde de abajo del panel (23-11-2026, usuario) */
 const ADD_2V2_PAD = 18;
 /** 2v2: el panel del resultado casi a todo el ancho (margen de cada lado) */
@@ -453,7 +458,7 @@ export class MatchEndScene extends Phaser.Scene {
     this.banner(W, win);
     const btnH = 84;
     const btnY = H - 26 - btnH / 2;
-    const panelH = 108 + 16 + (d.eventos ? evSummaryH(d.eventos.summary) : CARD_H) + 22 + (this.duel() ? RANKED_H + (d.doubles ? DUEL_2V2_COIN_ROW : 0) : 0) + (d.missions ? ADD_H + (d.doubles ? ADD_2V2_PAD : 0) : 0);
+    const panelH = 108 + 16 + (d.eventos ? evSummaryH(d.eventos.summary) : CARD_H) + 22 + (this.duel() ? RANKED_H + DUEL_LIKE_PAD + (d.doubles ? DUEL_2V2_COIN_ROW + DUEL_2V2_LIKE_ROOM : 0) : 0) + (d.missions ? ADD_H + (d.doubles ? ADD_2V2_PAD : 0) : 0);
     const panelTop = btnY - btnH / 2 - 14 - panelH;
     this.resultPanel(W, panelTop, panelH);
     this.buttons(W, btnY, btnH);
@@ -1019,7 +1024,9 @@ export class MatchEndScene extends Phaser.Scene {
     fitText(head, w - 48);
     c.add(head);
     // cuadros (más grandes; sin nombre: el personaje ya dice quién es)
-    const bh = DUEL_BOX_H;
+    /** 2v2: alto extra de la card bajo las placas de puntos (DUEL_2V2_LIKE_ROOM); lo de dentro se ubica como si no estuviera */
+    const likeRoom = two ? DUEL_2V2_LIKE_ROOM : 0;
+    const bh = DUEL_BOX_H + likeRoom;
     // (23-11-2026, usuario) 2v2: fila de las MONEDAS 2v2 de cada equipo encima de su card; la card baja esa fila
     const coinRowY = y0 + 60;
     const by = y0 + 50 + (two ? DUEL_2V2_COIN_ROW + 6 : 0) + bh / 2; // 2v2: ~20 px de aire entre la placa de monedas y la card
@@ -1036,10 +1043,10 @@ export class MatchEndScene extends Phaser.Scene {
     /** 2v2: alto de la fila de los puntos (abajo de la card) */
     const ptsRow = 58;
     /** alto del cuerpo (silueta medida) de los dos personajes: el MISMO para los dos */
-    const bodyPx = two ? (bh - ptsRow - 14) * 0.95 : bh * 0.74;
+    const bodyPx = two ? (bh - likeRoom - ptsRow - 14) * 0.95 : bh * 0.74;
     /** ancho máximo del dibujo: su columna (media tarjeta) con un margen pequeño; la raqueta no se sale del borde */
     const maxW = two ? bw / 2 - 12 : bw / 2 - 6;
-    const feetY = two ? bh / 2 - ptsRow : bh / 2 - 10;
+    const feetY = two ? bh / 2 - likeRoom - ptsRow : bh / 2 - 10;
     // ancla y escala por la SILUETA real del primer frame (pies y alto dibujados), no por el ancla de la hoja: así ningún
     // personaje queda hundido ni más grande que el otro aunque sus hojas tengan celdas y márgenes distintos
     /**
@@ -1203,16 +1210,21 @@ export class MatchEndScene extends Phaser.Scene {
       const sl: { bc: Phaser.GameObjects.Container; x: number; y: number; n: number; btn?: Phaser.GameObjects.Container; onLike?: () => void } = { bc, x, y, n: 0, onLike };
       likeSlots.set(id, sl);
       if (mine || likeGiven) return;
-      const btn = this.add.container(x + (bw / 4 - 22) * (x < 0 ? -1 : 1), y).setScale(0);
+      // (usuario, 18-12-2026) el ME GUSTA es una PASTILLA con el corazón que cuelga del borde de abajo de la card, centrada bajo cada personaje
+      // (como la placa de puntos): azul oscuro con borde rosa; el corazón late
+      const PW = 78;
+      const PH = 34;
+      const btn = this.add.container(x, bh / 2 + 6).setScale(0);
       const g = this.add.graphics();
-      g.fillStyle(0x000000, 0.35).fillCircle(1, 3, 20);
-      g.fillStyle(0x0a1638, 0.95).fillCircle(0, 0, 20);
-      g.lineStyle(2.5, 0xff8aa3, 1).strokeCircle(0, 0, 20);
+      g.fillStyle(0x000000, 0.35).fillRoundedRect(-PW / 2 + 2, -PH / 2 + 3, PW, PH, PH / 2);
+      g.fillStyle(0x0a1638, 0.97).fillRoundedRect(-PW / 2, -PH / 2, PW, PH, PH / 2);
+      g.fillStyle(0xffffff, 0.08).fillRoundedRect(-PW / 2 + 4, -PH / 2 + 3, PW - 8, PH * 0.38, { tl: PH / 2 - 3, tr: PH / 2 - 3, bl: 5, br: 5 });
+      g.lineStyle(2.5, 0xff6b8a, 1).strokeRoundedRect(-PW / 2, -PH / 2, PW, PH, PH / 2);
       const hg = this.add.graphics({ y: 1 });
-      heart(hg, 11, 0xff4f6e, 0xffd0da);
+      heart(hg, 13, 0xff4f6e);
       btn.add([g, hg]);
-      btn.setSize(48, 48).setInteractive({ useHandCursor: true }).on('pointerdown', () => {
-        this.tweens.add({ targets: btn, scale: { from: 0.8, to: 1 }, duration: 160 });
+      btn.setSize(PW + 14, PH + 14).setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+        this.tweens.add({ targets: btn, scale: { from: 0.85, to: 1 }, duration: 160 });
         giveLike(id);
       });
       bc.add(btn);
@@ -1227,7 +1239,7 @@ export class MatchEndScene extends Phaser.Scene {
       const pw = Math.min(bw / 2 - 18, 150);
       const ph = 42;
       const r = ph / 2;
-      const pc = this.add.container(x, bh / 2 - ptsRow / 2 - 2).setScale(0).setAlpha(0);
+      const pc = this.add.container(x, bh / 2 - likeRoom - ptsRow / 2 - 2).setScale(0).setAlpha(0);
       if (mvp) {
         const glow = this.add.graphics();
         glow.fillStyle(0xffd23f, 0.3).fillRoundedRect(-pw / 2 - 7, -ph / 2 - 7, pw + 14, ph + 14, r + 7);
@@ -1346,27 +1358,18 @@ export class MatchEndScene extends Phaser.Scene {
       c.add(bc);
       if (two) {
         // (23-11-2026, usuario) 2v2: moneda 2v2 + cifra en una fila ARRIBA de la card (centradas sobre ella); de aquí salen y aquí llegan las monedas
-        // (23-11-2026, usuario) moneda y cifra más grandes, sobre una placa con el borde del color del equipo (azul tú, rojo rival)
+        // (23-11-2026, usuario) moneda y cifra más grandes. (18-12-2026, usuario) sin placa: ni fondo ni borde, solo la moneda y la cifra
         const row = this.add.container(x, coinRowY);
         const CR = 24; // radio de la moneda
-        const plate = this.add.graphics();
         const coin = this.add.container(0, 0, [coinF(this, 0, 0, CR)]);
         const val = this.add.text(0, 0, amount.toLocaleString('es-CL'), { fontFamily: FONT, fontSize: '40px', color: '#ffffff', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0, 0.5);
-        row.add([plate, coin, val]);
+        row.add([coin, val]);
         c.add(row);
-        const accent = color === 0x3a7bff ? 0x6f9bff : 0xff7a88;
         const center = () => {
           fitText(val, bw - 90);
           const tw = CR * 2 + 10 + val.displayWidth;
           coin.setX(-tw / 2 + CR);
           val.setX(-tw / 2 + CR * 2 + 10);
-          const pw = Math.min(bw - 10, tw + 40);
-          const ph = 54;
-          plate.clear();
-          plate.fillStyle(0x000000, 0.3).fillRoundedRect(-pw / 2 + 2, -ph / 2 + 3, pw, ph, ph / 2);
-          plate.fillStyle(0x0a1638, 0.9).fillRoundedRect(-pw / 2, -ph / 2, pw, ph, ph / 2);
-          plate.fillStyle(0xffffff, 0.08).fillRoundedRect(-pw / 2 + 5, -ph / 2 + 4, pw - 10, ph * 0.38, { tl: ph / 2 - 4, tr: ph / 2 - 4, bl: 6, br: 6 });
-          plate.lineStyle(2.5, accent, 1).strokeRoundedRect(-pw / 2, -ph / 2, pw, ph, ph / 2);
         };
         center();
         const at = () => ({ x: row.x + coin.x, y: coinRowY });
@@ -1469,13 +1472,15 @@ export class MatchEndScene extends Phaser.Scene {
        */
       const winnerGlow = () => {
         // (09-12-2026, usuario) los efectos del ganador NO salen de la card verde: sin el óvalo de luz de fuera; el borde que late queda DENTRO de la card
-        const backGlow = this.add.graphics().setDepth(-0.9).setBlendMode(Phaser.BlendModes.ADD);
+        const backGlow = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
         const paintGlow = (alpha: number) => {
-          backGlow.clear().lineStyle(5, 0x9bffad, alpha).strokeRoundedRect(to.bc.x - bw / 2 + 3, by - bh / 2 + 3, bw - 6, bh - 6, 14);
-          backGlow.lineStyle(10, 0x42ff73, alpha * 0.32).strokeRoundedRect(to.bc.x - bw / 2 + 6, by - bh / 2 + 6, bw - 12, bh - 12, 12);
+          backGlow.clear().lineStyle(5, 0x9bffad, alpha).strokeRoundedRect(-bw / 2 + 3, -bh / 2 + 3, bw - 6, bh - 6, 14);
+          backGlow.lineStyle(10, 0x42ff73, alpha * 0.32).strokeRoundedRect(-bw / 2 + 6, -bh / 2 + 6, bw - 12, bh - 12, 12);
         };
         paintGlow(0.9);
-        c.addAt(backGlow, c.list.indexOf(to.bc) + 1); // encima de la card (dentro de ella), bajo su contenido
+        // (18-12-2026, usuario) DENTRO de la card, justo sobre su fondo: el ME GUSTA (pastilla y contador) y los personajes quedan por encima del borde.
+        // Antes iba en el panel encima de toda la card y lo tapaba
+        to.bc.addAt(backGlow, Math.max(0, to.bc.list.indexOf(to.g)) + 1);
         this.tweens.addCounter({ from: 0.45, to: 1, duration: 620, yoyo: true, repeat: -1, onUpdate: (tween) => paintGlow(tween.getValue() ?? 0.7) });
         // (09-12-2026, usuario) resplandor DETRÁS del personaje ganador: una luz suave (degradado radial) en vez del círculo
         const glowKey = 'end-soft-glow';

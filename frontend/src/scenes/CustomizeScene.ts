@@ -10,7 +10,7 @@ import { CHAR_COLOR_LIST, type CharColorId, charColorFor, charColorInfo, charCol
 import { applyCharColor } from '../fx/CharColorFx';
 import { type UnlockKey, UNLOCK_LEVEL, isUnlocked, unlockLabel } from '../domain/unlocks';
 import { GUS, skinById } from '../characters/catalog';
-import { loadBackViewLater, queueNxoSpriteLoads, registerNxoAnims, sheetsOf } from '../objects/NxoActor';
+import { queueNxoSpriteLoads, registerNxoAnims, sheetsOf } from '../objects/NxoActor';
 import { passHeroSkin, rosterPortrait } from '../characters/passPortrait';
 import { addPortrait, portraitDef } from '../characters/portrait';
 import { MASCOTA_IDS, MASCOTA_NAME, PET_ART, addPetIdle, addPetShadow, isMascotaId, petArt, petDefReady, placePetBeside, queueMascotaCorriendo, queueMascotaDefensivo, queueMascotaPerfil, queueMascotaQuieto } from '../mascotas/mascotaArt';
@@ -44,10 +44,14 @@ import { addBallPreview, ensureBallAnims, queueInfernoArt, queueInfernoBallFor }
 import { addMeteorPreview, queueApocalipsisArt } from '../fx/apocalipsisCine';
 import { queueAuraSmoke } from '../fx/SmashCinematic';
 import { type PowerSlot, openPowerDialog } from '../ui/PowerDialog';
+import { DemoFxLoader } from '../ui/demoFxLoader';
+import { type LoadingSpinner, addLoadingSpinner } from '../ui/loadingSpinner';
 import { SMASH_POWERS, type SmashPower, smashOwned, smashPowerDef, smashPowerOf } from '../domain/smashPowers';
 import { MASCOTA_RARITY, itemRarity, priceFor, shopItem } from '../domain/shopCatalog';
 import { devUnlockPets, equipDefensive, equipMascota, unequipMascota } from '../domain/operations';
 import { petOwned, petsUnlocked, syncPetsUnlock } from '../domain/pets';
+/** grupos que necesitan las demostraciones EN ACCIÓN (ui/demoFxLoader.ts) */
+const DEMO_GROUPS = ['sprites', 'fx'];
 /** (09-12-2026, usuario) aviso de la card MASCOTAS bloqueada (corto y simple) */
 const PETS_LOCKED_MSG = 'SUBE A LIGA PLATA (1v1 o 2v2)';
 import { sfx } from '../fx/sfx';
@@ -275,96 +279,136 @@ export class CustomizeScene extends Phaser.Scene {
     else queueInfernoBallFor(this.load, ulti);
   }
 
-  /** Efectos de las demostraciones EN ACCIÓN que faltan, a la cola. Devuelve cuántos archivos quedaron en espera. */
-  private queueDemoFx(): number {
-    const list = (this.load as unknown as { list: { size: number } }).list;
-    const n0 = list.size;
-    queuePowerDemoFx(this.load); // (09-12-2026) efectos del partido que dibujan las demostraciones EN ACCIÓN (fx/powerDemo.ts)
-    queueAuraSmoke(this.load); // (09-12-2026) humo de la pose de carga del ESPECIAL (EN ACCIÓN)
-    queueInfernoArt(this.load); // bolas de los poderes del INFERNO (selector de la ULTI)
-    queueApocalipsisArt(this.load, true); // (13-12-2026) el meteorito de la ULTI APOCALIPSIS (su icono)
-    // sonidos del partido que usan las demostraciones del ESPECIAL y la ULTI (fx/powerDemo.ts): carga, golpe y golpe de la ULTI
-    for (const [k, file] of [['cargando', 'mp3/cargando.mp3'], ['inferno-hit', 'mp3/inferno.mp3'], ['golpe-fuerte', 'mp3/golpe-fuerte.mp3']] as const) if (!this.cache.audio.exists(k)) this.load.audio(k, file);
-    return list.size - n0;
-  }
-
-  /** (18-12-2026) los efectos de las demostraciones ya cargaron (o se dejó de intentar) */
-  private demoFxReady = false;
-  /** el diálogo que se pidió mientras cargaban: se abre al terminar */
-  private demoFxWaiting: (() => void) | null = null;
+  /** (18-12-2026) carga en segundo plano, por grupos y con prioridad (ui/demoFxLoader.ts) */
+  private demoLoader?: DemoFxLoader;
   /** aviso CARGANDO (diálogo) mientras se espera */
   private loadingBox?: Phaser.GameObjects.Container;
+  private loadingCancel?: () => void;
 
-  /** Carga en segundo plano los efectos de las demostraciones (al terminar de abrir PERSONALIZAR). Reintenta una vez lo que falló. */
-  private startDemoFxLoad() {
-    this.demoFxReady = false;
-    this.demoFxWaiting = null;
-    let tries = 0;
-    const step = () => {
-      if (!this.sys.isActive()) return;
-      const n = this.queueDemoFx();
-      if (n === 0 || tries++ >= 2) {
-        this.demoFxReady = true;
-        ensureBallAnims(this); // las bolas de la ULTI recién cargadas
-        const open = this.demoFxWaiting;
-        this.demoFxWaiting = null;
-        if (open) {
-          this.hideLoading(); // (solo el suyo: el de CARGANDO GOLPE sigue hasta que bajan sus aros)
-          open();
-        }
-        return;
-      }
-      this.load.once(Phaser.Loader.Events.COMPLETE, step);
-      if (!this.load.isLoading()) this.load.start();
-    };
-    step();
+  /** Arma los grupos: 'ulti' (bolas), 'sprites' (personaje de espaldas y de frente), 'fx' (efectos y sonidos de las demos). */
+  private startDemoFxLoad(skin: string) {
+    const L = new DemoFxLoader(this);
+    this.demoLoader = L;
+    L.add(
+      'ulti',
+      () => {
+        queueInfernoArt(this.load); // bolas de los poderes del INFERNO (selector de la ULTI)
+        queueApocalipsisArt(this.load, true); // el meteorito de la ULTI APOCALIPSIS (su icono)
+      },
+      () => this.sys.isActive() && ensureBallAnims(this),
+    );
+    L.add(
+      'sprites',
+      () => queueNxoSpriteLoads(this.load, sheetsOf([[skin, 'back'], [skin, 'front']])), // la demo de ZONA usa el de frente
+      () => this.sys.isActive() && registerNxoAnims(this),
+    );
+    L.add('fx', () => {
+      queuePowerDemoFx(this.load); // efectos del partido que dibujan las demostraciones EN ACCIÓN (fx/powerDemo.ts)
+      queueAuraSmoke(this.load); // humo de la pose de carga del ESPECIAL
+      for (const [k, file] of [['cargando', 'mp3/cargando.mp3'], ['inferno-hit', 'mp3/inferno.mp3'], ['golpe-fuerte', 'mp3/golpe-fuerte.mp3']] as const) if (!this.cache.audio.exists(k)) this.load.audio(k, file);
+    });
   }
 
-  /** Abre un diálogo con demostración: ya, o (si los efectos aún cargan) tras un CARGANDO. */
-  private whenDemoFx(open: () => void) {
-    if (this.demoFxReady) return open();
-    this.demoFxWaiting = open;
-    this.showLoading(() => (this.demoFxWaiting = null));
+  /** Para PowerDialog: ¿ya están los efectos de las demostraciones EN ACCIÓN? */
+  demoFxReady(): boolean {
+    return this.demoLoader?.isReady(DEMO_GROUPS) ?? true;
+  }
+  /**
+   * Para PowerDialog: pide con PRIORIDAD lo que necesita una demostración (los efectos y lo que arme `queue`, p. ej. las hojas del personaje) y
+   * llama `cb(true)` cuando `ready()` se cumple; `cb(false)` si algo falló o pasó el tope. Devuelve la función que cancela la espera.
+   */
+  demoLoad(ready: () => boolean, queue: () => void, cb: (ok: boolean) => void): () => void {
+    const L = this.demoLoader;
+    if (!L) {
+      cb(ready());
+      return () => undefined;
+    }
+    L.need(queue, DEMO_GROUPS);
+    return L.waitFor(ready, cb, { groups: DEMO_GROUPS });
   }
 
-  /** Diálogo CARGANDO… (tapa los toques). `onCancel`: VOLVER deja de esperar. */
-  private showLoading(onCancel: () => void) {
+  /** Abre un módulo con demostraciones: ya, y lo que usarán sus demos EN ACCIÓN pasa ADELANTE en la cola. `needs`: grupos sin los que no se abre. */
+  private whenDemoFx(open: () => void, needs?: string[]) {
+    this.demoLoader?.need(undefined, DEMO_GROUPS);
+    if (!needs) return open();
+    this.openWhenLoaded(open, { groups: needs });
+  }
+
+  /**
+   * (18-12-2026, usuario: "si entro a otro módulo que aún no carga, que pase adelante y se muestre en cuanto llegue; nunca un cargando eterno")
+   * Abre un módulo YA si lo suyo está cargado; si no, lo pide con PRIORIDAD (delante de lo que carga en el fondo) y muestra CARGANDO con el avance
+   * real hasta que llega. Si algo falla o pasa el tope, el módulo se abre igual (usa sus dibujos de respaldo).
+   */
+  private openWhenLoaded(open: () => void, o: { groups?: string[]; queue?: () => void; ready?: () => boolean; timeoutMs?: number }) {
+    const L = this.demoLoader;
+    const groups = o.groups ?? [];
+    const ready = o.ready ?? (() => L?.isReady(groups) ?? true);
+    if (!L || ready()) {
+      if (L && o.queue) L.need(o.queue); // (lo que aún falte, igual adelante)
+      return open();
+    }
     if (this.loadingBox) return;
+    L.need(o.queue, groups);
+    const box = this.showLoading(() => cancel());
+    const t0 = this.time.now;
+    const bar = this.time.addEvent({
+      delay: 120,
+      loop: true,
+      callback: () => {
+        box.setProgress(L.progress(groups));
+        if (this.time.now - t0 > 5000) box.setLabel('CONEXIÓN LENTA');
+      },
+    });
+    box.setProgress(L.progress(groups));
+    const cancel = L.waitFor(
+      ready,
+      () => {
+        this.hideLoading();
+        if (this.sys.isActive()) open();
+      },
+      { groups, timeoutMs: o.timeoutMs ?? 15000 },
+    );
+    this.loadingCancel = () => {
+      bar.remove(false);
+      cancel();
+    };
+  }
+
+  /** Diálogo CARGANDO (tapa los toques). `onCancel`: VOLVER deja de esperar. */
+  private showLoading(onCancel: () => void): LoadingSpinner {
+    this.hideLoading();
     const W = this.scale.width;
     const H = this.scale.height;
     const box = this.add.container(0, 0).setDepth(9500);
     const dim = this.add.rectangle(W / 2, H / 2, W, H, 0x020817, 0.72).setInteractive();
     const pw = Math.min(420, W - 60);
-    const ph = 210;
+    const ph = 250;
     const g = this.add.graphics();
     g.fillStyle(0x0a1638, 1).fillRoundedRect(W / 2 - pw / 2 - 4, H / 2 - ph / 2 - 4, pw + 8, ph + 8, 26);
     g.fillStyle(0x1d3a8a, 1).fillRoundedRect(W / 2 - pw / 2, H / 2 - ph / 2, pw, ph, 22);
-    const title = this.add.text(W / 2, H / 2 - 40, 'CARGANDO', { fontFamily: FONT, fontSize: '34px', color: '#ffd23f', stroke: '#061431', strokeThickness: 6 }).setOrigin(0.5);
-    const dots = this.add.text(W / 2, H / 2 + 2, '', { fontFamily: FONT, fontSize: '30px', color: '#ffffff' }).setOrigin(0.5);
-    let n = 0;
-    const tick = this.time.addEvent({ delay: 350, loop: true, callback: () => dots.setText('•'.repeat((n++ % 3) + 1)) });
-    const cancel = this.add.text(W / 2, H / 2 + ph / 2 - 34, 'VOLVER', { fontFamily: FONT, fontSize: '18px', color: '#cfe0ff' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    const spinner = addLoadingSpinner(this, W / 2, H / 2 - 30, 'CARGANDO', { size: 74, bar: true });
+    const cancel = this.add.text(W / 2, H / 2 + ph / 2 - 30, 'VOLVER', { fontFamily: FONT, fontSize: '18px', color: '#cfe0ff' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
     cancel.on('pointerup', () => {
       onCancel();
       this.hideLoading();
     });
-    box.add([dim, g, title, dots, cancel]);
-    box.once(Phaser.GameObjects.Events.DESTROY, () => tick.remove(false));
+    box.add([dim, g, spinner, cancel]);
     box.setAlpha(0);
     this.tweens.add({ targets: box, alpha: 1, duration: 160 });
     this.loadingBox = box;
+    return spinner;
   }
   private hideLoading() {
+    this.loadingCancel?.();
+    this.loadingCancel = undefined;
     this.loadingBox?.destroy();
     this.loadingBox = undefined;
   }
 
+
   create(data?: { characterChanged?: boolean }) {
     registerNxoAnims(this);
     const selectedSkin = getProfile().skin;
-    loadBackViewLater(this, selectedSkin);
-    // La demo de ZONA usa el personaje de frente, al igual que MAI; carga esa vista si existe.
-    queueNxoSpriteLoads(this.load, sheetsOf([[selectedSkin, 'front']]));
     const W = this.scale.width;
     const H = this.scale.height;
     restartOnResize(this);
@@ -378,7 +422,7 @@ export class CustomizeScene extends Phaser.Scene {
     this.infernoBox = undefined; // la escena se reinicia (p. ej. al subir un atributo de Zona)
     ensureBallAnims(this);
     this.loadingBox = undefined; // (la escena se reinicia: el aviso anterior ya no existe)
-    this.startDemoFxLoad(); // (18-12-2026) efectos de las demostraciones EN ACCIÓN, en segundo plano
+    this.startDemoFxLoad(selectedSkin); // (18-12-2026) efectos de las demostraciones EN ACCIÓN, en segundo plano
     if (!data?.characterChanged) this.cameras.main.fadeIn(200, 0, 0, 0);
     stadiumBg(this, 0.55);
     const p = getProfile();
@@ -796,10 +840,31 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     });
   }
 
-  private openPetDialog() {
+  private openPetDialog(loaded = false) {
     if (this.guideDone) return; // (tras equipar en la guía del tutorial: solo VOLVER AL MENÚ)
     if (!isDevMode() && !petsUnlocked(getPlayer())) return this.toast(PETS_LOCKED_MSG);
-    if (!this.textures.exists(PET_ART.perro.perfil)) return;
+    // (18-12-2026) EN ACCIÓN: la mascota corre junto al personaje y hace su DEFENSIVO (esas hojas solo las carga el partido): se piden YA, delante
+    // de lo que carga en el fondo, mientras se mira la primera página
+    const queueDemo = () => {
+      for (const id of MASCOTA_IDS) queueMascotaCorriendo(this.load, id);
+      queueMascotaDefensivo(this.load);
+    };
+    // las fotos de las mascotas (antes, si no estaban, el toque no hacía nada): CARGANDO con prioridad y se abre al llegar
+    const photos = () => MASCOTA_IDS.every((id) => this.textures.exists(PET_ART[id].perfil) && this.textures.exists(PET_ART[id].quieto));
+    if (!loaded && !photos()) {
+      this.openWhenLoaded(() => this.openPetDialog(true), {
+        ready: photos,
+        queue: () => {
+          for (const id of MASCOTA_IDS) {
+            queueMascotaPerfil(this.load, id);
+            queueMascotaQuieto(this.load, id);
+          }
+          queueDemo();
+        },
+      });
+      return;
+    }
+    if (!this.textures.exists(PET_ART.perro.perfil)) return this.toast('NO SE PUDO CARGAR. INTENTA DE NUEVO');
     // la guía de MASCOTAS recién desbloqueadas termina al tocar la card (también si aún no salía la mano)
     this.petsGuideTimer?.remove(false);
     this.petsGuideTimer = undefined;
@@ -807,11 +872,12 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     this.guideOverlay = undefined;
     // MODO DESARROLLO: todo abierto (equipMascota exige el desbloqueo: se guarda aquí)
     if (isDevMode()) commit((s) => devUnlockPets(s));
-    // EN ACCIÓN: la mascota corre junto al personaje y hace su DEFENSIVO (esas hojas solo las carga el partido)
     if (MASCOTA_IDS.some((id) => !this.textures.exists(PET_ART[id].corriendo) || !petDefReady(this, id))) {
-      for (const id of MASCOTA_IDS) queueMascotaCorriendo(this.load, id);
-      queueMascotaDefensivo(this.load);
-      if (!this.load.isLoading()) this.load.start();
+      if (this.demoLoader) this.demoLoader.need(queueDemo);
+      else {
+        queueDemo();
+        if (!this.load.isLoading()) this.load.start();
+      }
     }
     // (09-12-2026, usuario) JAMES (perro) y FLACA (gata). Cada una con su DEFENSIVO (EMBESTIDA defensive:perro, COLETAZO defensive:flaca): se compra y
     // se asigna SOLO aquí. `cur` = la mascota del hueco que se está viendo (los botones de COMPRAR / ASIGNAR son de la suya)
@@ -1246,9 +1312,11 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     // Los retratos de los personajes bloqueados se piden al abrir el diálogo.
     const need = ['jun', 'net', 'rin', 'zac', 'flo', GUS.id].map((id) => rosterPortrait(id)).filter((p): p is NonNullable<typeof p> => !!p && !this.textures.exists(p.key));
     if (need.length) {
-      need.forEach((p) => this.load.image(p.key, p.file));
-      this.load.once(Phaser.Loader.Events.COMPLETE, () => this.sys.isActive() && this.openCharacterDialogNow(skin));
-      this.load.start();
+      // (18-12-2026) con prioridad y tope (antes esperaba el fin de TODA la carga en segundo plano)
+      this.openWhenLoaded(() => this.openCharacterDialogNow(skin), {
+        ready: () => need.every((p) => this.textures.exists(p.key)),
+        queue: () => need.forEach((p) => !this.textures.exists(p.key) && this.load.image(p.key, p.file)),
+      });
       return;
     }
     this.openCharacterDialogNow(skin);
@@ -1758,7 +1826,7 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
     box.add(this.borderShine(x, top, w, h, legend ? 0xfff1b8 : 0xffffff));
 
     const hit = this.add.zone(x + w / 2, top + h / 2, w, h).setInteractive({ useHandCursor: true });
-    hit.on('pointerup', () => this.whenDemoFx(() => this.openUltiDialog()));
+    hit.on('pointerup', () => this.whenDemoFx(() => this.openUltiDialog(), ['ulti']));
     box.add(hit);
     // (i): qué es la ULTI, cuándo se activa y qué hace (se crea después de la zona: queda encima y recibe el toque)
     this.infoButton(x + w - 26, top + 35, () => this.ultiInfoDialog());
@@ -2243,23 +2311,18 @@ ${unlockLabel(key)}`, { fontFamily: FONT, fontSize: '16px', color: '#ffd23f', st
   }
 
   /** CARGANDO GOLPE: televisión con el efecto de carga elegido y los disponibles (clásico, fuego, energía, tulipán y rayo). */
-  private openChargeDialog() {
+  private openChargeDialog(loaded = false) {
     if (this.guideDone) return; // (27-11-2026, usuario) tras equipar en la guía: solo VOLVER AL MENÚ
     // (17-12-2026, rendimiento) Las hojas de los aros pesan bastante y solo se usan en este diálogo.
     // No bloqueamos la entrada a PERSONALIZAR cargándolas todas en preload; se piden justo al abrirlo.
     const chargeIds: ChargeFxId[] = ['fire', 'energy', 'hielo', 'light', 'wild', 'glitch', 'tulip', 'shadow', 'luz', 'time', 'pulso', 'volcan', 'galaxia', 'arena'];
-    queueChargeFxArt(this.load, chargeIds);
-    if (chargeIds.some((id) => !chargeFxReady(this, id))) {
-      // (18-12-2026, usuario) mientras bajan, el diálogo CARGANDO (antes no se veía nada y parecía que el toque no hizo nada)
-      let cancelled = false;
-      this.showLoading(() => (cancelled = true));
-      const openAfterLoad = () => {
-        if (!this.sys.isActive() || cancelled) return;
-        this.hideLoading();
-        this.openChargeDialog();
-      };
-      this.load.once(Phaser.Loader.Events.COMPLETE, openAfterLoad);
-      if (!this.load.isLoading()) this.load.start();
+    if (!loaded && chargeIds.some((id) => !chargeFxReady(this, id))) {
+      // (18-12-2026, usuario) mientras bajan, CARGANDO con prioridad (delante de lo del fondo). Antes esperaba el fin de TODA la carga y, si una
+      // hoja fallaba, la volvía a pedir para siempre: ahora se abre igual (un aro que falte se ve con el clásico)
+      this.openWhenLoaded(() => this.openChargeDialog(true), {
+        ready: () => chargeIds.every((id) => chargeFxReady(this, id)),
+        queue: () => queueChargeFxArt(this.load, chargeIds),
+      });
       return;
     }
     const p = getPlayer();

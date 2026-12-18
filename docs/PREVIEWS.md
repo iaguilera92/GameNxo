@@ -30,13 +30,22 @@ http://localhost:5173/tools/ambiente-full-preview.html?amb=ambiente-2&pj=mat&riv
 ```
 
 Botón **Zoom** (icono de cuadro): muestra la vista del PARTIDO (`VIEW.CAM_ZOOM` y el scroll de `MatchScene.layout`); las flechas
-◀ ▶ corren la cámara de lado como cuando el partido sigue al jugador (solo con el zoom puesto). Otro clic vuelve a la imagen completa.
+◀ ▶ corren la cámara de lado como cuando el partido sigue al jugador (solo con el zoom puesto). Otro clic vuelve a la imagen completa. (usuario) El preview abre SIEMPRE con el zoom puesto; &zoom=0 lo abre en la vista completa.
 
 La pantalla del preview es la del partido, 720 × 1280 (`VIEW.H`): la escala de la imagen del ambiente depende del alto de
 pantalla (`drawCourtView`), así que los personajes solo quedan del tamaño real con ese alto. `&alto=1600` simula un teléfono más
 alargado (20:9). En la vista completa la cámara se recorta a la imagen (`setViewport`) para no mostrar las copias espejadas.
 
 Si el usuario pide el preview de un ambiente, basta con darle esa URL con su clave (y comprobar que carga).
+
+Para comparar los tres ambientes del **2v2** en una sola página, con cuatro jugadores y botones para cambiar de mapa:
+
+```
+http://localhost:5173/tools/ambientes-2v2-preview.html
+```
+
+La página usa el preview completo anterior con `&mode=2v2`: Parque claro (`ambiente-1-2v2`), Granja
+(`ambiente-granja-2v2`) y Playa Caribe (`ambiente-3`). Por defecto muestra a Zac como jugador y rival.
 
 ## Preview de los COMBOS (ya existe)
 

@@ -1,3 +1,4 @@
+import { addLoadingSpinner } from './loadingSpinner';
 import Phaser from 'phaser';
 import { FONT } from './theme';
 import { fitText } from './fitText';
@@ -32,7 +33,7 @@ export function openFullscreenDemo(
   root.add(scene.add.rectangle(0, 0, W, H, 0x02040c, 1).setOrigin(0).setInteractive());
   const stage = scene.add.container(0, 0);
   root.add(stage);
-  const loading = scene.add.text(W / 2, H / 2, 'Preparando preview…', { fontFamily: FONT, fontSize: '22px', color: '#b9cdee' }).setOrigin(0.5);
+  const loading = addLoadingSpinner(scene, W / 2, H / 2 - 10, 'CARGANDO', { size: 64 });
   root.add(loading);
   // rótulo "● EN ACCIÓN · NOMBRE" y la X para cerrar
   const dot = scene.add.circle(26, 34, 6, 0xff4f5e, 1);

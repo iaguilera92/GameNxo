@@ -5,7 +5,7 @@ import type { Character } from '../objects/Character';
 import type { Ball } from '../objects/Ball';
 import { HyperAura } from '../objects/HyperAura';
 import { type CineFocus, type CineProfile, type SmashCinematic, spritesIn } from './SmashCinematic';
-import { ENERGY_MATCH_CINE, ENERGY_MATCH_K, ENERGY_RALLY, HELICOPTER, HELICOPTER_GUARD_LEAD_MS, HURRICANE, HURRICANE_MATCH_CINE, attackerAt, attackerLiftAt, helicopterPose, planHurricane, shotAt, shotBallAt, type EnergyRallyPlan } from '../logic/EnergyRally';
+import { ENERGY_MATCH_CINE, ENERGY_MATCH_K, ENERGY_RALLY, HELICOPTER, HELICOPTER_GUARD_LEAD_MS, HURRICANE, HURRICANE_MATCH_CINE, attackerAt, attackerLiftAt, helicopterPose, planHurricane, shotAt, shotBallAt, ultiCamEase, type EnergyRallyPlan } from '../logic/EnergyRally';
 import { drawTornadoSpinLightning, ensureHurricaneFx, HURRICANE_COL, TORNADO_ART, TornadoFx, TornadoSprite, WindSphereFx, sphereBreakFx, wallKnockFx, windShotFx } from './hurricaneFx';
 import { SPECIAL_SERVE_K } from './powerDemo';
 import { EnergyCineFx, type EnergyFocus } from './energyBallCine';
@@ -379,7 +379,7 @@ export class EnergyDemo {
   }
 
   update(dt: number) {
-    if (this.hZoom > 0 && this.phase !== 'lift') this.setHZoom(Math.max(0, this.hZoom - dt / 0.45)); // el zoom chico se va tras el golpe final
+    if (this.hZoom > 0 && this.phase !== 'lift') this.setHZoom(Math.max(0, this.hZoom - dt / (HELICOPTER.zoomOutMs / 1000))); // el zoom chico se va tras el golpe final (lo mismo que el partido)
     this.stepSmoke(dt);
     if (this.h.cine.active) {
       this.h.cine.update();
@@ -903,7 +903,7 @@ export class EnergyDemo {
     const zoomIn = Math.min(1, Math.max(0, (t - hop.prepAt) / HELICOPTER.zoomInMs)); // el zoom empieza en la T, con el cuadro 2
     const zoomOut = Math.min(1, Math.max(0, (t - final.t0) / HELICOPTER.zoomOutMs));
     const u = Math.min(zoomIn, 1 - zoomOut);
-    h.helicopterFocus(u * u * (3 - 2 * u));
+    h.helicopterFocus(ultiCamEase(u)); // (18-12-2026) la misma curva que el partido (LegendCtl.legendHeliCam)
 
     if (!this.swung && t >= final.t0 - (this.helicopterCustom ? 0 : ENERGY_RALLY.swingLeadMs)) {
       this.swung = true;
@@ -1036,7 +1036,7 @@ export class EnergyDemo {
   /** HURACÁN: pone el zoom chico de la cámara (0..1 → HURRICANE.zoom); la cámara de EN ACCIÓN usa el del TORNADO, así que se escala. */
   private setHZoom(u: number) {
     this.hZoom = u;
-    const k = u * u * (3 - 2 * u);
+    const k = ultiCamEase(u); // (18-12-2026) la misma curva que el partido
     this.h.helicopterFocus((k * (HURRICANE.zoom - 1)) / (HELICOPTER.zoom - 1));
   }
 

@@ -598,7 +598,8 @@ export class PointsCtl {
         rivalLevel: this.m.rivalLevel,
         rivalSkin: this.m.rivalPick ?? undefined, // (25-11-2026) la revancha, con el mismo rival
         ...(this.m.botRank ? { botRank: this.m.botRank } : {}), // (09-12-2026) y con el mismo nivel
-        ...(this.m.doubles ? { likes: this.m.likeData(), doubles: { allyName: this.m.allyName, rival2Name: this.m.rival2Name, duo: this.m.duo ?? undefined }, pointStats: this.m.bot === this.m.rivalActors[1] ? { ...this.m.pointStats, r1: this.m.pointStats.r2, r2: this.m.pointStats.r1 } : { ...this.m.pointStats } } : {}),
+        ...(this.m.doubles || !(this.m.tutorial || this.m.guide) ? { likes: this.m.likeData() } : {}), // ME GUSTA en el 2v2 y (18-12-2026, usuario) en el 1v1 (no en el tutorial 1v1)
+        ...(this.m.doubles ? { doubles: { allyName: this.m.allyName, rival2Name: this.m.rival2Name, duo: this.m.duo ?? undefined }, pointStats: this.m.bot === this.m.rivalActors[1] ? { ...this.m.pointStats, r1: this.m.pointStats.r2, r2: this.m.pointStats.r1 } : { ...this.m.pointStats } } : {}),
         lan: !!this.m.net,
         ...(this.m.defEvoCtl.report() ? { defUses: this.m.defEvoCtl.report() } : {}), // (15-12-2026) usos de DEFENSIVO del partido (evolución)
         // MISIONES POR PARTIDA cumplidas (MatchEndScene las paga en ADICIONALES); en 2v2 no hay

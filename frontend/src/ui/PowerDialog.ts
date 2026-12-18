@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { FONT, textStyle } from './theme';
 import type { ArcadePalette } from './modeButtons';
+import { addLoadingSpinner } from './loadingSpinner';
 import { addBuyButtons } from './buyButtons';
 import { sfx } from '../fx/sfx';
 import { RARITY_LABEL, isTopRarity, type ItemRarity } from '../domain/shopCatalog';
@@ -429,6 +430,12 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     let curOff = 0; // desplazamiento de la página 0: 0 = poder, -sw = demostración
     let demoCtl: PowerDemo | null = null;
     let demoLoading = false;
+    let fxGaveUp = false; // pasó el tope de espera de los efectos: se abre con los dibujos de respaldo
+    // (18-12-2026) PERSONALIZAR (CustomizeScene) ofrece su carga con prioridad; la Tienda no
+    const demoHost = scene as unknown as {
+      demoFxReady?: () => boolean;
+      demoLoad?: (ready: () => boolean, queue: () => void, cb: (ok: boolean) => void) => () => void;
+    };
     let demoRequest = 0;
     let activateDemoOnCreate = false;
     let offTween: Phaser.Tweens.Tween | null = null;
@@ -469,7 +476,7 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
     const capDot = scene.add.circle(sx + 24, sy + 24, 5, 0xff4f5e, 1);
     const cap = scene.add.text(sx + 38, sy + 24, '', { fontFamily: FONT, fontSize: '16px', color: '#ffffff', stroke: '#061431', strokeThickness: 4 }).setOrigin(0, 0.5).setLetterSpacing(2);
     cine.add([barG, capDot, cap]);
-    const loading = scene.add.text(mid.x, mid.y, 'CARGANDO PERSONAJE…', { fontFamily: FONT, fontSize: '22px', color: '#ffffff', stroke: '#061431', strokeThickness: 6 }).setOrigin(0.5).setVisible(false);
+    const loading = addLoadingSpinner(scene, mid.x, mid.y - 10, 'CARGANDO', { size: 56 }).setVisible(false);
     demoRoot.add(loading);
     panel.add(cine);
     // barrido de luz que cruza la pantalla al cambiar de página
@@ -539,8 +546,12 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       const backSpriteId = sheetFor(skin, 'back');
       const backBaseSpriteId = spriteId?.replace(/-front$/, '') as SheetId | undefined;
       const demoUsesBackSprites = skin !== 'gus';
-      const ready = () => (!spriteId || nxoSpritesReady(scene, spriteId) && nxoSpritesReady(scene, backBaseSpriteId))
-        && (!demoUsesBackSprites || !backSpriteId || nxoSpritesReady(scene, backSpriteId)) && (opts.demoReady?.() ?? true);
+      const spritesOk = () => (!spriteId || nxoSpritesReady(scene, spriteId) && nxoSpritesReady(scene, backBaseSpriteId))
+        && (!demoUsesBackSprites || !backSpriteId || nxoSpritesReady(scene, backSpriteId));
+      // (18-12-2026) PERSONALIZAR carga los efectos de las demos por grupos y con prioridad (ui/demoFxLoader.ts): si faltan, se piden DELANTE de lo
+      // que carga en el fondo y se espera con el indicador; nunca para siempre (tope, y si algo falla se avisa)
+      const fxOk = () => fxGaveUp || (demoHost.demoFxReady?.() ?? true);
+      const ready = () => spritesOk() && fxOk() && (opts.demoReady?.() ?? true);
       if (ready()) {
         if (spriteId) registerNxoAnims(scene);
         if (isApoc()) {
@@ -562,23 +573,40 @@ export function openPowerDialog(scene: Phaser.Scene, opts: PowerDialogOpts) {
       }
       if (!demoLoading) {
         demoLoading = true;
-        loading.setVisible(true);
-        queueNxoSpriteLoads(scene.load, sheetsOf([[skin, 'front'], ...(demoUsesBackSprites ? [[skin, 'back'] as [string, 'back']] : [])]));
-        const onLoaded = () => {
-          if (request !== demoRequest) return;
-          if (!closed && ready()) registerNxoAnims(scene);
-          demoLoading = false;
-          loading.setVisible(false);
-          if (!closed && page === 1 && ready()) createDemoWhenReady(id, request);
+        loading.setVisible(true).restart('CARGANDO');
+        const queueSprites = () => {
+          if (!spritesOk()) queueNxoSpriteLoads(scene.load, sheetsOf([[skin, 'front'], ...(demoUsesBackSprites ? [[skin, 'back'] as [string, 'back']] : [])]));
         };
-        if (scene.load.isLoading()) scene.load.once(Phaser.Loader.Events.COMPLETE, onLoaded);
-        else {
-          scene.load.once(Phaser.Loader.Events.COMPLETE, onLoaded);
-          scene.load.start();
+        const finish = (ok: boolean) => {
+          if (request !== demoRequest || closed) return;
+          demoLoading = false;
+          if (spritesOk()) registerNxoAnims(scene);
+          // solo faltan efectos (pasó el tope): se abre con sus dibujos de respaldo
+          if (!ok && spritesOk() && (opts.demoReady?.() ?? true)) fxGaveUp = true;
+          if (ready()) {
+            loading.setVisible(false);
+            if (page === 1 || apocWant) createDemoWhenReady(id, request);
+          } else loading.fail('NO SE PUDO CARGAR'); // (al volver a EN ACCIÓN se reintenta)
+        };
+        if (demoHost.demoLoad) {
+          // PERSONALIZAR: con prioridad y tope (ui/demoFxLoader.ts)
+          demoHost.demoLoad(ready, queueSprites, finish);
+        } else {
+          // Tienda y demás: el cargador de siempre (COMPLETE llega aunque algo falle) y un tope por si una descarga se cuelga
+          queueSprites();
+          let done = false;
+          const once = () => {
+            if (done) return;
+            done = true;
+            scene.load.off(Phaser.Loader.Events.COMPLETE, once);
+            finish(ready());
+          };
+          scene.load.once(Phaser.Loader.Events.COMPLETE, once);
+          scene.time.delayedCall(20000, once);
+          if (!scene.load.isLoading()) scene.load.start();
         }
       }
     };
-
     const go = (p: 0 | 1) => {
       if (closed) return;
       if (p === 1 && isApoc()) return void requestFull(slots[selected]?.id); // METEORO: pantalla completa, sin cambiar de página

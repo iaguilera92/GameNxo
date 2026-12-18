@@ -176,6 +176,9 @@ const maiEndKey = (c: keyof typeof MAI_END.clips) => `mai-front-end-${c}`;
 
 /** Reacción de ME GUSTA de los personajes que perdieron la apuesta: 2 cuadros, misma caja 3:4 de sus poses frontales. */
 const LIKE_CELL = { w: 768, h: 1024 } as const;
+/** (18-12-2026) hojas de "me gusta" de 1774 × 887 (dos cuadros de 887 × 887): con LIKE_CELL quedaban sin cuadros y no se veía el pulgar */
+const LIKE_CELL_WIDE = { w: 887, h: 887 } as const;
+const LIKE_WIDE = new Set<string>(['mat', 'jun', 'gus', 'mai', 'flo', 'isa', 'net']);
 const LIKE_SKINS = ['nxo', 'mat', 'jun', 'zac', 'gus', 'rin', 'mai', 'flo', 'isa', 'net'] as const;
 const likeKey = (skin?: SkinId) => (skin && (LIKE_SKINS as readonly string[]).includes(skin) ? `end-like-${skin}` : null);
 const likeFile = (skin: string) => `assets/characters/${skin}-front-v2/like-2f.png`;
@@ -248,11 +251,13 @@ function defeatHoldKey(scene: Phaser.Scene, key: string): string {
 /** Silueta del primer frame de una textura: centro x, pies (fila más baja con píxeles) y alto, en px del frame. */
 type Sil = { cx: number; bottom: number; h: number; w: number; fw: number; fh: number };
 const SIL = new Map<string, Sil | null>();
-function silhouette(scene: Phaser.Scene, key: string) {
-  if (SIL.has(key)) return SIL.get(key)!;
+/** (18-12-2026) `frame`: la silueta de otro cuadro (el pulgar se mide contra el cuadro de derrota que se ve en ese momento) */
+function silhouette(scene: Phaser.Scene, key: string, frame: string | number = 0) {
+  const ck = frame === 0 ? key : `${key}#${frame}`;
+  if (SIL.has(ck)) return SIL.get(ck)!;
   let res: Sil | null = null;
   try {
-    const fr = scene.textures.getFrame(key, 0);
+    const fr = scene.textures.getFrame(key, frame);
     const src = fr?.source.image as CanvasImageSource | undefined;
     if (fr && src) {
       const cv = document.createElement('canvas');
@@ -279,7 +284,7 @@ function silhouette(scene: Phaser.Scene, key: string) {
   } catch {
     res = null;
   }
-  SIL.set(key, res);
+  SIL.set(ck, res);
   return res;
 }
 
@@ -306,7 +311,8 @@ export class MatchEndScene extends Phaser.Scene {
     const skins = Object.values(this.d?.skins ?? {}).filter((s): s is SkinId => !!s);
     for (const skin of skins) {
       const key = likeKey(skin);
-      if (key && !this.textures.exists(key)) this.load.spritesheet(key, likeFile(skin), { frameWidth: LIKE_CELL.w, frameHeight: LIKE_CELL.h });
+      const cell = LIKE_WIDE.has(skin) ? LIKE_CELL_WIDE : LIKE_CELL;
+      if (key && !this.textures.exists(key)) this.load.spritesheet(key, likeFile(skin), { frameWidth: cell.w, frameHeight: cell.h });
     }
   }
 
@@ -1283,9 +1289,15 @@ export class MatchEndScene extends Phaser.Scene {
     const playLikeReaction = (sp: Phaser.GameObjects.Sprite, skin?: SkinId) => {
       const key = likeKey(skin);
       if (!key || !this.textures.exists(key) || !this.anims.exists(key)) return;
+      // (18-12-2026, usuario) el pulgar NO crece ni sube: misma altura, pies y centro que el cuadro de derrota que se ve ahora (de rodillas);
+      // solo cambia el brazo. place() lo escalaba como a alguien de pie (bodyPx) y lo agrandaba
+      const was = silhouette(this, sp.texture.key, sp.frame.name);
+      const top = was && { h: was.h * sp.scaleY, bottom: sp.y + (was.bottom - sp.originY * was.fh) * sp.scaleY, cx: sp.x + (was.cx - sp.originX * was.fw) * sp.scaleX };
       sp.stop();
       sp.setTexture(key, 0);
       place(sp, key);
+      const now = silhouette(this, key);
+      if (top && now) sp.setOrigin(now.cx / now.fw, now.bottom / now.fh).setScale(top.h / now.h).setPosition(top.cx, top.bottom);
       sp.play(key);
     };
     const box = (x: number, color: number, amount: number, who: Who[]) => {
@@ -1322,10 +1334,12 @@ export class MatchEndScene extends Phaser.Scene {
           else if (useDefault) bc.add(this.add.image(cx, feetY, 'portrait-nxo').setOrigin(0.5, 1).setDisplaySize(two ? 56 : 84, two ? 72 : 108));
         }
         if (two && u.pts !== undefined) pill(bc, cx, u.pts, !!u.mvp, 900 + ((x > 0 ? 2 : 0) + i) * 140); // una tras otra: tu equipo y luego el rival
-        if (two && LK && u.likeId) {
+        if (LK && u.likeId) { // (18-12-2026, usuario) también en el 1v1: solo puedes darle me gusta al rival
           // Solo la card roja (el equipo que perdió monedas) reacciona al like recibido.
           const lost = color === 0x3a7bff ? !d.win : d.win;
-          const likeReaction = lost && useClip && sps.length ? () => playLikeReaction(sps[sps.length - 1].sp, u.skin) : undefined;
+          // (18-12-2026, usuario) el sprite de ESTE personaje, tomado ahora: con sps[último] al hacer clic, en el 2v2 el like al primero cambiaba al segundo (y lo volvía el primero)
+          const own = useClip ? sps[sps.length - 1]?.sp : undefined;
+          const likeReaction = lost && own ? () => playLikeReaction(own, u.skin) : undefined;
           likeSlot(bc, cx, u.likeId, !!u.mine, 1700 + ((x > 0 ? 2 : 0) + i) * 120, likeReaction);
         }
       });
@@ -1378,8 +1392,8 @@ export class MatchEndScene extends Phaser.Scene {
     // MAI de frente: sus 3 poses salen de su hoja nueva (tools/build-end-poses.mjs; la del partido no trae derrota)
     const clipsMe = endPosesFor(this, d.clips?.me);
     const clipsRv = endPosesFor(this, d.clips?.rival);
-    const meWho: Who = { clips: clipsMe, pose: d.poses?.me, skin: d.skins?.me, mine: true };
-    const rivalWho: Who = { clips: clipsRv, pose: d.poses?.rival, skin: d.skins?.rival };
+    const meWho: Who = { clips: clipsMe, pose: d.poses?.me, skin: d.skins?.me, mine: true, likeId: d.likes?.ids.me };
+    const rivalWho: Who = { clips: clipsRv, pose: d.poses?.rival, skin: d.skins?.rival, likeId: d.likes?.ids.r1 };
     let leftWho = [meWho];
     let rightWho = [rivalWho];
     if (two) {
@@ -1393,10 +1407,10 @@ export class MatchEndScene extends Phaser.Scene {
     }
     const me = box(lx, 0x3a7bff, entry, leftWho);
     const rv = box(rx, 0xff4f5e, rivalStake, rightWho);
-    if (two && LK) {
+    if (LK) {
       // los me gusta del otro teléfono; y los bots que se deciden aquí dan el suyo (a veces), con preferencia por el que hizo más puntos
       LK.listen((_from, to) => showLike(to));
-      const all = [LK.ids.me, LK.ids.ally, LK.ids.r1, LK.ids.r2];
+      const all = [LK.ids.me, LK.ids.ally, LK.ids.r1, LK.ids.r2].filter(Boolean); // en el 1v1 no hay compañero ni rival 2
       const ps = d.pointStats;
       const ptsOf: Record<string, number> = ps ? { [LK.ids.me]: ps.me, [LK.ids.ally]: ps.ally, [LK.ids.r1]: ps.r1, [LK.ids.r2]: ps.r2 } : {};
       const max = Math.max(0, ...Object.values(ptsOf));

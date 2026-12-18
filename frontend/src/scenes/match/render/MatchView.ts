@@ -623,6 +623,8 @@ export class MatchView {
       // nivel 6, P2: la cámara se acerca al rival aturdido con la raqueta en el suelo (pausa de 3 s)
       this.m.tut.cameraFocus(cam, dt); // nivel 6, P2: la cámara se acerca al rival aturdido con la raqueta en el suelo
     }
+    // (18-12-2026) TORNADO / HURACÁN: su zoom vuelve SUAVE a este encuadre (antes saltaba al soltarse la cinemática con el golpe final)
+    this.m.legendCtl.legendCamBack(cam, f.deltaMs, this.m.phase === 'intro' || this.m.phase === 'over');
   }
 
   /** Viñeta (bordes oscuros que se desvanecen hacia el centro) para la toma especial del remate. */

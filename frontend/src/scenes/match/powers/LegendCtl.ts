@@ -7,7 +7,7 @@
  * NO HACE: el HURACÁN (HurricaneCtl), el APOCALIPSIS (ApocalipsisCtl), su salto con tornado / círculo (PowerLift), las cinemáticas compartidas
  *          (m.cine, m.energyCine siguen en la escena: las usan también la ULTI, el SMASH, el duelo y el DEFENSIVO del rival online), las banderas
  *          del golpe en vuelo (infernoFlight…: paso 10, ShotFlags).
- * ESTADO PROPIO (private): legendGrow; públicos (la escena los usa por reenvío): legend, legendFade, legendDropHitUntil, legendStunShownAt,
+ * ESTADO PROPIO (private): legendGrow, camBack (la vuelta suave de la cámara del TORNADO / HURACÁN al partido: legendCamBack); públicos (la escena los usa por reenvío): legend, legendFade, legendDropHitUntil, legendStunShownAt,
  *      legendTodo.
  * ESCRIBE COMPARTIDO: los actores del guion, la pelota, la cámara, m.energyCine, m.zone (su ZONA), el realce y la interfaz por el árbitro
  *      (apocHideUi, release 'apoc'); la red ('legend').
@@ -24,7 +24,7 @@ import { project } from '../../../view/projection';
 import { spritesIn } from '../../../fx/SmashCinematic';
 import { INFERNO, INFERNO_CINE } from '../../../logic/InfernoDrive';
 import { INFERNO_LOOK, infernoImpactFx, infernoShake, infernoSound } from '../../../fx/InfernoFx';
-import { HELICOPTER, HELICOPTER_GUARD_LEAD_MS, HELICOPTER_LAST_FRAME, HURRICANE, HURRICANE_MATCH_CINE, attackerLiftAt, helicopterPose, planHurricane } from '../../../logic/EnergyRally';
+import { HELICOPTER, HELICOPTER_GUARD_LEAD_MS, HELICOPTER_LAST_FRAME, HURRICANE, HURRICANE_MATCH_CINE, attackerLiftAt, helicopterPose, planHurricane, ultiCamEase } from '../../../logic/EnergyRally';
 import { ENERGY_CINE, ENERGY_MATCH_CINE, ENERGY_MATCH_K, ENERGY_RALLY, attackerAt, mirrorP, planEnergyRally, shotAt, shotBallAt, victimAt, type EnergyRallyPlan, type P2, type RallyShot } from '../../../logic/EnergyRally';
 import { APOC_CHARGE_PAL, ensureApocalipsisArt } from '../../../fx/apocalipsisCine';
 import { APOCALIPSIS, APOCALIPSIS_MATCH_CINE, planApocalipsis } from '../../../logic/EnergyRally';
@@ -64,6 +64,11 @@ export class LegendCtl {
   legendFade = false;
   /** la BOLA DE ENERGÍA está creciendo en la raqueta (antes del golpe final) */
   private legendGrow = false;
+  /**
+   * (18-12-2026, usuario: "el zoom muy de golpe") TORNADO / HURACÁN: la cámara con la que terminó la cinemática (acercada) y cuánto lleva de
+   * la vuelta al encuadre del partido (ms). La lleva legendCamBack desde la etapa 'camara'.
+   */
+  private camBack: { zoom: number; x: number; y: number; to: { zoom: number; x: number; y: number }; ms: number } | null = null;
   /** red (víctima): hasta aquí se ignora el golpe de la ULTI del rival que llegue tarde (ya se vio en la cinemática) */
   legendDropHitUntil = 0;
   /** red (el que la lanza): cuándo se vio aquí el impacto final (el 'stunned' del rival no lo repite) */
@@ -546,15 +551,43 @@ export class LegendCtl {
     if (!L || t < start) return;
     const H = hur ? { zoom: HURRICANE.zoom, zoomInMs: HURRICANE.zoomInMs, zoomOutMs: HELICOPTER.zoomOutMs } : HELICOPTER;
     const cam = this.m.cameras.main;
-    const f = (run.camFrom ??= { zoom: cam.zoom, x: cam.scrollX, y: cam.scrollY });
+    // (si la vuelta de la ULTI anterior seguía a medias, el encuadre de partido es su destino)
+    const f = (run.camFrom ??= this.camBack ? { ...this.camBack.to } : { zoom: cam.zoom, x: cam.scrollX, y: cam.scrollY });
+    this.camBack = null;
     const kin = clamp((t - start) / H.zoomInMs, 0, 1); // el zoom empieza en la T, con el cuadro 2
     const kout = clamp((t - fin.t0) / H.zoomOutMs, 0, 1);
-    const u = Math.min(kin, 1 - kout);
-    const k = u * u * (3 - 2 * u);
+    const k = ultiCamEase(Math.min(kin, 1 - kout)); // (18-12-2026) la misma curva de PERSONALIZAR / Tienda: entra y sale sin tirón
     const p = project(A.x, A.y, (A.lift ?? 0) + 60);
     cam.setZoom(f.zoom * (1 + (H.zoom - 1) * k));
     cam.scrollX = f.x + (p.sx - cam.width / 2 - f.x) * k;
     cam.scrollY = f.y + (p.sy - cam.height / 2 - f.y) * k;
+  }
+  /** Empieza la vuelta suave de la cámara (desde como quedó) al encuadre del partido; sin zoom puesto, nada. */
+  private legendCamFrom(to: { zoom: number; x: number; y: number }) {
+    const cam = this.m.cameras.main;
+    if (Math.abs(cam.zoom - to.zoom) < 1e-4 && Math.abs(cam.scrollX - to.x) < 0.5 && Math.abs(cam.scrollY - to.y) < 0.5) return void (this.camBack = null);
+    this.camBack = { zoom: cam.zoom, x: cam.scrollX, y: cam.scrollY, to: { ...to }, ms: 0 };
+  }
+  /**
+   * Etapa 'camara' (MatchView.stageCamera, después de poner el encuadre del partido): TORNADO / HURACÁN vuelven de su zoom al partido en
+   * HELICOPTER.zoomOutMs con la misma curva que PERSONALIZAR / Tienda (ultiCamEase). Avanza con el reloj del cuadro (si una etapa ⛔ corta
+   * el cuadro, la vuelta espera: no salta). `snap`: sin encuadre del partido (intro / fin): la cámara queda donde estaba antes de la ULTI.
+   * Usuario, rival bot y rival online (la misma vuelta en los dos teléfonos).
+   */
+  legendCamBack(cam: Phaser.Cameras.Scene2D.Camera, dtMs: number, snap: boolean) {
+    const b = this.camBack;
+    if (!b) return;
+    if (snap) {
+      this.camBack = null;
+      cam.setZoom(b.to.zoom).setScroll(b.to.x, b.to.y);
+      return;
+    }
+    b.ms += dtMs;
+    const k = ultiCamEase(b.ms / HELICOPTER.zoomOutMs);
+    if (k >= 1) this.camBack = null;
+    cam.setZoom(b.zoom + (cam.zoom - b.zoom) * k);
+    cam.scrollX = b.x + (cam.scrollX - b.x) * k;
+    cam.scrollY = b.y + (cam.scrollY - b.y) * k;
   }
   /**
    * Estirada del peloteo para un personaje SIN hoja de estiradas (hoy, MAI de frente: sus hojas nuevas están pendientes): el golpe de siempre
@@ -833,12 +866,12 @@ export class LegendCtl {
         // congelada detrás del dibujo del tornado: al descubrirlo, caía con el cuadro de ese golpe en vez del de reposo
         if (settleNow && A.lift) A.ch.resetPose();
         if (run.helicopterRigSx !== undefined) A.ch.rig.scaleX = run.helicopterRigSx; // (se cortó en pleno giro sin hoja)
-        const f = run.camFrom;
-        if (f) this.m.cameras.main.setZoom(f.zoom).setScroll(f.x, f.y); // la cámara vuelve a donde estaba
         if (cancel) A.ch.resetPose();
       }
       A.ch.setAlpha(1); // por si se cortó dentro del tornado / convertido en la esfera
-      if (run.power === 'hurricane' && run.camFrom) this.m.cameras.main.setZoom(run.camFrom.zoom).setScroll(run.camFrom.x, run.camFrom.y); // la cámara vuelve a donde estaba
+      // TORNADO / HURACÁN: la cámara vuelve al partido SUAVE (legendCamBack, etapa 'camara'), no de golpe. La cinemática se suelta con el golpe
+      // final (legendRelease), justo cuando empezaba el alejamiento: antes saltaba del zoom al encuadre del partido en un cuadro
+      if ((run.power === 'hurricane' || run.power === 'helicopter') && run.camFrom) this.legendCamFrom(run.camFrom);
       run.hGlow?.destroy(); // por si se cortó mientras se ponía amarillo
       run.hGlow = undefined;
       // HURACÁN: cayó al suelo (o se cortó): suelta la pose del golpe y sigue con sus sprites. BOLA DE ENERGÍA: su pose dura 1 s

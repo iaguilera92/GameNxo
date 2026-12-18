@@ -189,6 +189,29 @@ function randomSinglesAmbiente(pool: Ambiente[]): string {
   return Phaser.Utils.Array.GetRandom(weighted);
 }
 
+/** (usuario) 2v2: el PARQUE claro sale la mitad de las veces; la otra mitad se reparte entre los demás. Nunca el mismo mapa dos partidas seguidas. */
+const DOUBLES_MAIN = 'ambiente-1-2v2';
+const LAST_DOUBLES_AMBIENTE = 'gamenxo.lastDoublesAmbiente';
+function randomDoublesAmbiente(pool: Ambiente[]): Ambiente {
+  let last: string | null = null;
+  try {
+    last = localStorage.getItem(LAST_DOUBLES_AMBIENTE);
+  } catch {
+    /* sin almacenamiento */
+  }
+  const fresh = pool.filter((a) => a.key !== last);
+  const from = fresh.length ? fresh : pool;
+  const main = from.find((a) => a.key === DOUBLES_MAIN);
+  const others = from.filter((a) => a !== main);
+  const pick = main && (!others.length || Math.random() < 0.5) ? main : Phaser.Utils.Array.GetRandom(others.length ? others : from);
+  try {
+    localStorage.setItem(LAST_DOUBLES_AMBIENTE, pick.key);
+  } catch {
+    /* sin almacenamiento */
+  }
+  return pick;
+}
+
 /** y en pantalla donde debe quedar el muro del fondo (un poco por detrás de la cancha) */
 const WALL_AT_Y = 302;
 /** Relleno común al pie de todos los ambientes y detrás de los controles. */
@@ -256,7 +279,7 @@ export function pickAmbiente(scene: Phaser.Scene, doubles = false): string | nul
   const forced = selectedDevAmbiente();
   return AMBIENTES.find((a) => a.key === forced && a.only !== 'futuro')?.key
     ?? (!doubles ? firstTutorialMap(available) : null)
-    ?? (doubles ? Phaser.Utils.Array.GetRandom(available).key : freshPick('map', available.map((a) => a.key), () => randomSinglesAmbiente(available)));
+    ?? (doubles ? randomDoublesAmbiente(available).key : freshPick('map', available.map((a) => a.key), () => randomSinglesAmbiente(available)));
 }
 
 /** (21-11-2026) Ambiente que se usará en el partido (mismo criterio que drawCourtView): 'dev.ambiente' puede forzar cualquiera, luego el elegido (preferred) y si no, sorteo. null = no hay imágenes cargadas. */
@@ -268,7 +291,7 @@ export function resolveAmbiente(scene: Phaser.Scene, preferred?: string | null, 
   const hit = loaded.find((a) => a.key === forced && a.only !== 'futuro') ?? available.find((a) => a.key === preferred) ?? loaded.find((a) => (a.only === 'evento' || a.only === 'diamond' || (!doubles && BRONZE_AMBIENTES.includes(a.key))) && a.key === preferred);
   if (hit) return hit;
   const pool = offlinePool(available.length ? available : loaded); // (cambio 833) sin la granja en el tutorial 1-3
-  if (doubles) return Phaser.Utils.Array.GetRandom(pool);
+  if (doubles) return randomDoublesAmbiente(pool);
   const first = firstTutorialMap(pool); // (cambio 887) nivel 1: siempre el mismo mapa
   if (first) return pool.find((a) => a.key === first) ?? null;
   const k = freshPick('map', pool.map((a) => a.key), () => randomSinglesAmbiente(pool));

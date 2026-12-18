@@ -23,6 +23,9 @@ const Q = new URLSearchParams(location.search);
 const AMB = Q.get('amb') ?? 'ambiente-2';
 const PJ = Q.get('pj') ?? 'nxo';
 const RIVAL = Q.get('rival') ?? 'nxo';
+const DOUBLES = Q.get('mode') === '2v2';
+const ALLY = Q.get('ally') ?? 'mai';
+const RIVAL2 = Q.get('rival2') ?? 'zac';
 const SCREEN_H = Math.max(VIEW.H, Number(Q.get('alto')) || VIEW.H);
 /** cuánto corre la cámara cada flecha y hasta dónde (px de mundo; el partido la corre 0,35 × lo que se aleja el jugador del centro) */
 const PAN_STEP = 40;
@@ -39,14 +42,14 @@ class Preview extends Phaser.Scene {
     queueAmbiente(this.load, AMB);
     queueSpectators(this.load, AMB);
     queueWalkers(this.load, AMB);
-    queueNxoSpriteLoads(this.load, sheetsOf([[PJ, 'back'], [RIVAL, 'front']]));
+    queueNxoSpriteLoads(this.load, sheetsOf([[PJ, 'back'], [RIVAL, 'front'], ...(DOUBLES ? [[ALLY, 'back'], [RIVAL2, 'front']] as [string, 'back' | 'front'][] : [])]));
   }
   private actors: { ch: Character; a: PoseActor; rival: boolean }[] = [];
   create() {
     // fuerza el ambiente con la opción de desarrollo (dev.ambiente): si no está en el sorteo, drawCourtView elegiría otro
     const prev = localStorage.getItem('dev.ambiente');
     localStorage.setItem('dev.ambiente', AMB);
-    const drawn = drawCourtView(this, AMB);
+    const drawn = drawCourtView(this, AMB, DOUBLES);
     if (prev === null) localStorage.removeItem('dev.ambiente');
     else localStorage.setItem('dev.ambiente', prev);
     if (!drawn) throw new Error(`No cargó ${AMB}`);
@@ -63,10 +66,12 @@ class Preview extends Phaser.Scene {
     };
     // ZOOM (vista del PARTIDO): como MatchScene.layout, scroll (VIEW.W - W) / 2 y VIEW.CAM_ZOOM; las flechas corren la cámara
     // de lado como cuando el partido sigue al jugador (MatchView.stageCamera)
-    let zoomed = false;
+    // (usuario) el preview abre SIEMPRE con el zoom del partido; ?zoom=0 lo abre en la vista completa
+    let zoomed = new URLSearchParams(location.search).get('zoom') !== '0';
     let offX = 0;
     const match = () => cam.setViewport(0, 0, W, H).setZoom(VIEW.CAM_ZOOM).setScroll((VIEW.W - W) / 2 + offX, 0);
-    full();
+    if (zoomed) match();
+    else full();
     const zoomBtn = document.getElementById('zoom') as HTMLButtonElement | null;
     const arrows = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-pan]'));
     const sync = () => {
@@ -99,6 +104,14 @@ class Preview extends Phaser.Scene {
     };
     const pl = mk(PJ, 'back', SPOTS.player.fondo, false);
     const rv = mk(RIVAL, 'front', SPOTS.rival.fondo, true);
+    if (DOUBLES) {
+      pl.y = LAT_C + 70;
+      rv.y = LAT_C - 70;
+      const ally = mk(ALLY, 'back', SPOTS.player.fondo, false);
+      ally.y = LAT_C - 70;
+      const rival2 = mk(RIVAL2, 'front', SPOTS.rival.fondo, true);
+      rival2.y = LAT_C + 70;
+    }
     const bind = (id: string, a: PoseActor, x: number) => document.getElementById(id)?.addEventListener('click', () => { a.x = x; });
     bind('pl-fondo', pl, SPOTS.player.fondo);
     bind('pl-red', pl, SPOTS.player.red);

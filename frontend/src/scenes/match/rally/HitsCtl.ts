@@ -167,7 +167,7 @@ export class HitsCtl {
   lungeContact(reachMult = 1): { t: number; x: number; y: number; z: number } | null {
     const pl = this.m.player;
     const s0 = this.m.ball.s;
-    if ((!this.m.charging && !this.m.comboAgilityDive) || pl.vanished || pl.stun > 0) return null;
+    if ((!this.m.charging && !this.agilityDiveOn()) || pl.vanished || pl.stun > 0) return null;
     // con el COMBO de otra pasiva armado no hay estirada
     if (this.m.comboCtl.comboArmed && this.m.comboCtl.comboArmed !== 'agility') return null;
     const s = { ...s0 };
@@ -177,13 +177,13 @@ export class HitsCtl {
     if (this.m.inReach(pl, s0, LUNGE_RANGE * reachMult, LUNGE_MAX_Z, true)) best = { t: 0, x: s0.x, y: s0.y, z: s0.z, d: this.m.reachDist(pl, s0) };
     // COMBO de AGILIDAD: en cuanto la pelota entra en su alcance, la pausa (pelota quieta y pantalla oscurecida) empieza YA y el
     // personaje se estira hasta ella desde ahí; antes esperaba a su punto más cercano y, con la pelota rápida, no llegaba
-    if (this.m.comboAgilityDive && best) return best;
+    if (this.agilityDiveOn() && best) return best;
     for (let t = dt; t < 1.2; t += dt) {
       const ev = stepBall(s, dt);
       if (ev === 'net' || s.x >= NET_X) break;
       if (ev === 'bounce' && ++bounces >= 2) break;
       // La estirada normal solo sirve para pelotas lejanas. El combo elegido también devuelve pelotas cercanas.
-      if (!this.m.comboAgilityDive && this.m.inReach(pl, s, HIT_RANGE, HIT_MAX_Z, true)) return null;
+      if (!this.agilityDiveOn() && this.m.inReach(pl, s, HIT_RANGE, HIT_MAX_Z, true)) return null;
       if (this.m.inReach(pl, s, LUNGE_RANGE * reachMult, LUNGE_MAX_Z, true)) {
         const d = this.m.reachDist(pl, s);
         if (!best || d < best.d - 0.5) best = { t, x: s.x, y: s.y, z: s.z, d };
@@ -314,6 +314,17 @@ export class HitsCtl {
     this.m.ball.render(0);
   }
 
+  /**
+   * (usuario, 18-12-2026) la estirada del COMBO de AGILIDAD armado solo corre si nada con más prioridad la reemplaza: el DEFENSIVO que estás
+   * usando, el ESPECIAL o la ULTI armados (estos salen primero y el COMBO queda guardado para la siguiente devolución).
+   */
+  agilityDiveOn(): boolean {
+    if (!this.m.comboAgilityDive) return false;
+    if (this.m.userDef.dashRun) return false;
+    if (!this.m.serveLock && (this.m.smashImpact.smashArmed || this.m.inferno.armed || this.m.infernoCtl.infernoPending)) return false;
+    return true;
+  }
+
   checkHits() {
     if (this.rallyForcedShot || this.m.tut.ballHeld()) return; // nivel 9, P1: pelota parada en las pausas del COMBO (y el guion de AGILIDAD)
     const s = this.m.ball.s;
@@ -412,7 +423,7 @@ export class HitsCtl {
       if (this.m.net2 && this.m.allyRemote && this.m.ally && !this.m.serveLock && this.m.inReach(this.m.ally, s) && this.m.reachDist(this.m.ally, s) + 10 < this.m.reachDist(this.m.player, s)) return;
       if (this.m.net2 && this.m.net2Ctl.mateRemating) return; // (18-12-2026) su REMATE en curso: esa pelota es de él
       // golpe normal / cargado: además del alcance en el suelo, la pelota tiene que tocar el CÍRCULO INTERNO del personaje (match/rally/innerCircle.ts)
-      if (!this.m.comboAgilityDive && this.m.inReach(this.m.player, s, reach) && inInnerCircle(this.m.player, s)) {
+      if (!this.agilityDiveOn() && this.m.inReach(this.m.player, s, reach) && inInnerCircle(this.m.player, s)) {
         // espera al punto MÁS CERCANO de la pelota a la raqueta (antes bastaba con 0,45 del alcance)
         const nextS = { ...s, x: s.x + s.vx / 60, y: s.y + s.vy / 60, z: s.z + s.vz / 60 };
         if (!contact && !this.atContact(this.m.player, s, 0.15) && this.m.inReach(this.m.player, nextS, reach)) return;
@@ -421,12 +432,12 @@ export class HitsCtl {
         if (!(this.m.smashImpact.smashArmed && !this.m.serveLock && this.m.smashImpact.startSmashCine())) this.playerHit();
       }
       else {
-        let c = this.m.comboAgilityDive ? this.m.comboCtl.comboAgilityContact() : this.lungeContact(1);
+        let c = this.agilityDiveOn() ? this.m.comboCtl.comboAgilityContact() : this.lungeContact(1);
         // (16-12-2026, usuario: "a veces no lo hace") AGILIDAD armada sin punto de estirada (globo alto, pelota ya encima, el cálculo del
         // DEFENSIVO no da contacto): con la pelota a tu alcance normal se estira AHÍ MISMO. Antes no golpeaba y el punto se perdía
-        if (!c && this.m.comboAgilityDive && this.m.inReach(this.m.player, s, reach) && inInnerCircle(this.m.player, s) && this.atContact(this.m.player, s)) c = { t: 0, x: s.x, y: s.y, z: s.z };
+        if (!c && this.agilityDiveOn() && this.m.inReach(this.m.player, s, reach) && inInnerCircle(this.m.player, s) && this.atContact(this.m.player, s)) c = { t: 0, x: s.x, y: s.y, z: s.z };
         if (c) {
-          if (this.m.comboAgilityDive) this.m.comboCtl.startComboAgilityCine(c);
+          if (this.agilityDiveOn()) this.m.comboCtl.startComboAgilityCine(c);
           else this.playerLunge(c);
         }
       }

@@ -76,7 +76,10 @@ export class ComboCtl {
   /** tu COMBO armado: el efecto se consume al usarlo y se aplica en el siguiente contacto compatible */
   get comboArmed() { return this._comboArmed; }
   /** el COMBO armado se gastó (golpe, impacto o estirada): queda desarmado */
-  disarmCombo() { this._comboArmed = null; }
+  disarmCombo() {
+    if (this._comboArmed) this.m.stopStarGlow(this.m.player); // ya se usó: fuera el brillo de COMBO activado
+    this._comboArmed = null;
+  }
   /** cuándo se activó tu COMBO (doble toque) */
   private comboActivatedAt = -Infinity;
   private comboWhiteToken = 0;
@@ -228,7 +231,7 @@ export class ComboCtl {
     this.m.comboHud.setEnergy(this.m.playerCombo.energy);
     this._comboArmed = kind;
     // Confirmación inmediata del doble toque: solo el pulso de activación (pulso.m4a).
-    this.m.starGlow(this.m.player, kind === 'agility' && this.m.lastHitter === 'player' ? COMBO_ARMED_GLOW_MS : COMBO.gesturePauseMs); // AGILIDAD armada ANTES de que llegue la pelota: queda ACTIVADA (brillo de estrella) hasta usarla, como el ESPECIAL armado
+    this.m.starGlow(this.m.player, COMBO_ARMED_GLOW_MS); // COMBO armado: queda ACTIVADO (brillo de estrella) hasta usarlo, como el ESPECIAL armado
     const passive = this.m.passiveFor(this.m.player);
     const pp = pointer ? { x: pointer.x, y: pointer.y } : (() => { const p = project(this.m.player.x, this.m.player.y); return { x: p.sx, y: p.sy - 48 }; })();
     this.comboActivatePulse(pp.x, pp.y, passive?.color ?? 0xffffff);
@@ -309,9 +312,8 @@ export class ComboCtl {
     if (this.m.playerCombo.used) return 'used';
     if (this.m.paused) return 'paused';
     if (this.m.phase !== 'rally') return `phase-${this.m.phase}`;
-    // AGILIDAD: el doble toque también arma el COMBO con la pelota ya tuya en vuelo hacia el rival (lastHitter player): queda activo y se ejecuta cuando el rival la devuelva y esté a tu alcance; las demás pasivas, solo con la pelota del rival
-    const agilityEarly = getProfile().passive.id === 'agility' && this.m.lastHitter === 'player' && !this.m.serving;
-    if (this.m.lastHitter !== 'bot' && !agilityEarly) return 'my-ball';
+    // (usuario, 18-12-2026) el COMBO se puede activar en cualquier momento del peloteo, aunque la pelota aún no haya pasado la red a tu lado: queda
+    // ACTIVADO (brillo de estrella, como el ESPECIAL) y se usa en la siguiente devolución a tu alcance (prioridades: ver HitsCtl.agilityDiveOn y playerHit)
     if (this.m.cineLock) return 'cine';
     if (this.m.comboPause) return 'combo-pause';
     if (this.m.duel) return 'duel';

@@ -911,16 +911,16 @@ export class MatchScene extends Phaser.Scene {
     if (this.likeSink) this.likeSink(d.from, d.to);
     else if (this.likeQueue.length < 8) this.likeQueue.push([d.from, d.to]);
   }
-  /** ids de las cards del 2v2 para los me gusta (iguales en los dos teléfonos del 2v2 online) */
+  /** ids de las cards para los me gusta (iguales en los dos teléfonos online); (18-12-2026, usuario) también en el 1v1: sin compañero ni rival 2 ('') */
   likeData() {
-    const me = this.net2 ? this.net!.role : 'host';
-    const r1 = `b${Math.max(0, this.rivalActors.indexOf(this.bot)) + 1}`;
+    const me = this.net ? this.net.role : 'host', two = this.doubles, other = me === 'host' ? 'guest' : 'host';
+    const r1 = !two && this.net ? other : `b${Math.max(0, this.rivalActors.indexOf(this.bot)) + 1}`; // 1v1 online: el rival es el otro teléfono
     this.likeSink = null;
     return {
-      ids: { me, ally: me === 'host' ? 'guest' : 'host', r1, r2: r1 === 'b1' ? 'b2' : 'b1' },
-      // los bots dan su me gusta en un solo teléfono: contra bots, el tuyo (compañero y rivales); online, el host (los rivales)
-      bots: !this.net ? ['guest', 'b1', 'b2'] : this.net2host ? ['b1', 'b2'] : [],
-      ...(this.net2 ? { send: (from: string, to: string) => this.net?.sendAction('like', { from, to }) } : {}),
+      ids: { me, ally: two ? other : '', r1, r2: two ? (r1 === 'b1' ? 'b2' : 'b1') : '' },
+      // los bots dan su me gusta en un solo teléfono: contra bots, el tuyo (compañero y rivales; en el 1v1, el rival); online, el host (los rivales)
+      bots: !this.net ? (two ? ['guest', 'b1', 'b2'] : ['b1']) : this.net2host ? ['b1', 'b2'] : [],
+      ...(this.net ? { send: (from: string, to: string) => this.net?.sendAction('like', { from, to }) } : {}),
       listen: (cb: (from: string, to: string) => void) => {
         this.likeSink = cb;
         for (const [f, t] of this.likeQueue.splice(0)) cb(f, t);

@@ -453,7 +453,17 @@ export function planApocalipsis(a: P2, v: P2, _seed: number): EnergyRallyPlan {
  * (`spinMs`, giro más lento: `turnMs`) arranca en diagonal (`diagTilt`) y se va acomodando todo el giro hasta quedar volteado; el cuadro 5 pasa rápido (`frame5Ms`) y queda en el
  * 6 (`windupMs`: aparece el aro y la pelota se carga); golpea en el 7 y cae en el 8.
  */
-export const HELICOPTER = { jumpLeadMs: 450, spinLeadMs: 220, spinMs: 1400, turnMs: 340, /* (15-12-2026, usuario) 260 -> 340: cada vuelta del giro del TORNADO ~30 % más lenta (la duración total del giro no cambia) */ tiltMs: 70, windupMs: 700, swing1Ms: 35, prepHoldMs: 600, diagTilt: Math.PI / 4, frame5Ms: 80, landingHoldMs: 1000, flightMs: 560, hopX: 60, hopY: 0.5, zoom: 1.4, zoomInMs: 700, zoomOutMs: 450 } as const;
+export const HELICOPTER = { jumpLeadMs: 450, spinLeadMs: 220, spinMs: 1400, turnMs: 340, /* (15-12-2026, usuario) 260 -> 340: cada vuelta del giro del TORNADO ~30 % más lenta (la duración total del giro no cambia) */ tiltMs: 70, windupMs: 700, swing1Ms: 35, prepHoldMs: 600, diagTilt: Math.PI / 4, frame5Ms: 80, landingHoldMs: 1000, flightMs: 560, hopX: 60, hopY: 0.5, zoom: 1.4, zoomInMs: 700, /* (18-12-2026, usuario: el zoom salía de golpe) 450 -> 520 */ zoomOutMs: 520 } as const;
+
+/**
+ * (18-12-2026, usuario: "el zoom de las cinemáticas muy de golpe") curva de la cámara del TORNADO y el HURACÁN al acercarse y al alejarse
+ * (smootherstep: arranca y frena sin tirón). La misma en el partido (LegendCtl.legendHeliCam / legendCamBack) y en PERSONALIZAR / Tienda
+ * (fx/energyDemo.ts). `u` 0..1.
+ */
+export function ultiCamEase(u: number): number {
+  const x = clamp(u, 0, 1);
+  return x * x * x * (x * (x * 6 - 15) + 10);
+}
 export const HELICOPTER_GUARD_LEAD_MS = 120;
 /** último cuadro de la hoja del TORNADO (0-7: el 8.º), con el que baja tras el golpe final */
 export const HELICOPTER_LAST_FRAME = 7;

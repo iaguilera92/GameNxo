@@ -172,7 +172,7 @@ const BODY_SCALE: Record<SheetId, number> = {
   isa: 1.21, 'isa-front': 0.97,
   jun: 1.21, 'jun-front': 1.04,
   net: 1.23, 'net-front': 1.06,
-  zac: 1.11, 'zac-front': 0.87,
+  zac: 1.18, 'zac-front': 0.93, // (18-12-2026) Zac ~6 % más grande como jugador y rival en el partido.
   flo: 1.22, 'flo-front': 1.11,
   rin: 1.12, 'rin-front': 1.12,
   gus: 1.24, 'gus-front': 1.16,

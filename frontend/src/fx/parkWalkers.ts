@@ -30,6 +30,8 @@ interface Walker {
   /** si existe, baja por la ladera de (x0,y0) a (x1,y1) (px de imagen, pies) en vez de cruzar el paseo; `adultH` = alto en px de imagen */
   /** (21-11-2026) máximo de veces que sale en un partido (si no, sin tope) */
   maxPlays?: number;
+  /** (usuario) factor de tamaño de este personaje (1 = el de la hoja); p. ej. la niña en patines 0.8 */
+  size?: number;
   /** (23-11-2026) `adultH1`: alto al llegar a (x1,y1) (crece en perspectiva al acercarse); sin él, el mismo `adultH` */
   slope?: { x0: number; y0: number; x1: number; y1: number; adultH: number; adultH1?: number };
 }
@@ -60,7 +62,7 @@ const FARM_WALKERS: WalkSet = {
   key: 'farm-animals',
   meta: FARM,
   // Sendero de pasto justo detrás de la valla en el lienzo lógico alto de 977 px.
-  path: { feetY: 579, x0: -64, x1: 1041, adultH: 60 },
+  path: { feetY: 579, x0: -64, x1: 1041, adultH: 30 }, // (usuario) animales a la mitad del tamaño anterior (60); la sombra los sigue en escala
   shadow: true,
   walkers: [
     // (14-12-2026, usuario: "van muy rápido") la mitad de velocidad (antes 68 / 72 / 144 / 102) y el paso un ~30 % más lento, para que no resbalen
@@ -89,10 +91,10 @@ const SETS: Record<string, WalkSet> = {
     },
     walkers: [
       // (22-11-2026, usuario) hoja nueva de 8 cuadros por fila
-      { speed: 22, fps: 7 }, // abuela con bastón
-      { speed: 28, fps: 8 }, // abuelo en silla de ruedas
-      { speed: 66, fps: 13 }, // chica trotando
-      { speed: 56, fps: 10 }, // niña en patines
+      { speed: 22, fps: 7, size: 0.9702 }, // abuela con bastón
+      { speed: 28, fps: 8, size: 0.98208 }, // abuelo en silla de ruedas
+      { speed: 66, fps: 13, size: 0.97216 }, // chica trotando
+      { speed: 56, fps: 10, size: 0.7936 }, // niña en patines (usuario: un poco más pequeña)
     ],
   },
   'ambiente-1-2v2-claro': {
@@ -101,10 +103,10 @@ const SETS: Record<string, WalkSet> = {
     // El nuevo mapa no tiene muro: los paseantes cruzan el camino horizontal abierto.
     path: { feetY: 816, x0: -40, x1: 814, adultH: 55 },
     walkers: [
-      { speed: 22, fps: 7 },
-      { speed: 28, fps: 8 },
-      { speed: 66, fps: 13 },
-      { speed: 56, fps: 10 },
+      { speed: 22, fps: 7, size: 0.9702 },
+      { speed: 28, fps: 8, size: 0.98208 },
+      { speed: 66, fps: 13, size: 0.97216 },
+      { speed: 56, fps: 10, size: 0.7936 },
     ],
   },
   'ambiente-4': {
@@ -178,7 +180,7 @@ export function startWalkers(scene: Phaser.Scene, ambiente: string, img: { left:
     const right = sl ? false : Math.random() < 0.5; // el esquiador (y los autos) bajan hacia la izquierda
     const from = right ? PATH.x0 : PATH.x1;
     const to = right ? PATH.x1 : PATH.x0;
-    const scale = ((sl ? sl.adultH : PATH.adultH) * img.s) / hMax; // el más alto de la hoja mide adultH px de imagen (el resto, en proporción)
+    const scale = ((sl ? sl.adultH : PATH.adultH) * (W.size ?? 1) * img.s) / hMax; // el más alto de la hoja mide adultH px de imagen (el resto, en proporción)
     const spr = scene.add
       .sprite(X(sl ? sl.x0 : from), (sl ? Y(sl.y0) : Y(PATH.feetY)) + META.feetPad * scale, KEY, row * META.frames)
       .setOrigin(0.5, 1)
@@ -200,7 +202,7 @@ export function startWalkers(scene: Phaser.Scene, ambiente: string, img: { left:
       shadow?.destroy();
     };
     if (sl) {
-      const scale1 = ((sl.adultH1 ?? sl.adultH) * img.s) / hMax;
+      const scale1 = ((sl.adultH1 ?? sl.adultH) * (W.size ?? 1) * img.s) / hMax;
       scene.tweens.add({ targets: spr, x: X(sl.x1), y: Y(sl.y1) + META.feetPad * scale1, scale: scale1, duration: ms, ease: 'Linear', onUpdate: syncShadow, onComplete: done });
       if (fade) {
         scene.tweens.add({ targets: spr, alpha: 1, duration: 600 });

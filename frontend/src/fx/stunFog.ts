@@ -17,6 +17,15 @@ const BLUR_MAX = 2.4;
 const BLUR_STEPS = 2;
 /** la niebla se desvanece durante el último tramo del aturdido (ms) */
 const FADE_OUT_MS = 1000;
+/**
+ * (18-12-2026, log online: el iPhone bajaba de 60 a 34-40 FPS los ~2 s de cada aturdido) el desenfoque redibuja toda la cámara varias veces.
+ * En iPhone / iPad no se usa; en el resto, si con él los cuadros pasan de BLUR_SLOW_MS (promedio, tras BLUR_PROBE cuadros) se quita y no vuelve
+ * en lo que queda de la sesión. Sin desenfoque, el velo es un poco más opaco (MAX_ALPHA_NO_BLUR) para que se pierda visión igual.
+ */
+const BLUR_SLOW_MS = 21;
+const BLUR_PROBE = 10;
+const MAX_ALPHA_NO_BLUR = 0.66;
+let blurOff = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
 function ensureTexture(scene: Phaser.Scene) {
   if (scene.textures.exists(KEY)) return;
@@ -42,6 +51,10 @@ export class StunFog {
   private until = 0;
   private k = 0;
   private blur: Phaser.FX.Blur | null = null;
+  /** medición de cuadros con el desenfoque puesto (último instante, cuadros y suma de ms) */
+  private probeAt = 0;
+  private probeN = 0;
+  private probeMs = 0;
   /**
    * Cámara NÍTIDA solo para el personaje aturdido (sin desenfoque ni velo): la principal (desenfocada) deja de dibujarlo y
    * esta, encima de la principal y bajo la interfaz, lo dibuja como siempre. Las cámaras se reparten los objetos con
@@ -163,10 +176,16 @@ export class StunFog {
     // la nítida sigue a la principal (mismo encuadre)
     this.sharp!.setScroll(cam.scrollX, cam.scrollY).setZoom(cam.zoom).setSize(cam.width, cam.height);
     // desenfoque de toda la cancha (solo WebGL); sube y baja con la niebla
-    if (!this.blur && this.scene.renderer.type === Phaser.WEBGL && cam.postFX) {
+    if (!this.blur && !blurOff && this.scene.renderer.type === Phaser.WEBGL && cam.postFX) {
       this.blur = cam.postFX.addBlur(0, 2, 2, 0, undefined, BLUR_STEPS);
+      this.probeAt = 0;
+      this.probeN = 0;
+      this.probeMs = 0;
     }
-    if (this.blur) this.blur.strength = BLUR_MAX * this.k;
+    if (this.blur) {
+      this.blur.strength = BLUR_MAX * this.k;
+      this.probeBlur(cam);
+    }
     // cubre toda la vista aunque el personaje esté en un borde
     const cover = Math.hypot(cam.worldView.width, cam.worldView.height) * 2.2;
     const pulse = 1 + Math.sin(this.scene.time.now / 380) * 0.04;
@@ -174,7 +193,25 @@ export class StunFog {
       .setVisible(true)
       .setPosition(x, y)
       .setDisplaySize(cover * pulse, cover * pulse)
-      .setAlpha(MAX_ALPHA * this.k);
+      .setAlpha((this.blur ? MAX_ALPHA : MAX_ALPHA_NO_BLUR) * this.k);
+  }
+
+  /** Mide los cuadros (tiempo real) con el desenfoque: si el teléfono no da, lo quita y no lo vuelve a usar en la sesión. */
+  private probeBlur(cam: Phaser.Cameras.Scene2D.Camera) {
+    const now = performance.now();
+    const prev = this.probeAt;
+    this.probeAt = now;
+    if (!prev || now - prev > 250) return; // el primer cuadro o tras una pausa (segundo plano, cinemática): no cuenta
+    this.probeN++;
+    this.probeMs += now - prev;
+    if (this.probeN < BLUR_PROBE) return;
+    const slow = this.probeMs / this.probeN > BLUR_SLOW_MS;
+    this.probeN = 0;
+    this.probeMs = 0;
+    if (!slow || !this.blur) return;
+    blurOff = true;
+    cam.postFX?.remove(this.blur);
+    this.blur = null;
   }
 
   destroy() {

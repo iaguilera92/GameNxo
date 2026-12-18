@@ -113,13 +113,16 @@ export class LegendCtl {
     this.m.netRemotePowers.netBotSnap(from);
     this.m.netRemotePowers.setNetDeferred([]);
     this.m.netRemotePowers.setNetRemoteCine(true); // su golpe (la ULTI) llega durante la cinemática: se descarta al terminar (ya se vio)
-    // mi jugador queda donde lo veía el rival (los dos teléfonos ven el mismo peloteo)
+    // mi jugador queda donde lo veía el rival (los dos teléfonos ven el mismo peloteo). (18-12-2026, usuario: "dio un salto brusco") salvo en el
+    // APOCALIPSIS, ya no se coloca de golpe: la carga lo lleva a ese sitio con transición (legendCharge, v0 -> vTo)
     const pl = this.m.player;
-    const vp = mirrorP({ x: bx, y: by }, { x: 0, y: 0 });
     this.m.chargeCtl.stopCharge();
     stopMotion(this.m.motion);
-    pl.x = vp.x;
-    pl.y = vp.y;
+    if (legendPowerOf(d?.power) === 'apocalipsis') {
+      const vp = mirrorP({ x: bx, y: by }, { x: 0, y: 0 });
+      pl.x = vp.x;
+      pl.y = vp.y;
+    }
     pl.ch.setMoving(false, 0);
     this.m.view.renderActors();
     this.legendCharge('bot', from, plan, true, power);

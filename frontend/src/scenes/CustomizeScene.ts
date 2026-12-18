@@ -347,33 +347,79 @@ export class CustomizeScene extends Phaser.Scene {
       if (L && o.queue) L.need(o.queue); // (lo que aún falte, igual adelante)
       return open();
     }
-    if (this.loadingBox) return;
+    if (this.loadingBox || this.openPending) return;
     L.need(o.queue, groups);
-    const box = this.showLoading(() => cancel());
+    // (usuario: "es importante no perder fluidez: si es 1 s para abrir, que no salga el CARGANDO") durante el primer segundo NO se muestra nada
+    // (la escena sigue fluida y los toques a otras cosas se ignoran con openPending); pasado ese tiempo, el aviso explica qué pasa. Solo
+    // espera lo que ESTE módulo necesita (`groups`), nunca lo demás que cargue en el fondo
+    const GRACE_MS = 1000;
+    this.openPending = true;
+    let box: LoadingSpinner | undefined;
+    let bar: Phaser.Time.TimerEvent | undefined;
+    let graceTimer: Phaser.Time.TimerEvent | undefined;
+    let cancelled = false;
+    let finished = false; // ya se abre: cerrar el aviso no cuenta como cancelar
     const t0 = this.time.now;
-    const bar = this.time.addEvent({
-      delay: 120,
-      loop: true,
-      callback: () => {
-        box.setProgress(L.progress(groups));
-        if (this.time.now - t0 > 5000) box.setLabel('CONEXIÓN LENTA');
-      },
-    });
-    box.setProgress(L.progress(groups));
+    const finishOpen = () => {
+      this.openPending = false;
+      if (this.sys.isActive() && !cancelled) open();
+    };
     const cancel = L.waitFor(
       ready,
       () => {
-        this.hideLoading();
-        if (this.sys.isActive()) open();
+        graceTimer?.remove(false);
+        if (!box) return finishOpen(); // llegó antes del segundo: se abre sin pantalla de carga
+        finishing = true; // con el aviso a la vista: la barra se llena y recién abre
       },
       { groups, timeoutMs: o.timeoutMs ?? 15000 },
     );
-    this.loadingCancel = () => {
-      bar.remove(false);
+    let finishing = false;
+    graceTimer = this.time.delayedCall(GRACE_MS, () => {
+      if (cancelled || ready()) return;
+      this.loadingCancel = undefined; // (showLoading cierra el aviso anterior: que no cancele esta espera)
+      box = this.showLoading(() => {
+        cancelled = true;
+        cancel();
+      });
+      this.loadingCancel = cancelLoad;
+      let shown = 0;
+      let closing = false;
+      box.setProgress(0);
+      const boxRoot = this.loadingBox;
+      bar = this.time.addEvent({
+        delay: 30,
+        loop: true,
+        callback: () => {
+          if (closing) return;
+          const target = finishing ? 1 : L.progress(groups);
+          shown += (target - shown) * (finishing ? 0.45 : 0.25);
+          if (finishing && shown > 0.985) {
+            closing = true;
+            box?.setProgress(1);
+            this.time.delayedCall(110, () => {
+              if (this.loadingBox !== boxRoot) return; // VOLVER mientras se llenaba
+              finished = true;
+              this.hideLoading();
+              finishOpen();
+            });
+            return;
+          }
+          box?.setProgress(shown);
+          if (!finishing && this.time.now - t0 > 5000) box?.setLabel('CONEXIÓN LENTA');
+        },
+      });
+    });
+    const cancelLoad = () => {
+      if (!finished) cancelled = true;
+      this.openPending = false;
+      graceTimer?.remove(false);
+      bar?.remove(false);
       cancel();
     };
+    this.loadingCancel = cancelLoad;
   }
-
+  /** hay un módulo esperando su carga (todavía sin aviso): ignora otro toque a un módulo */
+  private openPending = false;
   /** Diálogo CARGANDO (tapa los toques). `onCancel`: VOLVER deja de esperar. */
   private showLoading(onCancel: () => void): LoadingSpinner {
     this.hideLoading();
@@ -421,6 +467,7 @@ export class CustomizeScene extends Phaser.Scene {
     commit((s) => ({ ok: true, state: syncPetsUnlock(s) }));
     this.infernoBox = undefined; // la escena se reinicia (p. ej. al subir un atributo de Zona)
     ensureBallAnims(this);
+    this.openPending = false;
     this.loadingBox = undefined; // (la escena se reinicia: el aviso anterior ya no existe)
     this.startDemoFxLoad(selectedSkin); // (18-12-2026) efectos de las demostraciones EN ACCIÓN, en segundo plano
     if (!data?.characterChanged) this.cameras.main.fadeIn(200, 0, 0, 0);

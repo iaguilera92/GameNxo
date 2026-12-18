@@ -3,7 +3,7 @@
  *       ('flu2', 'mv2', 'snap2', 'no-state2', 'tp2', 'stuck2', 'jank2', 'frame-context2'). Va por game:log al servidor (LOG-PARTIDO.txt).
  *       Movido tal cual desde MatchScene.ts en el paso 2 (docs/ANALISIS-PARTIR-MATCHSCENE.md, D.1).
  * NO HACE: decidir nada del juego, mover actores ni mandar estado: solo mira y escribe en el log.
- * ESTADO PROPIO (private): diagSnapAt, diagMvAt, diagPrev, diagRunStill, diagRunLogged, diagNoStateLogged, diagStuck.
+ * ESTADO PROPIO (private): diagSnapAt, diagMvAt, diagPrev, diagTickAt, diagRunStill, diagRunLogged, diagNoStateLogged, diagStuck.
  * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): diagStateAt, diagCause, fluSkip.
  * ESCRIBE COMPARTIDO: m.flu (reinicia el resumen de cada segundo), m.fluSkip, m.diagCause (lo limpia tras cada cuadro) y
  *      m.diagStateAt (en diagReset). Siguen en la escena porque también los escriben update, la red y el duelo (ver MAPA.md).
@@ -36,6 +36,8 @@ export class NetDiag {
   private diagMvAt = 0;
 
   private diagPrev = { x: 0, y: 0 };
+  /** (18-12-2026) último cuadro en que corrió diagTick: tras una cinemática (no corre) el rival ya cambió de sitio y no es un salto */
+  private diagTickAt = 0;
 
   private diagRunStill = 0;
 
@@ -127,6 +129,8 @@ export class NetDiag {
     if (!d) return;
     const now = performance.now();
     const bt = this.m.bot;
+    const resumed = now - this.diagTickAt > 250;
+    this.diagTickAt = now;
     this.fluTick(now, d);
     // MOVIMIENTO cada 100 ms (LOG-PARTIDO): dónde se dibuja cada uno, su animación y cuánto va el rival por detrás de su
     // último estado recibido (lag); con esto se ve de dónde sale cualquier salto
@@ -175,7 +179,9 @@ export class NetDiag {
     // salto de posición del rival en un fotograma
     const moved = Math.hypot(bt.x - this.diagPrev.x, bt.y - this.diagPrev.y);
     // (18-12-2026) en la presentación no: el rival se coloca para su entrada caminando en el mismo cuadro en que se quita la pantalla VS (no se ve)
-    if (moved > 60 && this.m.phase !== 'intro') {
+    // (18-12-2026) tampoco al volver de una cinemática: los 'teleport cause=anchor' de 200-290 px tras las ULTI LEGENDARIAS eran el
+    // desplazamiento DURANTE la cinemática (el guion lo mueve con transición), medido desde antes de que empezara
+    if (moved > 60 && this.m.phase !== 'intro' && !resumed) {
       // causa a propósito: defensivo del rival (hasta 4 s) o su cinemática; si no, la de siempre ('anchor' = golpe recibido)
       const def = this.m.diagDef && now - this.m.diagDef.at < 4000 ? `def-${this.m.diagDef.kind}` : '';
       const cause = def || (this.m.netRemotePowers.netRemoteCine || this.m.samuraiCtl.flashCineActive ? 'cine' : this.diagCause || '?');

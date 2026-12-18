@@ -1,5 +1,11 @@
 import type { CineProfile } from '../fx/SmashCinematic';
 import { ALLEY, COURT, NET_X } from '../config';
+/**
+ * (18-12-2026, log online) Lo más al fondo que puede quedar la VÍCTIMA en los guiones (canónico, campo del rival): el espejo del fondo del
+ * jugador (P_X[0] = COURT.left - 70). Antes 1235-1250: en el teléfono de la víctima (espejado) quedaba en x 30-45, fuera de su zona, y al
+ * soltarse la ULTI el movimiento la llevaba DE GOLPE a 100 (y el otro teléfono la veía deslizarse 55 px).
+ */
+export const VIC_BACK_MAX = COURT.right + 70;
 
 /**
  * (17-11-2026) ULTI LEGENDARIA BOLA DE ENERGÍA (`energy`): guion de su CINEMÁTICA EXTRA (lógica pura, sin Phaser).
@@ -209,7 +215,7 @@ export const HURRICANE = {
   /** el rival sale despedido hasta el fondo en este tiempo */
   knockMs: 420,
   /** hasta dónde sale despedido (canónico: x del fondo del rival) */
-  backX: COURT.right + 125,
+  backX: COURT.right + 70, // = VIC_BACK_MAX (antes + 125: fuera de la zona del jugador espejado)
   /** altura (z) a la que queda el globito y donde se pega el smash; y cuánto sube el tornado al jugador */
   // (18-11-2026, usuario) salto más alto (120 → 240) y el smash más arriba (240 → 330), como en la demostración
   apexZ: 330,
@@ -261,7 +267,7 @@ export function planHurricane(a: P2, v: P2, seed: number, helicopter = false, ba
   const H = HURRICANE;
   const rnd = seeded(seed);
   const att: P2 = { x: clamp(a.x, COURT.left - 120, NET_X - 60), y: clamp(a.y, COURT.top, COURT.bottom) };
-  const vic: P2 = { x: clamp(v.x, NET_X + 60, COURT.right + 140), y: clamp(v.y, COURT.top - ALLEY + R.diveReach * 0.5, COURT.bottom + ALLEY - R.diveReach * 0.5) };
+  const vic: P2 = { x: clamp(v.x, NET_X + 60, VIC_BACK_MAX), y: clamp(v.y, COURT.top - ALLEY + R.diveReach * 0.5, COURT.bottom + ALLEY - R.diveReach * 0.5) };
   // cae hacia el centro de la cancha (si está al medio, a un lado al azar)
   const side: 1 | -1 = Math.abs(vic.y - LAT_C) > HALF_W * 0.2 ? (vic.y < LAT_C ? 1 : -1) : rnd() < 0.5 ? 1 : -1;
   const peloteo = 2 * R.returns * R.flightMs; // lo que duran los 3 peloteos de la BOLA DE ENERGÍA
@@ -270,7 +276,7 @@ export function planHurricane(a: P2, v: P2, seed: number, helicopter = false, ba
   const rallyEnd = R.startMs + peloteo;
   const t0 = R.startMs;
   const t1 = t0 + H.shotMs * fit;
-  const knockTo: P2 = { x: Math.max(vic.x, backX), y: vic.y + side * R.diveBody * 0.6 };
+  const knockTo: P2 = { x: Math.min(Math.max(vic.x, backX), Math.max(backX, VIC_BACK_MAX)), y: vic.y + side * R.diveBody * 0.6 };
   const k1 = t1 + H.knockMs * fit;
   // (18-11-2026) se va a un poco detrás de la T de su campo; el globito cae ahí
   const spot: P2 = { x: NET_X - (NET_X - COURT.left) * H.tDepth, y: LAT_C };
@@ -413,7 +419,7 @@ export function apocalipsisPeakMs(): number {
 export function planApocalipsis(a: P2, v: P2, _seed: number): EnergyRallyPlan {
   const AP = APOCALIPSIS;
   const att: P2 = { x: clamp(a.x, COURT.left - 120, NET_X - 60), y: clamp(a.y, COURT.top, COURT.bottom) };
-  const vic: P2 = { x: clamp(v.x, NET_X + 60, COURT.right + 140), y: clamp(v.y, COURT.top, COURT.bottom) };
+  const vic: P2 = { x: clamp(v.x, NET_X + 60, VIC_BACK_MAX), y: clamp(v.y, COURT.top, COURT.bottom) };
   const impactMs = AP.fallAt + AP.fallMs;
   const peakMs = apocalipsisPeakMs();
   // (14-12-2026, usuario: "el smash final simula el del HURACÁN, sin el tornado; el círculo rojo fuerte, con rayos") con la luz corre a la T
@@ -546,7 +552,7 @@ export function planEnergyRally(a: P2, v: P2, seed: number): EnergyRallyPlan {
   // (17-11-2026, usuario) los dos se quedan DONDE ESTÁN (ya no se van al fondo): el que lanza, en su sitio; el rival, en su FILA (su x),
   // y solo se mueve de lado al estirarse. La y se acota lo justo para que las estiradas no se salgan de la cancha.
   const att: P2 = { x: clamp(a.x, COURT.left - 120, NET_X - 60), y: clamp(a.y, COURT.top, COURT.bottom) };
-  const vic: P2 = { x: clamp(v.x, NET_X + 60, COURT.right + 140), y: clamp(v.y, COURT.top - ALLEY + R.diveReach * 0.5, COURT.bottom + ALLEY - R.diveReach * 0.5) };
+  const vic: P2 = { x: clamp(v.x, NET_X + 60, VIC_BACK_MAX), y: clamp(v.y, COURT.top - ALLEY + R.diveReach * 0.5, COURT.bottom + ALLEY - R.diveReach * 0.5) };
   // raqueta del que lanza: delante de su cuerpo, hacia la red; se mueve un poco de lado entre golpes
   const attHit = (k: number): P3 => {
     const off = k === 0 ? 0 : (rnd() < 0.5 ? -1 : 1) * (18 + rnd() * 16);

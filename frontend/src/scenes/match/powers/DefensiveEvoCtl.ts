@@ -16,7 +16,7 @@
 import Phaser from 'phaser';
 import type { MatchScene } from '../../MatchScene';
 import type { BallState } from '../../../objects/Ball';
-import { GRAVITY, NET_BALL_CLEARANCE, NET_X, NET_Y_MAX, NET_Y_MIN, netTapeHeight } from '../../../config';
+import { COURT, GRAVITY, NET_BALL_CLEARANCE, NET_X, NET_Y_MAX, NET_Y_MIN, netTapeHeight } from '../../../config';
 import { getPlayer } from '../../../domain/playerStore';
 import { getProfile } from '../../../logic/Profile';
 import { DEF_EVO, defEvoActive } from '../../../domain/defensiveEvolution';
@@ -30,6 +30,8 @@ const EVO_VX = 470;
 const EVO_MIN_T = 0.22;
 /** lo que queda de la velocidad al pegar en la red y el impulso del mini globo */
 const TAP = { vx: 0.28, vy: 0.5, vz: 210 };
+/** (18-12-2026, usuario) margen del bote de la cortita respecto a las líneas de la cancha rival (siempre cae DENTRO, también en el ancho) */
+const LAND_MARGIN = 28;
 /** la pelota evolucionada: MORADA hasta la red; después BLANCA con el giro del DROP SHOT 0, más chico (y hasta cuánto dura) */
 const EVO_BALL = { purple: 0xb06bff, white: 0xffffff, spinMs: 1800, spin: { scale: 0.6, blades: 3, rings: 2, streaksPerSec: 22, bright: 0.75, reach: 0.6 } } as const;
 
@@ -187,16 +189,38 @@ export class DefensiveEvoCtl {
     s.vz = TAP.vz;
     s.damp = 0.36; // bota bajo, como una cortita
     s.fric = 0.6;
+    this.keepLandingIn(s, by);
     // al pegar en la red pasa a BLANCA y gira como el DROP SHOT 0, pero más chico
     m.ball.clearTrail();
     m.ball.setComboTrail(EVO_BALL.white);
     this.spinBy = by;
     this.spinUntil = m.time.now + EVO_BALL.spinMs;
+    // (18-12-2026, usuario) solo el golpe sordo de la red: el 'golpe-fuerte' de aquí sonaba como un segundo golpe al tocar la red
     m.netView.hit(s.y, s.z, prevVx);
-    sfx(m, 'golpe-fuerte', 0.35);
     const p = project(s.x, s.y, s.z);
     const ring = m.add.circle(p.sx, p.sy, 14 * p.s, 0xb06bff, 0).setStrokeStyle(4, 0xe3ccff, 0.9).setDepth(p.sy + 20).setBlendMode(Phaser.BlendModes.ADD);
     m.tweens.add({ targets: ring, scale: 3.4, alpha: 0, duration: 320, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+  }
+  /**
+   * (18-12-2026, usuario: "el defensivo SIEMPRE cae dentro") tras pegar en la red, el primer bote de la cortita queda dentro de la cancha
+   * rival (individuales, con LAND_MARGIN): si la caída calculada sale por el ancho (y) o el largo (x), se corrige la velocidad para botar en el
+   * borde de dentro. Antes, con el golpe cruzado (el jugador lejos del centro), la mitad de su vy lo sacaba por el lado. Mismo cálculo en los
+   * dos teléfonos del online (depende solo de la pelota).
+   */
+  private keepLandingIn(s: BallState, by: 'player' | 'bot') {
+    const G = s.g ?? GRAVITY;
+    const z = Math.max(0, s.z);
+    const t = (s.vz + Math.sqrt(s.vz * s.vz + 2 * G * z)) / G;
+    if (!(t > 0.01)) return;
+    const ay = s.ay ?? 0;
+    const landY = s.y + s.vy * t + 0.5 * ay * t * t;
+    const y = Phaser.Math.Clamp(landY, COURT.top + LAND_MARGIN, COURT.bottom - LAND_MARGIN);
+    if (y !== landY) s.vy = (y - s.y - 0.5 * ay * t * t) / t;
+    const [xMin, xMax] = by === 'player' ? [NET_X + LAND_MARGIN, COURT.right - LAND_MARGIN] : [COURT.left + LAND_MARGIN, NET_X - LAND_MARGIN];
+    const landX = s.x + s.vx * t;
+    const x = Phaser.Math.Clamp(landX, xMin, xMax);
+    if (x !== landX) s.vx = (x - s.x) / t;
+    this.m.diag?.log('def-evo-land', { x: Math.round(x), y: Math.round(y), fixX: x !== landX, fixY: y !== landY });
   }
   /** Cada cuadro (con el DROP SHOT 0): el giro de la cortita evolucionada mientras siga su pelota. */
   tick(dt: number) {

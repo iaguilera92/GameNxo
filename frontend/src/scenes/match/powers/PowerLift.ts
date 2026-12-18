@@ -45,7 +45,7 @@ export class PowerLift {
     // METEORO: la estrella roja empieza AGACHADO (cuadro 2 de golpes-8) y va tomando fuerza hasta el salto; dura hasta el golpe
     if (apoc && !run.apocStar && t >= prepAt) {
       const finT0 = run.plan.shots[run.plan.shots.length - 1].t0;
-      run.apocStar = starPowerGlow(this.m, A.ch, Math.max(400, finT0 - t + 250), 'red', HU.prepHoldMs + 250);
+      run.apocStar = starPowerGlow(this.m, A.ch, Math.max(400, finT0 - t + 250), 'red', HU.prepHoldMs + 250, true); // lite: el personaje se ve (17-12-2026)
     }
     const coverAt = HURRICANE_TORNADO_DELAY_MS + (HU.tornadoMs - HURRICANE_TORNADO_DELAY_MS) * (4 / TORNADO_ART.frames); // con el retraso del tornado
     if (j >= 0 && j < HU.tornadoMs) {
@@ -67,7 +67,7 @@ export class PowerLift {
           // (sin el círculo: brilla con la estrella roja, que ya empezó agachado; aquí solo si no hubo cuadro de agacharse)
           if (!run.apocStar) {
             const finT0 = run.plan.shots[run.plan.shots.length - 1].t0;
-            run.apocStar = starPowerGlow(this.m, A.ch, Math.max(400, finT0 - t + 250), 'red', 250);
+            run.apocStar = starPowerGlow(this.m, A.ch, Math.max(400, finT0 - t + 250), 'red', 250, true); // lite: el personaje se ve (17-12-2026)
           }
         }
       }

@@ -75,8 +75,12 @@ function slump(scene: Phaser.Scene, ch: Character) {
   scene.tweens.add({ targets: ch.rig, scaleY: 0.97, duration: 900, delay: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 }
 
-/** Deshace el final (antes de revancha o salida): cámara y toques como estaban. */
-export function resetMatchEnd(scene: Phaser.Scene) {
-  scene.cameras.main.setZoom(1);
-  scene.input.enabled = true;
+/**
+ * Deshace el final (antes de revancha o salida): cámara y toques como estaban.
+ * (18-12-2026, log online: "reading 'setZoom'" en Menú/Maestrías) la revancha que espera a los premios (menu.afterRewards) llega
+ * con el partido ya detenido: sin cámara ni toques no hay nada que deshacer (al volver a empezar, el partido los pone de nuevo).
+ */
+export function resetMatchEnd(scene: Phaser.Scene | null | undefined) {
+  scene?.cameras?.main?.setZoom(1);
+  if (scene?.input) scene.input.enabled = true;
 }

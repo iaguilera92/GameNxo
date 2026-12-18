@@ -149,7 +149,9 @@ export const APOC = {
   impactFxMs: 1700,
   /** (cambio 984, usuario) temblor en px de pantalla (EN ACCIÓN y partido): el golpe al cielo, la caída (de poco a mucho), el último medio
    *  segundo antes del choque (nearTMs, más fuerte) y el choque (más que eso), que se apaga con sus empujones */
-  shakePx: { sky: 8, fallFrom: 1.6, fallTo: 9.6, preFrom: 3.2, preTo: 10, nearT: 5, impact: 18, kickFrom: 16, kickTo: 4 },
+  // (17-12-2026, usuario: "que vibre un poco más antes de explotar y un poco más cuando explote") ~30 % más en la caída, el pretemblor y el choque
+  // (antes: fallFrom 1.6, fallTo 9.6, preFrom 3.2, preTo 10, nearT 5, impact 18, kickFrom 16, kickTo 4)
+  shakePx: { sky: 8, fallFrom: 2.1, fallTo: 12.5, preFrom: 4.2, preTo: 13, nearT: 6.5, impact: 23.5, kickFrom: 21, kickTo: 5.2 },
   nearTMs: 500,
   /** (14-12-2026, usuario) ms antes del choque desde los que caen los rayos de pantalla fuertes (3-4 cada 60-110 ms) */
   boltNearMs: 900,

@@ -1,4 +1,5 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
+import { StreamTrack } from './streamMusic';
 import { ambienteForRoom, pickAmbiente } from '../view/CourtView';
 import { freshPick } from './tutorialVariety';
 
@@ -6,12 +7,13 @@ import { freshPick } from './tutorialVariety';
  * Música de la cancha (soundtrack del ambiente), compartida entre la pantalla VS y el partido.
  *
  *  - Al empezar la búsqueda se ELIGE el ambiente del próximo partido y se empieza a cargar su soundtrack
- *    (`prepareMatchMusic`), así ya está listo cuando sale el VS.
+ *    (`prepareMatchMusic`, en streaming: solo el comienzo), así ya está listo cuando sale el VS.
  *  - En el VS, 1 s después del sonido "vs", arranca la música (`playMatchMusic`) y SIGUE sonando al pasar al
  *    partido (el gestor de sonido es del juego, no de la escena): el partido usa ese mismo ambiente y no la corta.
- *  - Al terminar el partido o cancelar la búsqueda se para y se libera de la memoria (`stopMatchMusic`).
+ *  - Al terminar el partido o cancelar la búsqueda se para y se suelta (`stopMatchMusic`).
  *
- * Solo se carga el soundtrack que va a sonar (decodificado ocupa mucha RAM: soundtrack-1 ~57 MB).
+ * Solo se precarga el soundtrack que va a sonar. (18-12-2026, log online: el iPhone se cerraba) suena en STREAMING (fx/streamMusic.ts):
+ * ya no se decodifica entero en la RAM (antes ~57 MB por canción).
  */
 const VOLUME = 0.22;
 
@@ -44,35 +46,30 @@ export function trackForRoom(roomId: string): string {
   h ^= h >>> 16;
   return MATCH_TRACKS[(h >>> 0) % MATCH_TRACKS.length];
 }
-/** canción elegida para el próximo partido (la búsqueda la elige y la carga; la toca el VS y sigue en el partido) */
+/** canción elegida para el próximo partido (la búsqueda la elige y la precarga; la toca el VS y sigue en el partido) */
 let pickedTrack: string | null = null;
 
 let picked: string | null = null;
-let music: Phaser.Sound.BaseSound | null = null;
+/** lo que suena ahora (partido o resultado) */
+let music: StreamTrack | null = null;
 let musicKey = '';
-/** cada play/stop invalida las cargas anteriores (una carga que termina tarde no arranca música vieja) */
-let token = 0;
+/** la canción elegida, precargándose (en streaming: solo el comienzo del archivo comprimido) hasta que suene */
+let pending: StreamTrack | null = null;
 
-/** soundtracks pedidos al cargador en esta partida (para liberar también el que se pidió y no llegó a sonar) */
-const requested = new Set<string>();
+const urlOf = (key: string) => `mp3/${key}.${OPUS_TRACKS.has(key) ? 'ogg' : 'mp3'}`;
 
-function ensureLoaded(scene: Phaser.Scene, key: string, onReady?: () => void) {
-  if (scene.cache.audio.exists(key)) {
-    onReady?.();
-    return;
-  }
-  requested.add(key);
-  scene.load.audio(key, `mp3/${key}.${OPUS_TRACKS.has(key) ? 'ogg' : 'mp3'}`);
-  // si el archivo falta, COMPLETE llega igual y simplemente no suena (sin error)
-  if (onReady) scene.load.once(Phaser.Loader.Events.COMPLETE, onReady);
-  if (!scene.load.isLoading()) scene.load.start();
+/** precarga la canción elegida (suelta la que se había precargado si era otra) */
+function preload(key: string) {
+  if (pending?.key === key || musicKey === key) return;
+  pending?.destroy();
+  pending = new StreamTrack(key, urlOf(key), VOLUME, true);
 }
 
 /** Elige (una vez) el ambiente del próximo partido y empieza a cargar su música. Devuelve su clave ('' = sin imagen). */
 export function prepareMatchMusic(scene: Phaser.Scene, doubles = false): string {
   if (picked === null) picked = pickAmbiente(scene, doubles) ?? ''; // (19-11-2026) el 2v2 tiene su propio mapa (CourtView, `only: '2v2'`)
   pickedTrack ??= randomTrack();
-  ensureLoaded(scene, pickedTrack);
+  preload(pickedTrack);
   return picked;
 }
 
@@ -82,12 +79,10 @@ export function prepareMatchMusic(scene: Phaser.Scene, doubles = false): string 
  */
 export function setRoomMatchMusic(scene: Phaser.Scene, roomId: string, doubles = false, serverAmbiente?: string): string {
   const next = ambienteForRoom(scene, roomId, doubles, serverAmbiente) ?? '';
-  const old = pickedTrack ?? '';
   const track = trackForRoom(roomId);
   picked = next;
   pickedTrack = track;
-  if (old && old !== track && old !== musicKey && scene.cache.audio.exists(old)) scene.cache.audio.remove(old);
-  ensureLoaded(scene, track);
+  preload(track);
   return next;
 }
 
@@ -106,27 +101,24 @@ export function playMatchMusic(scene: Phaser.Scene, _ambiente: string, roomId?: 
   if (music && MATCH_TRACKS.includes(musicKey) && music.isPlaying) return;
   const key = pickedTrack ?? (roomId ? trackForRoom(roomId) : randomTrack());
   pickedTrack = null;
+  const ready = pending?.key === key ? pending : null;
+  if (ready) pending = null;
   stopMatchMusic(scene, false);
-  const my = ++token;
   musicKey = key;
-  ensureLoaded(scene, key, () => {
-    if (my !== token || music || !scene.cache.audio.exists(key)) return;
-    music = scene.sound.add(key, { loop: true, volume: VOLUME });
-    music.play();
-  });
+  music = ready ?? new StreamTrack(key, urlOf(key), VOLUME, true);
+  music.setVolume(VOLUME);
+  music.play();
 }
 
-/** Para la música. `release` = además la saca de la memoria (fin del partido / búsqueda cancelada). */
-export function stopMatchMusic(scene: Phaser.Scene, release = true) {
-  token++;
+/** Para la música. `release` = además suelta la precargada (fin del partido / búsqueda cancelada). */
+export function stopMatchMusic(_scene: Phaser.Scene, release = true) {
   if (fadeTimer) clearInterval(fadeTimer);
   fadeTimer = null;
-  music?.stop();
   music?.destroy();
   music = null;
   if (release) {
-    for (const k of new Set([musicKey, pickedTrack ?? '', ...requested])) if (k && scene.cache.audio.exists(k)) scene.cache.audio.remove(k);
-    requested.clear();
+    pending?.destroy();
+    pending = null;
     picked = null;
     pickedTrack = null;
   }
@@ -137,20 +129,16 @@ const RESULT_VOLUME = 0.5;
 /**
  * Fin del partido (apenas termina): corta el soundtrack del ambiente y suena `soundtrack-victoria` (ganaste) o
  * `soundtrack-derrota` (perdiste) en public/mp3/. Se puede llamar varias veces (final con espectáculo, rendición,
- * fin del servidor): la segunda no la reinicia. Se para y se libera al salir del partido (stopMatchMusic).
+ * fin del servidor): la segunda no la reinicia. Se para al salir del partido (stopMatchMusic).
  * Si el archivo no existe no suena nada (el del ambiente ya se cortó).
  */
 export function playResultMusic(scene: Phaser.Scene, win: boolean) {
   const key = win ? 'soundtrack-victoria' : 'soundtrack-derrota';
   if (musicKey === key) return;
-  stopMatchMusic(scene); // corta y libera el soundtrack del ambiente
-  const my = ++token;
+  stopMatchMusic(scene); // corta y suelta el soundtrack del ambiente
   musicKey = key;
-  ensureLoaded(scene, key, () => {
-    if (my !== token || music || !scene.cache.audio.exists(key)) return;
-    music = scene.sound.add(key, { loop: false, volume: RESULT_VOLUME });
-    playResultCycle(music);
-  });
+  music = new StreamTrack(key, urlOf(key), RESULT_VOLUME, false);
+  playResultCycle(music, false);
 }
 /** ms finales de cada vuelta en los que el volumen baja poco a poco hasta 0 */
 const RESULT_FADE_MS = 4000;
@@ -160,16 +148,19 @@ let fadeTimer: ReturnType<typeof setInterval> | null = null;
  * y, al acabar, vuelve a empezar a volumen completo (hasta que se salga de la pantalla: stopMatchMusic).
  * El fundido va por reloj real (setInterval) y no por tweens: no depende de que la escena del partido siga activa.
  */
-function playResultCycle(snd: Phaser.Sound.BaseSound) {
+function playResultCycle(snd: StreamTrack, again: boolean) {
   if (music !== snd) return;
-  snd.play(undefined, { volume: RESULT_VOLUME });
+  snd.setVolume(RESULT_VOLUME);
+  if (again) snd.restart();
+  else snd.play();
   if (fadeTimer) clearInterval(fadeTimer);
   fadeTimer = setInterval(() => {
     if (music !== snd || !snd.isPlaying) return;
     const total = snd.duration * 1000;
-    const left = total - (snd as Phaser.Sound.WebAudioSound).seek * 1000;
+    if (!total) return;
+    const left = total - snd.seek * 1000;
     const fade = Math.min(RESULT_FADE_MS, total);
-    if (left < fade) (snd as Phaser.Sound.WebAudioSound).setVolume(RESULT_VOLUME * Math.max(0, left / fade));
+    snd.setVolume(left < fade ? RESULT_VOLUME * Math.max(0, left / fade) : RESULT_VOLUME);
   }, 80);
-  snd.once(Phaser.Sound.Events.COMPLETE, () => playResultCycle(snd));
+  snd.whenEnded(() => playResultCycle(snd, true));
 }

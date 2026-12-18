@@ -66,7 +66,6 @@ export class MatchmakingScene extends Phaser.Scene {
   /** (25-11-2026) personajes del 2v2 (compañero y los dos rivales) */
   private duo: DoublesSkins = { ally: 'mai', rival1: 'mai', rival2: 'nxo' };
   /** (25-11-2026) rival del 1v1 al azar (modo desarrollo); null = el de siempre */
-  private devRival: SkinId | null = null;
   private guide?: GuidedMatch;
 
   /** (03-12-2026, usuario) APUESTA DEL TUTORIAL (niveles 10 a 19): 100 → 200, búsqueda como la real y un bot con nombre de jugador */
@@ -87,8 +86,6 @@ export class MatchmakingScene extends Phaser.Scene {
       // (25-11-2026, usuario) 2v2: compañero y rivales, tres personajes distintos al azar (doublesSkinsFor); se pasan al partido
       const { skin, name } = getProfile();
       this.duo = doublesSkinsFor(skin);
-      // TEMPORAL: en modo desarrollo, usar NXO como rival 1v1 para revisar su sprite; después se restaura el sorteo.
-      this.devRival = !this.doubles && isDevMode() ? 'nxo' : null;
       if (this.guide || this.intro2v2) {
         this.botName = charName(this.rival1Skin());
         this.allyName = charName(this.duo.ally);
@@ -293,7 +290,6 @@ export class MatchmakingScene extends Phaser.Scene {
     const p = getPlayer();
     const skin = getProfile().skin;
     if (this.doubles) return this.duo.rival1;
-    if (this.devRival) return this.devRival;
     return isTutorialMatch(p.level, isDevMode(), false) ? tutorialRivalFor(skin, p.level) : rivalFor(skin);
   }
 }

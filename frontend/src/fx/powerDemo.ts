@@ -2186,7 +2186,7 @@ class DefensiveDemo implements PowerDemo {
         if (this.apocPose) this.pl.rematePose(1); // se agacha
         // (14-12-2026, usuario) la estrella roja empieza agachado y va tomando fuerza hasta el salto; dura hasta el golpe
         this.apocStar?.();
-        this.apocStar = starPowerGlow(this.st, this.pl, Math.max(400, fin0 - T + 250), 'red', H.prepHoldMs + 250);
+        this.apocStar = starPowerGlow(this.st, this.pl, Math.max(400, fin0 - T + 250), 'red', H.prepHoldMs + 250, true); // lite: el personaje se ve, como en el partido (17-12-2026)
       }
       if (this.apocStage >= 1 && this.apocStage < 3 && T >= jump0) {
         this.apocStage = 3;

@@ -29,11 +29,12 @@ const redTone = (h: number, l = 0.62) => Phaser.Display.Color.HSLToColor(0.025 *
 
 /** `look`: "red" = la estrella en rojo y con el DOBLE de destellos (METEORO, salto del golpe final) */
 /**
- * ampMs (14-12-2026, METEORO): en vez de entrar de golpe, el brillo SUBE de a poco durante ese tiempo (se agacha y va tomando fuerza).
+ * 
+ampMs (14-12-2026, METEORO): en vez de entrar de golpe, el brillo SUBE de a poco durante ese tiempo (se agacha y va tomando fuerza).
  * (14-12-2026, usuario: "el brillo queda atrás al subir") se dibuja en POST_UPDATE: después de que la escena movió al personaje en ese
  * cuadro (antes, en UPDATE, copiaba la posición del cuadro anterior y en el salto quedaba atrás).
  */
-export function starPowerGlow(scene: Phaser.Scene, ch: Phaser.GameObjects.Container, ms = STAR_GLOW_MS, look: 'rainbow' | 'red' = 'rainbow', rampMs = 0): () => void {
+export function starPowerGlow(scene: Phaser.Scene, ch: Phaser.GameObjects.Container, ms = STAR_GLOW_MS, look: 'rainbow' | 'red' = 'rainbow', rampMs = 0, lite = false): () => void {
   const hue = look === 'red' ? redTone : rainbow;
   const red = look === 'red';
   const lit: Phaser.GameObjects.Image[] = [];
@@ -109,18 +110,20 @@ export function starPowerGlow(scene: Phaser.Scene, ch: Phaser.GameObjects.Contai
       if (red && !rim2[i]?.active) rim2[i] = scene.add.image(0, 0, o.texture.key).setBlendMode(Phaser.BlendModes.ADD).setData('starOf', ch);
       const r = rim[i];
       const l = lit[i];
-      copy(r, o, 1.08);
+      copy(r, o, red && lite ? 1.05 : 1.08); // (17-12-2026) `lite`: borde más fino
       copy(l, o, 1);
       // aro exterior de arcoíris (colores distintos en cada esquina, cambiando) y cuerpo casi blanco con un velo de color
       r.setTintFill(hue(h0), hue(h0 + 0.25), hue(h0 + 0.5), hue(h0 + 0.75)).setAlpha(0.95 * fade * breath).setDepth(ch.depth - 0.4).setVisible(true);
       // (rojo: el cuerpo se tiñe ROJO, no casi blanco)
       if (red) {
         // por dentro OSCURO (negro rojizo, un poco opaco); por fuera dos bordes rojos fuertes
-        l.setTintFill(0x140000, 0x0a0000, 0x0a0000, 0x1e0202).setAlpha(0.55 * fade).setDepth(ch.depth + 0.3).setVisible(true);
-        r.setTintFill(0xff1a0a, 0xff2a12, 0xff1a0a, 0xff3a1a).setAlpha(1 * fade * breath);
+        // (17-12-2026, usuario: "que se vea el personaje más, se tapa mucho con el aura") `lite` (el APOCALIPSIS hasta su golpe final): casi sin velo oscuro
+        // sobre el cuerpo (0,55 -> 0,16) y los bordes rojos más finos y suaves
+        l.setTintFill(0x140000, 0x0a0000, 0x0a0000, 0x1e0202).setAlpha((lite ? 0.16 : 0.55) * fade).setDepth(ch.depth + 0.3).setVisible(true);
+        r.setTintFill(0xff1a0a, 0xff2a12, 0xff1a0a, 0xff3a1a).setAlpha((lite ? 0.8 : 1) * fade * breath);
         const r2 = rim2[i];
-        copy(r2, o, 1.16);
-        r2.setTintFill(0xd00000, 0xff1208, 0xd00000, 0xff1208).setAlpha(0.6 * fade * breath).setDepth(ch.depth - 0.45).setVisible(true);
+        copy(r2, o, lite ? 1.1 : 1.16);
+        r2.setTintFill(0xd00000, 0xff1208, 0xd00000, 0xff1208).setAlpha((lite ? 0.3 : 0.6) * fade * breath).setDepth(ch.depth - 0.45).setVisible(true);
       }
       else l.setTintFill(0xffffff, hue(h0 + 0.15, 0.88), hue(h0 + 0.6, 0.88), 0xffffff).setAlpha(0.9 * fade * breath).setDepth(ch.depth + 0.3).setVisible(true);
       if (i === 0) {

@@ -445,7 +445,8 @@ export class TutorialDirector implements TutorialHooks {
         this.m.guideHand.destroy();
         this.m.guideHand = undefined;
       }
-    } // nivel 2: se ve que el joystick está bloqueado
+    } else this.m.ui.release('guide:serveAim'); // (17-12-2026, bug) fuera del lanzamiento el botón de SAQUE DIRECTO vuelve: antes la ocultación del P2 llegaba al P3 (o tras atrapar la pelota) y no se veía ni se podía pulsar
+    // nivel 2: se ve que el joystick está bloqueado
     let text = '';
     let zone: ReturnType<MatchScene['guideZoneRect']> | null = null;
     // nivel 1, al empezar (pausa del joystick, antes de su saque): el sprite del rival QUIETO (sin animarse)

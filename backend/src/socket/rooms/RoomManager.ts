@@ -18,8 +18,8 @@ import { type ScoreState, newScore, scorePoint } from './score.js';
 
 export type RoomStatus = 'WAITING' | 'FULL' | 'PLAYING' | 'FINISHED';
 
-// Misma rotación de 1v1 que en frontend/src/view/CourtView.ts.
-const SINGLES_AMBIENTES = ['ambiente-1', 'ambiente-2', 'ambiente-3', 'ambiente-4', 'ambiente-granja-1v1'];
+// Misma rotación de 1v1 que en frontend/src/view/CourtView.ts (SORTEO_1V1). (17-12-2026, usuario) solo los de público con sprites: arcilla, diamante y bronce.
+const SINGLES_AMBIENTES = ['ambiente-2', 'ambiente-diamante', 'ambiente-bronce'];
 
 export interface RoomPlayer {
   id: string;

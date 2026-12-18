@@ -30,6 +30,9 @@ import { dashSfx, sfx } from '../../../fx/sfx';
 import { NET_DUEL } from '../../../logic/NetDuel';
 import { SPECIAL_IMPACT_HOLD_MS, SPECIAL_HOLD_FRAME, ZONE_PUSH_MS, COMBO_PUSH_MAX_MS, DEF_HOLD_MAX_MS, clamp, NET_SNAP_MS, NET_POINT_SLIDE_MS, NET_JUMP_MIN, NET_JUMP_SLIDE_MS, NET_SLIDE_MAX, NET_SLIDE_MAX_MS, NET_BALL_JUMP } from '../constants';
 
+/** como mucho estos ms de deslizamiento del rival por cuadro (~2 cuadros a 60 fps) */
+const NET_SLIDE_STEP_MS = 34;
+
 export class NetRivalCtl {
   constructor(private readonly m: MatchScene) {}
   private _netRivalArmed = false;
@@ -40,7 +43,8 @@ export class NetRivalCtl {
   /** (red) segundos de atraso de la pelota del golpe rival que aún faltan por recuperar (se recuperan acelerándola un poco) */
   get netBallCatch() { return this._netBallCatch; }
   setNetBallCatch(v: typeof this._netBallCatch) { this._netBallCatch = v; }
-  private _netSnap: { x: number; y: number; at: number; ms?: number } | null = null;
+  /** `t` = ms del deslizamiento ya recorridos (avanza por cuadro, con tope: un cuadro largo no se lo come entero) */
+  private _netSnap: { x: number; y: number; at: number; ms?: number; t?: number } | null = null;
   /** (red) desfase del dibujo del rival respecto al punto de su golpe, que se apaga en NET_SNAP_MS */
   get netSnap() { return this._netSnap; }
   setNetSnap(v: typeof this._netSnap) { this._netSnap = v; }
@@ -99,7 +103,10 @@ export class NetRivalCtl {
       // tras un golpe del rival: el desfase con el punto del contacto se va apagando (deslizamiento, sin salto)
       const sn = this.netSnap;
       if (sn) {
-        const k = 1 - (performance.now() - sn.at) / (sn.ms ?? NET_SNAP_MS);
+        // (18-12-2026, log online: saltos de 175-325 px tras su COMBO) avanza por CUADRO con tope NET_SLIDE_STEP_MS: antes iba por
+        // reloj y, si el cuadro del golpe tardaba (efectos del COMBO, ~200 ms en el iPhone), el deslizamiento se hacía casi entero de golpe
+        sn.t = (sn.t ?? 0) + Math.min(dt * 1000, NET_SLIDE_STEP_MS);
+        const k = 1 - sn.t / (sn.ms ?? NET_SNAP_MS);
         if (k <= 0) this._netSnap = null;
         else {
           const e = k * k; // sale rápido y frena al llegar
@@ -208,7 +215,7 @@ export class NetRivalCtl {
     let x = dx;
     let y = dy;
     if (compose && sn && sn.ms !== NET_POINT_SLIDE_MS) {
-      const k = 1 - (now - sn.at) / (sn.ms ?? NET_SNAP_MS);
+      const k = 1 - (sn.t ?? 0) / (sn.ms ?? NET_SNAP_MS);
       if (k > 0) {
         x += sn.x * k * k;
         y += sn.y * k * k;

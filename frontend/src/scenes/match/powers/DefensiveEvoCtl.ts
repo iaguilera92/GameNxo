@@ -8,7 +8,8 @@
  * ESTADO PROPIO (private): usos del partido por defensivo, defensivos seguidos hasta la carga, evolución lista, golpe evolucionado en vuelo.
  * ESCRIBE COMPARTIDO: la velocidad de la pelota (solo en el golpe evolucionado y al cruzar la red), el brillo del botón DEFENSIVO (setEvoReady), la red ('defensive' kind 'evo').
  * LEE: m.ball, m.bot, m.player, m.phase, m.lastHitter, m.dashBtn, m.netView, getPlayer().defEvo, getProfile().defensive.
- * ETAPA del cuadro: pelota (stageBall: onSubstep tras cada subpaso de stepBall). CICLO: resetMatch() al empezar el partido.
+ * ETAPA del cuadro: pelota (stageBall: onSubstep tras cada subpaso de stepBall). CICLO: resetMatch() al empezar el partido; resetPoint() al empezar
+ * cada punto (descarta la evolución usada que no devolvió).
  * CASOS: usuario ✔ (cuenta, brilla y devuelve) · rival bot — (no la usa) · rival online ✔ (netRemoteEvo: ve el mismo golpe a la red y la cortita).
  * No vale en el 2v2 online (descuadraría a los bots del host).
  */
@@ -39,6 +40,8 @@ export class DefensiveEvoCtl {
   /** defensivos usados desde la última evolución (con la evolución activada) */
   private chain = 0;
   private ready = false;
+  /** se usó el DEFENSIVO con la evolución lista: el botón ya es normal y la carga espera su devolución (o el fin del punto) */
+  private spent = false;
   /** ya van 4: la evolución sale cuando el DEFENSIVO termine de recargarse */
   private pending = false;
   private readonly onCooldownReady = () => this.becomeEvolved();
@@ -53,6 +56,7 @@ export class DefensiveEvoCtl {
     this.uses = {};
     this.chain = 0;
     this.ready = false;
+    this.spent = false;
     this.pending = false;
     this.m.dashBtn?.off('cooldown-ready', this.onCooldownReady);
     this.tapBy = null;
@@ -71,6 +75,13 @@ export class DefensiveEvoCtl {
   onDefensiveUsed() {
     const id = getProfile().defensive;
     this.uses[id] = (this.uses[id] ?? 0) + 1;
+    if (this.ready && this.enabled() && defEvoActive(getPlayer(), id)) {
+      // (17-12-2026, usuario) la evolución se USA con este defensivo: el botón vuelve a lo normal YA (antes seguía morado mientras se recargaba si la
+      // devolución no llegaba a takeCharge). La carga espera su devolución (takeCharge) y, si el punto termina sin ella, resetPoint la descarta.
+      this.spent = true;
+      this.m.dashBtn.setEvoReady(false);
+      return;
+    }
     if (!this.enabled() || !defEvoActive(getPlayer(), id) || this.ready) return;
     if (++this.chain >= DEF_EVO.matchCharge && !this.pending) {
       // no al instante: cuando el DEFENSIVO vuelva a cargarse. El botón aún no empezó su recarga (este uso la arranca al
@@ -100,9 +111,19 @@ export class DefensiveEvoCtl {
   takeCharge(): boolean {
     if (!this.ready || !this.enabled() || !defEvoActive(getPlayer(), getProfile().defensive)) return false;
     this.ready = false;
+    this.spent = false;
     this.chain = 0;
     this.m.dashBtn.setEvoReady(false);
     return true;
+  }
+  /** Al empezar un punto: la evolución que se usó (el botón ya volvió a lo normal) y no llegó a devolver se descarta; vuelve a contar 4. */
+  resetPoint() {
+    if (!this.spent) return;
+    this.spent = false;
+    this.ready = false;
+    this.chain = 0;
+    this.pending = false;
+    this.m.dashBtn?.setEvoReady(false);
   }
   /**
    * La devolución evolucionada: la pelota (ya golpeada, en `s`) sale hacia la red rozando la cinta; al cruzarla se sacude y pasa en mini globo

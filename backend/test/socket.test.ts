@@ -45,7 +45,7 @@ const profile = (name: string) => ({ profile: { name, level: 3, skin: 'nxo' } })
 test('dos clientes: buscando → emparejados → START → reenvío → marcador oficial → fin', async () => {
   const a = await client();
   const b = await client();
-  a.emit(EV.FIND, { ...profile('Ana'), lastAmbiente: 'ambiente-1' });
+  a.emit(EV.FIND, { ...profile('Ana'), lastAmbiente: 'ambiente-2' });
   const searching = await once<{ players: number }>(a, EV.SEARCHING);
   assert.equal(searching.players, 1);
   const ma = once<MatchedMsg>(a, EV.MATCHED);
@@ -55,7 +55,7 @@ test('dos clientes: buscando → emparejados → START → reenvío → marcador
   assert.equal(ra.role, 'host');
   assert.equal(rb.role, 'guest');
   assert.equal(ra.opponent.name, 'Beto');
-  assert.match(ra.ambiente ?? '', /^ambiente-(?:[1-4]|granja-1v1)$/);
+  assert.match(ra.ambiente ?? '', /^ambiente-(?:2|diamante|bronce)$/);
   assert.equal(rb.ambiente, ra.ambiente);
   const sa = once(a, EV.START);
   const sb = once(b, EV.START);

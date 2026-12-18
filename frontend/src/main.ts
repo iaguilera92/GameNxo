@@ -25,6 +25,7 @@ import { installBlackTransitions } from './fx/transitions';
 import { installAdMob } from './ads/admobProvider';
 import { installErrorGuard } from './debug/errorGuard';
 import { installCrashWatch } from './debug/crashWatch';
+import { installStreamMusic, pauseStreams, resumeStreams } from './fx/streamMusic';
 import { backToLogin, loginChosen, sessionLost, startSession } from './net/session';
 import { startProfileSync } from './net/profileSync';
 import { startGameOps } from './net/gameOps';
@@ -56,6 +57,8 @@ const game = new Phaser.Game({
 installErrorGuard(game);
 // (cambio 959, usuario: "pantalla en negro al dar JUGAR") vigila cuelgues, pantalla negra y cargas pegadas: aviso en pantalla y reporte automático
 installCrashWatch(game);
+// (18-12-2026, log online: el iPhone se cerraba) la música suena en streaming, sin decodificarla entera en la RAM
+installStreamMusic(game);
 
 // Ajustes del jugador (sonido, vibración, temblor de pantalla) aplicados a todo el juego
 installSettings(game);
@@ -67,6 +70,7 @@ installSettings(game);
     if (muted) return;
     muted = true;
     game.sound.pauseAll();
+    pauseStreams(); // la música en streaming (fx/streamMusic.ts)
     void ctx()?.suspend?.().catch(() => undefined);
   };
   const show = () => {
@@ -74,6 +78,7 @@ installSettings(game);
     muted = false;
     void ctx()?.resume?.().catch(() => undefined);
     game.sound.resumeAll();
+    resumeStreams();
   };
   game.events.on(Phaser.Core.Events.HIDDEN, hide);
   game.events.on(Phaser.Core.Events.VISIBLE, show);

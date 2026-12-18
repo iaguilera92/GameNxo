@@ -64,7 +64,7 @@ Qué métodos (y de qué TEMA, por su nombre) escriben cada campo de `MatchScene
 
 <!-- GENERADO: tabla de dueños (tools/match-owners.mjs). No editar a mano. -->
 
-Medido: 2026-12-17 · campos: **356** · con 3+ temas (puntos calientes): **9** · sin escrituras (solo se leen o se inicializan): 63
+Medido: 2026-12-18 · campos: **356** · con 3+ temas (puntos calientes): **9** · sin escrituras (solo se leen o se inicializan): 63
 
 | Campo | Línea | Escrituras | Temas | Quién escribe (hasta 6) |
 |---|---|---|---|---|
@@ -78,9 +78,9 @@ Medido: 2026-12-17 · campos: **356** · con 3+ temas (puntos calientes): **9** 
 | `paused` | 209 | 6 | **buttons, net, setup** | ExtraButtonsCtl.openSurrender, ExtraButtonsCtl.closeSurrender, NetLinkCtl.netHold, NetLinkCtl.netHoldEnd, MatchSetupCtl.resetForNewMatch, MatchSetupCtl.createControls |
 | `skinSwapping` | 903 | 3 | **buttons, combo, setup** | ExtraButtonsCtl.toggleSkinPicker, RemoteComboCtl.toggleRivalComboPicker, MatchSetupCtl.resetForNewMatch |
 | `netApplying` | 514 | 12 | doubles, net | DoublesCtl.applyAllyShot, DoublesCtl.allyImpact, Net2Ctl.net2ApplyHit, NetLinkCtl.netApplyPoint, NetRivalCtl.netApplyHit, NetRivalCtl.netApplyAction |
-| `netLastMsgAt` | 2616 | 7 | net, setup | Net2Ctl.net2OnState, NetLinkCtl.netSetup, NetLinkCtl.netResume, MatchSetupCtl.createControls |
+| `netLastMsgAt` | 2615 | 7 | net, setup | Net2Ctl.net2OnState, NetLinkCtl.netSetup, NetLinkCtl.netResume, MatchSetupCtl.createControls |
 | `netRemote` | 535 | 7 | net, powers | NetLinkCtl.netSetup, NetRemotePowersCtl.netRemoteDefensive, NetRemotePowersCtl.netRemoteWarp, NetRemotePowersCtl.netEndBotFly, NetRemotePowersCtl.netPlaceRemote, DogDefenseCtl.playDogDef … (+1) |
-| `botRun` | 1833 | 6 | bot, tutorial | moveToGuidedServeRest, BotDriver.steerBotToBall, L6.tickG6, L7.tickG7 |
+| `botRun` | 1832 | 6 | bot, tutorial | moveToGuidedServeRest, BotDriver.steerBotToBall, L6.tickG6, L7.tickG7 |
 | `allyDashBall` | 364 | 5 | doubles, rally | DoublesCtl.allyDefensiveCheck, DoublesCtl.applyAllyShot, DoublesCtl.allyImpact, PointsCtl.startPoint |
 | `netRivalSmashEl` | 676 | 5 | net, setup | Net2Ctl.net2ApplyAction, NetRemotePowersCtl.netRemoteSmashCine, NetRivalCtl.netApplyAction, MatchSetupCtl.createControls |
 | `remateRescue` | 622 | 5 | powers, rally | RacketLostCtl.recoverRacket, RemateCtl.remateRescueStart, RemateCtl.stunRescueStart, ServeFlowCtl.placeForServe |
@@ -95,22 +95,22 @@ Medido: 2026-12-17 · campos: **356** · con 3+ temas (puntos calientes): **9** 
 | `comboReadyPending` | 891 | 4 | combo, tutorial | ComboCtl.comboCharge, ComboCtl.comboReady, ComboCtl.comboReset, TutorialDirector.resetPointRest |
 | `netBotLockUntil` | 539 | 4 | net, setup | NetRemotePowersCtl.netRemoteDefensive, NetRemotePowersCtl.netRemoteWarp, NetRivalCtl.netRemoteLunge, MatchSetupCtl.createControls |
 | `netForceAuthority` | 516 | 4 | poderes, rally | ballWatchdog, ServeFlowCtl.tossFault |
-| `netRemateGrade` | 2703 | 4 | net, rally | NetRemotePowersCtl.netRemoteRemate, NetRivalCtl.netApplyHit, ServeFlowCtl.placeForServe |
-| `netWeak` | 2618 | 4 | net, setup | NetLinkCtl.netHold, NetLinkCtl.netSignalTick, MatchSetupCtl.createControls |
+| `netRemateGrade` | 2702 | 4 | net, rally | NetRemotePowersCtl.netRemoteRemate, NetRivalCtl.netApplyHit, ServeFlowCtl.placeForServe |
+| `netWeak` | 2617 | 4 | net, setup | NetLinkCtl.netHold, NetLinkCtl.netSignalTick, MatchSetupCtl.createControls |
 | `playerCombo` | 778 | 4 | combo, tutorial | ComboCtl.comboCharge, ComboCtl.comboActivate, ComboCtl.comboReset, TutorialDirector.resetPointRest |
 | `rallyOutMarkPending` | 722 | 4 | rally, setup | BallFlightCtl.stageBall, HitsCtl.recordHit, PointsCtl.startPoint, MatchSetupCtl.createServeAndFx |
 | `rallyRemaining` | 720 | 4 | net, rally | NetRivalCtl.netApplyAction, PointsCtl.resetRallyClock, PointsCtl.tickRallyClock |
-| `resistAura` | 1542 | 4 | powers, setup | SmashImpactCtl.resistAuraFx, SmashImpactCtl.resistShieldClear, SmashImpactCtl.resistShieldBurst, MatchSetupCtl.resetForNewMatch |
-| `wdAt` | 2568 | 4 | otros, poderes | ballWatchdog, wdTouch |
+| `resistAura` | 1541 | 4 | powers, setup | SmashImpactCtl.resistAuraFx, SmashImpactCtl.resistShieldClear, SmashImpactCtl.resistShieldBurst, MatchSetupCtl.resetForNewMatch |
+| `wdAt` | 2567 | 4 | otros, poderes | ballWatchdog, wdTouch |
 | `charging` | 728 | 3 | rally, setup | ChargeCtl.toggleCharge, ChargeCtl.stopCharge, MatchSetupCtl.resetForNewMatch |
 | `comboAgilitySide` | 885 | 3 | combo, rally | ComboCtl.comboReset, ComboGesture.resolveComboGesture, HitsCtl.playerHit |
-| `comboSpinSide` | 1888 | 3 | combo, rally | ComboCtl.tickComboPause, ComboGesture.resolveComboGesture, HitsCtl.playerHit |
+| `comboSpinSide` | 1887 | 3 | combo, rally | ComboCtl.tickComboPause, ComboGesture.resolveComboGesture, HitsCtl.playerHit |
 | `comboStrengthSide` | 882 | 3 | combo, rally | ComboCtl.comboReset, ComboGesture.resolveComboGesture, HitsCtl.playerHit |
 | `dialog` | 208 | 3 | buttons, setup | ExtraButtonsCtl.openSurrender, ExtraButtonsCtl.closeSurrender, MatchSetupCtl.resetForNewMatch |
 | `duel` | 550 | 3 | duel, setup | DuelCtl.duelStart, DuelCtl.duelEnd, MatchSetupCtl.createControls |
 | `duelCamK` | 561 | 3 | duel, render | DuelCtl.duelCamera, MatchView.stageCamera |
 | `evServeKind` | 939 | 3 | eventos, rally | resetMatchEventos, PointsCtl.startPoint, ServeFlowCtl.executeServe |
-| `finaleBall` | 1654 | 3 | rally, setup | PointsCtl.stepFinaleBall, PointsCtl.pointTo, MatchSetupCtl.initScene |
+| `finaleBall` | 1653 | 3 | rally, setup | PointsCtl.stepFinaleBall, PointsCtl.pointTo, MatchSetupCtl.initScene |
 | `lastDirAt` | 230 | 3 | rally, tutorial | MovementCtl.stagePlayer, L5.tickG5 |
 | `lessonAim` | 226 | 3 | setup, tutorial | lessonAuto, lessonPlayerHit, MatchSetupCtl.initScene |
 | `likeSink` | 907 | 3 | otros, setup | likeData, MatchSetupCtl.initScene |
@@ -124,34 +124,34 @@ Medido: 2026-12-17 · campos: **356** · con 3+ temas (puntos calientes): **9** 
 | `rivalChargeSnd` | 753 | 3 | rally, setup | ChargeCtl.rivalChargeFx, MatchSetupCtl.createActors |
 | `rivalComboPicker` | 1180 | 3 | combo, setup | RemoteComboCtl.toggleRivalComboPicker, MatchSetupCtl.resetForNewMatch |
 | `rivalSpinAim` | 1209 | 3 | bot, combo | BotDriver.applyBotShot, ComboCtl.startComboPause |
-| `rivalTestPending` | 1886 | 3 | setup, tutorial | MatchSetupCtl.resetForNewMatch, L9c.tickG9c, TutorialDirector.resetPointRest |
+| `rivalTestPending` | 1885 | 3 | setup, tutorial | MatchSetupCtl.resetForNewMatch, L9c.tickG9c, TutorialDirector.resetPointRest |
 | `serveHint` | 704 | 3 | rally, setup | ServeFlowCtl.showServeHint, ServeFlowCtl.hideServeHint, MatchSetupCtl.resetForNewMatch |
 | `skinPicker` | 1172 | 3 | buttons, setup | ExtraButtonsCtl.toggleSkinPicker, MatchSetupCtl.resetForNewMatch |
 | `ally` | 290 | 2 | 2v2, setup | resetMatchDoubles, MatchSetupCtl.createActors |
 | `ballHidden` | 1056 | 2 | rally, setup | BallFlightCtl.stageBall, MatchSetupCtl.createActors |
 | `botDropZeroAt` | 628 | 2 | bot, setup | BotDriver.botHit, MatchSetupCtl.initScene |
-| `botMissAt` | 1660 | 2 | rally, tutorial | PointsCtl.tutorialGuardPoint, L9c.tickG9c |
+| `botMissAt` | 1659 | 2 | rally, tutorial | PointsCtl.tutorialGuardPoint, L9c.tickG9c |
 | `botName` | 187 | 2 | net, setup | NetLinkCtl.netSetup, MatchSetupCtl.initScene |
 | `botNetPoint` | 626 | 2 | rally, setup | ServeFlowCtl.placeForServe, MatchSetupCtl.initScene |
 | `botRemateGame` | 620 | 2 | bot, setup | BotRemateCtl.startBotRemate, MatchSetupCtl.createServeAndFx |
-| `botRunTo` | 1828 | 2 | bot, rally | BotDriver.steerBotToBall, MovementCtl.stageRival |
+| `botRunTo` | 1827 | 2 | bot, rally | BotDriver.steerBotToBall, MovementCtl.stageRival |
 | `botServeFaults` | 709 | 2 | rally, setup | ServeFlowCtl.serviceFault, MatchSetupCtl.createServeAndFx |
 | `comboSpinBulge` | 881 | 2 | combo, rally | ComboGesture.resolveComboGesture, HitsCtl.playerHit |
 | `contactClock` | 657 | 2 | rally, setup | BallFlightCtl.stageBall, MatchSetupCtl.createWorld |
-| `coverKey` | 2530 | 2 | otros, setup | releaseCover, MatchSetupCtl.initScene |
+| `coverKey` | 2529 | 2 | otros, setup | releaseCover, MatchSetupCtl.initScene |
 | `duelLobUntil` | 560 | 2 | duel, net | DuelCtl.duelLaunchLob, NetRivalCtl.netApplyHit |
 | `ev` | 935 | 2 | eventos, setup | resetMatchEventos, MatchSetupCtl.createWorld |
 | `evFx` | 936 | 2 | eventos, setup | resetMatchEventos, MatchSetupCtl.createWorld |
 | `evHud` | 937 | 2 | eventos, setup | resetMatchEventos, MatchSetupCtl.createWorld |
-| `guideCheckObjs` | 2089 | 2 | otros, tutorial | keepCheckBehind, TutorialDirector.resetMatchUi |
+| `guideCheckObjs` | 2088 | 2 | otros, tutorial | keepCheckBehind, TutorialDirector.resetMatchUi |
 | `lastActorBySide` | 631 | 2 | rally, setup | HitsCtl.recordHit, MatchSetupCtl.createServeAndFx |
 | `lessonAsked` | 224 | 2 | setup, tutorial | lessonOnFeed, MatchSetupCtl.initScene |
 | `lessonStep` | 222 | 2 | setup, tutorial | lessonPlayerHit, MatchSetupCtl.initScene |
 | `netLastState` | 533 | 2 | net, setup | NetLinkCtl.netSendState, MatchSetupCtl.createControls |
-| `netPingAt` | 2625 | 2 | net, setup | NetLinkCtl.netPingTick, MatchSetupCtl.createControls |
+| `netPingAt` | 2624 | 2 | net, setup | NetLinkCtl.netPingTick, MatchSetupCtl.createControls |
 | `netPlacedAt` | 521 | 2 | rally, setup | ServeFlowCtl.placeForServe, MatchSetupCtl.createControls |
 | `netPtOff` | 527 | 2 | net, setup | NetLinkCtl.netResume, MatchSetupCtl.createControls |
-| `netRtt` | 2624 | 2 | net, setup | NetLinkCtl.netOnPong, MatchSetupCtl.createControls |
+| `netRtt` | 2623 | 2 | net, setup | NetLinkCtl.netOnPong, MatchSetupCtl.createControls |
 | `netStopRepeat` | 525 | 2 | net, setup | NetLinkCtl.netSendState, MatchSetupCtl.createControls |
 | `perfectStreak` | 739 | 2 | rally, setup | HitsCtl.hitRewards, MatchSetupCtl.createWorld |
 | `rallyDanger` | 718 | 2 | rally, setup | PointsCtl.drawRallyDanger, MatchSetupCtl.createServeAndFx |
@@ -168,14 +168,14 @@ Medido: 2026-12-17 · campos: **356** · con 3+ temas (puntos calientes): **9** 
 | `spinCamOut` | 770 | 2 | rally, render | HitsCtl.playerHit, MatchView.stageCamera |
 | `tornadoImg` | 693 | 2 | powers, setup | PowerLift.tickHurricaneLift, MatchSetupCtl.createServeAndFx |
 | `tutPointsWon` | 219 | 2 | rally, setup | PointsCtl.pointTo, MatchSetupCtl.initScene |
-| `winGoalShown` | 1801 | 2 | rally, tutorial | PointsCtl.startPoint, TutorialDirector.resetMatch |
+| `winGoalShown` | 1800 | 2 | rally, tutorial | PointsCtl.startPoint, TutorialDirector.resetMatch |
 | `guideHand` | 182 | 11 | tutorial | TutorialDirector.resetMatchUi, TutorialDirector.tickGuide |
-| `dropZeroBack` | 1657 | 5 | rally | BallFlightCtl.stageBall, HitsCtl.recordHit, PointsCtl.checkDropZeroBack, PointsCtl.pointTo |
-| `dropZeroCameBack` | 1659 | 4 | rally | BallFlightCtl.stageBall, PointsCtl.startPoint, PointsCtl.handleBounce |
-| `guidedServeRestHeld` | 1834 | 4 | tutorial | guidedReturnServe, holdGuidedServeRest, L8.g8Reset, TutorialDirector.onCreateL8 |
+| `dropZeroBack` | 1656 | 5 | rally | BallFlightCtl.stageBall, HitsCtl.recordHit, PointsCtl.checkDropZeroBack, PointsCtl.pointTo |
+| `dropZeroCameBack` | 1658 | 4 | rally | BallFlightCtl.stageBall, PointsCtl.startPoint, PointsCtl.handleBounce |
+| `guidedServeRestHeld` | 1833 | 4 | tutorial | guidedReturnServe, holdGuidedServeRest, L8.g8Reset, TutorialDirector.onCreateL8 |
 | `ambienteHint` | 757 | 3 | setup | MatchSetupCtl.resetForNewMatch, MatchSetupCtl.preloadAssets, MatchSetupCtl.initScene |
 | `botDashFx` | 543 | 3 | rally | MovementCtl.stageRival |
-| `botDefTrace` | 1676 | 3 | bot | BotDriver.botDefLog, BotDriver.botDefLogDecision |
+| `botDefTrace` | 1675 | 3 | bot | BotDriver.botDefLog, BotDriver.botDefLogDecision |
 | `botDefTry` | 280 | 3 | rally | HitsCtl.recordHit, MovementCtl.stageRival, PointsCtl.pointTo |
 | `botPlan` | 710 | 3 | rally | PointsCtl.startPoint, ServeFlowCtl.catchBall |
 | `chargeFullAt` | 659 | 3 | rally | ChargeCtl.toggleCharge, ChargeCtl.updateCharge, HitsCtl.playerHit |
@@ -183,9 +183,9 @@ Medido: 2026-12-17 · campos: **356** · con 3+ temas (puntos calientes): **9** 
 | `comboTapAt` | 1250 | 3 | golpes | hitTap |
 | `guideNotice` | 185 | 3 | tutorial | L2.l2AimTick, TutorialDirector.resetMatch, TutorialDirector.tickGuide |
 | `guideZonePts` | 181 | 3 | tutorial | TutorialDirector.resetMatchUi, TutorialDirector.tickGuide |
-| `guideZoneSuccess` | 2090 | 3 | tutorial | guideCheck, TutorialDirector.resetMatchUi |
+| `guideZoneSuccess` | 2089 | 3 | tutorial | guideCheck, TutorialDirector.resetMatchUi |
 | `lobOwner` | 577 | 3 | golpes | lobOwnerTick |
-| `lungeAt` | 1768 | 3 | rally | HitsCtl.playerLunge, HitsCtl.lungeShot, PointsCtl.resetPointRally |
+| `lungeAt` | 1767 | 3 | rally | HitsCtl.playerLunge, HitsCtl.lungeShot, PointsCtl.resetPointRally |
 | `netBotDash` | 541 | 3 | net | NetRivalCtl.netBotTick, NetRivalCtl.netApplyAction |
 | `netNextSecond` | 518 | 3 | rally | PointsCtl.startPoint, ServeFlowCtl.serveLetCall, ServeFlowCtl.serviceFault |
 | `remateFall` | 614 | 3 | rally | RemateCtl.remateHit, RemateCtl.endRemateFall, RemateCtl.aerialDefensiveSwing |
@@ -197,50 +197,50 @@ Medido: 2026-12-17 · campos: **356** · con 3+ temas (puntos calientes): **9** 
 | `allyKit` | 353 | 2 | setup | MatchSetupCtl.preloadAssets |
 | `allyName` | 295 | 2 | setup | MatchSetupCtl.initScene |
 | `apocBallWatch` | 1058 | 2 | escena | stageRender |
-| `ballPulseAt` | 2065 | 2 | otros | tickBallPulse |
+| `ballPulseAt` | 2064 | 2 | otros | tickBallPulse |
 | `botPoseHeld` | 176 | 2 | tutorial | TutorialDirector.tickGuide |
-| `botPoseLocked` | 1890 | 2 | tutorial | L8.g8Reset, TutorialDirector.tickGuide |
+| `botPoseLocked` | 1889 | 2 | tutorial | L8.g8Reset, TutorialDirector.tickGuide |
 | `botRemate` | 618 | 2 | bot | BotRemateCtl.startBotRemate, BotRemateCtl.endBotRemate |
 | `comboGesturePerfect` | 875 | 2 | combo | ComboCtl.startComboPause, ComboCtl.tickComboPause |
 | `comboGestureSub` | 887 | 2 | combo | ComboGesture.showComboGestureTutorial, ComboGesture.hideComboGestureTutorial |
 | `comboGestureTitle` | 886 | 2 | combo | ComboGesture.showComboGestureTutorial, ComboGesture.hideComboGestureTutorial |
 | `comboPause` | 783 | 2 | combo | ComboCtl.startComboPause, ComboCtl.clearComboPause |
-| `diagPausedLogged` | 2636 | 2 | escena | stagePause |
+| `diagPausedLogged` | 2635 | 2 | escena | stagePause |
 | `duelFrozen` | 557 | 2 | duel | DuelCtl.duelLaunchLob, DuelCtl.releaseDuelActors |
 | `duelZoomAmt` | 563 | 2 | duel | DuelCtl.duelStart, DuelCtl.duelCamera |
 | `entering` | 1049 | 2 | otros | entranceWalk |
 | `epicPoint` | 555 | 2 | rally | HitsCtl.recordHit, HitsCtl.playerHit |
-| `flu` | 2630 | 2 | red-diag | NetDiag.fluTick, NetDiag.diagReset |
+| `flu` | 2629 | 2 | red-diag | NetDiag.fluTick, NetDiag.diagReset |
 | `guideDim` | 180 | 2 | tutorial | GuideDim.tickGuideDim, TutorialDirector.resetMatch |
 | `guideTapBox` | 184 | 2 | tutorial | TutorialDirector.resetMatchUi, TutorialDirector.tickGuide |
 | `guideText` | 177 | 2 | tutorial | TutorialDirector.resetMatch, TutorialDirector.tickGuide |
 | `guideZone` | 178 | 2 | tutorial | TutorialDirector.resetMatch, TutorialDirector.tickGuide |
 | `lobOwnerRx` | 578 | 2 | golpes | lobOwnerTick |
 | `netBallHoldUntil` | 1429 | 2 | net | NetLinkCtl.netSetup, NetRivalCtl.netApplyAction |
-| `netLungeAt` | 2621 | 2 | net | NetRemotePowersCtl.netRemoteDefensive, NetRivalCtl.netRemoteLunge |
-| `netRemateHoldUntil` | 2701 | 2 | net | NetRemotePowersCtl.netRemoteRemate |
-| `netRemateOn` | 2692 | 2 | net | NetRemotePowersCtl.netRemoteRemate |
-| `netRemateRing` | 2697 | 2 | net | NetRemotePowersCtl.netRemoteRemate |
-| `netRemateT` | 2698 | 2 | net | NetRemotePowersCtl.netRemoteRemate, NetRivalCtl.netBotTick |
+| `netLungeAt` | 2620 | 2 | net | NetRemotePowersCtl.netRemoteDefensive, NetRivalCtl.netRemoteLunge |
+| `netRemateHoldUntil` | 2700 | 2 | net | NetRemotePowersCtl.netRemoteRemate |
+| `netRemateOn` | 2691 | 2 | net | NetRemotePowersCtl.netRemoteRemate |
+| `netRemateRing` | 2696 | 2 | net | NetRemotePowersCtl.netRemoteRemate |
+| `netRemateT` | 2697 | 2 | net | NetRemotePowersCtl.netRemoteRemate, NetRivalCtl.netBotTick |
 | `prepBallHoldUntil` | 1431 | 2 | powers | UserDefensiveCtl.startWings |
 | `remateCine` | 603 | 2 | rally | RemateCtl.startRemate, RemateCtl.endRemate |
 | `remateShot` | 605 | 2 | rally | RemateCtl.remateHit |
 | `remoteComboActor` | 889 | 2 | combo | RemoteComboCtl.netRemoteComboPause, RemoteComboCtl.clearRemoteComboPause |
-| `remoteComboFrozen` | 2695 | 2 | combo | RemoteComboCtl.netRemoteComboPause, RemoteComboCtl.resumeRemoteComboFrozen |
+| `remoteComboFrozen` | 2694 | 2 | combo | RemoteComboCtl.netRemoteComboPause, RemoteComboCtl.resumeRemoteComboFrozen |
 | `rival2Name` | 296 | 2 | setup | MatchSetupCtl.initScene |
 | `rivalCueKey` | 1210 | 2 | combo | ComboCtl.comboReset, RemoteComboCtl.tickRivalComboCue |
 | `shadowRun` | 1434 | 2 | powers | UserDefensiveCtl.startShadow, UserDefensiveCtl.endShadowRun |
-| `wdKey` | 2567 | 2 | poderes | ballWatchdog |
+| `wdKey` | 2566 | 2 | poderes | ballWatchdog |
 | `allyBrain` | 346 | 1 | setup | MatchSetupCtl.createActors |
 | `allyTossAt` | 333 | 1 | rally | PointsCtl.startPoint |
-| `ambientClock` | 1830 | 1 | setup | MatchSetupCtl.createWorld |
+| `ambientClock` | 1829 | 1 | setup | MatchSetupCtl.createWorld |
 | `ambienteFrame` | 756 | 1 | render | MatchView.drawCourt |
 | `ambienteKey` | 754 | 1 | render | MatchView.drawCourt |
 | `aura` | 726 | 1 | setup | MatchSetupCtl.createActors |
 | `autoBtn` | 1161 | 1 | setup | MatchSetupCtl.createControls |
 | `backWall` | 649 | 1 | render | MatchView.drawCourt |
 | `ball` | 194 | 1 | setup | MatchSetupCtl.createActors |
-| `ballPulse` | 2064 | 1 | otros | tickBallPulse |
+| `ballPulse` | 2063 | 1 | otros | tickBallPulse |
 | `baseScrollX` | 227 | 1 | ui | layout |
 | `board` | 895 | 1 | ui | createHud |
 | `botAura` | 570 | 1 | setup | MatchSetupCtl.createControls |
@@ -249,7 +249,7 @@ Medido: 2026-12-17 · campos: **356** · con 3+ temas (puntos calientes): **9** 
 | `botProd` | 624 | 1 | setup | MatchSetupCtl.initScene |
 | `botRank` | 905 | 1 | setup | MatchSetupCtl.initScene |
 | `botServeY` | 711 | 1 | rally | PointsCtl.startPoint |
-| `botSuperSmashAt` | 1691 | 1 | bot | BotDriver.showBotSuperSmash |
+| `botSuperSmashAt` | 1690 | 1 | bot | BotDriver.showBotSuperSmash |
 | `chargeAura` | 735 | 1 | setup | MatchSetupCtl.createActors |
 | `chargeKind` | 747 | 1 | setup | MatchSetupCtl.createActors |
 | `chargeMeter` | 734 | 1 | setup | MatchSetupCtl.createActors |
@@ -258,15 +258,15 @@ Medido: 2026-12-17 · campos: **356** · con 3+ temas (puntos calientes): **9** 
 | `chargeSprite` | 748 | 1 | setup | MatchSetupCtl.createActors |
 | `cine` | 665 | 1 | setup | MatchSetupCtl.createServeAndFx |
 | `coach` | 213 | 1 | setup | MatchSetupCtl.createControls |
-| `colorStyle` | 2519 | 1 | setup | MatchSetupCtl.createActors |
+| `colorStyle` | 2518 | 1 | setup | MatchSetupCtl.createActors |
 | `comboGestureScore` | 877 | 1 | combo | ComboCtl.tickComboPause |
 | `comboHud` | 776 | 1 | ui | createHud |
 | `comboNoFigure` | 879 | 1 | combo | ComboCtl.tickComboPause |
 | `controlsBackdrop` | 893 | 1 | ui | layout |
 | `dashBtn` | 201 | 1 | setup | MatchSetupCtl.createControls |
 | `dashFx` | 647 | 1 | setup | MatchSetupCtl.createWorld |
-| `diag` | 2628 | 1 | net | NetLinkCtl.netSetup |
-| `diagDef` | 2634 | 1 | net | NetRemotePowersCtl.netRemoteDefensive |
+| `diag` | 2627 | 1 | net | NetLinkCtl.netSetup |
+| `diagDef` | 2633 | 1 | net | NetRemotePowersCtl.netRemoteDefensive |
 | `dizzy` | 758 | 1 | setup | MatchSetupCtl.createActors |
 | `dizzyP` | 760 | 1 | setup | MatchSetupCtl.createActors |
 | `doubles` | 289 | 1 | setup | MatchSetupCtl.initScene |
@@ -280,7 +280,7 @@ Medido: 2026-12-17 · campos: **356** · con 3+ temas (puntos calientes): **9** 
 | `energyImpact` | 689 | 1 | setup | MatchSetupCtl.createServeAndFx |
 | `evMap` | 934 | 1 | setup | MatchSetupCtl.initScene |
 | `fire` | 669 | 1 | setup | MatchSetupCtl.createServeAndFx |
-| `fluStarved` | 2632 | 1 | net | NetRivalCtl.netBotTick |
+| `fluStarved` | 2631 | 1 | net | NetRivalCtl.netBotTick |
 | `ghosts` | 668 | 1 | setup | MatchSetupCtl.createServeAndFx |
 | `guide` | 146 | 1 | setup | MatchSetupCtl.initScene |
 | `hitDbg` | 292 | 1 | setup | MatchSetupCtl.resetForNewMatch |
@@ -301,7 +301,7 @@ Medido: 2026-12-17 · campos: **356** · con 3+ temas (puntos calientes): **9** 
 | `net2HostHitAt` | 344 | 1 | net | NetLinkCtl.netFlushHit |
 | `net2MateEl` | 1441 | 1 | net | Net2Ctl.net2ApplyAction |
 | `net2Rem` | 340 | 1 | setup | MatchSetupCtl.createActors |
-| `netRemateDur` | 2699 | 1 | net | NetRemotePowersCtl.netRemoteRemate |
+| `netRemateDur` | 2698 | 1 | net | NetRemotePowersCtl.netRemoteRemate |
 | `netTestOn` | 565 | 1 | rally | ServeFlowCtl.placeForServe |
 | `netView` | 678 | 1 | render | MatchView.drawCourt |
 | `passiveAgility` | 248 | 1 | setup | MatchSetupCtl.createScoreAndZone |
@@ -313,7 +313,7 @@ Medido: 2026-12-17 · campos: **356** · con 3+ temas (puntos calientes): **9** 
 | `player` | 190 | 1 | setup | MatchSetupCtl.createActors |
 | `pointStats` | 630 | 1 | setup | MatchSetupCtl.createServeAndFx |
 | `rallyCountdown` | 717 | 1 | setup | MatchSetupCtl.createServeAndFx |
-| `rallyZeroAt` | 2566 | 1 | rally | PointsCtl.tickRallyClock |
+| `rallyZeroAt` | 2565 | 1 | rally | PointsCtl.tickRallyClock |
 | `rivalAura` | 743 | 1 | setup | MatchSetupCtl.createActors |
 | `rivalChargeKind` | 749 | 1 | setup | MatchSetupCtl.createActors |
 | `rivalChargeSprite` | 750 | 1 | setup | MatchSetupCtl.createActors |
@@ -343,19 +343,19 @@ Medido: 2026-12-17 · campos: **356** · con 3+ temas (puntos calientes): **9** 
 | `smashEl` | 671 | 1 | setup | MatchSetupCtl.createControls |
 | `smashGlow` | 1440 | 1 | setup | MatchSetupCtl.resetForNewMatch |
 | `smoke` | 634 | 1 | setup | MatchSetupCtl.createServeAndFx |
-| `spectatorsCheer` | 1664 | 1 | render | MatchView.drawCourt |
-| `spectatorsServe` | 1665 | 1 | render | MatchView.drawCourt |
+| `spectatorsCheer` | 1663 | 1 | render | MatchView.drawCourt |
+| `spectatorsServe` | 1664 | 1 | render | MatchView.drawCourt |
 | `stunFog` | 1164 | 1 | setup | MatchSetupCtl.createControls |
 | `surrenderBtn` | 203 | 1 | setup | MatchSetupCtl.createControls |
 | `testBtn` | 1162 | 1 | setup | MatchSetupCtl.createControls |
 | `timingRing` | 738 | 1 | setup | MatchSetupCtl.createWorld |
 | `tornado` | 691 | 1 | setup | MatchSetupCtl.createServeAndFx |
 | `tossFromDy` | 696 | 1 | rally | ServeFlowCtl.beginToss |
-| `tut` | 2145 | 1 | setup | MatchSetupCtl.initScene |
+| `tut` | 2144 | 1 | setup | MatchSetupCtl.initScene |
 | `tutMissions` | 215 | 1 | setup | MatchSetupCtl.initScene |
 | `tutMissionsRequired` | 217 | 1 | setup | MatchSetupCtl.initScene |
 | `tutorial` | 211 | 1 | setup | MatchSetupCtl.initScene |
-| `tutorialBetMissAt` | 1661 | 1 | rally | PointsCtl.tutorialGuardPoint |
+| `tutorialBetMissAt` | 1660 | 1 | rally | PointsCtl.tutorialGuardPoint |
 | `vertDir` | 232 | 1 | rally | MovementCtl.stagePlayer |
 | `vertSince` | 233 | 1 | rally | MovementCtl.stagePlayer |
 | `wallFx` | 650 | 1 | setup | MatchSetupCtl.createWorld |

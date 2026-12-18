@@ -174,7 +174,8 @@ export class NetDiag {
     } else this.diagNoStateLogged = false;
     // salto de posición del rival en un fotograma
     const moved = Math.hypot(bt.x - this.diagPrev.x, bt.y - this.diagPrev.y);
-    if (moved > 60) {
+    // (18-12-2026) en la presentación no: el rival se coloca para su entrada caminando en el mismo cuadro en que se quita la pantalla VS (no se ve)
+    if (moved > 60 && this.m.phase !== 'intro') {
       // causa a propósito: defensivo del rival (hasta 4 s) o su cinemática; si no, la de siempre ('anchor' = golpe recibido)
       const def = this.m.diagDef && now - this.m.diagDef.at < 4000 ? `def-${this.m.diagDef.kind}` : '';
       const cause = def || (this.m.netRemotePowers.netRemoteCine || this.m.samuraiCtl.flashCineActive ? 'cine' : this.diagCause || '?');

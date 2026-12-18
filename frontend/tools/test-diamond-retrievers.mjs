@@ -1,12 +1,13 @@
-// Prueba de zonas, cuadros reales y tiempo de la recogida en Diamante.
+// Prueba de zonas, cuadros reales y tiempo de la recogida en Diamante. Uso: npx tsx tools/test-diamond-retrievers.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { DIAMOND_RETRIEVER, diamondRetrieverForX } from '../src/fx/diamondRetrievers.ts';
 
 for (const [x, expected] of [
-  [170, 2], [404, 2], [405, 0], [639, 0],
-  [640, 1], [874, 1], [875, 3], [1110, 3], [1250, 3],
+  // (17-12-2026, usuario) los limites son las LINEAS DE SAQUE (0,538 de la mitad desde la red: x 387,1 y 892,9), no el medio de cada mitad
+  [170, 2], [387, 2], [388, 0], [639, 0],
+  [640, 1], [892, 1], [893, 3], [1110, 3], [1250, 3],
 ]) assert.equal(diamondRetrieverForX(x), expected, `pelota en x=${x}`);
 
 for (const name of [

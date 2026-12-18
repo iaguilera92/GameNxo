@@ -74,9 +74,10 @@ function diagnose(): string {
       const all = g.scene.getScenes(false);
       out.push(`escenas: ${all.map((s) => `${s.sys.settings.key}[${s.sys.settings.status}${s.sys.isVisible() ? '' : ',oculta'}]`).join(' ')}`);
       for (const s of all) {
-        const ld = s.load as Phaser.Loader.LoaderPlugin & { inflight?: Set<Phaser.Loader.File>; list?: Set<Phaser.Loader.File> };
+        // (18-12-2026, reportes: "(a.inflight ?? []) is not iterable") inflight y list son Phaser.Structs.Set (no Set de JS): se leen sus `entries`
+        const ld = s.load as Phaser.Loader.LoaderPlugin & { inflight?: { size: number; entries: Phaser.Loader.File[] } | null; list?: { size: number } | null };
         if (!ld || (s.sys.settings.status !== 3 && !(ld.inflight?.size ?? 0))) continue;
-        const infl = [...(ld.inflight ?? [])].slice(0, 6).map((f) => `${f.key}=${String(f.url ?? f.src ?? '').slice(-60)} ${fileStart.has(f.src) ? Math.round((now - (fileStart.get(f.src) ?? now)) / 1000) + 's' : ''}`);
+        const infl = (ld.inflight?.entries ?? []).slice(0, 6).map((f) => `${f.key}=${String(f.url ?? f.src ?? '').slice(-60)} ${fileStart.has(f.src) ? Math.round((now - (fileStart.get(f.src) ?? now)) / 1000) + 's' : ''}`);
         out.push(`carga ${s.sys.settings.key}: ${ld.totalComplete}/${ld.totalToLoad} ok, ${ld.totalFailed} fallaron, en cola ${ld.list?.size ?? '?'}, en vuelo ${ld.inflight?.size ?? 0}${infl.length ? ': ' + infl.join(' | ') : ''}`);
       }
       out.push(`texturas: ${Object.keys(g.textures.list).length} · loop ${g.loop.running ? 'corriendo' : 'parado'} fps ${Math.round(g.loop.actualFps)}`);
@@ -149,7 +150,8 @@ let stuckSince = 0;
 const MATCH_KEY = 'gamenxo.matchload';
 /** una anotación más vieja no se reporta (la app quedó cerrada mucho tiempo: no se sabe qué pasó) */
 const MATCH_MAX_AGE_MS = 30 * 60_000;
-type MatchMark = { stage: string; at: number; since: number; info: string; hidden?: boolean; mem?: string };
+/** `alive` = último latido (cada ~2 s mientras la app corre): dice cuándo se cerró de verdad, no solo cuándo empezó la etapa */
+type MatchMark = { stage: string; at: number; since: number; info: string; hidden?: boolean; mem?: string; alive?: number };
 
 function memNow() {
   const parts: string[] = [];
@@ -196,10 +198,12 @@ function checkLastMatch() {
   const m = readMark();
   clearMatchStage();
   if (!m || Date.now() - m.at > MATCH_MAX_AGE_MS) return;
-  const secs = Math.round((m.at - m.since) / 1000);
+  // (18-12-2026, reportes: decía "8 s desde el emparejamiento" con 2,5 min de partido) se mide hasta el último latido, no hasta el inicio de la etapa
+  const secs = Math.round(((m.alive ?? m.at) - m.since) / 1000);
+  const stageSecs = Math.round((m.at - m.since) / 1000);
   crashReport(
     'cierre',
-    `la app se cerró en el partido online, etapa ${m.stage} (${secs} s desde el emparejamiento)${m.hidden ? ', pasó a segundo plano' : ''} | ${m.info} | memoria: ${m.mem || '?'}`,
+    `la app se cerró en el partido online, etapa ${m.stage} (viva hasta ${secs} s desde el emparejamiento; etapa desde los ${stageSecs} s)${m.hidden ? ', pasó a segundo plano' : ''} | ${m.info} | memoria: ${m.mem || '?'}`,
   );
 }
 
@@ -219,6 +223,9 @@ export function installCrashWatch(game: Phaser.Game) {
   /** último progreso visto de cada escena que carga: si avanza, el reloj de la carga vuelve a empezar */
   const loadingProgress = new Map<string, number>();
   setInterval(() => {
+    // latido del partido online en curso (checkLastMatch): hasta cuándo estuvo viva la app
+    const mk = readMark();
+    if (mk) writeMark({ ...mk, alive: Date.now() });
     const now = performance.now();
     const visible = typeof document === 'undefined' || document.visibilityState === 'visible';
     if (!visible || !game.isBooted) {

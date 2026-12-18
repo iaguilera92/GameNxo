@@ -673,11 +673,13 @@ export class MenuScene extends Phaser.Scene {
     }, () => {
       if (this.rewardsBusy || this.leavingToPlay) return;
       uiSound(this, 'play');
-      // (03-12-2026, usuario: "si no invitamos a nadie se asigna un bot como compañero") JUGAR 2V2 sin invitar = compañero BOT (contra 2 bots),
-      // sin buscar un compañero al azar en línea. Con un amigo, se juega desde INVITAR AMIGO (sala privada, ui/DuelDialogs.ts)
+      // (18-12-2026, usuario: "en el 2v2 no está emparejando con los jugadores") JUGAR 2V2 busca primero un COMPAÑERO humano en línea
+      // (LanSearch, hasta 10 s: SEARCH_TIMEOUT_2V2_MS del servidor); si no llega nadie, el compañero es un BOT (fallback, contra 2 bots).
+      // (Antes, desde el 03-12, siempre era un bot.) Con un amigo, se sigue jugando desde INVITAR AMIGO (sala privada, ui/DuelDialogs.ts)
       const fb = { unranked: false, from: 'Menu', mode: '2v2' };
       this.previewPartnerSkin = null;
-      this.leaveToPlay(() => this.scene.start('Matchmaking', fb));
+      const lan = serverUrl() !== null;
+      this.leaveToPlay(() => (lan ? this.scene.start('LanSearch', { mode: '2v2', fallback: fb }) : this.scene.start('Matchmaking', fb)));
     });
 
     // --- ruletas diarias (encima de JUGAR). Una ruleta recién ganada se abre sola UNA vez.

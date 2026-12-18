@@ -96,6 +96,7 @@ export class PointsCtl {
     this.m.ultiCtl.resetPointUlti();
     this.m.rivalAgilityCtl.resetPoint(); // suelta la pose de carga del COMBO de AGILIDAD del rival
     this.m.defHoldCtl.resetPoint(); // suelta al que quedó congelado por la pelota quieta del DEFENSIVO
+    this.m.defEvoCtl.resetPoint(); // la EVOLUCIÓN usada que no llegó a devolver se descarta (el botón ya volvió a lo normal al usarla)
     this.m.serveFlow.resetPointServe();
     this.m.serveFlow.placeForServe();
     this.m.state.setPhase('serve', 'startPoint');

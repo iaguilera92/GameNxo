@@ -136,9 +136,14 @@ export function arcadeButton(
     scene.tweens.add({ targets: inner, scale: 1, duration: 260, ease: 'Back.easeOut', easeParams: [3] });
     if (!fire || firing) return;
     firing = true;
-    scene.time.delayedCall(260, () => {
-      firing = false;
-      if (holder.active) onClick();
+    // (17-12-2026, bug RENDIRSE) con un contador de tween y no `scene.time.delayedCall`: en un partido sin red RENDIRSE pausa el reloj de la escena
+    // (`time.paused`) y el clic de SEGUIR / RENDIRSE no llegaba nunca. El contador no tiene `targets`, así que `killTweensOf(inner)` tampoco lo cancela.
+    scene.tweens.addCounter({
+      from: 0, to: 1, duration: 260,
+      onComplete: () => {
+        firing = false;
+        if (holder.active) onClick();
+      },
     });
   };
   holder.on('pointerdown', () => {

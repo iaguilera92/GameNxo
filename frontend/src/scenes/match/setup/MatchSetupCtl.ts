@@ -62,6 +62,7 @@ import { EnergyImpactFx } from '../../../fx/energyBallFx';
 import { registerNxoAnims } from '../../../objects/NxoActor';
 import { ZONE_SKINS, isZoneSkin, zoneSkinOf } from '../../../domain/zoneSkins';
 import { applyCharColor, devCharColor } from '../../../fx/CharColorFx';
+import { charColorOf } from '../../../domain/charColors';
 import { isUnlocked } from '../../../domain/unlocks';
 import { TornadoFx, WindSphereFx } from '../../../fx/hurricaneFx';
 import { playMatchIntro } from '../../../fx/matchIntro';
@@ -234,7 +235,7 @@ export class MatchSetupCtl {
     if (charColor !== 'classic') applyCharColor(this.m.player.ch, charColor, getProfile().skin);
     // en red, el rival con SU estilo de color (llega en opponent.color; uno desconocido se ignora)
     // contra el bot: su CROMA del kit de esta partida (ai/botKit.ts)
-    const rivalColor = this.m.vsOpp ? 'classic' : (this.m.botKit.color ?? 'classic'); // TEMPORAL: NXO usa sus colores originales en online 1v1
+    const rivalColor = this.m.vsOpp ? charColorOf(this.m.vsOpp.color) : (this.m.botKit.color ?? 'classic'); // en red, su estilo de color (17-12-2026: ya no se fuerza 'classic')
     if (rivalColor !== 'classic') applyCharColor(this.m.bot.ch, rivalColor, this.m.rivalSkin());
     // (la raqueta que sale volando con la ULTI usa el mismo estilo: loseRacket)
     this.m.colorStyle = { player: { id: charColor, skin: getProfile().skin }, bot: { id: rivalColor, skin: this.m.rivalSkin() } };

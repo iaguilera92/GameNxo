@@ -1458,8 +1458,7 @@ export class MatchScene extends Phaser.Scene {
    * contra el BOT el otro personaje del catálogo. Sprite y mirada del INFERNO salen de aquí para que coincidan siempre.
    */
   rivalLk() {
-    // TEMPORAL: mostrar NXO como rival online mientras revisamos sus nuevos movimientos.
-    if (this.vsOpp) return lookForSkin('nxo', 'front', getProfile().skin);
+    if (this.vsOpp) return lookForSkin(this.vsOpp.skin, 'front', getProfile().skin); // en red, el personaje REAL del rival (17-12-2026: ya no se fuerza a NXO)
     if (this.duo) return lookForSkin(this.duo.rival1, 'front', getProfile().skin); // 2v2 contra bots
     if (this.rivalPick) return lookForSkin(this.rivalPick, 'front', getProfile().skin);
     // En el tutorial 1v1, la cancha usa la misma rotación que la pantalla VS.

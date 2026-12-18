@@ -154,7 +154,8 @@ function firstTutorialMap(pool: Ambiente[]): string | null {
   return FIRST_TUTORIAL_MAP;
 }
 /** (22-11-2026, usuario) ambientes que entran al sorteo del 1v1; null = aleatorio entre todos */
-const SORTEO_1V1: string[] | null = ['ambiente-diamante', 'ambiente-bronce'];
+// (17-12-2026, usuario) el 1v1 (también el online: el servidor sortea los mismos, backend RoomManager SINGLES_AMBIENTES) = arcilla, diamante y bronce
+const SORTEO_1V1: string[] | null = ['ambiente-2', 'ambiente-diamante', 'ambiente-bronce'];
 /**
  * (14-12-2026, usuario) los mapas por defecto del 1v1 son Diamante y Bronce.
  * también; para probar uno, dev.ambiente). Antes un ajuste de prueba abría SIEMPRE el club (fuera de desarrollo) o el Caribe (en desarrollo) y

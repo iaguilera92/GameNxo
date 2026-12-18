@@ -13,7 +13,7 @@
 import type { MatchScene } from '../../MatchScene';
 import Phaser from 'phaser';
 import { COURT, DEFENSIVE_CONTACT_Z, HIT_MAX_Z, HIT_RANGE, LUNGE_MAX_Z, LUNGE_RANGE, LUNGE_RECOVER, LUNGE_CONTACT_S, LUNGE_ARM, SMASH_REACH, NET_X, GRAVITY, SHOT_SPEED, SMASH_SPEED_MULT, BOUNCE_DAMP } from '../../../config';
-import { type BallState, type ShotKind, aimDipShot, aimNetFault, aimOutFault, aimShot, aimNoLob, apexOf, NO_LOB_APEX, stepBall } from '../../../objects/Ball';
+import { type BallState, type ShotKind, aimDipShot, aimNetFault, aimOutFault, aimShot, aimNoLob, apexOf, clearsNet, NO_LOB_APEX, stepBall } from '../../../objects/Ball';
 import { shockFx } from '../../../fx/shotFx';
 import { getProfile } from '../../../logic/Profile';
 import { COMBO, applyComboSpin, comboMasteryMultiplier, type ComboHit, type PrecisionTarget } from '../../../logic/Combo';
@@ -410,6 +410,7 @@ export class HitsCtl {
       // si tu COMPAÑERO humano también la alcanza y está claramente
       // más cerca, la deja él: solo pega uno (antes pegaban los dos y al invitado se le "deshacía" el golpe)
       if (this.m.net2 && this.m.allyRemote && this.m.ally && !this.m.serveLock && this.m.inReach(this.m.ally, s) && this.m.reachDist(this.m.ally, s) + 10 < this.m.reachDist(this.m.player, s)) return;
+      if (this.m.net2 && this.m.net2Ctl.mateRemating) return; // (18-12-2026) su REMATE en curso: esa pelota es de él
       // golpe normal / cargado: además del alcance en el suelo, la pelota tiene que tocar el CÍRCULO INTERNO del personaje (match/rally/innerCircle.ts)
       if (!this.m.comboAgilityDive && this.m.inReach(this.m.player, s, reach) && inInnerCircle(this.m.player, s)) {
         // espera al punto MÁS CERCANO de la pelota a la raqueta (antes bastaba con 0,45 del alcance)
@@ -1003,6 +1004,13 @@ export class HitsCtl {
       aimShot(s, tx, ty, fast, 6);
       this.m.flattenShot(s, tx, ty, fast, 6);
       if (spinCombo) applyComboSpin(s, { x: tx, y: ty }, comboEff * SPIN_COMBO_BEND_K, this.comboSpinBulgeLast || undefined, SPIN_COMBO_BEND_K);
+    }
+    // (18-12-2026, usuario: "tras el DEFENSIVO cerca de la red, el ESPECIAL fue a la red; eso nunca") el ESPECIAL / la ULTI SIEMPRE pasan la cinta:
+    // si el vuelo calculado no la pasa, cae al mismo punto con el arco que la pasa (aimDipShot). La falta de la DESCONCENTRACIÓN (tiempo cumplido)
+    // se pone después, en recordHit, y sigue igual
+    if (power && !clearsNet(s)) {
+      aimDipShot(s, tx, ty, Math.max(0.3, Math.hypot(tx - s.x, ty - s.y) / Math.max(1, speed * 0.8)), Math.max(margin, 10));
+      this.m.diag?.log('power-net-fix', { x: Math.round(s.x), z: Math.round(s.z) }); // LOG: se corrigió un ESPECIAL que iba a la red
     }
     // (usuario: "máximo un bote") COMBO, ESPECIAL y ULTI botan UNA sola vez en la cancha rival (desde la red daban 2 o 3 botes)
     if ((comboKind || power) && kind !== 'lob' && kind !== 'drop') this.m.oneBounce(s, tx);

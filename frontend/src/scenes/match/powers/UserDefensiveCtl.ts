@@ -106,6 +106,8 @@ export class UserDefensiveCtl {
     }
     const ok = this.activateDash();
     if (ok) this.m.ev?.mark('defensive');
+    // (18-12-2026, usuario) LOG: cada DEFENSIVO pulsado (cuál, si salió y si no, por qué)
+    this.m.diag?.log(ok ? 'def-use' : 'def-fail', { id: getProfile().defensive, ...(ok ? {} : { why }), evo: this.m.defEvoCtl.evoReady, phase: this.m.phase });
     if (ok) this.m.defEvoCtl.onDefensiveUsed(); // cuenta el uso (evolución del defensivo)
     if (ok) this.clearDefFail('player');
     if (!ok && !guided && !(this.m.net2 && petOfDefensive(getProfile().defensive))) this.defFail('player', why);

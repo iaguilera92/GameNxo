@@ -5,7 +5,7 @@
  * que se va / vuelve / pasa a host (net2MateAway, net2Promoted, net2MateBack). Movido tal cual desde MatchScene.ts.
  * NO HACE: la conexión (NetLinkCtl.ts), la red 1v1 (NetRivalCtl.ts, NetRemotePowersCtl.ts), el 2v2 sin red (doubles/DoublesCtl.ts).
  * ESTADO PROPIO (private): net2ServeCache. Siguen en la escena: net2, net2host, net2Rem, net2BotSend, net2MateArmed, net2MateEl…
- * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): net2MateArmed.
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): net2MateArmed, mateRemating (REMATE del compañero en curso).
  * ESCRIBE COMPARTIDO: los actores del 2v2 (aliado remoto, rivales), la pelota al llegar un golpe, m.state, m.shot, m.allyRemote.
  * LEE: m.net, m.ally, m.rivalActors, m.ball, m.phase.
  * ETAPA del cuadro: rival y apoyo (net2Tick), enviar (net2SendBots). CICLO: todo el partido 2v2 en red.
@@ -30,12 +30,22 @@ import { dashSfx, sfx } from '../../../fx/sfx';
 import { SPECIAL_IMPACT_HOLD_MS, SPECIAL_HOLD_FRAME, clamp } from '../constants';
 import { type Actor } from '../types';
 
+/** (18-12-2026) tope de la espera del REMATE del compañero (su aro dura ~2 s en cámara lenta) */
+const MATE_REMATE_MAX_MS = 2600;
+
 export class Net2Ctl {
   constructor(private readonly m: MatchScene) {}
   private _net2MateArmed = false;
   /** 2v2 online: el COMPAÑERO tiene su ESPECIAL armado (su mismo brillo leve, con el color de su poder) */
   get net2MateArmed() { return this._net2MateArmed; }
   setNet2MateArmed(v: typeof this._net2MateArmed) { this._net2MateArmed = v; }
+  /**
+   * (18-12-2026, log 2v2: "iba a hacer un SUPER SMASH y golpeó mi compañero") REMATE del compañero en curso: en su teléfono la pelota va en
+   * cámara lenta y aquí seguía a velocidad normal, así que este jugador llegaba antes y le pegaba. Mientras dure: aquí la pelota espera
+   * (BallFlightCtl) y no le pegas (HitsCtl). Se suelta con su remate-end, con su golpe o a los MATE_REMATE_MAX_MS.
+   */
+  private _mateRemateUntil = 0;
+  get mateRemating() { return this.m.phase === 'rally' && performance.now() < this._mateRemateUntil; }
   /** 2v2 online: resultado del azar de quién saca, por número de juego (los dos teléfonos lo calculan igual) */
   private net2ServeCache = { game: -1, host: true };
   /**
@@ -123,7 +133,14 @@ export class Net2Ctl {
     } else if (m.kind === 'inferno-cine') {
       const power = m.data?.power;
       if (isInfernoPower(power)) {
-        if (isLegendaryInferno(power)) return; // la ULTI LEGENDARIA aún no está en el 2v2 online
+        // (18-12-2026) ULTI LEGENDARIA del compañero: su guion con semilla (los bots no la usan)
+        if (isLegendaryInferno(power)) {
+          if (actor !== this.m.ally) return;
+          this.net2YieldCine();
+          this.m.infernoCtl.netRivalInferno = power;
+          this.m.legendCtl.net2RemoteLegend(actor, m.data);
+          return;
+        }
         this.m.infernoCtl.netRivalInferno = power;
       }
       this.net2YieldCine();
@@ -309,6 +326,7 @@ export class Net2Ctl {
       }
       return;
     }
+    this._mateRemateUntil = on && this.m.phase === 'rally' ? performance.now() + MATE_REMATE_MAX_MS : 0;
     if (on) {
       if (this.m.phase !== 'rally') return;
       const T = clamp(Number(d?.t) || 0.4, 0.12, 0.8);
@@ -408,6 +426,7 @@ export class Net2Ctl {
     const isBot = h.a === 1 || h.a === 2;
     const actor = isBot ? this.m.rivalActors[(h.a as number) - 1] : this.m.ally;
     if (!actor) return;
+    if (!isBot) this._mateRemateUntil = 0; // su golpe (el remate) llegó: la pelota sigue con él
     // golpes simultáneos: el host manda. Si ya golpeó hace poco, el golpe del invitado se descarta (él recibirá el del host)
     if (this.m.net2host && !isBot && performance.now() - this.m.net2HostHitAt < 250) {
       this.m.diag?.log('hit2-drop', { kind: h.kind, since: performance.now() - this.m.net2HostHitAt, phase: this.m.phase });
@@ -513,8 +532,11 @@ export class Net2Ctl {
   }
 
   /** el compañero se cortó o se rindió: un BOT juega por él; si fue un corte, al volver recupera su personaje */
-  net2MateAway(gone: boolean) {
+  /** (18-12-2026) el compañero no cargó a tiempo y se empezó sin él (late): al entrar se avisa que llegó, no que "volvió" */
+  private mateLate = false;
+  net2MateAway(gone: boolean, late = false) {
     if (!this.m.net2host) return;
+    this.mateLate = late;
     const mateWasServing = this.m.server === 'player' && !this.m.net2IServe; // (antes de cambiar allyRemote: net2ServerIsHost lo mira)
     this.m.diag?.log('mate-away', { gone, mateWasServing, phase: this.m.phase, score: this.m.netDiag.diag2Score() });
     this.m.allyRemote = false;
@@ -522,7 +544,9 @@ export class Net2Ctl {
       this.m.ally.ch.setMoving(false, 0);
       this.m.ally.ch.setCharging(false);
     }
-    showSideNotice(this.m, gone ? 'Tu compañero se rindió · juega un BOT' : 'Compañero desconectado · juega un BOT', 0xff9a1f, 1800);
+    // (18-12-2026, usuario) no cargó a tiempo: no se dice que lo juega un bot (se mueve solo hasta que entre)
+    if (late) showSideNotice(this.m, `${this.m.net?.opponent.name ?? 'Tu compañero'} se está conectando…`, 0xff9a1f, 2200);
+    else showSideNotice(this.m, gone ? 'Tu compañero se rindió · juega un BOT' : 'Compañero desconectado · juega un BOT', 0xff9a1f, 1800);
     // si le tocaba sacar a él y aún no sacó, saca el host (el bot aliado no saca): se vuelve a colocar el punto
     if (mateWasServing && (this.m.phase === 'serve' || this.m.phase === 'toss')) {
       this.m.serveCtl.reset();
@@ -538,6 +562,11 @@ export class Net2Ctl {
    */
   net2Promoted(sc: ScoreMsg) {
     if (!this.m.net2 || this.m.phase === 'over') return;
+    // (18-12-2026) antes de la salida (el anfitrión se fue en la carga): solo el rol cambia (MatchNet); el partido empieza normal como anfitrión
+    if (!this.m.net?.started) {
+      this.m.allyRemote = false;
+      return;
+    }
     this.m.diag?.log('promoted', { role: this.m.net?.role, phase: this.m.phase, score: this.m.netDiag.diag2Score(), official: `${sc.points.host}-${sc.points.guest} / ${sc.games.host}-${sc.games.guest}` });
     this.m.allyRemote = false;
     if (this.m.ally) {
@@ -557,7 +586,8 @@ export class Net2Ctl {
     this.m.diag?.log('mate-back', { phase: this.m.phase, score: this.m.netDiag.diag2Score() });
     this.m.allyRemote = true;
     this.net2Anchor(0, this.m.ally.x, this.m.ally.y);
-    showSideNotice(this.m, 'Tu compañero volvió', 0x5dff8a, 1500);
+    showSideNotice(this.m, this.mateLate ? `${this.m.net?.opponent.name ?? 'Tu compañero'} entró al partido` : 'Tu compañero volvió', 0x5dff8a, 1500);
+    this.mateLate = false;
     if (sc) this.m.netLink.netResume(sc); // los dos rejuegan el punto desde el marcador oficial, como en el 1v1
   }
 }

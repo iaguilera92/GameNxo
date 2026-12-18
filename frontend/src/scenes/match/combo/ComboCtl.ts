@@ -299,14 +299,42 @@ export class ComboCtl {
    * (la AGILIDAD llega antes, etc.). Antes pedía la pelota ya en tu lado.
    */
   comboCanTap(): boolean {
-    if (!this.comboOn() || this.m.tut.comboTapBlocked()) return false;
-    if (this.m.paused || this.m.playerCombo.energy < COMBO.max || this.m.playerCombo.used || this.m.phase !== 'rally') return false;
+    return this.comboBlock() === null;
+  }
+  /** (18-12-2026) por qué el COMBO no se puede usar ahora (null = sí se puede): comboCanTap y el LOG 'combo-blocked' */
+  private comboBlock(): string | null {
+    if (!this.comboOn()) return 'off';
+    if (this.m.tut.comboTapBlocked()) return 'tutorial';
+    if (this.m.playerCombo.energy < COMBO.max) return 'energy';
+    if (this.m.playerCombo.used) return 'used';
+    if (this.m.paused) return 'paused';
+    if (this.m.phase !== 'rally') return `phase-${this.m.phase}`;
     // AGILIDAD: el doble toque también arma el COMBO con la pelota ya tuya en vuelo hacia el rival (lastHitter player): queda activo y se ejecuta cuando el rival la devuelva y esté a tu alcance; las demás pasivas, solo con la pelota del rival
     const agilityEarly = getProfile().passive.id === 'agility' && this.m.lastHitter === 'player' && !this.m.serving;
-    if (this.m.lastHitter !== 'bot' && !agilityEarly) return false;
-    if (this.m.cineLock || this.m.comboPause || this.m.duel || this.m.remateCine || this.m.serveBlocked(this.m.player)) return false;
-    if (!this.m.chargeCtl.canCharge() || this.m.player.ch.pickingUp || this.m.player.stun > 0) return false;
-    return !!getProfile().passive.id;
+    if (this.m.lastHitter !== 'bot' && !agilityEarly) return 'my-ball';
+    if (this.m.cineLock) return 'cine';
+    if (this.m.comboPause) return 'combo-pause';
+    if (this.m.duel) return 'duel';
+    if (this.m.remateCine) return 'remate';
+    if (this.m.serveBlocked(this.m.player)) return 'serve';
+    if (!this.m.chargeCtl.canCharge()) return 'no-charge';
+    if (this.m.player.ch.pickingUp) return 'picking-racket';
+    if (this.m.player.stun > 0) return 'stunned';
+    return getProfile().passive.id ? null : 'no-passive';
+  }
+  private comboMissAt = -1e9;
+  /**
+   * (18-12-2026, usuario: "registrar en el log si no salió el COMBO al presionar") toque con la barra llena pero sin poder usar el COMBO:
+   * al LOG 'combo-blocked' con el motivo (como mucho uno cada 1,5 s). Devuelve 0 (hitTap reinicia su doble toque).
+   */
+  comboTapMiss(): number {
+    const why = this.comboBlock();
+    const now = performance.now();
+    if (why && why !== 'off' && why !== 'energy' && why !== 'used' && why !== 'tutorial' && now - this.comboMissAt > 1500) {
+      this.comboMissAt = now;
+      this.m.diag?.log('combo-blocked', { why, phase: this.m.phase, lastHitter: this.m.lastHitter ?? '-' });
+    }
+    return 0;
   }
 
   comboTap(pointer?: Phaser.Input.Pointer): boolean {

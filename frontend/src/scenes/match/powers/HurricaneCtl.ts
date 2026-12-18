@@ -39,8 +39,8 @@ export class HurricaneCtl {
   tickHurricane(run: LegendRun, t: number, dtMs: number) {
     const plan = run.plan;
     const R = ENERGY_RALLY;
-    const A = run.att === 'player' ? this.m.player : this.m.bot;
-    const V = run.att === 'player' ? this.m.bot : this.m.player;
+    const A = run.A;
+    const V = run.V;
     const dt = dtMs / 1000;
     const helicopter = run.power === 'helicopter';
     // posiciones: el que la lanza en su sitio (y en el aire con el tornado); el rival, despedido hacia el fondo

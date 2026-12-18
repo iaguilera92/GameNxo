@@ -17,7 +17,9 @@ import {
   type FindRequest,
   type MatchedMsg,
   type ResumeRequest,
+  type MateWaitMsg,
   type ResumedMsg,
+  type StartMsg,
   type OverMsg,
   type ScoreMsg,
   type SearchingMsg,
@@ -68,6 +70,8 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
     },
   );
   const readyTimers = new Map<string, NodeJS.Timeout>();
+  /** (18-12-2026) 2v2: espera al humano que aún no carga (MATE_WAIT_MS); al vencer se empieza sin él (startLate) */
+  const mateWaitTimers = new Map<string, NodeJS.Timeout>();
   /** pequeña cuenta atrás común: ambos teléfonos ya cargaron y reciben START juntos */
   const startTimers = new Map<string, NodeJS.Timeout>();
   /** LOG: sala y rol de cada conexión, también unos segundos DESPUÉS del fin (el juego manda el log del final tarde) */
@@ -91,7 +95,7 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
     if (!room.result) return;
     const msg: OverMsg = { winner: room.result.winner, reason: room.result.reason, games: room.result.games };
     for (const p of room.players) io.to(p.id).emit(EV.OVER, msg);
-    for (const timers of [readyTimers, startTimers, matchTimers]) {
+    for (const timers of [readyTimers, startTimers, matchTimers, mateWaitTimers]) {
       const t = timers.get(room.id);
       if (t) clearTimeout(t);
       timers.delete(room.id);
@@ -134,7 +138,7 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
       setTimeout(() => {
         readyTimers.delete(room.id);
         const r = rooms.get(room.id);
-        if (r && r.status === 'PLAYING') start(r);
+        if (r && r.status === 'PLAYING') (r.mode === '2v2' ? startLate(r) : start(r));
       }, CONFIG.readyTimeoutMs),
     );
   };
@@ -146,10 +150,49 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
     }, 700);
     startTimers.set(room.id, timer);
   };
+  /**
+   * (18-12-2026, usuario) 2v2: alguien ya cargó y otro no (o se cortó antes de la salida): los que esperan ven quién falta y, a los
+   * MATE_WAIT_MS, se empieza sin él (startLate).
+   */
+  const mateWait = (room: Room) => {
+    if (started.has(room.id)) return;
+    const waiting = room.players.filter((p) => p.ready && !p.away && !p.gone);
+    const missing = room.players.filter((p) => !waiting.includes(p) && !p.gone);
+    if (!waiting.length) return;
+    if (!missing.length) {
+      if (room.players.some((p) => p.gone)) startLate(room); // el otro se rindió antes de la salida: se empieza ya
+      return;
+    }
+    const msg: MateWaitMsg = { names: missing.map((p) => p.profile.name), ms: CONFIG.mateWaitMs };
+    for (const p of waiting) io.to(p.id).emit(EV.MATE_WAIT, msg);
+    if (mateWaitTimers.has(room.id)) return;
+    mateWaitTimers.set(
+      room.id,
+      setTimeout(() => {
+        mateWaitTimers.delete(room.id);
+        const cur = rooms.get(room.id);
+        if (cur) startLate(cur);
+      }, CONFIG.mateWaitMs),
+    );
+    logForRoom(room, 'srv', { ev: 'mate-wait', missing: msg.names.join(',') });
+  };
+  /** (18-12-2026) 2v2: empieza con los que cargaron; al que falta lo mueve el host (MATE_AWAY late) hasta que cargue */
+  const startLate = (room: Room) => {
+    if (started.has(room.id)) return;
+    const r = rooms.startWithoutLate(room.id);
+    if (!r) return;
+    start(r.room);
+    if (!started.has(r.room.id)) return;
+    const host = r.room.players[0];
+    for (const p of r.late) io.to(host.id).emit(EV.MATE_AWAY, p.gone ? { gone: true } : { gone: false, late: true });
+    log(`sala ${short(r.room.id)}: empieza sin ${r.late.map((p) => p.profile.name).join(', ')}${r.promoted ? ' (el compañero pasa a anfitrión)' : ''}`);
+    logForRoom(r.room, 'srv', { ev: 'start-late', late: r.late.map((p) => p.profile.name).join(','), promoted: r.promoted });
+  };
   const start = (room: Room) => {
     if (started.has(room.id)) return; // una sola vez por sala
     // (14-12-2026) alguien se cortó durante la VS o la carga y tiene unos segundos para volver: sin salida hasta que vuelva
-    if (room.players.some((p) => p.away)) return;
+    // (18-12-2026) 2v2: solo espera al ANFITRIÓN (el compañero que falta lo mueve el host: startLate)
+    if (room.mode === '2v2' ? room.players[0]?.away : room.players.some((p) => p.away)) return;
     started.add(room.id);
     const pending = startTimers.get(room.id);
     if (pending) clearTimeout(pending);
@@ -157,7 +200,14 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
     const t = readyTimers.get(room.id);
     if (t) clearTimeout(t);
     readyTimers.delete(room.id);
-    for (const p of room.players) io.to(p.id).emit(EV.START, { roomId: room.id });
+    const mw = mateWaitTimers.get(room.id);
+    if (mw) clearTimeout(mw);
+    mateWaitTimers.delete(room.id);
+    room.players.forEach((p, i) => {
+      if (p.late) return; // (18-12-2026) 2v2: el que no cargó recibe su salida al cargar (lateJoin)
+      const msg: StartMsg = { roomId: room.id, ...(room.mode === '2v2' ? { role: i === 0 ? ('host' as const) : ('guest' as const) } : {}) };
+      io.to(p.id).emit(EV.START, msg);
+    });
     logForRoom(room, 'srv', { ev: 'start', mode: room.mode, host: room.players[0]?.profile.name, guest: room.players[1]?.profile.name });
     matchTimers.set(
       room.id,
@@ -307,8 +357,20 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
     socket.on(
       EV.READY,
       guarded('ctl', () => {
+        // (18-12-2026) 2v2: llegó tarde (se empezó sin él): entra al punto en curso y el host le devuelve su personaje
+        const lj = rooms.lateJoin(socket.id);
+        if (lj) {
+          const sc = scoreMsg(lj.room);
+          const msg: StartMsg = { roomId: lj.room.id, role: 'guest', score: sc };
+          socket.emit(EV.START, msg);
+          io.to(lj.host.id).emit(EV.MATE_BACK, sc);
+          log(`${lj.player.profile.name} cargó tarde y entra a la sala ${short(lj.room.id)}`);
+          logForRoom(lj.room, 'srv', { ev: 'late-join', who: lj.player.profile.name });
+          return;
+        }
         const r = rooms.ready(socket.id);
         if (r?.all) scheduleStart(r.room);
+        else if (r && r.room.mode === '2v2') mateWait(r.room);
       }),
     );
 
@@ -393,8 +455,13 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
         const t = awayTimers.get(r.player.token);
         if (t) clearTimeout(t);
         awayTimers.delete(r.player.token);
-        const msg: ResumedMsg = { score: scoreMsg(r.room), started: started.has(r.room.id) };
+        // (18-12-2026) 2v2: el que llegó tarde vuelve: aún no tuvo su salida; al cargar manda READY y entra (lateJoin)
+        const msg: ResumedMsg = { score: scoreMsg(r.room), started: started.has(r.room.id) && !r.player.late };
         socket.emit(EV.RESUMED, msg);
+        if (r.player.late) {
+          logForRoom(r.room, 'srv', { ev: 'rejoin-late', who: r.player.profile.name });
+          return;
+        }
         // (14-12-2026) volvió ANTES de la salida (VS o carga): la salida quedó en espera; sale apenas los dos estén listos
         if (!started.has(r.room.id)) {
           if (r.room.players.every((p) => p.ready)) scheduleStart(r.room);
@@ -419,10 +486,17 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
         if (r.opponent) io.to(r.opponent.id).emit(EV.PROMOTED, scoreMsg(r.room));
         log(`anfitrión fuera (${reason}) en la sala ${short(r.room.id)}: el compañero pasa a anfitrión`);
         logForRoom(r.room, 'srv', { ev: 'host-promoted', reason });
+        mateWait(r.room); // (18-12-2026) antes de la salida: el nuevo anfitrión empieza sin esperar al que se fue
         return;
       }
       // 2v2: se fue el compañero: el partido sigue con un bot en su lugar (el host lo juega)
       if (r.continues) {
+        // (18-12-2026) aún sin salida: el que cargó ve que falta y, a los MATE_WAIT_MS, empieza sin él
+        if (!started.has(r.room.id)) {
+          mateWait(r.room);
+          logForRoom(r.room, 'srv', { ev: 'mate-away-prestart', reason });
+          return;
+        }
         if (r.opponent) io.to(r.opponent.id).emit(EV.MATE_AWAY, { gone: reason === 'abandon' });
         log(`compañero fuera (${reason}) en la sala ${short(r.room.id)}: juega un bot`);
         logForRoom(r.room, 'srv', { ev: 'mate-away', reason });
@@ -455,7 +529,9 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
         if (netDrop && room && room.status === 'PLAYING' && CONFIG.reconnectGraceMs > 0) {
           const a = rooms.markAway(socket.id);
           if (a) {
-            if (a.opponent) io.to(a.opponent.id).emit(EV.OPPONENT_AWAY, {});
+            // (18-12-2026) 2v2 sin salida aún: el compañero que cargó ve quién falta y empieza sin él (startLate) en vez de esperar
+            if (a.room.mode === '2v2' && !started.has(a.room.id)) mateWait(a.room);
+            else if (a.opponent) io.to(a.opponent.id).emit(EV.OPPONENT_AWAY, {});
             const oldId = socket.id;
             const token = a.player.token;
             awayTimers.set(
@@ -467,6 +543,7 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
                 if (!cur || !p?.away || p.id !== oldId) return; // ya volvió o la sala terminó
                 const r = rooms.leave(oldId, 'disconnect');
                 if (!r?.wasPlaying) return;
+                if (r.continues) return; // (18-12-2026) 2v2: el anfitrión que no cargó ya es compañero (startLate): lo sigue moviendo el host
                 // (19-11-2026) 2v2: el anfitrión no volvió a tiempo: su compañero pasa a ser el anfitrión y el partido sigue
                 if (r.promoted) {
                   if (r.opponent) io.to(r.opponent.id).emit(EV.PROMOTED, scoreMsg(r.room));

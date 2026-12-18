@@ -56,13 +56,21 @@ export class InfernoCtl {
   }
   /** Botón en modo INFERNO: arma la técnica (no consume la carga). */
   armInferno(): boolean {
-    if (this.m.remateCine || this.m.remateFall) return false;
-    if (this.m.net2NoCine()) return false;
-    if (this.m.ultiCtl.ultiBlocked('player')) return false; // el rival lanzó su ULTI primero: la tuya espera a que recupere la raqueta el que la recibe
-    if (this.m.paused || this.m.cine.busy || this.m.legendCtl.legend || this.m.duel || this.m.phase !== 'rally' || this.m.smashImpact.smashArmed || this.m.player.vanished || !this.m.chargeCtl.unlocked('ulti')) return false;
-    if (this.m.player.racket) return this.m.racketCtl.noRacketHint();
-    if (this.m.serveLock) return this.m.serveFlow.serveLockHint();
-    if (!this.m.inferno.arm()) return false;
+    // (18-12-2026, usuario) LOG: la ULTI que se pidió y no se armó, con el motivo (para revisar "no la podía usar")
+    const fail = (why: string) => {
+      this.m.diag?.log('ulti-fail', { why, power: getProfile().inferno, phase: this.m.phase });
+      return false;
+    };
+    if (this.m.remateCine || this.m.remateFall) return fail('remate');
+    if (this.m.ultiCtl.ultiBlocked('player')) return fail('rival-ulti'); // el rival lanzó su ULTI primero: la tuya espera a que recupere la raqueta el que la recibe
+    if (this.m.paused || this.m.cine.busy || this.m.legendCtl.legend || this.m.duel) return fail('busy');
+    if (this.m.phase !== 'rally') return fail(`phase-${this.m.phase}`);
+    if (this.m.smashImpact.smashArmed) return fail('special-armed');
+    if (this.m.player.vanished || !this.m.chargeCtl.unlocked('ulti')) return fail('locked');
+    if (this.m.player.racket) return (fail('no-racket'), this.m.racketCtl.noRacketHint());
+    if (this.m.serveLock) return (fail('serve'), this.m.serveFlow.serveLockHint());
+    if (!this.m.inferno.arm()) return fail('not-charged');
+    this.m.diag?.log('ulti-armed', { power: getProfile().inferno });
     this.m.smashBtn.setArmed(true);
     // al armar la ULTI estando cargando, se quita YA el panel de carga (no debe ensuciar la pantalla ni la ULTI)
     if (this.m.charging) this.m.chargeCtl.stopCharge(false);
@@ -92,6 +100,7 @@ export class InfernoCtl {
    * hasta la posición de contacto validada · 1650 golpe (una vez) y el partido sigue · hasta 2000 la luz vuelve.
    */
   startInferno(c: { x: number; y: number }) {
+    this.m.diag?.log('ulti-start', { power: getProfile().inferno, legendary: isLegendaryInferno(getProfile().inferno) }); // (18-12-2026) LOG: qué ULTI salió
     this.m.ultiCtl.ultiStart('player', this.m.bot); // la tuya salió primero: la ULTI del rival queda bloqueada hasta que recupere la raqueta
     this.m.ui.set('ulti', { controlsDim: ULTI_HUD_DIM }); // controles más opacos mientras dura la ULTI
     // ULTI LEGENDARIA (BOLA DE ENERGÍA): su cinemática extra (carga de 6 s, peloteo automático y bola final)

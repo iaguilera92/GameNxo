@@ -167,20 +167,6 @@
         "y": 0.95625
       }
     },
-    "serve-toss": {
-      "file": "serve-toss.webp",
-      "frames": 8,
-      "fps": 14,
-      "loop": false,
-      "cell": {
-        "w": 176,
-        "h": 166
-      },
-      "origin": {
-        "x": 0.5,
-        "y": 0.96386
-      }
-    },
     "walk": {
       "file": "walk.webp",
       "frames": 8,

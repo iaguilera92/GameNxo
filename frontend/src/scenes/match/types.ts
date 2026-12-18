@@ -21,8 +21,13 @@ import type { petArt } from '../../mascotas/mascotaArt';
 export type Who = 'player' | 'bot';
 /** ULTI LEGENDARIA BOLA DE ENERGÍA en curso (logic/EnergyRally.ts, fx/energyBallCine.ts). Nace en legendCharge y muere en legendEnd. */
 export interface LegendRun {
-  /** quién la lanza en ESTE teléfono: 'player' (yo) o 'bot' (el rival en red) */
+  /** quién la lanza en ESTE teléfono: 'player' (yo) o 'bot' (el rival en red; en el 2v2 online, el compañero) */
   att: Who;
+  /** (18-12-2026) el que la lanza y el que la recibe (1v1: tú y el rival; 2v2 online: tú o tu compañero, y un bot rival) */
+  A: Actor;
+  V: Actor;
+  /** 2v2 online: la lanza tu COMPAÑERO contra un bot (aquí solo se ve: no eres ni el que la lanza ni la víctima) */
+  spect?: boolean;
   /** velocidad REAL del golpe final de la ULTI (infernoImpact): la pelota sale con ella al soltar la cinemática */
   finalVel?: { vx: number; vy: number; vz: number };
   /** qué ULTI LEGENDARIA: 'energy' (BOLA DE ENERGÍA) o 'hurricane' (HURACÁN) */

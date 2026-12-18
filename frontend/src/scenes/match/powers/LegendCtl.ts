@@ -13,7 +13,8 @@
  *      (apocHideUi, release 'apoc'); la red ('legend').
  * LEE: m.player, m.bot, m.net, getProfile()…
  * ETAPA del cuadro: 'legendaria' (stageLegend -> tickLegend). CICLO: por ULTI (legendEnd / legendCancel).
- * CASOS: usuario ✔ · rival bot ✔ · rival online ✔ (netRemoteLegend: el mismo guion con la misma semilla en los dos teléfonos).
+ * CASOS: usuario ✔ · rival bot ✔ · rival online ✔ (netRemoteLegend: el mismo guion con la misma semilla en los dos teléfonos) · 2v2 online ✔
+ *        (18-12-2026: net2RemoteLegend, la de tu compañero contra un bot; el que la lanza y la víctima van en run.A / run.V).
  */
 import type { MatchScene } from '../../MatchScene';
 import Phaser from 'phaser';
@@ -23,7 +24,7 @@ import { project } from '../../../view/projection';
 import { spritesIn } from '../../../fx/SmashCinematic';
 import { INFERNO, INFERNO_CINE } from '../../../logic/InfernoDrive';
 import { INFERNO_LOOK, infernoImpactFx, infernoShake, infernoSound } from '../../../fx/InfernoFx';
-import { HELICOPTER, HELICOPTER_GUARD_LEAD_MS, HURRICANE, HURRICANE_MATCH_CINE, attackerLiftAt, helicopterPose, planHurricane } from '../../../logic/EnergyRally';
+import { HELICOPTER, HELICOPTER_GUARD_LEAD_MS, HELICOPTER_LAST_FRAME, HURRICANE, HURRICANE_MATCH_CINE, attackerLiftAt, helicopterPose, planHurricane } from '../../../logic/EnergyRally';
 import { ENERGY_CINE, ENERGY_MATCH_CINE, ENERGY_MATCH_K, ENERGY_RALLY, attackerAt, mirrorP, planEnergyRally, shotAt, shotBallAt, victimAt, type EnergyRallyPlan, type P2, type RallyShot } from '../../../logic/EnergyRally';
 import { APOC_CHARGE_PAL, ensureApocalipsisArt } from '../../../fx/apocalipsisCine';
 import { APOCALIPSIS, APOCALIPSIS_MATCH_CINE, planApocalipsis } from '../../../logic/EnergyRally';
@@ -85,7 +86,8 @@ export class LegendCtl {
     const at = power === 'apocalipsis' ? from : { x: c.x, y: c.y };
     const plan = legendPlan(power, at, bot, seed);
     this.legendCharge('player', from, plan, false, power);
-    this.m.net?.sendAction('inferno-cine', { x: from.x, y: from.y, tx: at.x, ty: at.y, ms: ENERGY_MATCH_CINE.hitAtMs, power, bx: bot.x, by: bot.y, seed });
+    const vi: Record<string, number> = this.m.net2 ? { vi: this.m.rivalActors.indexOf(this.m.bot) } : {}; // 2v2 online: a qué bot va (los demás teléfonos)
+    this.m.net?.sendAction('inferno-cine', { x: from.x, y: from.y, tx: at.x, ty: at.y, ms: ENERGY_MATCH_CINE.hitAtMs, power, bx: bot.x, by: bot.y, seed, ...vi });
   }
   /** ULTI LEGENDARIA del rival (red): el mismo guion, espejado, visto desde aquí (mi jugador es la víctima, de espaldas). */
   netRemoteLegend(d: ActionMsg['data']) {
@@ -117,6 +119,36 @@ export class LegendCtl {
     this.m.view.renderActors();
     this.legendCharge('bot', from, plan, true, power);
   }
+  /**
+   * (18-12-2026, usuario: "la ULTI de TORNADO no la podía usar en el 2v2 online") ULTI LEGENDARIA de tu COMPAÑERO en el 2v2 online contra un
+   * bot rival: el mismo guion y la misma semilla que en su teléfono. En el 2v2 nada se espeja; aquí solo se ve (spect). Su golpe real llega
+   * durante la cinemática y se aplica al soltarla (netDeferred); el impacto en el bot lo decide el anfitrión con la pelota, como en toda ULTI.
+   */
+  net2RemoteLegend(mate: Actor, d: ActionMsg['data']) {
+    if (this.legend?.att === 'player' && !this.m.net2host) this.legendCancel(); // las dos a la vez: gana la del anfitrión
+    if (this.m.cine.active || this.legend || this.m.duel || this.m.phase !== 'rally') return;
+    const nums = [d?.x, d?.y, d?.tx, d?.ty, d?.bx, d?.by, d?.seed, d?.vi].map(Number);
+    const V = this.m.rivalActors[nums[7]];
+    if (!nums.every(Number.isFinite) || !V) return;
+    const [x, y, tx, ty, bx, by, seed] = nums;
+    const power = legendPowerOf(d?.power);
+    this.m.ultiCtl.ultiStart('player', V);
+    this.m.diag?.log('ulti-remote', { power, vi: nums[7] });
+    // los dos en el sitio que tenían en su teléfono (el guion sale de ahí)
+    mate.x = x;
+    mate.y = y;
+    this.m.netRemotePowers.netPlaceRemote(mate, x, y, true);
+    mate.ch.setMoving(false, 0);
+    mate.ch.setCharging(false);
+    V.x = bx;
+    V.y = by;
+    if (!this.m.net2host) this.m.netRemotePowers.netPlaceRemote(V, bx, by, true);
+    V.ch.setMoving(false, 0);
+    this.m.view.renderActors();
+    this.m.netRemotePowers.setNetDeferred([]);
+    this.m.netRemotePowers.setNetRemoteCine(true);
+    this.legendCharge('bot', { x, y }, legendPlan(power, { x: tx, y: ty }, { x: bx, y: by }, seed), false, power, { A: mate, V });
+  }
   /** Punto del guion (canónico: el del teléfono que lanza) en ESTE teléfono. */
   legendLocal<T extends { x: number; y: number }>(run: LegendRun, p: T, out: T): T {
     if (run.mirror) return mirrorP(p, out);
@@ -125,11 +157,14 @@ export class LegendCtl {
     return out;
   }
   /** Carga de 6 s (los dos teléfonos): mirada, ZONA + aura fuerte, la carga propia y el desplazamiento al sitio de peloteo. */
-  private legendCharge(att: Who, from: { x: number; y: number }, plan: EnergyRallyPlan, mirror: boolean, power: LegendRun['power'] = 'energy') {
-    const A = att === 'player' ? this.m.player : this.m.bot;
-    const V = att === 'player' ? this.m.bot : this.m.player;
+  private legendCharge(att: Who, from: { x: number; y: number }, plan: EnergyRallyPlan, mirror: boolean, power: LegendRun['power'] = 'energy', who?: { A: Actor; V: Actor }) {
+    const A = who?.A ?? (att === 'player' ? this.m.player : this.m.bot);
+    const V = who?.V ?? (att === 'player' ? this.m.bot : this.m.player);
     const run: LegendRun = {
       att,
+      A,
+      V,
+      spect: !!who,
       power,
       plan,
       mirror,
@@ -161,7 +196,7 @@ export class LegendCtl {
     const dashSt = { sound: false };
     infernoSound.charge(this.m);
     // la mirada dura LO MISMO que en las otras ULTIS (antes, casi toda la carga de 6 s)
-    showInfernoGaze(this.m, INFERNO_CINE.hitAtMs - GAZE_END_BEFORE_HIT_MS, this.m.smashImpact.gazeY(), this.m.skinOf(att === 'player' ? this.m.player : this.m.bot), power);
+    showInfernoGaze(this.m, INFERNO_CINE.hitAtMs - GAZE_END_BEFORE_HIT_MS, this.m.smashImpact.gazeY(), this.m.skinOf(A), power);
     this.m.ghosts.setLook(INFERNO_LOOK[power].ghostTint, INFERNO_LOOK[power].ghostRamp, this.m.doubles);
     this.legendZoneOn(run);
     // TORNADO: la MISMA carga del HURACÁN (sprite de concentración de la ULTI, oro y viento)
@@ -216,6 +251,7 @@ export class LegendCtl {
   }
   /** Enciende la ZONA del que la lanza (su ESTILO DE ZONA: rayo de los ojos + aura; con la Zona por defecto, sin rayo) con el aura más fuerte. */
   private legendZoneOn(run: LegendRun) {
+    if (run.spect) return; // 2v2: la ZONA de 'bot' es la de los rivales (tu compañero no tiene aura aquí)
     const side: ZoneSide = run.att;
     const fx = this.m.zoneCtl.zoneFx[side];
     run.zoneWas = !!fx?.active;
@@ -227,8 +263,9 @@ export class LegendCtl {
   }
   /** Aura y rayo de los ojos del que la lanza durante la cinemática (el update normal no corre). */
   legendZoneFrame(run: LegendRun, dt: number) {
+    if (run.spect) return;
     const side: ZoneSide = run.att;
-    const a = side === 'player' ? this.m.player : this.m.bot;
+    const a = run.A;
     const aura = side === 'player' ? this.m.aura : this.m.botAura;
     aura?.update(dt);
     const fx = this.m.zoneCtl.zoneFx[side];
@@ -237,6 +274,7 @@ export class LegendCtl {
   }
   /** Apaga la ZONA de la cinemática (si no estaba ya en ZONA de verdad). */
   private legendZoneOff(run: LegendRun) {
+    if (run.spect) return;
     const side: ZoneSide = run.att;
     const aura = side === 'player' ? this.m.aura : this.m.botAura;
     aura?.setBoost(1);
@@ -253,7 +291,7 @@ export class LegendCtl {
   /** Fin de la carga: empieza el peloteo automático (el partido sigue congelado: lo mueve tickLegend). */
   private legendRallyStart(run: LegendRun) {
     if (this.legend !== run) return;
-    const A = run.att === 'player' ? this.m.player : this.m.bot;
+    const A = run.A;
     A.x = run.to.x;
     A.y = run.to.y;
     A.ch.setCharging(false);
@@ -301,8 +339,8 @@ export class LegendCtl {
     }
     const plan = run.plan;
     const R = ENERGY_RALLY;
-    const A = run.att === 'player' ? this.m.player : this.m.bot;
-    const V = run.att === 'player' ? this.m.bot : this.m.player;
+    const A = run.A;
+    const V = run.V;
     // posiciones del guion
     this.legendLocal(run, attackerAt(plan, t, run.pa), run.pa);
     A.x = run.pa.x;
@@ -590,7 +628,7 @@ export class LegendCtl {
       else if (run.power === 'energy') pl.ch.holdFollowThrough(ENERGY_RALLY.finishFrame, ENERGY_RALLY.finishHoldMs);
     } else {
       // el rival (red): su golpe de la ULTI, como lo ve aquí netApplyHit (su golpe real se descarta al terminar)
-      const bt = this.m.bot;
+      const bt = run.A;
       bt.ch.setCharging(false);
       // HURACÁN: el smash por arriba (remate con salto), como en su teléfono
       if (run.power !== 'energy') {
@@ -612,13 +650,13 @@ export class LegendCtl {
     if (run.power === 'helicopter') {
       this.legendLocal(run, sh.from, run.pb);
       const p = project(run.pb.x, run.pb.y, sh.from.z);
-      const attacker = run.att === 'player' ? this.m.player : this.m.bot;
+      const attacker = run.A;
       electricWave(this.m, p.sx, p.sy, p.s, attacker.ch.depth + 4);
     }
     if (run.att === 'player') return void this.legendRelease(run, sh); // aquí ya lo hizo infernoImpact (efectos del golpe incluidos)
     shotBallAt(sh, sh.t0, run.pb);
     this.legendLocal(run, run.pb, run.pb);
-    if (this.m.rallyRemaining === 0 && this.m.net?.role === 'host') {
+    if (this.m.rallyRemaining === 0 && this.m.net?.role === 'host' && !run.spect) {
       this.legendEnd(true);
       Object.assign(this.m.ball.s, { x: run.pb.x, y: run.pb.y, z: run.pb.z });
       this.m.ball.setPower(false);
@@ -657,7 +695,7 @@ export class LegendCtl {
       s.z = run.pb.z;
       if (run.finalVel) Object.assign(s, run.finalVel);
     }
-    const V = run.att === 'player' ? this.m.bot : this.m.player;
+    const V = run.V;
     this.legendEnd(false);
     // el rival se levanta (estaba tendido tras sus estiradas / el golpe de viento)
     this.m.tweens.killTweensOf(V);
@@ -668,7 +706,15 @@ export class LegendCtl {
     const todo = this.legendTodo;
     this.legendTodo = [];
     for (const f of todo) f();
+    if (this.m.net2) this.net2Reanchor(run);
     if (run.att === 'bot') this.m.netRemotePowers.netEndRemoteCine(false); // su golpe real de la ULTI (diferido) sale ahora
+  }
+  /** 2v2 online: los personajes remotos siguen desde donde los dejó la cinemática (sin salto al volver sus estados) */
+  private net2Reanchor(run: LegendRun) {
+    for (const a of [run.A, run.V]) {
+      if (a === this.m.player || (this.m.net2host && a !== this.m.ally)) continue; // los míos (el anfitrión mueve sus bots)
+      this.m.netRemotePowers.netPlaceRemote(a, a.x, a.y);
+    }
   }
   /** Llegó la BOLA DE ENERGÍA al rival tendido: el impacto de siempre de la ULTI y el partido sigue. */
   legendFinish(run: LegendRun) {
@@ -683,7 +729,7 @@ export class LegendCtl {
     if (run.power === 'helicopter') {
       // El teléfono del atacante online ya muestra aquí el impacto antes de recibir el aviso de aturdido.
       if (run.att === 'player' && this.m.net) {
-        const feet = project(this.m.bot.x, this.m.bot.y);
+        const feet = project(run.V.x, run.V.y);
         powerImpactFx(this.m, 'inferno', feet.sx, hp.sy, feet.s, 'helicopter', feet.sy);
       }
     } else if (run.power === 'hurricane') {
@@ -698,8 +744,8 @@ export class LegendCtl {
     this.m.cameras.main.shake(420, 0.024);
     this.legendEnd(false);
     if (run.att === 'player') {
-      if (!this.m.net) {
-        this.m.smashImpact.fireImpact(); // aturdido + raqueta fuera + devolución floja (lo de siempre de la ULTI)
+      if (!this.m.net || this.m.net2host) {
+        this.m.smashImpact.fireImpact(); // aturdido + raqueta fuera + devolución floja (lo de siempre de la ULTI; 2v2: el anfitrión mueve los bots)
         return;
       }
       // red: el impacto lo aplica el teléfono del rival (al terminar su cinemática); aquí se ve ya
@@ -712,6 +758,11 @@ export class LegendCtl {
       const todo = this.legendTodo;
       this.legendTodo = [];
       for (const f of todo) f();
+      return;
+    }
+    if (run.spect) { // 2v2: la de mi compañero (no soy la víctima): su golpe sigue; el bot lo recibe como toda ULTI
+      if (this.m.net2) this.net2Reanchor(run);
+      this.m.netRemotePowers.netEndRemoteCine(false);
       return;
     }
     // soy la víctima: el golpe de la ULTI que llegó durante la cinemática ya se vio (se descarta) y recibo el impacto
@@ -759,10 +810,10 @@ export class LegendCtl {
       this.m.ball.sprite.setVisible(true);
       this.m.ball.shadow.setVisible(true);
       this.legendFade = !!run.apocDark; // la oscuridad del salto se va sola
-      if (cancel) (run.att === 'player' ? this.m.player : this.m.bot).ch.releaseFollowThrough();
+      if (cancel) (run.A).ch.releaseFollowThrough();
     }
     {
-      const A = run.att === 'player' ? this.m.player : this.m.bot;
+      const A = run.A;
       // HURACÁN: la caída sigue tras el guion (lift.down1 pasa de endMs), despacio y en el frame 7 del smash hasta tocar el suelo
       const hurFall = (run.power === 'hurricane' || run.power === 'apocalipsis') && !cancel; // APOCALIPSIS: también salta
       const landingMs = (run.power === 'helicopter' || hurFall) && !cancel ? Math.max(0, (run.plan.lift?.down1 ?? run.t) - run.t) : 0;
@@ -773,6 +824,9 @@ export class LegendCtl {
         run.heliRing = undefined;
         const settleNow = !A.lift || landingMs <= HELICOPTER_GUARD_LEAD_MS || !run.helicopterCustom;
         if (settleNow) A.ch.setHelicopterFrame();
+        // (18-12-2026, usuario: MAT con TORNADO caía con el cuadro 7) baja SIEMPRE con el cuadro 8 (el último, tras el golpe): si la cinemática
+        // terminaba justo después del contacto, quedaba el del golpe (helicopterPose aún no pasaba al 8)
+        else if (run.helicopterCustom) A.ch.setHelicopterFrame(HELICOPTER_LAST_FRAME);
         A.ch.setCharging(false);
         A.ch.releaseRemate();
         // igual que EN ACCIÓN (tienda): sin tornado el personaje queda en reposo. El golpe final real (usuario) o el del rival online dejan el swing / la pose
@@ -830,7 +884,7 @@ export class LegendCtl {
     }
     {
       // sin hoja de estiradas (legendLeanFallback) quedó caído de lado: se endereza
-      const rig = (run.att === 'player' ? this.m.bot : this.m.player).ch.rig;
+      const rig = (run.V).ch.rig;
       if (Math.abs(rig.angle) > 40) {
         this.m.tweens.killTweensOf(rig);
         this.m.tweens.add({ targets: rig, angle: 0, duration: 260, ease: 'Back.easeOut' });
@@ -839,7 +893,7 @@ export class LegendCtl {
     if (!cancel) return;
     this.m.energyCine.hide();
     this.legendFade = false;
-    const V = run.att === 'player' ? this.m.bot : this.m.player;
+    const V = run.V;
     if (run.stage === 'rally') {
       V.ch.resetPose(); // por si quedó tendido
       this.m.ball.setMaxCharge(false);

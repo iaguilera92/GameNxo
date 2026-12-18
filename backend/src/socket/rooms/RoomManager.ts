@@ -32,6 +32,8 @@ export interface RoomPlayer {
   away?: boolean;
   /** 2v2: se fue para siempre (se rindió): su personaje lo juega un bot y no puede volver */
   gone?: boolean;
+  /** (18-12-2026) 2v2: no llegó a cargar a tiempo (MATE_WAIT_MS) y se empezó sin él: su personaje lo mueve el host hasta que cargue (lateJoin) */
+  late?: boolean;
   /** (10-12-2026) id de la CUENTA (usuarios.id) según su token de sesión; sin sesión = undefined. Nunca se manda al rival */
   accountId?: string;
 }
@@ -290,6 +292,40 @@ export class RoomManager {
       room.result = { winner: role === 'host' ? 'guest' : 'host', reason, games: this.gamesOf(room) };
     }
     return { room, opponent, wasPlaying: true };
+  }
+
+  /**
+   * (18-12-2026, usuario) 2v2: venció la espera (MATE_WAIT_MS) y alguien no cargó el partido: se empieza con los que sí. Los que faltan quedan
+   * `late` (y ausentes): su personaje lo mueve el host y, cuando carguen, entran en su lugar (lateJoin / rejoin). Si el que falta es el
+   * ANFITRIÓN, el que sí cargó pasa a serlo (`promoted`) y el otro entra después como compañero. null = nadie listo o no es un 2v2 por empezar.
+   */
+  startWithoutLate(roomId: string): { room: Room; late: RoomPlayer[]; promoted: boolean } | null {
+    const room = this.rooms.get(roomId);
+    if (!room || room.mode !== '2v2' || room.status !== 'PLAYING') return null;
+    const ok = (p: RoomPlayer) => p.ready && !p.away && !p.gone;
+    if (!room.players.some(ok)) return null;
+    const late = room.players.filter((p) => !ok(p));
+    const promoted = late.length > 0 && !ok(room.players[0]);
+    if (promoted) room.players = [room.players[1], room.players[0]];
+    for (const p of late) {
+      p.ready = false;
+      if (p.gone) continue;
+      p.late = true;
+      p.away = true;
+    }
+    return { room, late, promoted };
+  }
+
+  /** (18-12-2026) 2v2: el que llegó tarde (startWithoutLate) ya cargó el partido: recupera su personaje. null = no era uno de esos. */
+  lateJoin(playerId: string): { room: Room; player: RoomPlayer; host: RoomPlayer } | null {
+    const room = this.roomOf(playerId);
+    if (!room || room.mode !== '2v2' || room.status !== 'PLAYING') return null;
+    const player = room.players.find((p) => p.id === playerId);
+    if (!player?.late || player.gone) return null;
+    player.late = false;
+    player.away = false;
+    player.ready = true;
+    return { room, player, host: room.players[0] };
   }
 
   /**

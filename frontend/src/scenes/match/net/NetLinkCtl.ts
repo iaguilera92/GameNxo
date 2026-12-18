@@ -52,7 +52,15 @@ export class NetLinkCtl {
     const intro = () => {
       if (introStarted || aborted || !this.m.scene.isActive()) return;
       introStarted = true;
+      this.netHoldEnd(); // (18-12-2026) 2v2: quita el ESPERANDO JUGADOR
       this.m.releaseCover(); // la pantalla VS se queda hasta AQUÍ: los dos listos, empieza la presentación
+      // (18-12-2026, usuario) 2v2: se empezó sin este teléfono (cargó tarde): entra directo al punto en curso, sin la presentación
+      const late = net.takeLateScore();
+      if (late) {
+        this.m.diag?.log('late-join', { score: `${late.points.host}-${late.points.guest} / ${late.games.host}-${late.games.guest}` });
+        this.netResume(late, true);
+        return;
+      }
       this.m.entranceWalk(); // entrada: los dos llegan caminando a su sitio mientras la cámara se acerca
       playMatchIntro(this.m, footerColor(this.m.ambienteKey), () => {
         this.m.pointsCtl.startPoint();
@@ -153,7 +161,13 @@ export class NetLinkCtl {
       // antes de la salida (aún en la entrada) solo se quita el aviso: no hay punto que repetir
       onReconnected: (sc) => (introStarted ? this.netResume(sc) : this.netHoldEnd()),
       onOpponentAway: () => this.netHold(this.m.net2 ? 'ANFITRIÓN RECONECTANDO…' : 'RIVAL RECONECTANDO…'),
-      onMateAway: (gone) => this.m.net2Ctl.net2MateAway(gone),
+      onMateAway: (gone, late) => this.m.net2Ctl.net2MateAway(gone, late),
+      // (18-12-2026, usuario) 2v2: el otro humano no carga: se ve quién falta (el servidor empieza sin él a los pocos segundos)
+      onMateWait: (mw) => {
+        if (introStarted || aborted) return;
+        this.m.releaseCover();
+        this.netHold('ESPERANDO JUGADOR', `${mw.names.join(', ')} ${mw.names.length > 1 ? 'tienen' : 'tiene'} problemas para conectarse`);
+      },
       onMateBack: (sc) => this.m.net2Ctl.net2MateBack(sc),
       onPromoted: (sc) => this.m.net2Ctl.net2Promoted(sc),
       onOpponentBack: (sc) => (introStarted ? this.netResume(sc) : this.netHoldEnd()),
@@ -243,7 +257,7 @@ export class NetLinkCtl {
    * límite del servidor (guard.ts, state 70/s).
    */
   private netDense(now: number): boolean {
-    if (this.m.net2) return false;
+    // (18-12-2026, log 2v2 "poca fluidez") también en el 2v2: antes solo 1v1 y ahí llegaban 4-15 estados por segundo (server: LIMITS.state subió)
     if (this.m.charging || now - this.hitSentAt < NET_DENSE_AFTER_HIT_MS) return true;
     const ph = this.m.phase;
     if (ph !== 'rally' && ph !== 'toss') return false;
@@ -282,7 +296,7 @@ export class NetLinkCtl {
    * RECONEXIÓN: el partido se congela (física, relojes y controles) con un aviso en el centro mientras este teléfono
    * o el rival vuelve a conectarse. Lo termina netResume (volvió) o el fin del partido.
    */
-  netHold(text: string) {
+  netHold(text: string, subText = 'El partido sigue al volver la conexión') {
     if (this.m.phase === 'over') return;
     this.m.chargeCtl.stopCharge();
     this.m.joy.release();
@@ -301,7 +315,7 @@ export class NetLinkCtl {
     g.fillStyle(0x02060f, 0.82).fillRoundedRect(-230, -70, 460, 140, 22);
     g.lineStyle(3, 0xffc42e, 0.9).strokeRoundedRect(-230, -70, 460, 140, 22);
     const title = this.m.add.text(0, -18, text, { fontFamily: '"Lilita One", "Arial Black", sans-serif', fontSize: '34px', color: '#ffd23f', stroke: '#0a1638', strokeThickness: 6 }).setOrigin(0.5);
-    const sub = this.m.add.text(0, 30, 'El partido sigue al volver la conexión', { fontFamily: '"Lilita One", "Arial Black", sans-serif', fontSize: '18px', color: '#cfe0ff' }).setOrigin(0.5);
+    const sub = this.m.add.text(0, 30, subText, { fontFamily: '"Lilita One", "Arial Black", sans-serif', fontSize: '18px', color: '#cfe0ff', align: 'center', wordWrap: { width: 420 } }).setOrigin(0.5);
     c.add([g, title, sub]);
     c.setScale(0.8).setAlpha(0);
     this.m.tweens.add({ targets: c, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
@@ -329,7 +343,7 @@ export class NetLinkCtl {
    * Volvió la conexión (de este teléfono o del rival): marcador OFICIAL del servidor y se REJUEGA el punto en curso
    * desde el saque (los dos teléfonos hacen lo mismo, así quedan iguales aunque se perdiera algún mensaje).
    */
-  netResume(sc: ScoreMsg) {
+  netResume(sc: ScoreMsg, quiet = false) {
     this.netHoldEnd();
     if (this.m.phase === 'over' || !this.m.net) return;
     const host = this.m.net.role === 'host' || this.m.net2; // 2v2: el marcador oficial es del equipo humano (host)
@@ -345,7 +359,7 @@ export class NetLinkCtl {
     this.m.duelCtl.duelAbort('resume'); // un duelo a medias tampoco
     this.m.legendCtl.legendCancel(); // la ULTI LEGENDARIA a medias tampoco
     if (this.m.cine.active) this.m.cine.cancel(); // una cinemática a medias no sigue en el punto repetido
-    this.m.sideNotice('Se repite el punto', 0xff9a1f, 1300);
+    if (!quiet) this.m.sideNotice('Se repite el punto', 0xff9a1f, 1300);
     this.m.state.setPhase('pointover', 'netResume');
     this.m.pointsCtl.startPoint();
   }

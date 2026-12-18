@@ -7,7 +7,7 @@
  * todavía se esté viendo la pantalla VS. Si algo llega antes de que la escena del partido se conecte (attach),
  * queda guardado y se le entrega al conectarse: no se pierde ningún aviso entre escenas.
  */
-import { EV, type ActionMsg, type GameMode, type HitMsg, type OverMsg, type OpponentLeftMsg, type PlayerProfile, type PointMsg, type ResumedMsg, type Role, type ScoreMsg, type StateMsg } from './protocol';
+import { EV, type ActionMsg, type GameMode, type HitMsg, type MateWaitMsg, type OverMsg, type OpponentLeftMsg, type PlayerProfile, type PointMsg, type ResumedMsg, type Role, type ScoreMsg, type StartMsg, type StateMsg } from './protocol';
 import { connect, type NetTransport } from './NetClient';
 
 /** RECONEXIÓN: tiempo máximo intentando volver al partido (el servidor guarda el sitio RECONNECT_GRACE_MS = 15 s) */
@@ -38,7 +38,9 @@ export interface MatchNetHandlers {
   onOpponentAway?(): void;
   onOpponentBack?(score: ScoreMsg): void;
   /** 2v2: el compañero se cortó o se rindió (gone): un bot juega por él / volvió y recupera su personaje */
-  onMateAway?(gone: boolean): void;
+  onMateAway?(gone: boolean, late?: boolean): void;
+  /** (18-12-2026) 2v2: el otro humano aún no carga el partido (se espera `ms` y se empieza sin él) */
+  onMateWait?(m: MateWaitMsg): void;
   onMateBack?(score: ScoreMsg): void;
   /** (19-11-2026) 2v2: se fue el anfitrión y este teléfono pasa a ser el anfitrión (marcador oficial) */
   onPromoted?(score: ScoreMsg): void;
@@ -66,6 +68,13 @@ export class MatchNet {
   private endListeners = new Set<(e: NetEnd) => void>();
   /** el servidor ya dio la salida (START) */
   started = false;
+  /** (18-12-2026) 2v2: se empezó sin este teléfono (cargó tarde): marcador oficial con el que entra al punto en curso (takeLateScore) */
+  private lateScore: ScoreMsg | null = null;
+  takeLateScore(): ScoreMsg | null {
+    const sc = this.lateScore;
+    this.lateScore = null;
+    return sc;
+  }
   /** la sesión terminó (fin oficial, abandono o desconexión); null = sigue */
   ended: NetEnd | null = null;
   private endDelivered = false;
@@ -97,16 +106,20 @@ export class MatchNet {
       this.transport.on(ev, f);
       this.early.push([ev, f]);
     };
-    on(EV.START, () => {
+    on<StartMsg>(EV.START, (m) => {
       if (this.started) return;
       this.started = true;
+      // (18-12-2026) 2v2: el rol puede cambiar antes de la salida (el anfitrión no cargó) y quien llega tarde trae el marcador
+      if (this.mode === '2v2' && (m?.role === 'host' || m?.role === 'guest')) this.role = m.role;
+      if (m?.score) this.lateScore = m.score;
       this.handlers?.onStart();
     });
     on<OpponentLeftMsg>(EV.OPPONENT_LEFT, (m) => this.end({ kind: 'left', msg: m }));
     on<OverMsg>(EV.OVER, (m) => this.end({ kind: 'over', msg: m }));
     on('disconnect', () => this.onDrop());
     on(EV.OPPONENT_AWAY, () => this.handlers?.onOpponentAway?.());
-    on<{ gone?: boolean }>(EV.MATE_AWAY, (m) => this.handlers?.onMateAway?.(!!m?.gone));
+    on<{ gone?: boolean; late?: boolean }>(EV.MATE_AWAY, (m) => this.handlers?.onMateAway?.(!!m?.gone, !!m?.late));
+    on<MateWaitMsg>(EV.MATE_WAIT, (m) => this.handlers?.onMateWait?.(m));
     // quien vuelve puede ser una app nueva (su contador de estados empieza de 0): se olvida el último recibido
     on<ScoreMsg>(EV.MATE_BACK, (s) => (this.stateSeqIn.fill(-1), this.handlers?.onMateBack?.(s)));
     on<ScoreMsg>(EV.OPPONENT_BACK, (s) => (this.stateSeqIn.fill(-1), this.handlers?.onOpponentBack?.(s)));

@@ -631,6 +631,15 @@ export function ensureBallAnims(scene: Phaser.Scene) {
   }
 }
 
+/** (18-12-2026) Solo la bola (y su rastro) de UN poder: la tarjeta de la ULTI equipada en PERSONALIZAR (lo demás se carga después). */
+export function queueInfernoBallFor(load: Phaser.Loader.LoaderPlugin, el: InfernoElement) {
+  const art = ballArtOf(el);
+  if (!art) return;
+  const size = { frameWidth: art.cell, frameHeight: art.cellH ?? art.cell };
+  if (!load.scene.textures.exists(art.key)) load.spritesheet(art.key, art.file, size);
+  if (art.trail && !load.scene.textures.exists(art.trail.key)) load.spritesheet(art.trail.key, art.trail.file, size);
+}
+
 /** Encola las hojas de las bolas (y de sus rastros) que aún no están cargadas. */
 export function queueInfernoArt(load: Phaser.Loader.LoaderPlugin) {
   for (const art of Object.values(BALL_ART) as BallArt[]) {

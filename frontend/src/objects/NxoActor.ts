@@ -1073,7 +1073,9 @@ export class NxoActor {
       this.flip(this.runDir > 0);
       return;
     }
-    const keepsRacketHand = RIGHT_HANDED_WALKS.has(this.id) && (key === this.xk('walk') || key === this.xk(WALK_INTRO));
+    // (18-12-2026, usuario: "ZAC en el 2v2 venía de la derecha caminando al revés") la caminata de ENTRADA siempre mira hacia donde va: en el 2v2
+    // uno de cada lado entra desde la derecha (en el 1v1 todos entraban hacia la derecha y no se notaba). La raqueta en su mano solo en `walk`
+    const keepsRacketHand = RIGHT_HANDED_WALKS.has(this.id) && key === this.xk('walk');
     this.flip(this.runDir < 0 && !keepsRacketHand);
   }
 
@@ -1656,12 +1658,7 @@ export class NxoActor {
     this.sprite.anims.timeScale = SERVE_TOSS_SPEED;
     // P1 tutorial: el rival usa exclusivamente nxo-rival-golpes-5 (`serve.webp`): frame 3 quieto,
     // después frame 4 hasta el contacto y frames 5-8 al golpear/caer. Nunca mezclarlo con `serve-toss`.
-    if (!tutorialRival && this.v2 && this.xr('serve-toss') && !this.P.noToss && this.P.ownToss !== false) {
-      // hojas nuevas: lanzamiento propio (brazo sube, raqueta atrÃ¡s); queda en su Ãºltimo frame hasta soltar
-      this.tossing = true;
-      this.playClip(this.xk('serve-toss'));
-      return;
-    }
+    // (18-12-2026) ya no hay clip `serve-toss` (el usuario borró sus hojas: 404 en la web): ningún personaje tiene lanzamiento propio
     this.tossing = false;
     if (tutorialRival && riseS && riseS > 0) {
       // (cambio 827-828, usuario) rival del tutorial: saque NORMAL desde el frame 1 a su ritmo; en el frame 2 suelta la pelota (onRelease) y el

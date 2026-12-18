@@ -80,12 +80,12 @@ const SETS: Record<string, WalkSet> = {
        * (17-12-2026) El arte nuevo de ambiente-1-2v2 conserva el paseo en la franja superior del parque, justo detrás del muro.
        * El valor anterior pertenecía al lienzo antiguo y dejaba los paseantes fuera del encuadre.
        */
-      feetY: 690, // Paseo superior detrás del muro en el lienzo lógico de 1016 px.
+      feetY: 816, // Camino horizontal abierto del nuevo parque, sobre la cancha.
       /** tramo que recorren: de fuera de la imagen por un lado a fuera por el otro (sin desaparecer) */
       x0: -40,
       x1: 814,
       /** alto de un adulto en px de la imagen (las bancas miden ~45) */
-      adultH: 57,
+      adultH: 55,
     },
     walkers: [
       // (22-11-2026, usuario) hoja nueva de 8 cuadros por fila
@@ -93,6 +93,18 @@ const SETS: Record<string, WalkSet> = {
       { speed: 28, fps: 8 }, // abuelo en silla de ruedas
       { speed: 66, fps: 13 }, // chica trotando
       { speed: 56, fps: 10 }, // niña en patines
+    ],
+  },
+  'ambiente-1-2v2-claro': {
+    key: 'park-walkers-claro',
+    meta: PARK,
+    // El nuevo mapa no tiene muro: los paseantes cruzan el camino horizontal abierto.
+    path: { feetY: 816, x0: -40, x1: 814, adultH: 55 },
+    walkers: [
+      { speed: 22, fps: 7 },
+      { speed: 28, fps: 8 },
+      { speed: 66, fps: 13 },
+      { speed: 56, fps: 10 },
     ],
   },
   'ambiente-4': {

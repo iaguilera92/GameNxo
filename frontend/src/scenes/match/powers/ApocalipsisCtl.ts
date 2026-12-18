@@ -43,8 +43,8 @@ export class ApocalipsisCtl {
    * cielo (el swing de la ULTI, que se queda en el cuadro 8 de ulti-1) y empieza el dibujo. La pelota real no se ve hasta que sale el globo.
    */
   apocStart(run: LegendRun) {
-    const A = run.att === 'player' ? this.m.player : this.m.bot;
-    const V = run.att === 'player' ? this.m.bot : this.m.player;
+    const A = run.A;
+    const V = run.V;
     this.m.fire.clear();
     this.m.shot.setInfernoFlight(false);
     this.m.ball.quietFx = false;
@@ -130,8 +130,8 @@ export class ApocalipsisCtl {
   tickApocalipsis(run: LegendRun, dtMs: number) {
     const plan = run.plan;
     const AP = APOCALIPSIS;
-    const A = run.att === 'player' ? this.m.player : this.m.bot;
-    const V = run.att === 'player' ? this.m.bot : this.m.player;
+    const A = run.A;
+    const V = run.V;
     const [lob, fin] = plan.shots;
     // cámara lenta justo antes del contacto (el reloj del guion avanza menos)
     if (run.t > fin.t0 - AP.slowMs && run.t - dtMs < fin.t0) run.t -= dtMs * (1 - AP.slowK);

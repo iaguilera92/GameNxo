@@ -399,6 +399,7 @@ export class AbilityButton extends Phaser.GameObjects.Container {
     const ADD = Phaser.BlendModes.ADD;
     const key = ensureEvoTongue(sc);
     const back = sc.add.container(0, 0);
+    this.evoBack = back; // (18-12-2026, usuario) sin guardarlos, al usar la evolución el fuego y el aro seguían en el botón
     this.addAt(back, this.getIndex(this.face));
     const N = 14;
     for (let i = 0; i < N; i++) {
@@ -411,6 +412,7 @@ export class AbilityButton extends Phaser.GameObjects.Container {
     }
     back.add(sc.add.circle(0, 0, R - 2, 0x2a0a66, 1).setStrokeStyle(3, 0x5a2bc4, 1));
     const front = sc.add.container(0, 0);
+    this.evoFront = front;
     this.addAt(front, this.getIndex(this.face) + 1);
     const ring = sc.add.circle(0, 0, this.radius + 7).setStrokeStyle(4, 0xc9a0ff, 0.95).setBlendMode(ADD);
     const star = sc.add.star(this.radius * 0.5, -this.radius * 0.55, 4, 1.4, this.radius * 0.36, 0xffffff, 1).setBlendMode(ADD).setAlpha(0);

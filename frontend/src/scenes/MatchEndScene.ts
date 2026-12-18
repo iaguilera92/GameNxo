@@ -1119,6 +1119,44 @@ export class MatchEndScene extends Phaser.Scene {
       this.tweens.add({ targets: fly, y: sl.y - 10, scale: 1.2, duration: 420, ease: 'Back.easeOut' });
       this.tweens.add({ targets: fly, alpha: 0, y: sl.y - 50, delay: 520, duration: 380, onComplete: () => fly.destroy() });
       sfx(this, 'equipar', 0.6);
+      likeBoost(sl);
+    };
+    /** (17-12-2026, usuario) EXP que "recibe" quien recibe un ME GUSTA. Por ahora SOLO se muestra: el pago real de esa EXP queda pendiente (hay que decidirlo en el servidor). */
+    const LIKE_EXP = 3;
+    /**
+     * Quien recibe un ME GUSTA: sale "+3 EXP" sobre su personaje y este brilla un poco (el mismo resplandor verde del ganador), como un premio por ayudar.
+     * PENDIENTE (usuario, hará el sprite con Codex): después del brillo, el personaje cambia a su sprite de "me gusta" (aquí iría ese cambio).
+     */
+    const likeBoost = (sl: { bc: Phaser.GameObjects.Container; x: number }) => {
+      const glowKey = 'end-soft-glow';
+      if (!this.textures.exists(glowKey)) {
+        const gt = this.textures.createCanvas(glowKey, 256, 256);
+        const gx = gt?.getContext();
+        if (gt && gx) {
+          const rg = gx.createRadialGradient(128, 128, 0, 128, 128, 128);
+          rg.addColorStop(0, 'rgba(200,255,210,0.95)');
+          rg.addColorStop(0.3, 'rgba(120,255,160,0.6)');
+          rg.addColorStop(0.65, 'rgba(60,220,110,0.2)');
+          rg.addColorStop(1, 'rgba(40,200,90,0)');
+          gx.fillStyle = rg;
+          gx.fillRect(0, 0, 256, 256);
+          gt.refresh();
+        }
+      }
+      const gw = Math.min(Math.max(maxW * 1.7, bodyPx * 1.1), bw / 2 - 8);
+      const gh = Math.min(bodyPx * 1.55, bh - 14);
+      const gy = Math.min(feetY - bodyPx * 0.5, bh / 2 - gh / 2 - 6); // sin salir por abajo de la card
+      if (this.textures.exists(glowKey)) {
+        const glow = this.add.image(sl.x, gy, glowKey).setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(gw, gh).setAlpha(0);
+        sl.bc.addAt(glow, 2); // sobre el fondo de la card, bajo los personajes
+        this.tweens.add({ targets: glow, alpha: 0.8, duration: 260, yoyo: true, hold: 900, ease: 'Sine.easeInOut', onComplete: () => glow.destroy() });
+      }
+      const exp = this.add.text(sl.x, feetY - bodyPx * 0.85, `+${LIKE_EXP} EXP`, { fontFamily: FONT, fontSize: '24px', color: '#8fe3ff', stroke: '#0a1638', strokeThickness: 5 })
+        .setOrigin(0.5).setScale(0.4).setAlpha(0);
+      sl.bc.add(exp);
+      this.tweens.add({ targets: exp, alpha: 1, scale: 1, duration: 260, ease: 'Back.easeOut' });
+      this.tweens.add({ targets: exp, y: exp.y - 34, alpha: 0, delay: 900, duration: 600, onComplete: () => exp.destroy() });
+      sfx(this, 'recolectar-exp', 0.5);
     };
     const giveLike = (to: string) => {
       if (likeGiven || !LK) return;
@@ -1377,10 +1415,11 @@ export class MatchEndScene extends Phaser.Scene {
       // Se mantiene el VS en el centro durante todo el traspaso.
       // (09-12-2026, usuario) el VS se corre hacia el lado de la card que se achica (la verde gana espacio) y siempre queda a media distancia entre los bordes interiores de las dos cards
       const vsMid = (sLeft: number, sRight: number) => (lx + (bw / 2) * sLeft + (rx - (bw / 2) * sRight)) / 2;
-      if (animateWinner) {
-        this.tweens.add({ targets: to.bc, scale: 1.06, duration: 320, ease: 'Back.easeOut' });
-        this.tweens.add({ targets: from.bc, scale: 0.9, duration: 320, ease: 'Cubic.easeOut' });
-        this.tweens.add({ targets: vs, x: won ? vsMid(1.06, 0.9) : vsMid(0.9, 1.06), duration: 320, ease: 'Cubic.easeOut' });
+      /**
+       * (17-12-2026, usuario) BRILLO DEL GANADOR: el borde que late DENTRO de su card verde y un resplandor suave detrás de cada personaje ganador. Antes solo
+       * en el 1v1; ahora también en el 2v2 (allí se enciende cuando las cards se ponen verdes, al terminar de pasar las monedas).
+       */
+      const winnerGlow = () => {
         // (09-12-2026, usuario) los efectos del ganador NO salen de la card verde: sin el óvalo de luz de fuera; el borde que late queda DENTRO de la card
         const backGlow = this.add.graphics().setDepth(-0.9).setBlendMode(Phaser.BlendModes.ADD);
         const paintGlow = (alpha: number) => {
@@ -1416,6 +1455,12 @@ export class MatchEndScene extends Phaser.Scene {
           to.bc.addAt(playerGlow, Math.max(0, to.bc.list.indexOf(to.g)) + 1);
           this.tweens.add({ targets: playerGlow, alpha: { from: 0.4, to: 0.85 }, scaleX: { from: gsx * 0.94, to: gsx * 1.06 }, scaleY: { from: gsy * 0.94, to: gsy * 1.06 }, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         });
+      };
+      if (animateWinner) {
+        this.tweens.add({ targets: to.bc, scale: 1.06, duration: 320, ease: 'Back.easeOut' });
+        this.tweens.add({ targets: from.bc, scale: 0.9, duration: 320, ease: 'Cubic.easeOut' });
+        this.tweens.add({ targets: vs, x: won ? vsMid(1.06, 0.9) : vsMid(0.9, 1.06), duration: 320, ease: 'Cubic.easeOut' });
+        winnerGlow();
       }
       // monedas que vuelan de un cuadro al otro: un chorro de ~70 durante 3 s (lo que dura el sonido), llegando una tras otra
       sfx(this, 'recolectar-monedas');
@@ -1556,6 +1601,7 @@ export class MatchEndScene extends Phaser.Scene {
           // ganador en VERDE (ganó las monedas) y perdedor en ROJO suave
           if (!two && !r.demo && won) this.coinCard?.countTo(r.pot); // (09-12-2026) la card MONEDAS de arriba muestra el total ganado
           to.g.setTexture(boxTex('win')); // verde: ganó las monedas
+          if (two) winnerGlow(); // (17-12-2026, usuario) 2v2: el mismo brillo del ganador que en el 1v1 (borde y resplandor tras cada personaje)
           to.val.setColor('#ffffff'); // (21-11-2026, usuario) las cifras de monedas, siempre en blanco
           from.g.setTexture(boxTex('lose')); // rojo vino tinto: las perdió
           from.val.setColor('#ffffff');

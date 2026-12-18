@@ -68,6 +68,10 @@ export class DefensiveEvoCtl {
     const e = Object.entries(this.uses).filter(([, n]) => n > 0);
     return e.length ? Object.fromEntries(e.map(([k, n]) => [k, Math.min(n, DEF_EVO.matchUseCap)])) : undefined;
   }
+  /** (18-12-2026) la evolución está lista (para el LOG del DEFENSIVO) */
+  get evoReady() {
+    return this.ready;
+  }
   private enabled() {
     return !this.m.net2;
   }
@@ -80,6 +84,7 @@ export class DefensiveEvoCtl {
       // devolución no llegaba a takeCharge). La carga espera su devolución (takeCharge) y, si el punto termina sin ella, resetPoint la descarta.
       this.spent = true;
       this.m.dashBtn.setEvoReady(false);
+      this.m.diag?.log('def-evo-use', { id }); // (18-12-2026) LOG
       return;
     }
     if (!this.enabled() || !defEvoActive(getPlayer(), id) || this.ready) return;
@@ -100,6 +105,7 @@ export class DefensiveEvoCtl {
     this.pending = false;
     this.ready = true;
     this.m.dashBtn.setEvoReady(true);
+    this.m.diag?.log('def-evo-ready', { id: getProfile().defensive }); // (18-12-2026) LOG
     sfx(this.m, 'power-up', 0.6);
     try {
       navigator.vibrate?.([40, 30, 80]);
@@ -114,11 +120,13 @@ export class DefensiveEvoCtl {
     this.spent = false;
     this.chain = 0;
     this.m.dashBtn.setEvoReady(false);
+    this.m.diag?.log('def-evo-return', { id: getProfile().defensive }); // (18-12-2026) LOG: la devolución evolucionada salió
     return true;
   }
   /** Al empezar un punto: la evolución que se usó (el botón ya volvió a lo normal) y no llegó a devolver se descarta; vuelve a contar 4. */
   resetPoint() {
     if (!this.spent) return;
+    this.m.diag?.log('def-evo-lost', { id: getProfile().defensive }); // (18-12-2026) LOG: se usó y no llegó a devolver
     this.spent = false;
     this.ready = false;
     this.chain = 0;

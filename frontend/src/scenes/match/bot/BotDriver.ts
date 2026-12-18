@@ -352,7 +352,8 @@ export class BotDriver {
     }
     // (17-12-2026, usuario) la devolución de su DEFENSIVO nunca va a la red: si el golpe aplanado (estirado como mucho BOT_LOB_MAX_STRETCH) no
     // pasa la cinta (pelota baja cerca de la red), se apunta sin ese tope: aimShot alarga el vuelo hasta pasarla
-    if (this.m.brain.dashBall && !botCombo && !clearsNet(s)) aimShot(s, shot.tx, shot.ty, shotSpeed, Math.max(margin, 18));
+    // (18-12-2026, usuario) su ESPECIAL / ULTI tampoco va a la red (la falta de la DESCONCENTRACIÓN se pone después, en recordHit)
+    if ((this.m.brain.dashBall || power) && !botCombo && !clearsNet(s)) aimShot(s, shot.tx, shot.ty, shotSpeed, Math.max(margin, 18));
     if (botCombo === 'strength') this.m.flattenShot(s, shot.tx, shot.ty, shotSpeed, margin);
     if (botCombo === 'spin') applyComboSpin(s, { x: shot.tx, y: shot.ty }, COMBO.effectiveness(0));
     if ((botCombo || power) && shot.kind !== 'lob' && shot.kind !== 'drop') this.m.oneBounce(s, shot.tx); // (usuario) un solo bote, también el rival

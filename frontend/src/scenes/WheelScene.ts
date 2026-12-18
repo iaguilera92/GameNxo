@@ -741,12 +741,17 @@ export class WheelScene extends Phaser.Scene {
    */
   private showTierAmounts(tier: WheelTier, animate: boolean) {
     const col = tier === 'legendary' ? '#ffc27a' : tier === 'epic' ? '#e4c8ff' : tier === 'gold' ? '#ffe36b' : '#ffffff';
+    // (18-12-2026, usuario: "la ruleta legendaria decía 8 de dinero y recibí 60") la ruleta de AYUDA cae en el sector de dinero con el monto que
+    // falta para el especial: ese sector muestra el premio REAL (el mismo que se entrega), no el 5 del sector con el bonus
+    const sp = wheelSpin(this.index, this.bonus);
+    const won = this.res ?? (sp?.reward && sp.slot ? { slot: slotById(sp.slot), reward: sp.reward } : null);
+    const help = won?.slot && won.reward.kind === 'cash' && isCashHelpSpin(sp) ? { slot: won.slot.id, amount: won.reward.amount } : null;
     for (const a of this.amounts) {
       const p = a.slot.prize;
       if (p.kind !== 'coins' && p.kind !== 'xp' && p.kind !== 'cash') continue;
       const base = p.amount;
       const sr = scaleReward({ kind: p.kind, amount: base }, tier);
-      const now = 'amount' in sr ? sr.amount : base;
+      const now = help && a.slot.id === help.slot ? help.amount : 'amount' in sr ? sr.amount : base;
       const t = a.label;
       if (!t.active) continue;
       t.setText(String(now)).setColor(tier === 'normal' ? '#ffffff' : col).setScale(1);

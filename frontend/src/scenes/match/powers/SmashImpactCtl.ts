@@ -103,9 +103,18 @@ export class SmashImpactCtl {
     if (this.m.remateFall || (this.m.remateCine && !this.m.bot.racket)) return false;
     const guided = this.m.tut.specialPress(); // niveles 4, 5 y 8: el guion decide el ESPECIAL
     if (guided !== null) return guided;
-    if (this.m.paused || this.m.cineLock || this.m.duel || this.m.phase === 'over' || this.m.phase === 'intro' || this.m.phase === 'pointover' || this.smashArmed || !this.m.chargeCtl.unlocked('special')) return false; // ni con el punto terminado
-    if (this.m.player.racket) return this.m.racketCtl.noRacketHint();
-    if (this.m.serveLock) return this.m.serveFlow.serveLockHint();
+    // (18-12-2026, usuario) LOG: el ESPECIAL pedido que no se armó (y por qué)
+    const fail = (why: string) => {
+      if (why !== 'armed') this.m.diag?.log('special-fail', { why, phase: this.m.phase });
+      return false;
+    };
+    if (this.m.paused || this.m.cineLock || this.m.duel) return fail('busy');
+    if (this.m.phase === 'over' || this.m.phase === 'intro' || this.m.phase === 'pointover') return fail(`phase-${this.m.phase}`); // ni con el punto terminado
+    if (this.smashArmed) return fail('armed');
+    if (!this.m.chargeCtl.unlocked('special')) return fail('locked');
+    if (this.m.player.racket) return (fail('no-racket'), this.m.racketCtl.noRacketHint());
+    if (this.m.serveLock) return (fail('serve'), this.m.serveFlow.serveLockHint());
+    this.m.diag?.log('special-armed', { phase: this.m.phase });
     // REMATE en el aire contra un rival SIN RAQUETA (ULTI recibida): el ESPECIAL cancela el salto. Baja enseguida y el
     // golpe sale como ESPECIAL (no remate), la única forma de mandarlo ¡A LAS ESTRELLAS! con un globo en el círculo
     if (this.m.remateCine && this.m.bot.racket) this.m.remateCtl.cancelRemateForSmash();

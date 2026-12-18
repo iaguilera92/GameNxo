@@ -51,6 +51,9 @@ export const EV = {
   MATE_AWAY: 'game:mate-away',
   /** 2v2: el compañero volvió y recupera su personaje */
   MATE_BACK: 'game:mate-back',
+  /** (18-12-2026) 2v2: el otro humano aún no carga el partido (data: MateWaitMsg). A los MATE_WAIT_MS se empieza sin él: su personaje lo mueve el host
+   * y, cuando carga, entra en su lugar (START con role y score) */
+  MATE_WAIT: 'game:mate-wait',
   /** (19-11-2026) 2v2: se fue el ANFITRIÓN y este teléfono PASA A SER el anfitrión (simula a los bots y juzga los puntos; data: ScoreMsg) */
   PROMOTED: 'game:promoted',
   /** reconexión aceptada (data: ResumedMsg) */
@@ -131,6 +134,19 @@ export interface ResumeRequest {
 }
 
 /** Reconexión aceptada: marcador oficial (se rejuega el punto en curso desde él). */
+/** (18-12-2026) 2v2: quiénes faltan por cargar y cuánto se espera antes de empezar sin ellos */
+export interface MateWaitMsg {
+  names: string[];
+  ms: number;
+}
+
+/** salida del partido. (18-12-2026) 2v2: `role` = el rol que queda (cambia si el host no llegó a cargar); `score` = llegó tarde, entra al punto en curso */
+export interface StartMsg {
+  roomId: string;
+  role?: Role;
+  score?: ScoreMsg;
+}
+
 export interface ResumedMsg {
   score: ScoreMsg;
   /** (14-12-2026) el partido ya tuvo la salida (START). false = volvió durante la pantalla VS o la carga: aún no empieza */

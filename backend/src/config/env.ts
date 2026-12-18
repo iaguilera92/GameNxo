@@ -47,6 +47,8 @@ export const CONFIG = {
   /** espera máxima a que los dos clientes carguen el partido antes de empezar igualmente */
   // La pantalla VS puede cargar sprites/ambientes antes de entrar a MatchScene; no iniciar por timeout mientras un teléfono sigue cargando.
   readyTimeoutMs: num(process.env.READY_TIMEOUT_MS, 30_000),
+  /** (18-12-2026, usuario) 2v2: espera a que el otro humano cargue el partido; después se empieza sin él (lo mueve el host) y entra al cargar */
+  mateWaitMs: num(process.env.MATE_WAIT_MS, 5000),
   /** RECONEXIÓN: tiempo que se guarda el sitio de un jugador que se cortó en pleno partido (0 = pierde al instante) */
   reconnectGraceMs: num(process.env.RECONNECT_GRACE_MS, 15000),
   /** duración máxima de un partido en curso (después se cierra la sala por tiempo: gana quien vaya arriba) */

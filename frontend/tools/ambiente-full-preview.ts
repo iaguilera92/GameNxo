@@ -12,6 +12,7 @@ import { VIEW, project } from '../src/view/projection';
 import { NetView } from '../src/fx/NetView';
 import { AMBIENTES, drawCourtView, queueAmbiente } from '../src/view/CourtView';
 import { queueSpectators, startSpectators } from '../src/fx/spectators';
+import { queueWalkers, startWalkers } from '../src/fx/parkWalkers';
 import { AmbientClock } from '../src/fx/ambientClock';
 import { Character, playerLook } from '../src/objects/Character';
 import { queueNxoSpriteLoads, registerNxoAnims, sheetsOf } from '../src/objects/NxoActor';
@@ -37,6 +38,7 @@ class Preview extends Phaser.Scene {
   preload() {
     queueAmbiente(this.load, AMB);
     queueSpectators(this.load, AMB);
+    queueWalkers(this.load, AMB);
     queueNxoSpriteLoads(this.load, sheetsOf([[PJ, 'back'], [RIVAL, 'front']]));
   }
   private actors: { ch: Character; a: PoseActor; rival: boolean }[] = [];
@@ -87,6 +89,7 @@ class Preview extends Phaser.Scene {
     const P = (x: number, y: number, z = 0) => { const p = project(x, y, z); return new Phaser.Math.Vector2(p.sx, p.sy); };
     new NetView(this, P, NET_X, COURT.top - ALLEY - NET_OVERHANG, COURT.bottom + ALLEY + NET_OVERHANG, NET_HEIGHT, P(NET_X, (COURT.top + COURT.bottom) / 2).y);
     startSpectators(this, AMB, drawn.img, new AmbientClock(this.time));
+    startWalkers(this, AMB, drawn.img, new AmbientClock(this.time));
     registerNxoAnims(this);
     const mk = (skin: string, view: 'back' | 'front', x: number, rival: boolean) => {
       const ch = new Character(this, 0, 0, playerLook(skin), view, { inMatch: true });

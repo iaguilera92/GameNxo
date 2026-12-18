@@ -50,7 +50,6 @@ import { SmashCinematic, spritesIn } from '../fx/SmashCinematic';
 import { type SmashPower } from '../domain/smashPowers';
 import { InfernoDrive } from '../logic/InfernoDrive';
 import { GhostTrail, InfernoFire } from '../fx/InfernoFx';
-import { isLegendaryInferno } from '../domain/infernoPowers';
 import { EnergyCineFx, type EnergyFocus } from '../fx/energyBallCine';
 import { EnergyImpactFx } from '../fx/energyBallFx';
 import { type BotKit, botKitFor } from '../ai/botKit';
@@ -1260,7 +1259,7 @@ export class MatchScene extends Phaser.Scene {
         this.comboTapAt = 0;
         if (this.comboCtl.comboTap(pointer)) return;
       } else this.comboTapAt = now;
-    } else this.comboTapAt = 0;
+    } else this.comboTapAt = this.comboCtl.comboTapMiss(); // (18-12-2026) LOG si la barra estaba llena y no se pudo
     this.chargeCtl.toggleCharge(eventMs);
   }  moveComboGesture(pointer: Phaser.Input.Pointer) {
     const gesture = this.comboPause?.gesture;
@@ -1441,18 +1440,6 @@ export class MatchScene extends Phaser.Scene {
   net2MateEl: SmashPower = 'fire';
 
   /** SMASH: la pelota se prende fuego; el siguiente golpe es una bola de fuego. */
-  /**
-   * 2v2 ONLINE: ESPECIAL y ULTIS normales congelan los 4 personajes en los dos teléfonos (net2ApplyAction, como el 1v1). La ULTI LEGENDARIA
-   * (BOLA DE ENERGÍA, HURACÁN) aún no: su peloteo automático tiene al rival como víctima y no está adaptado a 2 rivales.
-   */
-  net2NoCine(): boolean {
-    // solo la ULTI LEGENDARIA (peloteo automático con semilla): el ESPECIAL y las ULTIS normales ya se sincronizan (net2ApplyAction)
-    if (!this.net2 || !isLegendaryInferno(getProfile().inferno)) return false;
-    const h = this.headPos(this.player);
-    this.popText(h.x, h.y, 'ULTI LEGENDARIA: aún no en 2v2 online', '#cfe0ff', 22);
-    return true;
-  }
-
   /**
    * Look del rival (el personaje que se ve al frente): en red el de SU personaje (opponent.skin; respaldo: rivalLook),
    * contra el BOT el otro personaje del catálogo. Sprite y mirada del INFERNO salen de aquí para que coincidan siempre.

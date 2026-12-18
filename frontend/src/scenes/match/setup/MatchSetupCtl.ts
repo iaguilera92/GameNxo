@@ -641,7 +641,7 @@ export class MatchSetupCtl {
     queueMascotaPatitas(this.m.load, rivalPet);
     queueMascotaReacciones(this.m.load, rivalPet);
     const ally = this.m.net2 ? this.m.net?.opponent.skin : this.m.duo?.ally ?? this.m.rivalSkin();
-    queueNxoSpriteLoads(this.m.load, sheetsOf([[me, 'back'], [me, 'front'], [this.m.rivalSkin(), 'front'], [this.m.vsOpp?.skin, 'front'], ...(this.m.doubles ? [[ally, 'back'], [this.m.rival2Skin(), 'front']] as [string | undefined, 'back' | 'front'][] : [])]));
+    queueNxoSpriteLoads(this.m.load, sheetsOf([[me, 'back'], [me, 'front'], [this.m.rivalSkin(), 'front'], [this.m.vsOpp?.skin, 'front'], ...(this.m.doubles ? [[ally, 'back'], [ally, 'front'], [this.m.rival2Skin(), 'front']] as [string | undefined, 'back' | 'front'][] : [])]));
     queueEmoteArt(this.m.load); // miniaturas de 160 px (antes las fuentes de ~1,1 MB cada una)
     // nivel 1: "¡GENIAL!" al tocar cada cuadro (original en _temp/respaldo_oficial/ui/genial.png)
     // SOLO el ambiente de este partido (antes los 5 desde el arranque) y sus figuras

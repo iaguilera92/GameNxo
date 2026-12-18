@@ -114,7 +114,8 @@ export const AMBIENTES: Ambiente[] = [
   // pie y 268 (x 1,2249). Cancha de basalto (court 'volcano') con las líneas de halo naranja. Solo sale en EVENTOS (domain/eventosConfig.ts)
   { key: 'ambiente-evento-1', file: 'ambiente-evento-1-alto-hd.webp', w: 977, h: 1610, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 1.1, fixedScale: true, wallBottomY: 216, wallTopY: 180, fenceTopY: 151, surface: 'hard', court: 'volcano', sky: 0x2b1352, footer: 0x1d1b2b, edges: { top: 0x3a1a62, bottom: 0x1d1b2b }, coversControls: true, only: 'evento' },
   // (14-12-2026) Parque 1-2v2 actualizado: se conserva la proporción vertical del arte entregado.
-  { key: 'ambiente-1-2v2', file: 'ambiente-1-2v2-alto-hd.webp', w: 774, h: 2032, pixelScale: 2, scaleH: 1024, courtDY: 52, zoom: 1.1, fixedScale: true, anchorY: 806, wallBottomY: 806, wallTopY: 704, fenceTopY: 646, surface: 'hard', court: 'green', sky: 0x2a7ba4, footer: 0x0caf36, edges: { top: 0x2e69c7, bottom: 0x02af3a }, coversControls: true, only: '2v2' }, // footer = verde del parque de abajo de la imagen
+  // (18-12-2026) PARQUE 2v2 CLARO aplicado: camino abierto, sin murallas laterales y cancha más abajo del paseo.
+  { key: 'ambiente-1-2v2', file: 'ambiente-1-2v2-claro-alto-hd.png', w: 774, h: 2033, pixelScale: 2, scaleH: 1024, courtDY: 92, zoom: 1.1, fixedScale: true, anchorY: 820, wallBottomY: 820, wallTopY: 820, fenceTopY: 820, surface: 'grass', sky: 0x42aaf2, footer: 0x42b51a, edges: { top: 0x42aaf2, bottom: 0x42b51a }, coversControls: true, only: '2v2' },
   { ...FARM_AMBIENTE, key: 'ambiente-granja-2v2', only: '2v2' },
   { ...FARM_AMBIENTE, key: 'ambiente-granja-1v1' },
 ];

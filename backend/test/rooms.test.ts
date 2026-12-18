@@ -291,3 +291,43 @@ test('sala privada (duelo): solo se une quien trae la misma clave; espera 20 s',
   ft.advance(20000);
   assert.ok(timeouts.includes('D'));
 });
+
+// ---- (18-12-2026) 2v2: uno no carga el partido: se empieza sin él (lo mueve el host) y entra al cargar
+test('2v2: el compañero no carga: se empieza sin él y entra al cargar (lateJoin)', () => {
+  const { rm } = setup();
+  rm.find('A', P('A'), '2v2');
+  rm.find('B', P('B'), '2v2');
+  rm.ready('A');
+  const r = rm.startWithoutLate(rm.roomOf('A')!.id)!;
+  assert.equal(r.promoted, false);
+  assert.deepEqual(r.late.map((p) => p.id), ['B']);
+  assert.equal(r.room.players[1].away, true);
+  assert.equal(rm.lateJoin('A'), null); // el que cargó no es tardío
+  const j = rm.lateJoin('B')!;
+  assert.equal(j.host.id, 'A');
+  assert.equal(j.player.away, false);
+  assert.equal(rm.lateJoin('B'), null); // una sola vez
+});
+
+test('2v2: el ANFITRIÓN no carga: el compañero pasa a anfitrión y el otro entra después como compañero', () => {
+  const { rm } = setup();
+  rm.find('A', P('A'), '2v2');
+  rm.find('B', P('B'), '2v2');
+  rm.ready('B');
+  const r = rm.startWithoutLate(rm.roomOf('B')!.id)!;
+  assert.equal(r.promoted, true);
+  assert.equal(r.room.players[0].id, 'B');
+  assert.equal(rm.roleOf(r.room, 'A'), 'guest');
+  // también puede volver con su clave tras un corte (sigue tardío hasta cargar)
+  const token = r.room.players[1].token;
+  const back = rm.rejoin(r.room.id, token, 'A2')!;
+  assert.equal(back.player.late, true);
+  assert.equal(rm.lateJoin('A2')!.host.id, 'B');
+});
+
+test('2v2: nadie cargó: no se empieza', () => {
+  const { rm } = setup();
+  rm.find('A', P('A'), '2v2');
+  rm.find('B', P('B'), '2v2');
+  assert.equal(rm.startWithoutLate(rm.roomOf('A')!.id), null);
+});

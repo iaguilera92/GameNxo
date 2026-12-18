@@ -98,6 +98,7 @@ export class BallFlightCtl {
       if (remate && remate !== remateAtFrameStart) ballDt = 0;
       // DEFENSIVO: la pelota queda quieta mientras dura su animación (la tuya, o la del rival en red por 'ball-hold')
       if (this.m.userDef.defHeld() || (!this.m.net2 && this.m.phase === 'rally' && performance.now() < this.m.netBallHoldUntil)) ballDt = 0;
+      if (this.m.net2 && this.m.net2Ctl.mateRemating) ballDt = 0; // (18-12-2026) 2v2: tu compañero está en su REMATE (Net2Ctl)
     // ALAS DE FUEGO: la pelota quieta mientras te preparas para saltar
     if (this.m.phase === 'rally' && performance.now() < this.m.prepBallHoldUntil) ballDt = 0;
     if (this.m.userDef.pickupBallHold()) ballDt = 0; // DEFENSIVO pedido mientras recoge la raqueta

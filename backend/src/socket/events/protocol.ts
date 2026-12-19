@@ -167,6 +167,8 @@ export interface StartMsg {
   role?: Role;
   /** (19-12-2026) 2v2: tu puesto (no cambia aunque cambie el rol) */
   seat?: number;
+  /** (19-12-2026) 2v2: puesto del anfitrión (0 salvo que se haya heredado, p. ej. si el creador no cargó a tiempo) */
+  hs?: number;
   score?: ScoreMsg;
 }
 
@@ -342,6 +344,8 @@ export interface ScoreMsg {
   /** marcador oficial (por rol) */
   points: { host: number; guest: number };
   games: { host: number; guest: number };
+  /** (19-12-2026) 2v2: puesto del anfitrión ahora (todos los teléfonos lo necesitan para saber quién saca del equipo A) */
+  hs?: number;
 }
 
 export interface OverMsg {

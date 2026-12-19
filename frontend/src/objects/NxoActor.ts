@@ -2166,7 +2166,9 @@ export class NxoActor {
     const idleKey = spriteKey(frontId, 'idle');
     const fallback = this.scene.textures.exists(idleKey) ? { key: idleKey, frame: 0 } : null;
     const victory = last(spriteKey(frontId, 'victory')) ?? fallback;
-    const defeat = (frontPack ? last(extraKey('defeat', frontPack.key)) : null) ?? fallback;
+    const defeatClip = frontPack ? last(extraKey('defeat', frontPack.key)) : null;
+    const defeat = defeatClip ?? fallback;
+    if (frontId === 'zac-front' && defeatClip) return { victory: defeatClip, defeat: defeatClip };
     return victory && defeat ? { victory, defeat } : null;
   }
 

@@ -29,6 +29,7 @@ import { ENERGY_CINE, ENERGY_MATCH_CINE, ENERGY_MATCH_K, ENERGY_RALLY, attackerA
 import { APOC_CHARGE_PAL, ensureApocalipsisArt } from '../../../fx/apocalipsisCine';
 import { APOCALIPSIS, APOCALIPSIS_MATCH_CINE, planApocalipsis } from '../../../logic/EnergyRally';
 import { HeliRingFx } from '../../../fx/heliRing';
+import { mirrorX, mirrorY } from '../../../net/mirror';
 import { BodyTintFx } from '../../../fx/bodyTintFx';
 import { stunMsFor } from '../../../logic/PowerImpact';
 import { ensureLooseRacket } from '../../../objects/NxoActor';
@@ -132,15 +133,23 @@ export class LegendCtl {
    * bot rival: el mismo guion y la misma semilla que en su teléfono. En el 2v2 nada se espeja; aquí solo se ve (spect). Su golpe real llega
    * durante la cinemática y se aplica al soltarla (netDeferred); el impacto en el bot lo decide el anfitrión con la pelota, como en toda ULTI.
    */
-  net2RemoteLegend(mate: Actor, d: ActionMsg['data']) {
+  net2RemoteLegend(mate: Actor, d: ActionMsg['data'], rival = false) {
     if (this.legend?.att === 'player' && !this.m.net2host) this.legendCancel(); // las dos a la vez: gana la del anfitrión
     if (this.m.cine.active || this.legend || this.m.duel || this.m.phase !== 'rally') return;
     const nums = [d?.x, d?.y, d?.tx, d?.ty, d?.bx, d?.by, d?.seed, d?.vi].map(Number);
-    const V = this.m.rivalActors[nums[7]];
-    if (!nums.every(Number.isFinite) || !V) return;
+    if (!nums.every(Number.isFinite)) return;
+    // (19-12-2026) la de un RIVAL humano (2v2 con 4): `vi` es el índice en SUS rivales = mi equipo por puesto (el menor primero);
+    // sus coordenadas llegan ya espejadas a las mías (MatchNet), y el guion se calcula con las suyas (canónicas) y se espeja, como en el 1v1
+    let V: Actor | null | undefined = this.m.rivalActors[nums[7]];
+    if (rival) {
+      const net = this.m.net;
+      const vs = net ? (net.seat & ~1) + nums[7] : -1;
+      V = !net ? null : vs === net.seat ? this.m.player : this.m.ally;
+    }
+    if (!V) return;
     const [x, y, tx, ty, bx, by, seed] = nums;
     const power = legendPowerOf(d?.power);
-    this.m.ultiCtl.ultiStart('player', V);
+    this.m.ultiCtl.ultiStart(rival ? 'bot' : 'player', V);
     this.m.diag?.log('ulti-remote', { power, vi: nums[7] });
     // los dos en el sitio que tenían en su teléfono (el guion sale de ahí)
     mate.x = x;
@@ -148,14 +157,27 @@ export class LegendCtl {
     this.m.netRemotePowers.netPlaceRemote(mate, x, y, true);
     mate.ch.setMoving(false, 0);
     mate.ch.setCharging(false);
-    V.x = bx;
-    V.y = by;
-    if (!this.m.net2host) this.m.netRemotePowers.netPlaceRemote(V, bx, by, true);
+    if (V === this.m.player) {
+      // la víctima soy yo: como en el 1v1 (netRemoteLegend) la carga me lleva a mi sitio con transición (salvo el APOCALIPSIS)
+      this.m.chargeCtl.stopCharge();
+      stopMotion(this.m.motion);
+      if (power === 'apocalipsis') {
+        V.x = bx;
+        V.y = by;
+      }
+    } else {
+      V.x = bx;
+      V.y = by;
+      if (!this.m.net2host || rival) this.m.netRemotePowers.netPlaceRemote(V, bx, by, true);
+    }
     V.ch.setMoving(false, 0);
     this.m.view.renderActors();
     this.m.netRemotePowers.setNetDeferred([]);
     this.m.netRemotePowers.setNetRemoteCine(true);
-    this.legendCharge('bot', { x, y }, legendPlan(power, { x: tx, y: ty }, { x: bx, y: by }, seed), false, power, { A: mate, V });
+    const plan = rival
+      ? legendPlan(power, { x: mirrorX(tx), y: mirrorY(ty) }, { x: mirrorX(bx), y: mirrorY(by) }, seed)
+      : legendPlan(power, { x: tx, y: ty }, { x: bx, y: by }, seed);
+    this.legendCharge('bot', { x, y }, plan, rival, power, { A: mate, V });
   }
   /** Punto del guion (canónico: el del teléfono que lanza) en ESTE teléfono. */
   legendLocal<T extends { x: number; y: number }>(run: LegendRun, p: T, out: T): T {

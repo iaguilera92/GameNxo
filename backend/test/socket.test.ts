@@ -228,12 +228,41 @@ test('2v2 (19-12-2026): 4 humanos en la misma sala, cada uno en su puesto; lo qu
   assert.deepEqual(ms[0].seats?.map((p) => p?.name), names);
   assert.equal(ms[0].opponent.name, 'Dos'); // compañero del puesto 0 = puesto 1
   assert.equal(ms[2].opponent.name, 'Cuatro'); // compañero del puesto 2 = puesto 3
-  const starts = cs.map((c) => once<{ seat?: number }>(c, EV.START, 3000));
+  const starts = cs.map((c) => once<{ seat?: number; hs?: number }>(c, EV.START, 3000));
   cs.forEach((c) => c.emit(EV.READY));
-  assert.deepEqual((await Promise.all(starts)).map((m) => m.seat), [0, 1, 2, 3]);
+  const st = await Promise.all(starts);
+  assert.deepEqual(st.map((m) => m.seat), [0, 1, 2, 3]);
+  assert.deepEqual(st.map((m) => m.hs), [0, 0, 0, 0]); // todos saben quién es el anfitrión (para el saque del equipo A)
   const got = [0, 1, 3].map((i) => once<{ sf?: number }>(cs[i], EV.STATE));
   cs[2].emit(EV.STATE, { t: 1, x: 5, y: 6, moving: false, dirX: 0, facing: 1, charging: false, stunned: false });
   assert.deepEqual((await Promise.all(got)).map((m) => m.sf), [2, 2, 2]);
+  // (19-12-2026, usuario) tras el fin, el ME GUSTA de uno llega a los otros 3 (antes solo al "otro" de una sala de 2)
+  const over = once(cs[3], EV.OVER);
+  for (let i = 0; i < 8; i++) cs[0].emit(EV.POINT, { seq: i, kind: 'point', to: 'me', reason: '', color: '' });
+  await over;
+  const likes = [0, 1, 3].map((i) => once<{ kind?: string; data?: { to?: string } }>(cs[i], EV.ACTION));
+  cs[2].emit(EV.ACTION, { kind: 'like', data: { from: 's2', to: 's0' } });
+  assert.deepEqual((await Promise.all(likes)).map((m) => m.data?.to), ['s0', 's0', 's0']);
+  cs.forEach((c) => c.emit(EV.LEAVE));
+});
+
+test('2v2 (19-12-2026): si un rival humano se rinde, los otros 3 reciben MATE_AWAY con su puesto (y el partido sigue)', async () => {
+  const cs = [await client(), await client(), await client(), await client()];
+  const matched = cs.map((c) => once<MatchedMsg>(c, EV.MATCHED, 3000));
+  for (let i = 0; i < 4; i++) {
+    const searching = i < 3 ? once(cs[i], EV.SEARCHING) : null;
+    cs[i].emit(EV.FIND, { ...profile(`J${i}`), mode: '2v2' });
+    await searching;
+  }
+  await Promise.all(matched);
+  const starts = cs.map((c) => once(c, EV.START, 3000));
+  cs.forEach((c) => c.emit(EV.READY));
+  await Promise.all(starts);
+  const away = [0, 1, 2].map((i) => once<{ seat?: number; gone?: boolean }>(cs[i], EV.MATE_AWAY));
+  cs[3].emit(EV.LEAVE);
+  const got = await Promise.all(away);
+  assert.deepEqual(got.map((m) => m.seat), [3, 3, 3]);
+  assert.deepEqual(got.map((m) => m.gone), [true, true, true]);
   cs.forEach((c) => c.emit(EV.LEAVE));
 });
 

@@ -81,6 +81,13 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
    * (19-12-2026) 2v2 con 3-4 humanos: el anfitrión rejuega el punto en curso (cambió de anfitrión o volvió alguien): los demás humanos, menos
    * `skip`, también (OPPONENT_BACK = netResume con el marcador oficial), así todos siguen en el mismo punto.
    */
+  /**
+   * (19-12-2026) 2v2: quién falta o volvió (MATE_AWAY / MATE_BACK con su puesto) a TODOS los humanos que juegan, no solo al anfitrión: los demás
+   * también tienen que saber que ese puesto lo mueve un bot (quién saca, rejugar si sacaba él, el nuevo anfitrión si se hereda)
+   */
+  const toPlaying = (room: Room, skip: string[], ev: string, data: unknown) => {
+    for (const p of room.players) if (!skip.includes(p.id) && !p.gone && !p.away && !p.late) io.to(p.id).emit(ev, data);
+  };
   const replayOthers = (room: Room, skip: string[]) => {
     const sc = scoreMsg(room);
     for (const p of room.players) if (!skip.includes(p.id) && !p.gone && !p.away) io.to(p.id).emit(EV.OPPONENT_BACK, sc);
@@ -100,7 +107,8 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
   const logRoom = new Map<string, { roomId: string; role: string; mode: Room['mode']; until: number }>();
   const LOG_AFTER_MS = 30_000;
   /** (09-12-2026, usuario) ME GUSTA del 2v2: tras el fin, los dos humanos siguen unidos este tiempo para mandarse sus 'like' (la sala ya cerró) */
-  const afterPeers = new Map<string, { peer: string; until: number }>();
+  // (19-12-2026, usuario) con 4 humanos, cada uno queda unido a los otros 3 (antes solo había un "otro")
+  const afterPeers = new Map<string, { peers: string[]; until: number }>();
   const LIKE_AFTER_MS = 90_000;
   /** RECONEXIÓN: jugador ausente (clave) -> temporizador que lo da por perdido */
   const awayTimers = new Map<string, NodeJS.Timeout>();
@@ -110,6 +118,7 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
   const scoreMsg = (room: Room): ScoreMsg => ({
     points: { host: room.score.points[0], guest: room.score.points[1] },
     games: { host: room.score.games[0], guest: room.score.games[1] },
+    ...(room.mode === '2v2' && room.players[0] ? { hs: room.players[0].seat } : {}), // (19-12-2026) el puesto del anfitrión (cambia si se hereda)
   });
 
   /** Fin oficial: avisa a los dos y libera la sala. */
@@ -129,11 +138,9 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
     }
     log(`sala ${short(room.id)} terminada: gana ${msg.winner} (${msg.reason}) ${msg.games.host}-${msg.games.guest}`);
     room.players.forEach((p) => logRoom.set(p.id, { roomId: room.id, role: srcOf(room, p), mode: room.mode, until: Date.now() + LOG_AFTER_MS }));
-    if (room.players.length === 2) {
-      const [a, b] = room.players;
+    if (room.players.length >= 2) {
       const until = Date.now() + LIKE_AFTER_MS;
-      afterPeers.set(a.id, { peer: b.id, until });
-      afterPeers.set(b.id, { peer: a.id, until });
+      for (const p of room.players) afterPeers.set(p.id, { peers: room.players.filter((o) => o.id !== p.id).map((o) => o.id), until });
     }
     logForRoom(room, 'srv', { ev: 'over', winner: msg.winner, reason: msg.reason, games: `${msg.games.host}-${msg.games.guest}` });
     // (cambio 824) ESTADÍSTICAS: cada cuenta del partido (la del token del handshake; también la del que se fue)
@@ -205,8 +212,7 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
     if (!r) return;
     start(r.room);
     if (!started.has(r.room.id)) return;
-    const host = r.room.players[0];
-    for (const p of r.late) io.to(host.id).emit(EV.MATE_AWAY, p.gone ? { gone: true, seat: p.seat } : { gone: false, late: true, seat: p.seat });
+    for (const p of r.late) toPlaying(r.room, [], EV.MATE_AWAY, p.gone ? { gone: true, seat: p.seat } : { gone: false, late: true, seat: p.seat });
     log(`sala ${short(r.room.id)}: empieza sin ${r.late.map((p) => p.profile.name).join(', ')}${r.promoted ? ' (el compañero pasa a anfitrión)' : ''}`);
     logForRoom(r.room, 'srv', { ev: 'start-late', late: r.late.map((p) => p.profile.name).join(','), promoted: r.promoted });
   };
@@ -227,7 +233,7 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
     mateWaitTimers.delete(room.id);
     room.players.forEach((p, i) => {
       if (p.late) return; // (18-12-2026) 2v2: el que no cargó recibe su salida al cargar (lateJoin)
-      const msg: StartMsg = { roomId: room.id, ...(room.mode === '2v2' ? { role: i === 0 ? ('host' as const) : ('guest' as const), seat: p.seat } : {}) };
+      const msg: StartMsg = { roomId: room.id, ...(room.mode === '2v2' ? { role: i === 0 ? ('host' as const) : ('guest' as const), seat: p.seat, hs: room.players[0].seat } : {}) };
       io.to(p.id).emit(EV.START, msg);
     });
     logForRoom(room, 'srv', { ev: 'start', mode: room.mode, host: room.players[0]?.profile.name, guest: room.players[1]?.profile.name, humans: room.players.length });
@@ -418,9 +424,9 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
         const lj = rooms.lateJoin(socket.id);
         if (lj) {
           const sc = scoreMsg(lj.room);
-          const msg: StartMsg = { roomId: lj.room.id, role: 'guest', seat: lj.player.seat, score: sc };
+          const msg: StartMsg = { roomId: lj.room.id, role: 'guest', seat: lj.player.seat, hs: lj.room.players[0].seat, score: sc };
           socket.emit(EV.START, msg);
-          io.to(lj.host.id).emit(EV.MATE_BACK, { ...sc, seat: lj.player.seat });
+          toPlaying(lj.room, [socket.id], EV.MATE_BACK, { ...sc, seat: lj.player.seat }); // el anfitrión le devuelve su personaje; los demás lo anotan
           replayOthers(lj.room, [lj.host.id, socket.id]);
           log(`${lj.player.profile.name} cargó tarde y entra a la sala ${short(lj.room.id)}`);
           logForRoom(lj.room, 'srv', { ev: 'late-join', who: lj.player.profile.name });
@@ -443,7 +449,7 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
         if (!room || room.status !== 'PLAYING') {
           // (09-12-2026) ME GUSTA tras el partido: la sala ya cerró, va al otro humano de esa sala (unos segundos)
           const peer = afterPeers.get(socket.id);
-          if (ev === EV.ACTION && (data as { kind?: unknown }).kind === 'like' && peer && peer.until > Date.now()) io.to(peer.peer).emit(ev, data);
+          if (ev === EV.ACTION && (data as { kind?: unknown }).kind === 'like' && peer && peer.until > Date.now()) for (const id of peer.peers) io.to(id).emit(ev, data);
           return;
         }
         // (18-12-2026, log 2v2: al invitado le llegaban 0 estados del 2.º bot durante segundos) en el 2v2 el anfitrión manda su estado y el de sus
@@ -538,7 +544,7 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
         logForRoom(r.room, 'srv', { ev: 'rejoin', who: r.player.profile.name });
         // 2v2: si vuelve un humano que no es el anfitrión, solo el anfitrión le devuelve su personaje (MATE_BACK, con su puesto)
         if (r.room.mode === '2v2' && rooms.roleOf(r.room, socket.id) === 'guest') {
-          io.to(r.room.players[0].id).emit(EV.MATE_BACK, { ...msg.score, seat: r.player.seat });
+          toPlaying(r.room, [socket.id], EV.MATE_BACK, { ...msg.score, seat: r.player.seat });
           if (started.has(r.room.id)) replayOthers(r.room, [r.room.players[0].id, socket.id]);
         }
         else if (r.room.mode === '2v2') toOthers(r.room, socket.id, EV.OPPONENT_BACK, msg.score); // volvió el anfitrión: todos siguen
@@ -571,7 +577,7 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
           logForRoom(r.room, 'srv', { ev: 'mate-away-prestart', reason });
           return;
         }
-        io.to(r.room.players[0].id).emit(EV.MATE_AWAY, { gone: reason === 'abandon', seat: r.seat });
+        toPlaying(r.room, [socket.id], EV.MATE_AWAY, { gone: reason === 'abandon', seat: r.seat });
         log(`puesto ${r.seat} fuera (${reason}) en la sala ${short(r.room.id)}: juega un bot`);
         logForRoom(r.room, 'srv', { ev: 'mate-away', reason });
         return;

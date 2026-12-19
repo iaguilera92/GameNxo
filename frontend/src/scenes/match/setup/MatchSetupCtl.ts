@@ -339,7 +339,7 @@ export class MatchSetupCtl {
     this.m.zoneCtl.zoneFx.bot!.setLook(this.m.zoneCtl.zoneLook.bot);
     this.m.zoneCtl.zoneFx.player!.setLook(this.m.zoneCtl.zoneLook.player);
     // en red: el host saca los juegos pares; el invitado ve al host como 'bot' (saca los impares desde su lado)
-    if (this.m.net) this.m.score.serverOffset = this.m.net.servesFirst ? 0 : 1; // 2v2 online: el equipo A (el del anfitrión) saca los juegos pares en todos los teléfonos
+    if (this.m.net) this.m.score.serverOffset = this.m.net.servesFirst ? 0 : 1; // 2v2 online: el equipo del 1.º del orden de saque (MatchNet.serveOrder, al azar por sala) saca los juegos pares en todos los teléfonos
   }
   /** create: HUD, joystick, botones de habilidades, rendirse, AUTO, pruebas, entrenador, emotes y limpieza de red y poderes */
   createControls() {

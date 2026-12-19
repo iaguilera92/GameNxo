@@ -2016,7 +2016,7 @@ insert into public.configuracion (clave, valor, descripcion) values
   ('modo_riesgo', '{"duracion_min":10,"multiplicador":2,"dia":"lunes"}'::jsonb, 'MODO RIESGO x2: una vez por semana, los lunes.'),
   ('maestria', '{"desde_nivel_cuenta":1,"nivel_maximo":10,"valor_por_nivel":0.01,"sorpresa_reacciones":["happy","cool","wow","cry","furious","laugh2","nervous","heartbreak"],"sorpresa_duplicado_dinero":3}'::jsonb, 'Maestrías: +1 % de pasiva por nivel; reacciones posibles en la SORPRESA del nivel 5.'),
   ('defensivo_evolucion', '{"carga_partido":4,"tope_usos_partido":40}'::jsonb, 'EVOLUCIÓN DEL DEFENSIVO: defensivos usados en un partido para cargar la evolución y tope de usos que cuenta un partido.'),
-  ('premio_diario', '{"primer_premio":{"monedas":500,"dinero":5}}'::jsonb, 'El PRIMER premio diario (guía del nivel 3) es siempre este.'),
+  ('premio_diario', '{"primer_premio":{"monedas":500,"dinero":10}}'::jsonb, 'El PRIMER premio diario (guía del nivel 3) es siempre este.'),
   ('apuesta_tutorial', '{"desde_nivel":10,"entrada":100,"premio":200}'::jsonb, 'Apuesta de los partidos del tutorial.'),
   ('mascotas', '{"liga_desbloqueo":"silver"}'::jsonb, 'Las MASCOTAS se abren al llegar a esta liga (1v1 o 2v2).'),
   ('amigos', '{"maximo":100,"regalos_max":30,"solicitudes_max":50,"regalo_cada_horas":24}'::jsonb, 'Amigos: tope de la lista, de regalos y de solicitudes; un regalo por amigo cada 24 h.'),

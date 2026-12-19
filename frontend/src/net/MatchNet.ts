@@ -131,6 +131,7 @@ export class MatchNet {
       this.started = true;
       // (18-12-2026) 2v2: el rol puede cambiar antes de la salida (el anfitrión no cargó) y quien llega tarde trae el marcador
       if (this.mode === '2v2' && (m?.role === 'host' || m?.role === 'guest')) this.role = m.role;
+      if (typeof m?.hs === 'number') this._hostSeat = m.hs;
       if (m?.score) this.lateScore = this.myScore(m.score);
       this.handlers?.onStart();
     });
@@ -295,6 +296,7 @@ export class MatchNet {
       h.onAction(a);
     });
     on<PointMsg & SeatFrom>(EV.POINT, (p) => {
+      if (this.mode === '2v2' && typeof p.sf === 'number') this._hostSeat = p.sf; // el POINT lo manda siempre el anfitrión
       if (typeof p.seq === 'number') {
         const from = p.sf ?? -1;
         if (p.seq <= (this.lastPointIn.get(from) ?? -1)) return; // repetido
@@ -334,14 +336,42 @@ export class MatchNet {
 
   /** El host saca el primer juego (y los pares); el invitado, los impares. (19-12-2026) 2v2: el equipo A (el del anfitrión) */
   get servesFirst() {
-    return this.mode === '2v2' ? !this.teamB : this.role === 'host';
+    // (19-12-2026, usuario) 2v2: empieza el equipo del 1.º del orden de saque (al azar por sala)
+    return this.mode === '2v2' ? this.serveOrder[0] >= 2 === this.teamB : this.role === 'host';
   }
+  /**
+   * (19-12-2026, usuario: "que quede ordenado, aleatorio, uno y uno") 2v2: ORDEN DE SAQUE de los 4 puestos, uno de cada equipo alternando
+   * (p. ej. 1 → 3 → 2 → 4 → 1…): el juego g lo saca serveOrder[g % 4]. Sale del id de la sala (FNV-1a), así que los 4 teléfonos llegan al
+   * mismo orden sin enviarse nada (y sigue igual si uno se reconecta). Qué equipo empieza y quién de cada equipo va primero, al azar.
+   */
+  get serveOrder(): readonly number[] {
+    if (this._serveOrder) return this._serveOrder;
+    let h = 2166136261;
+    for (const c of `${this.roomId}:saque2v2`) {
+      h ^= c.charCodeAt(0);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    h ^= h >>> 15;
+    h = Math.imul(h, 2246822519) >>> 0;
+    h ^= h >>> 13;
+    const a = h & 1; // quién del equipo A (puesto 0 o 1) saca primero
+    const b = 2 + ((h >>> 1) & 1); // y del equipo B (puesto 2 o 3)
+    const order = (h >>> 2) & 1 ? [b, a, b ^ 1, a ^ 1] : [a, b, a ^ 1, b ^ 1];
+    this._serveOrder = order;
+    return order;
+  }
+  private _serveOrder: number[] | null = null;
 
   // ---------------------------------------------------------------- (19-12-2026) 2v2 de hasta 4 humanos: PUESTOS
   /** mi puesto (0 = creó la sala, 1 = su compañero, 2 y 3 = rivales) */
   readonly seat: number;
   /** perfil de cada puesto (null = bot del anfitrión; mi propio puesto también null: soy yo) */
   readonly seats: (PlayerProfile | null)[];
+  /** puesto del anfitrión (juez y simulador). 0 al emparejar; cambia si se hereda (START.hs, el `hs` de cada marcador y el `sf` del POINT) */
+  private _hostSeat = 0;
+  get hostSeat() {
+    return this._hostSeat;
+  }
   /** soy del equipo B (puestos 2 y 3): veo la cancha espejada respecto del anfitrión y el marcador oficial va al revés */
   get teamB() {
     return this.mode === '2v2' && this.seat >= 2;
@@ -387,6 +417,7 @@ export class MatchNet {
   }
   /** marcador oficial (por equipo: host = A) visto desde mi equipo (el equipo B lo recibe al revés) */
   private myScore(s: ScoreMsg): ScoreMsg {
+    if (typeof s?.hs === 'number') this._hostSeat = s.hs;
     if (!this.teamB || !s?.points || !s.games) return s;
     return { points: { host: s.points.guest, guest: s.points.host }, games: { host: s.games.guest, guest: s.games.host } };
   }

@@ -1,5 +1,5 @@
 // GENERADO por frontend/tools/build-server-rules.mjs (cambio 830): NO editar. Reglas del juego para el servidor.
-// huella: 361c95cfabcb83e1
+// huella: 4d5f79a0c7f0b46f
 // archivos: ../backend/src/friends/playerName.ts src/characters/catalog.ts src/config.ts src/domain/account.ts src/domain/battlePass.ts src/domain/battlePassConfig.ts src/domain/battlePassState.ts src/domain/charColors.ts src/domain/characterPassives.ts src/domain/chargeFx.ts src/domain/chest.ts src/domain/coins2v2.ts src/domain/dailyLogin.ts src/domain/dailyWheel.ts src/domain/defensiveEvolution.ts src/domain/defensivePowers.ts src/domain/earnings.ts src/domain/emotes.ts src/domain/friends.ts src/domain/infernoPowers.ts src/domain/league2v2.ts src/domain/league2v2State.ts src/domain/matchMissions.ts src/domain/matchRewards.ts src/domain/matchStats.ts src/domain/migrate.ts src/domain/operations.ts src/domain/pets.ts src/domain/player.ts src/domain/profileFrames.ts src/domain/profileWire.ts src/domain/ranked.ts src/domain/rankedBots.ts src/domain/rankedConfig.ts src/domain/rankedState.ts src/domain/riskMode.ts src/domain/serverBundle.ts src/domain/serverOps.ts src/domain/shopCatalog.ts src/domain/shopGift.ts src/domain/shopRotation.ts src/domain/smashPowers.ts src/domain/timeSource.ts src/domain/tutorial.ts src/domain/tutorialMatch.ts src/domain/tutorialMissions.ts src/domain/unlocks.ts src/domain/wheelConfig.ts src/domain/wheelState.ts src/domain/zoneProgress.ts
 // src/config.ts
 var MAX_LEVEL = 20;
@@ -2901,7 +2901,7 @@ function loginStatus(s, now) {
   const claimed = claimedDays.includes(wk.index);
   return { day: wk.index + 1, claimed, reward: LOGIN.rewards[wk.index], week: wk, claimedDays };
 }
-var TUTORIAL_LOGIN_REWARD = { coins: 500, cash: 5 };
+var TUTORIAL_LOGIN_REWARD = { coins: 500, cash: 10 };
 function claimLoginRaw(s, now, override) {
   const st0 = loginStatus(s, now);
   const st = override ? { ...st0, reward: override } : st0;

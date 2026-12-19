@@ -4,23 +4,6 @@ import type { SkinId } from '../characters/skins';
 import type { PlayerProfile } from './protocol';
 import { MatchNet } from './MatchNet';
 
-/**
- * (21-11-2026) 2v2 ONLINE: ¿saca el HOST (y no el invitado) cuando le toca sacar al equipo humano en este juego? Es AL AZAR, pero sale del id de la sala
- * y del número de juego, así que los dos teléfonos llegan al mismo resultado sin enviarse nada (y sigue igual si uno se reconecta).
- * Puede repetirse varios juegos seguidos: en un partido corto (mejor de 3) uno de los dos puede no sacar nunca.
- */
-export function hostServesGame(roomId: string, gameIndex: number): boolean {
-  let h = 2166136261;
-  for (const c of `${roomId}:${gameIndex}`) {
-    h ^= c.charCodeAt(0);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  h ^= h >>> 15;
-  h = Math.imul(h, 2246822519) >>> 0;
-  h ^= h >>> 13;
-  return (h & 1) === 0;
-}
-
 /** Ambos teléfonos sortean los mismos bots a partir del id de sala. */
 export function botNamesFor(roomId: string): [string, string] {
   let seed = 2166136261;

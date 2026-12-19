@@ -318,9 +318,9 @@ export class RacketLostCtl {
     // los cuatro del 2v2 (antes solo tú y el rival activo: el aliado bot y el otro rival se quedaban sin raqueta todo el punto)
     for (const a of this.m.everyone()) {
       const r = a.racket;
-      if (a === this.m.ally && this.m.allyRemote) continue; // el compañero humano recoge la suya en su teléfono
+      if (a === this.m.ally && this.m.allyRemote) continue; // el compañero humano recoge la suya en su teléfono (y un rival humano: 19-12-2026)
       const rival = a !== this.m.player && a !== this.m.ally;
-      if (!r || a.stun > 0 || a.vanished || (rival && this.m.net && !this.m.net2host) || this.m.phase === 'over') continue; // terminado: nadie va por su raqueta
+      if (!r || a.stun > 0 || a.vanished || (rival && this.m.net && (!this.m.net2host || this.m.net2Ctl.rivalIsRemote(a))) || this.m.phase === 'over') continue; // terminado: nadie va por su raqueta
       if (this.m.net && !this.m.doubles && !r.landed) continue;
       if (a === this.m.bot && this.m.tut.rivalRacketLeft() && this.m.phase === 'rally') continue;
       if (Math.hypot(a.x - r.x, a.y - r.y) <= RACKET_LOSS.pickR) this.recoverRacket(a);

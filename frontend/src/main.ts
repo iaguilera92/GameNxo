@@ -102,6 +102,12 @@ void installAdMob();
 startGameOps(); // (cambio 830) cola de operaciones con el servidor (apagada mientras SERVER_AUTHORITY sea false)
 startProfileSync(() => {
   if (!game.scene.isActive('Menu')) return;
+  // (18-12-2026) no cortar la BIENVENIDO del nivel 1 con un reinicio del menú (el perfil nuevo se ve al redibujar la guía)
+  const menu = game.scene.getScene('Menu') as MenuScene;
+  if (menu.isWelcoming()) {
+    menu.refreshGuide(); // (espera sola a que termine la bienvenida)
+    return;
+  }
   game.scene.getScene('Menu').scene.start(needsOnboarding(getPlayer(), isDevMode()) ? (loginChosen() ? 'Onboarding' : 'Login') : 'Menu'); // (cambio 866)
 });
 void startSession().then(() => backupSession());

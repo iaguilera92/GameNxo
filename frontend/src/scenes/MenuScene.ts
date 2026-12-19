@@ -171,7 +171,15 @@ export class MenuScene extends Phaser.Scene {
   private welcomeUntil = 0;
   /** (cambio 886) capa que bloquea los toques del menú entre la bienvenida y la guía */
   private welcomeBlock?: Phaser.GameObjects.Zone;
-  private refreshGuide() {
+  /**
+   * (18-12-2026, usuario: "hay un salto entre BIENVENIDO y EMPECEMOS EL TUTORIAL: se cierra y abre la app") la bienvenida del nivel 1 está en curso (o su
+   * capa de toques aún no se quitó). main.ts NO reinicia el menú por un perfil que llegó del servidor mientras tanto: el reinicio cortaba la
+   * bienvenida (y lo que se hubiera abierto, como AJUSTES) y la guía salía de golpe.
+   */
+  isWelcoming(): boolean {
+    return !!this.welcomeBlock || this.welcomeUntil > this.time.now;
+  }
+  refreshGuide() {
     if (this.rewardsBusy) return;
     const wait = this.welcomeUntil - this.time.now;
     if (wait > 0) {

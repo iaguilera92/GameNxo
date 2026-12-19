@@ -63,8 +63,13 @@ export function loginStatus(s: PlayerState, now: number) {
   return { day: wk.index + 1, claimed, reward: LOGIN.rewards[wk.index], week: wk, claimedDays };
 }
 
-/** (26-11-2026, usuario) el PRIMER premio diario (guía del nivel 3) es siempre este, sea el día que sea: 500 monedas + 5 de dinero */
-export const TUTORIAL_LOGIN_REWARD: LoginReward = { coins: 500, cash: 5 };
+/**
+ * (26-11-2026, usuario) el PRIMER premio diario (guía del nivel 3) es siempre este, sea el día que sea: 500 monedas + 10 de dinero.
+ * (18-12-2026, usuario: "del nivel 1 al 5 hay que generar mínimo 20 de dinero; uno quedó con 16 y no pudo seguir") antes 5. Dinero GARANTIZADO hasta el nivel 5:
+ * ruletas del tutorial 5 + 5 (niveles 2 y 4) + este premio 10 = 20, sin contar el Pase (+3 gratis) ni la bienvenida; además la Tienda del nivel 5 completa lo que falte
+ * hasta 20 (operations.topUpTutorialShopCash).
+ */
+export const TUTORIAL_LOGIN_REWARD: LoginReward = { coins: 500, cash: 10 };
 
 function claimLoginRaw(s: PlayerState, now: number, override?: LoginReward): { ok: true; state: PlayerState; given: LoginReward | null; day: number } {
   const st0 = loginStatus(s, now);

@@ -1319,7 +1319,7 @@ export class MatchEndScene extends Phaser.Scene {
       const g = this.add.image(0, 0, boxTex(color === 0x3a7bff ? 'me' : 'rv')).setDisplaySize(bw, bh);
       bc.add([shadow, g]);
       // sin círculo de luz ni sombra bajo los pies: en las cards no gustaron
-      const sps: { sp: Phaser.GameObjects.Sprite; clips: DuelClips; mine?: boolean }[] = [];
+      const sps: { sp: Phaser.GameObjects.Sprite; clips: DuelClips; skin?: SkinId; mine?: boolean }[] = [];
       who.forEach((u, i) => {
         const cx = who.length > 1 ? (i === 0 ? colL : colL2) : colL;
         const { clips, pose } = u;
@@ -1332,7 +1332,7 @@ export class MatchEndScene extends Phaser.Scene {
           place(sp, clips.idle.key);
           sp.play(clips.idle.key);
           bc.add(sp);
-          sps.push({ sp, clips, mine: u.mine });
+          sps.push({ sp, clips, skin: u.skin, mine: u.mine });
         } else if (pose && hasPose) {
           const fr = this.textures.getFrame(pose.key, pose.frame);
           const ch = this.add.image(cx, feetY, pose.key, pose.frame).setOrigin(0.5, 0.94);
@@ -1437,8 +1437,14 @@ export class MatchEndScene extends Phaser.Scene {
     // tu ESTILO DE COLOR tambien en la tarjeta del resultado (el rival, con sus colores de siempre)
     for (const e of me.sps) if (e.mine) applyCharColor(e.sp, getProfile().color, getProfile().skin);
     // al decidirse la apuesta: el ganador celebra y el otro hace su derrota (se quedan en la ultima pose)
-    const finalPose = (sp: Phaser.GameObjects.Sprite | undefined, clips: DuelClips | undefined, victory: boolean) => {
+    const finalPose = (sp: Phaser.GameObjects.Sprite | undefined, clips: DuelClips | undefined, victory: boolean, skin?: SkinId) => {
       if (!sp || !clips) return;
+      if (skin === 'zac' && clips.defeat.key === 'zacf-x-defeat' && this.textures.getFrame(clips.defeat.key, 7)) {
+        sp.stop();
+        place(sp, clips.defeat.key);
+        sp.setTexture(clips.defeat.key, 7);
+        return;
+      }
       const clip = victory ? clips.victory : clips.defeat;
       if (!this.anims.exists(clip.key)) return;
       place(sp, clip.key);
@@ -1458,8 +1464,8 @@ export class MatchEndScene extends Phaser.Scene {
       // victoria / derrota según el PARTIDO (con rendición, gana el rival)
       // con los MISMOS clips de la tarjeta (MAI de frente usa sus poses nuevas: con los del partido salía con la raqueta
       // en la otra mano, otro color y más grande que el cuadro)
-      for (const e of me.sps) finalPose(e.sp, e.clips, d.win);
-      for (const e of rv.sps) finalPose(e.sp, e.clips, !d.win);
+      for (const e of me.sps) finalPose(e.sp, e.clips, d.win, e.skin);
+      for (const e of rv.sps) finalPose(e.sp, e.clips, !d.win, e.skin);
       const from = won ? rv : me;
       const to = won ? me : rv;
       const moved = won ? rivalStake : entry;

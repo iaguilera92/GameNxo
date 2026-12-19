@@ -902,7 +902,7 @@ export class MatchScene extends Phaser.Scene {
   likeSink: ((from: string, to: string) => void) | null = null;
   likeQueue: [string, string][] = [];
   netLike(d: ActionMsg['data']) {
-    const ok = (v: unknown): v is string => v === 'host' || v === 'guest' || v === 'b1' || v === 'b2';
+    const ok = (v: unknown): v is string => v === 'host' || v === 'guest' || v === 'b1' || v === 'b2' || v === 's0' || v === 's1' || v === 's2' || v === 's3';
     if (!ok(d?.from) || !ok(d?.to)) return;
     if (this.likeSink) this.likeSink(d.from, d.to);
     else if (this.likeQueue.length < 8) this.likeQueue.push([d.from, d.to]);
@@ -912,10 +912,11 @@ export class MatchScene extends Phaser.Scene {
     const me = this.net ? this.net.role : 'host', two = this.doubles, other = me === 'host' ? 'guest' : 'host';
     const r1 = !two && this.net ? other : `b${Math.max(0, this.rivalActors.indexOf(this.bot)) + 1}`; // 1v1 online: el rival es el otro teléfono
     this.likeSink = null;
+    // (19-12-2026, usuario: "los demás no veían mi me gusta") 2v2 online: ids por PUESTO (s0..s3), iguales en los 4 teléfonos (Net2Ctl.net2LikeIds).
+    // Los bots dan su me gusta en un solo teléfono: contra bots, el tuyo (compañero y rivales; en el 1v1, el rival); online, el anfitrión
+    const seats = this.net2 ? this.net2Ctl.net2LikeIds() : null;
     return {
-      ids: { me, ally: two ? other : '', r1, r2: two ? (r1 === 'b1' ? 'b2' : 'b1') : '' },
-      // los bots dan su me gusta en un solo teléfono: contra bots, el tuyo (compañero y rivales; en el 1v1, el rival); online, el host (los rivales)
-      bots: !this.net ? (two ? ['guest', 'b1', 'b2'] : ['b1']) : this.net2host ? ['b1', 'b2'] : [],
+      ...(seats ?? { ids: { me, ally: two ? other : '', r1, r2: two ? (r1 === 'b1' ? 'b2' : 'b1') : '' }, bots: !this.net ? (two ? ['guest', 'b1', 'b2'] : ['b1']) : [] }),
       ...(this.net ? { send: (from: string, to: string) => this.net?.sendAction('like', { from, to }) } : {}),
       listen: (cb: (from: string, to: string) => void) => {
         this.likeSink = cb;

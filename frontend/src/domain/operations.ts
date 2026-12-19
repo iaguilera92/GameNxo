@@ -9,7 +9,8 @@ import type { AbilityId } from '../logic/Abilities';
 import type { SkinId } from '../characters/skins';
 import { type ItemId, type PlayerState, type StyleId, clonePlayer, itemId, owns } from './player';
 import { priceFor, RENAME_PRICE, shopItem, TUTORIAL_DEFENSIVES, TUTORIAL_PRICE } from './shopCatalog';
-import { TUTORIAL_GIFTS, guidedStep } from './tutorial';
+import { GUIDE, TUTORIAL_GIFTS } from './tutorial';
+import { UNLOCK_LEVEL } from './unlocks';
 import { bpAddXpInPlace } from './battlePassConfig';
 import { type ZoneStatKey, zoneStatMax, zoneStatsOf } from './zoneProgress';
 import { MASTERY, MASTERY_MAX_POINTS, MASTERY_MYSTERY_DUP_CASH, MASTERY_MYSTERY_EMOTES, MASTERY_STYLE, masteryLevel, masteryReward, masteryStyleItem, passiveOf } from './characterPassives';
@@ -161,7 +162,10 @@ export function grantTutorialGifts(s: PlayerState): OpResult {
  * sigue. Fuera de ese paso, o si ya tiene un defensivo o el dinero, no cambia nada (idempotente). Lo valida el servidor ('tutorial.dinero').
  */
 export function topUpTutorialShopCash(s: PlayerState): OpResult {
-  if (guidedStep(s.level, s.tutorial) !== 'shop') return { ok: true, state: s };
+  // (18-12-2026, usuario: "si llega al nivel 5 y no tiene los 20, hay que darle un regalo para que continúe") ya no depende de que la guía esté justo en 'shop':
+  // sirve desde el nivel de la tienda hasta que compra su DEFENSIVO (se marca GUIDE.shop). Así también cubre al que toca TIENDA con el PASE aún pendiente
+  // o con una cuenta cuyo perfil del servidor llegó con otra guía
+  if (s.level < UNLOCK_LEVEL.pass || (s.tutorial ?? []).includes(GUIDE.shop)) return { ok: true, state: s };
   if (TUTORIAL_DEFENSIVES.some((id) => s.owned.includes(id))) return { ok: true, state: s };
   if (s.gems >= TUTORIAL_PRICE) return { ok: true, state: s };
   const n = clonePlayer(s);

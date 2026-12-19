@@ -32,7 +32,7 @@ import { openCashConfirmation, playBoughtFx, shopCashButton, shopCashIcon, shopP
 import { type ItemId, type ItemKind, type MascotaId, type StyleId, owns } from '../domain/player';
 import { drawRarityFrame } from '../ui/rarity';
 import { bakeGraphics, dropBaked } from '../ui/bakeGraphics';
-import { CASH_PACKS, LEGENDARY_EMOTE_CLP, RARITY_LABEL, SHOP_ITEMS, isTopRarity, TUTORIAL_DEFENSIVES, clpFor, clpLabel, priceFor, shopItem, type CashPack, type ItemRarity, type ShopItem } from '../domain/shopCatalog';
+import { CASH_PACKS, LEGENDARY_EMOTE_CLP, RARITY_LABEL, SHOP_ITEMS, isTopRarity, TUTORIAL_DEFENSIVES, TUTORIAL_PRICE, clpFor, clpLabel, priceFor, shopItem, type CashPack, type ItemRarity, type ShopItem } from '../domain/shopCatalog';
 import { openShopPreview } from '../ui/ShopPreviewDialog';
 import { createZoneDemo } from '../fx/zoneDemo';
 import { ZONE_SKINS, type ZoneSkinId, zoneSkinOwned } from '../domain/zoneSkins';
@@ -2462,6 +2462,8 @@ export class ShopScene extends Phaser.Scene {
       this.equipBoughtDialog(bought);
       return;
     }
+    // (18-12-2026, usuario) al llegar a COMPRAR UN DEFENSIVO siempre alcanza (si no, el tutorial no sigue): se completa aquí también (idempotente)
+    if (getPlayer().gems < TUTORIAL_PRICE && !isDevMode()) playOp('tutorial.dinero', []);
     // (26-11-2026, usuario) los 3 DEFENSIVOS: pantalla FIJA (sin scroll), opaco salvo las 3 cards; mano en COMPRAR; elige el que quiera
     const r = this.defRect;
     this.shopGuideScroll(r.y - H * 0.3, () => {

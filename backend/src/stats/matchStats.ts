@@ -1,7 +1,7 @@
 /**
  * (10-12-2026, usuario, cambio 824) ESTADÍSTICAS de los partidos ONLINE (usuarios_estadisticas): las anota el SERVIDOR al terminar cada
  * partido (no se pueden falsear desde la app). Solo contadores por cuenta y modo: una fila por modo, cada partido suma 1.
- *   1v1_online = amistoso o duelo entre amigos · ranked = 1v1 de la liga · 2v2_online = dos humanos juntos contra 2 bots.
+ *   1v1_online = amistoso o duelo entre amigos · ranked = 1v1 de la liga · 2v2_online = 2v2 con 2 a 4 humanos (los puestos vacíos, bots).
  * Los partidos contra bots de cada teléfono llegan con el perfil (src/profile/profile.ts, modos 1v1_bot, ranked_bot, 2v2, evento).
  */
 import { eq, type SupabaseDb } from '../db/supabase.js';
@@ -37,11 +37,14 @@ export function statEntries(room: Room, accountOf: (seat: Room['players'][number
     out.push(e);
   };
   if (room.mode === '2v2') {
-    // 2v2: los dos humanos son el MISMO equipo (índice 0 del marcador; 'host' = gana el equipo humano)
-    const won = r.winner === 'host';
+    // 2v2: equipo A (puestos 0 y 1, el del anfitrión) = índice 0 del marcador ('host'); (19-12-2026) equipo B (puestos 2 y 3) = 'guest'
     for (const p of room.players) {
       const id = accountOf(p);
-      if (id) add({ accountId: id, modo: '2v2_online', won: won && !p.gone, abandoned: !!p.gone, gamesWon: r.games.host, gamesLost: r.games.guest, matchId: room.id, surrendered: !!p.gone, rivalLeft: false, skin: p.profile.skin, bet2v2: p.profile.bet2v2 === 2 ? 2 : 1 });
+      const teamA = (p.seat ?? 0) < 2;
+      const won = r.winner === (teamA ? 'host' : 'guest');
+      const mine = teamA ? r.games.host : r.games.guest;
+      const theirs = teamA ? r.games.guest : r.games.host;
+      if (id) add({ accountId: id, modo: '2v2_online', won: won && !p.gone, abandoned: !!p.gone, gamesWon: mine, gamesLost: theirs, matchId: room.id, surrendered: !!p.gone, rivalLeft: false, skin: p.profile.skin, bet2v2: p.profile.bet2v2 === 2 ? 2 : 1 });
     }
     return out;
   }

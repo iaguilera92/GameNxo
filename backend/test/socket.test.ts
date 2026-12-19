@@ -8,6 +8,7 @@ import { io as connect, type Socket } from 'socket.io-client';
 import type { MatchedMsg } from '../src/socket/events/protocol.js';
 
 process.env.SEARCH_TIMEOUT_MS = '600'; // búsqueda corta para la prueba
+process.env.SEARCH_TIMEOUT_2V2_MS = '700'; // (19-12-2026) 2v2: espera corta de humanos para la prueba
 const { registerSocketHandlers } = await import('../src/socket/handlers/index.js');
 const { EV } = await import('../src/socket/events/protocol.js');
 
@@ -195,9 +196,11 @@ test('2v2: dos humanos en la misma sala, sin espejo de modo; si el compañero se
   b.emit(EV.READY);
   await Promise.all([sa, sb]);
   // un estado de un bot (a = 1) del host llega al compañero con su id de actor
-  const st = once<{ a?: number }>(b, EV.STATE);
+  const st = once<{ a?: number; sf?: number }>(b, EV.STATE);
   a.emit(EV.STATE, { t: 1, x: 5, y: 6, moving: false, dirX: 0, facing: 1, charging: false, stunned: false, a: 2 });
-  assert.equal((await st).a, 2);
+  const got = await st;
+  assert.equal(got.a, 2);
+  assert.equal(got.sf, 0); // (19-12-2026) con el puesto de quien lo manda
   // el punto del compañero (no host) se ignora
   b.emit(EV.POINT, { seq: 0, kind: 'point', to: 'me', reason: '', color: '' });
   // el compañero se rinde: el host recibe MATE_AWAY (gone) y la sala sigue
@@ -208,4 +211,38 @@ test('2v2: dos humanos en la misma sala, sin espejo de modo; si el compañero se
   a.emit(EV.POINT, { seq: 0, kind: 'point', to: 'me', reason: '', color: '' });
   assert.equal((await sc).points.host, 1); // el host sigue juzgando y el marcador va
   a.emit(EV.LEAVE);
+});
+
+test('2v2 (19-12-2026): 4 humanos en la misma sala, cada uno en su puesto; lo que manda uno llega a los otros 3', async () => {
+  const cs = [await client(), await client(), await client(), await client()];
+  const names = ['Uno', 'Dos', 'Tres', 'Cuatro'];
+  const matched = cs.map((c) => once<MatchedMsg>(c, EV.MATCHED, 3000));
+  for (let i = 0; i < 4; i++) {
+    const searching = i < 3 ? once(cs[i], EV.SEARCHING) : null; // el 4.º completa la sala: recibe MATCHED directo
+    cs[i].emit(EV.FIND, { ...profile(names[i]), mode: '2v2' });
+    await searching;
+  }
+  const ms = await Promise.all(matched);
+  assert.deepEqual(ms.map((m) => m.seat), [0, 1, 2, 3]);
+  assert.deepEqual(ms.map((m) => m.role), ['host', 'guest', 'guest', 'guest']);
+  assert.deepEqual(ms[0].seats?.map((p) => p?.name), names);
+  assert.equal(ms[0].opponent.name, 'Dos'); // compañero del puesto 0 = puesto 1
+  assert.equal(ms[2].opponent.name, 'Cuatro'); // compañero del puesto 2 = puesto 3
+  const starts = cs.map((c) => once<{ seat?: number }>(c, EV.START, 3000));
+  cs.forEach((c) => c.emit(EV.READY));
+  assert.deepEqual((await Promise.all(starts)).map((m) => m.seat), [0, 1, 2, 3]);
+  const got = [0, 1, 3].map((i) => once<{ sf?: number }>(cs[i], EV.STATE));
+  cs[2].emit(EV.STATE, { t: 1, x: 5, y: 6, moving: false, dirX: 0, facing: 1, charging: false, stunned: false });
+  assert.deepEqual((await Promise.all(got)).map((m) => m.sf), [2, 2, 2]);
+  cs.forEach((c) => c.emit(EV.LEAVE));
+});
+
+test('2v2 (19-12-2026): a los 12 s (aquí 0,7 s) con 3 humanos empieza; el puesto que falta es un bot', async () => {
+  const cs = [await client(), await client(), await client()];
+  const matched = cs.map((c) => once<MatchedMsg>(c, EV.MATCHED, 3000));
+  for (let i = 0; i < 3; i++) cs[i].emit(EV.FIND, { ...profile(`J${i}`), mode: '2v2' });
+  const ms = await Promise.all(matched);
+  assert.deepEqual(ms.map((m) => m.seat), [0, 1, 2]);
+  assert.equal(ms[0].seats?.[3], null);
+  cs.forEach((c) => c.emit(EV.LEAVE));
 });

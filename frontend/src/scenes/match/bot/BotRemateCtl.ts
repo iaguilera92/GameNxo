@@ -38,6 +38,7 @@ export class BotRemateCtl {
   /** REMATE del rival: viñeta oscura suave en los bordes de la pantalla mientras salta (intimida). */
   private smashDim: Phaser.GameObjects.Image | null = null;
   canBotStartRemate(s: BallState) {
+    if (this.m.net2Ctl.botRemote) return false; // (19-12-2026) 2v2 online: el rival humano remata desde su teléfono
     const st = this.m.lob.state;
     if (!st.active || st.receiver !== 'bot') {
       this._botRemateRoll = null;

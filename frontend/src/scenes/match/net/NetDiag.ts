@@ -347,7 +347,7 @@ export class NetDiag {
         role: this.m.net?.role,
         phase: this.m.phase,
         srv: this.m.server,
-        iServe: this.m.net2IServe,
+        iServe: this.m.net2Ctl.net2IServe(),
         recv: this.diag2Who(this.m.serveReceiver),
         mateRemote: this.m.allyRemote,
         score: this.diag2Score(),

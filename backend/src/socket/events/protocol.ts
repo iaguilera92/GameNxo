@@ -89,7 +89,7 @@ export interface PlayerProfile {
   league?: string;
 }
 
-/** modo de la partida: 1v1 (de siempre) o 2v2 (2 humanos del MISMO equipo contra 2 bots que simula el host; 21-11-2026) */
+/** modo de la partida: 1v1 (de siempre) o 2v2 (21-11-2026; desde el 19-12-2026 hasta 4 humanos en 4 puestos, los vacíos son bots que simula el host) */
 export type GameMode = '1v1' | '2v2';
 
 export interface FindRequest {
@@ -125,6 +125,27 @@ export interface MatchedMsg {
   gamesToWin: number;
   /** clave para reconectar a esta sala si se corta la conexión (game:resume) */
   token?: string;
+  /**
+   * (19-12-2026) 2v2: tu PUESTO (0 = quien creó la sala, 1 = su compañero, 2 y 3 = los rivales) y el perfil de cada puesto (null = bot que
+   * simula el anfitrión). Sin ellos (servidor antiguo) eres el puesto 0 o 1 según `role` y los rivales son bots.
+   */
+  seat?: number;
+  seats?: (PlayerProfile | null)[];
+}
+
+/**
+ * (19-12-2026) 2v2: en los mensajes del partido reenviados (STATE, HIT, ACTION) el servidor agrega `sf` = el PUESTO de quien lo mandó.
+ * El actor `a` lo pone el emisor desde su lado (0 = él, 1 y 2 = sus rivales, 3 = su compañero bot); MatchNet lo traduce al de quien lo recibe.
+ */
+export interface SeatFrom {
+  sf?: number;
+}
+
+/** (19-12-2026) 2v2: aviso de un humano que se fue / volvió, con su puesto (sin él, el compañero) */
+export interface MateAwayMsg {
+  gone?: boolean;
+  late?: boolean;
+  seat?: number;
 }
 
 /** Reconexión: la sala y la clave que dio el emparejamiento. */
@@ -144,6 +165,8 @@ export interface MateWaitMsg {
 export interface StartMsg {
   roomId: string;
   role?: Role;
+  /** (19-12-2026) 2v2: tu puesto (no cambia aunque cambie el rol) */
+  seat?: number;
   score?: ScoreMsg;
 }
 

@@ -646,9 +646,8 @@ export class ComboGesture {
     const pulse = 0.5 + 0.5 * Math.sin(this.m.time.now / 140);
     const left = Math.max(0, Math.min(1, remaining / total));
     const quad = (x: number, y: number, h: number) => [this.m.P(x - h, y - h), this.m.P(x - h, y + h), this.m.P(x + h, y + h), this.m.P(x + h, y - h)];
-    // TU PRECISIÓN con figura (círculo / X): sin la mira que se mueve; quedan los láseres y los aros de cada X (ComboPauseFx).
-    // La mira sigue saliendo cuando el COMBO de PRECISIÓN lo usa el RIVAL (drawRivalAim), sobre tu cancha
-    if (reticleOnly) return;
+    // (18-12-2026, usuario: "cuando uso combo con el doble clic no vi la mira del personaje de precisión") TU PRECISIÓN con figura: SÍ sale la mira (sobre
+    // la pelota, apuntando de una esquina a otra mientras haces la X); reticleOnly solo quita los 4 cuadros. Antes un return la ocultaba.
     // mientras haces la figura: solo la mira (sobre la pelota), sin los cuadros
     if (!reticleOnly) aim.targets.forEach(({ x, y }, i) => {
       const on = i === aim.selected;

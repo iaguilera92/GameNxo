@@ -27,12 +27,19 @@ import { installErrorGuard } from './debug/errorGuard';
 import { installCrashWatch } from './debug/crashWatch';
 import { installStreamMusic, pauseStreams, resumeStreams } from './fx/streamMusic';
 import { backToLogin, loginChosen, sessionLost, startSession } from './net/session';
+import { askPersistentStorage, backupSession, restoreSessionAsync, restoreSessionSync } from './net/sessionBackup';
 import { startProfileSync } from './net/profileSync';
 import { startGameOps } from './net/gameOps';
 import { getPlayer } from './domain/playerStore';
 import { needsOnboarding } from './domain/operations';
 import { isDevMode } from './domain/devMode';
 
+// (18-12-2026, usuario: "tiene que estar reconectando continuamente") si el navegador borró localStorage, la sesión vuelve de la copia (cookie / IndexedDB)
+// ANTES de crear el juego, para que ya arranque con su cuenta; y se pide que el navegador no borre los datos (net/sessionBackup.ts)
+if (!isDevMode()) {
+  restoreSessionSync();
+  askPersistentStorage();
+}
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
@@ -97,7 +104,20 @@ startProfileSync(() => {
   if (!game.scene.isActive('Menu')) return;
   game.scene.getScene('Menu').scene.start(needsOnboarding(getPlayer(), isDevMode()) ? (loginChosen() ? 'Onboarding' : 'Login') : 'Menu'); // (cambio 866)
 });
-void startSession();
+void startSession().then(() => backupSession());
+// si tampoco había cookie, la copia de IndexedDB (async): se restaura y el juego se reinicia UNA vez para leerla
+if (!isDevMode()) {
+  void restoreSessionAsync().then((restored) => {
+    if (!restored) return;
+    try {
+      if (sessionStorage.getItem('gamenxo.restaurada')) return;
+      sessionStorage.setItem('gamenxo.restaurada', '1');
+    } catch {
+      /* sin sessionStorage */
+    }
+    window.location.reload();
+  });
+}
 // (cambio 844) si la sesión se pierde con el juego abierto (cuenta borrada en otro teléfono, BD recreada, Google / Facebook no se renovó),
 // se vuelve a INICIAR SESIÓN apenas no haya un partido en curso (antes: "sin conexión" para siempre en la ruleta, la tienda…)
 setInterval(() => {

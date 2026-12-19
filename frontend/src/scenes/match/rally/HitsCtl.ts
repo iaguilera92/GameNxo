@@ -441,9 +441,9 @@ export class HitsCtl {
           else this.playerLunge(c);
         }
       }
-    } else if (this.m.simBots && this.m.lastHitter !== 'bot' && s.x > NET_X && s.vx > 0 && this.m.bot.racket && this.m.ball.power && !this.m.shot.infernoFlight && this.m.inReach(this.m.bot)) {
+    } else if (this.m.simBots && !this.m.net2Ctl.botRemote && this.m.lastHitter !== 'bot' && s.x > NET_X && s.vx > 0 && this.m.bot.racket && this.m.ball.power && !this.m.shot.infernoFlight && this.m.inReach(this.m.bot)) {
       this.m.skyCtl.skyLaunch(this.m.bot); // el bot sin raqueta recibe tu ESPECIAL: ¡A LAS ESTRELLAS!
-    } else if (this.m.simBots && this.m.lastHitter !== 'bot' && s.x > NET_X && s.vx > 0 && this.m.bot.stun <= 0 && !this.m.bot.racket && !this.m.bot.ch.pickingUp && !this.m.bot.remateLanding && !this.m.tut.botReturnScripted()) { // no golpea a mitad de la recogida // nivel 8, P2: devuelve el guion
+    } else if (this.m.simBots && !this.m.net2Ctl.botRemote && this.m.lastHitter !== 'bot' && s.x > NET_X && s.vx > 0 && this.m.bot.stun <= 0 && !this.m.bot.racket && !this.m.bot.ch.pickingUp && !this.m.bot.remateLanding && !this.m.tut.botReturnScripted()) { // no golpea a mitad de la recogida // nivel 8, P2: devuelve el guion
       // nivel 2, P2: el SAQUE CON EFECTO no se devuelve (punto tuyo)
       const outside = this.m.botDriver.rivalChasesOutside(s);
       const contact = this.m.brain.dashBall || outside ? this.m.botDriver.rivalContact(s, outside) : null;

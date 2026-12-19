@@ -78,7 +78,8 @@ export class PointsCtl {
       // saque alternado entre los dos rivales (cada juego que sacan, uno distinto). recibiendo, el del lado del
       // cuadro cruzado: cada rival tiene su lado FIJO (el 1.º, el de y < centro: puntos pares; el 2.º, el otro: puntos impares)
       const even = (this.m.score.points[0] + this.m.score.points[1]) % 2 === 0; // mismo lado que placeForServe (`side`)
-      const idx = this.m.score.server === 1 ? Math.floor((this.m.score.alternateServeEachPoint ? this.m.score.points[0] + this.m.score.points[1] : this.m.score.gameIndex) / 2) % 2 : even ? 0 : 1; // nivel 11: rival 1 y luego rival 2
+      // (19-12-2026) 2v2 online, equipo B: sus rivales (equipo A) sacan por el sorteo del anfitrión (Net2Ctl.net2RivalServeIdx)
+      const idx = this.m.score.server === 1 ? this.m.net2Ctl.net2RivalServeIdx() ?? Math.floor((this.m.score.alternateServeEachPoint ? this.m.score.points[0] + this.m.score.points[1] : this.m.score.gameIndex) / 2) % 2 : even ? 0 : 1; // nivel 11: rival 1 y luego rival 2
       this.m.bot = this.m.rivalActors[idx];
       this.m.brain = this.m.rivalBrains[idx];
       this.m.ai = this.m.brain.ai;
@@ -121,7 +122,7 @@ export class PointsCtl {
       // el aliado bot saca solo, con el plan del rival (tipo, destino y momento del golpe)
       this.m.botPlan = this.m.serveAI.plan(this.m.faults, this.m.allyBrain?.ai.d ?? this.m.ai.d, this.m.intro2v2);
       this.m.allyTossAt = this.m.time.now + this.m.botPlan.wait * 1000;
-    } else if (this.m.simBots && this.m.server === 'bot') {
+    } else if (this.m.simBots && this.m.server === 'bot' && !this.m.net2Ctl.botRemote) { // (19-12-2026) un rival humano saca desde su teléfono
       // el rival decide ya su saque (tipo, destino y momento) y se coloca antes de lanzar
       this.m.botPlan = this.m.botDriver.planBotServe();
       this.m.brain.serveWait = this.m.botPlan.wait;

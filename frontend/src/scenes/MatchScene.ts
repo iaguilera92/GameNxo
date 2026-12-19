@@ -318,7 +318,7 @@ export class MatchScene extends Phaser.Scene {
   }
   /** este teléfono saca con su personaje cuando le toca al equipo humano (en el 2v2 online, el humano que salga al azar en ese juego: net2IServe) */
   get meServes() {
-    return this.server === 'player' && (!this.net2 || this.net2IServe) && !this.allyServes;
+    return this.server === 'player' && (!this.net2 || this.net2Ctl.net2IServe()) && !this.allyServes;
   }
   /**
    * 2v2 CONTRA BOTS: el saque del equipo humano se ALTERNA por juego entre tú y el aliado bot (como los dos rivales:
@@ -330,10 +330,6 @@ export class MatchScene extends Phaser.Scene {
   }
   /** cuándo lanza el aliado su saque (time.now, ms) */
   allyTossAt = 0;
-  /** 2v2 online: ¿el humano que saca en este juego soy yo? */
-  get net2IServe(): boolean {
-    return this.net2host === this.net2Ctl.net2ServerIsHost();
-  }
   allyRemote = false;
   /** estados remotos por actor: 0 = el otro humano, 1 y 2 = los bots del host (solo el invitado los recibe) */
   net2Rem: { interp: RemoteInterp; last: StateMsg | null }[] = [];

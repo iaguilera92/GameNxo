@@ -21,7 +21,7 @@ import { CATALOG } from '../../../characters/catalog';
 import { BotBrain } from '../../../ai/BotBrain';
 import { ComboPauseFx } from '../../../fx/comboPauseFx';
 import { getProfile } from '../../../logic/Profile';
-import { COMBO, consumeCombo, type ComboKind, type PrecisionTarget } from '../../../logic/Combo';
+import { COMBO, consumeCombo, precisionTargets, type ComboKind, type PrecisionTarget } from '../../../logic/Combo';
 import { PASSIVES, passiveOf, type PassiveId } from '../../../domain/characterPassives';
 import { C } from '../../../ui/theme';
 import { project } from '../../../view/projection';
@@ -43,7 +43,7 @@ export class RemoteComboCtl {
   /** estirada del COMBO de AGILIDAD del bot: de dónde sale y a dónde llega (lo usa startBotCombo) */
   private botDiveTo: { x0: number; y0: number; tx: number; ty: number } | null = null;
   /** (usuario) presentación de la pausa del COMBO del rival online (se quita al terminar o cortarse) */
-  private remoteComboFx?: { actor: Actor; total: number; dim: Phaser.GameObjects.Rectangle; fx?: ComboPauseFx };
+  private remoteComboFx?: { actor: Actor; total: number; dim: Phaser.GameObjects.Rectangle; fx?: ComboPauseFx; aim?: NonNullable<MatchScene['comboPause']>['aim'] };
 
   readyBotCombo(actor: Actor): ComboKind | undefined {
     // PRUEBA del nivel 9: el rival usa el COMBO elegido en su próximo golpe (sin barra, también en el P1 guiado)
@@ -107,6 +107,7 @@ export class RemoteComboCtl {
     const LOCK = 550;
     const ball = this.m.P(this.m.ball.s.x, this.m.ball.s.y, this.m.ball.s.z);
     const T = aim.targets.map((t) => this.m.P(t.x, t.y));
+    const unknown = aim.selected === null; // rival ONLINE: no sabemos a qué esquina irá: la mira sigue recorriéndolas (confunde) y no se fija
     const sel = aim.selected ?? 0;
     const order = [(sel + 1) % 4, (sel + 3) % 4, (sel + 2) % 4, sel];
     let pos = ball;
@@ -114,14 +115,14 @@ export class RemoteComboCtl {
     if (el < INTRO) grow = Phaser.Math.Easing.Back.Out(el / INTRO);
     else {
       const u = Math.min(1, (el - INTRO) / Math.max(1, pause.total - INTRO - LOCK));
-      const seg = Math.min(order.length - 0.0001, u * order.length);
+      const seg = unknown ? ((el - INTRO) / 520) % order.length : Math.min(order.length - 0.0001, u * order.length);
       const i = Math.floor(seg);
       const f = Phaser.Math.Easing.Cubic.InOut(Math.min(1, (seg - i) * 1.7)); // viaja rápido y se queda mirando
-      const from = i === 0 ? ball : T[order[i - 1]];
+      const from = i === 0 ? (unknown ? T[order[order.length - 1]] : ball) : T[order[i - 1]];
       pos = new Phaser.Math.Vector2(Phaser.Math.Linear(from.x, T[order[i]].x, f), Phaser.Math.Linear(from.y, T[order[i]].y, f));
     }
     aim.cursor.copy(pos);
-    const locked = el >= pause.total - LOCK;
+    const locked = !unknown && el >= pause.total - LOCK;
     // visor sobre el rival (esquinas)
     const a = pause.actor;
     const foot = this.m.P(a.x, a.y);
@@ -364,7 +365,9 @@ export class RemoteComboCtl {
       actor,
       total,
       dim: this.m.add.rectangle(view.centerX, view.centerY, view.width * 2 + 400, view.height * 2 + 400, 0x020817, 0.62).setDepth(5580),
-      fx: passive.id === 'spin' || passive.id === 'agility' || passive.id === 'resistance' || passive.id === 'strength' ? new ComboPauseFx(this.m, passive.id, actor.ch, passive.color) : undefined,
+      // (18-12-2026, usuario: "la pasiva PRECISIÓN del rival no se veía en el opaco") también PRECISIÓN: sus láseres y, abajo, su mira recorriendo TUS esquinas
+      fx: passive.id === 'spin' || passive.id === 'agility' || passive.id === 'resistance' || passive.id === 'strength' || passive.id === 'precision' ? new ComboPauseFx(this.m, passive.id, actor.ch, passive.color) : undefined,
+      ...(passive.id === 'precision' ? { aim: this.rivalOnlineAim(actor) } : {}),
     };
     this.m.ui.set('remoteCombo', { boosts: [[actor, 6000]], ballBoost: 6000 });
     this.rivalComboCue(actor);
@@ -379,6 +382,14 @@ export class RemoteComboCtl {
     const bg = project(this.m.ball.s.x, this.m.ball.s.y, 0);
     const p = 1 - Math.max(0, this.m.remoteComboUntil - this.m.time.now) / Math.max(1, r.total);
     r.fx.update(deltaMs / 1000, p, { footX: f.sx, footY: f.sy, bodyH: Math.max(60, f.sy - head.y), actorDepth: f.sy + 6000, ballX: b.sx, ballY: b.sy, ballDepth: bg.sy + 2 + 6000, ballK: b.s });
+    // su mira (PRECISIÓN online): el mismo dibujo que la del bot, pero sin saber a qué esquina irá el golpe: recorre las 4 sin fijarse
+    if (r.aim) this.drawRivalAim({ actor: a, total: r.total, remaining: Math.max(0, this.m.remoteComboUntil - this.m.time.now), aim: r.aim } as unknown as NonNullable<MatchScene['comboPause']>);
+  }
+  /** la mira del PRECISIÓN del rival ONLINE: tus 4 esquinas y un gráfico sobre el oscurecido (sin esquina elegida: no se conoce) */
+  private rivalOnlineAim(actor: Actor): NonNullable<MatchScene['comboPause']>['aim'] {
+    const targets = precisionTargets(actor.dir > 0 ? 1 : -1, COURT);
+    const center = { x: (targets[0].x + targets[2].x) / 2, y: (targets[0].y + targets[1].y) / 2 };
+    return { targets, center, selected: null, tapped: false, cursor: this.m.P(center.x, center.y), graphics: this.m.add.graphics().setDepth(5604) };
   }
   clearRemoteComboFx() {
     const r = this.remoteComboFx;
@@ -387,6 +398,7 @@ export class RemoteComboCtl {
     this.m.ui.release('remoteCombo');
     r.dim.destroy();
     r.fx?.destroy();
+    r.aim?.graphics.destroy();
   }
   /** (usuario) al activar el rival (bot, compañero u online) su COMBO: su sonido y el brillo de estrella */
   rivalComboCue(actor: Actor, starMs: number = RIVAL_COMBO_STAR_MS) {

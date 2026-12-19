@@ -195,20 +195,21 @@ test('RECONEXIÓN: si no vuelve, su salida da la victoria al rival', () => {
 
 // ---- 2v2 (21-11-2026): dos humanos del mismo equipo contra 2 bots que simula el host
 test('2v2: solo empareja con otro 2v2 (no mezcla con 1v1)', () => {
-  const { rm } = setup();
+  const { rm, ft } = setup();
   assert.equal(rm.find('A', P('A'), '2v2').type, 'waiting');
   assert.equal(rm.find('B', P('B'), '1v1').type, 'waiting'); // otra sala distinta
   const c = rm.find('C', P('C'), '2v2');
-  assert.equal(c.type, 'matched');
-  if (c.type !== 'matched') return;
+  assert.equal(c.type, 'joined');
+  if (c.type !== 'joined') return;
   assert.equal(c.room.mode, '2v2');
   assert.deepEqual(c.room.players.map((p) => p.id), ['A', 'C']);
 });
 
 test('2v2: el host es el juez único (el punto del compañero se ignora)', () => {
-  const { rm } = setup();
+  const { rm, ft } = setup();
   rm.find('A', P('A'), '2v2');
   rm.find('B', P('B'), '2v2');
+  ft.advance(5000);
   assert.equal(rm.point('B', 0, true), null); // el guest no juzga
   const r = rm.point('A', 0, true);
   assert.ok(r);
@@ -216,10 +217,11 @@ test('2v2: el host es el juez único (el punto del compañero se ignora)', () =>
 });
 
 test('2v2: si el compañero se va o se corta, el partido sigue (un bot juega por él) y puede volver', () => {
-  const { rm } = setup();
+  const { rm, ft } = setup();
   rm.find('A', P('A'), '2v2');
   const m = rm.find('B', P('B'), '2v2');
-  if (m.type !== 'matched') return assert.fail('no emparejó');
+  if (m.type !== 'joined') return assert.fail('no entró');
+  ft.advance(5000); // (19-12-2026) a los 2 la sala espera humanos; al vencer empieza con bots
   const token = m.room.players[1].token;
   const out = rm.leave('B', 'disconnect');
   assert.equal(out?.continues, true);
@@ -230,10 +232,11 @@ test('2v2: si el compañero se va o se corta, el partido sigue (un bot juega por
 });
 
 test('2v2: si el compañero se RINDE ya no vuelve; si se va el host, termina', () => {
-  const { rm } = setup();
+  const { rm, ft } = setup();
   rm.find('A', P('A'), '2v2');
   const m = rm.find('B', P('B'), '2v2');
-  if (m.type !== 'matched') return assert.fail('no emparejó');
+  if (m.type !== 'joined') return assert.fail('no entró');
+  ft.advance(5000); // (19-12-2026) a los 2 la sala espera humanos; al vencer empieza con bots
   const token = m.room.players[1].token;
   assert.equal(rm.leave('B', 'abandon')?.continues, true);
   assert.equal(rm.rejoin(m.room.id, token, 'B2'), null);
@@ -243,10 +246,11 @@ test('2v2: si el compañero se RINDE ya no vuelve; si se va el host, termina', (
 });
 
 test('2v2 (19-11-2026): si se va el HOST con el compañero conectado, el compañero pasa a host y el partido sigue', () => {
-  const { rm } = setup();
+  const { rm, ft } = setup();
   rm.find('A', P('A'), '2v2');
   const m = rm.find('B', P('B'), '2v2');
-  if (m.type !== 'matched') return assert.fail('no emparejó');
+  if (m.type !== 'joined') return assert.fail('no entró');
+  ft.advance(5000); // (19-12-2026) a los 2 la sala espera humanos; al vencer empieza con bots
   rm.point('A', 0, true); // 1-0 para el equipo humano
   const hostToken = m.room.players[0].token;
   const out = rm.leave('A', 'abandon');
@@ -265,10 +269,11 @@ test('2v2 (19-11-2026): si se va el HOST con el compañero conectado, el compañ
 });
 
 test('2v2 (19-11-2026): si se va el host con el compañero también fuera, el partido termina', () => {
-  const { rm } = setup();
+  const { rm, ft } = setup();
   rm.find('A', P('A'), '2v2');
   const m = rm.find('B', P('B'), '2v2');
-  if (m.type !== 'matched') return assert.fail('no emparejó');
+  if (m.type !== 'joined') return assert.fail('no entró');
+  ft.advance(5000); // (19-12-2026) a los 2 la sala espera humanos; al vencer empieza con bots
   rm.leave('B', 'disconnect'); // compañero cortado (away)
   const end = rm.leave('A', 'disconnect');
   assert.equal(end?.promoted, undefined);
@@ -294,9 +299,10 @@ test('sala privada (duelo): solo se une quien trae la misma clave; espera 20 s',
 
 // ---- (18-12-2026) 2v2: uno no carga el partido: se empieza sin él (lo mueve el host) y entra al cargar
 test('2v2: el compañero no carga: se empieza sin él y entra al cargar (lateJoin)', () => {
-  const { rm } = setup();
+  const { rm, ft } = setup();
   rm.find('A', P('A'), '2v2');
   rm.find('B', P('B'), '2v2');
+  ft.advance(5000);
   rm.ready('A');
   const r = rm.startWithoutLate(rm.roomOf('A')!.id)!;
   assert.equal(r.promoted, false);
@@ -310,9 +316,10 @@ test('2v2: el compañero no carga: se empieza sin él y entra al cargar (lateJoi
 });
 
 test('2v2: el ANFITRIÓN no carga: el compañero pasa a anfitrión y el otro entra después como compañero', () => {
-  const { rm } = setup();
+  const { rm, ft } = setup();
   rm.find('A', P('A'), '2v2');
   rm.find('B', P('B'), '2v2');
+  ft.advance(5000);
   rm.ready('B');
   const r = rm.startWithoutLate(rm.roomOf('B')!.id)!;
   assert.equal(r.promoted, true);
@@ -326,8 +333,118 @@ test('2v2: el ANFITRIÓN no carga: el compañero pasa a anfitrión y el otro ent
 });
 
 test('2v2: nadie cargó: no se empieza', () => {
-  const { rm } = setup();
+  const { rm, ft } = setup();
   rm.find('A', P('A'), '2v2');
   rm.find('B', P('B'), '2v2');
+  ft.advance(5000);
   assert.equal(rm.startWithoutLate(rm.roomOf('A')!.id), null);
+});
+
+// ---- (19-12-2026, usuario) 2v2 de hasta 4 humanos: 12 s de espera solo para humanos, después bots en los puestos que falten
+const setup2v2 = () => {
+  const ft = fakeTimers();
+  const timeouts: string[] = [];
+  const filled: string[] = [];
+  const rm = new RoomManager({ searchTimeoutMs: 5000, searchTimeout2v2Ms: 12000, gamesToWin: 2, goldenPoint: false }, { onTimeout: (p) => timeouts.push(p), onFilled: (r) => filled.push(r.id) }, ft.timers, ft.now);
+  return { rm, ft, timeouts, filled };
+};
+
+test('2v2: 4 humanos en una misma sala: creador (0) + el siguiente (1) contra el 3.º (2) y el 4.º (3); empieza al llegar el 4.º', () => {
+  const { rm, ft, filled } = setup2v2();
+  assert.equal(rm.find('A', P('A'), '2v2').type, 'waiting');
+  ft.advance(3000);
+  assert.equal(rm.find('B', P('B'), '2v2').type, 'joined');
+  assert.equal(rm.find('C', P('C'), '2v2').type, 'joined');
+  const d = rm.find('D', P('D'), '2v2');
+  assert.equal(d.type, 'matched');
+  if (d.type !== 'matched') return;
+  assert.equal(d.room.status, 'PLAYING');
+  assert.deepEqual(d.room.players.map((p) => [p.id, p.seat]), [['A', 0], ['B', 1], ['C', 2], ['D', 3]]);
+  assert.equal(rm.roleOf(d.room, 'A'), 'host');
+  assert.equal(rm.roleOf(d.room, 'D'), 'guest');
+  assert.equal(new Set(d.room.players.map((p) => p.seat)).size, 4); // nunca dos en el mismo puesto
+  // un 5.º abre otra sala
+  assert.equal(rm.find('E', P('E'), '2v2').type, 'waiting');
+  ft.advance(20000);
+  assert.deepEqual(filled, []); // la de 4 ya había empezado; la del 5.º vence sola (sin rival)
+});
+
+test('2v2: los primeros 12 s solo humanos; al vencer con 3, empieza y el puesto 3 es un bot', () => {
+  const { rm, ft, filled, timeouts } = setup2v2();
+  rm.find('A', P('A'), '2v2');
+  rm.find('B', P('B'), '2v2');
+  rm.find('C', P('C'), '2v2');
+  ft.advance(11900);
+  const room = rm.roomOf('A')!;
+  assert.equal(room.status, 'WAITING');
+  ft.advance(200);
+  assert.equal(room.status, 'PLAYING');
+  assert.deepEqual(filled, [room.id]);
+  assert.deepEqual(timeouts, []);
+  assert.deepEqual(room.players.map((p) => p.seat), [0, 1, 2]);
+  // listos los 3: salida (no espera al bot)
+  rm.ready('A');
+  rm.ready('B');
+  assert.equal(rm.ready('C')?.all, true);
+});
+
+test('2v2: al vencer con 2, empiezan los dos juntos (compañeros) contra 2 bots; con 1 solo, sin rival', () => {
+  const { rm, ft, filled, timeouts } = setup2v2();
+  rm.find('A', P('A'), '2v2');
+  rm.find('B', P('B'), '2v2');
+  ft.advance(12000);
+  assert.equal(filled.length, 1);
+  assert.deepEqual(rm.roomOf('B')!.players.map((p) => p.seat), [0, 1]);
+  rm.find('C', P('C'), '2v2');
+  ft.advance(12000);
+  assert.deepEqual(timeouts, ['C']);
+  assert.equal(rm.roomOf('C'), undefined);
+});
+
+test('2v2: si alguien cancela mientras se espera, los demás corren de puesto (sin huecos ni puestos repetidos)', () => {
+  const { rm } = setup2v2();
+  rm.find('A', P('A'), '2v2');
+  rm.find('B', P('B'), '2v2');
+  rm.find('C', P('C'), '2v2');
+  assert.equal(rm.cancel('A'), true); // se va el que creó la sala: B pasa a crearla
+  const room = rm.roomOf('B')!;
+  assert.deepEqual(room.players.map((p) => [p.id, p.seat]), [['B', 0], ['C', 1]]);
+  const d = rm.find('D', P('D'), '2v2');
+  assert.equal(d.type, 'joined');
+  assert.deepEqual(room.players.map((p) => [p.id, p.seat]), [['B', 0], ['C', 1], ['D', 2]]);
+  assert.equal(rm.roomOf('A'), undefined);
+});
+
+test('2v2 de 4: se va un rival: sigue (lo juega un bot); se va el anfitrión: hereda su COMPAÑERO, no un rival', () => {
+  const { rm } = setup2v2();
+  for (const id of ['A', 'B', 'C', 'D']) rm.find(id, P(id), '2v2');
+  const room = rm.roomOf('A')!;
+  const out = rm.leave('C', 'abandon');
+  assert.equal(out?.continues, true);
+  assert.equal(out?.seat, 2);
+  assert.equal(out?.opponent?.id, 'A'); // el aviso va al anfitrión
+  const up = rm.leave('A', 'abandon');
+  assert.equal(up?.promoted, true);
+  assert.equal(room.players[0].id, 'B');
+  assert.equal(room.players[0].seat, 1); // su puesto no cambia
+  assert.equal(rm.roleOf(room, 'D'), 'guest');
+  // sin nadie del equipo A, termina: gana el equipo B
+  const end = rm.leave('B', 'abandon');
+  assert.equal(end?.promoted, undefined);
+  assert.equal(room.status, 'FINISHED');
+  assert.equal(room.result?.winner, 'guest');
+});
+
+test('2v2 de 4: el anfitrión no carga: pasa a anfitrión su compañero (nunca un rival)', () => {
+  const { rm } = setup2v2();
+  for (const id of ['A', 'B', 'C', 'D']) rm.find(id, P(id), '2v2');
+  const room = rm.roomOf('A')!;
+  rm.ready('C');
+  rm.ready('D');
+  assert.equal(rm.startWithoutLate(room.id), null); // nadie del equipo A cargó: no se empieza
+  rm.ready('B');
+  const r = rm.startWithoutLate(room.id)!;
+  assert.equal(r.promoted, true);
+  assert.equal(room.players[0].id, 'B');
+  assert.deepEqual(r.late.map((p) => p.id), ['A']);
 });

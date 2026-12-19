@@ -90,8 +90,8 @@ import { BOT_WIDE_RUN, HURRICANE_RUN_TINT, LAT_C, P_X, B_X, RESIST_PASSIVE, devF
 import { type Actor } from '../types';
 import { Y_MIN, Y_MAX } from '../lane';
 import { eventoMap, type EventoMapId } from '../../../domain/eventosConfig';
-import { type DoublesSkins, doublesSkinsFor, netDoublesSkinsFor } from '../../../characters/catalog';
-import { botNamesFor } from '../../../net/doubles';
+import { type DoublesSkins, doublesSkinsFor } from '../../../characters/catalog';
+import { netDuoProfiles, netDuoSkins } from '../../../net/doubles';
 import { rivalLevelFor } from '../../../ai/BotProfile';
 import { queueButtonArt, queueDefButtonArt } from '../../../ui/buttonArt';
 import { queueHitFx } from '../../../fx/shotFx';
@@ -286,6 +286,7 @@ export class MatchSetupCtl {
       const otherSkin = this.m.net2 ? this.m.net!.opponent.skin : this.m.duo?.ally ?? this.m.rivalSkin();
       this.m.ally = this.makeActor(playerLook(otherSkin), 'back', COURT.left - 40, 1);
       this.m.allyRemote = this.m.net2;
+      this.m.net2Ctl.net2SetupSeats(); // (19-12-2026) qué rivales son humanos (en el host no se simulan)
       this.m.net2Rem = [0, 1, 2].map(() => ({ interp: new RemoteInterp(100), last: null }));
       this.m.net2BotSend = [1, 2].map(() => ({ at: 0, x: 0, y: 0, moving: false }));
       const r2 = this.makeActor(lookForSkin(this.m.rival2Skin(), 'front', mySkin), 'front', COURT.right + 40, -1);
@@ -338,7 +339,7 @@ export class MatchSetupCtl {
     this.m.zoneCtl.zoneFx.bot!.setLook(this.m.zoneCtl.zoneLook.bot);
     this.m.zoneCtl.zoneFx.player!.setLook(this.m.zoneCtl.zoneLook.player);
     // en red: el host saca los juegos pares; el invitado ve al host como 'bot' (saca los impares desde su lado)
-    if (this.m.net && !this.m.net2) this.m.score.serverOffset = this.m.net.servesFirst ? 0 : 1; // 2v2 online: el equipo humano saca los juegos pares en los dos teléfonos
+    if (this.m.net) this.m.score.serverOffset = this.m.net.servesFirst ? 0 : 1; // 2v2 online: el equipo A (el del anfitrión) saca los juegos pares en todos los teléfonos
   }
   /** create: HUD, joystick, botones de habilidades, rendirse, AUTO, pruebas, entrenador, emotes y limpieza de red y poderes */
   createControls() {
@@ -764,16 +765,17 @@ export class MatchSetupCtl {
     this.m.rival2Name = data?.rival2Name ?? 'Rival 2';
     // 2v2 contra bots: los personajes de la búsqueda (si no llegan, p. ej. desde otra pantalla, se sortean aquí)
     // 2v2 ONLINE: compañero = el otro humano; los 2 bots rivales salen de la sala (los mismos en los dos teléfonos)
-    this.m.duo = n2 ? netDoublesSkinsFor(data!.net!.roomId, getProfile().skin, data!.net!.opponent.skin) : this.m.doubles ? data?.duo ?? doublesSkinsFor(getProfile().skin) : null;
+    // (19-12-2026) desde MI puesto: compañero y rivales humanos con su personaje; los puestos sin humano, bots de la sala
+    this.m.duo = n2 ? netDuoSkins(data!.net!, { name: getProfile().name, level: getProfile().level, skin: getProfile().skin }) : this.m.doubles ? data?.duo ?? doublesSkinsFor(getProfile().skin) : null;
     // 1v1 contra el bot con el modo desarrollo: el rival elegido al azar en la búsqueda
     const localSingles = !this.m.doubles && !data?.net;
     this.m.rivalPick = localSingles ? data?.rivalSkin ?? null : null;
     if (n2) {
-      // 2v2 online: el compañero es el otro humano; los 2 rivales son bots con nombres que salen de la sala (iguales en los dos teléfonos)
-      const [b1, b2] = botNamesFor(data!.net!.roomId);
+      // 2v2 online: el compañero es el otro humano; los rivales, humanos (19-12-2026) o bots con nombres que salen de la sala (iguales en todos)
+      const d = netDuoProfiles(data!.net!, { name: getProfile().name, level: getProfile().level, skin: getProfile().skin });
       this.m.allyName = data!.net!.opponent.name;
-      data!.botName = b1;
-      this.m.rival2Name = b2;
+      data!.botName = d.rival1.name;
+      this.m.rival2Name = d.rival2.name;
       // contra DOS humanos coordinados los bots no pueden ser de nivel bajo: se usa el
       // MAYOR de los dos niveles y como mínimo DIFÍCIL (nivel 11; BotProfile). Siguen fallando de vez en cuando (error de BotAI por dificultad)
       data!.rivalLevel = Math.max(11, getProfile().level, data!.net!.opponent.level);

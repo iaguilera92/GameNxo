@@ -180,8 +180,9 @@ export class ServeFlowCtl {
       // Saca el humano al azar (net2ServerIsHost): ocupa A; si recibe el equipo, ocupa A (el receptor) el dueño de ese lado: el host si A está en
       // y > centro, si no el invitado. Cada teléfono se dibuja como `player`.
       if (this.m.net2) {
-        const hostInA = this.m.server === 'bot' ? humansRecvA : this.m.net2Ctl.net2ServerIsHost();
-        if (this.m.net2host ? !hostInA : hostInA) {
+        // (19-12-2026) generalizado por equipo: el "líder" es el anfitrión (equipo A) o el puesto 2 (equipo B); su lado fijo, el de y > centro
+        const hostInA = this.m.server === 'bot' ? humansRecvA : this.m.net2Ctl.net2LeaderServes();
+        if (this.m.net2Ctl.net2AmLeader() ? !hostInA : hostInA) {
           const px = this.m.player.x;
           const py = this.m.player.y;
           this.m.setActor(this.m.player, this.m.ally.x, this.m.ally.y);
@@ -190,16 +191,14 @@ export class ServeFlowCtl {
       }
       if (this.m.net2) {
         this.m.net2Ctl.net2Anchor(0, this.m.ally.x, this.m.ally.y);
-        if (!this.m.net2host) {
-          this.m.net2Ctl.net2Anchor(1, this.m.rivalActors[0].x, this.m.rivalActors[0].y);
-          this.m.net2Ctl.net2Anchor(2, this.m.rivalActors[1].x, this.m.rivalActors[1].y);
-        }
+        // (19-12-2026) en el host, también los rivales humanos (equipo B): su estado llega por la red
+        for (const k of [1, 2]) if (!this.m.net2host || this.m.net2Ctl.rivalRemote[k - 1]) this.m.net2Ctl.net2Anchor(k, this.m.rivalActors[k - 1].x, this.m.rivalActors[k - 1].y);
       }
       // quién devuelve el SAQUE: el del equipo que recibe que quedó al fondo, en el lado del cuadro cruzado (el rival: `this.bot`, ver startPoint)
       this.m.serveReceiver = this.m.server === 'bot' ? (this.m.player.x <= this.m.ally.x ? this.m.player : this.m.ally) : this.m.bot;
       for (const actor of [this.m.ally, ...this.m.rivalActors]) this.m.serveFormation.set(actor, { x: actor.x, y: actor.y });
       // LOG 2v2 online: quién saca y quién recibe en este teléfono (los dos deben coincidir)
-      if (this.m.net2) this.m.diag?.log('serve2', { srv: this.m.server, iServe: this.m.net2IServe, srvActor: this.m.netDiag.diag2Who(this.srvActor()), recv: this.m.netDiag.diag2Who(this.m.serveReceiver), game: this.m.score.gameIndex, faults: this.m.faults, score: this.m.netDiag.diag2Score() });
+      if (this.m.net2) this.m.diag?.log('serve2', { srv: this.m.server, iServe: this.m.net2Ctl.net2IServe(), srvActor: this.m.netDiag.diag2Who(this.srvActor()), recv: this.m.netDiag.diag2Who(this.m.serveReceiver), game: this.m.score.gameIndex, faults: this.m.faults, score: this.m.netDiag.diag2Score() });
     }
     // PRUEBAS del DUELO EN LA RED: en el PRIMER juego (0-0 en juegos) el bot, tras devolver, se queda pegado a la red.
     // Se apaga con localStorage 'dev.botNet' = '0' (y no existe en red: el rival es el otro teléfono). Quitar al terminar las pruebas.
@@ -293,7 +292,7 @@ export class ServeFlowCtl {
   // ---------------------------------------------------------------- saque manual
   srvActor() {
     // 2v2 online: saca el humano que salió al azar (el otro, visto como compañero); contra bots, el aliado en sus juegos de saque (allyServes)
-    if (this.m.server === 'player') return (this.m.net2 && !this.m.net2IServe) || this.m.allyServes ? (this.m.ally ?? this.m.player) : this.m.player;
+    if (this.m.server === 'player') return (this.m.net2 && !this.m.net2Ctl.net2IServe()) || this.m.allyServes ? (this.m.ally ?? this.m.player) : this.m.player;
     return this.m.bot;
   }
 
@@ -785,7 +784,7 @@ export class ServeFlowCtl {
     this.srvActor().ch.resetPose();
     this.m.serveAim.setVisible(false);
     if (this.m.meServes) this.setServeUi(true);
-    else if (this.m.simBots && this.m.server === 'bot') {
+    else if (this.m.simBots && this.m.server === 'bot' && !this.m.net2Ctl.botRemote) { // (19-12-2026) el rival humano saca desde su teléfono
       this.m.botPlan = this.m.botDriver.planBotServe();
       this.m.brain.serveWait = 0.5;
     }

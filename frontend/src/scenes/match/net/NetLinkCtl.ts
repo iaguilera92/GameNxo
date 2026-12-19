@@ -147,6 +147,12 @@ export class NetLinkCtl {
         this.netHoldEnd();
         if (!introStarted) return abortPreStart('EL RIVAL ABANDONÓ');
         if (this.m.phase === 'over') return;
+        if (this.m.net2 && this.m.net?.teamB) {
+          // (19-12-2026) 2v2, equipo B: se fue todo el equipo A (sin anfitrión no hay partido): gana mi equipo
+          this.m.banner('LOS RIVALES SE FUERON', '#ffd23f', 52, 1200);
+          this.m.time.delayedCall(1500, () => this.m.phase !== 'over' && this.m.pointsCtl.endMatch(true, false, true));
+          return;
+        }
         if (this.m.net2) {
           // 2v2: se fue el ANFITRIÓN (él simula a los bots): el partido no puede seguir
           this.m.banner('EL ANFITRIÓN SE FUE', '#ffd23f', 52, 1200);
@@ -161,14 +167,14 @@ export class NetLinkCtl {
       // antes de la salida (aún en la entrada) solo se quita el aviso: no hay punto que repetir
       onReconnected: (sc) => (introStarted ? this.netResume(sc) : this.netHoldEnd()),
       onOpponentAway: () => this.netHold(this.m.net2 ? 'ANFITRIÓN RECONECTANDO…' : 'RIVAL RECONECTANDO…'),
-      onMateAway: (gone, late) => this.m.net2Ctl.net2MateAway(gone, late),
+      onMateAway: (gone, late, k) => this.m.net2Ctl.net2MateAway(gone, late, k), // (19-12-2026) k = de quién (compañero o rival humano)
       // (18-12-2026, usuario) 2v2: el otro humano no carga: se ve quién falta (el servidor empieza sin él a los pocos segundos)
       onMateWait: (mw) => {
         if (introStarted || aborted) return;
         this.m.releaseCover();
         this.netHold('ESPERANDO JUGADOR', `${mw.names.join(', ')} ${mw.names.length > 1 ? 'tienen' : 'tiene'} problemas para conectarse`);
       },
-      onMateBack: (sc) => this.m.net2Ctl.net2MateBack(sc),
+      onMateBack: (sc, k) => this.m.net2Ctl.net2MateBack(sc, k),
       onPromoted: (sc) => this.m.net2Ctl.net2Promoted(sc),
       onOpponentBack: (sc) => (introStarted ? this.netResume(sc) : this.netHoldEnd()),
       onDisconnect: () => {
@@ -221,7 +227,7 @@ export class NetLinkCtl {
     const hA = this.m.shot.netHitA;
     this.m.shot.setNetHitA(0);
     if (this.m.net2host) this.m.net2HostHitAt = performance.now();
-    const hActor = hA > 0 ? (this.m.rivalActors[hA - 1] ?? this.m.player) : this.m.player;
+    const hActor = hA === 3 ? (this.m.ally ?? this.m.player) : hA > 0 ? (this.m.rivalActors[hA - 1] ?? this.m.player) : this.m.player; // (19-12-2026) 3 = mi compañero bot
     this.m.net.sendHit({
       ...(hA > 0 ? { a: hA } : {}),
       // 2v2: el poder de la bola de un ESPECIAL / ULTI viaja con el golpe (el otro teléfono no sabe el de los bots ni el del compañero)

@@ -71,7 +71,7 @@ export class BallFlightCtl {
       else if (ctl.state === 'AIMING' && s.vz < 0 && s.z <= SERVE.catchZ) this.m.serveFlow.catchBall(); // no la golpeó: la atrapa y reintenta
       else {
         const tev = ctl.tick(dt);
-        if (((this.m.simBots && this.m.server === 'bot') || this.m.allyServes) && ctl.state === 'AIMING' && ctl.t >= this.m.botPlan.pressAt && !this.m.tut.botServeHeld()) this.m.serveFlow.beginSwing(); // nivel 1: golpea al terminar los pasos
+        if (((this.m.simBots && this.m.server === 'bot' && !this.m.net2Ctl.botRemote) || this.m.allyServes) && ctl.state === 'AIMING' && ctl.t >= this.m.botPlan.pressAt && !this.m.tut.botServeHeld()) this.m.serveFlow.beginSwing(); // nivel 1: golpea al terminar los pasos
         // el botón elegido se ilumina en azul neón mientras dura la ventana de saque perfecto
         if (this.m.meServes && ctl.kind) (ctl.kind === 'normal' ? this.m.serveNormalBtn : this.m.serveSpinBtn).setCue(ctl.windowOpen());
         // la pelota BLANCA 0,5 s en lo más alto (APEX_T ± SERVE_CUE_S / 2): golpear entonces = el saque más fuerte (normal, efecto o directo)

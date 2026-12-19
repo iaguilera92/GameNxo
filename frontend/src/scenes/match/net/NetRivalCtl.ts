@@ -201,7 +201,7 @@ export class NetRivalCtl {
   }
   /** ¿El que saca ahora lo hace desde OTRO teléfono? (1v1: el rival; 2v2 online: el compañero humano cuando le toca; los bots los simula el host) */
   netRemoteServes() {
-    return this.m.net2 ? this.m.server === 'player' && !this.m.net2IServe : this.m.server === 'bot';
+    return this.m.net2 ? this.m.net2Ctl.net2ServerRemote() : this.m.server === 'bot'; // (19-12-2026) 2v2: también un rival humano
   }
 
   /** El rival está AHORA en (x, y): la interpolación se muestra desde ahí (golpe, teletransporte, cinemática). */

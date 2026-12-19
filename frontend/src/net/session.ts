@@ -23,6 +23,7 @@ import { facebookAvailable, facebookProof, facebookSignOut } from './facebookPro
 import { googleAvailable, googleProof, googleSignOut } from './googleProof';
 import { getPlayer, signOutLocal } from '../domain/playerStore';
 import { needsOnboarding } from '../domain/operations';
+import { backupSession, clearSessionBackup } from './sessionBackup';
 
 const KEY = 'gamenxo.session';
 const TIMEOUT_MS = 8000;
@@ -87,6 +88,7 @@ function save(s: StoredSession) {
   } catch {
     /* sin almacenamiento: la sesión dura lo que dure la app abierta */
   }
+  backupSession(); // (18-12-2026) copia en cookie e IndexedDB: si el navegador borra localStorage, la sesión se recupera (net/sessionBackup.ts)
   for (const fn of listeners) fn(s);
 }
 
@@ -150,6 +152,7 @@ export async function signOutAccount() {
   } catch {
     /* sin almacenamiento */
   }
+  clearSessionBackup();
   for (const fn of listeners) fn({});
 }
 
@@ -175,6 +178,7 @@ export function markLoginChosen() {
   } catch {
     /* sin almacenamiento */
   }
+  if (!localOnly()) backupSession();
 }
 /** ¿ya se inició sesión en este teléfono? (cuenta y token guardados, y se eligió cómo entrar o se entró con una plataforma) */
 export function loginChosen(s: Readonly<StoredSession> = load()): boolean {

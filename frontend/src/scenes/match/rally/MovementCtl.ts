@@ -160,8 +160,8 @@ export class MovementCtl {
       this.m.netLink.netPingTick();
       this.m.netDiag.diagTick(dt);
     }
-    else if (this.m.net2 && !this.m.net2host) {
-      // invitado del 2v2: los bots los simula el host
+    else if (this.m.net2 && (!this.m.net2host || this.m.net2Ctl.botRemote)) {
+      // invitado del 2v2: los bots los simula el host. (19-12-2026) host: el rival activo es un humano (lo mueve su teléfono: net2Tick)
     }
     else if (this.m.netBotFly && (this.m.netBotFly.actor ?? bt) === bt && this.m.netRemotePowers.netBotFlyTick(dt)) {
       // SOMBRA / SUPERSALTO / VOLTERETA / PATINAJE del BOT en curso (botFly): su recorrido manda sobre la posición

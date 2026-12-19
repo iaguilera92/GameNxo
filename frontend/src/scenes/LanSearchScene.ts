@@ -24,8 +24,8 @@ import { connect } from '../net/NetClient';
 import { clearMatchStage, markMatchStage } from '../debug/crashWatch';
 import { SINGLES_SEARCH_MS } from '../net/config';
 import { riskPlayerId } from '../net/riskApi';
-import { botNamesFor } from '../net/doubles';
-import { netDoublesSkinsFor, rivalFor } from '../characters/catalog';
+import { netDuoProfiles, seatProfiles } from '../net/doubles';
+import { rivalFor } from '../characters/catalog';
 import { MatchNet } from '../net/MatchNet';
 import { doublesFill, rankedSearchPanel } from '../ui/searchPanel';
 import { doublesSearchPanelNow, league2v2Id } from '../ui/PlayEntry2v2';
@@ -34,7 +34,7 @@ import { startIntroMusic, stopIntroMusic } from '../fx/introMusic';
 import { preloadRankBadges } from '../ui/RankBadge';
 import { rankedView } from '../logic/Ranked';
 import { RANKS, type RankId } from '../domain/ranks';
-import { EV, type ErrorMsg, type MatchedMsg, type SearchingMsg } from '../net/protocol';
+import { EV, type ErrorMsg, type MatchedMsg, type PlayerProfile, type SearchingMsg } from '../net/protocol';
 
 /**
  * Búsqueda de rival en el servidor multijugador (LAN). La lanza JUGAR cuando hay un servidor configurado.
@@ -150,9 +150,12 @@ export class LanSearchScene extends Phaser.Scene {
         if (this.done || !this.scene.isActive()) return;
         const onSearching = (m: SearchingMsg) => {
           if (this.done) return;
-          // 2v2: "BUSCANDO PARTIDA n/4", que se va llenando de bots mientras se espera al compañero (el servidor espera 10 s)
-          // (03-12-2026) 2v2 con un AMIGO invitado (sala privada): se le espera a él, sin llenar con bots
-          if (duo && !this.duelKey) this.fill = doublesFill(this, title, m.timeoutMs);
+          // 2v2: "BUSCANDO PARTIDA n/4". (19-12-2026, usuario) la sala espera 12 s SOLO a humanos: n = los que ya están (llega cada vez que
+          // entra o sale alguien); los bots entran al final, si faltan. (03-12-2026) con un AMIGO invitado (sala privada): se le espera a él
+          if (duo && !this.duelKey) {
+            title.setText(`BUSCANDO PARTIDA ${Math.max(1, Math.min(4, m.players || 1))}/4`);
+            this.tweens.add({ targets: title, scale: { from: 1.12, to: 1 }, duration: 220, ease: 'Back.easeOut' });
+          }
           else if (duo) title.setText(`ESPERANDO A ${this.duelName.toUpperCase()}`);
           else title.setText(this.duelKey ? `ESPERANDO A ${this.duelName.toUpperCase()}` : 'BUSCANDO RIVAL 1/2'); // jugadores en la sala
           // La sala ya existe: el servidor decide entre emparejar y agotar la búsqueda.
@@ -166,9 +169,11 @@ export class LanSearchScene extends Phaser.Scene {
           this.done = true;
           fallbackTimer?.remove();
           clock?.remove();
-          this.fill?.full(); // 2v2: llegó el compañero, 4/4
+          if (duo && !this.duelKey) title.setText('BUSCANDO PARTIDA 4/4'); // 2v2: completa (humanos y, si faltaban, bots)
           cancel.destroy();
-          this.versus(new MatchNet(tr, m.roomId, m.role, m.opponent, m.gamesToWin, m.token, m.mode ?? '1v1'), () => {
+          // (19-12-2026) 2v2: mi puesto y el de cada uno; si mi compañero es un bot (solo en el equipo B), su perfil sale de la sala
+          const mate = m.mode === '2v2' && m.seats && typeof m.seat === 'number' ? seatProfiles(m.roomId, m.seats, m.seat, myProfile())[m.seat ^ 1] : m.opponent;
+          this.versus(new MatchNet(tr, m.roomId, m.role, mate, m.gamesToWin, m.token, m.mode ?? '1v1', m.seat, m.seats), () => {
             if (panel.length) this.tweens.add({ targets: panel, alpha: 0, duration: 220, onComplete: () => panel.forEach((o) => o.destroy()) });
             this.tweens.add({ targets: c, alpha: 0, scale: 0.85, duration: 220 });
           }, m.ambiente);
@@ -197,6 +202,7 @@ export class LanSearchScene extends Phaser.Scene {
       })
       .catch(() => searchFailed('Servidor no disponible'));
   }
+
 
   private matched = false;
   /** 2v2: el contador n/4 de la búsqueda */
@@ -289,8 +295,8 @@ export class LanSearchScene extends Phaser.Scene {
       });
     };
     if (net.mode === '2v2') {
-      const bots = netDoublesSkinsFor(net.roomId, getProfile().skin, net.opponent.skin);
-      queueVersusDuoArt(this, [net.opponent.skin, bots.rival1, bots.rival2]); // (06-12-2026) también los 2 bots de la sala
+      const d = netDuoProfiles(net, myProfile());
+      queueVersusDuoArt(this, [d.mate.skin, d.rival1.skin, d.rival2.skin]); // (06-12-2026) también los rivales (19-12-2026: humanos o bots)
       afterSceneLoad(this, present);
     } else {
       present();
@@ -301,17 +307,17 @@ export class LanSearchScene extends Phaser.Scene {
     stopIntroMusic(this, 400);
     const p = getProfile();
     const opp = net.opponent;
-    // 2v2: opponent es tu COMPAÑERO; enfrente van 2 bots (nombres iguales en los dos teléfonos)
-    const [b1, b2] = botNamesFor(net.roomId);
+    // 2v2: opponent es tu COMPAÑERO. (19-12-2026) enfrente, los del otro equipo: humanos (su perfil) o bots (de la sala, iguales en todos los teléfonos)
     const duo = net.mode === '2v2';
-    // (06-12-2026, usuario) 2v2: los 2 bots salen de la sala (los mismos en los dos teléfonos y en el partido: MatchScene.duo)
-    const bots = netDoublesSkinsFor(net.roomId, p.skin, opp.skin);
+    const d = netDuoProfiles(net, myProfile());
+    const [b1, b2] = [d.rival1.name, d.rival2.name];
+    const bots = { rival1: d.rival1.skin as SkinId, rival2: d.rival2.skin as SkinId };
     const masteredCharacters = completedMasteries(getPlayer().mastery);
     showVersusScreen(
       this,
       { name: duo ? p.name + ' / ' + opp.name : p.name, level: p.level, look: playerLook(p.skin), portraitSkin: p.skin as SkinId, mascota: getPlayer().equipped.mascota, wins: totalWins(), masteredCharacters, color: p.color, frame: equippedFrame(getPlayer() as PlayerState), league: this.rk && !this.duelKey && !duo ? rankedView().league : null }, // (15-12-2026) LIGA: tu insignia
       duo
-        ? { name: b1 + ' / ' + b2, level: Math.round((p.level + opp.level) / 2), look: lookForSkin(bots.rival1, 'front', p.skin), portraitSkin: bots.rival1, wins: 0, frame: null }
+        ? { name: b1 + ' / ' + b2, level: Math.round((d.rival1.level + d.rival2.level) / 2), look: lookForSkin(bots.rival1, 'front', p.skin), portraitSkin: bots.rival1, wins: 0, frame: null }
         : { name: opp.name, level: opp.level, look: lookForSkin(opp.skin, 'front', p.skin), portraitSkin: opp.skin as SkinId, color: charColorOf(opp.color), wins: opp.wins, masteredCharacters: opp.masteredCharacters, frame: isFrameId(opp.frame) ? opp.frame : null, mascota: isMascotaId(opp.mascota) ? opp.mascota : undefined, league: this.rk && !this.duelKey && RANKS.some((r) => r.id === opp.league) ? (opp.league as RankId) : null }, // TEMPORAL: avatar NXO para online 1v1
       // (19-11-2026) 2v2: abajo, tú y tu compañero en su entrada; arriba, los 2 bots del host (los mismos personajes que en el partido)
       duo
@@ -323,8 +329,8 @@ export class LanSearchScene extends Phaser.Scene {
             cards: {
               me: { name: p.name, level: p.level, look: playerLook(p.skin), masteredCharacters },
               mate: { name: opp.name, level: opp.level, look: playerLook(opp.skin), masteredCharacters: opp.masteredCharacters, mascota: isMascotaId(opp.mascota) ? opp.mascota : undefined }, // (18-12-2026) su mascota en la VS
-              rival1: { name: b1, level: Math.round((p.level + opp.level) / 2), look: lookForSkin(bots.rival1, 'front', p.skin) },
-              rival2: { name: b2, level: Math.round((p.level + opp.level) / 2), look: lookForSkin(bots.rival2, 'front', p.skin) },
+              rival1: { name: b1, level: d.rival1.level, look: lookForSkin(bots.rival1, 'front', p.skin), masteredCharacters: d.rival1.masteredCharacters },
+              rival2: { name: b2, level: d.rival2.level, look: lookForSkin(bots.rival2, 'front', p.skin), masteredCharacters: d.rival2.masteredCharacters },
             },
           }
         : undefined,
@@ -336,4 +342,10 @@ export class LanSearchScene extends Phaser.Scene {
     queueAmbiente(this.load, this.ambiente);
     if (!this.load.isLoading() && this.load.list.size) this.load.start();
   }
+}
+
+/** (19-12-2026) 2v2 en red: mi perfil (nombre, nivel y personaje) para completar mi propio puesto */
+function myProfile(): PlayerProfile {
+  const p = getProfile();
+  return { name: p.name, level: p.level, skin: p.skin };
 }

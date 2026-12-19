@@ -1,7 +1,7 @@
 {
   "uiWrites": 5,
   "protocolSha1": "2bb536774c35a074efddf84506b967efd3c4ba43",
-  "at": "2026-12-18T14:52:48.658Z",
+  "at": "2026-12-19T03:32:11.589Z",
   "sceneMembers": [
     "P",
     "_lastHitter",
@@ -242,7 +242,6 @@
     "net2",
     "net2BotSend",
     "net2HostHitAt",
-    "net2IServe",
     "net2MateEl",
     "net2Rem",
     "net2host",
@@ -474,5 +473,5 @@
     "serving",
     "updateHud"
   ],
-  "sceneCodeLines": 1922
+  "sceneCodeLines": 1919
 }

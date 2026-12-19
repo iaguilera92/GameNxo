@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { playOp } from '../net/gameOps';
+import { topUpTutorialShopCash } from '../domain/operations';
 import { C, FONT, restartOnResize, textStyle } from '../ui/theme';
 import { Character, playerLook } from '../objects/Character';
 import { getProfile, levelProgress } from '../logic/Profile';
@@ -149,8 +150,18 @@ export class MenuScene extends Phaser.Scene {
   }
   /** (08-12-2026) nivel 11: el efecto de desbloqueo del botón 2v2 ya salió en este menú */
   private l11IntroDone = false;
+  /** (18-12-2026, usuario) al tocar TIENDA con el tutorial del nivel 5 pendiente y menos dinero que el DEFENSIVO (20), se le completa: sin él no seguiría */
+  private tutorialShopCash() {
+    if (isDevMode()) return;
+    const p = getPlayer();
+    const r = topUpTutorialShopCash(p);
+    if (r.ok && r.state !== p) playOp('tutorial.dinero', []);
+  }
   private shopOpen() {
-    if (isDevMode() || getPlayer().level >= SHOP_LEVEL) return true;
+    if (isDevMode() || getPlayer().level >= SHOP_LEVEL) {
+      this.tutorialShopCash();
+      return true;
+    }
     this.toast(`La TIENDA se abre en el nivel ${SHOP_LEVEL}`);
     return false;
   }
@@ -586,7 +597,10 @@ export class MenuScene extends Phaser.Scene {
     this.guideRects = { ...this.guideRects, defensive: { x: 128, y: sideY, w: 214, h: 136 }, shop: { x: 128, y: sideY + SIDE_STEP, w: 214, h: 136 } };
     this.sideButton(128, sideY, 'PERSONAJE', 'user', false, () => go('Customize'));
     // (26-11-2026, usuario) la TIENDA aparece en el nivel 5
-    if (isDevMode() || p.level >= SHOP_LEVEL) this.sideButton(128, sideY + SIDE_STEP, 'TIENDA', 'shop', false, () => go('Shop'), this.shopGiftPending() ? 1 : 0);
+    if (isDevMode() || p.level >= SHOP_LEVEL) this.sideButton(128, sideY + SIDE_STEP, 'TIENDA', 'shop', false, () => {
+      this.tutorialShopCash();
+      go('Shop');
+    }, this.shopGiftPending() ? 1 : 0);
     // premio diario: bajo TIENDA, mitad de su ancho (214/2); se marca en dorado pero NUNCA se abre solo
     // (sin pisar el panel de ruletas en pantallas bajas)
     const dailyH = 84;

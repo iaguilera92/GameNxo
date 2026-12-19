@@ -2,7 +2,11 @@
  * Salas 1v1 y matchmaking (lógica pura, sin Socket.IO: se prueba con test/rooms.test.ts).
  *
  * Reglas:
- *  - Máximo 2 jugadores. Una sala completa nunca acepta un tercero.
+ *  - 1v1 (y salas privadas): máximo 2 jugadores. Una sala completa nunca acepta un tercero.
+ *  - (19-12-2026, usuario) 2v2 público: hasta 4 PUESTOS. Puesto 0 = quien crea la sala (parte de anfitrión), 1 = el siguiente en
+ *    conectarse (su COMPAÑERO), 2 y 3 = los RIVALES. La sala espera SOLO humanos durante searchTimeout2v2Ms (12 s); con 4 empieza al
+ *    instante; al vencer con 2 o 3, empieza y los puestos que faltan son BOTS (los simula el anfitrión); con 1 solo, "sin rival" y
+ *    la app juega contra bots. Nunca dos jugadores en el mismo puesto.
  *  - Un jugador solo puede estar en UNA sala (buscando o jugando).
  *  - JUGAR: si hay una sala WAITING de otro jugador, se une (la más antigua) → FULL → PLAYING al instante.
  *    Si no, crea una WAITING (1/2) con un temporizador del SERVIDOR (searchTimeoutMs). Al vencer sin rival,
@@ -36,7 +40,14 @@ export interface RoomPlayer {
   late?: boolean;
   /** (10-12-2026) id de la CUENTA (usuarios.id) según su token de sesión; sin sesión = undefined. Nunca se manda al rival */
   accountId?: string;
+  /** (19-12-2026) 2v2: su PUESTO (0 y 1 = equipo A, el del anfitrión; 2 y 3 = equipo B). En el 1v1, 0 = host y 1 = guest. No cambia nunca */
+  seat: number;
 }
+
+/** (19-12-2026) 2v2: equipo de un puesto (0 = el del anfitrión, el índice 0 del marcador; 1 = los rivales) */
+export const teamOfSeat = (seat: number) => (seat < 2 ? 0 : 1);
+/** (19-12-2026) 2v2: el compañero de un puesto (0 <-> 1, 2 <-> 3) */
+export const mateSeat = (seat: number) => seat ^ 1;
 
 export interface RoomResult {
   winner: Role;
@@ -47,7 +58,7 @@ export interface RoomResult {
 export interface Room {
   id: string;
   ambiente?: string;
-  /** '2v2' = 2 humanos del MISMO equipo (host + guest) contra 2 bots que simula el host (21-11-2026) */
+  /** '2v2' = hasta 4 humanos en 4 puestos (19-12-2026); los puestos vacíos son bots que simula el host. players[0] = el anfitrión (cambia si se va) */
   mode: GameMode;
   status: RoomStatus;
   /** [host, guest] */
@@ -71,11 +82,15 @@ export interface Timers {
 export interface RoomEvents {
   /** búsqueda sin rival al vencer el tiempo (la sala ya se borró) */
   onTimeout(playerId: string, roomId: string): void;
+  /** (19-12-2026) 2v2: venció la espera con 2 o 3 humanos: la sala ya está PLAYING (los puestos que faltan son bots) */
+  onFilled?(room: Room): void;
 }
 
 export type FindResult =
   | { type: 'waiting'; room: Room }
   | { type: 'matched'; room: Room }
+  /** (19-12-2026) 2v2: entró a una sala que aún espera humanos (2/4 o 3/4) */
+  | { type: 'joined'; room: Room }
   | { type: 'error'; code: 'already_searching' | 'already_in_room' };
 
 export interface RoomRules {
@@ -118,7 +133,22 @@ export class RoomManager {
 
   roleOf(room: Room, playerId: string): Role | null {
     const i = room.players.findIndex((p) => p.id === playerId);
-    return i === 0 ? 'host' : i === 1 ? 'guest' : null;
+    return i === 0 ? 'host' : i > 0 ? 'guest' : null;
+  }
+
+  /** (19-12-2026) 2v2: todos los demás humanos de la sala (sin los que se rindieron) */
+  othersOf(room: Room, playerId: string): RoomPlayer[] {
+    return room.players.filter((p) => p.id !== playerId && !p.gone);
+  }
+
+  /** (19-12-2026) 2v2: cuántos humanos admite la sala (4 en el 2v2 público; 2 en el 1v1 y en las salas privadas) */
+  capacity(room: Pick<Room, 'mode' | 'key'>): number {
+    return room.mode === '2v2' && !room.key ? 4 : 2;
+  }
+
+  /** (19-12-2026) 2v2: ms que le quedan a la espera de humanos */
+  searchLeftMs(room: Room): number {
+    return Math.max(0, room.createdAt + (room.key ? (this.rules.searchTimeoutPrivateMs ?? 20000) : this.searchMs(room.mode)) - this.now());
   }
 
   opponentOf(room: Room, playerId: string): RoomPlayer | undefined {
@@ -133,7 +163,16 @@ export class RoomManager {
     let target: Room | undefined;
     const blockedFriendlyLeague = (league?: string) => league === 'gold' || league === 'platinum' || league === 'diamond' || league === 'challenger';
     for (const r of this.rooms.values())
-      if (r.status === 'WAITING' && r.mode === mode && r.key === key && r.players.length === 1 && r.players[0].id !== playerId && (!friendly || (!blockedFriendlyLeague(profile.league) && !blockedFriendlyLeague(r.players[0].profile.league))) && (!target || r.createdAt < target.createdAt)) target = r;
+      if (r.status === 'WAITING' && r.mode === mode && r.key === key && r.players.length < this.capacity(r) && !r.players.some((p) => p.id === playerId) && (!friendly || (!blockedFriendlyLeague(profile.league) && !blockedFriendlyLeague(r.players[0].profile.league))) && (!target || r.createdAt < target.createdAt)) target = r;
+    if (target && this.capacity(target) > 2) {
+      // (19-12-2026) 2v2 público: el siguiente puesto libre (1 = compañero del que creó la sala; 2 y 3 = rivales)
+      target.players.push({ id: playerId, profile, ready: false, token: randomUUID(), lastAmbiente, seat: target.players.length });
+      this.playerRoom.set(playerId, target.id);
+      if (target.players.length < this.capacity(target)) return { type: 'joined', room: target };
+      this.clearSearch(target.id);
+      target.status = 'PLAYING';
+      return { type: 'matched', room: target };
+    }
     if (target) {
       this.clearSearch(target.id);
       const previousHostAmbiente = target.players[0].lastAmbiente;
@@ -143,7 +182,7 @@ export class RoomManager {
           : [ambiente, ambiente, ambiente, ambiente]);
         target.ambiente = weighted[randomInt(weighted.length)];
       }
-      target.players.push({ id: playerId, profile, ready: false, token: randomUUID(), lastAmbiente });
+      target.players.push({ id: playerId, profile, ready: false, token: randomUUID(), lastAmbiente, seat: 1 });
       target.status = 'FULL';
       this.playerRoom.set(playerId, target.id);
       // completa: empieza sin confirmaciones (FULL -> PLAYING)
@@ -154,7 +193,7 @@ export class RoomManager {
       id: randomUUID(),
       mode,
       status: 'WAITING',
-      players: [{ id: playerId, profile, ready: false, token: randomUUID(), lastAmbiente }],
+      players: [{ id: playerId, profile, ready: false, token: randomUUID(), lastAmbiente, seat: 0 }],
       createdAt: this.now(),
       score: newScore(),
       result: null,
@@ -181,6 +220,12 @@ export class RoomManager {
     this.searchTimers.delete(roomId);
     const room = this.rooms.get(roomId);
     if (!room || room.status !== 'WAITING') return;
+    // (19-12-2026) 2v2: con 2 o 3 humanos se empieza; los puestos que faltan los juegan bots
+    if (room.players.length >= 2) {
+      room.status = 'PLAYING';
+      this.events.onFilled?.(room);
+      return;
+    }
     const pid = room.players[0].id;
     this.release(room);
     this.events.onTimeout(pid, roomId);
@@ -196,8 +241,19 @@ export class RoomManager {
   cancel(playerId: string): boolean {
     const room = this.roomOf(playerId);
     if (!room || room.status !== 'WAITING') return false;
-    this.release(room);
+    this.dropWaiting(room, playerId);
     return true;
+  }
+
+  /**
+   * (19-12-2026) 2v2: alguien deja una sala que aún espera humanos. Si era el único, la sala se borra; si no, sale solo él y los demás
+   * corren al puesto siguiente en el orden en que llegaron (nadie quedó emparejado todavía: así nunca hay un hueco ni un puesto repetido).
+   */
+  private dropWaiting(room: Room, playerId: string) {
+    if (room.players.length <= 1) return this.release(room);
+    room.players = room.players.filter((p) => p.id !== playerId);
+    if (this.playerRoom.get(playerId) === room.id) this.playerRoom.delete(playerId);
+    room.players.forEach((p, i) => (p.seat = i));
   }
 
   /** Cliente listo (escena cargada). Devuelve true cuando ya están los dos. */
@@ -206,7 +262,7 @@ export class RoomManager {
     if (!room || room.status !== 'PLAYING') return null;
     const p = room.players.find((x) => x.id === playerId);
     if (p) p.ready = true;
-    return { room, all: room.players.length === 2 && room.players.every((x) => x.ready) };
+    return { room, all: room.players.length >= 2 && room.players.every((x) => x.ready) };
   }
 
   /**
@@ -258,11 +314,11 @@ export class RoomManager {
   leave(
     playerId: string,
     reason: 'abandon' | 'disconnect',
-  ): { room: Room; opponent?: RoomPlayer; wasPlaying: boolean; continues?: boolean; promoted?: boolean } | null {
+  ): { room: Room; opponent?: RoomPlayer; wasPlaying: boolean; continues?: boolean; promoted?: boolean; seat?: number } | null {
     const room = this.roomOf(playerId);
     if (!room) return null;
     if (room.status === 'WAITING') {
-      this.release(room);
+      this.dropWaiting(room, playerId);
       return { room, wasPlaying: false };
     }
     const opponent = this.opponentOf(room, playerId);
@@ -273,18 +329,20 @@ export class RoomManager {
         if (reason === 'abandon') p.gone = true;
         else p.away = true;
       }
-      return { room, opponent, wasPlaying: true, continues: true };
+      return { room, opponent, wasPlaying: true, continues: true, seat: p?.seat };
     }
     // (19-11-2026, usuario) 2v2: si se va el ANFITRIÓN y el compañero sigue conectado, el compañero PASA A SER el anfitrión (simula a los bots
     // y juzga los puntos) y el partido sigue con el mismo marcador. El que se fue queda fuera para siempre (no puede volver: gone).
     // El marcador no cambia de lado: en el 2v2 el índice 0 es el EQUIPO humano, sea quien sea el anfitrión.
-    if (room.mode === '2v2' && room.status === 'PLAYING' && this.roleOf(room, playerId) === 'host' && opponent && !opponent.away && !opponent.gone) {
+    // (19-12-2026) con 4 puestos, el nuevo anfitrión es el COMPAÑERO (su mismo equipo: el anfitrión ve la cancha desde el equipo A); sin él, termina
+    const heir = room.mode === '2v2' ? this.teamHeir(room, room.players[0]) : undefined;
+    if (room.mode === '2v2' && room.status === 'PLAYING' && this.roleOf(room, playerId) === 'host' && heir) {
       const old = room.players[0];
       old.gone = true;
       old.away = false;
-      room.players = [opponent, old];
+      this.promote(room, heir);
       if (this.playerRoom.get(old.id) === room.id) this.playerRoom.delete(old.id); // el que se fue queda libre (puede buscar otra partida)
-      return { room, opponent, wasPlaying: true, continues: true, promoted: true };
+      return { room, opponent: heir, wasPlaying: true, continues: true, promoted: true, seat: old.seat };
     }
     if (room.status !== 'FINISHED') {
       const role = this.roleOf(room, playerId);
@@ -306,7 +364,12 @@ export class RoomManager {
     if (!room.players.some(ok)) return null;
     const late = room.players.filter((p) => !ok(p));
     const promoted = late.length > 0 && !ok(room.players[0]);
-    if (promoted) room.players = [room.players[1], room.players[0]];
+    if (promoted) {
+      // (19-12-2026) el nuevo anfitrión tiene que ser del equipo A (el del anfitrión); si nadie de ese equipo cargó, no se empieza
+      const heir = room.players.find((p) => p !== room.players[0] && p.seat < 2 && ok(p));
+      if (!heir) return null;
+      this.promote(room, heir);
+    }
     for (const p of late) {
       p.ready = false;
       if (p.gone) continue;
@@ -314,6 +377,20 @@ export class RoomManager {
       p.away = true;
     }
     return { room, late, promoted };
+  }
+
+  /** (19-12-2026) 2v2: quién hereda el puesto de anfitrión: el compañero de `old` (mismo equipo A), conectado y en la sala */
+  private teamHeir(room: Room, old: RoomPlayer | undefined): RoomPlayer | undefined {
+    return room.players.find((p) => p !== old && teamOfSeat(p.seat) === 0 && !p.away && !p.gone);
+  }
+
+  /** (19-12-2026) 2v2: `heir` pasa a anfitrión (índice 0); el anterior toma su lugar en la lista. Los puestos no cambian */
+  private promote(room: Room, heir: RoomPlayer) {
+    const i = room.players.indexOf(heir);
+    if (i <= 0) return;
+    const old = room.players[0];
+    room.players[0] = heir;
+    room.players[i] = old;
   }
 
   /** (18-12-2026) 2v2: el que llegó tarde (startWithoutLate) ya cargó el partido: recupera su personaje. null = no era uno de esos. */

@@ -7,7 +7,7 @@
  * todavía se esté viendo la pantalla VS. Si algo llega antes de que la escena del partido se conecte (attach),
  * queda guardado y se le entrega al conectarse: no se pierde ningún aviso entre escenas.
  */
-import { EV, type ActionMsg, type GameMode, type HitMsg, type MateWaitMsg, type OverMsg, type OpponentLeftMsg, type PlayerProfile, type PointMsg, type ResumedMsg, type Role, type ScoreMsg, type StartMsg, type StateMsg } from './protocol';
+import { EV, type ActionMsg, type GameMode, type HitMsg, type MateAwayMsg, type MateWaitMsg, type OverMsg, type OpponentLeftMsg, type PlayerProfile, type PointMsg, type ResumedMsg, type Role, type ScoreMsg, type SeatFrom, type StartMsg, type StateMsg } from './protocol';
 import { connect, type NetTransport } from './NetClient';
 
 /** RECONEXIÓN: tiempo máximo intentando volver al partido (el servidor guarda el sitio RECONNECT_GRACE_MS = 15 s) */
@@ -17,6 +17,16 @@ const STATE_SEQ_MOD = 65536;
 /** un estado hasta este número de posiciones más viejo que el último es un atrasado; más, un emisor que empezó de nuevo */
 const STATE_SEQ_BACK = 64;
 import { mirrorBall, mirrorX, mirrorY } from './mirror';
+
+/** (19-12-2026) 2v2: datos de una acción del OTRO equipo en mis coordenadas (posiciones espejadas; lado y dirección, al revés) */
+function mirrorActionData(d: ActionMsg['data']): ActionMsg['data'] {
+  if (!d) return d;
+  const o = { ...d };
+  for (const k of ['x', 'tx', 'bx'] as const) if (typeof o[k] === 'number') o[k] = mirrorX(o[k] as number);
+  for (const k of ['y', 'ty', 'by'] as const) if (typeof o[k] === 'number') o[k] = mirrorY(o[k] as number);
+  for (const k of ['side', 'dirX'] as const) if (typeof o[k] === 'number') o[k] = -(o[k] as number);
+  return o;
+}
 
 export interface MatchNetHandlers {
   onStart(): void;
@@ -37,11 +47,14 @@ export interface MatchNetHandlers {
   /** el rival se cortó y está reconectando (partido en pausa) / volvió */
   onOpponentAway?(): void;
   onOpponentBack?(score: ScoreMsg): void;
-  /** 2v2: el compañero se cortó o se rindió (gone): un bot juega por él / volvió y recupera su personaje */
-  onMateAway?(gone: boolean, late?: boolean): void;
+  /**
+   * 2v2: un humano se cortó o se rindió (gone): un BOT juega por él / volvió y recupera su personaje. (19-12-2026) `k` = su actor en este
+   * teléfono (0 = mi compañero, 1 y 2 = los rivales; ver actorOfSeat). Solo le llega al anfitrión.
+   */
+  onMateAway?(gone: boolean, late?: boolean, k?: number): void;
   /** (18-12-2026) 2v2: el otro humano aún no carga el partido (se espera `ms` y se empieza sin él) */
   onMateWait?(m: MateWaitMsg): void;
-  onMateBack?(score: ScoreMsg): void;
+  onMateBack?(score: ScoreMsg, k?: number): void;
   /** (19-11-2026) 2v2: se fue el anfitrión y este teléfono pasa a ser el anfitrión (marcador oficial) */
   onPromoted?(score: ScoreMsg): void;
   /** se perdió la conexión con el servidor */
@@ -55,8 +68,9 @@ export class MatchNet {
   private hitSeq = 0;
   private pointSeq = 0;
   /** últimos números de secuencia recibidos del rival (descarta repetidos / atrasados) */
-  private lastHitIn = -1;
-  private lastPointIn = -1;
+  /** (19-12-2026) 2v2: por emisor (puesto `sf`; -1 = sin puesto, el 1v1): con 4 humanos cada uno numera sus golpes desde 0 */
+  private lastHitIn = new Map<number, number>();
+  private lastPointIn = new Map<number, number>();
   /** (16-12-2026) número de secuencia de los estados (StateMsg.n), por actor (`a`): los que se mandan y el último recibido */
   private stateSeqOut = [0, 0, 0, 0];
   private stateSeqIn = [-1, -1, -1, -1];
@@ -97,9 +111,15 @@ export class MatchNet {
     readonly gamesToWin: number,
     /** clave del emparejamiento para volver a la sala tras un corte (sin ella no se reconecta) */
     private readonly token?: string,
-    /** (21-11-2026) '2v2': 2 humanos del MISMO equipo contra 2 bots que simula el host; opponent es el COMPAÑERO y nada se espeja entre compañeros */
+    /** (21-11-2026) '2v2': hasta 4 humanos (19-12-2026); opponent es el COMPAÑERO y nada se espeja entre compañeros */
     readonly mode: GameMode = '1v1',
+    /** (19-12-2026) 2v2: mi PUESTO (0 = creó la sala, 1 = su compañero, 2 y 3 = rivales). Sin él, 0 (host) o 1 (guest) */
+    seat?: number,
+    /** (19-12-2026) 2v2: el perfil de cada puesto (null = bot que simula el anfitrión). Sin él, los rivales (2 y 3) son bots */
+    seats?: (PlayerProfile | null)[],
   ) {
+    this.seat = typeof seat === 'number' && seat >= 0 && seat <= 3 ? seat : role === 'host' ? 0 : 1;
+    this.seats = [0, 1, 2, 3].map((i) => seats?.[i] ?? (i === this.seat ? null : i === (this.seat ^ 1) ? opponent : null));
     // escucha de ciclo de vida desde el emparejamiento (pantalla VS incluida)
     const on = <T>(ev: string, cb: (d: T) => void) => {
       const f = cb as (d: never) => void;
@@ -111,22 +131,23 @@ export class MatchNet {
       this.started = true;
       // (18-12-2026) 2v2: el rol puede cambiar antes de la salida (el anfitrión no cargó) y quien llega tarde trae el marcador
       if (this.mode === '2v2' && (m?.role === 'host' || m?.role === 'guest')) this.role = m.role;
-      if (m?.score) this.lateScore = m.score;
+      if (m?.score) this.lateScore = this.myScore(m.score);
       this.handlers?.onStart();
     });
     on<OpponentLeftMsg>(EV.OPPONENT_LEFT, (m) => this.end({ kind: 'left', msg: m }));
     on<OverMsg>(EV.OVER, (m) => this.end({ kind: 'over', msg: m }));
     on('disconnect', () => this.onDrop());
     on(EV.OPPONENT_AWAY, () => this.handlers?.onOpponentAway?.());
-    on<{ gone?: boolean; late?: boolean }>(EV.MATE_AWAY, (m) => this.handlers?.onMateAway?.(!!m?.gone, !!m?.late));
+    // (19-12-2026) quien llega ahora por ese actor es otro emisor (el anfitrión con su bot): su contador de estados empieza en otro número
+    on<MateAwayMsg>(EV.MATE_AWAY, (m) => (this.stateSeqIn.fill(-1), this.handlers?.onMateAway?.(!!m?.gone, !!m?.late, this.actorOfSeat(m?.seat))));
     on<MateWaitMsg>(EV.MATE_WAIT, (m) => this.handlers?.onMateWait?.(m));
     // quien vuelve puede ser una app nueva (su contador de estados empieza de 0): se olvida el último recibido
-    on<ScoreMsg>(EV.MATE_BACK, (s) => (this.stateSeqIn.fill(-1), this.handlers?.onMateBack?.(s)));
-    on<ScoreMsg>(EV.OPPONENT_BACK, (s) => (this.stateSeqIn.fill(-1), this.handlers?.onOpponentBack?.(s)));
+    on<ScoreMsg & { seat?: number }>(EV.MATE_BACK, (s) => (this.stateSeqIn.fill(-1), this.handlers?.onMateBack?.(this.myScore(s), this.actorOfSeat(s?.seat))));
+    on<ScoreMsg>(EV.OPPONENT_BACK, (s) => (this.stateSeqIn.fill(-1), this.handlers?.onOpponentBack?.(this.myScore(s))));
     on<ScoreMsg>(EV.PROMOTED, (s) => {
       // 2v2: el servidor ya me tiene como anfitrión (juez de los puntos): desde aquí simulo a los bots
       this.role = 'host';
-      this.handlers?.onPromoted?.(s);
+      this.handlers?.onPromoted?.(this.myScore(s));
     });
   }
 
@@ -185,13 +206,13 @@ export class MatchNet {
         this.reconnecting = false;
         if (this.started) {
           this.stateSeqIn.fill(-1);
-        this.handlers?.onReconnected?.(res.score);
+        this.handlers?.onReconnected?.(this.myScore(res.score));
           return;
         }
         // volvió antes de la salida: se quita el aviso; si ya empezó mientras tanto, se da la salida aquí; si no, se repite READY
         // (si la escena del partido ya cargó: el READY anterior pudo perderse con la conexión vieja)
         this.stateSeqIn.fill(-1);
-        this.handlers?.onReconnected?.(res.score);
+        this.handlers?.onReconnected?.(this.myScore(res.score));
         if (res.started) {
           this.started = true;
           this.handlers?.onStart();
@@ -216,7 +237,7 @@ export class MatchNet {
     const h = this.handlers;
     if (!h) return;
     if (e.kind === 'left') h.onOpponentLeft(e.msg);
-    else if (e.kind === 'over') h.onOver(e.msg, e.msg.winner === (this.mode === '2v2' ? 'host' : this.role)); // 2v2: el equipo humano es el 'host' del marcador
+    else if (e.kind === 'over') h.onOver(this.teamB ? { ...e.msg, games: { host: e.msg.games.guest, guest: e.msg.games.host } } : e.msg, e.msg.winner === this.teamRole); // 2v2: el marcador va por EQUIPO
     else h.onDisconnect();
     this.endDelivered = true;
   }
@@ -236,30 +257,55 @@ export class MatchNet {
       this.transport.on(ev, f);
       this.bound.push([ev, f]);
     };
-    // 2v2 (mismo equipo): todos ven la cancha con la misma orientación, así que NADA se espeja; en 1v1 el rival está al otro lado y se espeja todo
-    const mir = this.mode !== '2v2';
-    on<StateMsg>(EV.STATE, (s) => this.freshState(s) && h.onState(mir ? { ...s, x: mirrorX(s.x), y: mirrorY(s.y), dirX: -s.dirX, facing: -s.facing } : s));
-    on<HitMsg>(EV.HIT, (m) => {
-      if (typeof m.seq === 'number') {
-        if (m.seq <= this.lastHitIn) return; // repetido
-        this.lastHitIn = m.seq;
-      }
-      this.trace?.('recv', 'hit', m.kind, { seq: m.seq, shot: m.shotKind, power: m.power, inferno: m.inferno, special: m.special, lunge: m.lunge, impact: m.impact, combo: m.combo, defensive: m.defensive, a: m.a });
-      h.onHit(mir ? { ...m, x: mirrorX(m.x), y: mirrorY(m.y), ball: mirrorBall(m.ball) } : m);
+    // 2v2: los compañeros ven la cancha con la misma orientación, así que entre ellos NADA se espeja; en 1v1 el rival está al otro lado y se
+    // espeja todo. (19-12-2026) 2v2 con rivales humanos: se espeja lo que manda el OTRO equipo (mirrorFrom) y el actor se traduce (actorIn)
+    on<StateMsg & SeatFrom>(EV.STATE, (raw) => {
+      const k = this.actorIn(raw.sf, raw.a);
+      if (k < 0) return; // es mi propio personaje (lo movía el anfitrión mientras yo no estaba)
+      const s = this.mode === '2v2' ? { ...raw, a: k } : raw;
+      if (!this.freshState(s)) return;
+      h.onState(this.mirrorFrom(raw.sf) ? { ...s, x: mirrorX(s.x), y: mirrorY(s.y), dirX: -s.dirX, facing: -s.facing } : s);
     });
-    on<ActionMsg>(EV.ACTION, (a) => {
+    on<HitMsg & SeatFrom>(EV.HIT, (raw) => {
+      const k = this.actorIn(raw.sf, raw.a);
+      if (k < 0) return;
+      if (typeof raw.seq === 'number') {
+        const from = raw.sf ?? -1;
+        if (raw.seq <= (this.lastHitIn.get(from) ?? -1)) return; // repetido
+        this.lastHitIn.set(from, raw.seq);
+      }
+      const m: HitMsg = this.mode === '2v2' ? { ...raw, ...(k > 0 ? { a: k } : { a: undefined }) } : raw;
+      this.trace?.('recv', 'hit', m.kind, { seq: m.seq, shot: m.shotKind, power: m.power, inferno: m.inferno, special: m.special, lunge: m.lunge, impact: m.impact, combo: m.combo, defensive: m.defensive, a: m.a, sf: raw.sf });
+      h.onHit(this.mirrorFrom(raw.sf) ? { ...m, x: mirrorX(m.x), y: mirrorY(m.y), ball: mirrorBall(m.ball) } : m);
+    });
+    on<ActionMsg & SeatFrom>(EV.ACTION, (raw) => {
+      // (19-12-2026) 2v2 con 3-4 teléfonos: el 'ping' se contesta solo a quien lo mandó y el 'pong' de otro se descarta (mediría su reloj)
+      if (this.mode === '2v2' && typeof raw.sf === 'number') {
+        if (raw.kind === 'ping') return this.sendAction('pong', { t: Number(raw.data?.t) || 0, to: raw.sf });
+        if (raw.kind === 'pong' && typeof raw.data?.to === 'number' && raw.data.to !== this.seat) return;
+      }
+      let a: ActionMsg = raw;
+      if (this.mode === '2v2') {
+        const k = this.actorIn(raw.sf, typeof raw.data?.a === 'number' ? raw.data.a : 0);
+        if (k < 0 && raw.kind !== 'like') return;
+        const data = this.mirrorFrom(raw.sf) ? mirrorActionData(raw.data) : raw.data;
+        a = { kind: raw.kind, data: { ...(data ?? {}), a: Math.max(0, k) } };
+      }
       if (a.kind !== 'ping' && a.kind !== 'pong') this.trace?.('recv', 'action', a.kind, { sub: typeof a.data?.kind === 'string' ? a.data.kind : undefined, grade: typeof a.data?.grade === 'string' ? a.data.grade : undefined, a: typeof a.data?.a === 'number' ? a.data.a : undefined });
       h.onAction(a);
     });
-    on<PointMsg>(EV.POINT, (p) => {
+    on<PointMsg & SeatFrom>(EV.POINT, (p) => {
       if (typeof p.seq === 'number') {
-        if (p.seq <= this.lastPointIn) return; // repetido
-        this.lastPointIn = p.seq;
+        const from = p.sf ?? -1;
+        if (p.seq <= (this.lastPointIn.get(from) ?? -1)) return; // repetido
+        this.lastPointIn.set(from, p.seq);
       }
       this.trace?.('recv', 'point', p.kind, { to: p.to, reason: p.reason });
-      h.onPoint(p, mir ? p.to === 'opponent' : p.to === 'me'); // 2v2: el juez es el host; 'me' = el equipo humano (también el mío)
+      // 2v2: el juez es el anfitrión (equipo A): 'me' = el equipo A. (19-12-2026) para el equipo B, al revés (y su marcador también)
+      const pm: PointMsg = this.teamB && p.games ? { ...p, games: [p.games[1], p.games[0]] } : p;
+      h.onPoint(pm, this.mode !== '2v2' ? p.to === 'opponent' : (p.to === 'me') === !this.teamB);
     });
-    on<ScoreMsg>(EV.SCORE, (s) => h.onScore(s));
+    on<ScoreMsg>(EV.SCORE, (s) => h.onScore(this.myScore(s)));
     if (!this.ended) this.transport.emit(EV.READY);
     // lo que llegó mientras se cambiaba de escena
     if (this.ended && !this.endDelivered) this.deliverEnd(this.ended);
@@ -286,9 +332,63 @@ export class MatchNet {
     return this.mode === '2v2' && this.role === 'host';
   }
 
-  /** El host saca el primer juego (y los pares); el invitado, los impares. */
+  /** El host saca el primer juego (y los pares); el invitado, los impares. (19-12-2026) 2v2: el equipo A (el del anfitrión) */
   get servesFirst() {
-    return this.role === 'host';
+    return this.mode === '2v2' ? !this.teamB : this.role === 'host';
+  }
+
+  // ---------------------------------------------------------------- (19-12-2026) 2v2 de hasta 4 humanos: PUESTOS
+  /** mi puesto (0 = creó la sala, 1 = su compañero, 2 y 3 = rivales) */
+  readonly seat: number;
+  /** perfil de cada puesto (null = bot del anfitrión; mi propio puesto también null: soy yo) */
+  readonly seats: (PlayerProfile | null)[];
+  /** soy del equipo B (puestos 2 y 3): veo la cancha espejada respecto del anfitrión y el marcador oficial va al revés */
+  get teamB() {
+    return this.mode === '2v2' && this.seat >= 2;
+  }
+  /** mi equipo en el marcador oficial ('host' = equipo A, 'guest' = equipo B); en 1v1, mi rol */
+  get teamRole(): Role {
+    return this.mode === '2v2' ? (this.teamB ? 'guest' : 'host') : this.role;
+  }
+  /** los dos puestos del equipo contrario a `seat`, en orden (el 1.º = rivalActors[0]) */
+  static rivalSeats(seat: number): [number, number] {
+    return seat < 2 ? [2, 3] : [0, 1];
+  }
+  /** puesto absoluto del actor `a` según quien lo manda (`sf`): 0 = él, 1 y 2 = sus rivales, 3 = su compañero (bot del anfitrión) */
+  static seatOf(sf: number, a = 0): number {
+    if (a === 3) return sf ^ 1;
+    if (a === 1 || a === 2) return MatchNet.rivalSeats(sf)[a - 1];
+    return sf;
+  }
+  /** actor de un puesto en ESTE teléfono: 0 = mi compañero (ally), 1 y 2 = rivalActors[0 / 1]; -1 = soy yo */
+  actorOfSeat(seat?: number): number {
+    if (typeof seat !== 'number') return 0;
+    if (seat === this.seat) return -1;
+    if (seat === (this.seat ^ 1)) return 0;
+    return MatchNet.rivalSeats(this.seat).indexOf(seat) + 1;
+  }
+  /** puesto del actor local `k` (0 = mi compañero, 1 y 2 = rivales) */
+  seatOfActor(k: number): number {
+    return k === 0 ? this.seat ^ 1 : MatchNet.rivalSeats(this.seat)[k - 1];
+  }
+  /** ¿el puesto lo ocupa un humano? (al emparejar; el que se va lo sigue el anfitrión con MATE_AWAY) */
+  humanSeat(seat: number): boolean {
+    return seat === this.seat || !!this.seats[seat];
+  }
+  /** actor local de un mensaje reenviado (sin puesto: el de siempre) */
+  private actorIn(sf: number | undefined, a: number | undefined): number {
+    if (this.mode !== '2v2' || typeof sf !== 'number') return a ?? 0;
+    return this.actorOfSeat(MatchNet.seatOf(sf, a ?? 0));
+  }
+  /** ¿hay que espejar lo que manda `sf`? 1v1: siempre; 2v2: solo si es del otro equipo */
+  private mirrorFrom(sf: number | undefined): boolean {
+    if (this.mode !== '2v2') return true;
+    return typeof sf === 'number' && sf >= 2 !== this.seat >= 2;
+  }
+  /** marcador oficial (por equipo: host = A) visto desde mi equipo (el equipo B lo recibe al revés) */
+  private myScore(s: ScoreMsg): ScoreMsg {
+    if (!this.teamB || !s?.points || !s.games) return s;
+    return { points: { host: s.points.guest, guest: s.points.host }, games: { host: s.games.guest, guest: s.games.host } };
   }
 
   sendState(s: StateMsg) {

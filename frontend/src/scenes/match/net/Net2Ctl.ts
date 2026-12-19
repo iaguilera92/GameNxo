@@ -10,11 +10,16 @@
  * LEE: m.net, m.ally, m.rivalActors, m.ball, m.phase.
  * ETAPA del cuadro: rival y apoyo (net2Tick), enviar (net2SendBots). CICLO: todo el partido 2v2 en red.
  * CASOS: usuario ✔ (su compañero remoto) · rival bot ✔ (bots del host) · rival online ✔ (2v2).
+ * (19-12-2026) 2v2 de hasta 4 humanos (puestos: MatchNet.seat). DUEÑO ÚNICO de: rivalRemote (host: qué rival lo juega un humano). Decide
+ * quién saca de cada equipo (net2ServerSeat, net2IServe, net2LeaderServes / net2AmLeader para la formación, net2RivalServeIdx) y, en el
+ * host, qué deja de simular (botRemote / rivalIsRemote: ni cerebro, ni golpe, ni saque para el rival humano: llegan por la red).
+ * Los poderes contra un rival humano (aturdir, raqueta, estrellas) aún los calcula el host como si fuera bot (etapa 2).
  */
 import type { MatchScene } from '../../MatchScene';
 import { PLAYER_SPEED } from '../../../config';
 import { type ShotKind } from '../../../objects/Ball';
 import { hostServesGame } from '../../../net/doubles';
+import { MatchNet } from '../../../net/MatchNet';
 import { METEOR_PREP, applySuperJump, meteorPose, meteorTakeoff, meteorTrail } from '../../../fx/meteorFx';
 import { VIEW, project } from '../../../view/projection';
 import { REMATE } from '../../../logic/LobSmash';
@@ -59,6 +64,68 @@ export class Net2Ctl {
     return this.net2ServeCache.host;
   }
 
+  // ---------------------------------------------------------------- (19-12-2026) 2v2 de hasta 4 humanos
+  /** host: rivalActors[0 / 1] lo juega un humano conectado (equipo B). En los demás teléfonos no se usa (allí todo lo de otros llega por red) */
+  private _rivalRemote: [boolean, boolean] = [false, false];
+  get rivalRemote(): readonly boolean[] { return this._rivalRemote; }
+  /** al armar el partido: qué rivales son humanos (según los puestos del emparejamiento) */
+  net2SetupSeats() {
+    const net = this.m.net;
+    if (!net || !this.m.net2) {
+      this._rivalRemote = [false, false];
+      return;
+    }
+    const [a, b] = MatchNet.rivalSeats(net.seat);
+    this._rivalRemote = [net.humanSeat(a), net.humanSeat(b)];
+  }
+  /** host: ¿el rival `a` lo mueve un humano por la red? (entonces aquí no se simula: ni cerebro, ni golpe, ni saque) */
+  rivalIsRemote(a: Actor | null | undefined): boolean {
+    if (!a || !this.m.net2host) return false;
+    const i = this.m.rivalActors.indexOf(a);
+    return i >= 0 && this._rivalRemote[i];
+  }
+  /** host: el rival activo (m.bot) es un humano remoto */
+  get botRemote(): boolean {
+    return this.rivalIsRemote(this.m.bot);
+  }
+  /** soy del equipo B (puestos 2 y 3): veo la cancha espejada y el anfitrión es mi rival */
+  private get teamB(): boolean {
+    return !!this.m.net?.teamB;
+  }
+  /** puesto que saca en este juego del equipo A (0) o B (1). A: el anfitrión o su compañero, al azar (net2ServerIsHost); B: alternan por juego */
+  net2ServerSeat(team: 0 | 1): number {
+    const net = this.m.net!;
+    if (team === 1) return Math.floor(this.m.score.gameIndex / 2) % 2 === 0 ? 2 : 3; // el mismo turno que los 2 bots (PointsCtl.startPoint)
+    const hostSeat = net.teamB ? 0 : this.m.net2host ? net.seat : net.seat ^ 1;
+    return this.net2ServerIsHost() ? hostSeat : hostSeat ^ 1;
+  }
+  /** ¿saco yo cuando le toca a mi equipo? (equipo A: como siempre, el sorteo entre el anfitrión y su compañero) */
+  net2IServe(): boolean {
+    if (!this.teamB) return this.m.net2host === this.net2ServerIsHost();
+    return this.net2ServerSeat(1) === this.m.net!.seat;
+  }
+  /** formación del saque: el "líder" de mi equipo es el anfitrión (equipo A) o el puesto 2 (equipo B); su lado fijo es el de y > centro */
+  net2AmLeader(): boolean {
+    return this.teamB ? this.m.net!.seat === 2 : this.m.net2host;
+  }
+  /** ¿saca el líder de mi equipo? */
+  net2LeaderServes(): boolean {
+    return this.teamB ? this.net2ServerSeat(1) === 2 : this.net2ServerIsHost();
+  }
+  /**
+   * qué rival saca cuando le toca al otro equipo (índice de rivalActors) o null = el turno de siempre de los bots. Solo el equipo B lo necesita:
+   * sus rivales (equipo A) sacan por el sorteo del anfitrión, no por turno.
+   */
+  net2RivalServeIdx(): number | null {
+    if (!this.m.net2 || !this.teamB) return null;
+    return this.net2ServerSeat(0) === MatchNet.rivalSeats(this.m.net!.seat)[0] ? 0 : 1;
+  }
+  /** el que saca ahora es de OTRO teléfono (su lanzamiento llega por la red: 'toss', 'catch', 'serve-swing') */
+  net2ServerRemote(): boolean {
+    if (this.m.server === 'player') return !this.net2IServe();
+    return this.m.net2host ? this.botRemote : true;
+  }
+
   // ---------------------------------------------------------------- 2v2 ONLINE (2 humanos del mismo equipo vs 2 bots del host)
   /** el actor de la pareja remota: 0 = el otro humano; 1 y 2 = los bots rivales (el host los simula) */
   net2Actor(k: number): Actor | null {
@@ -94,7 +161,7 @@ export class Net2Ctl {
     if (m.kind !== 'ping' && m.kind !== 'pong') this.m.wdTouch();
     // el compañero (que saca) se quedó sin tiempo para sacar: falta, y la juzgo yo (host) como si fuera mía
     if (m.kind === 'serve-timeout') {
-      if (this.m.net2host && this.m.server === 'player' && !this.m.net2IServe && (this.m.phase === 'serve' || this.m.phase === 'toss')) this.m.serveFlow.tossFault();
+      if (this.m.net2host && this.net2ServerRemote() && (this.m.phase === 'serve' || this.m.phase === 'toss')) this.m.serveFlow.tossFault(); // (19-12-2026) o el rival humano que saca
       return;
     }
     const k = Number(m.data?.a) || 0;
@@ -369,7 +436,8 @@ export class Net2Ctl {
 
   /** cada fotograma: mueve y anima a los actores remotos (el compañero; en el invitado, también los 2 bots) con la posición suavizada */
   net2Tick(dt: number) {
-    const keys = this.m.net2host ? (this.m.allyRemote ? [0] : []) : [0, 1, 2];
+    // (19-12-2026) en el host, también los rivales que juega un humano (equipo B)
+    const keys = this.m.net2host ? [...(this.m.allyRemote ? [0] : []), ...[1, 2].filter((k) => this._rivalRemote[k - 1])] : [0, 1, 2];
     const now = performance.now();
     for (const k of keys) {
       const a = this.net2Actor(k);
@@ -404,8 +472,12 @@ export class Net2Ctl {
   net2SendBots() {
     if (!this.m.net || !this.m.net2host || this.m.rivalActors.length < 2) return;
     const now = this.m.time.now;
-    for (let i = 0; i < 2; i++) {
-      const a = this.m.rivalActors[i];
+    // (19-12-2026) solo los rivales que son bots (los humanos mandan el suyo) y, si mi compañero no está, su bot (a = 3) para el equipo B
+    if (this.m.net2BotSend.length < 3) this.m.net2BotSend.push({ at: 0, x: 0, y: 0, moving: false });
+    for (let i = 0; i < 3; i++) {
+      if (i < 2 && this._rivalRemote[i]) continue;
+      if (i === 2 && (this.m.allyRemote || !this.m.ally || !this._rivalRemote.some(Boolean))) continue;
+      const a = i < 2 ? this.m.rivalActors[i] : this.m.ally!;
       const s = this.m.net2BotSend[i];
       const dist = Math.hypot(a.x - s.x, a.y - s.y);
       const moving = dist > 0.6;
@@ -415,7 +487,7 @@ export class Net2Ctl {
       s.x = a.x;
       s.y = a.y;
       s.moving = moving;
-      this.m.net.sendState({ t: performance.now(), x: a.x, y: a.y, moving, dirX: Math.abs(dx) > 0.3 ? Math.sign(dx) : 0, facing: a.ch.facing, charging: false, stunned: a.stun > 0, a: i + 1 });
+      this.m.net.sendState({ t: performance.now(), x: a.x, y: a.y, moving, dirX: Math.abs(dx) > 0.3 ? Math.sign(dx) : 0, facing: a.ch.facing, charging: false, stunned: a.stun > 0, a: i < 2 ? i + 1 : 3 });
     }
   }
 
@@ -428,7 +500,9 @@ export class Net2Ctl {
     if (!actor) return;
     if (!isBot) this._mateRemateUntil = 0; // su golpe (el remate) llegó: la pelota sigue con él
     // golpes simultáneos: el host manda. Si ya golpeó hace poco, el golpe del invitado se descarta (él recibirá el del host)
-    if (this.m.net2host && !isBot && performance.now() - this.m.net2HostHitAt < 250) {
+    // (19-12-2026) también el de un rival humano (equipo B)
+    const humanRival = isBot && this._rivalRemote[(h.a as number) - 1] && this.m.net2host;
+    if (this.m.net2host && (!isBot || humanRival) && performance.now() - this.m.net2HostHitAt < 250) {
       this.m.diag?.log('hit2-drop', { kind: h.kind, since: performance.now() - this.m.net2HostHitAt, phase: this.m.phase });
       return;
     }
@@ -537,10 +611,11 @@ export class Net2Ctl {
   /** el compañero se cortó o se rindió: un BOT juega por él; si fue un corte, al volver recupera su personaje */
   /** (18-12-2026) el compañero no cargó a tiempo y se empezó sin él (late): al entrar se avisa que llegó, no que "volvió" */
   private mateLate = false;
-  net2MateAway(gone: boolean, late = false) {
+  net2MateAway(gone: boolean, late = false, k = 0) {
     if (!this.m.net2host) return;
+    if (k === 1 || k === 2) return this.rivalAway(k, gone, late);
     this.mateLate = late;
-    const mateWasServing = this.m.server === 'player' && !this.m.net2IServe; // (antes de cambiar allyRemote: net2ServerIsHost lo mira)
+    const mateWasServing = this.m.server === 'player' && !this.net2IServe(); // (antes de cambiar allyRemote: net2ServerIsHost lo mira)
     this.m.diag?.log('mate-away', { gone, mateWasServing, phase: this.m.phase, score: this.m.netDiag.diag2Score() });
     this.m.allyRemote = false;
     if (this.m.ally) {
@@ -584,8 +659,43 @@ export class Net2Ctl {
     this.m.netLink.netResume(sc);
   }
 
-  net2MateBack(sc?: ScoreMsg) {
-    if (!this.m.net2host || !this.m.ally) return;
+  /**
+   * (19-12-2026) host: un RIVAL humano (equipo B) se cortó, se rindió o no cargó: lo juega su bot de aquí (cerebro, golpe y saque) hasta que
+   * vuelva. Si le tocaba sacar y aún no sacó, se vuelve a colocar el punto (saca su bot).
+   */
+  private rivalAway(k: 1 | 2, gone: boolean, late: boolean) {
+    const a = this.m.rivalActors[k - 1];
+    const wasServing = this.m.server === 'bot' && this.m.bot === a && (this.m.phase === 'serve' || this.m.phase === 'toss');
+    this.m.diag?.log('rival-away', { k, gone, late, wasServing, phase: this.m.phase, score: this.m.netDiag.diag2Score() });
+    this._rivalRemote[k - 1] = false;
+    this.m.net2Rem[k]?.interp.clear();
+    if (a) {
+      a.ch.setMoving(false, 0);
+      a.ch.setCharging(false);
+      this.m.rivalBrains[k - 1]?.ai.reset(a.x, a.y);
+    }
+    const name = (this.m.net?.seats[this.m.net.seatOfActor(k)]?.name ?? 'Rival').toUpperCase();
+    showSideNotice(this.m, late ? `${name} se está conectando…` : gone ? `${name} se rindió · juega un BOT` : `${name} desconectado · juega un BOT`, 0xff9a1f, 1800);
+    if (wasServing) {
+      this.m.serveCtl.reset();
+      this.m.state.setPhase('pointover', 'rivalAway');
+      this.m.pointsCtl.startPoint(this.m.faults > 0);
+    }
+  }
+
+  net2MateBack(sc?: ScoreMsg, k = 0) {
+    if (!this.m.net2host) return;
+    if (k === 1 || k === 2) {
+      // (19-12-2026) volvió un RIVAL humano: recupera su personaje y todos rejuegan el punto (el servidor avisa a los demás: OPPONENT_BACK)
+      const a = this.m.rivalActors[k - 1];
+      this._rivalRemote[k - 1] = true;
+      if (a) this.net2Anchor(k, a.x, a.y);
+      this.m.diag?.log('rival-back', { k, phase: this.m.phase });
+      showSideNotice(this.m, `${this.m.net?.seats[this.m.net.seatOfActor(k)]?.name ?? 'El rival'} entró al partido`, 0x5dff8a, 1500);
+      if (sc) this.m.netLink.netResume(sc);
+      return;
+    }
+    if (!this.m.ally) return;
     this.m.diag?.log('mate-back', { phase: this.m.phase, score: this.m.netDiag.diag2Score() });
     this.m.allyRemote = true;
     this.net2Anchor(0, this.m.ally.x, this.m.ally.y);

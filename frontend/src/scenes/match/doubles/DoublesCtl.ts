@@ -110,7 +110,8 @@ export class DoublesCtl {
     this.m.updateFacing(ally);
     // --- el rival que NO recibe: sube a la red si el que recibe está atrás; si no, cubre el fondo. Su cerebro lleva su sitio de espera (homeX) para volear
     const other = this.m.otherRival();
-    if (other) {
+    // (19-12-2026) 2v2 online: un rival humano (equipo B) lo mueve su teléfono (Net2Ctl.net2Tick)
+    if (other && !this.m.net2Ctl.rivalIsRemote(other)) {
       const idx = this.m.rivalActors.indexOf(other);
       const serveSpot = this.m.serveReceiver && this.m.serveFormation.get(other);
       const otherNet = this.m.bot.x > NET_X + 250;
@@ -302,6 +303,12 @@ export class DoublesCtl {
     this.m.comboCtl.comboCharge(a, power || ulti ? 'ability' : this.m.allyDashBall ? 'defensive' : shot.dropZero ? 'dropZero' : 'normal');
     this.m.netApplying = wasApplying;
     this.m.state.setBounces(0, 'applyAllyShot');
+    // (19-12-2026) 2v2 online: el golpe del bot que juega por mi compañero (se fue) lo ven los rivales humanos (a = 3 = mi compañero)
+    if (this.m.net2host) {
+      this.m.shot.setNetHit({ defensive: this.m.allyDashBall });
+      this.m.shot.setNetHitPending(true);
+      this.m.shot.setNetHitA(3);
+    }
     this.m.allyDashBall = false;
     this.m.ai.onPlayerHit(power);
     this.m.hitFxCtl.hitFxAt(fxDelay, s.x, s.y, s.z, power, 0.15, ulti, ulti ? el : power ? this.m.allyKit.smash : undefined);

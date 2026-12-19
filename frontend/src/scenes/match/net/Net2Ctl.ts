@@ -5,7 +5,7 @@
  * que se va / vuelve / pasa a host (net2MateAway, net2Promoted, net2MateBack). Movido tal cual desde MatchScene.ts.
  * NO HACE: la conexión (NetLinkCtl.ts), la red 1v1 (NetRivalCtl.ts, NetRemotePowersCtl.ts), el 2v2 sin red (doubles/DoublesCtl.ts).
  * ESTADO PROPIO (private): ninguno del saque (el orden sale de MatchNet.serveOrder). Siguen en la escena: net2, net2host, net2Rem, net2BotSend, net2MateArmed, net2MateEl…
- * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): net2MateArmed, mateRemating (REMATE del compañero en curso).
+ * DUEÑO ÚNICO de (privados; se leen libre y se cambian con set<Nombre>): net2MateArmed, mateRemating (REMATE de un humano remoto en curso: compañero o, desde el 19-12-2026, rival).
  * ESCRIBE COMPARTIDO: los actores del 2v2 (aliado remoto, rivales), la pelota al llegar un golpe, m.state, m.shot, m.allyRemote.
  * LEE: m.net, m.ally, m.rivalActors, m.ball, m.phase.
  * ETAPA del cuadro: rival y apoyo (net2Tick), enviar (net2SendBots). CICLO: todo el partido 2v2 en red.
@@ -402,6 +402,12 @@ export class Net2Ctl {
   /** REMATE del globo del compañero: raqueta arriba y su salto hasta el contacto; al terminar, vuelve al suelo (sin cámara lenta aquí) */
   net2Remate(a: Actor, on: boolean, d: ActionMsg['data']) {
     if (a !== this.m.ally) {
+      // (19-12-2026, log 2v2 con 4: "usé el SUPER SMASH y cuando salté, aún sin golpear, terminó el punto") REMATE de un RIVAL humano: en su
+      // teléfono la pelota va en cámara lenta y aquí seguía a velocidad normal, botaba y el anfitrión daba el punto antes de que llegara su
+      // golpe. Ahora la pelota espera aquí también (como con el compañero). Al terminar bien, su golpe viene detrás: espera 400 ms más
+      const good = d?.grade === 'perfect' || d?.grade === 'early' || d?.grade === 'late';
+      if (this.m.phase === 'rally' && (on || good)) this._mateRemateUntil = performance.now() + (on ? MATE_REMATE_MAX_MS : 400);
+      else this._mateRemateUntil = 0;
       if (on) {
         if (this.m.phase === 'rally' && !a.remoteRemate) this.m.netRemotePowers.riseRemoteRemate(a, clamp(Number(d?.t) || 0.4, 0.12, 0.8), Number.isFinite(Number(d?.cz)) ? clamp(Number(d?.cz), 22, 700) : REMATE.contactZ);
       } else if (a.remoteRemate) {
@@ -527,7 +533,7 @@ export class Net2Ctl {
     const isBot = h.a === 1 || h.a === 2;
     const actor = isBot ? this.m.rivalActors[(h.a as number) - 1] : this.m.ally;
     if (!actor) return;
-    if (!isBot) this._mateRemateUntil = 0; // su golpe (el remate) llegó: la pelota sigue con él
+    this._mateRemateUntil = 0; // su golpe (el remate) llegó: la pelota sigue con él (compañero o rival humano)
     // golpes simultáneos: el host manda. Si ya golpeó hace poco, el golpe del invitado se descarta (él recibirá el del host)
     // (19-12-2026) también el de un rival humano (equipo B)
     const humanRival = isBot && this._rivalRemote[(h.a as number) - 1] && this.m.net2host;

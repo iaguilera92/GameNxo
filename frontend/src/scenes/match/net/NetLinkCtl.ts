@@ -41,6 +41,20 @@ export class NetLinkCtl {
 
   /** aviso RECONECTANDO… en pantalla (partido en pausa) */
   private netHoldUi: Phaser.GameObjects.Container | null = null;
+  /**
+   * (19-12-2026, log 2v2 con 4: en las ventanas SIN EL FOCO la pelota iba al ~65 % de su velocidad, el que golpeaba lo hacía ~0,6 s tarde y
+   * el anfitrión ya había dado el punto: "terminó el punto antes de golpear", "no respondían teniendo alcance", saltos) Phaser, sin el foco,
+   * corta cada cuadro a 16,7 ms (TimeStep.smoothDelta); a ~38 fps el juego corre a 38 × 16,7 = 63 % del reloj real. En red el reloj del
+   * juego tiene que ser el real en todos los teléfonos: el bucle queda siempre "con foco" mientras dura el partido.
+   */
+  private netKeepClock() {
+    const loop = this.m.game.loop as { inFocus: boolean };
+    const keep = () => { loop.inFocus = true; };
+    keep();
+    this.m.game.events.on(Phaser.Core.Events.BLUR, keep); // corre después del de Phaser (Game.onBlur se registró al arrancar)
+    this.m.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.m.game.events.off(Phaser.Core.Events.BLUR, keep));
+  }
+
   /** Conecta la sesión: callbacks del rival y empieza la presentación cuando los dos están listos. */
   netSetup() {
     const net = this.m.net!;
@@ -76,6 +90,7 @@ export class NetLinkCtl {
       this.m.banner(msg, '#ffd23f', 50, 1400);
       this.m.time.delayedCall(1800, () => this.m.scene.start('Menu'));
     };
+    this.netKeepClock();
     // LOG de diagnóstico al servidor (logs/matches): eventos, golpes / avisos y anomalías de sprites
     this.m.diag = netLogOn() ? new MatchDiag((e) => net.sendLog(e)) : null;
     this.m.netDiag.diagReset();
@@ -90,6 +105,15 @@ export class NetLinkCtl {
         this.m.events.once(Phaser.Scenes.Events.SHUTDOWN, () => document.removeEventListener('visibilitychange', resetFrame));
       }
       net.trace = (dir, type, kind, extra) => d.log(dir, { type, kind, phase: this.m.phase, ...extra });
+      const logFocus = (on: boolean) => () => d.log('focus', { on, fps: Math.round(this.m.game.loop.actualFps) });
+      const blur = logFocus(false);
+      const focus = logFocus(true);
+      this.m.game.events.on(Phaser.Core.Events.BLUR, blur);
+      this.m.game.events.on(Phaser.Core.Events.FOCUS, focus);
+      this.m.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        this.m.game.events.off(Phaser.Core.Events.BLUR, blur);
+        this.m.game.events.off(Phaser.Core.Events.FOCUS, focus);
+      });
       d.log('session', { role: net.role, mode: net.mode, proto: NET_PROTO, seat: net.seat, hs: net.hostSeat, ...(net.mode === '2v2' ? { order: net.serveOrder.join('') } : {}), room: net.roomId, me: getProfile().name, skin: getProfile().skin, rival: net.opponent.name, rivalSkin: net.opponent.skin, ua: navigator.userAgent.slice(0, 80) });
       // errores del juego al log del partido (se envían enseguida: puede que el teléfono no dure mucho más)
       setErrorSink((e) => {

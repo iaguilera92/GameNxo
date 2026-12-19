@@ -113,3 +113,33 @@ ewPlayer) nace con todo en Default, y el OFF siempre empieza limpio.
 - (25-11-2026) **Nivel 2 rehecho** (guía `spin`): sacas con la pantalla oscura; tu personaje queda quieto (`l2Lock`); el bot, adelantado junto a su cuadro de saque, tira fuerte a tu izquierda; tras el bote, al subir, la pelota se congela (`l2Freeze`) y el bot queda en su golpe; "USA EL DEFENSIVO" con la mano en el botón; al pulsarlo corres hasta la pelota quieta (`l2Dash`), le pegas, va lejos del bot y es punto tuyo (misiones del DEFENSIVO). Una sola vez, sin pausas del entrenador. **Pendiente de probar en el teléfono.**
 - (25-11-2026) El bot del tutorial lleva todo Default (`botKitFor`). La VS del tutorial no muestra victorias. DEFENSIVO / ESPECIAL bloqueados muestran "NIVEL n" en el centro del botón.
 - (25-11-2026) **Nivel 3, menú:** el botón DIARIO aparece en el nivel 3 (antes tras el primer partido) y la guía enseña a cobrarlo (`GUIDE.daily`: ABRE TU PREMIO DIARIO → COBRA TU PREMIO en RECLAMAR) antes de TOCA PARA JUGAR. **Nivel 2:** P1 Defensivo, P2 Saque con efecto (no se devuelve; fallar repite el saque), P3 Globo simple (bota en la T, se para, vas a ella, joystick arriba), P4 gana 1 punto. Misiones: Defensivo · Haz un globo · Gana.
+
+## 7. PENDIENTE: prueba automática del tutorial (niveles 1 a 12)
+
+(18-12-2026, usuario: "déjalo anotado como pendiente, pronto lo haremos") Hoy no hay una prueba que recorra el tutorial sola. La del
+18-12-2026 (Chrome headless con `window.__game` y AUTO) se quedó en el nivel 1, P1: el paso "DERECHA / Mueve el joystick" espera
+el joystick DE VERDAD y el AUTO no cuenta. Lo mismo pasa en los demás pasos guiados (joystick a un lado o arriba, DEFENSIVO,
+ESPECIAL, ULTI, ZONA, figura del COMBO) y en las guías del menú entre partidos (Pase, Tienda, PERSONAJE, premio diario).
+
+Qué hay que hacer:
+
+1. **Jugador de prueba** (solo desarrollo, p. ej. `dev.tutorialBot`): en cada cuadro mira qué espera el paso actual y lo hace
+   (joystick hacia el lado pedido o hacia la pelota, tocar DEFENSIVO / ESPECIAL / ULTI / ZONA, doble toque del COMBO, dibujar su
+   figura, ENTENDIDO, tocar lo que marca la mano en el menú). Lo limpio es un gancho nuevo en `TutorialHooks` (con su valor neutro
+   en `NO_TUTORIAL`) que diga qué acción espera el paso (`{ kind: 'joy', dir } | { kind: 'button', id } | { kind: 'gesture' } |
+   { kind: 'tap', rect }`), en vez de adivinarlo por el texto de la pantalla. Vale para usuario; el rival es bot (no hay tutorial en red).
+2. **Script fijo** `frontend/tools/e2e-tutorial.mjs` (no se borra): abre el juego con `npm run dev` en Chrome headless, crea el perfil
+   en el nivel elegido (`startTutorialAt(n)` de `domain/devMode.ts`, `onboarded: true`), juega cada nivel del 1 al 12 (los menús
+   y los partidos) y deja un reporte por nivel: completado o no, segundos, nivel / EXP / monedas / dinero antes y después, errores
+   de consola, y una captura si queda 120 s sin cambios. Uso: `node --experimental-websocket tools/e2e-tutorial.mjs <puerto> <desde> <hasta>`.
+3. **`npm test` en `frontend/`**: que corra juntas las pruebas de reglas que ya existen (`tools/test-*.mjs`, 22) y `tests/*.test.ts`;
+   hoy se corren de a una.
+4. **Pasos del tutorial en el LOG** (`m.diag`): inicio y fin de cada paso, para ver en el log de un jugador dónde se trabó.
+
+Ya visto en la prueba del 18-12-2026 (corregir junto con lo anterior):
+
+- Nivel 1, paso del joystick: no tiene salida si el jugador no lo entiende (el entrenador `MatchCoach` resuelve solo a los 10 s,
+  pero ese paso no lo usa). Darle la misma salida (a los 10 s se mueve solo o la mano muestra el gesto). Revisar los demás pasos
+  que esperan al jugador.
+- Error de consola "Texture key already in use: nxo-x-point-cheer": la misma hoja del personaje se pide dos veces antes de terminar
+  de cargar (no rompe; Phaser descarta la segunda).

@@ -113,9 +113,33 @@ export function allItems(): ItemId[] {
   ];
 }
 
+/**
+ * (18-12-2026, usuario: "todos tienen MAI") el nombre de la CUENTA en este dispositivo, para el perfil de pruebas: el del perfil normal (si ya
+ * terminó la pantalla de inicio) o, si no, el de la cuenta de la sesión (al iniciar sesión en un dispositivo nuevo llega del servidor). null = no hay.
+ */
+export function savedAccountName(): string | null {
+  const ok = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= 24;
+  try {
+    const p = JSON.parse(localStorage.getItem('gamenxo.player.v2') ?? 'null') as { name?: unknown; onboarded?: unknown } | null;
+    if (p && p.onboarded === true && ok(p.name)) return p.name.trim();
+  } catch {
+    /* sin perfil normal */
+  }
+  try {
+    const s = JSON.parse(localStorage.getItem('gamenxo.session') ?? 'null') as { account?: { nombre?: unknown } } | null;
+    const nm = s?.account?.nombre;
+    if (ok(nm)) return nm.trim();
+  } catch {
+    /* sin sesión */
+  }
+  return null;
+}
 /** El perfil de pruebas: lo que haya guardado, en nivel máximo, con todo desbloqueado y al menos 5.000 monedas. */
 export function devProfile(s: PlayerState): PlayerState {
   const n = clonePlayer(s);
+  // el nombre de la cuenta en vez del de fábrica (MAI / NXO), salvo que ya se le haya puesto otro en las pruebas
+  const real = savedAccountName();
+  if (real && (!n.name || n.name === 'Mai' || n.name === 'Nxo')) n.name = real;
   n.level = DEV_LEVEL;
   n.owned = [...new Set<ItemId>([...n.owned, ...allItems()])];
   n.gems = Math.max(n.gems, DEV_CASH);

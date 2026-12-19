@@ -78,8 +78,9 @@ export function characterCardFace(scene: Phaser.Scene, id: string): { key: strin
   const p = rosterPortrait(id);
   // (25-11-2026, usuario) Mat: la cara un poco más a la derecha para que se vea la oreja (la raqueta puede cortarse)
   // (25-11-2026, usuario) Jun: también a la derecha (se ve la oreja) y un poco más pequeño (FH: más alto de cara = dibujo más chico)
-  const SHIFT: Record<string, number> = { mat: 0.1, isa: 0.16, jun: 0.1, net: 0.12, zac: 0.09 };
-  const FH: Record<string, number> = { jun: 1.15, isa: 1.15, mat: 1.15 }; // (26-11-2026, usuario) Mat también un poco más pequeño
+  // (18-12-2026, usuario) Flo: la cabeza queda a la izquierda del centro de su caja (la raqueta está a la derecha): se corría el pelo del lado izquierdo
+  const SHIFT: Record<string, number> = { mat: 0.1, isa: 0.16, jun: 0.1, net: 0.12, zac: 0.09, flo: 0.12 };
+  const FH: Record<string, number> = { jun: 1.15, isa: 1.15, mat: 1.15, flo: 1.05 }; // (26-11-2026, usuario) Mat también un poco más pequeño
   const f = FACE[id] ?? (p ? { cx: (p.box.x0 + p.box.x1) / 2 - (p.box.x1 - p.box.x0) * (SHIFT[id] ?? 0), top: p.box.y0, fh: (p.box.y1 - p.box.y0) * 0.42 * (FH[id] ?? 1) } : { cx: src.width / 2, top: 0, fh: src.height * 0.42 });
   return { key, w: src.width, h: src.height, ...f };
 }

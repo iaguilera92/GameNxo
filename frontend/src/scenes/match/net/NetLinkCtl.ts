@@ -21,7 +21,7 @@ import { getProfile } from '../../../logic/Profile';
 import { project } from '../../../view/projection';
 import { footerColor } from '../../../view/CourtView';
 import { playMatchIntro } from '../../../fx/matchIntro';
-import { type ActionMsg, type HitMsg, type PointMsg, type ScoreMsg } from '../../../net/protocol';
+import { NET_PROTO, type ActionMsg, type HitMsg, type PointMsg, type ScoreMsg } from '../../../net/protocol';
 import { MatchDiag, netLogOn } from '../../../net/matchDiag';
 import { TIMING } from '../../../logic/PerfectTiming';
 import { playStreakFx, playTimingFx } from '../../../fx/timingFx';
@@ -90,7 +90,7 @@ export class NetLinkCtl {
         this.m.events.once(Phaser.Scenes.Events.SHUTDOWN, () => document.removeEventListener('visibilitychange', resetFrame));
       }
       net.trace = (dir, type, kind, extra) => d.log(dir, { type, kind, phase: this.m.phase, ...extra });
-      d.log('session', { role: net.role, mode: net.mode, room: net.roomId, me: getProfile().name, skin: getProfile().skin, rival: net.opponent.name, rivalSkin: net.opponent.skin, ua: navigator.userAgent.slice(0, 80) });
+      d.log('session', { role: net.role, mode: net.mode, proto: NET_PROTO, seat: net.seat, hs: net.hostSeat, ...(net.mode === '2v2' ? { order: net.serveOrder.join('') } : {}), room: net.roomId, me: getProfile().name, skin: getProfile().skin, rival: net.opponent.name, rivalSkin: net.opponent.skin, ua: navigator.userAgent.slice(0, 80) });
       // errores del juego al log del partido (se envían enseguida: puede que el teléfono no dure mucho más)
       setErrorSink((e) => {
         d.log('error', { msg: e.msg, where: e.where, stack: e.stack, n: e.n, phase: this.m.phase });

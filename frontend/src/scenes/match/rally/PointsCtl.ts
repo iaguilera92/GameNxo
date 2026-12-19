@@ -531,7 +531,7 @@ export class PointsCtl {
         showPointSplash(this.m, { ...names, labels: [String(g2[0]), String(g2[1])], prevLabels: prevGames, status: null, matchPoint: false, onChange: () => this.m.updateHud() }),
       );
       if (mp) this.m.time.delayedCall(450, () => this.m.sideNotice('Punto de partido', 0xff3b4e, 1800));
-      this.m.time.delayedCall(250 + POINT_SPLASH_MS + 100 + this.m.tut.nextPointExtraMs(), () => this.startPoint());
+      this.nextPointIn(250 + POINT_SPLASH_MS + 100 + this.m.tut.nextPointExtraMs());
       return;
     }
     const status = [why, this.m.score.status()].filter(Boolean).join(' · ') || null;
@@ -539,7 +539,21 @@ export class PointsCtl {
     // qué pasó (DOBLE FALTA, FUERA, IGUALES…) y PUNTO DE PARTIDO: avisos que entran desde la izquierda
     if (status) this.m.time.delayedCall(450, () => this.m.sideNotice(status, 0xffd23f, 1600));
     if (mp) this.m.time.delayedCall(650, () => this.m.sideNotice('Punto de partido', 0xff3b4e, 1600));
-    this.m.time.delayedCall(250 + POINT_SPLASH_MS + 100 + this.m.tut.nextPointExtraMs(), () => this.startPoint());
+    this.nextPointIn(250 + POINT_SPLASH_MS + 100 + this.m.tut.nextPointExtraMs());
+  }
+  /**
+   * el punto siguiente en `ms`. (19-12-2026, log 2v2 con 4: los teléfonos a ~35 fps empezaban el punto 0,5-1,3 s tarde, porque el reloj del
+   * juego se atrasa cuando bajan los cuadros; el anfitrión ya estaba sacando y ellos "saltaban" a su sitio) En el 2v2 online también con el
+   * reloj real: lo que llegue primero (startPoint en red no hace nada si el punto ya empezó)
+   */
+  private nextPointIn(ms: number) {
+    this.m.time.delayedCall(ms, () => this.startPoint());
+    if (!this.m.net2) return;
+    const sys = this.m.sys;
+    const score = this.m.score; // la escena se reutiliza: no vale para el partido siguiente
+    window.setTimeout(() => {
+      if (sys.isActive() && this.m.score === score && this.m.phase === 'pointover') this.startPoint();
+    }, ms);
   }
 
   /**

@@ -278,7 +278,7 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
       });
       const names = (t: 0 | 1) => [0, 1, 2, 3].filter((i) => teamOfSeat(i) === t).map((i) => seats[i]?.name ?? 'bot').join(' + ');
       log(`emparejados 2v2 ${names(0)} vs ${names(1)} sala ${short(room.id)} ${room.players.length}/4 → PLAYING`);
-      logForRoom(room, 'srv', { ev: 'matched', mode: room.mode, host: host.profile.name, hostSkin: host.profile.skin, guest: guest?.profile.name ?? 'bot', guestSkin: guest?.profile.skin ?? '-', rival2: seats[2]?.name ?? 'bot', rival3: seats[3]?.name ?? 'bot', humans: room.players.length });
+      logForRoom(room, 'srv', { ev: 'matched', mode: room.mode, host: host.profile.name, hostSkin: host.profile.skin, guest: guest?.profile.name ?? 'bot', guestSkin: guest?.profile.skin ?? '-', rival2: seats[2]?.name ?? 'bot', rival3: seats[3]?.name ?? 'bot', humans: room.players.length, proto: room.proto ?? 0 });
     } else {
       const toHost: MatchedMsg = { ...match, role: 'host', opponent: guest.profile, token: host.token };
       const toGuest: MatchedMsg = { ...match, role: 'guest', opponent: host.profile, token: guest.token };
@@ -377,7 +377,8 @@ export function registerSocketHandlers(io: Server, opts: SocketHandlerOptions = 
         // (03-12-2026) con clave también 2v2: INVITAR AMIGO de compañero (los dos juntos contra 2 bots en su sala privada)
         const lastAmbiente = req?.lastAmbiente === null || (typeof req?.lastAmbiente === 'string' && /^ambiente-[a-z0-9-]{1,24}$/.test(req.lastAmbiente))
           ? req.lastAmbiente : undefined;
-        const res = rooms.find(socket.id, clean, mode, key, lastAmbiente, req?.friendly === true);
+        const proto = Number.isInteger(req?.proto) && (req?.proto as number) > 0 && (req?.proto as number) < 1e6 ? (req?.proto as number) : 0; // (19-12-2026) misma versión del partido
+        const res = rooms.find(socket.id, clean, mode, key, lastAmbiente, req?.friendly === true, proto);
         if (res.type === 'error') {
           socket.emit(EV.ERROR, { code: res.code, message: res.code === 'already_searching' ? 'Ya estás buscando partida' : 'Ya estás en una partida' });
           return;

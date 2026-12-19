@@ -13,6 +13,7 @@
  * CASOS: usuario — (solo partidos en red) · rival bot — (no corre) · rival online ✔ (1v1 y 2v2, los dos teléfonos).
  * En MatchScene quedan métodos de reenvío con el mismo nombre (diagReset, diagBotPos, diagActor, diagTick, diag2Who, diag2Score, diag2In, diag2Frame, diag2Tick): se borran en el paso 15.
  */
+import { mirrorX, mirrorY } from '../../../net/mirror';
 import type { MatchScene } from '../../MatchScene';
 import type { MatchDiag } from '../../../net/matchDiag';
 import type { Actor } from '../types';
@@ -233,6 +234,24 @@ export class NetDiag {
 
   diag2Score() {
     return `${this.m.score.points.join('-')} / ${this.m.score.games.join('-')}`;
+  }
+  /**
+   * (19-12-2026) los 4 por PUESTO en las coordenadas del ANFITRIÓN (el equipo B ve la cancha espejada: aquí se deshace), para comparar los
+   * 4 teléfonos línea a línea en el log: "S0:x,y S1:x,y S2:x,y S3:x,y"
+   */
+  diag2Pos(): string {
+    const net = this.m.net;
+    if (!net || !this.m.net2) return '';
+    return [0, 1, 2, 3]
+      .map((seat) => {
+        const k = net.actorOfSeat(seat);
+        const a = k < 0 ? this.m.player : k === 0 ? this.m.ally : this.m.rivalActors[k - 1];
+        if (!a) return `S${seat}:-`;
+        const x = net.teamB ? mirrorX(a.x) : a.x;
+        const y = net.teamB ? mirrorY(a.y) : a.y;
+        return `S${seat}:${Math.round(x)},${Math.round(y)}`;
+      })
+      .join(' ');
   }
 
   /** llegó un estado del actor remoto k (net2OnState) */

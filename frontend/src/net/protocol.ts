@@ -92,6 +92,13 @@ export interface PlayerProfile {
 /** modo de la partida: 1v1 (de siempre) o 2v2 (21-11-2026; desde el 19-12-2026 hasta 4 humanos en 4 puestos, los vacíos son bots que simula el host) */
 export type GameMode = '1v1' | '2v2';
 
+/**
+ * (19-12-2026, usuario: "se confunden los que sacan"; el log mostró 3 navegadores con la versión anterior y 1 teléfono con la nueva)
+ * VERSIÓN DEL PROTOCOLO DEL PARTIDO: súbela (+1) en todo cambio que haga que dos versiones no puedan jugar juntas (quién saca, puestos,
+ * mensajes del partido, reglas que cada teléfono calcula por su cuenta). El servidor solo empareja jugadores con el mismo número.
+ */
+export const NET_PROTO = 2;
+
 export interface FindRequest {
   profile: PlayerProfile;
   /** Último escenario de 1v1. null indica que el cliente admite el sorteo del servidor y aún no jugó. */
@@ -104,6 +111,8 @@ export interface FindRequest {
   device?: string;
   /** Amistoso de progreso: no emparejar contra Oro o superior. */
   friendly?: boolean;
+  /** (19-12-2026) versión del protocolo del partido (NET_PROTO): el servidor solo junta a los que mandan la misma */
+  proto?: number;
 }
 
 export interface SearchingMsg {

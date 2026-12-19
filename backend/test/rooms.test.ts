@@ -53,6 +53,15 @@ test('A busca (1/2) y B entra a los 4 s: emparejados al instante, PLAYING', () =
   assert.deepEqual(timeouts, []); // el temporizador se canceló al emparejar
 });
 
+test('(19-12-2026) solo se juntan jugadores con la MISMA versión del partido (proto)', () => {
+  const { rm } = setup();
+  assert.equal(rm.find('A', P('A'), '2v2', undefined, undefined, false, 2).type, 'waiting');
+  assert.equal(rm.find('B', P('B'), '2v2', undefined, undefined, false, 0).type, 'waiting'); // versión vieja: otra sala
+  assert.equal(rm.find('C', P('C'), '2v2', undefined, undefined, false, 2).type, 'joined'); // misma versión que A
+  assert.equal(rm.roomOf('C')?.id, rm.roomOf('A')?.id);
+  assert.notEqual(rm.roomOf('B')?.id, rm.roomOf('A')?.id);
+});
+
 test('sin rival en 5 s: timeout y no queda sala fantasma', () => {
   const { rm, ft, timeouts } = setup();
   rm.find('A', P('A'));

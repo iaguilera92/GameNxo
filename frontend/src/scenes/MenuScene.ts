@@ -876,28 +876,6 @@ export class MenuScene extends Phaser.Scene {
     }
   }
 
-  /**
-   * (09-12-2026, usuario) PRUEBA (solo modo dev, botón bajo la card de RIESGO): la entrega de un partido sin subir de nivel de maestría, SOLO VISUAL
-   * (no guarda nada): 1 moneda, 1 EXP y luego +1 MAESTRÍA al personaje elegido, con los mismos tiempos que al volver de un partido.
-   */
-  private devMasteryTest() {
-    if (this.rewardsBusy || !this.hero) return;
-    const pr = getProfile();
-    let gain: MasteryGain = { skin: pr.skin, before: pr.masteryPoints, after: pr.masteryPoints + 1 };
-    // sin subir de nivel (esta entrega es la de "sin subida"): si +1 lo subiría, se simula el punto anterior
-    if (masteryLevel(gain.after) !== masteryLevel(gain.before)) gain = { skin: pr.skin, before: Math.max(0, pr.masteryPoints - 1), after: pr.masteryPoints };
-    this.setRewardsBusy(true);
-    const end = () => this.setRewardsBusy(false);
-    this.masteryGains = [gain];
-    this.playMatchCoins(1, () => {
-      this.xpGain = 1;
-      this.playXpGain(() => {
-        this.xpGain = 0;
-        end();
-      });
-      this.time.delayedCall(12000, end); // respaldo
-    });
-  }
   private masteryWave(gain: MasteryGain, sx: number, sy: number, done: () => void) {
     const def = passiveOf(gain.skin);
     const hero = this.hero;
@@ -1085,18 +1063,6 @@ export class MenuScene extends Phaser.Scene {
         tagText.setShadow(0, 0, '#ffb13b', 8 * f, false, true);
       },
     );
-    // (09-12-2026, usuario) PRUEBA de la entrega de MAESTRÍA (solo modo dev): pastilla bajo la card de RIESGO (la sigue si se corre por el cofre).
-    // (17-12-2026, usuario) vuelve a estar, para validar el aura y la card de maestría
-    let devBtn: Phaser.GameObjects.Container | null = null;
-    if (isDevMode()) {
-      const bw2 = 112;
-      const bh2 = 30;
-      const bg = this.add.graphics();
-      bg.fillStyle(0x0a1638, 0.95).fillRoundedRect(-bw2 / 2, -bh2 / 2, bw2, bh2, bh2 / 2).lineStyle(2, 0x7ff0ff, 1).strokeRoundedRect(-bw2 / 2, -bh2 / 2, bw2, bh2, bh2 / 2);
-      const tx = this.add.text(0, 0, 'PROBAR MAESTRÍA', { fontFamily: FONT, fontSize: '12px', color: '#7ff0ff' }).setOrigin(0.5);
-      devBtn = this.add.container(xChest, y + h / 2 + 30, [bg, tx]).setDepth(50).setSize(bw2, bh2).setInteractive({ useHandCursor: true });
-      devBtn.on('pointerup', () => this.devMasteryTest());
-    }
     const glow = this.riskGlow();
     let shown = '';
     const paint = () => {
@@ -1110,7 +1076,6 @@ export class MenuScene extends Phaser.Scene {
       if (!on) return;
       // con cofre, su sitio es del cofre: esta card a su izquierda
       c.x = chestStatus(getPlayer() as never, gameClock.now()).kind !== 'none' ? xChest - w - gap : xChest;
-      devBtn?.setX(c.x);
       // la máscara del destello sigue a la card (posición en pantalla)
       hotMask.clear().fillStyle(0xffffff).fillPoints(modeShape(w, h).map((p) => ({ x: p.x + c.x, y: p.y + c.y })), true);
       const live = unlocked && rs.phase !== 'closed';

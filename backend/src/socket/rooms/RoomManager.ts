@@ -56,6 +56,9 @@ export interface RoomResult {
 }
 
 export interface Room {
+  /** (19-12-2026, log: 3 teléfonos con la versión vieja y 1 con la nueva no se ponían de acuerdo en quién sacaba) versión del protocolo del partido
+   *  (FindRequest.proto, NET_PROTO del cliente): solo se juntan jugadores con la MISMA. Sin ella, 0 */
+  proto?: number;
   id: string;
   ambiente?: string;
   /** '2v2' = hasta 4 humanos en 4 puestos (19-12-2026); los puestos vacíos son bots que simula el host. players[0] = el anfitrión (cambia si se va) */
@@ -156,14 +159,14 @@ export class RoomManager {
   }
 
   /** JUGAR: unirse a una sala en espera o crear una. */
-  find(playerId: string, profile: PlayerProfile, mode: GameMode = '1v1', key?: string, lastAmbiente?: string | null, friendly = false): FindResult {
+  find(playerId: string, profile: PlayerProfile, mode: GameMode = '1v1', key?: string, lastAmbiente?: string | null, friendly = false, proto = 0): FindResult {
     const cur = this.roomOf(playerId);
     if (cur) return { type: 'error', code: cur.status === 'WAITING' ? 'already_searching' : 'already_in_room' };
     // la sala en espera más antigua de OTRO jugador
     let target: Room | undefined;
     const blockedFriendlyLeague = (league?: string) => league === 'gold' || league === 'platinum' || league === 'diamond' || league === 'challenger';
     for (const r of this.rooms.values())
-      if (r.status === 'WAITING' && r.mode === mode && r.key === key && r.players.length < this.capacity(r) && !r.players.some((p) => p.id === playerId) && (!friendly || (!blockedFriendlyLeague(profile.league) && !blockedFriendlyLeague(r.players[0].profile.league))) && (!target || r.createdAt < target.createdAt)) target = r;
+      if (r.status === 'WAITING' && r.mode === mode && r.key === key && (r.proto ?? 0) === proto && r.players.length < this.capacity(r) && !r.players.some((p) => p.id === playerId) && (!friendly || (!blockedFriendlyLeague(profile.league) && !blockedFriendlyLeague(r.players[0].profile.league))) && (!target || r.createdAt < target.createdAt)) target = r;
     if (target && this.capacity(target) > 2) {
       // (19-12-2026) 2v2 público: el siguiente puesto libre (1 = compañero del que creó la sala; 2 y 3 = rivales)
       target.players.push({ id: playerId, profile, ready: false, token: randomUUID(), lastAmbiente, seat: target.players.length });
@@ -200,6 +203,7 @@ export class RoomManager {
       pointSeq: {},
       ...(key ? { key } : {}),
       ...(friendly ? { friendly: true } : {}),
+      ...(proto ? { proto } : {}),
     };
     this.rooms.set(room.id, room);
     this.playerRoom.set(playerId, room.id);

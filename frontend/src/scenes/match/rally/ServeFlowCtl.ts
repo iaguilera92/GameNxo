@@ -198,7 +198,7 @@ export class ServeFlowCtl {
       this.m.serveReceiver = this.m.server === 'bot' ? (this.m.player.x <= this.m.ally.x ? this.m.player : this.m.ally) : this.m.bot;
       for (const actor of [this.m.ally, ...this.m.rivalActors]) this.m.serveFormation.set(actor, { x: actor.x, y: actor.y });
       // LOG 2v2 online: quién saca y quién recibe en este teléfono (los dos deben coincidir)
-      if (this.m.net2) this.m.diag?.log('serve2', { srv: this.m.server, iServe: this.m.net2Ctl.net2IServe(), srvActor: this.m.netDiag.diag2Who(this.srvActor()), recv: this.m.netDiag.diag2Who(this.m.serveReceiver), game: this.m.score.gameIndex, faults: this.m.faults, score: this.m.netDiag.diag2Score() });
+      if (this.m.net2) this.m.diag?.log('serve2', { srv: this.m.server, iServe: this.m.net2Ctl.net2IServe(), srvActor: this.m.netDiag.diag2Who(this.srvActor()), recv: this.m.netDiag.diag2Who(this.m.serveReceiver), game: this.m.score.gameIndex, faults: this.m.faults, score: this.m.netDiag.diag2Score(), seat: this.m.net?.seat, hs: this.m.net?.hostSeat, srvSeat: this.m.net2Ctl.net2ServerSeat(this.m.server === 'player' ? (this.m.net?.teamB ? 1 : 0) : this.m.net?.teamB ? 0 : 1), pos: this.m.netDiag.diag2Pos() });
     }
     // PRUEBAS del DUELO EN LA RED: en el PRIMER juego (0-0 en juegos) el bot, tras devolver, se queda pegado a la red.
     // Se apaga con localStorage 'dev.botNet' = '0' (y no existe en red: el rival es el otro teléfono). Quitar al terminar las pruebas.

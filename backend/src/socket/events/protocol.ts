@@ -104,6 +104,8 @@ export interface FindRequest {
   device?: string;
   /** Amistoso de progreso: no emparejar contra Oro o superior. */
   friendly?: boolean;
+  /** (19-12-2026) versión del protocolo del partido (NET_PROTO): el servidor solo junta a los que mandan la misma */
+  proto?: number;
 }
 
 export interface SearchingMsg {

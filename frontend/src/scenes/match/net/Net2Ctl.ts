@@ -543,6 +543,10 @@ export class Net2Ctl {
       this.m.netRemotePowers.netDeferred.push(() => this.net2ApplyHit(h, at, heldSec + (performance.now() - got) / 1000));
       return;
     }
+    // (19-12-2026, usuario: "se teletransportan", "no golpean bien") cuánto salta el que golpea (donde lo veía aquí -> donde golpeó en su
+    // teléfono) y cuánto difiere la pelota (la de aquí -> la del golpe): si es mucho, los teléfonos no estaban viendo lo mismo
+    const sb = this.m.ball.s;
+    this.m.diag?.log('hit2-in', { k: h.a ?? 0, kind: h.kind, jump: Math.round(Math.hypot(actor.x - h.x, actor.y - h.y)), from: `${Math.round(actor.x)},${Math.round(actor.y)}`, to: `${Math.round(h.x)},${Math.round(h.y)}`, ballGap: Math.round(Math.hypot(sb.x - h.ball.x, sb.y - h.ball.y, sb.z - h.ball.z)), phase: this.m.phase, hitter: this.m.lastHitter ?? '-' });
     this.m.duelCtl.duelAbort('hit');
     this.m.netLink.netEarlyStart();
     this.m.netApplying = true;
